@@ -59,8 +59,10 @@ pub use label_placement::{
 };
 pub use norm::ColorNorm;
 pub use plotato_geo::{
-    GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
-    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_shifted,
+    GeoRasterExtent, InputCrs, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,
+    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
+    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
+    source_raster_wgs84_bounds,
 };
 pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};

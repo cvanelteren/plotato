@@ -150,6 +150,65 @@ fn haversine_km(lon0: f64, lat0: f64, lon1: f64, lat1: f64) -> f64 {
 }
 
 #[pyfunction]
+fn parse_input_crs(crs_str: &str) -> Option<String> {
+    plotato_geo::InputCrs::parse(crs_str).map(|c| c.canonical_name())
+}
+
+#[pyfunction]
+fn reproject_coords_to_wgs84(
+    py: Python<'_>,
+    crs_str: &str,
+    xs: &Bound<'_, PyAny>,
+    ys: &Bound<'_, PyAny>,
+) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+    let crs = plotato_geo::InputCrs::parse(crs_str).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "unsupported built-in CRS {crs_str:?}; install `pyproj` for exotic projected CRSs"
+        ))
+    })?;
+    let xv = numpy_extract::extract_1d_f64(xs)?;
+    let yv = numpy_extract::extract_1d_f64(ys)?;
+    if xv.len() != yv.len() {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "xs and ys must have identical lengths, got {} and {}",
+            xv.len(),
+            yv.len()
+        )));
+    }
+    let (lons, lats) = crs.transform_points_to_wgs84(&xv, &yv);
+    let lon_arr = numpy::PyArray1::from_vec(py, lons).into_any().unbind();
+    let lat_arr = numpy::PyArray1::from_vec(py, lats).into_any().unbind();
+    Ok((lon_arr, lat_arr))
+}
+
+#[pyfunction]
+fn reproject_coords_from_wgs84(
+    py: Python<'_>,
+    crs_str: &str,
+    lons: &Bound<'_, PyAny>,
+    lats: &Bound<'_, PyAny>,
+) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+    let crs = plotato_geo::InputCrs::parse(crs_str).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "unsupported built-in CRS {crs_str:?}; install `pyproj` for exotic projected CRSs"
+        ))
+    })?;
+    let lonv = numpy_extract::extract_1d_f64(lons)?;
+    let latv = numpy_extract::extract_1d_f64(lats)?;
+    if lonv.len() != latv.len() {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "lons and lats must have identical lengths, got {} and {}",
+            lonv.len(),
+            latv.len()
+        )));
+    }
+    let (xs, ys) = crs.transform_points_from_wgs84(&lonv, &latv);
+    let x_arr = numpy::PyArray1::from_vec(py, xs).into_any().unbind();
+    let y_arr = numpy::PyArray1::from_vec(py, ys).into_any().unbind();
+    Ok((x_arr, y_arr))
+}
+
+#[pyfunction]
 fn builtin_countries() -> Vec<(String, String, String)> {
     plotato_geo::world_countries()
         .iter()
@@ -678,6 +737,9 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(available_geo_projections, m)?)?;
     m.add_function(wrap_pyfunction!(available_basemaps, m)?)?;
     m.add_function(wrap_pyfunction!(haversine_km, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_input_crs, m)?)?;
+    m.add_function(wrap_pyfunction!(reproject_coords_to_wgs84, m)?)?;
+    m.add_function(wrap_pyfunction!(reproject_coords_from_wgs84, m)?)?;
     m.add_function(wrap_pyfunction!(builtin_countries, m)?)?;
     m.add_function(wrap_pyfunction!(colormap_lut, m)?)?;
     m.add_function(wrap_pyfunction!(cycle_colors, m)?)?;

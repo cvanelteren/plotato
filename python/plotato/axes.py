@@ -15164,6 +15164,8 @@ class Axes:
         extent: Sequence[float] | None = None,
         lon: Any = None,
         lat: Any = None,
+        crs: Any = None,
+        affine: Sequence[float] | None = None,
         cmap: Any = "Viridis",
         vmin: float | None = None,
         vmax: float | None = None,
@@ -15190,11 +15192,24 @@ class Axes:
             Scalar raster ``(nrows, ncols)``, RGB/RGBA raster ``(nrows, ncols, 3|4)``,
             ``xarray.DataArray``, or path to a GeoTIFF file.
         extent : tuple of 4 floats, optional
-            Geographic bounds ``(lon_min, lon_max, lat_min, lat_max)``. Supports both
-            ``[-180, 180]`` and ``[0, 360]`` longitudes and descending latitude rows.
+            Source raster bounds ``(xmin, xmax, ymin, ymax)`` in source CRS units
+            (degrees for geographic CRS; meters for projected CRS such as UTM, Web
+            Mercator, or Polar Stereographic). Supports both ``[-180, 180]`` and
+            ``[0, 360]`` longitudes and descending latitude rows.
         lon, lat : 1D array-like, optional
-            1D longitude and latitude coordinate arrays used to infer ``extent`` and
-            north-up row orientation when ``extent`` is omitted.
+            1D x/longitude and y/latitude coordinate center arrays (in source CRS units)
+            used to infer ``extent`` and north-up row orientation when ``extent`` is omitted.
+        crs : str, Mapping, or CRS-like, optional
+            Source Coordinate Reference System (e.g. ``"EPSG:4326"``, ``"EPSG:32631"``,
+            ``"EPSG:3857"``, ``"EPSG:3413"``, ``"EPSG:3031"``, WKT, PROJ4, CF dict, or
+            ``pyproj.CRS``). Overrides any CRS embedded in a GeoTIFF or ``xarray.DataArray``.
+            Built-in CRSs run single-pass in pure Rust; exotic CRSs use ``pyproj`` when installed.
+        affine : sequence of 6 floats, optional
+            6-element GDAL/GeoTIFF affine geotransform
+            ``[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`` in source CRS units
+            (mapping pixel corner ``(col, row)`` via
+            ``x = origin_x + col*px_x + row*rot_x``, ``y = origin_y + col*rot_y + row*px_y``).
+            Handles north-up, south-up, westward, and rotated/sheared rasters directly.
         cmap : str or Colormap, default "Viridis"
             Colormap applied to scalar rasters.
         vmin, vmax : float, optional
@@ -15234,28 +15249,43 @@ class Axes:
         auto_cbar_label: str | None = None
         detected_extent: tuple[float, float, float, float] | None = None
         detected_nodata: float | None = None
+        detected_crs: Any = None
+        detected_source_crs: str | None = None
+        detected_affine: list[float] | None = None
+        detected_rotated = False
 
         band = kwargs.pop("band", None)
         prefer_rasterio = kwargs.pop("prefer_rasterio", True)
 
         if isinstance(data, (str, os.PathLike)):
             arr, detected_extent, meta = _geo_io.load_geotiff(
-                data, band=band, prefer_rasterio=bool(prefer_rasterio)
+                data,
+                band=band,
+                prefer_rasterio=bool(prefer_rasterio),
+                allow_projected=True,
             )
             detected_nodata = meta.get("nodata")
+            detected_crs = meta.get("crs")
+            detected_source_crs = meta.get("source_crs")
+            detected_rotated = bool(meta.get("is_rotated", False))
+            if detected_rotated and meta.get("affine") is not None:
+                detected_affine = [float(v) for v in meta["affine"]]
         elif _geo_io._is_xarray_dataarray(data):
             meta_xr = _geo_io.detect_xarray_geo_metadata(
-                data, orient_lon=(lon is None), orient_lat=(lat is None)
+                data,
+                orient_lon=(lon is None),
+                orient_lat=(lat is None),
+                crs=crs,
+                affine=affine,
             )
-            if not meta_xr["is_geographic"]:
-                raise ValueError(
-                    f"xarray.DataArray uses projected CRS {_geo_io._format_crs_label(meta_xr['crs'])!r}; "
-                    "Plotato expects geographic lon/lat degrees (e.g. EPSG:4326). Reproject the "
-                    "raster to EPSG:4326 before calling geo_raster()."
-                )
             arr = meta_xr["data"]
             detected_extent = meta_xr["extent"]
             detected_nodata = meta_xr["nodata"]
+            detected_crs = meta_xr["crs"]
+            detected_source_crs = meta_xr.get("source_crs")
+            detected_rotated = bool(meta_xr.get("is_rotated", False))
+            if detected_rotated and meta_xr.get("affine") is not None:
+                detected_affine = [float(v) for v in meta_xr["affine"]]
             auto_cbar_label = _format_xarray_label(data)
         else:
             arr = np.asarray(data)
@@ -15265,11 +15295,35 @@ class Axes:
                 f"geo_raster() expects a 2D scalar or 3D RGB/RGBA array, got {arr.ndim}D"
             )
 
+        eff_crs = crs if crs is not None else detected_crs
+        eff_is_geo = _geo_io._is_geographic_crs(eff_crs)
+        if crs is not None:
+            eff_source_crs = _geo_io.parse_builtin_crs(crs)
+        elif eff_crs is not None:
+            eff_source_crs = (
+                detected_source_crs
+                if detected_source_crs is not None
+                else _geo_io.parse_builtin_crs(eff_crs)
+            )
+        else:
+            eff_source_crs = "EPSG:4326"
+        if not eff_is_geo and eff_source_crs == "EPSG:4326":
+            eff_source_crs = None
+
+        eff_affine: list[float] | None = None
+        if affine is not None:
+            if len(affine) != 6:
+                raise ValueError(
+                    f"affine must have 6 elements [origin_x, px_x, rot_x, origin_y, rot_y, px_y], got {len(affine)}"
+                )
+            eff_affine = [float(v) for v in affine]
+        elif detected_affine is not None:
+            eff_affine = detected_affine
+
         # Infer extent & north-up orientation from explicit 1D lon/lat arrays if given.
         if lon is not None and lat is not None:
-            lon_arr = _geo_io._unwrap_lon_centers(
-                np.asarray(lon, dtype=np.float64).ravel()
-            )
+            raw_lon = np.asarray(lon, dtype=np.float64).ravel()
+            lon_arr = _geo_io._unwrap_lon_centers(raw_lon) if eff_is_geo else raw_lon
             lat_arr = np.asarray(lat, dtype=np.float64).ravel()
             if lon_arr.size < 2 or lat_arr.size < 2:
                 raise ValueError("lon and lat arrays must have at least 2 elements")
@@ -15282,10 +15336,10 @@ class Axes:
             lon_lo, lon_hi = _geo_io._centers_to_extent_1d(lon_arr)
             lat_lo, lat_hi = _geo_io._centers_to_extent_1d(lat_arr)
             detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
         elif lon is not None:
-            lon_arr = _geo_io._unwrap_lon_centers(
-                np.asarray(lon, dtype=np.float64).ravel()
-            )
+            raw_lon = np.asarray(lon, dtype=np.float64).ravel()
+            lon_arr = _geo_io._unwrap_lon_centers(raw_lon) if eff_is_geo else raw_lon
             if lon_arr.size < 2:
                 raise ValueError("lon array must have at least 2 elements")
             if lon_arr[0] > lon_arr[-1]:
@@ -15298,6 +15352,7 @@ class Axes:
                 else (-90.0, 90.0)
             )
             detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
         elif lat is not None:
             lat_arr = np.asarray(lat, dtype=np.float64).ravel()
             if lat_arr.size < 2:
@@ -15312,6 +15367,7 @@ class Axes:
                 else (-180.0, 180.0)
             )
             detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
 
         if extent is not None:
             if len(extent) != 4:
@@ -15319,6 +15375,8 @@ class Axes:
                     f"extent must have 4 elements (lon_min, lon_max, lat_min, lat_max), got {len(extent)}"
                 )
             lon_min, lon_max, lat_min, lat_max = (float(v) for v in extent)
+            if affine is None:
+                eff_affine = None
         elif detected_extent is not None:
             lon_min, lon_max, lat_min, lat_max = detected_extent
         else:
@@ -15328,6 +15386,43 @@ class Axes:
         if out_rows <= 0 or out_cols <= 0:
             raise ValueError(f"out_shape must be positive, got {out_shape}")
 
+        # Exotic projected CRS (outside pure-Rust built-in set): use pyproj fallback or raise ValueError
+        warped_rgba_already_masked = False
+        if eff_crs is not None and not eff_is_geo and eff_source_crs is None:
+            eff_nd_warp = nodata if nodata is not None else detected_nodata
+            if arr.ndim == 3:
+                warp_nd: Any = eff_nd_warp
+            else:
+                warp_nd = (
+                    float(eff_nd_warp)
+                    if eff_nd_warp is not None
+                    and not isinstance(eff_nd_warp, (tuple, list, np.ndarray))
+                    and np.isfinite(float(eff_nd_warp))
+                    else None
+                )
+            arr, (lon_min, lon_max, lat_min, lat_max) = (
+                _geo_io.warp_raster_to_wgs84_pyproj(
+                    arr,
+                    crs=eff_crs,
+                    extent=(lon_min, lon_max, lat_min, lat_max),
+                    affine=eff_affine,
+                    interp=str(interp),
+                    nodata=warp_nd,
+                    out_shape=(out_rows, out_cols),
+                    context="geo_raster",
+                )
+            )
+            eff_source_crs = "EPSG:4326"
+            eff_affine = None
+            if arr.ndim == 3:
+                warped_rgba_already_masked = True
+
+        rust_source_crs = (
+            eff_source_crs
+            if eff_source_crs is not None and eff_source_crs != "EPSG:4326"
+            else None
+        )
+
         # 3D RGB / RGBA raster branch
         if arr.ndim == 3:
             if arr.shape[2] not in (3, 4):
@@ -15335,45 +15430,50 @@ class Axes:
                     f"3D geo_raster expects 3 (RGB) or 4 (RGBA) channels, got shape {arr.shape}"
                 )
             nrows_im, ncols_im, nch = arr.shape
-            raw_f = arr.astype(np.float64, copy=False)
-            invalid_mask = np.any(~np.isfinite(raw_f), axis=2)
+            if warped_rgba_already_masked and arr.dtype == np.uint8 and nch == 4:
+                rgba_u8 = np.ascontiguousarray(arr, dtype=np.uint8)
+            else:
+                raw_f = arr.astype(np.float64, copy=False)
+                invalid_mask = np.any(~np.isfinite(raw_f), axis=2)
 
-            rgb_nodata = nodata if nodata is not None else detected_nodata
-            if rgb_nodata is not None:
-                if isinstance(rgb_nodata, (tuple, list, np.ndarray)):
-                    nd_vec = np.asarray(rgb_nodata, dtype=np.float64).ravel()
-                    if nd_vec.size not in (3, 4):
-                        raise ValueError(
-                            f"RGB/RGBA nodata sequence must have 3 or 4 values, got {nd_vec.size}"
-                        )
-                    ch_n = min(nch, nd_vec.size)
-                    tol = 1e-6 * np.maximum(np.abs(nd_vec[:ch_n]), 1.0)
-                    nd_match = np.all(
-                        np.abs(raw_f[:, :, :ch_n] - nd_vec[:ch_n]) <= tol, axis=2
-                    )
-                    invalid_mask |= nd_match
-                else:
-                    nd_scalar = float(rgb_nodata)
-                    if np.isfinite(nd_scalar):
-                        tol = 1e-6 * max(abs(nd_scalar), 1.0)
+                rgb_nodata = nodata if nodata is not None else detected_nodata
+                if rgb_nodata is not None:
+                    if isinstance(rgb_nodata, (tuple, list, np.ndarray)):
+                        nd_vec = np.asarray(rgb_nodata, dtype=np.float64).ravel()
+                        if nd_vec.size not in (3, 4):
+                            raise ValueError(
+                                f"RGB/RGBA nodata sequence must have 3 or 4 values, got {nd_vec.size}"
+                            )
+                        ch_n = min(nch, nd_vec.size)
+                        tol = 1e-6 * np.maximum(np.abs(nd_vec[:ch_n]), 1.0)
                         nd_match = np.all(
-                            np.abs(raw_f[:, :, :3] - nd_scalar) <= tol, axis=2
+                            np.abs(raw_f[:, :, :ch_n] - nd_vec[:ch_n]) <= tol, axis=2
                         )
                         invalid_mask |= nd_match
+                    else:
+                        nd_scalar = float(rgb_nodata)
+                        if np.isfinite(nd_scalar):
+                            tol = 1e-6 * max(abs(nd_scalar), 1.0)
+                            nd_match = np.all(
+                                np.abs(raw_f[:, :, :3] - nd_scalar) <= tol, axis=2
+                            )
+                            invalid_mask |= nd_match
 
-            if arr.dtype.kind == "f":
-                safe_f = np.where(np.isfinite(raw_f), raw_f, 0.0)
-                rgb_u8 = np.clip(np.round(safe_f * 255.0), 0.0, 255.0).astype(np.uint8)
-            else:
-                rgb_u8 = np.clip(arr, 0, 255).astype(np.uint8)
-            if nch == 3:
-                rgba_u8 = np.empty((nrows_im, ncols_im, 4), dtype=np.uint8)
-                rgba_u8[:, :, :3] = rgb_u8
-                rgba_u8[:, :, 3] = 255
-            else:
-                rgba_u8 = np.array(rgb_u8, dtype=np.uint8, copy=True)
-            if np.any(invalid_mask):
-                rgba_u8[invalid_mask] = 0
+                if arr.dtype.kind == "f":
+                    safe_f = np.where(np.isfinite(raw_f), raw_f, 0.0)
+                    rgb_u8 = np.clip(np.round(safe_f * 255.0), 0.0, 255.0).astype(
+                        np.uint8
+                    )
+                else:
+                    rgb_u8 = np.clip(arr, 0, 255).astype(np.uint8)
+                if nch == 3:
+                    rgba_u8 = np.empty((nrows_im, ncols_im, 4), dtype=np.uint8)
+                    rgba_u8[:, :, :3] = rgb_u8
+                    rgba_u8[:, :, 3] = 255
+                else:
+                    rgba_u8 = np.array(rgb_u8, dtype=np.uint8, copy=True)
+                if np.any(invalid_mask):
+                    rgba_u8[invalid_mask] = 0
             self._handle.add_geo_rgba_raster(
                 self._id,
                 rgba_u8.tobytes(),
@@ -15389,6 +15489,8 @@ class Axes:
                 alpha=float(alpha),
                 label=label,
                 zorder=int(zorder) if zorder is not None else None,
+                source_crs=rust_source_crs,
+                affine=eff_affine,
             )
             mappable = Mappable("Viridis", 0.0, 1.0, self._id)
             self._last_mappable = mappable
@@ -15451,6 +15553,8 @@ class Axes:
             alpha=float(alpha),
             label=label,
             zorder=int(zorder) if zorder is not None else None,
+            source_crs=rust_source_crs,
+            affine=eff_affine,
         )
         mappable.vmin = float(lo)
         mappable.vmax = float(hi)
@@ -15466,6 +15570,7 @@ class Axes:
         self,
         source: Any,
         *,
+        crs: Any = None,
         facecolor: Any = None,
         edgecolor: Any = None,
         linewidth: float = 0.8,
@@ -15497,6 +15602,11 @@ class Axes:
             ``.parquet``/``.geoparquet`` (GeoParquet); a GeoJSON dict or string;
             or any object implementing ``__geo_interface__`` (e.g. ``GeoDataFrame``,
             ``shapely`` geometries).
+        crs : str, Mapping, or CRS-like, optional
+            Explicit source CRS overriding any CRS embedded in a Shapefile ``.prj``,
+            GeoParquet metadata, or ``__geo_interface__`` object. Coordinates are
+            reprojected exactly once from ``crs`` to WGS84 (built-in CRSs in pure Rust;
+            exotic CRSs via ``pyproj`` when installed).
         facecolor, edgecolor : color-like, optional
             Fill and stroke colors for polygon geometries.
         linewidth : float, default 0.8
@@ -15541,7 +15651,7 @@ class Axes:
 
         from . import geo_io as _geo_io
 
-        fc = _geo_io.load_geo_vector(source)
+        fc = _geo_io.load_geo_vector(source, crs=crs)
         raw_features = fc.get("features", [])
 
         def _coerce_hex(col_val: Any) -> str | None:

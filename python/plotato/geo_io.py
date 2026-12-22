@@ -28,7 +28,7 @@ import math
 import os
 import re
 import struct
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +60,7 @@ _GEOGRAPHIC_EPSG_CODES = frozenset(
         404000,  # CRS:84 / spherical earth
     }
 )
-_EPSG_RE = re.compile(r"\bepsg\s*:\s*(\d+)\b", re.IGNORECASE)
+_EPSG_RE = re.compile(r"^\s*epsg\s*:\s*(\d+)\s*$", re.IGNORECASE)
 
 
 def _is_xarray_dataarray(obj: Any) -> bool:
@@ -143,7 +143,75 @@ def _centers_to_extent_1d(vals: np.ndarray) -> tuple[float, float]:
     return (min(edge_start, edge_end), max(edge_start, edge_end))
 
 
-def _extract_cf_crs_from_attrs(attrs: Mapping[str, Any]) -> str | None:
+def _finite_float_attr(
+    attrs: Mapping[str, Any], key: str, default: float | None = None
+) -> float | None:
+    if key not in attrs or attrs[key] is None:
+        return default
+    try:
+        val = float(attrs[key])
+    except (TypeError, ValueError):
+        return float("nan")
+    return val
+
+
+def _cf_ellipsoid_status(attrs: Mapping[str, Any]) -> str:
+    """Classify CF grid_mapping ellipsoid attributes: 'wgs84', 'wgs84_sphere', 'unspecified', or 'other'."""
+    has_any = any(
+        attrs.get(k) is not None
+        for k in (
+            "earth_radius",
+            "semi_major_axis",
+            "semi_minor_axis",
+            "inverse_flattening",
+            "reference_ellipsoid_name",
+            "horizontal_datum_name",
+        )
+    )
+    if not has_any:
+        return "unspecified"
+
+    er = _finite_float_attr(attrs, "earth_radius")
+    a = _finite_float_attr(attrs, "semi_major_axis")
+    b = _finite_float_attr(attrs, "semi_minor_axis")
+    rf = _finite_float_attr(attrs, "inverse_flattening")
+    for v in (er, a, b, rf):
+        if v is not None and not math.isfinite(v):
+            return "other"
+
+    if er is not None:
+        return "wgs84_sphere" if abs(er - 6_378_137.0) < 1.0 else "other"
+
+    if a is not None:
+        if abs(a - 6_378_137.0) >= 1.0:
+            return "other"
+        if b is not None and abs(b - 6_378_137.0) < 1.0 and rf is None:
+            return "wgs84_sphere"
+        if rf is not None and abs(rf - 298.257_223_563) < 1e-3:
+            return "wgs84"
+        if b is not None and abs(b - 6_356_752.314_245) < 1.0:
+            return "wgs84"
+        return "other"
+
+    if b is not None or rf is not None:
+        return "other"
+
+    ell_name = str(attrs.get("reference_ellipsoid_name", "")).strip().lower()
+    dat_name = str(attrs.get("horizontal_datum_name", "")).strip().lower()
+    if ell_name and ell_name not in (
+        "wgs 84",
+        "wgs84",
+        "wgs_1984",
+        "grs 1980",
+        "grs80",
+    ):
+        return "other"
+    if dat_name and dat_name not in ("wgs 84", "wgs84", "wgs_1984", "nad83", "etrs89"):
+        return "other"
+    return "wgs84"
+
+
+def _extract_cf_crs_from_attrs(attrs: Mapping[str, Any]) -> Any:
     if not attrs:
         return None
     for key in (
@@ -167,21 +235,122 @@ def _extract_cf_crs_from_attrs(attrs: Mapping[str, Any]) -> str | None:
                 return f"EPSG:{s}"
             return s
     gm_name = str(attrs.get("grid_mapping_name", "")).strip().lower()
-    if gm_name:
-        if gm_name == "latitude_longitude":
+    if not gm_name:
+        return None
+
+    ell_status = _cf_ellipsoid_status(attrs)
+    cf_dict = dict(attrs)
+
+    if gm_name == "latitude_longitude":
+        if ell_status in ("unspecified", "wgs84"):
             return "EPSG:4326"
-        return gm_name
-    return None
+        return cf_dict
+
+    if gm_name == "rotated_latitude_longitude":
+        # Preserve complete CF dict (grid_north_pole_latitude/longitude) when parameters exist!
+        if len(cf_dict) > 1:
+            return cf_dict
+        return "rotated_latitude_longitude"
+
+    if gm_name == "transverse_mercator":
+        if ell_status in ("unspecified", "wgs84"):
+            lon0 = _finite_float_attr(attrs, "longitude_of_central_meridian", 0.0)
+            lat0 = _finite_float_attr(attrs, "latitude_of_projection_origin", 0.0)
+            k0 = _finite_float_attr(attrs, "scale_factor_at_central_meridian", 1.0)
+            fe = _finite_float_attr(attrs, "false_easting", 0.0)
+            fn = _finite_float_attr(attrs, "false_northing", 0.0)
+            if (
+                lon0 is not None
+                and lat0 is not None
+                and k0 is not None
+                and fe is not None
+                and fn is not None
+                and all(math.isfinite(v) for v in (lon0, lat0, k0, fe, fn))
+                and abs(lat0) < 1e-9
+                and abs(k0 - 0.9996) < 1e-6
+                and abs(fe - 500_000.0) < 1e-3
+                and (abs(fn) < 1e-3 or abs(fn - 10_000_000.0) < 1e-3)
+            ):
+                z_f = (lon0 + 183.0) / 6.0
+                z_i = int(round(z_f))
+                if abs(z_f - z_i) < 1e-6 and 1 <= z_i <= 60:
+                    code = (32700 + z_i) if fn > 1_000_000.0 else (32600 + z_i)
+                    return f"EPSG:{code}"
+        return cf_dict
+
+    if gm_name == "polar_stereographic":
+        if ell_status in ("unspecified", "wgs84"):
+            lat0 = _finite_float_attr(attrs, "latitude_of_projection_origin", 90.0)
+            lon0 = _finite_float_attr(
+                attrs,
+                "straight_vertical_longitude_from_pole",
+                _finite_float_attr(attrs, "longitude_of_projection_origin", 0.0),
+            )
+            lat_ts = _finite_float_attr(attrs, "standard_parallel", lat0)
+            k0 = _finite_float_attr(attrs, "scale_factor_at_projection_origin", None)
+            fe = _finite_float_attr(attrs, "false_easting", 0.0)
+            fn = _finite_float_attr(attrs, "false_northing", 0.0)
+            if (
+                lat0 is not None
+                and lon0 is not None
+                and lat_ts is not None
+                and fe is not None
+                and fn is not None
+                and all(math.isfinite(v) for v in (lat0, lon0, lat_ts, fe, fn))
+                and abs(abs(lat0) - 90.0) < 1e-6
+                and abs(fe) < 1e-3
+                and abs(fn) < 1e-3
+                and (k0 is None or (math.isfinite(k0) and abs(k0 - 1.0) < 1e-9))
+                and (
+                    attrs.get("standard_parallel") is not None
+                    or k0 is None
+                    or abs(k0 - 1.0) < 1e-9
+                )
+            ):
+                return (
+                    f"+proj=stere +lat_0={lat0} +lat_ts={lat_ts} +lon_0={lon0} "
+                    f"+x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
+                )
+        return cf_dict
+
+    if gm_name == "mercator":
+        # Strictly require explicit WGS84 sphere for EPSG:3857; ellipsoidal CF Mercator delegates to pyproj!
+        if ell_status == "wgs84_sphere":
+            lon0 = _finite_float_attr(attrs, "longitude_of_projection_origin", 0.0)
+            lat_ts = _finite_float_attr(attrs, "standard_parallel", 0.0)
+            k0 = _finite_float_attr(attrs, "scale_factor_at_projection_origin", 1.0)
+            fe = _finite_float_attr(attrs, "false_easting", 0.0)
+            fn = _finite_float_attr(attrs, "false_northing", 0.0)
+            if (
+                lon0 is not None
+                and lat_ts is not None
+                and k0 is not None
+                and fe is not None
+                and fn is not None
+                and all(math.isfinite(v) for v in (lon0, lat_ts, k0, fe, fn))
+                and abs(lon0) < 1e-9
+                and abs(lat_ts) < 1e-9
+                and abs(k0 - 1.0) < 1e-9
+                and abs(fe) < 1e-3
+                and abs(fn) < 1e-3
+            ):
+                return "EPSG:3857"
+        return cf_dict
+
+    # Preserve complete CF grid_mapping dict for pyproj.CRS.from_cf(...) fallback!
+    if len(cf_dict) > 1:
+        return cf_dict
+    return gm_name
 
 
-def _detect_cf_crs(da: Any) -> str | None:
+def _detect_cf_crs(da: Any) -> Any:
     # 1. rioxarray accessor when available
     rio = getattr(da, "rio", None)
     if rio is not None:
         try:
             rio_crs = rio.crs
             if rio_crs is not None:
-                return str(rio_crs)
+                return rio_crs
         except Exception:
             pass
 
@@ -226,35 +395,51 @@ def _detect_cf_crs(da: Any) -> str | None:
 
 
 def _is_geographic_crs(crs: Any) -> bool:
-    """Return True if ``crs`` is absent or clearly a geographic lon/lat degree CRS.
+    """Return True if ``crs`` is absent or clearly a non-derived geographic lon/lat degree CRS.
 
     Returns False for any projected CRS (UTM, Web Mercator, LCC, PROJCS/PROJCRS WKT,
-    non-longlat PROJ4 strings, or projected EPSG codes such as ``EPSG:32631``).
+    non-longlat PROJ4 strings, projected EPSG codes such as ``EPSG:32631``) AND for
+    derived geographic CRSs such as CF rotated-pole (`DERIVINGCONVERSION` / `is_derived`).
     """
     if crs is None:
         return True
 
-    # rasterio.crs.CRS / pyproj.CRS objects expose `.is_geographic` directly
+    # rasterio.crs.CRS / pyproj.CRS objects expose `.is_geographic` (but rotated pole
+    # has is_geographic=True AND is_derived=True!)
     if hasattr(crs, "is_geographic"):
         try:
+            if getattr(crs, "is_derived", False):
+                return False
+            if hasattr(crs, "to_wkt"):
+                wkt_low = str(crs.to_wkt()).lower()
+                if "derivingconversion" in wkt_low or "pole rotation" in wkt_low:
+                    return False
             return bool(crs.is_geographic)
         except Exception:
             pass
 
-    # PROJJSON dict (as stored in GeoParquet `b"geo"` metadata)
+    # PROJJSON or CF grid_mapping dict
     if isinstance(crs, Mapping):
+        if "grid_mapping_name" in crs:
+            return str(crs["grid_mapping_name"]).strip().lower() == "latitude_longitude"
         ctype = str(crs.get("type", "")).strip().lower()
         if ctype in (
             "projectedcrs",
             "compoundcrs",
             "derivedprojectedcrs",
+            "derivedgeographiccrs",
             "engineeringcrs",
+        ):
+            return False
+        if (
+            "conversion" in crs
+            or "projection" in crs
+            or "deriving_conversion" in crs
+            or "base_crs" in crs
         ):
             return False
         if ctype == "geographiccrs":
             return True
-        if "conversion" in crs or "projection" in crs:
-            return False
         cid = crs.get("id")
         if isinstance(cid, Mapping):
             auth = str(cid.get("authority", "")).strip().upper()
@@ -275,22 +460,27 @@ def _is_geographic_crs(crs: Any) -> bool:
     if not low:
         return True
 
-    # Explicitly projected WKT / PROJ4 checks MUST run BEFORE checking for "wgs 84"
-    # because projected WKTs embed a nested GEOGCS["WGS 84", ...].
+    # Explicitly projected / derived WKT / PROJ4 checks MUST run BEFORE checking geographic shortcuts
     if re.search(
-        r"\b(?:projcs|projcrs|projectedcrs|compoundcrs|boundcrs|local_cs)\s*\[",
+        r"\b(?:projcs|projcrs|projectedcrs|compoundcrs|boundcrs|local_cs|derivingconversion|basegeogcrs|basegeodcrs)\s*\[",
         low,
     ):
         return False
+    if "pole rotation" in low or "rotated_latitude_longitude" in low:
+        return False
     if "+proj=" in low:
+        if "+o_proj=" in low:
+            return False
         return "+proj=longlat" in low or "+proj=latlong" in low
 
-    # Explicit EPSG:<code> string (e.g. EPSG:4326 vs EPSG:32631)
-    m = _EPSG_RE.search(low)
+    # Exact EPSG:<code> string only (rejects e.g. EPSG:4326.1 or EPSG:+4326)
+    m = _EPSG_RE.match(low)
     if m is not None:
         return int(m.group(1)) in _GEOGRAPHIC_EPSG_CODES
 
     if re.match(r"^\s*(?:geogcs|geogcrs|geographiccrs)\s*\[", low):
+        if "rotated" in low:
+            return False
         return True
 
     if low in (
@@ -312,6 +502,8 @@ def _is_geographic_crs(crs: Any) -> bool:
 
 def _format_crs_label(crs: Any) -> str:
     if isinstance(crs, Mapping):
+        if "grid_mapping_name" in crs:
+            return f"CF:{crs['grid_mapping_name']}"
         cid = crs.get("id")
         if (
             isinstance(cid, Mapping)
@@ -325,12 +517,519 @@ def _format_crs_label(crs: Any) -> str:
     return s if len(s) <= 120 else s[:117] + "..."
 
 
+def _crs_to_parseable_str(crs: Any) -> str | None:
+    """Convert any CRS representation (str, rasterio/pyproj CRS, PROJJSON/CF dict) to a string for Rust parsing."""
+    if crs is None:
+        return None
+    if isinstance(crs, Mapping):
+        if "grid_mapping_name" in crs:
+            # CF dicts only reach here if they did NOT reduce to a built-in EPSG/PROJ string
+            return None
+        ctype = str(crs.get("type", "")).strip().lower()
+        if (
+            "deriving_conversion" in crs
+            or ctype
+            in ("derivedgeographiccrs", "derivedprojectedcrs", "derivedverticalcrs")
+            or ("base_crs" in crs and ctype != "projectedcrs")
+        ):
+            return None
+        cid = crs.get("id")
+        if isinstance(cid, Mapping):
+            auth = str(cid.get("authority", "")).strip().upper()
+            code = cid.get("code")
+            if auth == "EPSG" and code is not None:
+                try:
+                    return f"EPSG:{int(code)}"
+                except (TypeError, ValueError):
+                    pass
+            if auth == "OGC" and str(code).upper() in ("CRS84", "CRS84H"):
+                return "CRS:84"
+        name = crs.get("name")
+        if name:
+            return str(name)
+        return None
+    if getattr(crs, "is_derived", False):
+        if not getattr(crs, "is_projected", False):
+            return None
+        if hasattr(crs, "to_wkt"):
+            try:
+                if "derivingconversion" in str(crs.to_wkt()).lower():
+                    return None
+            except Exception:
+                return None
+    if hasattr(crs, "to_epsg"):
+        try:
+            epsg = crs.to_epsg()
+            if epsg is not None:
+                return f"EPSG:{int(epsg)}"
+        except Exception:
+            pass
+    if hasattr(crs, "to_wkt"):
+        try:
+            wkt = crs.to_wkt()
+            if wkt:
+                return str(wkt)
+        except Exception:
+            pass
+    s = str(crs).strip()
+    return s if s else None
+
+
+def parse_builtin_crs(crs: Any) -> str | None:
+    """Resolve ``crs`` into a canonical built-in pure-Rust CRS string, or ``None`` if exotic."""
+    crs_str = _crs_to_parseable_str(crs)
+    if not crs_str:
+        return None
+    from . import _plotato
+
+    return _plotato.parse_input_crs(crs_str)
+
+
+def _unsupported_crs_error(crs: Any, context: str = "Geospatial data") -> ValueError:
+    return ValueError(
+        f"{context} uses projected CRS {_format_crs_label(crs)!r} which is outside Plotato's "
+        "built-in pure-Rust CRS set (EPSG:4326, EPSG:3857, UTM EPSG:32601-32660 / "
+        "32701-32760, and WGS84 Polar Stereographic EPSG:3413 / EPSG:3031). "
+        "Install `pyproj` (`pip install pyproj`) for automatic reprojection of exotic CRSs."
+    )
+
+
+def _reject_malformed_epsg_str(crs: Any, *, context: str) -> None:
+    if isinstance(crs, str):
+        stripped = crs.strip()
+        if re.match(r"^epsg\s*:", stripped, re.IGNORECASE) and not re.fullmatch(
+            r"epsg\s*:\s*\d+", stripped, re.IGNORECASE
+        ):
+            raise ValueError(
+                f"{context} uses invalid EPSG specification {crs!r}; "
+                "expected 'EPSG:<digits>' (e.g. 'EPSG:4326' or 'EPSG:32631')."
+            )
+
+
+def _get_pyproj_transformer(
+    src_crs: Any, dst_crs: Any, *, context: str = "Geospatial data"
+) -> Any:
+    _reject_malformed_epsg_str(src_crs, context=context)
+    _reject_malformed_epsg_str(dst_crs, context=context)
+    try:
+        import pyproj
+    except ImportError as exc:
+        raise _unsupported_crs_error(src_crs, context=context) from exc
+    try:
+        if isinstance(src_crs, Mapping) and "grid_mapping_name" in src_crs:
+            src_crs = pyproj.CRS.from_cf(dict(src_crs))
+        if isinstance(dst_crs, Mapping) and "grid_mapping_name" in dst_crs:
+            dst_crs = pyproj.CRS.from_cf(dict(dst_crs))
+        try:
+            return pyproj.Transformer.from_crs(src_crs, dst_crs, always_xy=True)
+        except Exception:
+            # Handle minimal PROJJSON dicts that carry an authoritative id (e.g. EPSG:2154)
+            if isinstance(src_crs, Mapping):
+                cid = src_crs.get("id")
+                if (
+                    isinstance(cid, Mapping)
+                    and cid.get("authority")
+                    and cid.get("code") is not None
+                ):
+                    return pyproj.Transformer.from_crs(
+                        f"{cid['authority']}:{cid['code']}", dst_crs, always_xy=True
+                    )
+            raise
+    except Exception as exc:
+        raise ValueError(
+            f"{context} uses unsupported or invalid projected CRS {_format_crs_label(src_crs)!r}: {exc}"
+        ) from exc
+
+
+def reproject_coords_to_wgs84(
+    xs: Any, ys: Any, crs: Any, *, context: str = "Geospatial coordinates"
+) -> tuple[np.ndarray, np.ndarray]:
+    """Transform 1D ``(xs, ys)`` arrays from ``crs`` to WGS84 ``(lon_deg, lat_deg)``.
+
+    Uses Plotato's pure-Rust CRS engine for built-in CRSs (UTM, Web Mercator, Polar
+    Stereographic, WGS84) and falls back to ``pyproj`` when installed for exotic CRSs.
+    """
+    x_arr = np.ascontiguousarray(np.asarray(xs, dtype=np.float64).ravel())
+    y_arr = np.ascontiguousarray(np.asarray(ys, dtype=np.float64).ravel())
+    if x_arr.size != y_arr.size:
+        raise ValueError(
+            f"xs and ys must have identical lengths, got {x_arr.size} and {y_arr.size}"
+        )
+    if crs is None or _is_geographic_crs(crs):
+        return x_arr, y_arr
+
+    builtin = parse_builtin_crs(crs)
+    if builtin is not None:
+        from . import _plotato
+
+        lons, lats = _plotato.reproject_coords_to_wgs84(builtin, x_arr, y_arr)
+        return np.asarray(lons, dtype=np.float64), np.asarray(lats, dtype=np.float64)
+
+    transformer = _get_pyproj_transformer(crs, "EPSG:4326", context=context)
+    if x_arr.size == 1:
+        lon_s, lat_s = transformer.transform(float(x_arr[0]), float(y_arr[0]))
+        return (
+            np.array([float(lon_s)], dtype=np.float64),
+            np.array([float(lat_s)], dtype=np.float64),
+        )
+    lons, lats = transformer.transform(x_arr, y_arr)
+    return (
+        np.ascontiguousarray(np.asarray(lons, dtype=np.float64)),
+        np.ascontiguousarray(np.asarray(lats, dtype=np.float64)),
+    )
+
+
+def reproject_geojson_to_wgs84(
+    fc: dict[str, Any], crs: Any, *, context: str = "Vector source"
+) -> dict[str, Any]:
+    """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84."""
+    if crs is None or _is_geographic_crs(crs):
+        return fc
+
+    # Validate CRS support early (even on empty FeatureCollections so unsupported CRSs raise)
+    builtin = parse_builtin_crs(crs)
+    transformer = None
+    if builtin is None:
+        transformer = _get_pyproj_transformer(crs, "EPSG:4326", context=context)
+
+    xs_list: list[float] = []
+    ys_list: list[float] = []
+
+    def _collect_coords(obj: Any) -> None:
+        if not isinstance(obj, (list, tuple)) or not obj:
+            return
+        if isinstance(obj[0], (int, float, np.number)):
+            if len(obj) >= 2:
+                xs_list.append(float(obj[0]))
+                ys_list.append(float(obj[1]))
+            return
+        for item in obj:
+            _collect_coords(item)
+
+    def _collect_geom(geom: Any) -> None:
+        if not isinstance(geom, Mapping):
+            return
+        if geom.get("type") == "GeometryCollection":
+            for sub in geom.get("geometries", []):
+                _collect_geom(sub)
+        elif "coordinates" in geom:
+            _collect_coords(geom["coordinates"])
+
+    for feat in fc.get("features", []):
+        if isinstance(feat, Mapping):
+            _collect_geom(feat.get("geometry"))
+
+    if not xs_list:
+        return fc
+
+    x_arr = np.asarray(xs_list, dtype=np.float64)
+    y_arr = np.asarray(ys_list, dtype=np.float64)
+    if builtin is not None:
+        from . import _plotato
+
+        lons_arr, lats_arr = _plotato.reproject_coords_to_wgs84(builtin, x_arr, y_arr)
+        lons_arr = np.asarray(lons_arr, dtype=np.float64)
+        lats_arr = np.asarray(lats_arr, dtype=np.float64)
+    else:
+        if x_arr.size == 1:
+            lon_s, lat_s = transformer.transform(float(x_arr[0]), float(y_arr[0]))
+            lons_arr = np.array([float(lon_s)], dtype=np.float64)
+            lats_arr = np.array([float(lat_s)], dtype=np.float64)
+        else:
+            lons_t, lats_t = transformer.transform(x_arr, y_arr)
+            lons_arr = np.asarray(lons_t, dtype=np.float64)
+            lats_arr = np.asarray(lats_t, dtype=np.float64)
+
+    cursor = [0]
+
+    def _replace_coords(obj: Any) -> Any:
+        if not isinstance(obj, (list, tuple)) or not obj:
+            return obj
+        if isinstance(obj[0], (int, float, np.number)):
+            if len(obj) >= 2:
+                idx = cursor[0]
+                cursor[0] = idx + 1
+                return [float(lons_arr[idx]), float(lats_arr[idx])]
+            return list(obj)
+        return [_replace_coords(item) for item in obj]
+
+    def _replace_geom(geom: Any) -> Any:
+        if not isinstance(geom, Mapping):
+            return geom
+        out_g = dict(geom)
+        if out_g.get("type") == "GeometryCollection":
+            out_g["geometries"] = [
+                _replace_geom(sub) for sub in out_g.get("geometries", [])
+            ]
+        elif "coordinates" in out_g:
+            out_g["coordinates"] = _replace_coords(out_g["coordinates"])
+        return out_g
+
+    out_features = []
+    for feat in fc.get("features", []):
+        if isinstance(feat, Mapping):
+            f_copy = dict(feat)
+            f_copy["geometry"] = _replace_geom(f_copy.get("geometry"))
+            out_features.append(f_copy)
+    return {"type": "FeatureCollection", "features": out_features}
+
+
+def warp_raster_to_wgs84_pyproj(
+    arr: np.ndarray,
+    *,
+    crs: Any,
+    extent: tuple[float, float, float, float] | None = None,
+    affine: Sequence[float] | None = None,
+    interp: str = "bilinear",
+    nodata: float | None = None,
+    out_shape: tuple[int, int] | None = None,
+    context: str = "Projected raster",
+) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """Warp a scalar (2D) or RGB/RGBA (3D) raster from an exotic projected CRS to WGS84 via ``pyproj``."""
+    fwd_to_wgs = _get_pyproj_transformer(crs, "EPSG:4326", context=context)
+    inv_from_wgs = _get_pyproj_transformer("EPSG:4326", crs, context=context)
+
+    src_rows, src_cols = arr.shape[0], arr.shape[1]
+    if affine is not None:
+        gt = [float(v) for v in affine]
+        if len(gt) != 6 or not all(math.isfinite(v) for v in gt):
+            raise ValueError(f"affine must be 6 finite floats, got {affine!r}")
+    elif extent is not None:
+        x0, x1, y0, y1 = (float(v) for v in extent)
+        gt = [x0, (x1 - x0) / src_cols, 0.0, y1, 0.0, (y0 - y1) / src_rows]
+    else:
+        raise ValueError("Projected raster requires `extent` or `affine`")
+
+    ox, pxx, rx, oy, ry, pxy = gt
+    det = pxx * pxy - rx * ry
+    if not math.isfinite(det) or abs(det) <= 1e-24:
+        raise ValueError(f"Degenerate affine geotransform (det={det}): {gt}")
+    inv_det = 1.0 / det
+    inv_xx = pxy * inv_det
+    inv_xy = -rx * inv_det
+    inv_yx = -ry * inv_det
+    inv_yy = pxx * inv_det
+
+    # Compute WGS84 bounding box from dense boundary + interior sample grid
+    grid_c, grid_r = np.meshgrid(
+        np.linspace(0.0, float(src_cols), 33),
+        np.linspace(0.0, float(src_rows), 33),
+    )
+    sx_b = ox + grid_c * pxx + grid_r * rx
+    sy_b = oy + grid_c * ry + grid_r * pxy
+    lon_b, lat_b = fwd_to_wgs.transform(sx_b, sy_b)
+    lon_b = np.asarray(lon_b, dtype=np.float64)
+    lat_b = np.asarray(lat_b, dtype=np.float64)
+    valid_b = np.isfinite(lon_b) & np.isfinite(lat_b)
+    if not np.any(valid_b):
+        raise ValueError(
+            f"{context} with CRS {_format_crs_label(crs)!r} produced no finite WGS84 coordinates"
+        )
+    lon_min = float(np.min(lon_b[valid_b]))
+    lon_max = float(np.max(lon_b[valid_b]))
+    lat_min = float(np.min(lat_b[valid_b]))
+    lat_max = float(np.max(lat_b[valid_b]))
+    # Analytically test North and South Poles via inverse affine so pole-containing rasters
+    # never truncate the polar cap!
+    for pole_lat in (90.0, -90.0):
+        try:
+            px_p, py_p = inv_from_wgs.transform(0.0, pole_lat)
+            if math.isfinite(px_p) and math.isfinite(py_p):
+                pc = inv_xx * (px_p - ox) + inv_xy * (py_p - oy)
+                pr = inv_yx * (px_p - ox) + inv_yy * (py_p - oy)
+                if -1e-9 <= pc <= src_cols + 1e-9 and -1e-9 <= pr <= src_rows + 1e-9:
+                    lon_min, lon_max = -180.0, 180.0
+                    if pole_lat > 0.0:
+                        lat_max = 90.0
+                    else:
+                        lat_min = -90.0
+        except Exception:
+            pass
+    if lon_max <= lon_min or lat_max <= lat_min:
+        raise ValueError(
+            f"{context} with CRS {_format_crs_label(crs)!r} collapsed to degenerate WGS84 bounds"
+        )
+
+    if out_shape is not None:
+        g_rows = max(min(max(src_rows, int(out_shape[0])), 1024), 32)
+        g_cols = max(min(max(src_cols, int(out_shape[1])), 1024), 32)
+    else:
+        g_rows = max(min(src_rows, 1024), 32)
+        g_cols = max(min(src_cols, 1024), 32)
+
+    lon_1d = lon_min + (np.arange(g_cols, dtype=np.float64) + 0.5) * (
+        (lon_max - lon_min) / g_cols
+    )
+    lat_1d = lat_max - (np.arange(g_rows, dtype=np.float64) + 0.5) * (
+        (lat_max - lat_min) / g_rows
+    )
+    lon_2d, lat_2d = np.meshgrid(lon_1d, lat_1d)
+    src_x, src_y = inv_from_wgs.transform(lon_2d, lat_2d)
+    src_x = np.asarray(src_x, dtype=np.float64)
+    src_y = np.asarray(src_y, dtype=np.float64)
+
+    dx = src_x - ox
+    dy = src_y - oy
+    col_edge = inv_xx * dx + inv_xy * dy
+    row_edge = inv_yx * dx + inv_yy * dy
+    in_bounds = (
+        np.isfinite(col_edge)
+        & np.isfinite(row_edge)
+        & (col_edge >= -1e-9)
+        & (col_edge <= src_cols + 1e-9)
+        & (row_edge >= -1e-9)
+        & (row_edge <= src_rows + 1e-9)
+    )
+
+    u = np.clip(col_edge, 0.0, float(src_cols)) - 0.5
+    v = np.clip(row_edge, 0.0, float(src_rows)) - 0.5
+    use_nearest = str(interp).strip().lower() in ("nearest", "near", "nn")
+
+    if arr.ndim == 2:
+        src_f = np.asarray(arr, dtype=np.float64)
+        valid_src = np.isfinite(src_f)
+        if nodata is not None and math.isfinite(float(nodata)):
+            tol = 1e-12 * max(abs(float(nodata)), 1.0)
+            valid_src &= np.abs(src_f - float(nodata)) > tol
+        src_clean = np.where(valid_src, src_f, 0.0)
+        out = np.full((g_rows, g_cols), np.nan, dtype=np.float64)
+        if use_nearest:
+            c_idx = np.clip(np.rint(u).astype(np.intp), 0, src_cols - 1)
+            r_idx = np.clip(np.rint(v).astype(np.intp), 0, src_rows - 1)
+            ok = in_bounds & valid_src[r_idx, c_idx]
+            out[ok] = src_clean[r_idx[ok], c_idx[ok]]
+        else:
+            uc = np.clip(u, 0.0, float(src_cols - 1))
+            vc = np.clip(v, 0.0, float(src_rows - 1))
+            c0 = np.floor(uc).astype(np.intp)
+            r0 = np.floor(vc).astype(np.intp)
+            c1 = np.minimum(c0 + 1, src_cols - 1)
+            r1 = np.minimum(r0 + 1, src_rows - 1)
+            tx = uc - c0
+            ty = vc - r0
+            w00 = (1.0 - tx) * (1.0 - ty) * valid_src[r0, c0]
+            w01 = tx * (1.0 - ty) * valid_src[r0, c1]
+            w10 = (1.0 - tx) * ty * valid_src[r1, c0]
+            w11 = tx * ty * valid_src[r1, c1]
+            w_sum = w00 + w01 + w10 + w11
+            ok = in_bounds & (w_sum >= 0.5 - 1e-12)
+            num = (
+                w00 * src_clean[r0, c0]
+                + w01 * src_clean[r0, c1]
+                + w10 * src_clean[r1, c0]
+                + w11 * src_clean[r1, c1]
+            )
+            out[ok] = num[ok] / w_sum[ok]
+        return out, (lon_min, lon_max, lat_min, lat_max)
+
+    # 3D RGB/RGBA branch (supports nodata masking in original dtype/scale + premultiplied bilinear)
+    nch = arr.shape[2]
+    src_f = arr.astype(np.float64, copy=False)
+    invalid_mask = np.any(~np.isfinite(src_f), axis=2)
+    if nodata is not None:
+        if isinstance(nodata, (tuple, list, np.ndarray)):
+            nd_vec = np.asarray(nodata, dtype=np.float64).ravel()
+            if nd_vec.size not in (3, 4):
+                raise ValueError(
+                    f"RGB/RGBA nodata sequence must have 3 or 4 values, got {nd_vec.size}"
+                )
+            ch_n = min(nch, nd_vec.size)
+            tol = 1e-6 * np.maximum(np.abs(nd_vec[:ch_n]), 1.0)
+            invalid_mask |= np.all(
+                np.abs(src_f[:, :, :ch_n] - nd_vec[:ch_n]) <= tol, axis=2
+            )
+        else:
+            nd_scalar = float(nodata)
+            if math.isfinite(nd_scalar):
+                tol = 1e-6 * max(abs(nd_scalar), 1.0)
+                invalid_mask |= np.all(
+                    np.abs(src_f[:, :, :3] - nd_scalar) <= tol, axis=2
+                )
+
+    rgba_src = np.empty((src_rows, src_cols, 4), dtype=np.float64)
+    if arr.dtype.kind == "f":
+        safe = np.where(np.isfinite(src_f), src_f, 0.0)
+        rgba_src[:, :, :3] = np.clip(np.round(safe[:, :, :3] * 255.0), 0.0, 255.0)
+        rgba_src[:, :, 3] = (
+            np.clip(np.round(safe[:, :, 3] * 255.0), 0.0, 255.0) if nch == 4 else 255.0
+        )
+    else:
+        rgba_src[:, :, :3] = np.clip(src_f[:, :, :3], 0.0, 255.0)
+        rgba_src[:, :, 3] = np.clip(src_f[:, :, 3], 0.0, 255.0) if nch == 4 else 255.0
+    if np.any(invalid_mask):
+        rgba_src[invalid_mask] = 0.0
+
+    out_rgba = np.zeros((g_rows, g_cols, 4), dtype=np.uint8)
+    if use_nearest:
+        c_idx = np.clip(np.rint(u).astype(np.intp), 0, src_cols - 1)
+        r_idx = np.clip(np.rint(v).astype(np.intp), 0, src_rows - 1)
+        sampled = rgba_src[r_idx, c_idx]
+        ok = in_bounds & (sampled[:, :, 3] > 0.0)
+        out_rgba[ok] = np.clip(np.round(sampled[ok]), 0.0, 255.0).astype(np.uint8)
+    else:
+        uc = np.clip(u, 0.0, float(src_cols - 1))
+        vc = np.clip(v, 0.0, float(src_rows - 1))
+        c0 = np.floor(uc).astype(np.intp)
+        r0 = np.floor(vc).astype(np.intp)
+        c1 = np.minimum(c0 + 1, src_cols - 1)
+        r1 = np.minimum(r0 + 1, src_rows - 1)
+        tx = uc - c0
+        ty = vc - r0
+        w00 = (1.0 - tx) * (1.0 - ty)
+        w01 = tx * (1.0 - ty)
+        w10 = (1.0 - tx) * ty
+        w11 = tx * ty
+
+        # Premultiplied alpha bilinear interpolation (zero color bleed from nodata/transparent pixels)
+        a_norm = rgba_src[:, :, 3] / 255.0
+        valid_px = (rgba_src[:, :, 3] > 0.0).astype(np.float64)
+        pm_rgb = rgba_src[:, :, :3] * a_norm[:, :, None]
+
+        pm_out = (
+            w00[:, :, None] * pm_rgb[r0, c0]
+            + w01[:, :, None] * pm_rgb[r0, c1]
+            + w10[:, :, None] * pm_rgb[r1, c0]
+            + w11[:, :, None] * pm_rgb[r1, c1]
+        )
+        rgb_w = (
+            w00 * a_norm[r0, c0]
+            + w01 * a_norm[r0, c1]
+            + w10 * a_norm[r1, c0]
+            + w11 * a_norm[r1, c1]
+        )
+        valid_w = (
+            w00 * valid_px[r0, c0]
+            + w01 * valid_px[r0, c1]
+            + w10 * valid_px[r1, c0]
+            + w11 * valid_px[r1, c1]
+        )
+        a_out = (
+            w00 * rgba_src[r0, c0, 3]
+            + w01 * rgba_src[r0, c1, 3]
+            + w10 * rgba_src[r1, c0, 3]
+            + w11 * rgba_src[r1, c1, 3]
+        )
+        ok = (
+            in_bounds
+            & (valid_w >= 0.5 - 1e-12)
+            & (rgb_w > 1e-12)
+            & (np.round(a_out) > 0.0)
+        )
+        out_rgba[ok, :3] = np.clip(
+            np.round(pm_out[ok] / rgb_w[ok, None]), 0.0, 255.0
+        ).astype(np.uint8)
+        out_rgba[ok, 3] = np.clip(np.round(a_out[ok]), 0.0, 255.0).astype(np.uint8)
+    return out_rgba, (lon_min, lon_max, lat_min, lat_max)
+
+
 def detect_xarray_geo_metadata(
     da: Any,
     *,
     orient: bool = True,
     orient_lon: bool | None = None,
     orient_lat: bool | None = None,
+    crs: Any = None,
+    affine: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Inspect an ``xarray.DataArray`` and extract array, geo extent, CRS, and nodata.
 
@@ -420,18 +1119,58 @@ def detect_xarray_geo_metadata(
         arr = np.transpose(raw, (lat_axis, lon_axis, band_axis))
         lat_name, lon_name = dims[lat_axis], dims[lon_axis]
 
+    detected_crs = _detect_cf_crs(da)
+    eff_crs = crs if crs is not None else detected_crs
+    is_geo = _is_geographic_crs(eff_crs)
+    builtin_crs = parse_builtin_crs(eff_crs) if eff_crs is not None else "EPSG:4326"
+    if not is_geo and builtin_crs == "EPSG:4326":
+        builtin_crs = None
+
+    # Check if explicit affine or rioxarray carries a rotated/sheared affine transform
+    rio = getattr(da, "rio", None)
+    rio_affine: list[float] | None = None
+    is_rotated = False
+    if affine is not None:
+        aff_list = [float(v) for v in affine]
+        if len(aff_list) == 6 and all(math.isfinite(v) for v in aff_list):
+            if abs(aff_list[2]) > 1e-12 or abs(aff_list[4]) > 1e-12:
+                rio_affine = aff_list
+                is_rotated = True
+    elif rio is not None:
+        try:
+            tf = rio.transform()
+            if tf is not None and all(
+                math.isfinite(float(v)) for v in (tf.a, tf.b, tf.c, tf.d, tf.e, tf.f)
+            ):
+                if abs(float(tf.b)) > 1e-12 or abs(float(tf.d)) > 1e-12:
+                    rio_affine = [
+                        float(tf.c),
+                        float(tf.a),
+                        float(tf.b),
+                        float(tf.f),
+                        float(tf.d),
+                        float(tf.e),
+                    ]
+                    is_rotated = True
+        except Exception:
+            pass
+
     lon_vals = _coord_1d_values(coords[lon_name]) if lon_name in coords else None
     lat_vals = _coord_1d_values(coords[lat_name]) if lat_name in coords else None
 
     unwrapped_antimeridian = False
-    if lon_vals is not None:
+    if lon_vals is not None and is_geo:
         raw_lon_vals = lon_vals
         lon_vals = _unwrap_lon_centers(raw_lon_vals)
         unwrapped_antimeridian = not np.allclose(raw_lon_vals, lon_vals)
 
-    # Orient west->east and north->south (row 0 = lat_max)
-    do_orient_lon = orient if orient_lon is None else bool(orient_lon)
-    do_orient_lat = orient if orient_lat is None else bool(orient_lat)
+    # Orient west->east and north->south (row 0 = lat_max) unless rotated affine
+    do_orient_lon = (
+        orient if orient_lon is None else bool(orient_lon)
+    ) and not is_rotated
+    do_orient_lat = (
+        orient if orient_lat is None else bool(orient_lat)
+    ) and not is_rotated
     if do_orient_lon and lon_vals is not None and lon_vals[0] > lon_vals[-1]:
         arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
         lon_vals = lon_vals[::-1]
@@ -442,7 +1181,6 @@ def detect_xarray_geo_metadata(
     # Bounds: prefer rioxarray.bounds() if present, unless 1D longitudes unwrapped across
     # the antimeridian (where rio.bounds() can report a conflicting wrapped span).
     extent: tuple[float, float, float, float] | None = None
-    rio = getattr(da, "rio", None)
     if rio is not None and not unwrapped_antimeridian:
         try:
             left, bottom, right, top = rio.bounds()
@@ -486,15 +1224,17 @@ def detect_xarray_geo_metadata(
             if nodata is not None:
                 break
 
-    crs = _detect_cf_crs(da)
     return {
         "data": np.ascontiguousarray(arr),
         "extent": extent,
-        "crs": crs,
+        "crs": eff_crs,
+        "source_crs": builtin_crs,
+        "affine": rio_affine,
+        "is_rotated": is_rotated,
         "nodata": nodata,
         "lon_name": lon_name,
         "lat_name": lat_name,
-        "is_geographic": _is_geographic_crs(crs),
+        "is_geographic": is_geo,
     }
 
 
@@ -592,17 +1332,47 @@ def _as_list(val: Any) -> list[Any]:
     return [val]
 
 
+def _affine_corners_extent(
+    affine: Sequence[float], width: int, height: int
+) -> tuple[float, float, float, float]:
+    ox, pxx, rx, oy, ry, pxy = (float(v) for v in affine)
+    xs = [
+        ox,
+        ox + width * pxx,
+        ox + height * rx,
+        ox + width * pxx + height * rx,
+    ]
+    ys = [
+        oy,
+        oy + width * ry,
+        oy + height * pxy,
+        oy + width * ry + height * pxy,
+    ]
+    return (min(xs), max(xs), min(ys), max(ys))
+
+
 def _extract_geotiff_meta_from_tags(
     tags: Mapping[int, Any], width: int, height: int
 ) -> tuple[
-    tuple[float, float, float, float], str | None, float | None, bool, bool, bool
+    tuple[float, float, float, float],
+    str | None,
+    float | None,
+    bool,
+    bool,
+    bool,
+    list[float] | None,
+    bool,
 ]:
-    """Extract (extent, crs, nodata, is_geographic, flip_x, flip_y) from parsed TIFF tags."""
+    """Extract (extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated) from TIFF tags."""
     # 1. Parse GeoKeyDirectoryTag (34735)
     geog_crs: str | None = None
     proj_crs: str | None = None
     model_type: int | None = None
     pixel_is_point = False
+    coord_trans: int | None = None
+    linear_units: int | None = None
+    double_params = [float(v) for v in _as_list(tags.get(34736))]
+    geo_double_keys: dict[int, float] = {}
     geokeys = _as_list(tags.get(34735))
     if geokeys:
         if len(geokeys) < 4:
@@ -620,6 +1390,12 @@ def _extract_geotiff_meta_from_tags(
                 int(geokeys[base + 2]),
                 int(geokeys[base + 3]),
             )
+            if (
+                tiff_tag_loc == 34736
+                and count >= 1
+                and 0 <= val_off < len(double_params)
+            ):
+                geo_double_keys[key_id] = double_params[val_off]
             if key_id == 1024 and tiff_tag_loc == 0:
                 model_type = val_off  # 1=Projected, 2=Geographic, 3=Geocentric
             elif key_id == 1025 and tiff_tag_loc == 0:
@@ -632,6 +1408,15 @@ def _extract_geotiff_meta_from_tags(
             ):
                 proj_crs = f"EPSG:{val_off}"
             elif (
+                key_id == 3075
+                and tiff_tag_loc == 0
+                and val_off > 0
+                and val_off != 32767
+            ):
+                coord_trans = val_off
+            elif key_id == 3076 and tiff_tag_loc == 0:
+                linear_units = val_off
+            elif (
                 key_id == 2048
                 and tiff_tag_loc == 0
                 and val_off > 0
@@ -642,30 +1427,87 @@ def _extract_geotiff_meta_from_tags(
                 ascii_params = str(tags.get(34737, ""))
                 if val_off + count <= len(ascii_params):
                     citation = ascii_params[val_off : val_off + count].strip("| \x00")
-                    if citation:
+                    if citation and citation.lower() not in ("unknown", "unnamed"):
                         proj_crs = citation
             elif key_id == 2049 and tiff_tag_loc == 34737 and geog_crs is None:
                 ascii_params = str(tags.get(34737, ""))
                 if val_off + count <= len(ascii_params):
                     citation = ascii_params[val_off : val_off + count].strip("| \x00")
-                    if citation:
+                    if citation and citation.lower() not in ("unknown", "unnamed"):
                         geog_crs = citation
+
+    # Decode user-defined projected CRS GeoKeys (ModelType=1, ProjectedCSType=32767/absent)
+    # NEVER reuse base GeographicTypeGeoKey (e.g. EPSG:4326) as the projected CRS!
+    if proj_crs is None and model_type == 1 and coord_trans is not None:
+        if linear_units in (None, 9001):  # meters
+            semi_major = geo_double_keys.get(2057)
+            semi_minor = geo_double_keys.get(2058)
+            inv_flat = geo_double_keys.get(2059)
+            ell_str = ""
+            if semi_major is not None and math.isfinite(semi_major):
+                ell_str += f" +a={semi_major}"
+                if inv_flat is not None and math.isfinite(inv_flat):
+                    ell_str += f" +rf={inv_flat}"
+                elif semi_minor is not None and math.isfinite(semi_minor):
+                    ell_str += f" +b={semi_minor}"
+            elif geog_crs == "EPSG:4326":
+                ell_str = " +datum=WGS84"
+            lon0 = geo_double_keys.get(3080, geo_double_keys.get(3088, 0.0))
+            lat0 = geo_double_keys.get(3081, geo_double_keys.get(3089, 0.0))
+            fe = geo_double_keys.get(3082, geo_double_keys.get(3086, 0.0))
+            fn = geo_double_keys.get(3083, geo_double_keys.get(3087, 0.0))
+            k0 = geo_double_keys.get(3092, 1.0)
+            sp1 = geo_double_keys.get(3078)
+            sp2 = geo_double_keys.get(3079)
+            if coord_trans == 7:  # CT_Mercator
+                lat_ts_part = f" +lat_ts={sp1}" if sp1 is not None else ""
+                proj_crs = (
+                    f"+proj=merc{lat_ts_part} +lon_0={lon0} +k={k0} "
+                    f"+x_0={fe} +y_0={fn}{ell_str} +units=m +no_defs"
+                )
+            elif coord_trans == 1:  # CT_TransverseMercator
+                proj_crs = (
+                    f"+proj=tmerc +lat_0={lat0} +lon_0={lon0} +k={k0} "
+                    f"+x_0={fe} +y_0={fn}{ell_str} +units=m +no_defs"
+                )
+            elif coord_trans == 15:  # CT_PolarStereographic
+                sv_lon = geo_double_keys.get(3095, lon0)
+                lat_origin = 90.0 if lat0 >= 0.0 else -90.0
+                lat_ts = lat0 if abs(lat0) > 0.0 else lat_origin
+                proj_crs = (
+                    f"+proj=stere +lat_0={lat_origin} +lat_ts={lat_ts} +lon_0={sv_lon} "
+                    f"+k={k0} +x_0={fe} +y_0={fn}{ell_str} +units=m +no_defs"
+                )
+            elif coord_trans == 8 and sp1 is not None:  # CT_LambertConfConic_2SP
+                sp2_val = sp2 if sp2 is not None else sp1
+                proj_crs = (
+                    f"+proj=lcc +lat_1={sp1} +lat_2={sp2_val} +lat_0={lat0} +lon_0={lon0} "
+                    f"+x_0={fe} +y_0={fn}{ell_str} +units=m +no_defs"
+                )
+            elif coord_trans == 11 and sp1 is not None:  # CT_AlbersEqualArea
+                sp2_val = sp2 if sp2 is not None else sp1
+                proj_crs = (
+                    f"+proj=aea +lat_1={sp1} +lat_2={sp2_val} +lat_0={lat0} +lon_0={lon0} "
+                    f"+x_0={fe} +y_0={fn}{ell_str} +units=m +no_defs"
+                )
 
     if proj_crs is not None:
         crs: str | None = proj_crs
         is_geographic = False
     elif model_type in (1, 3):
-        crs = geog_crs or f"GeoTIFF ModelType={model_type} (projected/geocentric)"
+        crs = f"GeoTIFF ModelType={model_type} (user-defined projected/geocentric CRS)"
         is_geographic = False
     else:
         crs = geog_crs
         is_geographic = _is_geographic_crs(crs)
 
-    # 2. Extract bounds from ModelTiepointTag (33922) + ModelPixelScaleTag (33550)
-    #    or ModelTransformationTag (34264)
+    # 2. Extract bounds and 6-element GDAL affine from ModelTiepointTag (33922) +
+    #    ModelPixelScaleTag (33550) or ModelTransformationTag (34264)
     extent: tuple[float, float, float, float] = (-180.0, 180.0, -90.0, 90.0)
     flip_x = False
     flip_y = False
+    affine: list[float] | None = None
+    is_rotated = False
     scale = [float(v) for v in _as_list(tags.get(33550))]
     tie = [float(v) for v in _as_list(tags.get(33922))]
     xform = [float(v) for v in _as_list(tags.get(34264))]
@@ -673,7 +1515,6 @@ def _extract_geotiff_meta_from_tags(
     if len(scale) >= 2 and len(tie) >= 6 and scale[0] != 0.0 and scale[1] != 0.0:
         sx, sy = scale[0], scale[1]
         ti, tj, _, tx, ty, _ = tie[:6]
-        # Top-left corner of pixel (0, 0)
         x0 = tx - ti * sx
         y0 = ty + tj * sy
         if pixel_is_point:
@@ -684,25 +1525,34 @@ def _extract_geotiff_meta_from_tags(
         flip_x = sx < 0.0
         flip_y = sy < 0.0
         extent = (min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
+        affine = [extent[0], abs(sx), 0.0, extent[3], 0.0, -abs(sy)]
     elif len(xform) >= 16:
         a, b, c_z, tx = xform[0], xform[1], xform[2], xform[3]
         d, e, f_z, ty = xform[4], xform[5], xform[6], xform[7]
-        if abs(b) > 1e-12 or abs(d) > 1e-12 or abs(c_z) > 1e-12 or abs(f_z) > 1e-12:
+        if abs(c_z) > 1e-12 or abs(f_z) > 1e-12:
             raise ValueError(
-                "Rotated or sheared GeoTIFF ModelTransformationTag affine transforms "
-                f"(b={b}, d={d}) are not supported; warp to a north-up grid first."
+                f"3D skewed GeoTIFF ModelTransformationTag (c_z={c_z}, f_z={f_z}) is not supported."
             )
-        if abs(a) <= 1e-15 or abs(e) <= 1e-15:
+        det = a * e - b * d
+        if not math.isfinite(det) or abs(det) <= 1e-24:
             raise ValueError(
-                f"Degenerate GeoTIFF ModelTransformationTag scale (a={a}, e={e})"
+                f"Degenerate GeoTIFF ModelTransformationTag affine (a={a}, b={b}, d={d}, e={e})"
             )
-        x0 = tx - (0.5 * a if pixel_is_point else 0.0)
-        y0 = ty - (0.5 * e if pixel_is_point else 0.0)
-        x1 = x0 + a * width
-        y1 = y0 + e * height
-        flip_x = a < 0.0
-        flip_y = e > 0.0
-        extent = (min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
+        ox = tx - (0.5 * (a + b) if pixel_is_point else 0.0)
+        oy = ty - (0.5 * (d + e) if pixel_is_point else 0.0)
+        if abs(b) > 1e-12 or abs(d) > 1e-12:
+            is_rotated = True
+            flip_x = False
+            flip_y = False
+            affine = [ox, a, b, oy, d, e]
+            extent = _affine_corners_extent(affine, width, height)
+        else:
+            x1 = ox + a * width
+            y1 = oy + e * height
+            flip_x = a < 0.0
+            flip_y = e > 0.0
+            extent = (min(ox, x1), max(ox, x1), min(oy, y1), max(oy, y1))
+            affine = [extent[0], abs(a), 0.0, extent[3], 0.0, -abs(e)]
 
     # 3. GDAL_NODATA tag (42113)
     nodata: float | None = None
@@ -715,7 +1565,7 @@ def _extract_geotiff_meta_from_tags(
         except Exception:
             pass
 
-    return extent, crs, nodata, is_geographic, flip_x, flip_y
+    return extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated
 
 
 def _load_geotiff_pure_python(
@@ -738,16 +1588,23 @@ def _load_geotiff_pure_python(
     sample_format = sf_list[0] if sf_list else 1  # 1=uint, 2=int, 3=float
     has_tiles = 324 in tags or 322 in tags
 
-    extent, crs, nodata, is_geographic, flip_x, flip_y = (
+    extent, crs, nodata, is_geographic, flip_x, flip_y, affine, is_rotated = (
         _extract_geotiff_meta_from_tags(tags, width, height)
     )
-    if not is_geographic and not allow_projected:
-        raise ValueError(
-            f"GeoTIFF `{path}` uses projected CRS {_format_crs_label(crs)!r}; Plotato expects "
-            "geographic lon/lat degrees (e.g. EPSG:4326). Reproject the raster to EPSG:4326 first."
-        )
+    builtin_crs = parse_builtin_crs(crs) if crs is not None else "EPSG:4326"
+    if not is_geographic and builtin_crs == "EPSG:4326":
+        builtin_crs = None
+    needs_pyproj = False
+    if not is_geographic and builtin_crs is None:
+        needs_pyproj = True
+        if not allow_projected:
+            _get_pyproj_transformer(crs, "EPSG:4326", context=f"GeoTIFF `{path}`")
     meta = {
         "crs": crs,
+        "source_crs": builtin_crs,
+        "affine": affine,
+        "is_rotated": is_rotated,
+        "needs_pyproj": needs_pyproj,
         "nodata": nodata,
         "reader": "pure_python",
         "is_geographic": is_geographic,
@@ -857,20 +1714,32 @@ def load_geotiff(
 
             with rasterio.open(p) as src:
                 tf = src.transform
-                if abs(float(tf.b)) > 1e-12 or abs(float(tf.d)) > 1e-12:
+                tf_a = float(tf.a)
+                tf_b = float(tf.b)
+                tf_c = float(getattr(tf, "c", 0.0))
+                tf_d = float(tf.d)
+                tf_e = float(tf.e)
+                tf_f = float(getattr(tf, "f", 0.0))
+                is_rotated = abs(tf_b) > 1e-12 or abs(tf_d) > 1e-12
+                det = tf_a * tf_e - tf_b * tf_d
+                if not math.isfinite(det) or abs(det) <= 1e-24:
                     raise ValueError(
-                        f"Rotated or sheared GeoTIFF affine transform (b={tf.b}, d={tf.d}) "
-                        f"in `{p}` is not supported; warp to a north-up grid first."
+                        f"Degenerate GeoTIFF affine transform in `{p}`: "
+                        f"(a={tf_a}, b={tf_b}, d={tf_d}, e={tf_e})"
                     )
                 crs_obj = src.crs
                 crs = str(crs_obj) if crs_obj is not None else None
                 is_geo = _is_geographic_crs(crs_obj)
-                if not is_geo and not allow_projected:
-                    raise ValueError(
-                        f"GeoTIFF `{p}` uses projected CRS {_format_crs_label(crs)!r}; Plotato "
-                        "expects geographic lon/lat degrees (e.g. EPSG:4326). Reproject the "
-                        "raster to EPSG:4326 first."
-                    )
+                builtin_crs = (
+                    parse_builtin_crs(crs_obj) if crs_obj is not None else "EPSG:4326"
+                )
+                needs_pyproj = False
+                if not is_geo and builtin_crs is None:
+                    needs_pyproj = True
+                    if not allow_projected:
+                        _get_pyproj_transformer(
+                            crs_obj, "EPSG:4326", context=f"GeoTIFF `{p}`"
+                        )
                 bounds = src.bounds
                 nodata = (
                     float(src.nodata)
@@ -889,21 +1758,45 @@ def load_geotiff(
                     arr = np.ascontiguousarray(arr)
                 else:
                     arr = src.read(1).astype(np.float64)
-                if float(tf.a) < 0.0:
-                    arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
-                if float(tf.e) > 0.0:
-                    arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
-                extent = (
-                    min(float(bounds.left), float(bounds.right)),
-                    max(float(bounds.left), float(bounds.right)),
-                    min(float(bounds.bottom), float(bounds.top)),
-                    max(float(bounds.bottom), float(bounds.top)),
-                )
+
+                if is_rotated:
+                    affine: list[float] | None = [
+                        tf_c,
+                        tf_a,
+                        tf_b,
+                        tf_f,
+                        tf_d,
+                        tf_e,
+                    ]
+                    extent = _affine_corners_extent(affine, arr.shape[1], arr.shape[0])
+                else:
+                    if tf_a < 0.0:
+                        arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
+                    if tf_e > 0.0:
+                        arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
+                    extent = (
+                        min(float(bounds.left), float(bounds.right)),
+                        max(float(bounds.left), float(bounds.right)),
+                        min(float(bounds.bottom), float(bounds.top)),
+                        max(float(bounds.bottom), float(bounds.top)),
+                    )
+                    affine = [
+                        extent[0],
+                        abs(tf_a),
+                        0.0,
+                        extent[3],
+                        0.0,
+                        -abs(tf_e),
+                    ]
                 return (
                     np.ascontiguousarray(arr),
                     extent,
                     {
                         "crs": crs,
+                        "source_crs": builtin_crs,
+                        "affine": affine,
+                        "is_rotated": is_rotated,
+                        "needs_pyproj": needs_pyproj,
                         "nodata": nodata,
                         "reader": "rasterio",
                         "is_geographic": is_geo,
@@ -1018,31 +1911,40 @@ def _read_dbf_records(dbf_path: Path) -> list[dict[str, Any]]:
 
 
 def load_shapefile(
-    path: str | os.PathLike[str], *, allow_projected: bool = False
+    path: str | os.PathLike[str],
+    *,
+    allow_projected: bool = False,
+    crs: Any = None,
 ) -> dict[str, Any]:
     """Read an ESRI Shapefile (``.shp`` + optional ``.dbf`` / ``.prj``) in pure Python.
 
     Supports Null (0), Point (1/11/21), PolyLine (3/13/23), Polygon (5/15/25), and
     MultiPoint (8/18/28) records with strict binary truncation checks and zero external
-    dependencies. Rejects projected ``.prj`` CRS unless ``allow_projected=True``.
+    dependencies. Auto-reprojects projected ``.prj`` (or explicit ``crs`` override)
+    exactly once to WGS84 unless ``allow_projected=True``.
     """
     shp_path = Path(path)
     if not shp_path.exists():
         raise FileNotFoundError(f"Shapefile not found: {shp_path}")
 
-    # Check optional sibling .prj for projected CRS
-    prj_path = shp_path.with_suffix(".prj")
-    if not prj_path.exists():
-        prj_upper = shp_path.with_suffix(".PRJ")
-        prj_path = prj_upper if prj_upper.exists() else prj_path
-    if prj_path.exists() and not allow_projected:
-        prj_text = prj_path.read_text(encoding="utf-8", errors="replace").strip()
-        if prj_text and not _is_geographic_crs(prj_text):
-            raise ValueError(
-                f"Shapefile `{shp_path}` uses projected CRS ({_format_crs_label(prj_text)!r}); "
-                "Plotato expects geographic lon/lat degrees (e.g. EPSG:4326). Reproject the "
-                "Shapefile to EPSG:4326 first."
-            )
+    # Determine effective CRS: explicit `crs` override replaces sibling .prj so coordinates
+    # are NEVER transformed twice!
+    eff_crs: Any = crs
+    if eff_crs is None:
+        prj_path = shp_path.with_suffix(".prj")
+        if not prj_path.exists():
+            prj_upper = shp_path.with_suffix(".PRJ")
+            prj_path = prj_upper if prj_upper.exists() else prj_path
+        if prj_path.exists():
+            prj_text = prj_path.read_text(encoding="utf-8", errors="replace").strip()
+            if prj_text:
+                eff_crs = prj_text
+
+    needs_reproj = (
+        eff_crs is not None and not allow_projected and not _is_geographic_crs(eff_crs)
+    )
+    if needs_reproj and parse_builtin_crs(eff_crs) is None:
+        _get_pyproj_transformer(eff_crs, "EPSG:4326", context=f"Shapefile `{shp_path}`")
 
     raw = shp_path.read_bytes()
     if len(raw) < 100:
@@ -1175,7 +2077,12 @@ def load_shapefile(
         if geom is not None:
             features.append({"type": "Feature", "geometry": geom, "properties": props})
 
-    return {"type": "FeatureCollection", "features": features}
+    fc = {"type": "FeatureCollection", "features": features}
+    if needs_reproj:
+        return reproject_geojson_to_wgs84(
+            fc, eff_crs, context=f"Shapefile `{shp_path}`"
+        )
+    return fc
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1320,6 +2227,7 @@ def load_geoparquet(
     *,
     geometry_column: str | None = None,
     allow_projected: bool = False,
+    crs: Any = None,
 ) -> dict[str, Any]:
     """Read a GeoParquet file via ``pyarrow.parquet`` and pure-Python WKB decoding.
 
@@ -1358,15 +2266,15 @@ def load_geoparquet(
             f"available columns: {table.column_names}"
         )
 
-    # Validate CRS in GeoParquet column metadata
+    # Effective CRS: explicit `crs` override replaces GeoParquet metadata CRS so vertices
+    # are NEVER transformed twice!
     col_meta = (geo_meta.get("columns") or {}).get(geom_col) or {}
-    pq_crs = col_meta.get("crs")
-    if pq_crs is not None and not allow_projected and not _is_geographic_crs(pq_crs):
-        raise ValueError(
-            f"GeoParquet `{p}` uses projected CRS {_format_crs_label(pq_crs)!r}; Plotato "
-            "expects geographic lon/lat degrees (e.g. EPSG:4326 / OGC:CRS84). Reproject "
-            "the dataset to EPSG:4326 first."
-        )
+    pq_crs = crs if crs is not None else col_meta.get("crs")
+    needs_reproj = (
+        pq_crs is not None and not allow_projected and not _is_geographic_crs(pq_crs)
+    )
+    if needs_reproj and parse_builtin_crs(pq_crs) is None:
+        _get_pyproj_transformer(pq_crs, "EPSG:4326", context=f"GeoParquet `{p}`")
 
     geom_values = table.column(geom_col).to_pylist()
     prop_cols = [c for c in table.column_names if c != geom_col]
@@ -1387,7 +2295,10 @@ def load_geoparquet(
         props = {c: prop_data[c][i] for c in prop_cols}
         features.append({"type": "Feature", "geometry": geom, "properties": props})
 
-    return {"type": "FeatureCollection", "features": features}
+    fc = {"type": "FeatureCollection", "features": features}
+    if needs_reproj:
+        return reproject_geojson_to_wgs84(fc, pq_crs, context=f"GeoParquet `{p}`")
+    return fc
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1420,8 +2331,10 @@ def _normalize_geojson_obj(obj: Any) -> dict[str, Any]:
     raise ValueError(f"Unrecognized GeoJSON object type: {gtype!r}")
 
 
-def load_geo_vector(source: Any, *, allow_projected: bool = False) -> dict[str, Any]:
-    """Normalize any supported geospatial vector source into a GeoJSON ``FeatureCollection``.
+def load_geo_vector(
+    source: Any, *, allow_projected: bool = False, crs: Any = None
+) -> dict[str, Any]:
+    """Normalize any supported geospatial vector source into a WGS84 GeoJSON ``FeatureCollection``.
 
     Accepts:
     - Path or string to ``.geojson`` / ``.json``, ``.shp`` (ESRI Shapefile), or
@@ -1430,47 +2343,60 @@ def load_geo_vector(source: Any, *, allow_projected: bool = False) -> dict[str, 
     - Any Python object implementing ``__geo_interface__`` (e.g. ``geopandas.GeoDataFrame``,
       ``shapely`` geometries)
     - Iterable of GeoJSON features or ``__geo_interface__`` objects
+
+    Automatically reprojects vertices from built-in projected CRSs (UTM, Web Mercator,
+    Polar Stereographic) to WGS84 in pure Rust, and falls back to ``pyproj`` when
+    installed for exotic CRSs.
     """
+    fc: dict[str, Any]
+    detected_crs: Any = crs
+
     if isinstance(source, (str, os.PathLike)):
         s = os.fspath(source)
         if isinstance(s, str) and s.lstrip().startswith("{"):
-            return _normalize_geojson_obj(json.loads(s))
-        p = Path(s)
-        suffix = p.suffix.lower()
-        if suffix == ".shp":
-            return load_shapefile(p, allow_projected=allow_projected)
-        if suffix in (".parquet", ".geoparquet"):
-            return load_geoparquet(p, allow_projected=allow_projected)
-        if suffix in (".geojson", ".json") or p.exists():
-            return _normalize_geojson_obj(json.loads(p.read_text(encoding="utf-8")))
-        raise FileNotFoundError(f"Vector file not found: {p}")
-
-    if hasattr(source, "__geo_interface__"):
+            fc = _normalize_geojson_obj(json.loads(s))
+        else:
+            p = Path(s)
+            suffix = p.suffix.lower()
+            if suffix == ".shp":
+                return load_shapefile(
+                    p, allow_projected=allow_projected, crs=detected_crs
+                )
+            if suffix in (".parquet", ".geoparquet"):
+                return load_geoparquet(
+                    p, allow_projected=allow_projected, crs=detected_crs
+                )
+            if suffix in (".geojson", ".json") or p.exists():
+                raw_obj = json.loads(p.read_text(encoding="utf-8"))
+                fc = _normalize_geojson_obj(raw_obj)
+            else:
+                raise FileNotFoundError(f"Vector file not found: {p}")
+    elif hasattr(source, "__geo_interface__"):
         src_crs = getattr(source, "crs", None)
-        if (
-            src_crs is not None
-            and not allow_projected
-            and not _is_geographic_crs(src_crs)
-        ):
-            raise ValueError(
-                f"Vector source uses projected CRS {_format_crs_label(src_crs)!r}; Plotato "
-                "expects geographic lon/lat degrees (e.g. EPSG:4326). Reproject the geometries "
-                "to EPSG:4326 first (e.g. gdf.to_crs('EPSG:4326'))."
-            )
+        if detected_crs is None:
+            detected_crs = src_crs
         gi = source.__geo_interface__
-        return _normalize_geojson_obj(gi)
-
-    if isinstance(source, Mapping):
-        return _normalize_geojson_obj(source)
-
-    if isinstance(source, Iterable):
+        fc = _normalize_geojson_obj(gi)
+    elif isinstance(source, Mapping):
+        fc = _normalize_geojson_obj(source)
+    elif isinstance(source, Iterable):
         features: list[dict[str, Any]] = []
         for item in source:
-            fc = load_geo_vector(item, allow_projected=allow_projected)
-            features.extend(fc["features"])
+            sub_fc = load_geo_vector(
+                item, allow_projected=allow_projected, crs=detected_crs
+            )
+            features.extend(sub_fc["features"])
         return {"type": "FeatureCollection", "features": features}
+    else:
+        raise TypeError(
+            f"Unsupported geo_vector source of type {type(source).__name__}; expected a path "
+            "(.geojson/.shp/.parquet), GeoJSON dict/string, or __geo_interface__ object."
+        )
 
-    raise TypeError(
-        f"Unsupported geo_vector source of type {type(source).__name__}; expected a path "
-        "(.geojson/.shp/.parquet), GeoJSON dict/string, or __geo_interface__ object."
-    )
+    if (
+        detected_crs is not None
+        and not allow_projected
+        and not _is_geographic_crs(detected_crs)
+    ):
+        fc = reproject_geojson_to_wgs84(fc, detected_crs, context="Vector source")
+    return fc
