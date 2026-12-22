@@ -231,7 +231,9 @@ _CSS: str = """\
 """
 
 
-def _format_css_dim(value: int | float | str | None, *, name: str = "dimension") -> str | None:
+def _format_css_dim(
+    value: int | float | str | None, *, name: str = "dimension"
+) -> str | None:
     if value is None:
         return None
     if isinstance(value, bool):
@@ -239,7 +241,9 @@ def _format_css_dim(value: int | float | str | None, *, name: str = "dimension")
     if isinstance(value, (int, float)):
         fval = float(value)
         if not math.isfinite(fval) or fval <= 0:
-            raise ValueError(f"Invalid CSS {name}: must be positive and finite, got {value!r}")
+            raise ValueError(
+                f"Invalid CSS {name}: must be positive and finite, got {value!r}"
+            )
         return f"{fval:g}px"
     s = str(value).strip()
     if not s:
@@ -294,7 +298,9 @@ def render_widget_html(
 
     if style_parts:
         escaped_style = _html.escape(";".join(style_parts), quote=True)
-        return f'<div class="plotato-widget-frame" style="{escaped_style}">{inner}</div>'
+        return (
+            f'<div class="plotato-widget-frame" style="{escaped_style}">{inner}</div>'
+        )
     return inner
 
 
@@ -407,7 +413,9 @@ class _PlotatoWidgetMixin:
         self._invoke_callbacks(self._click_callbacks, dict(event), "on_click")
 
     def _fire_camera(self, camera_3d: dict[str, Any]) -> None:
-        self._invoke_callbacks(self._camera_callbacks, dict(camera_3d), "on_camera_change")
+        self._invoke_callbacks(
+            self._camera_callbacks, dict(camera_3d), "on_camera_change"
+        )
 
     def _dispatch_sequenced_event(self, ev: dict[str, Any]) -> None:
         if not isinstance(ev, dict) or not ev:
@@ -431,7 +439,9 @@ class _PlotatoWidgetMixin:
         elif ev_type == "zoom":
             self._fire_zoom(self.xlim, self.ylim)
         elif ev_type == "click":
-            payload = dict(detail) if isinstance(detail, dict) else dict(self.click_event)
+            payload = (
+                dict(detail) if isinstance(detail, dict) else dict(self.click_event)
+            )
             self._fire_click(payload)
         elif ev_type in ("camera3d", "camera"):
             payload = dict(detail) if isinstance(detail, dict) else dict(self.camera_3d)

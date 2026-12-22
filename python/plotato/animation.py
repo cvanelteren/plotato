@@ -273,9 +273,7 @@ def _stream_rgba_to_ffmpeg(
         rc = proc.wait()
         if pipe_error is not None or rc != 0:
             stderr_file.seek(0)
-            stderr_text = (
-                stderr_file.read().decode("utf-8", errors="replace").strip()
-            )
+            stderr_text = stderr_file.read().decode("utf-8", errors="replace").strip()
             raise RuntimeError(
                 f"ffmpeg exited with status {rc}"
                 + (f": {stderr_text}" if stderr_text else "")
@@ -1076,7 +1074,9 @@ def save_gif(
         raise ValueError("Cannot save GIF with 0 frames")
     if all(_is_native_figure(item) for item in items):
         handles = [_snapshot_native_handle(item) for item in items]
-        eff_backend = backend if backend is not None else ("cpu" if fast else "wgpu-quality")
+        eff_backend = (
+            backend if backend is not None else ("cpu" if fast else "wgpu-quality")
+        )
         gif_bytes = _rust_encode_animation_gif(
             handles,
             dpi=float(dpi),

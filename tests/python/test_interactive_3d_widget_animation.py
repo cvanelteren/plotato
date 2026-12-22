@@ -53,9 +53,13 @@ def _make_3d_figure() -> plt.Figure:
         label="Samples",
     )
     t = np.linspace(0.0, 2.0 * np.pi, 30)
-    ax.plot3d(np.cos(t), np.sin(t), np.linspace(-0.5, 0.5, 30), color="#1f77b4", label="Helix")
+    ax.plot3d(
+        np.cos(t), np.sin(t), np.linspace(-0.5, 0.5, 30), color="#1f77b4", label="Helix"
+    )
     ax.view_init(elev=32.0, azim=-45.0)
-    ax.format(title="Wave 4 3D Scene", xlabel="X ($x$)", ylabel="Y ($y$)", zlabel="Z ($z$)")
+    ax.format(
+        title="Wave 4 3D Scene", xlabel="X ($x$)", ylabel="Y ($y$)", zlabel="Z ($z$)"
+    )
     return fig
 
 
@@ -96,8 +100,12 @@ def test_3d_embed_html_payload_hud_and_static_svg_fallback() -> None:
 
 def test_3d_embed_html_bar3d_and_quiver3d_and_wireframe() -> None:
     fig, axs = plt.subplots(1, 2, proj="3d", figsize=(8.0, 3.8))
-    plt.bar3d(axs[0], [0.0, 1.0], [0.0, 1.0], [0.0, 0.0], 0.6, 0.6, [1.5, 2.5], cmap="Viridis")
-    plt.quiver3d(axs[1], [0.0, 0.5], [0.0, 0.5], [0.0, 0.5], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5])
+    plt.bar3d(
+        axs[0], [0.0, 1.0], [0.0, 1.0], [0.0, 0.0], 0.6, 0.6, [1.5, 2.5], cmap="Viridis"
+    )
+    plt.quiver3d(
+        axs[1], [0.0, 0.5], [0.0, 0.5], [0.0, 0.5], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]
+    )
 
     html = fig.to_embed_html()
     payload = _extract_payload(html)
@@ -469,10 +477,18 @@ def test_widget_callbacks_update_and_mocked_anywidget_traitlet_sync() -> None:
     hw.on_click(click_log.append)
     hw.on_camera_change(cam_log.append)
 
-    hw.dispatch_event("plotato:select", {"points": [{"x": 1.0, "y": 3.0, "series_idx": 0}]})
-    hw.dispatch_event("plotato:zoom", {"axes_id": 0, "xlim": [0.2, 1.8], "ylim": [0.5, 3.5]})
-    hw.dispatch_event("plotato:click", {"axes_id": 0, "x": 1.0, "y": 3.0, "snapped": True})
-    hw.dispatch_event("plotato:camera3d", {"axes_id": 0, "elev": 40.0, "azim": -30.0, "zoom": 1.25})
+    hw.dispatch_event(
+        "plotato:select", {"points": [{"x": 1.0, "y": 3.0, "series_idx": 0}]}
+    )
+    hw.dispatch_event(
+        "plotato:zoom", {"axes_id": 0, "xlim": [0.2, 1.8], "ylim": [0.5, 3.5]}
+    )
+    hw.dispatch_event(
+        "plotato:click", {"axes_id": 0, "x": 1.0, "y": 3.0, "snapped": True}
+    )
+    hw.dispatch_event(
+        "plotato:camera3d", {"axes_id": 0, "elev": 40.0, "azim": -30.0, "zoom": 1.25}
+    )
 
     assert len(selected_log) == 1 and selected_log[0][0]["x"] == 1.0
     assert hw.selected_points[0]["y"] == 3.0
@@ -670,11 +686,15 @@ def test_animation_validation_errors(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_audit1_gif_preserves_frame7_transparency_single_pixel_and_dark_shades() -> None:
+def test_audit1_gif_preserves_frame7_transparency_single_pixel_and_dark_shades() -> (
+    None
+):
     import io
 
     # 1. Nine 8x8 white frames with frame 7 red + 1 transparent pixel
-    frames = [np.full((8, 8, 4), [255, 255, 255, 255], dtype=np.uint8) for _ in range(9)]
+    frames = [
+        np.full((8, 8, 4), [255, 255, 255, 255], dtype=np.uint8) for _ in range(9)
+    ]
     f7 = np.full((8, 8, 4), [220, 20, 30, 255], dtype=np.uint8)
     f7[0, 0] = [0, 0, 0, 0]
     frames[7] = f7
@@ -730,9 +750,13 @@ def test_audit2_func_animation_no_callback_replay_on_external_fallback(
         ax.plot([0, 1, 2], [0, float(i + 1), 1])
         return f
 
-    anim = FuncAnimation(None, update_mixed, frames=3, init_func=init_fn, fps=10, dpi=72)
+    anim = FuncAnimation(
+        None, update_mixed, frames=3, init_func=init_fn, fps=10, dpi=72
+    )
     out_apng = tmp_path / "mixed.apng"
-    anim.save(out_apng, progress_callback=lambda idx, total: progress.append((idx, total)))
+    anim.save(
+        out_apng, progress_callback=lambda idx, total: progress.append((idx, total))
+    )
     assert calls == ["init", 0, 1, 2]
     assert progress == [(0, 3), (1, 3), (2, 3)]
     with Image.open(out_apng) as im:
@@ -751,7 +775,9 @@ def test_audit2_func_animation_no_callback_replay_on_external_fallback(
         ax.plot([0, 1], [0, float(i + 1)])
         return plt.external.from_matplotlib(mf, dpi=72)
 
-    anim_ext = FuncAnimation(None, update_ext, frames=3, init_func=init_ext, fps=10, dpi=72)
+    anim_ext = FuncAnimation(
+        None, update_ext, frames=3, init_func=init_ext, fps=10, dpi=72
+    )
     out_gif = tmp_path / "ext.gif"
     anim_ext.save(out_gif)
     assert calls_ext == ["init", 0, 1, 2]
@@ -785,8 +811,13 @@ def test_audit3_dense_3d_mesh_connectivity_and_line3d_nan_break() -> None:
     v0 = out_v[out_t[:, 0], :2]
     v1 = out_v[out_t[:, 1], :2]
     v2 = out_v[out_t[:, 2], :2]
-    tri_areas = 0.5 * np.abs((v1[:, 0] - v0[:, 0]) * (v2[:, 1] - v0[:, 1]) - (v2[:, 0] - v0[:, 0]) * (v1[:, 1] - v0[:, 1]))
-    bbox_area = (out_v[:, 0].max() - out_v[:, 0].min()) * (out_v[:, 1].max() - out_v[:, 1].min())
+    tri_areas = 0.5 * np.abs(
+        (v1[:, 0] - v0[:, 0]) * (v2[:, 1] - v0[:, 1])
+        - (v2[:, 0] - v0[:, 0]) * (v1[:, 1] - v0[:, 1])
+    )
+    bbox_area = (out_v[:, 0].max() - out_v[:, 0].min()) * (
+        out_v[:, 1].max() - out_v[:, 1].min()
+    )
     assert tri_areas.sum() == pytest.approx(bbox_area, rel=1e-3)
 
     # 2. 19,999-point Line3D with y[9999] = NaN must not bridge across index 9999
@@ -933,7 +964,9 @@ console.log(JSON.stringify(emitted));
     assert sel_ev["points"][-1]["point_idx"] == 19_999
 
 
-def test_audit5_widget_sync_single_zoom_repeated_clicks_and_update_resets_state() -> None:
+def test_audit5_widget_sync_single_zoom_repeated_clicks_and_update_resets_state() -> (
+    None
+):
     import traitlets
 
     class _FakeDOMWidget(traitlets.HasTraits):
@@ -965,17 +998,29 @@ def test_audit5_widget_sync_single_zoom_repeated_clicks_and_update_resets_state(
     assert zooms[0]["ylim"]["0"] == [-0.2, 1.2]
 
     # 2. One sequenced zoom batch also fires EXACTLY ONE zoom callback
-    w.set_state({
-        "xlim": {"0": [0.2, 1.8]},
-        "ylim": {"0": [-0.1, 1.1]},
-        "_event": {"seq": 1, "type": "zoom", "detail": {"axes_id": 0}},
-    })
+    w.set_state(
+        {
+            "xlim": {"0": [0.2, 1.8]},
+            "ylim": {"0": [-0.1, 1.1]},
+            "_event": {"seq": 1, "type": "zoom", "detail": {"axes_id": 0}},
+        }
+    )
     assert len(zooms) == 2
 
     # 3. Two identical 3D clicks (same detail, incrementing seq) fire TWO click callbacks
     same_click = {"axes_id": 0, "elev": 30.0, "azim": -45.0, "is_3d": True}
-    w.set_state({"click_event": same_click, "_event": {"seq": 2, "type": "click", "detail": same_click}})
-    w.set_state({"click_event": same_click, "_event": {"seq": 3, "type": "click", "detail": same_click}})
+    w.set_state(
+        {
+            "click_event": same_click,
+            "_event": {"seq": 2, "type": "click", "detail": same_click},
+        }
+    )
+    w.set_state(
+        {
+            "click_event": same_click,
+            "_event": {"seq": 3, "type": "click", "detail": same_click},
+        }
+    )
     assert len(clicks) == 2
 
     # 4. update(fig2) resets stale interaction state without firing spurious callbacks
@@ -1000,9 +1045,9 @@ def test_audit6_and_audit8_widget_dual_mount_dispose_and_raf_cancel_in_node() ->
     assert 'type="application/json"' in widget_html
 
     # Transform ESM `export function render` into a runnable CommonJS snippet for Node VM testing
-    esm_src = PlotatoWidget._esm.replace("export function render", "function render").replace(
-        "export default { render };", "globalThis.__renderedModule = { render };"
-    )
+    esm_src = PlotatoWidget._esm.replace(
+        "export function render", "function render"
+    ).replace("export default { render };", "globalThis.__renderedModule = { render };")
 
     test_js = r"""
 const vm = require("vm");
@@ -1207,15 +1252,14 @@ console.log(JSON.stringify({
     assert out["activeAfterReset"] == "0"
     assert out["svgDisplayAfterReset"] == ""
     assert out["listenersBeforeUnmount"] == 2  # exactly 1 per live view after 5 updates
-    assert out["listenersAfterUnmount"] == 0   # zero leaks after unmount!
+    assert out["listenersAfterUnmount"] == 0  # zero leaks after unmount!
 
 
 def test_audit7_playback_repeat_false_loops_and_save_animation_preserves_config(
     tmp_path: Path,
 ) -> None:
     frames = [
-        np.full((12, 12, 4), [20 * i, 100, 180, 255], dtype=np.uint8)
-        for i in range(3)
+        np.full((12, 12, 4), [20 * i, 100, 180, 255], dtype=np.uint8) for i in range(3)
     ]
 
     # 1. repeat=False -> plays once (APNG num_plays=1, GIF has no NETSCAPE2.0 extension)
@@ -1243,7 +1287,9 @@ def test_audit7_playback_repeat_false_loops_and_save_animation_preserves_config(
         assert im.info.get("duration") == 140  # round(100/7) = 14 cs = 140 ms
 
 
-def test_audit9_and_audit10_css_validation_apng_rational_delay_and_callback_isolation() -> None:
+def test_audit9_and_audit10_css_validation_apng_rational_delay_and_callback_isolation() -> (
+    None
+):
     import io
 
     fig, ax = plt.subplots(figsize=(3.0, 2.0))
@@ -1290,7 +1336,9 @@ def test_audit9_and_audit10_css_validation_apng_rational_delay_and_callback_isol
     assert seen == ["ran"]
 
 
-def test_audit_dual_view_alternating_clicks_fire_all_four_callbacks(tmp_path: Path) -> None:
+def test_audit_dual_view_alternating_clicks_fire_all_four_callbacks(
+    tmp_path: Path,
+) -> None:
     """Two views of the same widget alternating clicks A, B, A, B must fire 4 callbacks."""
     import types
     import traitlets
@@ -1318,7 +1366,12 @@ def test_audit_dual_view_alternating_clicks_fire_all_four_callbacks(tmp_path: Pa
         w.set_state(
             {
                 "click_event": detail,
-                "_event": {"view": view_id, "seq": seq, "type": "click", "detail": detail},
+                "_event": {
+                    "view": view_id,
+                    "seq": seq,
+                    "type": "click",
+                    "detail": detail,
+                },
             }
         )
     assert len(clicks) == 4
@@ -1403,5 +1456,3 @@ console.log(JSON.stringify(events));
     for ev in emitted:
         w.set_state({"click_event": ev["detail"], "_event": ev})
     assert len(clicks) == 4
-
-
