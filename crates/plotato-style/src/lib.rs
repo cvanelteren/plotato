@@ -614,16 +614,46 @@ mod tests {
         );
         assert!((dejavu_mono_h.0 - base.0 * 1.08).abs() < 1e-9);
 
-        // Real glyph metrics: DejaVu Sans is wider than TeX Gyre Heros, "WWWWWWWWWW" >> "iiiiiiiiii"
-        let heros =
-            measure_text_size_for_family("Perturbation Response", 10.0, false, "TeX Gyre Heros");
-        let dejavu =
-            measure_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans");
-        assert!(heros.0 > 50.0);
-        assert!(dejavu.0 > heros.0);
-        let w_wide = measure_text_size_for_family("WWWWWWWWWW", 10.0, false, "TeX Gyre Heros").0;
-        let w_narrow = measure_text_size_for_family("iiiiiiiiii", 10.0, false, "TeX Gyre Heros").0;
-        assert!(w_wide > w_narrow * 3.0);
+        // Real glyph metrics: "WWWWWWWWWW" >> "iiiiiiiiii" on any proportional sans face,
+        // and monospace is wider than proportional sans on narrow strings on all OSes.
+        let sans = measure_text_size_for_family("Perturbation Response", 10.0, false, "sans-serif");
+        assert!(sans.0 > 50.0);
+        let w_wide = measure_text_size_for_family("WWWWWWWWWW", 10.0, false, "sans-serif").0;
+        let w_narrow = measure_text_size_for_family("iiiiiiiiii", 10.0, false, "sans-serif").0;
+        assert!(
+            w_wide > w_narrow * 2.5,
+            "got wide={w_wide}, narrow={w_narrow}"
+        );
+        let w_narrow_mono = measure_text_size_for_family("iiiiiiiiii", 10.0, false, "monospace").0;
+        assert!(
+            w_narrow_mono > w_narrow * 1.5,
+            "got mono={w_narrow_mono}, sans={w_narrow}"
+        );
+
+        // When both TeX Gyre Heros and DejaVu Sans are installed on the host, DejaVu Sans
+        // measures wider than TeX Gyre Heros.
+        let has_heros = std::path::Path::new("/usr/share/fonts/tex-gyre/texgyreheros-regular.otf")
+            .exists()
+            || std::path::Path::new("/usr/share/fonts/opentype/tex-gyre/texgyreheros-regular.otf")
+                .exists();
+        let has_dejavu = std::path::Path::new("/usr/share/fonts/TTF/DejaVuSans.ttf").exists()
+            || std::path::Path::new("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").exists();
+        if has_heros && has_dejavu {
+            let heros = measure_text_size_for_family(
+                "Perturbation Response",
+                10.0,
+                false,
+                "TeX Gyre Heros",
+            );
+            let dejavu =
+                measure_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans");
+            assert!(
+                dejavu.0 > heros.0,
+                "got dejavu={}, heros={}",
+                dejavu.0,
+                heros.0
+            );
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -641,14 +671,35 @@ mod tests {
         assert!((w_wide - 94.40).abs() < 1e-6, "got {w_wide}");
         assert!((w_narrow - 22.20).abs() < 1e-6, "got {w_narrow}");
 
-        // Must match live TeX Gyre Heros measurement identically
-        let live_resp = measure_plain_run_width(
-            "Perturbation Response (Hz)",
-            10.0,
-            false,
-            false,
-            "TeX Gyre Heros",
-        );
-        assert!((live_resp - w_resp).abs() < 1e-9);
+        // Under CanonicalFontMetricsGuard, measurement must match embedded Heros identically
+        // on every OS regardless of installed host fonts.
+        {
+            let _guard = CanonicalFontMetricsGuard::enter();
+            let canon_resp = measure_plain_run_width(
+                "Perturbation Response (Hz)",
+                10.0,
+                false,
+                false,
+                "TeX Gyre Heros",
+            );
+            assert!((canon_resp - w_resp).abs() < 1e-9);
+        }
+
+        // When TeX Gyre Heros is installed on disk, live ttf-parser advances must also match
+        // the embedded table identically.
+        let has_heros = std::path::Path::new("/usr/share/fonts/tex-gyre/texgyreheros-regular.otf")
+            .exists()
+            || std::path::Path::new("/usr/share/fonts/opentype/tex-gyre/texgyreheros-regular.otf")
+                .exists();
+        if has_heros {
+            let live_resp = measure_plain_run_width(
+                "Perturbation Response (Hz)",
+                10.0,
+                false,
+                false,
+                "TeX Gyre Heros",
+            );
+            assert!((live_resp - w_resp).abs() < 1e-9);
+        }
     }
 }
