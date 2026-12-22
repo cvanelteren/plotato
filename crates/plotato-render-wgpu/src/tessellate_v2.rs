@@ -825,7 +825,12 @@ pub(crate) fn tessellate_twin_x_chrome(
         .map(|s| if is_left { s.left } else { s.right })
         .unwrap_or(true);
     let y_accent = tx.config.y_color;
-    let edge_c = y_accent.unwrap_or(theme.axes_edgecolor);
+    let side_spine_ov = if is_left {
+        tx.config.spine_color_left
+    } else {
+        tx.config.spine_color_right
+    };
+    let edge_c = side_spine_ov.or(y_accent).unwrap_or(theme.axes_edgecolor);
     let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
@@ -867,8 +872,19 @@ pub(crate) fn tessellate_twin_x_chrome(
         TickDirection::Out | TickDirection::InOut => major_len,
         TickDirection::In => 0.0,
     };
-    let tick_c = y_accent.unwrap_or(theme.tick_color);
+    let tick_c = tx
+        .config
+        .tick_color_y
+        .or(y_accent)
+        .unwrap_or(theme.tick_color);
+    let minor_tick_c = tx.config.tick_minor_color_y.unwrap_or(tick_c);
+    let tick_lbl_c = tx
+        .config
+        .tick_label_color_y
+        .or(y_accent)
+        .unwrap_or(theme.tick_color);
     let tick_col = color_to_arr(tick_c, 1.0);
+    let minor_tick_col = color_to_arr(minor_tick_c, 1.0);
     let tick_fs = tx
         .config
         .tick_label_size_y
@@ -898,7 +914,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 y_pt: py,
                 font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
-                color: tick_c,
+                color: tick_lbl_c,
                 align,
                 rotation_deg: tx.config.tick_rotation_y,
                 border_color: None,
@@ -920,7 +936,8 @@ pub(crate) fn tessellate_twin_x_chrome(
                 continue;
             }
             let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
-            sb.b2.push_line_segment(x1, py, x2, py, minor_w, tick_col);
+            sb.b2
+                .push_line_segment(x1, py, x2, py, minor_w, minor_tick_col);
         }
     }
 
@@ -947,7 +964,12 @@ pub(crate) fn tessellate_twin_y_chrome(
         .map(|s| if is_bottom { s.bottom } else { s.top })
         .unwrap_or(true);
     let x_accent = ty.config.x_color;
-    let edge_c = x_accent.unwrap_or(theme.axes_edgecolor);
+    let side_spine_ov = if is_bottom {
+        ty.config.spine_color_bottom
+    } else {
+        ty.config.spine_color_top
+    };
+    let edge_c = side_spine_ov.or(x_accent).unwrap_or(theme.axes_edgecolor);
     let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
@@ -989,8 +1011,19 @@ pub(crate) fn tessellate_twin_y_chrome(
         TickDirection::Out | TickDirection::InOut => major_len,
         TickDirection::In => 0.0,
     };
-    let tick_c = x_accent.unwrap_or(theme.tick_color);
+    let tick_c = ty
+        .config
+        .tick_color_x
+        .or(x_accent)
+        .unwrap_or(theme.tick_color);
+    let minor_tick_c = ty.config.tick_minor_color_x.unwrap_or(tick_c);
+    let tick_lbl_c = ty
+        .config
+        .tick_label_color_x
+        .or(x_accent)
+        .unwrap_or(theme.tick_color);
     let tick_col = color_to_arr(tick_c, 1.0);
+    let minor_tick_col = color_to_arr(minor_tick_c, 1.0);
     let tick_fs = ty
         .config
         .tick_label_size_x
@@ -1021,7 +1054,7 @@ pub(crate) fn tessellate_twin_y_chrome(
                 y_pt,
                 font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
-                color: tick_c,
+                color: tick_lbl_c,
                 align: TextAlign::Center,
                 rotation_deg: ty.config.tick_rotation_x,
                 border_color: None,
@@ -1043,7 +1076,8 @@ pub(crate) fn tessellate_twin_y_chrome(
                 continue;
             }
             let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
-            sb.b2.push_line_segment(px, y1, px, y2, minor_w, tick_col);
+            sb.b2
+                .push_line_segment(px, y1, px, y2, minor_w, minor_tick_col);
         }
     }
 

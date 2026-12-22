@@ -789,7 +789,7 @@ class TestEmptyTickLabelsAndProxy:
         # Verify _TickLabelProxy mutations propagate to axes config and rendered SVG
         cfg_after = json.loads(fig.to_json())["axes"][0]["config"]
         assert cfg_after["tick_label_size_x"] == pytest.approx(12.0)
-        assert cfg_after["x_color"] is not None
+        assert cfg_after["tick_label_color_x"] is not None
         svg_bold = fig.to_svg()
         assert 'font-weight="bold"' in svg_bold
 

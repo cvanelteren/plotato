@@ -3039,7 +3039,17 @@ impl FigureHandle {
         grid_color_x = None,
         grid_color_y = None,
         xlabel_rotation = None,
-        ylabel_rotation = None
+        ylabel_rotation = None,
+        spine_color_bottom = None,
+        spine_color_top = None,
+        spine_color_left = None,
+        spine_color_right = None,
+        tick_color_x = None,
+        tick_color_y = None,
+        tick_minor_color_x = None,
+        tick_minor_color_y = None,
+        tick_label_color_x = None,
+        tick_label_color_y = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -3147,6 +3157,16 @@ impl FigureHandle {
         grid_color_y: Option<&str>,
         xlabel_rotation: Option<f64>,
         ylabel_rotation: Option<f64>,
+        spine_color_bottom: Option<&str>,
+        spine_color_top: Option<&str>,
+        spine_color_left: Option<&str>,
+        spine_color_right: Option<&str>,
+        tick_color_x: Option<&str>,
+        tick_color_y: Option<&str>,
+        tick_minor_color_x: Option<&str>,
+        tick_minor_color_y: Option<&str>,
+        tick_label_color_x: Option<&str>,
+        tick_label_color_y: Option<&str>,
     ) -> PyResult<()> {
         let default_spines = self.spec.effective_theme().axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -3260,6 +3280,36 @@ impl FigureHandle {
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_grid_color_y = grid_color_y
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_spine_color_bottom = spine_color_bottom
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_spine_color_top = spine_color_top
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_spine_color_left = spine_color_left
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_spine_color_right = spine_color_right
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_color_x = tick_color_x
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_color_y = tick_color_y
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_minor_color_x = tick_minor_color_x
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_minor_color_y = tick_minor_color_y
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_label_color_x = tick_label_color_x
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_tick_label_color_y = tick_label_color_y
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_spines = match spines {
@@ -3662,6 +3712,36 @@ impl FigureHandle {
         }
         if let Some(c) = parsed_grid_color_y {
             ax.config.grid_color_y = Some(c);
+        }
+        if let Some(c) = parsed_spine_color_bottom {
+            ax.config.spine_color_bottom = Some(c);
+        }
+        if let Some(c) = parsed_spine_color_top {
+            ax.config.spine_color_top = Some(c);
+        }
+        if let Some(c) = parsed_spine_color_left {
+            ax.config.spine_color_left = Some(c);
+        }
+        if let Some(c) = parsed_spine_color_right {
+            ax.config.spine_color_right = Some(c);
+        }
+        if let Some(c) = parsed_tick_color_x {
+            ax.config.tick_color_x = Some(c);
+        }
+        if let Some(c) = parsed_tick_color_y {
+            ax.config.tick_color_y = Some(c);
+        }
+        if let Some(c) = parsed_tick_minor_color_x {
+            ax.config.tick_minor_color_x = Some(c);
+        }
+        if let Some(c) = parsed_tick_minor_color_y {
+            ax.config.tick_minor_color_y = Some(c);
+        }
+        if let Some(c) = parsed_tick_label_color_x {
+            ax.config.tick_label_color_x = Some(c);
+        }
+        if let Some(c) = parsed_tick_label_color_y {
+            ax.config.tick_label_color_y = Some(c);
         }
         Ok(())
     }

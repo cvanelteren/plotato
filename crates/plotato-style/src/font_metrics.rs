@@ -100,6 +100,12 @@ pub const FAST_MATH_FONT_PATHS: &[&str] = &[
     "/usr/share/fonts/opentype/tex-gyre-math/texgyretermes-math.otf",
     "/usr/share/fonts/OTF/STIXTwoMath-Regular.otf",
     "/usr/share/fonts/opentype/stix/STIXTwoMath-Regular.otf",
+    "/usr/share/fonts/noto/NotoSansMath-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansMath-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf",
     "/System/Library/Fonts/Supplemental/STIXGeneral.otf",
     r"C:\Windows\Fonts\cambria.ttc",
 ];
@@ -144,6 +150,9 @@ const FALLBACK_MATH_CANDIDATES: &[&str] = &[
     "TeX Gyre Termes Math",
     "STIX Two Math",
     "STIXGeneral",
+    "Noto Sans Math",
+    "Noto Sans Symbols 2",
+    "Noto Sans Symbols",
     "Cambria Math",
 ];
 

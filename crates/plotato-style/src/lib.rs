@@ -27,7 +27,7 @@ pub use heros_metrics::CanonicalFontMetricsGuard;
 pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use mathtext::{
     MathRun, MathRunStyle, format_mathtext, is_combining_mark, is_math_alphanumeric_char,
-    parse_mathtext_lines, parse_mathtext_runs,
+    is_math_symbol_fallback_char, parse_mathtext_lines, parse_mathtext_runs,
 };
 pub use mathtext_layout::{
     MathFontStyle, MathLayout, MathLineLayout, MathPrimitive, MathSpan, has_rich_mathtext,

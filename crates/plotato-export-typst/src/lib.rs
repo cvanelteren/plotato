@@ -153,7 +153,8 @@ pub fn render_typst_with_layout(
     let font_list = format_typst_font_list(theme);
 
     let mut labels = Vec::with_capacity(64);
-    collect_figure_labels(spec, layout, &mut labels);
+    let mut bboxes: std::collections::HashMap<usize, TypstBbox> = std::collections::HashMap::new();
+    collect_figure_labels(spec, layout, &mut labels, &mut bboxes);
 
     let mut out = String::with_capacity(svg_vector_only.len() + labels.len() * 96 + 512);
     let _ = writeln!(
@@ -183,6 +184,25 @@ pub fn render_typst_with_layout(
          })\n\
          }\n",
     );
+    if !bboxes.is_empty() {
+        out.push_str(
+            "#let mp_boxed_label(x, y, ax, rot, sz, wt, col, fill_col, stroke_spec, rad, pad, body) = {\n  \
+             let al = if ax == \"center\" { center } else if ax == \"right\" { right } else { left }\n  \
+             let inner = align(al, text(size: sz, weight: wt, fill: col, top-edge: \"bounds\", bottom-edge: \"bounds\", body))\n  \
+             let boxed = box(fill: fill_col, stroke: stroke_spec, radius: rad, inset: pad, inner)\n  \
+             place(top + left, dx: x, dy: y, context {\n    \
+               let m = measure(boxed)\n    \
+               let base_ox = if ax == \"center\" { -m.width / 2 } else if ax == \"right\" { -m.width } else { 0pt }\n    \
+               let pad_shift = if ax == \"left\" { -pad } else if ax == \"right\" { pad } else { 0pt }\n    \
+               let ang = rot * 1deg\n    \
+               let ox = base_ox + pad_shift * calc.cos(ang)\n    \
+               let oy = -m.height / 2 + pad_shift * calc.sin(ang)\n    \
+               let orig = if ax == \"center\" { horizon + center } else if ax == \"right\" { horizon + right } else { horizon + left }\n    \
+               move(dx: ox, dy: oy, if rot != 0 { rotate(ang, origin: orig, boxed) } else { boxed })\n  \
+             })\n\
+             }\n",
+        );
+    }
 
     out.push_str("#place(top + left, image(bytes(\"");
     write_typst_string_escaped(&mut out, &svg_vector_only);
@@ -191,8 +211,8 @@ pub fn render_typst_with_layout(
         "\"), format: \"svg\", width: {w:.2}pt, height: {h:.2}pt))"
     );
 
-    for lbl in &labels {
-        emit_typst_label(&mut out, lbl, spec.text_mode);
+    for (idx, lbl) in labels.iter().enumerate() {
+        emit_typst_label(&mut out, lbl, bboxes.get(&idx).copied(), spec.text_mode);
     }
 
     Ok(out)
@@ -379,6 +399,50 @@ fn write_typst_string_escaped(out: &mut String, s: &str) {
             _ => out.push(ch),
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct TypstBbox {
+    facecolor: Option<Color>,
+    edgecolor: Option<Color>,
+    linewidth_pt: f64,
+    pad_pt: f64,
+    radius_pt: f64,
+}
+
+fn annotation_typst_bbox(ann: &plotato_core::AnnotationSpec, theme: &Theme) -> Option<TypstBbox> {
+    if ann.bbox_facecolor.is_none() && ann.bbox_edgecolor.is_none() {
+        return None;
+    }
+    let pad_pt = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
+        ann.bbox_pad
+    } else {
+        0.0
+    };
+    let radius_pt = ann
+        .bbox_radius_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(1.5);
+    let linewidth_pt = ann
+        .bbox_linewidth
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or_else(|| theme.axes_linewidth.max(0.6));
+    Some(TypstBbox {
+        facecolor: ann.bbox_facecolor,
+        edgecolor: ann.bbox_edgecolor,
+        linewidth_pt,
+        pad_pt,
+        radius_pt,
+    })
+}
+
+fn write_typst_rgb(out: &mut String, color: Color) {
+    let [r, g, b, a] = color.to_rgba8();
+    let _ = write!(out, "rgb(\"#{r:02X}{g:02X}{b:02X}");
+    if a < 255 {
+        let _ = write!(out, "{a:02X}");
+    }
+    out.push_str("\")");
 }
 
 struct TypstLabel<'a> {
@@ -677,7 +741,12 @@ fn rotated_annotation_center(px: f64, py: f64, cy: f64, rotation_deg: f64) -> (f
     }
 }
 
-fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>, text_mode: TextMode) {
+fn emit_typst_label(
+    out: &mut String,
+    lbl: &TypstLabel<'_>,
+    bbox: Option<TypstBbox>,
+    text_mode: TextMode,
+) {
     if lbl.text.is_empty()
         || !lbl.x.is_finite()
         || !lbl.y.is_finite()
@@ -702,7 +771,6 @@ fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>, text_mode: TextMode)
     } else {
         0.0
     };
-    let [r, g, b, a] = lbl.color.to_rgba8();
     let raw_content = match text_mode {
         TextMode::MathText => latex_to_typst_content(&lbl.text),
         TextMode::Plain => escape_typst_plain(&lbl.text),
@@ -720,26 +788,58 @@ fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>, text_mode: TextMode)
         raw_content
     };
 
+    if let Some(bb) = bbox {
+        let _ = write!(
+            out,
+            "#mp_boxed_label({:.2}pt, {:.2}pt, \"{align_str}\", {rot:.2}, {:.2}pt, \"{weight_str}\", ",
+            lbl.x, lbl.y, lbl.font_size
+        );
+        write_typst_rgb(out, lbl.color);
+        out.push_str(", ");
+        if let Some(fc) = bb.facecolor
+            && fc.a > 0.0
+        {
+            write_typst_rgb(out, fc);
+        } else {
+            out.push_str("none");
+        }
+        out.push_str(", ");
+        if let Some(ec) = bb.edgecolor
+            && ec.a > 0.0
+            && bb.linewidth_pt > 0.0
+        {
+            let _ = write!(out, "{:.2}pt + ", bb.linewidth_pt);
+            write_typst_rgb(out, ec);
+        } else {
+            out.push_str("none");
+        }
+        let _ = writeln!(
+            out,
+            ", {:.2}pt, {:.2}pt)[{content}]",
+            bb.radius_pt, bb.pad_pt
+        );
+        return;
+    }
+
     let _ = write!(
         out,
-        "#mp_label({:.2}pt, {:.2}pt, \"{align_str}\", {rot:.2}, {:.2}pt, \"{weight_str}\", rgb(\"#{r:02X}{g:02X}{b:02X}",
+        "#mp_label({:.2}pt, {:.2}pt, \"{align_str}\", {rot:.2}, {:.2}pt, \"{weight_str}\", ",
         lbl.x, lbl.y, lbl.font_size
     );
-    if a < 255 {
-        let _ = write!(out, "{a:02X}");
-    }
-    let _ = writeln!(out, "\"))[{content}]");
+    write_typst_rgb(out, lbl.color);
+    let _ = writeln!(out, ")[{content}]");
 }
 
 fn collect_figure_labels<'a>(
     spec: &'a FigureSpec,
     layout: &'a LayoutResult,
     out: &mut Vec<TypstLabel<'a>>,
+    bboxes: &mut std::collections::HashMap<usize, TypstBbox>,
 ) {
     let theme = &layout.theme;
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
-            collect_axes_labels(ax, al, theme, out);
+            collect_axes_labels(ax, al, theme, out, bboxes);
         }
     }
     let cb_fixed_flags: Vec<bool> = spec
@@ -786,6 +886,9 @@ fn collect_figure_labels<'a>(
                 0.0
             };
             let (lx, ly) = rotated_annotation_center(px, py, cy, rot);
+            if let Some(bb) = annotation_typst_bbox(ann, theme) {
+                bboxes.insert(out.len(), bb);
+            }
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
                 x: lx,
@@ -807,6 +910,7 @@ fn collect_axes_labels<'a>(
     al: &'a AxesLayout,
     theme: &Theme,
     out: &mut Vec<TypstLabel<'a>>,
+    bboxes: &mut std::collections::HashMap<usize, TypstBbox>,
 ) {
     match &ax.projection {
         AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
@@ -875,7 +979,7 @@ fn collect_axes_labels<'a>(
         }
     }
 
-    collect_axes_annotations(ax, al, theme, out);
+    collect_axes_annotations(ax, al, theme, out, bboxes);
     collect_secondary_axes_labels(ax, al, theme, out);
 
     if let Some(title) = &al.title {
@@ -895,11 +999,11 @@ fn collect_axes_labels<'a>(
     }
 
     for (panel_spec, panel_layout) in ax.panels.iter().zip(al.panels.iter()) {
-        collect_axes_labels(&panel_spec.axes, &panel_layout.axes, theme, out);
+        collect_axes_labels(&panel_spec.axes, &panel_layout.axes, theme, out, bboxes);
     }
 
     for (inset_spec, inset_layout) in ax.insets.iter().zip(al.insets.iter()) {
-        collect_axes_labels(&inset_spec.axes, &inset_layout.axes, theme, out);
+        collect_axes_labels(&inset_spec.axes, &inset_layout.axes, theme, out, bboxes);
     }
 }
 
@@ -1291,13 +1395,18 @@ fn collect_axes_2d_labels<'a>(
                 };
                 (ay, aln)
             };
+            let x_tick_label_col = ax
+                .config
+                .tick_label_color_x
+                .or(ax.config.x_color)
+                .unwrap_or(theme.tick_color);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: px,
                 y: anchor_y,
                 font_size: tick_fs_x,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: x_tick_label_col,
                 align,
                 rotation_deg: rot,
                 italic: false,
@@ -1333,13 +1442,18 @@ fn collect_axes_2d_labels<'a>(
                     TextAlign::Right,
                 )
             };
+            let y_tick_label_col = ax
+                .config
+                .tick_label_color_y
+                .or(ax.config.y_color)
+                .unwrap_or(theme.tick_color);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: label_x,
                 y: py,
                 font_size: tick_fs_y,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: y_tick_label_col,
                 align,
                 rotation_deg: al.tick_rotation_y,
                 italic: false,
@@ -1370,13 +1484,18 @@ fn collect_axes_2d_labels<'a>(
             if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 || t.label.is_empty() {
                 continue;
             }
+            let tx_tick_label_col = tx
+                .config
+                .tick_label_color_y
+                .or(tx.config.y_color)
+                .unwrap_or(theme.tick_color);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: pb.right() + tick_out + theme.tick_major_pad,
                 y: py,
                 font_size: theme.tick_label_size,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: tx_tick_label_col,
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
                 italic: false,
@@ -1406,13 +1525,18 @@ fn collect_axes_2d_labels<'a>(
                 continue;
             }
             let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+            let ty_tick_label_col = ty
+                .config
+                .tick_label_color_x
+                .or(ty.config.x_color)
+                .unwrap_or(theme.tick_color);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: px,
                 y: pb.y - tick_out - theme.tick_major_pad - 0.5 * th,
                 font_size: theme.tick_label_size,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: ty_tick_label_col,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
                 italic: false,
@@ -2624,13 +2748,14 @@ fn collect_axes_annotations<'a>(
     al: &'a AxesLayout,
     theme: &Theme,
     out: &mut Vec<TypstLabel<'a>>,
+    bboxes: &mut std::collections::HashMap<usize, TypstBbox>,
 ) {
-    collect_annotations_with_bounds(ax, al, al.x_bounds, al.y_bounds, theme, out);
+    collect_annotations_with_bounds(ax, al, al.x_bounds, al.y_bounds, theme, out, bboxes);
     if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
-        collect_annotations_with_bounds(tx, al, al.x_bounds, tl.bounds, theme, out);
+        collect_annotations_with_bounds(tx, al, al.x_bounds, tl.bounds, theme, out, bboxes);
     }
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
-        collect_annotations_with_bounds(ty, al, tl.bounds, al.y_bounds, theme, out);
+        collect_annotations_with_bounds(ty, al, tl.bounds, al.y_bounds, theme, out, bboxes);
     }
 }
 
@@ -2654,6 +2779,7 @@ fn collect_annotations_with_bounds<'a>(
     y_bounds: (f64, f64),
     theme: &Theme,
     out: &mut Vec<TypstLabel<'a>>,
+    bboxes: &mut std::collections::HashMap<usize, TypstBbox>,
 ) {
     if ax.annotations.is_empty() {
         return;
@@ -2799,6 +2925,9 @@ fn collect_annotations_with_bounds<'a>(
                 0.0
             };
             let (lx, ly) = rotated_annotation_center(px, py, cy, rot);
+            if let Some(bb) = annotation_typst_bbox(ann, theme) {
+                bboxes.insert(out.len(), bb);
+            }
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
                 x: lx,

@@ -2555,6 +2555,26 @@ pub struct AxesConfig {
     pub grid_color_x: Option<Color>,
     #[serde(default)]
     pub grid_color_y: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_color_bottom: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_color_top: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_color_left: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_color_right: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_color_x: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_color_y: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_minor_color_x: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_minor_color_y: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_label_color_x: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_label_color_y: Option<Color>,
 }
 
 impl Default for AxesConfig {
@@ -2672,6 +2692,16 @@ impl Default for AxesConfig {
             grid_alpha_y: None,
             grid_color_x: None,
             grid_color_y: None,
+            spine_color_bottom: None,
+            spine_color_top: None,
+            spine_color_left: None,
+            spine_color_right: None,
+            tick_color_x: None,
+            tick_color_y: None,
+            tick_minor_color_x: None,
+            tick_minor_color_y: None,
+            tick_label_color_x: None,
+            tick_label_color_y: None,
         }
     }
 }

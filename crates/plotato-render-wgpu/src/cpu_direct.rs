@@ -3652,9 +3652,19 @@ fn render_twin_chrome_direct(
             } else {
                 host_right_drawn
             };
-            let spine_col = twin.config.y_color.unwrap_or(theme.axes_edgecolor);
+            let side_spine_ov = if is_left {
+                twin.config.spine_color_left
+            } else {
+                twin.config.spine_color_right
+            };
+            let spine_col = side_spine_ov
+                .or(twin.config.y_color)
+                .unwrap_or(theme.axes_edgecolor);
             if draw_spine
-                && (is_offset || twin.config.y_color.is_some() || !host_drew_same)
+                && (is_offset
+                    || side_spine_ov.is_some()
+                    || twin.config.y_color.is_some()
+                    || !host_drew_same)
                 && theme.axes_linewidth > 0.0
                 && spine_col.a > 0.0
             {
@@ -3676,7 +3686,17 @@ fn render_twin_chrome_direct(
                 );
             }
 
-            let tick_col = twin.config.y_color.unwrap_or(theme.tick_color);
+            let tick_col = twin
+                .config
+                .tick_color_y
+                .or(twin.config.y_color)
+                .unwrap_or(theme.tick_color);
+            let minor_tick_col = twin.config.tick_minor_color_y.unwrap_or(tick_col);
+            let tick_label_col = twin
+                .config
+                .tick_label_color_y
+                .or(twin.config.y_color)
+                .unwrap_or(theme.tick_color);
             let tick_dir = twin.config.tick_dir_y.unwrap_or(theme.tick_direction);
             let major_len = twin
                 .config
@@ -3758,7 +3778,7 @@ fn render_twin_chrome_direct(
                     y_pt: py_pt,
                     font_size_pt: tick_fs,
                     weight: FontWeight::Normal,
-                    color: tick_col,
+                    color: tick_label_col,
                     align,
                     rotation_deg: twin.config.tick_rotation_y,
                     border_color: None,
@@ -3775,7 +3795,7 @@ fn render_twin_chrome_direct(
                 .unwrap_or(theme.tick_minor_visible)
                 && minor_len > 0.0
                 && minor_w > 0.0
-                && tick_col.a > 0.0
+                && minor_tick_col.a > 0.0
             {
                 let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
                 let x1_px = (x1 * sx) as f32;
@@ -3793,7 +3813,7 @@ fn render_twin_chrome_direct(
                     has_ticks = true;
                 }
                 if has_ticks && let Some(path) = tpb.finish() {
-                    let paint = solid_paint(tick_col, 1.0, true);
+                    let paint = solid_paint(minor_tick_col, 1.0, true);
                     let stroke = Stroke {
                         width: (minor_w as f32) * scale,
                         ..Stroke::default()
@@ -3836,9 +3856,19 @@ fn render_twin_chrome_direct(
             } else {
                 host_top_drawn
             };
-            let spine_col = twin.config.x_color.unwrap_or(theme.axes_edgecolor);
+            let side_spine_ov = if is_bottom {
+                twin.config.spine_color_bottom
+            } else {
+                twin.config.spine_color_top
+            };
+            let spine_col = side_spine_ov
+                .or(twin.config.x_color)
+                .unwrap_or(theme.axes_edgecolor);
             if draw_spine
-                && (is_offset || twin.config.x_color.is_some() || !host_drew_same)
+                && (is_offset
+                    || side_spine_ov.is_some()
+                    || twin.config.x_color.is_some()
+                    || !host_drew_same)
                 && theme.axes_linewidth > 0.0
                 && spine_col.a > 0.0
             {
@@ -3860,7 +3890,17 @@ fn render_twin_chrome_direct(
                 );
             }
 
-            let tick_col = twin.config.x_color.unwrap_or(theme.tick_color);
+            let tick_col = twin
+                .config
+                .tick_color_x
+                .or(twin.config.x_color)
+                .unwrap_or(theme.tick_color);
+            let minor_tick_col = twin.config.tick_minor_color_x.unwrap_or(tick_col);
+            let tick_label_col = twin
+                .config
+                .tick_label_color_x
+                .or(twin.config.x_color)
+                .unwrap_or(theme.tick_color);
             let tick_dir = twin.config.tick_dir_x.unwrap_or(theme.tick_direction);
             let major_len = twin
                 .config
@@ -3943,7 +3983,7 @@ fn render_twin_chrome_direct(
                     y_pt: anchor_y,
                     font_size_pt: tick_fs,
                     weight: FontWeight::Normal,
-                    color: tick_col,
+                    color: tick_label_col,
                     align: TextAlign::Center,
                     rotation_deg: twin.config.tick_rotation_x,
                     border_color: None,
@@ -3960,7 +4000,7 @@ fn render_twin_chrome_direct(
                 .unwrap_or(theme.tick_minor_visible)
                 && minor_len > 0.0
                 && minor_w > 0.0
-                && tick_col.a > 0.0
+                && minor_tick_col.a > 0.0
             {
                 let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
                 let y1_px = (y1 * sy) as f32;
@@ -3978,7 +4018,7 @@ fn render_twin_chrome_direct(
                     has_ticks = true;
                 }
                 if has_ticks && let Some(path) = tpb.finish() {
-                    let paint = solid_paint(tick_col, 1.0, true);
+                    let paint = solid_paint(minor_tick_col, 1.0, true);
                     let stroke = Stroke {
                         width: (minor_w as f32) * scale,
                         ..Stroke::default()
@@ -4602,8 +4642,28 @@ fn render_axes_direct(
     };
     let x_edge_col = ax.config.x_color.unwrap_or(edge_col);
     let y_edge_col = ax.config.y_color.unwrap_or(edge_col);
-    let x_tick_col = ax.config.x_color.unwrap_or(theme.tick_color);
-    let y_tick_col = ax.config.y_color.unwrap_or(theme.tick_color);
+    let x_tick_col = ax
+        .config
+        .tick_color_x
+        .or(ax.config.x_color)
+        .unwrap_or(theme.tick_color);
+    let y_tick_col = ax
+        .config
+        .tick_color_y
+        .or(ax.config.y_color)
+        .unwrap_or(theme.tick_color);
+    let x_minor_tick_col = ax.config.tick_minor_color_x.unwrap_or(x_tick_col);
+    let y_minor_tick_col = ax.config.tick_minor_color_y.unwrap_or(y_tick_col);
+    let x_tick_label_col = ax
+        .config
+        .tick_label_color_x
+        .or(ax.config.x_color)
+        .unwrap_or(theme.tick_color);
+    let y_tick_label_col = ax
+        .config
+        .tick_label_color_y
+        .or(ax.config.y_color)
+        .unwrap_or(theme.tick_color);
     let x_on_top = al.x_tick_loc == Some(Side::Top);
     let y_on_right = al.y_tick_loc == Some(Side::Right);
 
@@ -4632,22 +4692,31 @@ fn render_axes_direct(
             line_cap: LineCap::Square,
             ..Stroke::default()
         };
-        let left_c = all_spines_col.unwrap_or(if y_on_right { edge_col } else { y_edge_col });
-        let right_c = all_spines_col.unwrap_or(if y_on_right { y_edge_col } else { edge_col });
-        let bottom_c = all_spines_col.unwrap_or(if x_on_top { edge_col } else { x_edge_col });
-        let top_c = all_spines_col.unwrap_or(if x_on_top { x_edge_col } else { edge_col });
+        let left_c = ax.config.spine_color_left.unwrap_or_else(|| {
+            all_spines_col.unwrap_or(if y_on_right { edge_col } else { y_edge_col })
+        });
+        let right_c = ax.config.spine_color_right.unwrap_or_else(|| {
+            all_spines_col.unwrap_or(if y_on_right { y_edge_col } else { edge_col })
+        });
+        let bottom_c = ax.config.spine_color_bottom.unwrap_or_else(|| {
+            all_spines_col.unwrap_or(if x_on_top { edge_col } else { x_edge_col })
+        });
+        let top_c = ax.config.spine_color_top.unwrap_or_else(|| {
+            all_spines_col.unwrap_or(if x_on_top { x_edge_col } else { edge_col })
+        });
 
         if sy1 > sy0 && lw_left > 0.0 {
             let st = make_spine_stroke(lw_left);
             if y_spine_centered && !has_left_offset {
-                if spines.left && y_edge_col.a > 0.0 {
+                let c = ax.config.spine_color_left.unwrap_or(y_edge_col);
+                if spines.left && c.a > 0.0 {
                     stroke_segment(
                         pixmap,
                         (y_spine_x * sx) as f32,
                         (sy0 * sy) as f32,
                         (y_spine_x * sx) as f32,
                         (sy1 * sy) as f32,
-                        y_edge_col,
+                        c,
                         1.0,
                         &st,
                         None,
@@ -4671,14 +4740,15 @@ fn render_axes_direct(
             if lw_bottom > 0.0 {
                 let st = make_spine_stroke(lw_bottom);
                 if x_spine_centered && !has_bottom_offset {
-                    if spines.bottom && x_edge_col.a > 0.0 {
+                    let c = ax.config.spine_color_bottom.unwrap_or(x_edge_col);
+                    if spines.bottom && c.a > 0.0 {
                         stroke_segment(
                             pixmap,
                             (sx0 * sx) as f32,
                             (x_spine_y * sy) as f32,
                             (sx1 * sx) as f32,
                             (x_spine_y * sy) as f32,
-                            x_edge_col,
+                            c,
                             1.0,
                             &st,
                             None,
@@ -4919,7 +4989,7 @@ fn render_axes_direct(
                     y_pt: x_bot_y + out_off + theme.tick_major_pad + 0.5 * th * cos_t,
                     font_size_pt: tick_fs_x,
                     weight: tick_w_x_font,
-                    color: x_tick_col,
+                    color: x_tick_label_col,
                     align: aln,
                     rotation_deg: rot,
                     border_color: None,
@@ -4944,7 +5014,7 @@ fn render_axes_direct(
                     y_pt: x_top_y - out_off - theme.tick_major_pad - 0.5 * th * cos_t,
                     font_size_pt: tick_fs_x,
                     weight: tick_w_x_font,
-                    color: x_tick_col,
+                    color: x_tick_label_col,
                     align: aln,
                     rotation_deg: rot,
                     border_color: None,
@@ -4961,7 +5031,7 @@ fn render_axes_direct(
     if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
         && minor_len_x > 0.0
         && minor_w_x > 0.0
-        && x_tick_col.a > 0.0
+        && x_minor_tick_col.a > 0.0
         && !x_minor_pt.is_empty()
         && (x_ticks_bot || x_ticks_top)
     {
@@ -4982,7 +5052,7 @@ fn render_axes_direct(
             }
         }
         if let Some(path) = tpb.finish() {
-            let paint = solid_paint(x_tick_col, 1.0, true);
+            let paint = solid_paint(x_minor_tick_col, 1.0, true);
             let stroke = Stroke {
                 width: (minor_w_x as f32) * scale,
                 ..Stroke::default()
@@ -5050,7 +5120,7 @@ fn render_axes_direct(
                     y_pt: py_pt,
                     font_size_pt: tick_fs_y,
                     weight: tick_w_y_font,
-                    color: y_tick_col,
+                    color: y_tick_label_col,
                     align: TextAlign::Right,
                     rotation_deg: al.tick_rotation_y,
                     border_color: None,
@@ -5068,7 +5138,7 @@ fn render_axes_direct(
                     y_pt: py_pt,
                     font_size_pt: tick_fs_y,
                     weight: tick_w_y_font,
-                    color: y_tick_col,
+                    color: y_tick_label_col,
                     align: TextAlign::Left,
                     rotation_deg: al.tick_rotation_y,
                     border_color: None,
@@ -5085,7 +5155,7 @@ fn render_axes_direct(
     if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
         && minor_len_y > 0.0
         && minor_w_y > 0.0
-        && y_tick_col.a > 0.0
+        && y_minor_tick_col.a > 0.0
         && !y_minor_pt.is_empty()
         && (y_ticks_left || y_ticks_right)
     {
@@ -5107,7 +5177,7 @@ fn render_axes_direct(
             }
         }
         if let Some(path) = tpb.finish() {
-            let paint = solid_paint(y_tick_col, 1.0, true);
+            let paint = solid_paint(y_minor_tick_col, 1.0, true);
             let stroke = Stroke {
                 width: (minor_w_y as f32) * scale,
                 ..Stroke::default()

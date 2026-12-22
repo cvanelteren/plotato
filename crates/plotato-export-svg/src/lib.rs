@@ -99,12 +99,13 @@ pub fn render_svg_with_layout(
 }
 
 /// Render SVG vector geometry for `plotato-export-typst`'s underlay, preserving
-/// `spec.text_mode` (including `TextMode::Typst`) so annotation bboxes and arrow
-/// clipping match the Typst-compiled label overlay.
+/// `spec.text_mode` (including `TextMode::Typst`) while omitting annotation bbox
+/// `<rect>` elements so Typst draws annotation boxes natively around its own measured math/text.
 pub fn render_svg_for_typst_underlay(
     spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Result<String, SvgError> {
+    let _skip_bbox_guard = util::SkipAnnotationBboxGuard::set(true);
     render_svg_with_layout_and_mode(spec, layout, spec.text_mode)
 }
 
@@ -5099,5 +5100,76 @@ mod tests {
                 "missing explicit colorbar tick {tick_lbl} on compact bar"
             );
         }
+    }
+
+    #[test]
+    fn independent_spine_tick_ticklabel_xlabel_colors_and_default_patch_scatter_zorder() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        // Panel 0: Independent spine, tick, tick-label, and xlabel colors + new mathtext symbols
+        {
+            let ax0 = fig.axes_mut(0).unwrap();
+            ax0.config.spine_color_bottom = Some(Color::from_hex("#ff0000").unwrap());
+            ax0.config.tick_color_x = Some(Color::from_hex("#0000ff").unwrap());
+            ax0.config.tick_label_color_x = Some(Color::from_hex("#ff8800").unwrap());
+            ax0.config.xlabel = Some(r"$A \longrightarrow B \diamond \Diamond$".into());
+            ax0.config.xlabel_color = Some(Color::from_hex("#008800").unwrap());
+        }
+        // Panel 1: Matplotlib-default zorder=1 white Rectangle behind zorder=5 red Scatter
+        {
+            let ax1 = fig.axes_mut(1).unwrap();
+            ax1.config.xlim = Some((0.0, 1.0));
+            ax1.config.ylim = Some((0.0, 1.0));
+            ax1.add_patch(plotato_core::PatchSpec::Rect {
+                x: 0.1,
+                y: 0.1,
+                width: 0.8,
+                height: 0.8,
+                facecolor: Color::from_hex("#fefefe").unwrap(),
+                edgecolor: Some(Color::from_hex("#111111").unwrap()),
+                edgewidth: 1.0,
+                alpha: 1.0,
+                hatch: HatchPattern::None,
+                zorder: Some(1),
+            });
+            ax1.add_series(SeriesSpec::Scatter {
+                x: vec![0.5],
+                y: vec![0.5],
+                sizes: vec![400.0],
+                color: Color::from_hex("#ee1111").unwrap(),
+                c_values: None,
+                colormap: None,
+                vmin: None,
+                vmax: None,
+                marker: MarkerShape::Diamond,
+                edgecolor: None,
+                edgewidth: 0.6,
+                alpha: 1.0,
+                label: None,
+                zorder: 5,
+            });
+        }
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+        // Bug 1: Unicode arrows & diamond rendered cleanly
+        assert!(svg.contains('⟶'));
+        assert!(svg.contains('⋄'));
+        assert!(svg.contains('◇'));
+        assert!(!svg.contains(r"\longrightarrow"));
+        assert!(!svg.contains(r"\diamond"));
+        // Bug 2: All 4 colors present independently
+        assert!(svg.contains("stroke=\"#ff0000\""), "red bottom spine");
+        assert!(svg.contains("stroke=\"#0000ff\""), "blue x ticks");
+        assert!(svg.contains("fill=\"#ff8800\""), "orange x tick labels");
+        assert!(svg.contains("fill=\"#008800\""), "green xlabel");
+        // Bug 3: Default-zorder white rect precedes zorder=5 red diamond scatter
+        let rect_pos = svg.find("fill=\"#fefefe\"").expect("white rect");
+        let scatter_pos = svg.find("fill=\"#ee1111\"").expect("red scatter");
+        assert!(
+            rect_pos < scatter_pos,
+            "default-zorder Rect must draw BEFORE zorder=5 Scatter"
+        );
     }
 }
