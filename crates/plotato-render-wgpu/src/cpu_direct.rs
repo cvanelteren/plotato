@@ -26,8 +26,8 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, Colormap, DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape,
-    TextAlign, TextVAlign, Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled,
-    estimate_text_size, measure_text_size_for_family_styled, pt_to_px,
+    TextAlign, TextVAlign, Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled_for_mode,
+    estimate_text_size, measure_text_size_for_mode_styled, pt_to_px,
     valign_center_y_with_linespacing,
 };
 use resvg::tiny_skia::{
@@ -3106,7 +3106,7 @@ fn render_single_shape_patch_direct(
                         let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                         let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                         let font_stack = theme.font_family_stack();
-                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
+                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
                             sx_pt,
                             sy_pt,
                             tx,
@@ -3121,6 +3121,7 @@ fn render_single_shape_patch_direct(
                             eff_va,
                             eff_pad,
                             font_stack.as_ref(),
+                            crate::text::active_wgpu_text_mode().into(),
                         );
                         let max_move = (len - hl).max(0.0);
                         if (nx - sx_pt).hypot(ny - sy_pt) < max_move {
@@ -3395,13 +3396,14 @@ fn render_single_annotation_direct(
         // strictly occlude previously painted text in painter's order.
         flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
 
-        let (tw, th) = measure_text_size_for_family_styled(
+        let (tw, th) = measure_text_size_for_mode_styled(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
             ann.italic,
             ls,
             theme_font_stack.as_ref(),
+            crate::text::active_wgpu_text_mode().into(),
         );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
             ann.bbox_pad
@@ -3953,13 +3955,14 @@ fn push_styled_positioned_label_direct(
     if bbox {
         flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
         let theme_font_stack = theme.font_family_stack();
-        let (tw, th) = measure_text_size_for_family_styled(
+        let (tw, th) = measure_text_size_for_mode_styled(
             &t.text,
             t.font_size,
             t.weight == FontWeight::Bold,
             false,
             DEFAULT_LINESPACING,
             theme_font_stack.as_ref(),
+            crate::text::active_wgpu_text_mode().into(),
         );
         let pad_x = 3.0;
         let pad_y = 1.8;
@@ -6566,6 +6569,8 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
             "dpi must be positive and finite, got {dpi}"
         )));
     }
+    let _text_mode_guard =
+        crate::text::ActiveWgpuTextModeGuard::set(crate::native_fallback_text_mode(spec.text_mode));
 
     let width_f = pt_to_px(layout.figure_width_pt, dpi).round();
     let height_f = pt_to_px(layout.figure_height_pt, dpi).round();

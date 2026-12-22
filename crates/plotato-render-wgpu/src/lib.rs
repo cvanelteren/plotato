@@ -10,8 +10,8 @@ mod tessellate_v2;
 mod tessellate_v3;
 mod text;
 
-use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
-use plotato_layout::{LayoutError, LayoutResult, solve_layout};
+use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
+use plotato_layout::{LayoutError, LayoutResult, solve_layout_with_text_mode};
 use thiserror::Error;
 
 pub use context::{GpuContext, MarkerInstance, Vertex2D, Vertex3D};
@@ -53,9 +53,19 @@ pub struct RgbaImage {
     pub pixels: Vec<u8>,
 }
 
+/// Native non-Typst rasterizers render `TextMode::Typst` strings verbatim without Typst
+/// compilation, so treat `Typst` as `Plain` consistently for layout, boxes, arrows, and glyphs.
+#[inline]
+pub(crate) fn native_fallback_text_mode(mode: TextMode) -> TextMode {
+    match mode {
+        TextMode::Typst => TextMode::Plain,
+        other => other,
+    }
+}
+
 /// Render `spec` at `dpi` into an RGBA8 image using the cached `wgpu` GPU pipeline.
 pub fn render_rgba(spec: &FigureSpec, dpi: f64) -> Result<RgbaImage, WgpuError> {
-    let layout = solve_layout(spec)?;
+    let layout = solve_layout_with_text_mode(spec, native_fallback_text_mode(spec.text_mode))?;
     render_rgba_with_layout(spec, &layout, dpi)
 }
 
@@ -81,7 +91,7 @@ pub fn render_rgba_with_options(
     spec: &FigureSpec,
     options: &RenderOptions,
 ) -> Result<RgbaImage, WgpuError> {
-    let layout = solve_layout(spec)?;
+    let layout = solve_layout_with_text_mode(spec, native_fallback_text_mode(spec.text_mode))?;
     render_rgba_with_layout_and_options(spec, &layout, options)
 }
 

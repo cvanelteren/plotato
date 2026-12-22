@@ -6,13 +6,13 @@
 
 pub mod latex;
 
-pub use latex::latex_to_typst_content;
+pub use latex::{escape_typst_plain, latex_to_typst_content};
 
 use glam::Vec3;
 use plotato_core::{
-    AxesProjection, AxesSpec, BackendKind, ColorNorm, FigureSpec, FormatterSpec, LocatorSpec,
-    PatchSpec, RenderBackend, RenderOptions, RenderOutput, ScaleKind, SeriesSpec, Side,
-    compute_ticks, format_tick_with_spec, scale_normalize,
+    AxesProjection, AxesSpec, BackendKind, ColorNorm, FigureSpec, FormatterSpec, GuideSpec,
+    LocatorSpec, PatchSpec, RenderBackend, RenderOptions, RenderOutput, ScaleKind, SeriesSpec,
+    Side, TextMode, compute_ticks, format_tick_with_spec, scale_normalize,
 };
 use plotato_geo::{
     GeoProjection, geo_tick_labels, project_lonlat, project_lonlat_shifted,
@@ -65,18 +65,92 @@ pub fn render_typst(spec: &FigureSpec) -> Result<String, TypstError> {
     render_typst_with_layout(spec, &layout)
 }
 
+/// Build the Typst `font: (...)` argument from `theme.font_family_stack()`, preserving
+/// the default sans fallback list when the primary family is default sans.
+fn format_typst_font_list(theme: &Theme) -> String {
+    let stack = theme.font_family_stack();
+    let mut fonts: Vec<String> = Vec::new();
+    fn push_unique(fonts: &mut Vec<String>, name: &str) {
+        let trimmed = name.trim().trim_matches('"').trim_matches('\'');
+        if trimmed.is_empty() {
+            return;
+        }
+        if !fonts.iter().any(|f| f.eq_ignore_ascii_case(trimmed)) {
+            fonts.push(trimmed.to_string());
+        }
+    }
+
+    let mut is_default_sans = false;
+    for raw in stack.split(',') {
+        let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
+        if trimmed.is_empty() {
+            continue;
+        }
+        match trimmed.to_ascii_lowercase().as_str() {
+            "sans-serif" => {
+                is_default_sans = true;
+                push_unique(&mut fonts, "DejaVu Sans");
+                push_unique(&mut fonts, "Liberation Sans");
+            }
+            "serif" => {
+                push_unique(&mut fonts, "DejaVu Serif");
+            }
+            "monospace" => {
+                push_unique(&mut fonts, "DejaVu Sans Mono");
+            }
+            "cursive" | "fantasy" => {}
+            _ => {
+                if fonts.is_empty() && trimmed.eq_ignore_ascii_case("TeX Gyre Heros") {
+                    is_default_sans = true;
+                }
+                push_unique(&mut fonts, trimmed);
+            }
+        }
+    }
+
+    if fonts.is_empty() {
+        for f in [
+            "TeX Gyre Heros",
+            "DejaVu Sans",
+            "Helvetica",
+            "Liberation Sans",
+        ] {
+            push_unique(&mut fonts, f);
+        }
+    } else if is_default_sans {
+        push_unique(&mut fonts, "Liberation Sans");
+    }
+
+    let mut out = String::from("(");
+    for (idx, f) in fonts.iter().enumerate() {
+        if idx > 0 {
+            out.push_str(", ");
+        }
+        out.push('"');
+        write_typst_string_escaped(&mut out, f);
+        out.push('"');
+    }
+    if fonts.len() == 1 {
+        // Single-element tuple vs string: Typst accepts `font: ("Name",)` or `font: "Name"`.
+        out.push(',');
+    }
+    out.push(')');
+    out
+}
+
 /// Render a [`FigureSpec`] with a pre-solved [`LayoutResult`] to a Typst 0.15 source document.
 pub fn render_typst_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Result<String, TypstError> {
-    let svg_full = plotato_export_svg::render_svg_with_layout(spec, layout)?;
+    let svg_full = plotato_export_svg::render_svg_for_typst_underlay(spec, layout)?;
     let svg_vector_only = strip_svg_text_elements(&svg_full);
 
     let theme = &layout.theme;
     let w = layout.figure_width_pt;
     let h = layout.figure_height_pt;
     let base_pt = theme.font_size.max(1.0);
+    let font_list = format_typst_font_list(theme);
 
     let mut labels = Vec::with_capacity(64);
     collect_figure_labels(spec, layout, &mut labels);
@@ -86,13 +160,20 @@ pub fn render_typst_with_layout(
         out,
         "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt)"
     );
-    let _ = writeln!(
-        out,
-        "#set text(font: (\"TeX Gyre Heros\", \"DejaVu Sans\", \"Helvetica\", \"Liberation Sans\"), size: {base_pt:.2}pt)"
-    );
+    let _ = writeln!(out, "#set text(font: {font_list}, size: {base_pt:.2}pt)");
+    if let Some(preamble) = spec.typst_preamble.as_deref()
+        && !preamble.trim().is_empty()
+    {
+        let clean = preamble.replace('\r', "");
+        out.push_str(&clean);
+        if !clean.ends_with('\n') {
+            out.push('\n');
+        }
+    }
     out.push_str(
         "#let mp_label(x, y, ax, rot, sz, wt, col, body) = {\n  \
-         let styled = text(size: sz, weight: wt, fill: col, body)\n  \
+         let al = if ax == \"center\" { center } else if ax == \"right\" { right } else { left }\n  \
+         let styled = align(al, text(size: sz, weight: wt, fill: col, body))\n  \
          place(top + left, dx: x, dy: y, context {\n    \
            let m = measure(styled)\n    \
            let ox = if ax == \"center\" { -m.width / 2 } else if ax == \"right\" { -m.width } else { 0pt }\n    \
@@ -111,7 +192,7 @@ pub fn render_typst_with_layout(
     );
 
     for lbl in &labels {
-        emit_typst_label(&mut out, lbl);
+        emit_typst_label(&mut out, lbl, spec.text_mode);
     }
 
     Ok(out)
@@ -154,11 +235,37 @@ fn run_typst_compile(typst_src: &str, args: &[&str]) -> Result<Vec<u8>, TypstErr
             .spawn()
     };
 
-    let mut child = match spawn("typst") {
-        Ok(c) => c,
-        Err(e) if e.kind() == ErrorKind::NotFound => spawn("/usr/bin/typst")
-            .map_err(|err| TypstError::Compile(format!("failed to invoke typst: {err}")))?,
-        Err(e) => return Err(TypstError::Compile(format!("failed to invoke typst: {e}"))),
+    let missing_cli_msg = |err: std::io::Error| {
+        TypstError::Compile(format!(
+            "Typst CLI (`typst`) not found ({err}). Install Typst from https://typst.app or via \
+             `cargo install typst-cli`. Note: `to_typst()` works without the `typst` CLI."
+        ))
+    };
+
+    let mut child = if let Ok(explicit_bin) = std::env::var("PLOTATO_TYPST_BIN")
+        && !explicit_bin.trim().is_empty()
+    {
+        spawn(explicit_bin.trim()).map_err(|e| {
+            if e.kind() == ErrorKind::NotFound {
+                missing_cli_msg(e)
+            } else {
+                TypstError::Compile(format!("failed to invoke typst: {e}"))
+            }
+        })?
+    } else {
+        match spawn("typst") {
+            Ok(c) => c,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                spawn("/usr/bin/typst").map_err(|err| {
+                    if err.kind() == ErrorKind::NotFound {
+                        missing_cli_msg(err)
+                    } else {
+                        TypstError::Compile(format!("failed to invoke typst: {err}"))
+                    }
+                })?
+            }
+            Err(e) => return Err(TypstError::Compile(format!("failed to invoke typst: {e}"))),
+        }
     };
 
     let mut stdin = child
@@ -284,6 +391,41 @@ struct TypstLabel<'a> {
     color: Color,
     align: TextAlign,
     rotation_deg: f64,
+    /// `true` for auto-generated numeric/geo/polar/colorbar tick labels (which stay
+    /// safely escaped even in `TextMode::Typst`), `false` for user-supplied strings.
+    is_auto_tick: bool,
+}
+
+fn has_user_x_ticklabels(ax: &AxesSpec) -> bool {
+    ax.config.xticklabels.is_some()
+        || matches!(ax.config.x_formatter, Some(FormatterSpec::Fixed(_)))
+        || matches!(ax.config.xscale, ScaleKind::Categorical(_))
+        || ax.series.iter().any(|s| {
+            matches!(
+                s,
+                SeriesSpec::Bar {
+                    horizontal: false,
+                    category_labels: Some(labels),
+                    ..
+                } if !labels.is_empty()
+            )
+        })
+}
+
+fn has_user_y_ticklabels(ax: &AxesSpec) -> bool {
+    ax.config.yticklabels.is_some()
+        || matches!(ax.config.y_formatter, Some(FormatterSpec::Fixed(_)))
+        || matches!(ax.config.yscale, ScaleKind::Categorical(_))
+        || ax.series.iter().any(|s| {
+            matches!(
+                s,
+                SeriesSpec::Bar {
+                    horizontal: true,
+                    category_labels: Some(labels),
+                    ..
+                } if !labels.is_empty()
+            )
+        })
 }
 
 fn push_positioned<'a>(out: &mut Vec<TypstLabel<'a>>, pt: &'a PositionedText) {
@@ -300,10 +442,242 @@ fn push_positioned<'a>(out: &mut Vec<TypstLabel<'a>>, pt: &'a PositionedText) {
         align: pt.align,
         rotation_deg: pt.rotation_deg,
         italic: false,
+        is_auto_tick: false,
     });
 }
 
-fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>) {
+/// Prepare user-supplied verbatim Typst content for embedding inside `[...]`:
+/// - Strips `\r`.
+/// - Converts bare single `\n` at top-level content (outside `$...$`, `(...)`, `{...}`,
+///   raw backticks, and comments) into explicit Typst line breaks (` \\\n`) so multi-line
+///   labels like `"Two\nlines"` match multi-line layout/bbox dimensions.
+/// - Appends a trailing `\n` when the content ends inside a `//` line comment so the
+///   generated closing `]` of `#mp_label(...)[...]` is never commented out.
+fn format_typst_verbatim_content(input: &str) -> String {
+    let clean = input.replace('\r', "");
+    let bytes = clean.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len + 8);
+    let mut i = 0usize;
+    let mut in_math = false;
+    let mut code_paren_depth = 0usize;
+    let mut code_brace_depth = 0usize;
+    let mut in_string = false;
+    let mut in_line_comment = false;
+    let mut block_comment_depth = 0usize;
+    let mut raw_ticks = 0usize;
+    let mut after_hash = false;
+
+    while i < len {
+        let b = bytes[i];
+
+        if in_line_comment {
+            if b == b'\n' {
+                in_line_comment = false;
+                out.push('\n');
+                i += 1;
+            } else {
+                let ch = clean[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+
+        if block_comment_depth > 0 {
+            if i + 1 < len && b == b'/' && bytes[i + 1] == b'*' {
+                block_comment_depth += 1;
+                out.push_str("/*");
+                i += 2;
+            } else if i + 1 < len && b == b'*' && bytes[i + 1] == b'/' {
+                block_comment_depth -= 1;
+                out.push_str("*/");
+                i += 2;
+            } else {
+                let ch = clean[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+
+        if raw_ticks > 0 {
+            if b == b'`' {
+                let mut cnt = 0usize;
+                while i + cnt < len && bytes[i + cnt] == b'`' {
+                    cnt += 1;
+                }
+                out.push_str(&clean[i..i + cnt]);
+                i += cnt;
+                if cnt == raw_ticks {
+                    raw_ticks = 0;
+                }
+                continue;
+            }
+            let ch = clean[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+
+        if in_string {
+            if b == b'\\' {
+                out.push('\\');
+                i += 1;
+                if i < len {
+                    let ch = clean[i..].chars().next().unwrap();
+                    out.push(ch);
+                    i += ch.len_utf8();
+                }
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            let ch = clean[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+
+        // Backslash escape
+        if b == b'\\' {
+            after_hash = false;
+            out.push('\\');
+            i += 1;
+            if i < len {
+                let ch = clean[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+
+        // Comments outside strings/raw
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            after_hash = false;
+            in_line_comment = true;
+            out.push_str("//");
+            i += 2;
+            continue;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            after_hash = false;
+            block_comment_depth = 1;
+            out.push_str("/*");
+            i += 2;
+            continue;
+        }
+
+        // Raw backticks outside math/code strings
+        if b == b'`' && !in_math {
+            after_hash = false;
+            let mut cnt = 0usize;
+            while i + cnt < len && bytes[i + cnt] == b'`' {
+                cnt += 1;
+            }
+            out.push_str(&clean[i..i + cnt]);
+            i += cnt;
+            raw_ticks = cnt;
+            continue;
+        }
+
+        // Math delimiter `$`
+        if b == b'$' && code_paren_depth == 0 && code_brace_depth == 0 {
+            after_hash = false;
+            in_math = !in_math;
+            out.push('$');
+            i += 1;
+            continue;
+        }
+
+        // Track `#ident(...)` / `#{...}` code regions so multiline function calls keep raw `\n`
+        if b == b'#' {
+            after_hash = true;
+            out.push('#');
+            i += 1;
+            continue;
+        }
+
+        if (code_paren_depth > 0 || code_brace_depth > 0 || in_math) && b == b'"' {
+            in_string = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+
+        if b == b'(' && (after_hash || code_paren_depth > 0 || code_brace_depth > 0) {
+            after_hash = false;
+            code_paren_depth += 1;
+            out.push('(');
+            i += 1;
+            continue;
+        }
+        if b == b')' && code_paren_depth > 0 {
+            code_paren_depth -= 1;
+            out.push(')');
+            i += 1;
+            continue;
+        }
+        if b == b'{' && (after_hash || code_brace_depth > 0 || code_paren_depth > 0) {
+            after_hash = false;
+            code_brace_depth += 1;
+            out.push('{');
+            i += 1;
+            continue;
+        }
+        if b == b'}' && code_brace_depth > 0 {
+            code_brace_depth -= 1;
+            out.push('}');
+            i += 1;
+            continue;
+        }
+
+        if after_hash && !(b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.') {
+            after_hash = false;
+        }
+
+        // Single bare newline at content level -> explicit Typst linebreak (` \\\n`)
+        if b == b'\n' && !in_math && code_paren_depth == 0 && code_brace_depth == 0 {
+            let prev_is_linebreak = out.trim_end_matches([' ', '\t']).ends_with('\\');
+            let next_is_newline = i + 1 < len && bytes[i + 1] == b'\n';
+            let prev_was_newline = out.ends_with('\n');
+            if !prev_is_linebreak && !next_is_newline && !prev_was_newline {
+                out.push_str(" \\\n");
+            } else {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+
+        let ch = clean[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+
+    // Ensure a trailing `//` line comment never comments out the closing `]` of `mp_label`.
+    if in_line_comment && !out.ends_with('\n') {
+        out.push('\n');
+    }
+
+    out
+}
+
+/// Rotate the unrotated vertical alignment center `(px, cy)` around the original anchor `(px, py)`
+/// by `rotation_deg` (screen Y-down CW-positive convention, matching SVG `rotate(deg, px, py)`).
+#[inline]
+fn rotated_annotation_center(px: f64, py: f64, cy: f64, rotation_deg: f64) -> (f64, f64) {
+    let dy = cy - py;
+    if rotation_deg.is_finite() && rotation_deg.abs() > 1e-6 && dy.abs() > 1e-6 {
+        let (sin_r, cos_r) = rotation_deg.to_radians().sin_cos();
+        (px - dy * sin_r, py + dy * cos_r)
+    } else {
+        (px, cy)
+    }
+}
+
+fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>, text_mode: TextMode) {
     if lbl.text.is_empty()
         || !lbl.x.is_finite()
         || !lbl.y.is_finite()
@@ -329,9 +703,19 @@ fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>) {
         0.0
     };
     let [r, g, b, a] = lbl.color.to_rgba8();
-    let raw_content = latex_to_typst_content(&lbl.text);
+    let raw_content = match text_mode {
+        TextMode::MathText => latex_to_typst_content(&lbl.text),
+        TextMode::Plain => escape_typst_plain(&lbl.text),
+        TextMode::Typst => {
+            if lbl.is_auto_tick {
+                latex_to_typst_content(&lbl.text)
+            } else {
+                format_typst_verbatim_content(&lbl.text)
+            }
+        }
+    };
     let content = if lbl.italic {
-        format!("#emph[{raw_content}]")
+        format!("#text(style: \"italic\")[{raw_content}]")
     } else {
         raw_content
     };
@@ -358,8 +742,19 @@ fn collect_figure_labels<'a>(
             collect_axes_labels(ax, al, theme, out);
         }
     }
-    for cb in &layout.colorbars {
-        collect_colorbar_labels(cb, theme, out);
+    let cb_fixed_flags: Vec<bool> = spec
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Colorbar { formatter, .. } => {
+                Some(matches!(formatter, Some(FormatterSpec::Fixed(_))))
+            }
+            _ => None,
+        })
+        .collect();
+    for (idx, cb) in layout.colorbars.iter().enumerate() {
+        let user_ticks = cb_fixed_flags.get(idx).copied().unwrap_or(false);
+        collect_colorbar_labels(cb, theme, !user_ticks, out);
     }
     for leg in &layout.legends {
         collect_legend_labels(leg, theme, out);
@@ -385,20 +780,23 @@ fn collect_figure_labels<'a>(
                 .unwrap_or(plotato_style::DEFAULT_LINESPACING);
             let cy =
                 plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
+            let rot = if ann.rotation_deg.is_finite() {
+                ann.rotation_deg
+            } else {
+                0.0
+            };
+            let (lx, ly) = rotated_annotation_center(px, py, cy, rot);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
-                x: px,
-                y: cy,
+                x: lx,
+                y: ly,
                 font_size: fs,
                 weight: ann.font_weight,
                 italic: ann.italic,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
-                rotation_deg: if ann.rotation_deg.is_finite() {
-                    ann.rotation_deg
-                } else {
-                    0.0
-                },
+                rotation_deg: rot,
+                is_auto_tick: false,
             });
         }
     }
@@ -671,6 +1069,7 @@ fn collect_pie_labels<'a>(
                     align: TextAlign::Center,
                     rotation_deg: 0.0,
                     italic: false,
+                    is_auto_tick: true,
                 });
             }
 
@@ -695,6 +1094,7 @@ fn collect_pie_labels<'a>(
                     align,
                     rotation_deg: 0.0,
                     italic: false,
+                    is_auto_tick: false,
                 });
             }
 
@@ -750,6 +1150,7 @@ fn collect_arrow_patch_labels<'a>(
                 align,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: false,
             });
         }
     }
@@ -900,6 +1301,7 @@ fn collect_axes_2d_labels<'a>(
                 align,
                 rotation_deg: rot,
                 italic: false,
+                is_auto_tick: !has_user_x_ticklabels(ax),
             });
         }
     }
@@ -941,6 +1343,7 @@ fn collect_axes_2d_labels<'a>(
                 align,
                 rotation_deg: al.tick_rotation_y,
                 italic: false,
+                is_auto_tick: !has_user_y_ticklabels(ax),
             });
         }
     }
@@ -977,6 +1380,7 @@ fn collect_axes_2d_labels<'a>(
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: !has_user_y_ticklabels(tx),
             });
         }
         if let Some(lbl) = &tx_layout.label {
@@ -1012,6 +1416,7 @@ fn collect_axes_2d_labels<'a>(
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: !has_user_x_ticklabels(ty),
             });
         }
         if let Some(lbl) = &ty_layout.label {
@@ -1205,6 +1610,7 @@ fn collect_secondary_axes_labels<'a>(
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
                         italic: false,
+                        is_auto_tick: true,
                     });
                 }
                 Side::Bottom => {
@@ -1222,6 +1628,7 @@ fn collect_secondary_axes_labels<'a>(
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
                         italic: false,
+                        is_auto_tick: true,
                     });
                 }
                 Side::Right => {
@@ -1239,6 +1646,7 @@ fn collect_secondary_axes_labels<'a>(
                         align: TextAlign::Left,
                         rotation_deg: 0.0,
                         italic: false,
+                        is_auto_tick: true,
                     });
                 }
                 Side::Left => {
@@ -1256,6 +1664,7 @@ fn collect_secondary_axes_labels<'a>(
                         align: TextAlign::Right,
                         rotation_deg: 0.0,
                         italic: false,
+                        is_auto_tick: true,
                     });
                 }
             }
@@ -1438,6 +1847,7 @@ fn collect_axes_geo_labels<'a>(
             align,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: true,
         });
     }
 }
@@ -1555,6 +1965,7 @@ fn collect_axes_polar_labels<'a>(
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: !has_user_y_ticklabels(ax),
             });
         }
     }
@@ -1644,6 +2055,7 @@ fn collect_axes_polar_labels<'a>(
             align,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: !has_user_x_ticklabels(ax),
         });
     }
 
@@ -1665,6 +2077,7 @@ fn collect_axes_polar_labels<'a>(
             align: TextAlign::Center,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: false,
         });
     }
 
@@ -1696,6 +2109,7 @@ fn collect_axes_polar_labels<'a>(
             align: TextAlign::Center,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: false,
         });
     }
 }
@@ -1811,6 +2225,7 @@ fn collect_axes_taylor_labels<'a>(
             align: TextAlign::Center,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: true,
         });
     }
     if q == 1 || q == 3 {
@@ -1835,6 +2250,7 @@ fn collect_axes_taylor_labels<'a>(
                 align: TextAlign::Right,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: true,
             });
         }
     }
@@ -1872,6 +2288,7 @@ fn collect_axes_taylor_labels<'a>(
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
                         italic: false,
+                        is_auto_tick: true,
                     });
                     break;
                 }
@@ -1986,6 +2403,7 @@ fn collect_axes_taylor_labels<'a>(
             align,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: true,
         });
     }
 
@@ -2007,6 +2425,7 @@ fn collect_axes_taylor_labels<'a>(
                 align: TextAlign::Center,
                 rotation_deg: 45.0,
                 italic: false,
+                is_auto_tick: false,
             });
         } else {
             out.push(TypstLabel {
@@ -2024,6 +2443,7 @@ fn collect_axes_taylor_labels<'a>(
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
                 italic: false,
+                is_auto_tick: false,
             });
         }
     }
@@ -2096,6 +2516,7 @@ fn collect_axes_3d_labels<'a>(
                     align,
                     rotation_deg: 0.0,
                     italic: false,
+                    is_auto_tick: !has_user_x_ticklabels(ax),
                 });
             }
         }
@@ -2128,6 +2549,7 @@ fn collect_axes_3d_labels<'a>(
                     align,
                     rotation_deg: 0.0,
                     italic: false,
+                    is_auto_tick: !has_user_y_ticklabels(ax),
                 });
             }
         }
@@ -2168,6 +2590,7 @@ fn collect_axes_3d_labels<'a>(
                     align,
                     rotation_deg: 0.0,
                     italic: false,
+                    is_auto_tick: true,
                 });
             }
         }
@@ -2190,6 +2613,7 @@ fn collect_axes_3d_labels<'a>(
                 align: TextAlign::Center,
                 rotation_deg: -90.0,
                 italic: false,
+                is_auto_tick: false,
             });
         }
     }
@@ -2369,16 +2793,23 @@ fn collect_annotations_with_bounds<'a>(
                 .unwrap_or(plotato_style::DEFAULT_LINESPACING);
             let cy =
                 plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
+            let rot = if ann.rotation_deg.is_finite() {
+                ann.rotation_deg
+            } else {
+                0.0
+            };
+            let (lx, ly) = rotated_annotation_center(px, py, cy, rot);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
-                x: px,
-                y: cy,
+                x: lx,
+                y: ly,
                 font_size: fs,
                 weight: ann.font_weight,
                 italic: ann.italic,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
-                rotation_deg: ann.rotation_deg,
+                rotation_deg: rot,
+                is_auto_tick: false,
             });
         }
     }
@@ -2387,6 +2818,7 @@ fn collect_annotations_with_bounds<'a>(
 fn collect_colorbar_labels<'a>(
     cb: &'a ColorbarLayout,
     theme: &Theme,
+    ticks_are_auto: bool,
     out: &mut Vec<TypstLabel<'a>>,
 ) {
     let r = cb.bar_rect;
@@ -2490,6 +2922,7 @@ fn collect_colorbar_labels<'a>(
             align,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: ticks_are_auto,
         });
     }
 
@@ -2523,6 +2956,7 @@ fn collect_legend_labels<'a>(
             align: TextAlign::Left,
             rotation_deg: 0.0,
             italic: false,
+            is_auto_tick: false,
         });
     }
 }
@@ -3407,6 +3841,131 @@ mod tests {
             let svg = compile_typst_svg(&fig)
                 .expect("Typst source with $5\"$ and block markup must compile");
             assert!(svg.contains("<svg"));
+        }
+    }
+
+    #[test]
+    fn text_mode_typst_plain_and_mhchem_compile_with_typst_cli() {
+        // 1. TextMode::Typst with raw Typst markup, custom preamble macro, custom font family,
+        //    explicit xticklabels with Typst markup, auto numeric y-ticks, italic annotation, and bbox.
+        let mut fig = FigureSpec::subplots(1, 1)
+            .with_text_mode(TextMode::Typst)
+            .with_typst_preamble(
+                "#let badge(x) = box(fill: luma(230), inset: 2pt, radius: 2pt)[#x]",
+            )
+            .with_suptitle("#text(fill: blue)[*Typst Mode* #badge[v1]]");
+        fig.theme.font_families = vec!["DejaVu Serif".to_string(), "serif".to_string()];
+
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0],
+            vec![0.5, 2.0, 1.2],
+            Some("#text(fill: red)[*Peak*] #super[2]"),
+        )
+        .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_title("$x_t = frac(a + b, c) + sum_(i=1)^n alpha_i$")
+            .set_xlabel("Phase $phi$ (#sub[0])")
+            .set_ylabel("Response $y$");
+        ax.config.xticks = Some(vec![0.0, 1.0, 2.0]);
+        ax.config.xticklabels = Some(vec![
+            "#text(fill: blue)[$t_0$]".to_string(),
+            "*Mid*".to_string(),
+            "$t_1$".to_string(),
+        ]);
+        ax.add_annotation(AnnotationSpec {
+            text: "#text(fill: red)[*Peak*]".to_string(),
+            x: 0.5,
+            y: 0.7,
+            in_axes_fraction: true,
+            color: None,
+            font_size: Some(9.0),
+            align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            linespacing: None,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: Some(Color::from_hex("#FFF8DC").unwrap()),
+            bbox_edgecolor: Some(Color::BLACK),
+            bbox_pad: 3.0,
+            bbox_radius_pt: Some(2.0),
+            bbox_linewidth: Some(0.8),
+            italic: true,
+        });
+        fig.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperRight,
+            None,
+            Some("*Legend*"),
+        );
+
+        let typst_src = render_typst(&fig).expect("TextMode::Typst should render");
+        assert!(typst_src.contains("#set text(font: (\"DejaVu Serif\""));
+        assert!(typst_src.contains("#let badge(x) ="));
+        assert!(typst_src.contains("[#text(fill: blue)[*Typst Mode* #badge[v1]]]"));
+        assert!(typst_src.contains("[$x_t = frac(a + b, c) + sum_(i=1)^n alpha_i$]"));
+        assert!(typst_src.contains("[#text(fill: red)[*Peak*] #super[2]]"));
+        assert!(typst_src.contains("[#text(fill: blue)[$t_0$]]"));
+        assert!(typst_src.contains("[*Mid*]"));
+        // Italic annotation uses `#text(style: "italic")[...]`, NOT `#emph[...]`
+        assert!(typst_src.contains("#text(style: \"italic\")[#text(fill: red)[*Peak*]]"));
+        assert!(!typst_src.contains("#emph["));
+        // Vector bbox rect is preserved inside embedded SVG
+        assert!(typst_src.contains("#fff8dc") || typst_src.contains("#FFF8DC"));
+
+        // 2. TextMode::Plain with literal `$5 to $10` and `#tag`
+        let mut fig_plain = FigureSpec::subplots(1, 1)
+            .with_text_mode(TextMode::Plain)
+            .with_suptitle("Cost: $5 to $10 #tag *raw*");
+        fig_plain
+            .add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("Item $1"))
+            .unwrap();
+        let plain_src = render_typst(&fig_plain).expect("TextMode::Plain should render");
+        assert!(plain_src.contains(r##"[#("Cost: $5 to $10 #tag *raw*")]"##));
+
+        // 3. TextMode::MathText with `\ce{H2O}` and reaction
+        let mut fig_chem =
+            FigureSpec::subplots(1, 1).with_suptitle(r"Reaction: $\ce{2 H2 + O2 -> 2 H2O}$");
+        fig_chem
+            .add_line(
+                0,
+                vec![0.0, 1.0],
+                vec![0.0, 1.0],
+                Some(r"\ce{H2O} + \ce{Fe^{3+}}"),
+            )
+            .unwrap();
+        fig_chem
+            .axes_mut(0)
+            .unwrap()
+            .set_title(r"Water: $\ce{H2O}$ & $\ce{SO4^{2-}}$");
+        let chem_src = render_typst(&fig_chem).expect("MathText with \\ce should render");
+        assert!(chem_src.contains(r#""H"_2 "O""#));
+
+        // Live compile ALL three with system `typst` CLI to PDF, SVG, and PNG!
+        if std::process::Command::new("typst")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            for (name, spec_ref) in [
+                ("typst_mode", &fig),
+                ("plain_mode", &fig_plain),
+                ("mhchem_mathtext", &fig_chem),
+            ] {
+                let pdf = compile_typst_pdf(spec_ref)
+                    .unwrap_or_else(|e| panic!("{name} compile_typst_pdf failed: {e}"));
+                assert!(pdf.starts_with(b"%PDF-"), "{name} PDF header");
+
+                let svg = compile_typst_svg(spec_ref)
+                    .unwrap_or_else(|e| panic!("{name} compile_typst_svg failed: {e}"));
+                assert!(svg.contains("<svg"), "{name} SVG root");
+
+                let png = compile_typst_png(spec_ref, 120.0)
+                    .unwrap_or_else(|e| panic!("{name} compile_typst_png failed: {e}"));
+                assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "{name} PNG header");
+            }
         }
     }
 }

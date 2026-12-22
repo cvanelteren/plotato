@@ -1527,6 +1527,7 @@ pub fn build_scene(
         items: sb.items,
         labels: sb.labels,
         tick_label_ranges: sb.tick_label_ranges,
+        text_mode: crate::native_fallback_text_mode(spec.text_mode),
     })
 }
 

@@ -19,7 +19,7 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, TextVAlign, Theme,
-    TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
+    TickDirection, clip_arrow_tail_to_text_bbox_styled_for_mode, estimate_text_size,
 };
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::fmt::Write as _;
@@ -200,12 +200,14 @@ pub fn render_axes_with_clip(
         }
         if bbox {
             let font_stack = theme.font_family_stack();
-            let (tw, th) = plotato_style::measure_text_size_for_family_with_linespacing(
+            let (tw, th) = plotato_style::measure_text_size_for_mode_styled(
                 &t.text,
                 t.font_size,
                 t.weight == FontWeight::Bold,
+                false,
                 plotato_style::DEFAULT_LINESPACING,
                 font_stack.as_ref(),
+                crate::util::active_svg_text_mode().into(),
             );
             let pad_x = 3.0;
             let pad_y = 1.8;
@@ -569,13 +571,14 @@ pub(crate) fn render_single_annotation(
 
     let font_stack = theme.font_family_stack();
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-        let (tw, th) = plotato_style::measure_text_size_for_family_styled(
+        let (tw, th) = plotato_style::measure_text_size_for_mode_styled(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
             ann.italic,
             ls,
             font_stack.as_ref(),
+            crate::util::active_svg_text_mode().into(),
         );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
             ann.bbox_pad
@@ -631,7 +634,7 @@ pub(crate) fn render_single_annotation(
         out.push_str("/>\n");
     }
 
-    if plotato_style::has_rich_mathtext(&ann.text) {
+    if crate::util::svg_has_rich_mathtext(&ann.text) {
         let halo = ann
             .border_color
             .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
@@ -2791,7 +2794,7 @@ fn render_single_shape_patch(
                         let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                         let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                         let font_stack = theme.font_family_stack();
-                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
+                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
                             sx,
                             sy,
                             tx,
@@ -2806,6 +2809,7 @@ fn render_single_shape_patch(
                             eff_va,
                             eff_pad,
                             font_stack.as_ref(),
+                            crate::util::active_svg_text_mode().into(),
                         );
                         let max_move = (len - hl).max(0.0);
                         if (nx - sx).hypot(ny - sy) < max_move {

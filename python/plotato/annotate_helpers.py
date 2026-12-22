@@ -640,8 +640,9 @@ def _estimate_rust_text_size_pt(
     italic: bool = False,
     linespacing: float | None = None,
     font_family: str = "",
+    text_mode: str = "mathtext",
 ) -> tuple[float, float]:
-    """Match `crates/plotato-style/src/lib.rs` `measure_text_size_for_family_styled`."""
+    """Match `crates/plotato-style/src/lib.rs` `measure_text_size_for_mode_styled`."""
     try:
         from ._plotato import measure_text_size_pt
 
@@ -657,6 +658,7 @@ def _estimate_rust_text_size_pt(
             ls_arg,
             str(font_family),
             bool(italic),
+            str(text_mode or "mathtext"),
         )
         return (float(w), float(h))
     except Exception:
@@ -732,6 +734,21 @@ def _active_font_family_for_axes(
     return ""
 
 
+def _active_text_mode_for_axes(
+    ax: Any, spec_doc: Mapping[str, Any] | None = None
+) -> str:
+    """Resolve the active `text_mode` (`"mathtext"`, `"typst"`, or `"plain"`) for `ax`."""
+    if isinstance(spec_doc, Mapping):
+        tm = spec_doc.get("text_mode")
+        if isinstance(tm, str) and tm.strip():
+            return tm.strip().lower()
+    with contextlib.suppress(Exception):
+        tm = ax._handle.get_text_mode()
+        if isinstance(tm, str) and tm.strip():
+            return tm.strip().lower()
+    return "mathtext"
+
+
 def _clip_polyline_start_to_text_bbox(
     pts_pt: np.ndarray,
     text_str: str,
@@ -747,6 +764,7 @@ def _clip_polyline_start_to_text_bbox(
     linespacing: float | None = None,
     pad_pt: float = 2.5,
     font_family: str = "",
+    text_mode: str = "mathtext",
 ) -> float:
     """Return arc-length to trim from the start of `pts_pt` so the shaft starts outside the text box."""
     if pts_pt.shape[0] < 2:
@@ -758,6 +776,7 @@ def _clip_polyline_start_to_text_bbox(
         italic=italic,
         linespacing=linespacing,
         font_family=font_family,
+        text_mode=text_mode,
     )
     if text_w <= 0.0:
         return 0.0
@@ -876,6 +895,7 @@ def _compute_custom_arrow_geometry(
     linespacing: float | None,
     norm_bbox: Mapping[str, Any],
     font_family: str = "",
+    text_mode: str = "mathtext",
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, str, str]:
     """Compute custom styled-arrow shaft and arrowhead coordinates in data space for a live layout."""
     sx = width_pt / (x1 - x0)
@@ -930,6 +950,7 @@ def _compute_custom_arrow_geometry(
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
                     font_family=font_family,
+                    text_mode=text_mode,
                 )
                 if text_str is not None
                 else 0.0
@@ -979,6 +1000,7 @@ def _compute_custom_arrow_geometry(
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
                     font_family=font_family,
+                    text_mode=text_mode,
                 )
                 if text_str is not None
                 else 0.0
@@ -1096,6 +1118,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
             continue
         (x0, x1), (y0, y1) = _get_axes_bounds(ax)
         active_ff = _active_font_family_for_axes(ax, spec_doc)
+        active_tm = _active_text_mode_for_axes(ax, spec_doc)
         cur_key = (
             round(width_pt, 4),
             round(height_pt, 4),
@@ -1104,6 +1127,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
             round(y0, 9),
             round(y1, 9),
             active_ff,
+            active_tm,
         )
         ax_spec = _find_axes_spec_entry(spec_doc, int(ax._id))
         if ax_spec is None:
@@ -1116,6 +1140,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
                 continue
             sync_geom_args = dict(rec["geom_args"])
             sync_geom_args["font_family"] = active_ff
+            sync_geom_args["text_mode"] = active_tm
             shaft_data, end_head_data, start_head_data, _, _ = (
                 _compute_custom_arrow_geometry(
                     x0=x0,
@@ -1450,6 +1475,7 @@ def draw_styled_arrow(
         "linespacing": linespacing,
         "norm_bbox": dict(norm_bbox),
         "font_family": _active_font_family_for_axes(ax),
+        "text_mode": _active_text_mode_for_axes(ax),
     }
 
     shaft_data, end_head_data, start_head_data, eff_custom_align, eff_custom_va = (
@@ -1529,6 +1555,7 @@ def draw_styled_arrow(
                     round(y0, 9),
                     round(y1, 9),
                     geom_args["font_family"],
+                    geom_args["text_mode"],
                 ),
                 "series_idx": shaft_series_idx,
                 "end_patch_idx": end_patch_idx,
