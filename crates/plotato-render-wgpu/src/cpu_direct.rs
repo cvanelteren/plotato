@@ -9,24 +9,26 @@
 //! - Direct premultiplied RGBA `Pixmap` blitting for `Image` heatmaps (zero PNG/base64 round-trip)
 //! - Cached `fontdue` text compositing via `crate::text::composite_labels_with_family`
 //!
-//! Any figure containing unsupported projections, nested axes (panels, insets, twins,
-//! secondary axes), hatches, mathtext/multi-line/rotated labels, patches, annotations,
-//! or specialized series variants returns `false` from [`can_render_direct_cpu`] and falls
-//! back seamlessly to the `plotato-export-svg` + `resvg` pipeline in [`crate::cpu`].
+//! Any figure containing unsupported projections, panels, insets, secondary axes, external
+//! images, hatches, or specialized series variants returns `false` from
+//! [`can_render_direct_cpu`] and falls back seamlessly to the `plotato-export-svg` + `resvg`
+//! pipeline in [`crate::cpu`].
 
 use plotato_core::{
-    AxesProjection, AxesSpec, ColorNorm, ColorbarExtend, FigureSpec, Interpolation, LegendEntry,
-    LegendSwatchKind, ScaleKind, SeriesSpec, Side, StepMode, TickLoc, compute_histogram,
-    scale_normalize,
+    AnnotationSpec, AxesProjection, AxesSpec, ColorNorm, ColorbarExtend, FigureSpec, Interpolation,
+    LegendEntry, LegendSwatchKind, PatchSpec, ScaleKind, SeriesSpec, Side, StepMode, TickLoc,
+    TwinKind, compute_histogram, scale_normalize,
 };
 use plotato_layout::{
-    AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PositionedText, Rect,
+    AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PositionedText, Rect, TwinAxisLayout,
     resolve_spine_coord, resolve_x_tick_label_sides, resolve_x_tick_sides,
     resolve_y_tick_label_sides, resolve_y_tick_sides,
 };
 use plotato_style::{
-    Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
-    TickDirection, estimate_text_size, is_combining_mark, pt_to_px,
+    Color, Colormap, DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape,
+    TextAlign, TextVAlign, Theme, TickDirection, clip_arrow_tail_to_text_bbox_for_family,
+    estimate_text_size, measure_text_size_for_family_with_linespacing, pt_to_px,
+    valign_center_y_with_linespacing,
 };
 use resvg::tiny_skia::{
     BlendMode, Color as SkiaColor, ColorU8, FillRule, FilterQuality, GradientStop, LineCap,
@@ -41,17 +43,6 @@ const COLORBAR_STOPS: usize = 32;
 const DENSE_BEVEL_THRESHOLD: usize = 2_000;
 
 #[inline]
-fn is_direct_text_supported(s: &str) -> bool {
-    if s.is_empty() {
-        return true;
-    }
-    if s.contains('$') || s.contains('\\') || s.contains('\n') || s.contains('\r') {
-        return false;
-    }
-    !s.chars().any(is_combining_mark)
-}
-
-#[inline]
 fn is_supported_scale(scale: &ScaleKind) -> bool {
     matches!(
         scale,
@@ -62,6 +53,68 @@ fn is_supported_scale(scale: &ScaleKind) -> bool {
 #[inline]
 fn is_inside_rect(pt: &PositionedText, pb: Rect) -> bool {
     pt.x >= pb.x && pt.x <= pb.right() && pt.y >= pb.y && pt.y <= pb.bottom()
+}
+
+#[inline]
+fn is_patch_supported(patch: &PatchSpec) -> bool {
+    match patch {
+        PatchSpec::HLine { .. } | PatchSpec::VLine { .. } | PatchSpec::Arrow { .. } => true,
+        PatchSpec::HSpan { hatch, .. }
+        | PatchSpec::VSpan { hatch, .. }
+        | PatchSpec::Rect { hatch, .. }
+        | PatchSpec::Circle { hatch, .. }
+        | PatchSpec::Polygon { hatch, .. } => *hatch == HatchPattern::None,
+    }
+}
+
+fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) -> bool {
+    match series {
+        SeriesSpec::Line { .. } => true,
+        SeriesSpec::Scatter {
+            c_values, colormap, ..
+        } => {
+            if c_values.is_some() {
+                let cmap_name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                spec.resolve_colormap(cmap_name).is_ok()
+            } else {
+                true
+            }
+        }
+        SeriesSpec::Bar { hatch, .. }
+        | SeriesSpec::FillBetween { hatch, .. }
+        | SeriesSpec::Histogram { hatch, .. } => *hatch == HatchPattern::None,
+        SeriesSpec::Image { colormap, .. } | SeriesSpec::QuadMesh { colormap, .. } => {
+            spec.resolve_colormap(colormap).is_ok()
+        }
+        SeriesSpec::ErrorBar { .. } => true,
+        _ => false,
+    }
+}
+
+fn can_render_twin_axes_direct(spec: &FigureSpec, theme: &Theme, twin: &AxesSpec) -> bool {
+    if !matches!(twin.projection, AxesProjection::Cartesian2D) {
+        return false;
+    }
+    if !twin.panels.is_empty()
+        || !twin.insets.is_empty()
+        || twin.twin_x.is_some()
+        || twin.twin_y.is_some()
+        || !twin.extra_twins.is_empty()
+        || !twin.config.secondary_axes.is_empty()
+        || twin.external_image.is_some()
+        || twin.config.hatch != HatchPattern::None
+    {
+        return false;
+    }
+    if !is_supported_scale(&twin.config.xscale) || !is_supported_scale(&twin.config.yscale) {
+        return false;
+    }
+    if !twin.patches.iter().all(is_patch_supported) {
+        return false;
+    }
+    twin.series
+        .iter()
+        .all(|s| is_series_supported(spec, theme, s))
 }
 
 fn is_legend_swatch_supported(kind: &LegendSwatchKind) -> bool {
@@ -81,21 +134,6 @@ fn is_legend_swatch_supported(kind: &LegendSwatchKind) -> bool {
 /// by [`render_rgba_cpu_direct`]. Returns `false` for any unsupported feature so the
 /// caller falls back seamlessly to the full `SVG -> resvg` pipeline.
 pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
-    if !spec.annotations.is_empty() {
-        return false;
-    }
-
-    if let Some(st) = &layout.suptitle
-        && !is_direct_text_supported(&st.text)
-    {
-        return false;
-    }
-    for sl in &layout.span_labels {
-        if !is_direct_text_supported(&sl.text) {
-            return false;
-        }
-    }
-
     for al in &layout.axes {
         let Some(ax) = spec.axes_ref(al.axes_id) else {
             return false;
@@ -106,17 +144,11 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
             return false;
         }
 
-        // Reject any nested/auxiliary axes structures or external image overlays
+        // Reject unsupported nested/auxiliary axes structures or external image overlays
         if !ax.panels.is_empty()
             || !al.panels.is_empty()
             || !ax.insets.is_empty()
             || !al.insets.is_empty()
-            || ax.twin_x.is_some()
-            || al.twin_x.is_some()
-            || ax.twin_y.is_some()
-            || al.twin_y.is_some()
-            || !ax.extra_twins.is_empty()
-            || !al.extra_twins.is_empty()
             || !ax.config.secondary_axes.is_empty()
             || !al.secondary_axes.is_empty()
             || ax.external_image.is_some()
@@ -124,11 +156,31 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
             return false;
         }
 
-        // Reject patches, annotations, and axes-level hatches
-        if !ax.patches.is_empty()
-            || !ax.annotations.is_empty()
-            || ax.config.hatch != HatchPattern::None
+        // Validate twin_x, twin_y, and extra_twins layout alignment & eligibility
+        if ax.twin_x.is_some() != al.twin_x.is_some()
+            || ax.twin_y.is_some() != al.twin_y.is_some()
+            || ax.extra_twins.len() != al.extra_twins.len()
         {
+            return false;
+        }
+        if let Some(tx) = ax.twin_x.as_deref()
+            && !can_render_twin_axes_direct(spec, &layout.theme, tx)
+        {
+            return false;
+        }
+        if let Some(ty) = ax.twin_y.as_deref()
+            && !can_render_twin_axes_direct(spec, &layout.theme, ty)
+        {
+            return false;
+        }
+        for twin in &ax.extra_twins {
+            if !can_render_twin_axes_direct(spec, &layout.theme, twin) {
+                return false;
+            }
+        }
+
+        // Reject axes-level or patch-level hatches
+        if ax.config.hatch != HatchPattern::None || !ax.patches.iter().all(is_patch_supported) {
             return false;
         }
 
@@ -137,85 +189,13 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
             return false;
         }
 
-        // Reject rotated tick labels
-        if al.tick_rotation_x.abs() > 1e-6 || al.tick_rotation_y.abs() > 1e-6 {
-            return false;
-        }
-
-        // Reject inner titles/abc or bordered/boxed titles/abc
-        if al.title_border || al.title_bbox || al.abc_border || al.abc_bbox {
-            return false;
-        }
-        if let Some(t) = &al.title
-            && (!is_direct_text_supported(&t.text) || is_inside_rect(t, al.plot_box))
-        {
-            return false;
-        }
-        for t in &al.extra_titles {
-            if !is_direct_text_supported(&t.text) || is_inside_rect(t, al.plot_box) {
-                return false;
-            }
-        }
-        if let Some(abc) = &al.abc_label
-            && (!is_direct_text_supported(&abc.text) || is_inside_rect(abc, al.plot_box))
-        {
-            return false;
-        }
-        if let Some(xl) = &al.xlabel
-            && !is_direct_text_supported(&xl.text)
-        {
-            return false;
-        }
-        if let Some(yl) = &al.ylabel
-            && !is_direct_text_supported(&yl.text)
-        {
-            return false;
-        }
-        if al.show_x_ticklabels {
-            for t in &al.x_ticks.major {
-                if !is_direct_text_supported(&t.label) {
-                    return false;
-                }
-            }
-        }
-        if al.show_y_ticklabels {
-            for t in &al.y_ticks.major {
-                if !is_direct_text_supported(&t.label) {
-                    return false;
-                }
-            }
-        }
-
         // Strict series allowlist
-        for series in &ax.series {
-            match series {
-                SeriesSpec::Line { .. } => {}
-                SeriesSpec::Scatter {
-                    c_values, colormap, ..
-                } => {
-                    if c_values.is_some() {
-                        let cmap_name =
-                            colormap.as_deref().unwrap_or(&layout.theme.cmap_sequential);
-                        if spec.resolve_colormap(cmap_name).is_err() {
-                            return false;
-                        }
-                    }
-                }
-                SeriesSpec::Bar { hatch, .. }
-                | SeriesSpec::FillBetween { hatch, .. }
-                | SeriesSpec::Histogram { hatch, .. } => {
-                    if *hatch != HatchPattern::None {
-                        return false;
-                    }
-                }
-                SeriesSpec::Image { colormap, .. } | SeriesSpec::QuadMesh { colormap, .. } => {
-                    if spec.resolve_colormap(colormap).is_err() {
-                        return false;
-                    }
-                }
-                SeriesSpec::ErrorBar { .. } => {}
-                _ => return false,
-            }
+        if !ax
+            .series
+            .iter()
+            .all(|s| is_series_supported(spec, &layout.theme, s))
+        {
+            return false;
         }
     }
 
@@ -224,29 +204,11 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
         if spec.resolve_colormap(&cb.colormap).is_err() {
             return false;
         }
-        if let Some(lbl) = &cb.label
-            && !is_direct_text_supported(&lbl.text)
-        {
-            return false;
-        }
-        for t in &cb.ticks.major {
-            if !is_direct_text_supported(&t.label) {
-                return false;
-            }
-        }
     }
 
     // Legends
     for leg in &layout.legends {
-        if let Some(title) = &leg.title
-            && !is_direct_text_supported(&title.text)
-        {
-            return false;
-        }
         for item in &leg.items {
-            if !is_direct_text_supported(&item.entry.label) {
-                return false;
-            }
             let eff_hatch = item
                 .hatch
                 .or(item.entry.hatch)
@@ -484,6 +446,17 @@ impl<'a> DirectMapper<'a> {
     }
 
     #[inline]
+    fn map_point_pt(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let px = self.map_x_pt(x);
+        let py = self.map_y_pt(y);
+        if px.is_finite() && py.is_finite() {
+            Some((px, py))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
     fn map_point_px(&self, x: f64, y: f64) -> Option<(f32, f32)> {
         let px = self.map_x_px(x);
         let py = self.map_y_px(y);
@@ -645,6 +618,31 @@ fn build_rounded_rect_path(x: f32, y: f32, w: f32, h: f32, rx: f32) -> Option<Pa
     pb.cubic_to(x + r - k, y1, x, y1 - r + k, x, y1 - r);
     pb.line_to(x, y + r);
     pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    pb.close();
+    pb.finish()
+}
+
+fn build_ellipse_path(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<Path> {
+    if !cx.is_finite()
+        || !cy.is_finite()
+        || !rx.is_finite()
+        || !ry.is_finite()
+        || rx <= 0.0
+        || ry <= 0.0
+    {
+        return None;
+    }
+    if (rx - ry).abs() < 1e-3 {
+        return PathBuilder::from_circle(cx, cy, rx);
+    }
+    let kx = rx * 0.552_284_8;
+    let ky = ry * 0.552_284_8;
+    let mut pb = PathBuilder::new();
+    pb.move_to(cx + rx, cy);
+    pb.cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
+    pb.cubic_to(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
+    pb.cubic_to(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
+    pb.cubic_to(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
     pb.close();
     pb.finish()
 }
@@ -2425,6 +2423,1648 @@ fn tick_endpoints(pos: f64, size: f64, dir: TickDirection, positive_outward: boo
     }
 }
 
+#[inline]
+fn is_bg_raster_series(series: &SeriesSpec) -> bool {
+    matches!(
+        series,
+        SeriesSpec::Image { .. }
+            | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoRaster { .. }
+            | SeriesSpec::Contour { filled: true, .. }
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_single_series_direct(
+    pixmap: &mut Pixmap,
+    spec: &FigureSpec,
+    series: &SeriesSpec,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    scale: f32,
+    clip_box_px: (f32, f32, f32, f32),
+    clip_mask: &Mask,
+    decimate_lines: bool,
+) -> Result<(), WgpuError> {
+    match series {
+        SeriesSpec::Line {
+            x,
+            y,
+            color,
+            linewidth,
+            linestyle,
+            dash_pattern,
+            dash_offset,
+            capstyle,
+            marker,
+            markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
+            alpha,
+            step,
+            ..
+        } => {
+            render_line_direct(
+                pixmap,
+                x,
+                y,
+                *color,
+                *linewidth,
+                *linestyle,
+                dash_pattern.as_deref(),
+                *dash_offset,
+                *capstyle,
+                *marker,
+                *markersize,
+                *markerfacecolor,
+                *markeredgecolor,
+                *markeredgewidth,
+                *alpha,
+                *step,
+                mapper,
+                scale,
+                clip_box_px,
+                clip_mask,
+                decimate_lines,
+            );
+        }
+        SeriesSpec::Scatter {
+            x,
+            y,
+            sizes,
+            color,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_scatter_direct(
+                pixmap,
+                spec,
+                x,
+                y,
+                sizes,
+                *color,
+                c_values.as_deref(),
+                colormap.as_deref(),
+                *vmin,
+                *vmax,
+                *marker,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                mapper,
+                theme,
+                scale,
+                clip_box_px,
+                clip_mask,
+            )?;
+        }
+        SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width,
+            horizontal,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_bar_direct(
+                pixmap,
+                positions,
+                heights,
+                bottoms.as_deref(),
+                *width,
+                *horizontal,
+                *color,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                mapper,
+                scale,
+                clip_mask,
+            );
+        }
+        SeriesSpec::Histogram {
+            values,
+            bins,
+            range,
+            density,
+            cumulative,
+            horizontal,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            render_histogram_direct(
+                pixmap,
+                values,
+                *bins,
+                *range,
+                *density,
+                *cumulative,
+                *horizontal,
+                *color,
+                *edgecolor,
+                *alpha,
+                mapper,
+                theme,
+                scale,
+                clip_mask,
+            );
+        }
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            ..
+        } => {
+            render_fill_between_direct(
+                pixmap, x, y1, y2, *color, *alpha, *edgecolor, *edgewidth, mapper, scale, clip_mask,
+            );
+        }
+        SeriesSpec::ErrorBar {
+            x,
+            y,
+            xerr,
+            yerr,
+            xerr_low,
+            yerr_low,
+            color,
+            ecolor,
+            linewidth,
+            elinewidth,
+            capsize,
+            capthick,
+            marker,
+            markersize,
+            alpha,
+            ..
+        } => {
+            render_errorbar_direct(
+                pixmap,
+                x,
+                y,
+                xerr.as_deref(),
+                yerr.as_deref(),
+                xerr_low.as_deref(),
+                yerr_low.as_deref(),
+                *color,
+                *ecolor,
+                *linewidth,
+                *elinewidth,
+                *capsize,
+                *capthick,
+                *marker,
+                *markersize,
+                *alpha,
+                mapper,
+                scale,
+                clip_box_px,
+                clip_mask,
+                decimate_lines,
+            );
+        }
+        SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent,
+            colormap,
+            vmin,
+            vmax,
+            origin_lower,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_image_direct(
+                pixmap,
+                spec,
+                data,
+                *nrows,
+                *ncols,
+                *extent,
+                colormap,
+                *vmin,
+                *vmax,
+                *origin_lower,
+                *interpolation,
+                *alpha,
+                mapper,
+                clip_mask,
+            )?;
+        }
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            z,
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            ..
+        } => {
+            render_quadmesh_direct(
+                pixmap, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
+                mapper, clip_mask,
+            )?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_single_ref_patch_direct(
+    pixmap: &mut Pixmap,
+    patch: &PatchSpec,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    clip_mask: &Mask,
+) {
+    let pb = mapper.plot_box;
+    match patch {
+        PatchSpec::HSpan {
+            ymin,
+            ymax,
+            xmin_frac,
+            xmax_frac,
+            color,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            let y0 = mapper.map_y_px(*ymin);
+            let y1 = mapper.map_y_px(*ymax);
+            let x0 = ((pb.x + xmin_frac * pb.width) * sx) as f32;
+            let x1 = ((pb.x + xmax_frac * pb.width) * sx) as f32;
+            if y0.is_finite() && y1.is_finite() && x0.is_finite() && x1.is_finite() {
+                let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                let eff_ec = if lw > 0.0 { *edgecolor } else { None };
+                let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+                fill_and_stroke_rect_px(
+                    pixmap,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *color,
+                    fill_alpha,
+                    eff_ec,
+                    (lw as f32) * scale,
+                    *alpha,
+                    true,
+                    Some(clip_mask),
+                );
+            }
+        }
+        PatchSpec::VSpan {
+            xmin,
+            xmax,
+            ymin_frac,
+            ymax_frac,
+            color,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            let x0 = mapper.map_x_px(*xmin);
+            let x1 = mapper.map_x_px(*xmax);
+            let y0 = ((pb.y + (1.0 - ymin_frac) * pb.height) * sy) as f32;
+            let y1 = ((pb.y + (1.0 - ymax_frac) * pb.height) * sy) as f32;
+            if x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() {
+                let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                let eff_ec = if lw > 0.0 { *edgecolor } else { None };
+                let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+                fill_and_stroke_rect_px(
+                    pixmap,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *color,
+                    fill_alpha,
+                    eff_ec,
+                    (lw as f32) * scale,
+                    *alpha,
+                    true,
+                    Some(clip_mask),
+                );
+            }
+        }
+        PatchSpec::HLine {
+            y,
+            xmin_frac,
+            xmax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let py = mapper.map_y_px(*y);
+            let x0 = ((pb.x + xmin_frac * pb.width) * sx) as f32;
+            let x1 = ((pb.x + xmax_frac * pb.width) * sx) as f32;
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if py.is_finite()
+                && x0.is_finite()
+                && x1.is_finite()
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+                && sa > 0.0
+            {
+                let stroke = make_stroke(
+                    (*linewidth as f32) * scale,
+                    LineCap::Butt,
+                    LineJoin::Miter,
+                    *linestyle,
+                    *linewidth,
+                    scale,
+                );
+                stroke_segment(
+                    pixmap,
+                    x0,
+                    py,
+                    x1,
+                    py,
+                    *color,
+                    *alpha,
+                    &stroke,
+                    Some(clip_mask),
+                );
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            ymin_frac,
+            ymax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let px = mapper.map_x_px(*x);
+            let y0 = ((pb.y + (1.0 - ymin_frac) * pb.height) * sy) as f32;
+            let y1 = ((pb.y + (1.0 - ymax_frac) * pb.height) * sy) as f32;
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if px.is_finite()
+                && y0.is_finite()
+                && y1.is_finite()
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+                && sa > 0.0
+            {
+                let stroke = make_stroke(
+                    (*linewidth as f32) * scale,
+                    LineCap::Butt,
+                    LineJoin::Miter,
+                    *linestyle,
+                    *linewidth,
+                    scale,
+                );
+                stroke_segment(
+                    pixmap,
+                    px,
+                    y0,
+                    px,
+                    y1,
+                    *color,
+                    *alpha,
+                    &stroke,
+                    Some(clip_mask),
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+#[inline]
+fn flush_labels_to_pixmap(
+    pixmap: &mut Pixmap,
+    labels: &mut Vec<TextLabel>,
+    dpi: f64,
+    font_stack: &str,
+) -> Result<(), WgpuError> {
+    if labels.is_empty() {
+        return Ok(());
+    }
+    let w = pixmap.width();
+    let h = pixmap.height();
+    crate::text::composite_labels_premul_with_family(
+        pixmap.data_mut(),
+        w,
+        h,
+        labels,
+        dpi,
+        font_stack,
+        None,
+    )?;
+    labels.clear();
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_shape_patches_direct(
+    pixmap: &mut Pixmap,
+    patches: &[PatchSpec],
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+    clip_mask: &Mask,
+) -> Result<(), WgpuError> {
+    for patch in patches {
+        match patch {
+            PatchSpec::Rect {
+                x,
+                y,
+                width,
+                height,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+                ..
+            } => {
+                if let (Some((x0, y0)), Some((x1, y1))) = (
+                    mapper.map_point_px(*x, *y),
+                    mapper.map_point_px(*x + *width, *y + *height),
+                ) {
+                    let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                    fill_and_stroke_rect_px(
+                        pixmap,
+                        x0.min(x1),
+                        y0.min(y1),
+                        (x1 - x0).abs(),
+                        (y1 - y0).abs(),
+                        *facecolor,
+                        fill_alpha,
+                        *edgecolor,
+                        (*edgewidth as f32) * scale,
+                        *alpha,
+                        true,
+                        Some(clip_mask),
+                    );
+                }
+            }
+            PatchSpec::Circle {
+                cx,
+                cy,
+                radius,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+                ..
+            } => {
+                if let (Some((px, py)), Some((rx_px_pt, _)), Some((_, ry_px_pt))) = (
+                    mapper.map_point_px(*cx, *cy),
+                    mapper.map_point_px(*cx + *radius, *cy),
+                    mapper.map_point_px(*cx, *cy + *radius),
+                ) {
+                    let rx = (rx_px_pt - px).abs();
+                    let ry = (ry_px_pt - py).abs();
+                    if let Some(path) = build_ellipse_path(px, py, rx, ry) {
+                        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                        if fill_alpha > 0.0 {
+                            let paint = solid_paint(*facecolor, *alpha, true);
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                FillRule::Winding,
+                                Transform::identity(),
+                                Some(clip_mask),
+                            );
+                        }
+                        if let Some(ec) = edgecolor
+                            && *edgewidth > 0.0
+                        {
+                            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                            if sa > 0.0 {
+                                let paint = solid_paint(*ec, *alpha, true);
+                                let stroke = Stroke {
+                                    width: (*edgewidth as f32) * scale,
+                                    ..Stroke::default()
+                                };
+                                pixmap.stroke_path(
+                                    &path,
+                                    &paint,
+                                    &stroke,
+                                    Transform::identity(),
+                                    Some(clip_mask),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            PatchSpec::Polygon {
+                points,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+                ..
+            } => {
+                let mapped: Vec<(f32, f32)> = points
+                    .iter()
+                    .filter_map(|&[px, py]| mapper.map_point_px(px, py))
+                    .collect();
+                if mapped.len() >= 3 {
+                    let mut pb = PathBuilder::new();
+                    pb.move_to(mapped[0].0, mapped[0].1);
+                    for &(mx, my) in &mapped[1..] {
+                        pb.line_to(mx, my);
+                    }
+                    pb.close();
+                    if let Some(path) = pb.finish() {
+                        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                        if fill_alpha > 0.0 {
+                            let paint = solid_paint(*facecolor, *alpha, true);
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                FillRule::Winding,
+                                Transform::identity(),
+                                Some(clip_mask),
+                            );
+                        }
+                        if let Some(ec) = edgecolor
+                            && *edgewidth > 0.0
+                        {
+                            let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                            if sa > 0.0 {
+                                let paint = solid_paint(*ec, *alpha, true);
+                                let stroke = Stroke {
+                                    width: (*edgewidth as f32) * scale,
+                                    line_join: LineJoin::Round,
+                                    ..Stroke::default()
+                                };
+                                pixmap.stroke_path(
+                                    &path,
+                                    &paint,
+                                    &stroke,
+                                    Transform::identity(),
+                                    Some(clip_mask),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            PatchSpec::Arrow {
+                x,
+                y,
+                xytext,
+                text,
+                color,
+                linewidth,
+                head_length,
+                head_width,
+                font_size,
+                clip_text,
+                clip_ha,
+                clip_va,
+                clip_pad_pt,
+            } => {
+                if let (Some((tx, ty)), Some((sx_pt, sy_pt))) = (
+                    mapper.map_point_pt(*x, *y),
+                    mapper.map_point_pt(xytext[0], xytext[1]),
+                ) {
+                    let dx = tx - sx_pt;
+                    let dy = ty - sy_pt;
+                    let len = dx.hypot(dy);
+                    let has_shaft = *linewidth > 0.0;
+                    let lw = linewidth.max(0.6);
+                    if len > 1e-3 && len.is_finite() && color.a > 0.0 {
+                        let ux = dx / len;
+                        let uy = dy / len;
+                        let perp_x = -uy;
+                        let perp_y = ux;
+                        let hl = if has_shaft {
+                            head_length.max(2.0).min(len * 0.7)
+                        } else {
+                            head_length.max(2.0)
+                        };
+                        let hw = 0.5 * head_width.max(1.5);
+                        let shaft_x = tx - ux * hl;
+                        let shaft_y = ty - uy * hl;
+
+                        let (mut csx, mut csy) = (sx_pt, sy_pt);
+                        if has_shaft
+                            && let Some(ctext) = clip_text
+                                .as_deref()
+                                .or(text.as_deref())
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                        {
+                            let eff_ha = clip_ha.unwrap_or_else(|| {
+                                if clip_text.is_none() {
+                                    if dx > 2.0 {
+                                        TextAlign::Right
+                                    } else if dx < -2.0 {
+                                        TextAlign::Left
+                                    } else {
+                                        TextAlign::Center
+                                    }
+                                } else {
+                                    TextAlign::Left
+                                }
+                            });
+                            let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                            let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                            let font_stack = theme.font_family_stack();
+                            let (nx, ny) = clip_arrow_tail_to_text_bbox_for_family(
+                                sx_pt,
+                                sy_pt,
+                                tx,
+                                ty,
+                                ctext,
+                                font_size.unwrap_or(theme.font_size),
+                                eff_ha,
+                                eff_va,
+                                eff_pad,
+                                font_stack.as_ref(),
+                            );
+                            let max_move = (len - hl).max(0.0);
+                            if (nx - sx_pt).hypot(ny - sy_pt) < max_move {
+                                csx = nx;
+                                csy = ny;
+                            } else {
+                                csx = shaft_x;
+                                csy = shaft_y;
+                            }
+                        }
+
+                        if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
+                            let stroke = Stroke {
+                                width: (lw as f32) * scale,
+                                line_cap: LineCap::Round,
+                                ..Stroke::default()
+                            };
+                            stroke_segment(
+                                pixmap,
+                                (csx * sx) as f32,
+                                (csy * sy) as f32,
+                                (shaft_x * sx) as f32,
+                                (shaft_y * sy) as f32,
+                                *color,
+                                1.0,
+                                &stroke,
+                                Some(clip_mask),
+                            );
+                        }
+
+                        let bx1 = shaft_x + perp_x * hw;
+                        let by1 = shaft_y + perp_y * hw;
+                        let bx2 = shaft_x - perp_x * hw;
+                        let by2 = shaft_y - perp_y * hw;
+                        let mut pb = PathBuilder::new();
+                        pb.move_to((tx * sx) as f32, (ty * sy) as f32);
+                        pb.line_to((bx1 * sx) as f32, (by1 * sy) as f32);
+                        pb.line_to((bx2 * sx) as f32, (by2 * sy) as f32);
+                        pb.close();
+                        if let Some(path) = pb.finish() {
+                            let paint = solid_paint(*color, 1.0, true);
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                FillRule::Winding,
+                                Transform::identity(),
+                                Some(clip_mask),
+                            );
+                        }
+                    }
+
+                    if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                        let align = if dx > 2.0 {
+                            TextAlign::Right
+                        } else if dx < -2.0 {
+                            TextAlign::Left
+                        } else {
+                            TextAlign::Center
+                        };
+                        let (ox, oy) = if len > 1e-3 {
+                            (-2.5 * dx / len, -2.5 * dy / len)
+                        } else {
+                            (0.0, 0.0)
+                        };
+                        let arrow_label = TextLabel {
+                            text: lbl.to_string(),
+                            x_pt: sx_pt + ox,
+                            y_pt: sy_pt + oy,
+                            font_size_pt: font_size.unwrap_or(theme.font_size),
+                            weight: FontWeight::Normal,
+                            color: *color,
+                            align,
+                            rotation_deg: 0.0,
+                            border_color: None,
+                            border_width_pt: 0.0,
+                            bbox: None,
+                            linespacing: None,
+                        };
+                        let w = pixmap.width();
+                        let h = pixmap.height();
+                        crate::text::composite_labels_premul_with_family(
+                            pixmap.data_mut(),
+                            w,
+                            h,
+                            &[arrow_label],
+                            dpi,
+                            font_stack,
+                            Some(clip_mask.data()),
+                        )?;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_axes_series_and_patches_direct(
+    pixmap: &mut Pixmap,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+    clip_box_px: (f32, f32, f32, f32),
+    clip_mask: &Mask,
+    decimate_lines: bool,
+) -> Result<(), WgpuError> {
+    let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
+    series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+
+    let max_bg_raster_z = ax
+        .series
+        .iter()
+        .filter(|s| is_bg_raster_series(s) && series_zorder(s) <= 1)
+        .map(series_zorder)
+        .max();
+
+    if let Some(bg_z) = max_bg_raster_z {
+        for patch in &ax.patches {
+            if matches!(
+                patch,
+                PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
+            ) {
+                render_single_ref_patch_direct(
+                    pixmap, patch, mapper, theme, sx, sy, scale, clip_mask,
+                );
+            }
+        }
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(series_order.len() + ax.patches.len());
+        for &idx in &series_order {
+            items.push((series_zorder(&ax.series[idx]), 1, idx));
+        }
+        for (pidx, patch) in ax.patches.iter().enumerate() {
+            match patch {
+                PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
+                    zorder: Some(z), ..
+                } => {
+                    items.push((*z, 0, pidx));
+                }
+                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
+                    items.push((bg_z, 2, pidx));
+                }
+                _ => {}
+            }
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                render_single_series_direct(
+                    pixmap,
+                    spec,
+                    &ax.series[idx],
+                    mapper,
+                    theme,
+                    scale,
+                    clip_box_px,
+                    clip_mask,
+                    decimate_lines,
+                )?;
+            } else {
+                render_single_ref_patch_direct(
+                    pixmap,
+                    &ax.patches[idx],
+                    mapper,
+                    theme,
+                    sx,
+                    sy,
+                    scale,
+                    clip_mask,
+                );
+            }
+        }
+    } else {
+        for patch in &ax.patches {
+            if matches!(
+                patch,
+                PatchSpec::HSpan { zorder: None, .. }
+                    | PatchSpec::VSpan { zorder: None, .. }
+                    | PatchSpec::HLine { zorder: None, .. }
+                    | PatchSpec::VLine { zorder: None, .. }
+            ) {
+                render_single_ref_patch_direct(
+                    pixmap, patch, mapper, theme, sx, sy, scale, clip_mask,
+                );
+            }
+        }
+        let has_z_reflines = ax.patches.iter().any(|p| {
+            matches!(
+                p,
+                PatchSpec::HLine {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VLine {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::HSpan {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VSpan {
+                    zorder: Some(_),
+                    ..
+                }
+            )
+        });
+        if has_z_reflines {
+            let mut items: Vec<(i32, u8, usize)> =
+                Vec::with_capacity(series_order.len() + ax.patches.len());
+            for &idx in &series_order {
+                items.push((series_zorder(&ax.series[idx]), 1, idx));
+            }
+            for (pidx, patch) in ax.patches.iter().enumerate() {
+                if let PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
+                    zorder: Some(z), ..
+                } = patch
+                {
+                    items.push((*z, 0, pidx));
+                }
+            }
+            items.sort_by_key(|&(z, kind, _)| (z, kind));
+            for (_, kind, idx) in items {
+                if kind == 1 {
+                    render_single_series_direct(
+                        pixmap,
+                        spec,
+                        &ax.series[idx],
+                        mapper,
+                        theme,
+                        scale,
+                        clip_box_px,
+                        clip_mask,
+                        decimate_lines,
+                    )?;
+                } else {
+                    render_single_ref_patch_direct(
+                        pixmap,
+                        &ax.patches[idx],
+                        mapper,
+                        theme,
+                        sx,
+                        sy,
+                        scale,
+                        clip_mask,
+                    );
+                }
+            }
+        } else {
+            for &idx in &series_order {
+                render_single_series_direct(
+                    pixmap,
+                    spec,
+                    &ax.series[idx],
+                    mapper,
+                    theme,
+                    scale,
+                    clip_box_px,
+                    clip_mask,
+                    decimate_lines,
+                )?;
+            }
+        }
+    }
+
+    render_shape_patches_direct(
+        pixmap,
+        &ax.patches,
+        mapper,
+        theme,
+        sx,
+        sy,
+        scale,
+        dpi,
+        font_stack,
+        clip_mask,
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_single_annotation_direct(
+    pixmap: &mut Pixmap,
+    labels: &mut Vec<TextLabel>,
+    ann: &AnnotationSpec,
+    px: f64,
+    py: f64,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+) -> Result<(), WgpuError> {
+    if ann.text.is_empty() || !px.is_finite() || !py.is_finite() {
+        return Ok(());
+    }
+    let fs = ann.font_size.unwrap_or(theme.font_size);
+    let col = ann.color.unwrap_or(theme.label_color);
+    let rot = if ann.rotation_deg.abs() > 1e-6 && ann.rotation_deg.is_finite() {
+        ann.rotation_deg
+    } else {
+        0.0
+    };
+    let n_lines = ann.text.split('\n').count().max(1);
+    let ls = ann
+        .linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(DEFAULT_LINESPACING);
+    let cy = valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
+    let theme_font_stack = theme.font_family_stack();
+
+    if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
+        // Flush earlier labels onto pixmap so opaque/semi-transparent annotation boxes
+        // strictly occlude previously painted text in painter's order.
+        flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
+
+        let (tw, th) = measure_text_size_for_family_with_linespacing(
+            &ann.text,
+            fs,
+            matches!(ann.font_weight, FontWeight::Bold),
+            ls,
+            theme_font_stack.as_ref(),
+        );
+        let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
+            ann.bbox_pad
+        } else {
+            0.0
+        };
+        let rx = match ann.align {
+            TextAlign::Left => px - pad,
+            TextAlign::Center => px - 0.5 * tw - pad,
+            TextAlign::Right => px - tw - pad,
+        };
+        let ry = cy - 0.5 * th - pad;
+        let rw = tw + 2.0 * pad;
+        let rh = th + 2.0 * pad;
+        let corner_r_pt = match ann.bbox_radius_pt.filter(|v| v.is_finite() && *v >= 0.0) {
+            None => 1.5_f64.min(0.5 * rw.min(rh)),
+            Some(r) => r.min(0.5 * rw.min(rh)),
+        };
+        if let Some(path) = build_rounded_rect_path(
+            (rx * sx) as f32,
+            (ry * sy) as f32,
+            (rw * sx) as f32,
+            (rh * sy) as f32,
+            (corner_r_pt as f32) * scale,
+        ) {
+            let ts = if rot != 0.0 {
+                Transform::from_rotate_at(rot as f32, (px * sx) as f32, (py * sy) as f32)
+            } else {
+                Transform::identity()
+            };
+            if let Some(fc) = ann.bbox_facecolor
+                && fc.a > 0.0
+            {
+                let paint = solid_paint(fc, 1.0, true);
+                pixmap.fill_path(&path, &paint, FillRule::Winding, ts, None);
+            }
+            let bbox_lw = ann
+                .bbox_linewidth
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or_else(|| theme.axes_linewidth.max(0.6));
+            if let Some(ec) = ann.bbox_edgecolor
+                && ec.a > 0.0
+                && bbox_lw > 0.0
+            {
+                let paint = solid_paint(ec, 1.0, true);
+                let stroke = Stroke {
+                    width: (bbox_lw as f32) * scale,
+                    ..Stroke::default()
+                };
+                pixmap.stroke_path(&path, &paint, &stroke, ts, None);
+            }
+        }
+    }
+
+    // Rotate both plain text and rich mathtext around the exact same anchor pivot (px, py)
+    // as the bbox so rotated non-center-valign labels stay strictly inside their box.
+    let (label_x, label_y) = if rot != 0.0 && (cy - py).abs() > 1e-6 {
+        let (sin_t, cos_t) = rot.to_radians().sin_cos();
+        let dy = cy - py;
+        (px - dy * sin_t, py + dy * cos_t)
+    } else {
+        (px, cy)
+    };
+
+    labels.push(TextLabel {
+        text: ann.text.clone(),
+        x_pt: label_x,
+        y_pt: label_y,
+        font_size_pt: fs,
+        weight: ann.font_weight,
+        color: col,
+        align: ann.align,
+        rotation_deg: rot,
+        border_color: ann.border_color,
+        border_width_pt: if ann.border_width.is_finite() && ann.border_width > 0.0 {
+            ann.border_width
+        } else {
+            0.0
+        },
+        bbox: None,
+        linespacing: ann.linespacing,
+    });
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_axes_annotations_direct(
+    pixmap: &mut Pixmap,
+    labels: &mut Vec<TextLabel>,
+    ax: &AxesSpec,
+    al: &AxesLayout,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    xscale: &ScaleKind,
+    yscale: &ScaleKind,
+    invert_x: bool,
+    invert_y: bool,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+) -> Result<(), WgpuError> {
+    if ax.annotations.is_empty() {
+        return Ok(());
+    }
+    let mapper = DirectMapper::new(
+        al.plot_box,
+        x_bounds,
+        y_bounds,
+        xscale,
+        yscale,
+        invert_x,
+        invert_y,
+        &ax.config.color_norm,
+        sx,
+        sy,
+    );
+    for ann in &ax.annotations {
+        let pos = if ann.in_axes_fraction {
+            Some((
+                al.plot_box.x + ann.x * al.plot_box.width,
+                al.plot_box.y + (1.0 - ann.y) * al.plot_box.height,
+            ))
+        } else {
+            mapper.map_point_pt(ann.x, ann.y)
+        };
+        if let Some((px, py)) = pos {
+            render_single_annotation_direct(
+                pixmap, labels, ann, px, py, theme, sx, sy, scale, dpi, font_stack,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_twin_chrome_direct(
+    pixmap: &mut Pixmap,
+    labels: &mut Vec<TextLabel>,
+    host_ax: &AxesSpec,
+    al: &AxesLayout,
+    twin: &AxesSpec,
+    tl: &TwinAxisLayout,
+    kind: TwinKind,
+    theme: &Theme,
+    host_left_drawn: bool,
+    host_right_drawn: bool,
+    host_top_drawn: bool,
+    host_bottom_drawn: bool,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+) {
+    let pb = al.plot_box;
+    match kind {
+        TwinKind::TwinX => {
+            let twin_mapper = DirectMapper::new(
+                pb,
+                al.x_bounds,
+                tl.bounds,
+                &host_ax.config.xscale,
+                &twin.config.yscale,
+                host_ax.config.invert_x,
+                twin.config.invert_y,
+                &twin.config.color_norm,
+                sx,
+                sy,
+            );
+            let side = tl.side.unwrap_or(Side::Right);
+            let is_left = side == Side::Left;
+            let default_x = if is_left { pb.x } else { pb.right() };
+            let spine_x = tl
+                .spine_pos_pt
+                .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
+            let is_offset = (spine_x - default_x).abs() > 1e-6;
+            let draw_spine = twin
+                .config
+                .spines
+                .map(|s| if is_left { s.left } else { s.right })
+                .unwrap_or(true);
+            let host_drew_same = if is_left {
+                host_left_drawn
+            } else {
+                host_right_drawn
+            };
+            let spine_col = twin.config.y_color.unwrap_or(theme.axes_edgecolor);
+            if draw_spine
+                && (is_offset || twin.config.y_color.is_some() || !host_drew_same)
+                && theme.axes_linewidth > 0.0
+                && spine_col.a > 0.0
+            {
+                let st = Stroke {
+                    width: (theme.axes_linewidth as f32) * scale,
+                    line_cap: LineCap::Square,
+                    ..Stroke::default()
+                };
+                stroke_segment(
+                    pixmap,
+                    (spine_x * sx) as f32,
+                    (pb.y * sy) as f32,
+                    (spine_x * sx) as f32,
+                    (pb.bottom() * sy) as f32,
+                    spine_col,
+                    1.0,
+                    &st,
+                    None,
+                );
+            }
+
+            let tick_col = twin.config.y_color.unwrap_or(theme.tick_color);
+            let tick_dir = twin.config.tick_dir_y.unwrap_or(theme.tick_direction);
+            let major_len = twin
+                .config
+                .ytick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size);
+            let major_w = twin
+                .config
+                .ytick_width_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_width);
+            let minor_len =
+                if let Some(v) = twin.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+                    v.max(0.0)
+                } else if twin.config.ytick_len_pt.is_some() {
+                    major_len * 0.6
+                } else {
+                    theme.tick_minor_size
+                };
+            let minor_w = if twin.config.ytick_width_pt.is_some() {
+                (major_w * 0.75).max(0.25)
+            } else {
+                theme.tick_minor_width
+            };
+            let tick_out = match tick_dir {
+                TickDirection::Out | TickDirection::InOut => major_len,
+                TickDirection::In => 0.0,
+            };
+            let tick_fs = twin
+                .config
+                .tick_label_size_y
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size);
+            let positive_outward = !is_left;
+
+            if major_len > 0.0 && major_w > 0.0 && tick_col.a > 0.0 {
+                let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
+                let x1_px = (x1 * sx) as f32;
+                let x2_px = (x2 * sx) as f32;
+                let mut tpb = PathBuilder::new();
+                let mut has_ticks = false;
+                for t in &tl.ticks.major {
+                    let py_pt = twin_mapper.map_y_pt(t.value);
+                    if !py_pt.is_finite() || py_pt < pb.y - 0.5 || py_pt > pb.bottom() + 0.5 {
+                        continue;
+                    }
+                    let py = (py_pt * sy) as f32;
+                    tpb.move_to(x1_px, py);
+                    tpb.line_to(x2_px, py);
+                    has_ticks = true;
+                }
+                if has_ticks && let Some(path) = tpb.finish() {
+                    let paint = solid_paint(tick_col, 1.0, true);
+                    let stroke = Stroke {
+                        width: (major_w as f32) * scale,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                }
+            }
+
+            for t in &tl.ticks.major {
+                let py_pt = twin_mapper.map_y_pt(t.value);
+                if !py_pt.is_finite()
+                    || py_pt < pb.y - 0.5
+                    || py_pt > pb.bottom() + 0.5
+                    || t.label.is_empty()
+                {
+                    continue;
+                }
+                let (label_x, align) = if is_left {
+                    (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+                } else {
+                    (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+                };
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: label_x,
+                    y_pt: py_pt,
+                    font_size_pt: tick_fs,
+                    weight: FontWeight::Normal,
+                    color: tick_col,
+                    align,
+                    rotation_deg: twin.config.tick_rotation_y,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
+
+            if twin
+                .config
+                .minor_ticks_y
+                .unwrap_or(theme.tick_minor_visible)
+                && minor_len > 0.0
+                && minor_w > 0.0
+                && tick_col.a > 0.0
+            {
+                let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
+                let x1_px = (x1 * sx) as f32;
+                let x2_px = (x2 * sx) as f32;
+                let mut tpb = PathBuilder::new();
+                let mut has_ticks = false;
+                for &mv in &tl.ticks.minor {
+                    let py_pt = twin_mapper.map_y_pt(mv);
+                    if !py_pt.is_finite() || py_pt < pb.y - 0.5 || py_pt > pb.bottom() + 0.5 {
+                        continue;
+                    }
+                    let py = (py_pt * sy) as f32;
+                    tpb.move_to(x1_px, py);
+                    tpb.line_to(x2_px, py);
+                    has_ticks = true;
+                }
+                if has_ticks && let Some(path) = tpb.finish() {
+                    let paint = solid_paint(tick_col, 1.0, true);
+                    let stroke = Stroke {
+                        width: (minor_w as f32) * scale,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                }
+            }
+
+            if let Some(lbl) = &tl.label {
+                push_positioned_label(labels, lbl);
+            }
+        }
+        TwinKind::TwinY => {
+            let twin_mapper = DirectMapper::new(
+                pb,
+                tl.bounds,
+                al.y_bounds,
+                &twin.config.xscale,
+                &host_ax.config.yscale,
+                twin.config.invert_x,
+                host_ax.config.invert_y,
+                &twin.config.color_norm,
+                sx,
+                sy,
+            );
+            let side = tl.side.unwrap_or(Side::Top);
+            let is_bottom = side == Side::Bottom;
+            let default_y = if is_bottom { pb.bottom() } else { pb.y };
+            let spine_y = tl
+                .spine_pos_pt
+                .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
+            let is_offset = (spine_y - default_y).abs() > 1e-6;
+            let draw_spine = twin
+                .config
+                .spines
+                .map(|s| if is_bottom { s.bottom } else { s.top })
+                .unwrap_or(true);
+            let host_drew_same = if is_bottom {
+                host_bottom_drawn
+            } else {
+                host_top_drawn
+            };
+            let spine_col = twin.config.x_color.unwrap_or(theme.axes_edgecolor);
+            if draw_spine
+                && (is_offset || twin.config.x_color.is_some() || !host_drew_same)
+                && theme.axes_linewidth > 0.0
+                && spine_col.a > 0.0
+            {
+                let st = Stroke {
+                    width: (theme.axes_linewidth as f32) * scale,
+                    line_cap: LineCap::Square,
+                    ..Stroke::default()
+                };
+                stroke_segment(
+                    pixmap,
+                    (pb.x * sx) as f32,
+                    (spine_y * sy) as f32,
+                    (pb.right() * sx) as f32,
+                    (spine_y * sy) as f32,
+                    spine_col,
+                    1.0,
+                    &st,
+                    None,
+                );
+            }
+
+            let tick_col = twin.config.x_color.unwrap_or(theme.tick_color);
+            let tick_dir = twin.config.tick_dir_x.unwrap_or(theme.tick_direction);
+            let major_len = twin
+                .config
+                .xtick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size);
+            let major_w = twin
+                .config
+                .xtick_width_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_width);
+            let minor_len =
+                if let Some(v) = twin.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+                    v.max(0.0)
+                } else if twin.config.xtick_len_pt.is_some() {
+                    major_len * 0.6
+                } else {
+                    theme.tick_minor_size
+                };
+            let minor_w = if twin.config.xtick_width_pt.is_some() {
+                (major_w * 0.75).max(0.25)
+            } else {
+                theme.tick_minor_width
+            };
+            let tick_out = match tick_dir {
+                TickDirection::Out | TickDirection::InOut => major_len,
+                TickDirection::In => 0.0,
+            };
+            let tick_fs = twin
+                .config
+                .tick_label_size_x
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size);
+            let positive_outward = is_bottom;
+
+            if major_len > 0.0 && major_w > 0.0 && tick_col.a > 0.0 {
+                let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
+                let y1_px = (y1 * sy) as f32;
+                let y2_px = (y2 * sy) as f32;
+                let mut tpb = PathBuilder::new();
+                let mut has_ticks = false;
+                for t in &tl.ticks.major {
+                    let px_pt = twin_mapper.map_x_pt(t.value);
+                    if !px_pt.is_finite() || px_pt < pb.x - 0.5 || px_pt > pb.right() + 0.5 {
+                        continue;
+                    }
+                    let px = (px_pt * sx) as f32;
+                    tpb.move_to(px, y1_px);
+                    tpb.line_to(px, y2_px);
+                    has_ticks = true;
+                }
+                if has_ticks && let Some(path) = tpb.finish() {
+                    let paint = solid_paint(tick_col, 1.0, true);
+                    let stroke = Stroke {
+                        width: (major_w as f32) * scale,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                }
+            }
+
+            for t in &tl.ticks.major {
+                let px_pt = twin_mapper.map_x_pt(t.value);
+                if !px_pt.is_finite()
+                    || px_pt < pb.x - 0.5
+                    || px_pt > pb.right() + 0.5
+                    || t.label.is_empty()
+                {
+                    continue;
+                }
+                let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                let anchor_y = if is_bottom {
+                    spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+                } else {
+                    spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+                };
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: px_pt,
+                    y_pt: anchor_y,
+                    font_size_pt: tick_fs,
+                    weight: FontWeight::Normal,
+                    color: tick_col,
+                    align: TextAlign::Center,
+                    rotation_deg: twin.config.tick_rotation_x,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
+
+            if twin
+                .config
+                .minor_ticks_x
+                .unwrap_or(theme.tick_minor_visible)
+                && minor_len > 0.0
+                && minor_w > 0.0
+                && tick_col.a > 0.0
+            {
+                let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
+                let y1_px = (y1 * sy) as f32;
+                let y2_px = (y2 * sy) as f32;
+                let mut tpb = PathBuilder::new();
+                let mut has_ticks = false;
+                for &mv in &tl.ticks.minor {
+                    let px_pt = twin_mapper.map_x_pt(mv);
+                    if !px_pt.is_finite() || px_pt < pb.x - 0.5 || px_pt > pb.right() + 0.5 {
+                        continue;
+                    }
+                    let px = (px_pt * sx) as f32;
+                    tpb.move_to(px, y1_px);
+                    tpb.line_to(px, y2_px);
+                    has_ticks = true;
+                }
+                if has_ticks && let Some(path) = tpb.finish() {
+                    let paint = solid_paint(tick_col, 1.0, true);
+                    let stroke = Stroke {
+                        width: (minor_w as f32) * scale,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                }
+            }
+
+            if let Some(lbl) = &tl.label {
+                push_positioned_label(labels, lbl);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_styled_positioned_label_direct(
+    pixmap: &mut Pixmap,
+    labels: &mut Vec<TextLabel>,
+    t: &PositionedText,
+    bg: Color,
+    theme: &Theme,
+    border: bool,
+    bbox: bool,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+) -> Result<(), WgpuError> {
+    if t.text.is_empty() {
+        return Ok(());
+    }
+    if bbox {
+        flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
+        let theme_font_stack = theme.font_family_stack();
+        let (tw, th) = measure_text_size_for_family_with_linespacing(
+            &t.text,
+            t.font_size,
+            t.weight == FontWeight::Bold,
+            DEFAULT_LINESPACING,
+            theme_font_stack.as_ref(),
+        );
+        let pad_x = 3.0;
+        let pad_y = 1.8;
+        let bx = match t.align {
+            TextAlign::Left => t.x - pad_x,
+            TextAlign::Center => t.x - 0.5 * tw - pad_x,
+            TextAlign::Right => t.x - tw - pad_x,
+        };
+        let by = t.y - 0.5 * th - pad_y;
+        let bw = tw + 2.0 * pad_x;
+        let bh = th + 2.0 * pad_y;
+        if let Some(path) = build_rounded_rect_path(
+            (bx * sx) as f32,
+            (by * sy) as f32,
+            (bw * sx) as f32,
+            (bh * sy) as f32,
+            1.5 * scale,
+        ) {
+            let paint = solid_paint(bg, 0.92, true);
+            pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+            if theme.axes_edgecolor.a > 0.0 {
+                let stroke_paint = solid_paint(theme.axes_edgecolor, 1.0, true);
+                let stroke = Stroke {
+                    width: 0.5 * scale,
+                    ..Stroke::default()
+                };
+                pixmap.stroke_path(&path, &stroke_paint, &stroke, Transform::identity(), None);
+            }
+        }
+    }
+    labels.push(TextLabel {
+        text: t.text.clone(),
+        x_pt: t.x,
+        y_pt: t.y,
+        font_size_pt: t.font_size,
+        weight: t.weight,
+        color: t.color,
+        align: t.align,
+        rotation_deg: t.rotation_deg,
+        border_color: if border { Some(bg) } else { None },
+        border_width_pt: if border { 2.5 } else { 0.0 },
+        bbox: None,
+        linespacing: None,
+    });
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_axes_direct(
     pixmap: &mut Pixmap,
@@ -2437,6 +4077,8 @@ fn render_axes_direct(
     sx: f64,
     sy: f64,
     scale: f32,
+    dpi: f64,
+    font_stack: &str,
     decimate_lines: bool,
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
@@ -2694,257 +4336,158 @@ fn render_axes_direct(
         }
     }
 
-    // 3. Series (sorted by zorder) inside clip_mask
-    let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
-    series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-    for &idx in &series_order {
-        match &ax.series[idx] {
-            SeriesSpec::Line {
-                x,
-                y,
-                color,
-                linewidth,
-                linestyle,
-                dash_pattern,
-                dash_offset,
-                capstyle,
-                marker,
-                markersize,
-                markerfacecolor,
-                markeredgecolor,
-                markeredgewidth,
-                alpha,
-                step,
-                ..
-            } => {
-                render_line_direct(
-                    pixmap,
-                    x,
-                    y,
-                    *color,
-                    *linewidth,
-                    *linestyle,
-                    dash_pattern.as_deref(),
-                    *dash_offset,
-                    *capstyle,
-                    *marker,
-                    *markersize,
-                    *markerfacecolor,
-                    *markeredgecolor,
-                    *markeredgewidth,
-                    *alpha,
-                    *step,
-                    &mapper,
-                    scale,
-                    clip_box_px,
-                    clip_mask,
-                    decimate_lines,
-                );
-            }
-            SeriesSpec::Scatter {
-                x,
-                y,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                marker,
-                edgecolor,
-                edgewidth,
-                alpha,
-                ..
-            } => {
-                render_scatter_direct(
-                    pixmap,
-                    spec,
-                    x,
-                    y,
-                    sizes,
-                    *color,
-                    c_values.as_deref(),
-                    colormap.as_deref(),
-                    *vmin,
-                    *vmax,
-                    *marker,
-                    *edgecolor,
-                    *edgewidth,
-                    *alpha,
-                    &mapper,
-                    theme,
-                    scale,
-                    clip_box_px,
-                    clip_mask,
-                )?;
-            }
-            SeriesSpec::Bar {
-                positions,
-                heights,
-                bottoms,
-                width,
-                horizontal,
-                color,
-                edgecolor,
-                edgewidth,
-                alpha,
-                ..
-            } => {
-                render_bar_direct(
-                    pixmap,
-                    positions,
-                    heights,
-                    bottoms.as_deref(),
-                    *width,
-                    *horizontal,
-                    *color,
-                    *edgecolor,
-                    *edgewidth,
-                    *alpha,
-                    &mapper,
-                    scale,
-                    clip_mask,
-                );
-            }
-            SeriesSpec::Histogram {
-                values,
-                bins,
-                range,
-                density,
-                cumulative,
-                horizontal,
-                color,
-                edgecolor,
-                alpha,
-                ..
-            } => {
-                render_histogram_direct(
-                    pixmap,
-                    values,
-                    *bins,
-                    *range,
-                    *density,
-                    *cumulative,
-                    *horizontal,
-                    *color,
-                    *edgecolor,
-                    *alpha,
-                    &mapper,
-                    theme,
-                    scale,
-                    clip_mask,
-                );
-            }
-            SeriesSpec::FillBetween {
-                x,
-                y1,
-                y2,
-                color,
-                alpha,
-                edgecolor,
-                edgewidth,
-                ..
-            } => {
-                render_fill_between_direct(
-                    pixmap, x, y1, y2, *color, *alpha, *edgecolor, *edgewidth, &mapper, scale,
-                    clip_mask,
-                );
-            }
-            SeriesSpec::ErrorBar {
-                x,
-                y,
-                xerr,
-                yerr,
-                xerr_low,
-                yerr_low,
-                color,
-                ecolor,
-                linewidth,
-                elinewidth,
-                capsize,
-                capthick,
-                marker,
-                markersize,
-                alpha,
-                ..
-            } => {
-                render_errorbar_direct(
-                    pixmap,
-                    x,
-                    y,
-                    xerr.as_deref(),
-                    yerr.as_deref(),
-                    xerr_low.as_deref(),
-                    yerr_low.as_deref(),
-                    *color,
-                    *ecolor,
-                    *linewidth,
-                    *elinewidth,
-                    *capsize,
-                    *capthick,
-                    *marker,
-                    *markersize,
-                    *alpha,
-                    &mapper,
-                    scale,
-                    clip_box_px,
-                    clip_mask,
-                    decimate_lines,
-                );
-            }
-            SeriesSpec::Image {
-                data,
-                nrows,
-                ncols,
-                extent,
-                colormap,
-                vmin,
-                vmax,
-                origin_lower,
-                interpolation,
-                alpha,
-                ..
-            } => {
-                render_image_direct(
-                    pixmap,
-                    spec,
-                    data,
-                    *nrows,
-                    *ncols,
-                    *extent,
-                    colormap,
-                    *vmin,
-                    *vmax,
-                    *origin_lower,
-                    *interpolation,
-                    *alpha,
-                    &mapper,
-                    clip_mask,
-                )?;
-            }
-            SeriesSpec::QuadMesh {
-                x_edges,
-                y_edges,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                render_quadmesh_direct(
-                    pixmap, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax,
-                    *alpha, &mapper, clip_mask,
-                )?;
-            }
-            _ => {}
-        }
+    // 3. Host series + patches + twin_x/twin_y/extra_twins series & patches inside clip_mask
+    let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
+    let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
+    render_axes_series_and_patches_direct(
+        pixmap,
+        spec,
+        ax,
+        &mapper,
+        theme,
+        sx,
+        sy,
+        scale,
+        dpi,
+        font_stack,
+        clip_box_px,
+        clip_mask,
+        decimate_lines,
+    )?;
+
+    if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
+        let twin_mapper = DirectMapper::new(
+            pb,
+            al.x_bounds,
+            tx_layout.bounds,
+            &ax.config.xscale,
+            &tx.config.yscale,
+            ax.config.invert_x,
+            tx.config.invert_y,
+            &tx.config.color_norm,
+            sx,
+            sy,
+        );
+        render_axes_series_and_patches_direct(
+            pixmap,
+            spec,
+            tx,
+            &twin_mapper,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+            clip_box_px,
+            clip_mask,
+            decimate_lines,
+        )?;
+    }
+    if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
+        let twin_mapper = DirectMapper::new(
+            pb,
+            ty_layout.bounds,
+            al.y_bounds,
+            &ty.config.xscale,
+            &ax.config.yscale,
+            ty.config.invert_x,
+            ax.config.invert_y,
+            &ty.config.color_norm,
+            sx,
+            sy,
+        );
+        render_axes_series_and_patches_direct(
+            pixmap,
+            spec,
+            ty,
+            &twin_mapper,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+            clip_box_px,
+            clip_mask,
+            decimate_lines,
+        )?;
+    }
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        let twin_mapper = match kind {
+            TwinKind::TwinX => DirectMapper::new(
+                pb,
+                al.x_bounds,
+                tl.bounds,
+                &ax.config.xscale,
+                &twin.config.yscale,
+                ax.config.invert_x,
+                twin.config.invert_y,
+                &twin.config.color_norm,
+                sx,
+                sy,
+            ),
+            TwinKind::TwinY => DirectMapper::new(
+                pb,
+                tl.bounds,
+                al.y_bounds,
+                &twin.config.xscale,
+                &ax.config.yscale,
+                twin.config.invert_x,
+                ax.config.invert_y,
+                &twin.config.color_norm,
+                sx,
+                sy,
+            ),
+        };
+        render_axes_series_and_patches_direct(
+            pixmap,
+            spec,
+            twin,
+            &twin_mapper,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+            clip_box_px,
+            clip_mask,
+            decimate_lines,
+        )?;
     }
 
-    // 4. Spines (exact parity with plotato-export-svg)
+    // 4. Spines (exact parity with plotato-export-svg, including twin_x/twin_y defaults)
     let spines = ax.config.spines.unwrap_or(theme.axes_spines);
+    let twin_x_on_default_right = has_twin_x
+        && al.twin_x.as_deref().is_some_and(|tl| {
+            tl.side.unwrap_or(Side::Right) == Side::Right
+                && tl
+                    .spine_pos_pt
+                    .is_none_or(|p| (p - pb.right()).abs() <= 1e-6)
+        });
+    let twin_y_on_default_top = has_twin_y
+        && al.twin_y.as_deref().is_some_and(|tl| {
+            tl.side.unwrap_or(Side::Top) == Side::Top
+                && tl.spine_pos_pt.is_none_or(|p| (p - pb.y).abs() <= 1e-6)
+        });
+    let draw_right = spines.right
+        || (twin_x_on_default_right
+            && ax
+                .twin_x
+                .as_deref()
+                .and_then(|t| t.config.spines)
+                .map(|s| s.right)
+                .unwrap_or(true));
+    let draw_top = spines.top
+        || (twin_y_on_default_top
+            && ax
+                .twin_y
+                .as_deref()
+                .and_then(|t| t.config.spines)
+                .map(|s| s.top)
+                .unwrap_or(true));
     let x_sb = al.spine_x_bounds.or(ax.config.x_bounds);
     let y_sb = al.spine_y_bounds.or(ax.config.y_bounds);
     let (sx0, sx1) = if let Some((bx0, bx1)) = x_sb {
@@ -3143,7 +4686,7 @@ fn render_axes_direct(
                     );
                 }
             }
-            if spines.top && lw_top > 0.0 && top_c.a > 0.0 {
+            if draw_top && lw_top > 0.0 && top_c.a > 0.0 {
                 let st = make_spine_stroke(lw_top);
                 stroke_segment(
                     pixmap,
@@ -3158,7 +4701,7 @@ fn render_axes_direct(
                 );
             }
         }
-        if sy1 > sy0 && spines.right && lw_right > 0.0 && right_c.a > 0.0 {
+        if sy1 > sy0 && draw_right && lw_right > 0.0 && right_c.a > 0.0 {
             let st = make_spine_stroke(lw_right);
             stroke_segment(
                 pixmap,
@@ -3341,6 +4884,8 @@ fn render_axes_direct(
         }
     }
     if x_lbls_bot || x_lbls_top {
+        let rot = al.tick_rotation_x;
+        let cos_t = rot.to_radians().cos().abs();
         for t in &al.x_ticks.major {
             let px_pt = mapper.map_x_pt(t.value);
             if !px_pt.is_finite() || px_pt < sx0 - 0.5 || px_pt > sx1 + 0.5 || t.label.is_empty() {
@@ -3349,15 +4894,22 @@ fn render_axes_direct(
             let (_, th) = estimate_text_size(&t.label, tick_fs_x, tick_bold_x);
             if x_lbls_bot {
                 let out_off = if x_ticks_bot { tick_out_x } else { 0.0 };
+                let aln = if rot > 1e-6 {
+                    TextAlign::Left
+                } else if rot < -1e-6 {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Center
+                };
                 labels.push(TextLabel {
                     text: t.label.clone(),
                     x_pt: px_pt,
-                    y_pt: x_bot_y + out_off + theme.tick_major_pad + 0.5 * th,
+                    y_pt: x_bot_y + out_off + theme.tick_major_pad + 0.5 * th * cos_t,
                     font_size_pt: tick_fs_x,
                     weight: tick_w_x_font,
                     color: x_tick_col,
-                    align: TextAlign::Center,
-                    rotation_deg: 0.0,
+                    align: aln,
+                    rotation_deg: rot,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -3366,15 +4918,22 @@ fn render_axes_direct(
             }
             if x_lbls_top {
                 let out_off = if x_ticks_top { tick_out_x } else { 0.0 };
+                let aln = if rot > 1e-6 {
+                    TextAlign::Right
+                } else if rot < -1e-6 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
                 labels.push(TextLabel {
                     text: t.label.clone(),
                     x_pt: px_pt,
-                    y_pt: x_top_y - out_off - theme.tick_major_pad - 0.5 * th,
+                    y_pt: x_top_y - out_off - theme.tick_major_pad - 0.5 * th * cos_t,
                     font_size_pt: tick_fs_x,
                     weight: tick_w_x_font,
                     color: x_tick_col,
-                    align: TextAlign::Center,
-                    rotation_deg: 0.0,
+                    align: aln,
+                    rotation_deg: rot,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -3479,7 +5038,7 @@ fn render_axes_direct(
                     weight: tick_w_y_font,
                     color: y_tick_col,
                     align: TextAlign::Right,
-                    rotation_deg: 0.0,
+                    rotation_deg: al.tick_rotation_y,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -3496,7 +5055,7 @@ fn render_axes_direct(
                     weight: tick_w_y_font,
                     color: y_tick_col,
                     align: TextAlign::Left,
-                    rotation_deg: 0.0,
+                    rotation_deg: al.tick_rotation_y,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -3541,21 +5100,285 @@ fn render_axes_direct(
         }
     }
 
-    // 6. Axes labels, titles, extra_titles, and abc label
+    // 6. Twin-X, Twin-Y, and extra_twins spines, ticks, tick labels & axis labels
+    if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
+        render_twin_chrome_direct(
+            pixmap,
+            labels,
+            ax,
+            al,
+            tx,
+            tx_layout,
+            TwinKind::TwinX,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+            sx,
+            sy,
+            scale,
+        );
+    }
+    if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
+        render_twin_chrome_direct(
+            pixmap,
+            labels,
+            ax,
+            al,
+            ty,
+            ty_layout,
+            TwinKind::TwinY,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+            sx,
+            sy,
+            scale,
+        );
+    }
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        render_twin_chrome_direct(
+            pixmap,
+            labels,
+            ax,
+            al,
+            twin,
+            tl,
+            kind,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+            sx,
+            sy,
+            scale,
+        );
+    }
+
+    // 7. Annotations (host + twins, using combined host+twin shared-axis transforms)
+    render_axes_annotations_direct(
+        pixmap,
+        labels,
+        ax,
+        al,
+        al.x_bounds,
+        al.y_bounds,
+        &ax.config.xscale,
+        &ax.config.yscale,
+        ax.config.invert_x,
+        ax.config.invert_y,
+        theme,
+        sx,
+        sy,
+        scale,
+        dpi,
+        font_stack,
+    )?;
+    if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
+        render_axes_annotations_direct(
+            pixmap,
+            labels,
+            tx,
+            al,
+            al.x_bounds,
+            tl.bounds,
+            &ax.config.xscale,
+            &tx.config.yscale,
+            ax.config.invert_x,
+            tx.config.invert_y,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
+    }
+    if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
+        render_axes_annotations_direct(
+            pixmap,
+            labels,
+            ty,
+            al,
+            tl.bounds,
+            al.y_bounds,
+            &ty.config.xscale,
+            &ax.config.yscale,
+            ty.config.invert_x,
+            ax.config.invert_y,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
+    }
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        match kind {
+            TwinKind::TwinX => {
+                render_axes_annotations_direct(
+                    pixmap,
+                    labels,
+                    twin,
+                    al,
+                    al.x_bounds,
+                    tl.bounds,
+                    &ax.config.xscale,
+                    &twin.config.yscale,
+                    ax.config.invert_x,
+                    twin.config.invert_y,
+                    theme,
+                    sx,
+                    sy,
+                    scale,
+                    dpi,
+                    font_stack,
+                )?;
+            }
+            TwinKind::TwinY => {
+                render_axes_annotations_direct(
+                    pixmap,
+                    labels,
+                    twin,
+                    al,
+                    tl.bounds,
+                    al.y_bounds,
+                    &twin.config.xscale,
+                    &ax.config.yscale,
+                    twin.config.invert_x,
+                    ax.config.invert_y,
+                    theme,
+                    sx,
+                    sy,
+                    scale,
+                    dpi,
+                    font_stack,
+                )?;
+            }
+        }
+    }
+
+    // 8. Axes labels, outer titles/abc, and inner titles/abc (drawn last on top)
     if let Some(xlabel) = &al.xlabel {
         push_positioned_label(labels, xlabel);
     }
     if let Some(ylabel) = &al.ylabel {
         push_positioned_label(labels, ylabel);
     }
-    if let Some(title) = &al.title {
-        push_positioned_label(labels, title);
+    if let Some(title) = &al.title
+        && !is_inside_rect(title, pb)
+    {
+        push_styled_positioned_label_direct(
+            pixmap,
+            labels,
+            title,
+            bg,
+            theme,
+            al.title_border,
+            al.title_bbox,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
     }
     for t in &al.extra_titles {
-        push_positioned_label(labels, t);
+        if !is_inside_rect(t, pb) {
+            push_styled_positioned_label_direct(
+                pixmap,
+                labels,
+                t,
+                bg,
+                theme,
+                al.title_border,
+                al.title_bbox,
+                sx,
+                sy,
+                scale,
+                dpi,
+                font_stack,
+            )?;
+        }
     }
-    if let Some(abc) = &al.abc_label {
-        push_positioned_label(labels, abc);
+    if let Some(abc) = &al.abc_label
+        && !is_inside_rect(abc, pb)
+    {
+        push_styled_positioned_label_direct(
+            pixmap,
+            labels,
+            abc,
+            bg,
+            theme,
+            al.abc_border,
+            al.abc_bbox,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
+    }
+    if let Some(title) = &al.title
+        && is_inside_rect(title, pb)
+    {
+        push_styled_positioned_label_direct(
+            pixmap,
+            labels,
+            title,
+            bg,
+            theme,
+            al.title_border || !al.title_bbox,
+            al.title_bbox,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
+    }
+    for t in &al.extra_titles {
+        if is_inside_rect(t, pb) {
+            push_styled_positioned_label_direct(
+                pixmap,
+                labels,
+                t,
+                bg,
+                theme,
+                al.title_border || !al.title_bbox,
+                al.title_bbox,
+                sx,
+                sy,
+                scale,
+                dpi,
+                font_stack,
+            )?;
+        }
+    }
+    if let Some(abc) = &al.abc_label
+        && is_inside_rect(abc, pb)
+    {
+        push_styled_positioned_label_direct(
+            pixmap,
+            labels,
+            abc,
+            bg,
+            theme,
+            true,
+            al.abc_bbox,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+        )?;
     }
 
     Ok(())
@@ -4811,6 +6634,12 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
     let sy = (height as f64) / layout.figure_height_pt.max(1e-3);
     let scale = (0.5 * (sx + sy)) as f32;
 
+    let font_stack = if theme.font_families.is_empty() {
+        "TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif".to_string()
+    } else {
+        theme.font_families.join(", ")
+    };
+
     let mut clip_mask = Mask::new(width, height).ok_or_else(|| {
         WgpuError::CpuRaster(format!("failed to allocate {width}x{height} clip mask"))
     })?;
@@ -4830,13 +6659,18 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                 sx,
                 sy,
                 scale,
+                dpi,
+                &font_stack,
                 decimate_lines,
             )?;
         }
     }
 
-    // 2. Colorbars & Legends
+    // 2. Colorbars & Legends (flush earlier text before framed overlays so painter's order holds)
     for cb in &layout.colorbars {
+        if cb.frame_rect.is_some() {
+            flush_labels_to_pixmap(&mut pixmap, &mut labels, dpi, &font_stack)?;
+        }
         render_colorbar_direct(
             &mut pixmap,
             &mut labels,
@@ -4851,36 +6685,41 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
         )?;
     }
     for leg in &layout.legends {
+        if leg.frameon {
+            flush_labels_to_pixmap(&mut pixmap, &mut labels, dpi, &font_stack)?;
+        }
         render_legend_direct(&mut pixmap, &mut labels, leg, theme, sx, sy, scale);
     }
 
-    // 3. Spanning labels & Suptitle
+    // 3. Spanning labels, Suptitle, and Figure-level annotations
     for sl in &layout.span_labels {
         push_positioned_label(&mut labels, sl);
     }
     if let Some(st) = &layout.suptitle {
         push_positioned_label(&mut labels, st);
     }
+    for ann in &spec.annotations {
+        render_single_annotation_direct(
+            &mut pixmap,
+            &mut labels,
+            ann,
+            ann.x * layout.figure_width_pt,
+            (1.0 - ann.y) * layout.figure_height_pt,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            &font_stack,
+        )?;
+    }
 
-    // Convert premultiplied Pixmap buffer to straight RGBA8 before compositing fontdue labels
+    // Flush remaining labels onto the premultiplied Pixmap, then convert to straight RGBA8
+    flush_labels_to_pixmap(&mut pixmap, &mut labels, dpi, &font_stack)?;
     let mut pixels = pixmap.take();
     if fig_bg.a < 0.999 {
         crate::cpu::unpremultiply_rgba_in_place(&mut pixels);
     }
-
-    let font_stack = if theme.font_families.is_empty() {
-        "TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif".to_string()
-    } else {
-        theme.font_families.join(", ")
-    };
-    crate::text::composite_labels_with_family(
-        &mut pixels,
-        width,
-        height,
-        &labels,
-        dpi,
-        &font_stack,
-    )?;
 
     Ok(RgbaImage {
         width,

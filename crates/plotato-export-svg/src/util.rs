@@ -208,6 +208,43 @@ pub fn push_rich_mathtext_svg(
     halo: Option<(Color, f64)>,
     font_family: &str,
 ) {
+    push_rich_mathtext_svg_with_pivot(
+        out,
+        text,
+        x,
+        y,
+        x,
+        y,
+        font_size,
+        weight,
+        color,
+        align,
+        rotation_deg,
+        linespacing,
+        halo,
+        font_family,
+    );
+}
+
+/// Same as [`push_rich_mathtext_svg`], rotating around an explicit pivot `(pivot_x, pivot_y)`
+/// (used by annotations with non-center vertical alignment so glyphs and bbox share one pivot).
+#[allow(clippy::too_many_arguments)]
+pub fn push_rich_mathtext_svg_with_pivot(
+    out: &mut String,
+    text: &str,
+    x: f64,
+    y: f64,
+    pivot_x: f64,
+    pivot_y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+    linespacing: Option<f64>,
+    halo: Option<(Color, f64)>,
+    font_family: &str,
+) {
     let ls = linespacing
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(plotato_style::DEFAULT_LINESPACING);
@@ -221,9 +258,9 @@ pub fn push_rich_mathtext_svg(
 
     let rotated = rotation_deg.is_finite() && rotation_deg.abs() > 1e-6;
     if rotated {
-        let _ = write!(
+        let _ = writeln!(
             out,
-            "<g transform=\"rotate({rotation_deg:.2}, {x:.2}, {y:.2})\">\n"
+            "<g transform=\"rotate({rotation_deg:.2}, {pivot_x:.2}, {pivot_y:.2})\">"
         );
     } else {
         out.push_str("<g>\n");
