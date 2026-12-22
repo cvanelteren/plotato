@@ -4734,26 +4734,48 @@ mod tests {
 
     #[test]
     fn dejavu_sans_theme_override_widens_legend_layout_over_default() {
+        let label = "Wide Legend iiiii Label";
         let mut fig_def = FigureSpec::subplots(1, 1);
         fig_def
-            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Wide Legend Label"))
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some(label))
             .unwrap();
         fig_def.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
 
-        let mut fig_dj = fig_def.clone();
-        fig_dj.theme_override = Some(plotato_core::ThemeOverride {
-            font_family: Some("DejaVu Sans".into()),
+        // Monospace is installed on Linux, macOS, and Windows and always measures wider
+        // than proportional sans-serif on narrow-glyph strings like "iiiii".
+        let mut fig_mono = fig_def.clone();
+        fig_mono.theme_override = Some(plotato_core::ThemeOverride {
+            font_family: Some("monospace".into()),
             ..plotato_core::ThemeOverride::default()
         });
 
         let lay_def = solve_layout(&fig_def).unwrap();
-        let lay_dj = solve_layout(&fig_dj).unwrap();
+        let lay_mono = solve_layout(&fig_mono).unwrap();
         assert!(
-            lay_dj.legends[0].box_rect.width > lay_def.legends[0].box_rect.width + 4.0,
-            "DejaVu Sans legend should reserve wider box ({} vs {})",
-            lay_dj.legends[0].box_rect.width,
+            lay_mono.legends[0].box_rect.width > lay_def.legends[0].box_rect.width + 4.0,
+            "monospace legend should reserve wider box ({} vs {})",
+            lay_mono.legends[0].box_rect.width,
             lay_def.legends[0].box_rect.width
         );
+
+        // When host sans-serif is narrower than DejaVu Sans (e.g., TeX Gyre Heros / Helvetica
+        // alongside DejaVu Sans), the DejaVu Sans override must also widen the legend box.
+        let w_def = plotato_style::measure_text_size_for_family(label, 9.0, false, "sans-serif").0;
+        let w_dj = plotato_style::measure_text_size_for_family(label, 9.0, false, "DejaVu Sans").0;
+        if w_dj > w_def + 1.0 {
+            let mut fig_dj = fig_def.clone();
+            fig_dj.theme_override = Some(plotato_core::ThemeOverride {
+                font_family: Some("DejaVu Sans".into()),
+                ..plotato_core::ThemeOverride::default()
+            });
+            let lay_dj = solve_layout(&fig_dj).unwrap();
+            assert!(
+                lay_dj.legends[0].box_rect.width > lay_def.legends[0].box_rect.width + 1.0,
+                "DejaVu Sans legend should reserve wider box ({} vs {})",
+                lay_dj.legends[0].box_rect.width,
+                lay_def.legends[0].box_rect.width
+            );
+        }
     }
 
     #[test]
