@@ -1,7 +1,9 @@
-(function (rootId) {
+window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   const root = document.getElementById(rootId);
   const dataEl = document.getElementById(rootId + "-data");
   if (!root || !dataEl) return;
+  if (root.dataset && root.dataset.plotatoEmbedInit === "1") return;
+  if (root.dataset) root.dataset.plotatoEmbedInit = "1";
   let meta;
   try { meta = JSON.parse(dataEl.textContent || "{}"); } catch (e) { return; }
 
@@ -2151,4 +2153,10 @@
       img.src = svgUrl;
     });
   }
-})
+};
+if (Array.isArray(window.__plotatoEmbedQueue)) {
+  var q = window.__plotatoEmbedQueue.splice(0);
+  for (var qi = 0; qi < q.length; qi++) {
+    window.__plotatoInitEmbed(q[qi]);
+  }
+}

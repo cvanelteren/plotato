@@ -6,7 +6,7 @@ use plotato_core::{
     ThemeOverride,
 };
 use plotato_render_wgpu::RgbaImage;
-use plotato_style::Theme;
+use plotato_style::{Color, Theme};
 
 use crate::axes::AxesHandle;
 use crate::error::PlotatoError;
@@ -479,6 +479,22 @@ impl Figure {
         Ok(plotato_wasm::render_embed_html(&self.spec)?)
     }
 
+    /// Render this figure to an embeddable HTML fragment with explicit options for
+    /// omitting/inlining the shared JS runtime and overriding the container background color.
+    pub fn to_embed_html_with_options(
+        &self,
+        include_js: bool,
+        facecolor: Option<Color>,
+    ) -> Result<String, PlotatoError> {
+        let opts = plotato_wasm::EmbedHtmlOptions {
+            include_js,
+            facecolor,
+        };
+        Ok(plotato_wasm::render_embed_html_with_options(
+            &self.spec, &opts,
+        )?)
+    }
+
     /// Render this figure to a self-contained Typst document with native math typesetting.
     pub fn to_typst(&self) -> Result<String, PlotatoError> {
         Ok(plotato_export_typst::render_typst(&self.spec)?)
@@ -574,4 +590,10 @@ impl IndexMut<(usize, usize)> for Figure {
         });
         self.spec.axes_mut(id).expect("resolved axes id exists")
     }
+}
+
+/// Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitEmbed`
+/// for pages embedding multiple figures with `include_js = false`.
+pub fn embed_html_runtime_js() -> &'static str {
+    plotato_wasm::embed_runtime_js()
 }

@@ -1091,6 +1091,10 @@ impl<'a> AxesHandle<'a> {
             head_length: 6.0,
             head_width: 4.0,
             font_size: None,
+            clip_text: None,
+            clip_ha: None,
+            clip_va: None,
+            clip_pad_pt: None,
         });
         self
     }

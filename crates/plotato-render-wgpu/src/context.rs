@@ -115,6 +115,18 @@ pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
         MarkerShape::HalfCircleLeft => Some(9),
         MarkerShape::HLine => Some(10),
         MarkerShape::VLine => Some(11),
+        MarkerShape::XFilled
+        | MarkerShape::PlusFilled
+        | MarkerShape::TriangleRight
+        | MarkerShape::TriangleLeft
+        | MarkerShape::Pentagon
+        | MarkerShape::Point
+        | MarkerShape::Pixel
+        | MarkerShape::TriDown
+        | MarkerShape::TriUp
+        | MarkerShape::TriLeft
+        | MarkerShape::TriRight
+        | MarkerShape::Octagon => None,
     }
 }
 

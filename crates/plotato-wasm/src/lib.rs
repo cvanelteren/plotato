@@ -63,11 +63,21 @@ pub fn render_interactive_html_with_layout(
     html::render_interactive_html_with_layout_impl(spec, layout)
 }
 
+pub use html::{EmbedHtmlOptions, embed_runtime_js};
+
 /// Render a `FigureSpec` to a self-contained, collision-free embeddable HTML fragment
 /// (`<div class="plotato-embed" ...>...</div>`, with no `<!doctype html>`/`<html>`/`<body>`
 /// wrapper) suitable for Jupyter, Marimo, Quarto, Astro, and multi-figure web pages.
 pub fn render_embed_html(spec: &FigureSpec) -> Result<String, WasmError> {
     html::render_embed_html_impl(spec)
+}
+
+/// Render a `FigureSpec` to an embeddable HTML fragment with explicit [`EmbedHtmlOptions`].
+pub fn render_embed_html_with_options(
+    spec: &FigureSpec,
+    options: &EmbedHtmlOptions,
+) -> Result<String, WasmError> {
+    html::render_embed_html_with_options_impl(spec, options)
 }
 
 /// Render a `FigureSpec` with a pre-solved `LayoutResult` to a self-contained, collision-free
@@ -77,6 +87,15 @@ pub fn render_embed_html_with_layout(
     layout: &LayoutResult,
 ) -> Result<String, WasmError> {
     html::render_embed_html_with_layout_impl(spec, layout)
+}
+
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` and explicit [`EmbedHtmlOptions`].
+pub fn render_embed_html_with_options_and_layout(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &EmbedHtmlOptions,
+) -> Result<String, WasmError> {
+    html::render_embed_html_with_options_and_layout_impl(spec, layout, options)
 }
 
 /// Parse a JSON-serialized `FigureSpec` and render it to crisp publication SVG.

@@ -365,10 +365,16 @@ fn compute_curved_quiver(
     )
 }
 
+#[pyfunction]
+pub fn embed_html_runtime_js() -> &'static str {
+    plotato_wasm::embed_runtime_js()
+}
+
 #[pymodule]
 fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
+    m.add_function(wrap_pyfunction!(embed_html_runtime_js, m)?)?;
     m.add_function(wrap_pyfunction!(available_colormaps, m)?)?;
     m.add_function(wrap_pyfunction!(available_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(available_themes, m)?)?;

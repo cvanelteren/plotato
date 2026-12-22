@@ -626,6 +626,7 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
             "grid_minor_alpha" => ov.grid_minor_alpha = Some(v.extract::<f32>()?),
             "line_width" => ov.line_width = Some(v.extract::<f64>()?),
             "tick_major_size" => ov.tick_major_size = Some(v.extract::<f64>()?),
+            "tick_minor_size" => ov.tick_minor_size = Some(v.extract::<f64>()?),
             "tick_minor_visible" => ov.tick_minor_visible = Some(v.extract::<bool>()?),
             "tick_direction" => {
                 let s: String = v.extract()?;

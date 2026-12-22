@@ -8,7 +8,7 @@ use std::sync::Arc;
 use glam::Vec3;
 use plotato_core::{
     AxesProjection, AxesSpec, BoxGroupData, Camera3D, ColorNorm, ColorbarExtend, FigureSpec,
-    Interpolation, LegendSwatchKind, RenderOptions, ScaleKind, SeriesSpec, Side, StepMode,
+    Interpolation, LegendSwatchKind, RenderOptions, ScaleKind, SeriesSpec, Side, StepMode, TickLoc,
     TickResult, TwinKind, ViolinGroupData, compute_box_stats, compute_contours, compute_histogram,
     compute_violin_stats, scale_normalize,
 };
@@ -18,7 +18,8 @@ use plotato_geo::{
 };
 use plotato_layout::{
     AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PositionedText, Rect,
-    resolve_spine_coord,
+    resolve_spine_coord, resolve_x_tick_label_sides, resolve_x_tick_sides,
+    resolve_y_tick_label_sides, resolve_y_tick_sides,
 };
 use plotato_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
@@ -509,15 +510,11 @@ impl MeshBuilder2D {
         let r = 0.5 * size_pt;
         let fill_col = color_to_arr(fill, alpha);
         let has_fill = fill_col[3] > 0.0;
-        let stroke_col = edgecolor.and_then(|ec| {
-            let arr = color_to_arr(ec, alpha);
-            if edgewidth > 0.0 && arr[3] > 0.0 {
-                Some(arr)
-            } else {
-                None
-            }
-        });
-        if !has_fill && stroke_col.is_none() {
+        let explicit_edge_col = edgecolor
+            .map(|ec| color_to_arr(ec, alpha))
+            .filter(|arr| arr[3] > 0.0);
+        let stroke_col = explicit_edge_col.filter(|_| edgewidth > 0.0);
+        if !has_fill && explicit_edge_col.is_none() {
             return;
         }
 
@@ -598,22 +595,14 @@ impl MeshBuilder2D {
             }
             MarkerShape::Plus => {
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill {
-                    fill_col
-                } else {
-                    stroke_col.unwrap_or(fill_col)
-                };
+                let col = explicit_edge_col.unwrap_or(fill_col);
                 self.push_line_segment(cx - r, cy, cx + r, cy, sw, col);
                 self.push_line_segment(cx, cy - r, cx, cy + r, sw, col);
             }
             MarkerShape::Cross => {
                 let d = r * 0.78;
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill {
-                    fill_col
-                } else {
-                    stroke_col.unwrap_or(fill_col)
-                };
+                let col = explicit_edge_col.unwrap_or(fill_col);
                 self.push_line_segment(cx - d, cy - d, cx + d, cy + d, sw, col);
                 self.push_line_segment(cx - d, cy + d, cx + d, cy - d, sw, col);
             }
@@ -677,21 +666,196 @@ impl MeshBuilder2D {
             }
             MarkerShape::HLine => {
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill {
-                    fill_col
-                } else {
-                    stroke_col.unwrap_or(fill_col)
-                };
+                let col = explicit_edge_col.unwrap_or(fill_col);
                 self.push_line_segment(cx - r, cy, cx + r, cy, sw, col);
             }
             MarkerShape::VLine => {
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill {
-                    fill_col
-                } else {
-                    stroke_col.unwrap_or(fill_col)
-                };
+                let col = explicit_edge_col.unwrap_or(fill_col);
                 self.push_line_segment(cx, cy - r, cx, cy + r, sw, col);
+            }
+            MarkerShape::XFilled => {
+                let h = r * 0.5;
+                let a = r;
+                let ring = [
+                    (cx - h, cy - a),
+                    (cx, cy - h),
+                    (cx + h, cy - a),
+                    (cx + a, cy - h),
+                    (cx + h, cy),
+                    (cx + a, cy + h),
+                    (cx + h, cy + a),
+                    (cx, cy + h),
+                    (cx - h, cy + a),
+                    (cx - a, cy + h),
+                    (cx - h, cy),
+                    (cx - a, cy - h),
+                ];
+                if has_fill {
+                    let center = self.push_vert(cx, cy, fill_col);
+                    let first = self.verts.len() as u32;
+                    for &(px, py) in &ring {
+                        self.push_vert(px, py, fill_col);
+                    }
+                    for i in 0..ring.len() {
+                        let next = (i + 1) % ring.len();
+                        self.push_tri(center, first + i as u32, first + next as u32);
+                    }
+                }
+                if let Some(sc) = stroke_col {
+                    let mut closed = Vec::with_capacity(ring.len() + 1);
+                    closed.extend_from_slice(&ring);
+                    closed.push(ring[0]);
+                    self.push_solid_polyline(&closed, edgewidth, sc);
+                }
+            }
+            MarkerShape::PlusFilled => {
+                let t = r / 3.0;
+                let a = r;
+                let ring = [
+                    (cx - t, cy - a),
+                    (cx + t, cy - a),
+                    (cx + t, cy - t),
+                    (cx + a, cy - t),
+                    (cx + a, cy + t),
+                    (cx + t, cy + t),
+                    (cx + t, cy + a),
+                    (cx - t, cy + a),
+                    (cx - t, cy + t),
+                    (cx - a, cy + t),
+                    (cx - a, cy - t),
+                    (cx - t, cy - t),
+                ];
+                if has_fill {
+                    let center = self.push_vert(cx, cy, fill_col);
+                    let first = self.verts.len() as u32;
+                    for &(px, py) in &ring {
+                        self.push_vert(px, py, fill_col);
+                    }
+                    for i in 0..ring.len() {
+                        let next = (i + 1) % ring.len();
+                        self.push_tri(center, first + i as u32, first + next as u32);
+                    }
+                }
+                if let Some(sc) = stroke_col {
+                    let mut closed = Vec::with_capacity(ring.len() + 1);
+                    closed.extend_from_slice(&ring);
+                    closed.push(ring[0]);
+                    self.push_solid_polyline(&closed, edgewidth, sc);
+                }
+            }
+            MarkerShape::TriangleRight => {
+                let rt = r * 1.15;
+                let dy = rt * 0.866_025_4;
+                let dx_left = rt * 0.55;
+                let pts = [
+                    (cx + rt, cy),
+                    (cx - dx_left, cy + dy),
+                    (cx - dx_left, cy - dy),
+                ];
+                if has_fill {
+                    self.push_convex_poly(&pts, fill_col);
+                }
+                if let Some(sc) = stroke_col {
+                    let closed = [pts[0], pts[1], pts[2], pts[0]];
+                    self.push_solid_polyline(&closed, edgewidth, sc);
+                }
+            }
+            MarkerShape::TriangleLeft => {
+                let rt = r * 1.15;
+                let dy = rt * 0.866_025_4;
+                let dx_right = rt * 0.55;
+                let pts = [
+                    (cx - rt, cy),
+                    (cx + dx_right, cy - dy),
+                    (cx + dx_right, cy + dy),
+                ];
+                if has_fill {
+                    self.push_convex_poly(&pts, fill_col);
+                }
+                if let Some(sc) = stroke_col {
+                    let closed = [pts[0], pts[1], pts[2], pts[0]];
+                    self.push_solid_polyline(&closed, edgewidth, sc);
+                }
+            }
+            MarkerShape::Pentagon => {
+                let rp = r * 1.1;
+                let mut pts = Vec::with_capacity(6);
+                for i in 0..5 {
+                    let ang = -FRAC_PI_2 + (i as f64) * (2.0 * PI / 5.0);
+                    pts.push((cx + rp * ang.cos(), cy + rp * ang.sin()));
+                }
+                if has_fill {
+                    self.push_convex_poly(&pts, fill_col);
+                }
+                if let Some(sc) = stroke_col {
+                    pts.push(pts[0]);
+                    self.push_solid_polyline(&pts, edgewidth, sc);
+                }
+            }
+            MarkerShape::Octagon => {
+                let ro = r * 1.05;
+                let mut pts = Vec::with_capacity(9);
+                for i in 0..8 {
+                    let ang =
+                        std::f64::consts::FRAC_PI_8 + (i as f64) * std::f64::consts::FRAC_PI_4;
+                    pts.push((cx + ro * ang.cos(), cy + ro * ang.sin()));
+                }
+                if has_fill {
+                    self.push_convex_poly(&pts, fill_col);
+                }
+                if let Some(sc) = stroke_col {
+                    pts.push(pts[0]);
+                    self.push_solid_polyline(&pts, edgewidth, sc);
+                }
+            }
+            MarkerShape::Point => {
+                let rp = r * 0.45;
+                let segs = 12usize;
+                if has_fill {
+                    let center = self.push_vert(cx, cy, fill_col);
+                    let first = self.verts.len() as u32;
+                    for s in 0..segs {
+                        let ang = (s as f64 / segs as f64) * 2.0 * PI;
+                        self.push_vert(cx + rp * ang.cos(), cy + rp * ang.sin(), fill_col);
+                    }
+                    for s in 0..segs {
+                        let next = (s + 1) % segs;
+                        self.push_tri(center, first + s as u32, first + next as u32);
+                    }
+                }
+                if let Some(sc) = stroke_col {
+                    self.push_ring(cx, cy, rp, edgewidth, segs, sc);
+                }
+            }
+            MarkerShape::Pixel => {
+                let half = r * 0.35;
+                let side = 2.0 * half;
+                if has_fill {
+                    self.push_rect(cx - half, cy - half, side, side, fill_col);
+                }
+                if let Some(sc) = stroke_col {
+                    self.push_rect_outline(cx - half, cy - half, side, side, edgewidth, sc);
+                }
+            }
+            MarkerShape::TriDown
+            | MarkerShape::TriUp
+            | MarkerShape::TriLeft
+            | MarkerShape::TriRight => {
+                let sw = (r * 0.45).max(edgewidth).max(0.8);
+                let col = explicit_edge_col.unwrap_or(fill_col);
+                let s = r * 0.866_025_4;
+                let h = r * 0.5;
+                let prongs = match shape {
+                    MarkerShape::TriDown => [(cx, cy + r), (cx + s, cy - h), (cx - s, cy - h)],
+                    MarkerShape::TriUp => [(cx, cy - r), (cx + s, cy + h), (cx - s, cy + h)],
+                    MarkerShape::TriLeft => [(cx - r, cy), (cx + h, cy - s), (cx + h, cy + s)],
+                    MarkerShape::TriRight => [(cx + r, cy), (cx - h, cy - s), (cx - h, cy + s)],
+                    _ => unreachable!(),
+                };
+                for &(px, py) in &prongs {
+                    self.push_line_segment(cx, cy, px, py, sw, col);
+                }
             }
         }
     }
@@ -2377,16 +2541,24 @@ pub(crate) fn tessellate_cartesian_ticks(
 ) {
     let dir_x = tick_dir_x.unwrap_or(theme.tick_direction);
     let dir_y = tick_dir_y.unwrap_or(theme.tick_direction);
-    let major_len_x = ax
-        .config
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_len_y = ax
-        .config
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
+    let hide_x_ticks = ax.config.xtick_loc == Some(TickLoc::Neither);
+    let hide_y_ticks = ax.config.ytick_loc == Some(TickLoc::Neither);
+    let major_len_x = if hide_x_ticks {
+        0.0
+    } else {
+        ax.config
+            .xtick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
+    let major_len_y = if hide_y_ticks {
+        0.0
+    } else {
+        ax.config
+            .ytick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
     let raw_major_w_x = ax
         .config
         .xtick_width_pt
@@ -2411,15 +2583,19 @@ pub(crate) fn tessellate_cartesian_ticks(
         .collect();
     let major_w_x = clamp_tick_width_pt(raw_major_w_x, &x_major_px, pb.width);
     let major_w_y = clamp_tick_width_pt(raw_major_w_y, &y_major_py, pb.height);
-    let minor_len_x = if major_w_x <= 0.0 {
+    let minor_len_x = if hide_x_ticks || major_w_x <= 0.0 {
         0.0
+    } else if let Some(v) = ax.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if ax.config.xtick_len_pt.is_some() {
         major_len_x * 0.6
     } else {
         theme.tick_minor_size
     };
-    let minor_len_y = if major_w_y <= 0.0 {
+    let minor_len_y = if hide_y_ticks || major_w_y <= 0.0 {
         0.0
+    } else if let Some(v) = ax.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if ax.config.ytick_len_pt.is_some() {
         major_len_y * 0.6
     } else {
@@ -2480,13 +2656,20 @@ pub(crate) fn tessellate_cartesian_ticks(
     let tick_col_x = color_to_arr(tick_c_x, 1.0);
     let tick_col_y = color_to_arr(tick_c_y, 1.0);
 
-    let x_on_top = x_tick_loc == Some(Side::Top);
-    let x_base_y = if x_on_top {
-        resolve_spine_coord(pb, Side::Top, &ax.config.spine_offsets)
-    } else {
-        x_spine_y
-    };
-    let x_outward = !x_on_top;
+    let tick_w_x_font = ax.config.tick_label_weight_x.unwrap_or(FontWeight::Normal);
+    let tick_w_y_font = ax.config.tick_label_weight_y.unwrap_or(FontWeight::Normal);
+    let tick_bold_x = tick_w_x_font == FontWeight::Bold;
+    let tick_bold_y = tick_w_y_font == FontWeight::Bold;
+
+    let (x_ticks_bot, x_ticks_top) = resolve_x_tick_sides(x_tick_loc, ax.config.xtick_loc);
+    let (x_lbls_bot, x_lbls_top) = resolve_x_tick_label_sides(
+        show_x_ticklabels,
+        x_tick_loc,
+        ax.config.xtick_loc,
+        ax.config.xtick_label_loc,
+    );
+    let x_bot_y = x_spine_y;
+    let x_top_y = resolve_spine_coord(pb, Side::Top, &ax.config.spine_offsets);
 
     for t in &x_ticks.major {
         let px = mapper.map_x(t.value);
@@ -2494,30 +2677,27 @@ pub(crate) fn tessellate_cartesian_ticks(
             continue;
         }
         if major_len_x > 0.0 && major_w_x > 0.0 {
-            let (y1, y2) = tick_endpoints(x_base_y, major_len_x, dir_x, x_outward);
-            b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
+            if x_ticks_bot {
+                let (y1, y2) = tick_endpoints(x_bot_y, major_len_x, dir_x, true);
+                b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
+            }
+            if x_ticks_top {
+                let (y1, y2) = tick_endpoints(x_top_y, major_len_x, dir_x, false);
+                b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
+            }
         }
 
-        if show_x_ticklabels && !t.label.is_empty() {
-            let (_, th) = estimate_text_size(&t.label, fs_x, false);
+        if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
+            let (_, th) = estimate_text_size(&t.label, fs_x, tick_bold_x);
             let rot = if tick_rotation_x.is_finite() {
                 tick_rotation_x
             } else {
                 0.0
             };
             let cos_t = rot.to_radians().cos().abs();
-            let (anchor_y, align) = if x_on_top {
-                let ay = x_base_y - tick_out_x - theme.tick_major_pad - 0.5 * th * cos_t;
-                let al = if rot > 1e-6 {
-                    TextAlign::Right
-                } else if rot < -1e-6 {
-                    TextAlign::Left
-                } else {
-                    TextAlign::Center
-                };
-                (ay, al)
-            } else {
-                let ay = x_base_y + tick_out_x + theme.tick_major_pad + 0.5 * th * cos_t;
+            if x_lbls_bot {
+                let out_off = if x_ticks_bot { tick_out_x } else { 0.0 };
+                let ay = x_bot_y + out_off + theme.tick_major_pad + 0.5 * th * cos_t;
                 let al = if rot > 1e-6 {
                     TextAlign::Left
                 } else if rot < -1e-6 {
@@ -2525,46 +2705,79 @@ pub(crate) fn tessellate_cartesian_ticks(
                 } else {
                     TextAlign::Center
                 };
-                (ay, al)
-            };
-            labels.push(TextLabel {
-                text: t.label.clone(),
-                x_pt: px,
-                y_pt: anchor_y,
-                font_size_pt: fs_x,
-                weight: FontWeight::Normal,
-                color: tick_c_x,
-                align,
-                rotation_deg: rot,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-            });
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: px,
+                    y_pt: ay,
+                    font_size_pt: fs_x,
+                    weight: tick_w_x_font,
+                    color: tick_c_x,
+                    align: al,
+                    rotation_deg: rot,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
+            if x_lbls_top {
+                let out_off = if x_ticks_top { tick_out_x } else { 0.0 };
+                let ay = x_top_y - out_off - theme.tick_major_pad - 0.5 * th * cos_t;
+                let al = if rot > 1e-6 {
+                    TextAlign::Right
+                } else if rot < -1e-6 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: px,
+                    y_pt: ay,
+                    font_size_pt: fs_x,
+                    weight: tick_w_x_font,
+                    color: tick_c_x,
+                    align: al,
+                    rotation_deg: rot,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
         }
     }
 
     if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
         && minor_len_x > 0.0
         && minor_w_x > 0.0
+        && (x_ticks_bot || x_ticks_top)
     {
         for &mv in &x_ticks.minor {
             let px = mapper.map_x(mv);
             if !px.is_finite() || px < sx_span.0 - 0.5 || px > sx_span.1 + 0.5 {
                 continue;
             }
-            let (y1, y2) = tick_endpoints(x_base_y, minor_len_x, dir_x, x_outward);
-            b2.push_line_segment(px, y1, px, y2, minor_w_x, tick_col_x);
+            if x_ticks_bot {
+                let (y1, y2) = tick_endpoints(x_bot_y, minor_len_x, dir_x, true);
+                b2.push_line_segment(px, y1, px, y2, minor_w_x, tick_col_x);
+            }
+            if x_ticks_top {
+                let (y1, y2) = tick_endpoints(x_top_y, minor_len_x, dir_x, false);
+                b2.push_line_segment(px, y1, px, y2, minor_w_x, tick_col_x);
+            }
         }
     }
 
-    let y_on_right = y_tick_loc == Some(Side::Right);
-    let y_base_x = if y_on_right {
-        resolve_spine_coord(pb, Side::Right, &ax.config.spine_offsets)
-    } else {
-        y_spine_x
-    };
-    let y_outward = y_on_right;
+    let (y_ticks_left, y_ticks_right) = resolve_y_tick_sides(y_tick_loc, ax.config.ytick_loc);
+    let (y_lbls_left, y_lbls_right) = resolve_y_tick_label_sides(
+        show_y_ticklabels,
+        y_tick_loc,
+        ax.config.ytick_loc,
+        ax.config.ytick_label_loc,
+    );
+    let y_left_x = y_spine_x;
+    let y_right_x = resolve_spine_coord(pb, Side::Right, &ax.config.spine_offsets);
 
     for t in &y_ticks.major {
         let py = mapper.map_y(t.value);
@@ -2572,69 +2785,101 @@ pub(crate) fn tessellate_cartesian_ticks(
             continue;
         }
         if major_len_y > 0.0 && major_w_y > 0.0 {
-            let (x1, x2) = tick_endpoints(y_base_x, major_len_y, dir_y, y_outward);
-            b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
+            if y_ticks_left {
+                let (x1, x2) = tick_endpoints(y_left_x, major_len_y, dir_y, false);
+                b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
+            }
+            if y_ticks_right {
+                let (x1, x2) = tick_endpoints(y_right_x, major_len_y, dir_y, true);
+                b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
+            }
         }
 
-        if show_y_ticklabels && !t.label.is_empty() {
+        if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
             let rot = if tick_rotation_y.is_finite() {
                 tick_rotation_y
             } else {
                 0.0
             };
-            let (_, th) = estimate_text_size(&t.label, fs_y, false);
+            let (_, th) = estimate_text_size(&t.label, fs_y, tick_bold_y);
             let sin_t = rot.to_radians().sin().abs();
-            let (label_x, align) = if y_on_right {
-                if (rot.abs() - 90.0).abs() < 1.0 {
+            if y_lbls_left {
+                let out_off = if y_ticks_left { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot.abs() - 90.0).abs() < 1.0 {
                     (
-                        y_base_x + tick_out_y + theme.tick_major_pad + 0.5 * th,
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th,
                         TextAlign::Center,
                     )
                 } else {
                     (
-                        y_base_x + tick_out_y + theme.tick_major_pad + 0.5 * th * sin_t,
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th * sin_t,
+                        TextAlign::Right,
+                    )
+                };
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: label_x,
+                    y_pt: py,
+                    font_size_pt: fs_y,
+                    weight: tick_w_y_font,
+                    color: tick_c_y,
+                    align,
+                    rotation_deg: rot,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
+            if y_lbls_right {
+                let out_off = if y_ticks_right { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th * sin_t,
                         TextAlign::Left,
                     )
-                }
-            } else if (rot.abs() - 90.0).abs() < 1.0 {
-                (
-                    y_base_x - tick_out_y - theme.tick_major_pad - 0.5 * th,
-                    TextAlign::Center,
-                )
-            } else {
-                (
-                    y_base_x - tick_out_y - theme.tick_major_pad - 0.5 * th * sin_t,
-                    TextAlign::Right,
-                )
-            };
-            labels.push(TextLabel {
-                text: t.label.clone(),
-                x_pt: label_x,
-                y_pt: py,
-                font_size_pt: fs_y,
-                weight: FontWeight::Normal,
-                color: tick_c_y,
-                align,
-                rotation_deg: rot,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-            });
+                };
+                labels.push(TextLabel {
+                    text: t.label.clone(),
+                    x_pt: label_x,
+                    y_pt: py,
+                    font_size_pt: fs_y,
+                    weight: tick_w_y_font,
+                    color: tick_c_y,
+                    align,
+                    rotation_deg: rot,
+                    border_color: None,
+                    border_width_pt: 0.0,
+                    bbox: None,
+                    linespacing: None,
+                });
+            }
         }
     }
 
     if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
         && minor_len_y > 0.0
         && minor_w_y > 0.0
+        && (y_ticks_left || y_ticks_right)
     {
         for &mv in &y_ticks.minor {
             let py = mapper.map_y(mv);
             if !py.is_finite() || py < sy_span.0 - 0.5 || py > sy_span.1 + 0.5 {
                 continue;
             }
-            let (x1, x2) = tick_endpoints(y_base_x, minor_len_y, dir_y, y_outward);
-            b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
+            if y_ticks_left {
+                let (x1, x2) = tick_endpoints(y_left_x, minor_len_y, dir_y, false);
+                b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
+            }
+            if y_ticks_right {
+                let (x1, x2) = tick_endpoints(y_right_x, minor_len_y, dir_y, true);
+                b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
+            }
         }
     }
 }
@@ -3556,8 +3801,13 @@ fn tessellate_line(
             && let Some(shape_id) = marker_shape_id(marker)
         {
             let inst_start = sb.marker_instances.len() as u32;
-            let fill = color_to_arr(m_fill, alpha);
+            let raw_fill = color_to_arr(m_fill, alpha);
             let edge = m_edge.map(|ec| color_to_arr(ec, alpha)).unwrap_or([0.0; 4]);
+            let fill = if marker.is_stroke_only() && edge[3] > 0.0 {
+                edge
+            } else {
+                raw_fill
+            };
             let rad = (0.5 * markersize) as f32;
             for i in 0..n {
                 if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
@@ -3625,9 +3875,11 @@ fn tessellate_scatter(
         && let Some(shape_id) = marker_shape_id(marker)
     {
         let inst_start = sb.marker_instances.len() as u32;
-        let ec_arr = edgecolor
-            .filter(|_| edgewidth.is_finite() && edgewidth > 0.0)
+        let explicit_ec = edgecolor
             .map(|ec| color_to_arr(ec, alpha))
+            .filter(|arr| arr[3] > 0.0);
+        let ec_arr = explicit_ec
+            .filter(|_| edgewidth.is_finite() && edgewidth > 0.0)
             .unwrap_or([0.0; 4]);
         let ew = if ec_arr[3] > 0.0 {
             edgewidth as f32
@@ -3666,7 +3918,14 @@ fn tessellate_scatter(
             } else {
                 color
             };
-            let fill = color_to_arr(pt_col, alpha);
+            let raw_fill = color_to_arr(pt_col, alpha);
+            let fill = if marker.is_stroke_only()
+                && let Some(ec) = explicit_ec
+            {
+                ec
+            } else {
+                raw_fill
+            };
             if fill[3] <= 0.0 && ec_arr[3] <= 0.0 {
                 continue;
             }
@@ -6532,10 +6791,14 @@ fn tessellate_colorbar(
         .collect();
     mapped_ticks.sort_by(|a, b| a.0.total_cmp(&b.0));
 
+    let tick_fs = cb
+        .tick_label_size
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.tick_label_size);
     let mut last_horiz_right = f64::NEG_INFINITY;
     let mut last_vert_top = f64::INFINITY;
     for (u, lbl_text) in mapped_ticks {
-        let (tw, th) = estimate_text_size(lbl_text, theme.tick_label_size, false);
+        let (tw, th) = estimate_text_size(lbl_text, tick_fs, false);
 
         match tick_side {
             Side::Right => {
@@ -6550,7 +6813,7 @@ fn tessellate_colorbar(
                         text: lbl_text.to_string(),
                         x_pt: r.right() + outward_len + tick_pad,
                         y_pt: ty,
-                        font_size_pt: theme.tick_label_size,
+                        font_size_pt: tick_fs,
                         weight: FontWeight::Normal,
                         color: theme.tick_color,
                         align: TextAlign::Left,
@@ -6574,7 +6837,7 @@ fn tessellate_colorbar(
                         text: lbl_text.to_string(),
                         x_pt: r.x - outward_len - tick_pad,
                         y_pt: ty,
-                        font_size_pt: theme.tick_label_size,
+                        font_size_pt: tick_fs,
                         weight: FontWeight::Normal,
                         color: theme.tick_color,
                         align: TextAlign::Right,
@@ -6598,7 +6861,7 @@ fn tessellate_colorbar(
                         text: lbl_text.to_string(),
                         x_pt: tx,
                         y_pt: r.bottom() + outward_len + tick_pad + 0.5 * th,
-                        font_size_pt: theme.tick_label_size,
+                        font_size_pt: tick_fs,
                         weight: FontWeight::Normal,
                         color: theme.tick_color,
                         align: TextAlign::Center,
@@ -6622,7 +6885,7 @@ fn tessellate_colorbar(
                         text: lbl_text.to_string(),
                         x_pt: tx,
                         y_pt: r.y - outward_len - tick_pad - 0.5 * th,
-                        font_size_pt: theme.tick_label_size,
+                        font_size_pt: tick_fs,
                         weight: FontWeight::Normal,
                         color: theme.tick_color,
                         align: TextAlign::Center,

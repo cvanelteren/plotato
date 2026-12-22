@@ -1205,6 +1205,10 @@ mod tests {
                 head_length: 5.0,
                 head_width: 3.5,
                 font_size: Some(7.5),
+                clip_text: None,
+                clip_ha: None,
+                clip_va: None,
+                clip_pad_pt: None,
             });
         }
 
@@ -1767,6 +1771,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(0),
@@ -1796,6 +1803,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         // 2. Taylor quadrant 1 & quadrant 2
@@ -1961,6 +1971,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         let pdf = render_pdf(&fig).expect("Wave 2 PDF features should render");
@@ -2331,6 +2344,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         // 3: ColorNorm::SymLog + Diverging + Segmented + Power
@@ -2386,6 +2402,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         // 4: Geo Robinson with Image + QuadMesh + Contour (filled + lines) across antimeridian
@@ -2851,6 +2870,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         let pdf2 = render_pdf(&fig2).expect("Shifted Geo + Locator/Formatter PDF should render");

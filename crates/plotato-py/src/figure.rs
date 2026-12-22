@@ -14,27 +14,28 @@ use crate::parse::{
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BasemapPreset,
-    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
-    CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset,
-    ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
-    ForestEntry, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
-    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign,
-    GuideSpec, GuideTarget, InsetSpec, IntegratorKind, NorthArrowConfig, PanelSpec,
-    ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
-    RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig, SankeyFlow, ScalebarUnit,
-    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode,
-    TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData,
-    VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat,
-    add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation,
-    apply_bland_altman, apply_card, apply_chord, apply_country_choropleth, apply_curved_quiver,
-    apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar,
-    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
-    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
-    apply_treemap, apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
+    AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
+    BasemapPreset, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D,
+    CardSpec, CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend,
+    ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
+    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
+    GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, IntegratorKind,
+    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig,
+    RaincloudConfig, RasterInterp, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig,
+    SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
+    StabilityKind, StepMode, TernaryConfig, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig,
+    TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
+    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
+    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
+    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_rgba_raster,
+    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    apply_trajectory, apply_treemap, apply_volcano,
+    barycentric_to_cartesian as core_barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    cartesian_to_barycentric as core_cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    compute_beeswarm_offsets as core_compute_beeswarm_offsets,
     compute_beeswarm_offsets_elliptical as core_compute_beeswarm_offsets_elliptical,
     compute_curved_quiver as core_compute_curved_quiver,
     compute_dodged_offsets as core_compute_dodged_offsets,
@@ -43,7 +44,7 @@ use plotato_core::{
     squarify_treemap as core_squarify_treemap,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyIndexError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PySequence};
 use std::collections::HashMap;
@@ -52,9 +53,39 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct FigureHandle {
     pub spec: FigureSpec,
+    pub next_colorbar_id: u64,
 }
 
 impl FigureHandle {
+    pub fn from_spec(spec: FigureSpec) -> Self {
+        let max_id = spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Colorbar { id, .. } => *id,
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        Self {
+            spec,
+            next_colorbar_id: max_id.saturating_add(1).max(1),
+        }
+    }
+
+    fn sync_next_colorbar_id(&mut self) {
+        let max_id = self
+            .spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Colorbar { id, .. } => *id,
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        self.next_colorbar_id = self.next_colorbar_id.max(max_id.saturating_add(1)).max(1);
+    }
     fn axes_ref_recursive(ax: &AxesSpec, id: usize) -> Option<&AxesSpec> {
         if ax.id == id {
             return Some(ax);
@@ -767,7 +798,7 @@ impl FigureHandle {
             inner_pad_pt,
             panel_pad_pt,
         )?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     #[staticmethod]
@@ -876,7 +907,7 @@ impl FigureHandle {
             inner_pad_pt,
             panel_pad_pt,
         )?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     pub fn set_size_in(&mut self, width_in: f64, height_in: f64) -> PyResult<()> {
@@ -972,6 +1003,9 @@ impl FigureHandle {
             }
             if let Some(v) = ov.tick_major_size {
                 existing.tick_major_size = Some(v);
+            }
+            if let Some(v) = ov.tick_minor_size {
+                existing.tick_minor_size = Some(v);
             }
             if let Some(v) = ov.tick_minor_visible {
                 existing.tick_minor_visible = Some(v);
@@ -2774,7 +2808,8 @@ impl FigureHandle {
             ax.annotations.clear();
             ax.patches.clear();
             ax.insets.clear();
-            ax.config.secondary_axes.clear();
+            ax.external_image = None;
+            ax.config = AxesConfig::default();
         }
         self.spec
             .guides
@@ -2918,7 +2953,15 @@ impl FigureHandle {
         abc_bbox = None,
         x_spine_bounds = None,
         y_spine_bounds = None,
-        inbounds = None
+        inbounds = None,
+        xtick_minor_len_pt = None,
+        ytick_minor_len_pt = None,
+        xtick_loc = None,
+        ytick_loc = None,
+        xtick_label_loc = None,
+        ytick_label_loc = None,
+        tick_label_weight_x = None,
+        tick_label_weight_y = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -2994,6 +3037,14 @@ impl FigureHandle {
         x_spine_bounds: Option<(f64, f64)>,
         y_spine_bounds: Option<(f64, f64)>,
         inbounds: Option<bool>,
+        xtick_minor_len_pt: Option<f64>,
+        ytick_minor_len_pt: Option<f64>,
+        xtick_loc: Option<&str>,
+        ytick_loc: Option<&str>,
+        xtick_label_loc: Option<&str>,
+        ytick_label_loc: Option<&str>,
+        tick_label_weight_x: Option<&str>,
+        tick_label_weight_y: Option<&str>,
     ) -> PyResult<()> {
         let default_spines = self.spec.effective_theme().axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -3010,6 +3061,27 @@ impl FigureHandle {
         let parsed_hatch = hatch.map(parse_hatch).transpose()?;
         let parsed_x_tick_loc = x_tick_loc.map(parse_side).transpose()?;
         let parsed_y_tick_loc = y_tick_loc.map(parse_side).transpose()?;
+        let parse_tick_loc = |raw: &str, name: &str| -> PyResult<TickLoc> {
+            TickLoc::from_str_spec(raw).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unknown {name}={raw:?}; expected 'bottom', 'top', 'left', 'right', 'both', or 'neither'"
+                ))
+            })
+        };
+        let parsed_xtick_loc = xtick_loc
+            .map(|s| parse_tick_loc(s, "xtick_loc"))
+            .transpose()?;
+        let parsed_ytick_loc = ytick_loc
+            .map(|s| parse_tick_loc(s, "ytick_loc"))
+            .transpose()?;
+        let parsed_xtick_label_loc = xtick_label_loc
+            .map(|s| parse_tick_loc(s, "xtick_label_loc"))
+            .transpose()?;
+        let parsed_ytick_label_loc = ytick_label_loc
+            .map(|s| parse_tick_loc(s, "ytick_label_loc"))
+            .transpose()?;
+        let parsed_tick_label_weight_x = tick_label_weight_x.map(parse_font_weight).transpose()?;
+        let parsed_tick_label_weight_y = tick_label_weight_y.map(parse_font_weight).transpose()?;
         let parsed_tick_dir_x = tick_dir_x.map(parse_tick_direction).transpose()?;
         let parsed_tick_dir_y = tick_dir_y.map(parse_tick_direction).transpose()?;
         let parsed_abcloc = abcloc.map(parse_abc_location).transpose()?;
@@ -3205,6 +3277,34 @@ impl FigureHandle {
         if let Some(ytl) = parsed_y_tick_loc {
             ax.config.y_tick_loc = Some(ytl);
         }
+        if let Some(tl) = parsed_xtick_loc {
+            ax.config.xtick_loc = Some(tl);
+            match tl {
+                TickLoc::Top => ax.config.x_tick_loc = Some(Side::Top),
+                TickLoc::Bottom => ax.config.x_tick_loc = Some(Side::Bottom),
+                _ => {}
+            }
+        }
+        if let Some(tl) = parsed_ytick_loc {
+            ax.config.ytick_loc = Some(tl);
+            match tl {
+                TickLoc::Right => ax.config.y_tick_loc = Some(Side::Right),
+                TickLoc::Left => ax.config.y_tick_loc = Some(Side::Left),
+                _ => {}
+            }
+        }
+        if let Some(tl) = parsed_xtick_label_loc {
+            ax.config.xtick_label_loc = Some(tl);
+        }
+        if let Some(tl) = parsed_ytick_label_loc {
+            ax.config.ytick_label_loc = Some(tl);
+        }
+        if let Some(w) = parsed_tick_label_weight_x {
+            ax.config.tick_label_weight_x = Some(w);
+        }
+        if let Some(w) = parsed_tick_label_weight_y {
+            ax.config.tick_label_weight_y = Some(w);
+        }
         if let Some(tdx) = parsed_tick_dir_x {
             ax.config.tick_dir_x = Some(tdx);
         }
@@ -3304,6 +3404,14 @@ impl FigureHandle {
         if let Some(v) = ytick_len_pt {
             ensure_non_negative_finite(v, "ytick_len_pt")?;
             ax.config.ytick_len_pt = Some(v);
+        }
+        if let Some(v) = xtick_minor_len_pt {
+            ensure_non_negative_finite(v, "xtick_minor_len_pt")?;
+            ax.config.xtick_minor_len_pt = Some(v);
+        }
+        if let Some(v) = ytick_minor_len_pt {
+            ensure_non_negative_finite(v, "ytick_minor_len_pt")?;
+            ax.config.ytick_minor_len_pt = Some(v);
         }
         if let Some(v) = xtick_width_pt {
             ensure_positive_finite(v, "xtick_width_pt")?;
@@ -5732,7 +5840,9 @@ impl FigureHandle {
         label_weight = None,
         label_rotation = None,
         extend_size_pt = None,
-        extend_rect = None
+        extend_rect = None,
+        label_size = None,
+        tick_label_size = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_colorbar(
@@ -5771,6 +5881,8 @@ impl FigureHandle {
         label_rotation: Option<f64>,
         extend_size_pt: Option<f64>,
         extend_rect: Option<bool>,
+        label_size: Option<f64>,
+        tick_label_size: Option<f64>,
     ) -> PyResult<()> {
         if !vmin.is_finite() || !vmax.is_finite() {
             return Err(PyValueError::new_err("colorbar vmin/vmax must be finite"));
@@ -5783,6 +5895,12 @@ impl FigureHandle {
         }
         if let Some(v) = extend_size_pt {
             ensure_positive_finite(v, "extend_size_pt")?;
+        }
+        if let Some(v) = label_size {
+            ensure_positive_finite(v, "label_size")?;
+        }
+        if let Some(v) = tick_label_size {
+            ensure_positive_finite(v, "tick_label_size")?;
         }
         if let Some(v) = label_rotation
             && !v.is_finite()
@@ -5822,6 +5940,9 @@ impl FigureHandle {
             None => GuideAlign::Center,
         };
 
+        let cb_id = self.next_colorbar_id;
+        self.next_colorbar_id = self.next_colorbar_id.saturating_add(1);
+
         self.spec.guides.push(GuideSpec::Colorbar {
             target,
             side: side_val,
@@ -5850,8 +5971,168 @@ impl FigureHandle {
             label_rotation,
             extend_size_pt,
             extend_rect: extend_rect.unwrap_or(false),
+            label_size,
+            tick_label_size,
+            id: Some(cb_id),
         });
         Ok(())
+    }
+
+    pub fn last_colorbar_id(&self) -> Option<u64> {
+        self.spec.guides.iter().rev().find_map(|g| match g {
+            GuideSpec::Colorbar { id, .. } => *id,
+            _ => None,
+        })
+    }
+
+    pub fn next_colorbar_id(&self) -> u64 {
+        self.next_colorbar_id
+    }
+
+    pub fn set_next_colorbar_id(&mut self, min_next: u64) {
+        if min_next > self.next_colorbar_id {
+            self.next_colorbar_id = min_next;
+        }
+    }
+
+    #[pyo3(signature = (
+        cb_id,
+        label = None,
+        ticks = None,
+        ticklabels = None,
+        label_size = None,
+        tick_label_size = None,
+        minor_ticks = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_colorbar_by_id(
+        &mut self,
+        cb_id: u64,
+        label: Option<String>,
+        ticks: Option<&Bound<'_, PyAny>>,
+        ticklabels: Option<Vec<String>>,
+        label_size: Option<f64>,
+        tick_label_size: Option<f64>,
+        minor_ticks: Option<bool>,
+    ) -> PyResult<bool> {
+        if let Some(v) = label_size {
+            ensure_positive_finite(v, "label_size")?;
+        }
+        if let Some(v) = tick_label_size {
+            ensure_positive_finite(v, "tick_label_size")?;
+        }
+        let ticks_vec = ticks.map(extract_1d_f64).transpose()?;
+        for guide in &mut self.spec.guides {
+            if let GuideSpec::Colorbar {
+                id,
+                label: cb_label,
+                ticks: cb_ticks,
+                formatter: cb_formatter,
+                label_size: cb_label_size,
+                tick_label_size: cb_tick_label_size,
+                minor_ticks: cb_minor_ticks,
+                ..
+            } = guide
+                && *id == Some(cb_id)
+            {
+                if let Some(lbl) = label {
+                    *cb_label = Some(lbl);
+                }
+                if let Some(t) = ticks_vec {
+                    *cb_ticks = Some(t);
+                }
+                if let Some(tl) = ticklabels {
+                    *cb_formatter = Some(FormatterSpec::Fixed(tl));
+                }
+                if let Some(ls) = label_size {
+                    *cb_label_size = Some(ls);
+                }
+                if let Some(ts) = tick_label_size {
+                    *cb_tick_label_size = Some(ts);
+                }
+                if let Some(mt) = minor_ticks {
+                    *cb_minor_ticks = mt;
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub fn colorbar_count(&self) -> usize {
+        self.spec
+            .guides
+            .iter()
+            .filter(|g| matches!(g, GuideSpec::Colorbar { .. }))
+            .count()
+    }
+
+    #[pyo3(signature = (
+        index,
+        label = None,
+        ticks = None,
+        ticklabels = None,
+        label_size = None,
+        tick_label_size = None,
+        minor_ticks = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_colorbar(
+        &mut self,
+        index: usize,
+        label: Option<String>,
+        ticks: Option<&Bound<'_, PyAny>>,
+        ticklabels: Option<Vec<String>>,
+        label_size: Option<f64>,
+        tick_label_size: Option<f64>,
+        minor_ticks: Option<bool>,
+    ) -> PyResult<()> {
+        if let Some(v) = label_size {
+            ensure_positive_finite(v, "label_size")?;
+        }
+        if let Some(v) = tick_label_size {
+            ensure_positive_finite(v, "tick_label_size")?;
+        }
+        let ticks_vec = ticks.map(extract_1d_f64).transpose()?;
+        let mut cb_idx = 0usize;
+        for guide in &mut self.spec.guides {
+            if let GuideSpec::Colorbar {
+                label: cb_label,
+                ticks: cb_ticks,
+                formatter: cb_formatter,
+                label_size: cb_label_size,
+                tick_label_size: cb_tick_label_size,
+                minor_ticks: cb_minor_ticks,
+                ..
+            } = guide
+            {
+                if cb_idx == index {
+                    if let Some(lbl) = label {
+                        *cb_label = Some(lbl);
+                    }
+                    if let Some(t) = ticks_vec {
+                        *cb_ticks = Some(t);
+                    }
+                    if let Some(tl) = ticklabels {
+                        *cb_formatter = Some(FormatterSpec::Fixed(tl));
+                    }
+                    if let Some(ls) = label_size {
+                        *cb_label_size = Some(ls);
+                    }
+                    if let Some(ts) = tick_label_size {
+                        *cb_tick_label_size = Some(ts);
+                    }
+                    if let Some(mt) = minor_ticks {
+                        *cb_minor_ticks = mt;
+                    }
+                    return Ok(());
+                }
+                cb_idx += 1;
+            }
+        }
+        Err(PyIndexError::new_err(format!(
+            "colorbar index {index} out of range (count: {cb_idx})"
+        )))
     }
 
     #[pyo3(signature = (
@@ -6730,7 +7011,11 @@ impl FigureHandle {
         linewidth = None,
         head_length = 6.0,
         head_width = 4.0,
-        font_size = None
+        font_size = None,
+        clip_text = None,
+        clip_ha = None,
+        clip_va = None,
+        clip_pad_pt = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_arrow(
@@ -6745,7 +7030,16 @@ impl FigureHandle {
         head_length: f64,
         head_width: f64,
         font_size: Option<f64>,
+        clip_text: Option<String>,
+        clip_ha: Option<&str>,
+        clip_va: Option<&str>,
+        clip_pad_pt: Option<f64>,
     ) -> PyResult<()> {
+        let parsed_clip_ha = clip_ha.map(parse_text_align).transpose()?;
+        let parsed_clip_va = clip_va.map(parse_text_valign).transpose()?;
+        if let Some(pad) = clip_pad_pt {
+            ensure_non_negative_finite(pad, "clip_pad_pt")?;
+        }
         let cycle = self
             .axes_ref(axes_id)?
             .config
@@ -6768,6 +7062,10 @@ impl FigureHandle {
             head_length,
             head_width,
             font_size,
+            clip_text,
+            clip_ha: parsed_clip_ha,
+            clip_va: parsed_clip_va,
+            clip_pad_pt,
         });
         Ok(())
     }
@@ -8845,10 +9143,33 @@ impl FigureHandle {
             .map_err(PyRuntimeError::new_err)
     }
 
-    pub fn to_embed_html(&self, py: Python<'_>) -> PyResult<String> {
+    #[pyo3(signature = (include_js = true, facecolor = None))]
+    pub fn to_embed_html(
+        &self,
+        py: Python<'_>,
+        include_js: bool,
+        facecolor: Option<&str>,
+    ) -> PyResult<String> {
+        let parsed_fc = match facecolor {
+            Some(s) => {
+                let low = s.trim().to_ascii_lowercase();
+                if low == "none" || low == "transparent" {
+                    Some(Color::TRANSPARENT)
+                } else {
+                    Some(parse_color_spec(s, Some(&self.spec.theme.cycle))?)
+                }
+            }
+            None => None,
+        };
+        let opts = plotato_wasm::EmbedHtmlOptions {
+            include_js,
+            facecolor: parsed_fc,
+        };
         let spec = &self.spec;
-        py.detach(|| plotato_wasm::render_embed_html(spec).map_err(|e| e.to_string()))
-            .map_err(PyRuntimeError::new_err)
+        py.detach(|| {
+            plotato_wasm::render_embed_html_with_options(spec, &opts).map_err(|e| e.to_string())
+        })
+        .map_err(PyRuntimeError::new_err)
     }
 
     pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
@@ -8863,6 +9184,11 @@ impl FigureHandle {
 
     pub fn has_suptitle(&self) -> bool {
         self.spec.suptitle.is_some()
+    }
+
+    pub fn axes_inversion(&self, axes_id: usize) -> PyResult<(bool, bool)> {
+        let ax = self.axes_ref(axes_id)?;
+        Ok((ax.config.invert_x, ax.config.invert_y))
     }
 
     pub fn axes_projection(&self, axes_id: usize) -> Option<&'static str> {
@@ -9044,7 +9370,7 @@ impl FigureHandle {
                 Ok::<FigureSpec, String>(spec)
             })
             .map_err(PyValueError::new_err)?;
-        Ok(Self { spec })
+        Ok(Self::from_spec(spec))
     }
 
     /// Replace this handle's `FigureSpec` in place from JSON, preserving Python handle
@@ -9058,6 +9384,7 @@ impl FigureHandle {
             })
             .map_err(PyValueError::new_err)?;
         self.spec = spec;
+        self.sync_next_colorbar_id();
         Ok(())
     }
 
@@ -13159,9 +13486,7 @@ mod tests {
     fn wave4b_inplace_mutators_and_specs() {
         Python::initialize();
         Python::attach(|py| {
-            let mut h = FigureHandle {
-                spec: FigureSpec::subplots(2, 2),
-            };
+            let mut h = FigureHandle::from_spec(FigureSpec::subplots(2, 2));
 
             // Add 1D Line and Scatter on axes 0
             let xs = PyList::new(py, [0.0f64, 1.0, 2.0, 3.0]).unwrap();

@@ -18,6 +18,7 @@ from ._plotato import (
     available_backends,
     available_geo_projections,
     available_journals,
+    embed_html_runtime_js as _rust_embed_html_runtime_js,
     journal_preset_info as _journal_preset_info,
 )
 from ._typing import (
@@ -44,6 +45,7 @@ from .axes import (
     _INSET_COLORBAR_LOCS,
     _coerce_colorbar_length,
     _coerce_colorbar_width_pt,
+    _coerce_fontsize_pt,
     _coerce_unit_pt,
     _normalize_guide_loc,
 )
@@ -1220,6 +1222,277 @@ def _parse_span_range(spec: Any, length: int) -> tuple[int, int]:
     raise TypeError(f"invalid span range specification: {spec!r}")
 
 
+def _norm_1based_index(idx: int, length: int) -> int:
+    """Normalize an UltraPlot 1-based row/column index (`1..=length` or `-length..-1`) to 0-based."""
+    i = int(idx)
+    if i == 0:
+        raise IndexError(
+            f"1-based grid index cannot be 0 (expected 1..={length} or -{length}..-1)"
+        )
+    zero_based = (i - 1) if i > 0 else (length + i)
+    if zero_based < 0 or zero_based >= length:
+        raise IndexError(
+            f"1-based grid index {idx} out of bounds for axis with size {length}"
+        )
+    return zero_based
+
+
+def _parse_1based_span_range(spec: Any, length: int) -> tuple[int, int]:
+    """Parse an UltraPlot 1-based `row=`/`rows=`/`col=`/`cols=` span into 0-based inclusive `(lo, hi)`."""
+    if spec is None:
+        return 0, length - 1
+    if isinstance(spec, (int, np.integer)) and not isinstance(spec, bool):
+        idx = _norm_1based_index(int(spec), length)
+        return idx, idx
+    if isinstance(spec, slice):
+        start = 0 if spec.start is None else _norm_1based_index(int(spec.start), length)
+        stop = (
+            length - 1
+            if spec.stop is None
+            else _norm_1based_index(int(spec.stop), length)
+        )
+        return (min(start, stop), max(start, stop))
+    if isinstance(spec, Sequence) and not isinstance(spec, (str, bytes)):
+        if len(spec) == 1:
+            idx = _norm_1based_index(int(spec[0]), length)
+            return idx, idx
+        if len(spec) == 2:
+            a = _norm_1based_index(int(spec[0]), length)
+            b = _norm_1based_index(int(spec[1]), length)
+            return (min(a, b), max(a, b))
+    raise TypeError(f"invalid 1-based span range specification: {spec!r}")
+
+
+class _ColorbarOutlineProxy:
+    """Lightweight Matplotlib-compatible colorbar outline proxy."""
+
+    def set_linewidth(self, lw: float) -> None:
+        self._linewidth = float(lw)
+
+    def set_edgecolor(self, color: Any) -> None:
+        self._edgecolor = color
+
+    def set_visible(self, v: bool) -> None:
+        self._visible = bool(v)
+
+
+class _ColorbarAxesProxy:
+    """Proxy for `cb.ax` routing colorbar tick/label mutations to the backing Rust colorbar."""
+
+    def __init__(self, cb: _ColorbarProxy, host_ax: Any) -> None:
+        self._cb = cb
+        self._host_ax = host_ax
+
+    def tick_params(
+        self, axis: str = "both", which: str = "major", **kwargs: Any
+    ) -> _ColorbarAxesProxy:
+        which_norm = str(which).strip().lower()
+        labelsize = kwargs.get("labelsize")
+        if labelsize is not None:
+            self._cb._update(tick_label_size=_coerce_fontsize_pt(labelsize))
+        length = kwargs.get("length")
+        if which_norm in ("minor", "both") and length is not None:
+            if float(length) == 0.0:
+                self._cb.minorticks_off()
+            elif float(length) > 0.0:
+                self._cb.minorticks_on()
+        return self
+
+    def set_yticks(
+        self,
+        ticks: Sequence[float],
+        labels: Sequence[Any] | None = None,
+        **kwargs: Any,
+    ) -> _ColorbarAxesProxy:
+        self._cb.set_ticks(ticks, labels=labels, **kwargs)
+        return self
+
+    def set_xticks(
+        self,
+        ticks: Sequence[float],
+        labels: Sequence[Any] | None = None,
+        **kwargs: Any,
+    ) -> _ColorbarAxesProxy:
+        self._cb.set_ticks(ticks, labels=labels, **kwargs)
+        return self
+
+    def set_yticklabels(
+        self, labels: Sequence[Any], **kwargs: Any
+    ) -> _ColorbarAxesProxy:
+        self._cb.set_ticklabels(labels, **kwargs)
+        return self
+
+    def set_xticklabels(
+        self, labels: Sequence[Any], **kwargs: Any
+    ) -> _ColorbarAxesProxy:
+        self._cb.set_ticklabels(labels, **kwargs)
+        return self
+
+    def minorticks_off(self) -> _ColorbarAxesProxy:
+        self._cb.minorticks_off()
+        return self
+
+    def minorticks_on(self) -> _ColorbarAxesProxy:
+        self._cb.minorticks_on()
+        return self
+
+    def set_ylabel(self, label: str, **kwargs: Any) -> None:
+        self._cb.set_label(label, **kwargs)
+
+    def set_xlabel(self, label: str, **kwargs: Any) -> None:
+        self._cb.set_label(label, **kwargs)
+
+    def format(self, **kwargs: Any) -> _ColorbarAxesProxy:
+        lbl = kwargs.get("label", kwargs.get("ylabel", kwargs.get("xlabel")))
+        ticks = kwargs.get("ticks", kwargs.get("yticks", kwargs.get("xticks")))
+        ticklabels = kwargs.get(
+            "ticklabels",
+            kwargs.get("yticklabels", kwargs.get("xticklabels")),
+        )
+        labelsize = kwargs.get("labelsize")
+        ticklabelsize = kwargs.get("ticklabelsize")
+        minor = kwargs.get("minorticks", kwargs.get("tickminor", kwargs.get("minor")))
+        self._cb._update(
+            label=str(lbl) if lbl is not None else None,
+            ticks=[float(v) for v in ticks] if ticks is not None else None,
+            ticklabels=[str(s) for s in ticklabels] if ticklabels is not None else None,
+            label_size=_coerce_fontsize_pt(labelsize)
+            if labelsize is not None
+            else None,
+            tick_label_size=_coerce_fontsize_pt(ticklabelsize)
+            if ticklabelsize is not None
+            else None,
+            minor_ticks=bool(minor) if minor is not None else None,
+        )
+        return self
+
+    def __getattr__(self, name: str) -> Any:
+        if self._host_ax is not None:
+            return getattr(self._host_ax, name)
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
+
+
+class _ColorbarProxy:
+    """Functional Matplotlib/UltraPlot colorbar handle backed by stable Rust colorbar IDs."""
+
+    def __init__(
+        self,
+        fig: Figure,
+        cb_id: int | None,
+        *,
+        slot_ref: dict[str, Any] | None = None,
+        host_ax: Any = None,
+        fallback: Any = None,
+    ) -> None:
+        self._fig = fig
+        self._cb_id: int | None = cb_id
+        self._slot_ref: dict[str, Any] | None = slot_ref
+        self._fallback = fallback if fallback is not None else fig
+        self.ax = _ColorbarAxesProxy(self, host_ax)
+        self.outline = _ColorbarOutlineProxy()
+
+    def _bind_id(self, cb_id: int | None) -> None:
+        self._cb_id = cb_id
+        self._slot_ref = None
+
+    def _update(
+        self,
+        *,
+        label: str | None = None,
+        ticks: Sequence[float] | None = None,
+        ticklabels: Sequence[str] | None = None,
+        label_size: float | None = None,
+        tick_label_size: float | None = None,
+        minor_ticks: bool | None = None,
+    ) -> None:
+        if self._cb_id is not None:
+            self._fig._handle.update_colorbar_by_id(
+                self._cb_id,
+                label=label,
+                ticks=list(ticks) if ticks is not None else None,
+                ticklabels=list(ticklabels) if ticklabels is not None else None,
+                label_size=label_size,
+                tick_label_size=tick_label_size,
+                minor_ticks=minor_ticks,
+            )
+            return
+        if self._slot_ref is not None:
+            kw = self._slot_ref.setdefault("kw", {})
+            if label is not None:
+                kw["label"] = label
+            if ticks is not None:
+                kw["ticks"] = list(ticks)
+            if ticklabels is not None:
+                kw["formatter"] = {"kind": "fixed", "labels": list(ticklabels)}
+            if label_size is not None:
+                kw["label_size"] = label_size
+            if tick_label_size is not None:
+                kw["tick_label_size"] = tick_label_size
+            if minor_ticks is not None:
+                kw["minor_ticks"] = minor_ticks
+
+    def set_label(
+        self,
+        label: str,
+        *,
+        fontsize: float | str | None = None,
+        size: float | str | None = None,
+        **kw: Any,
+    ) -> None:
+        ls = (
+            fontsize
+            if fontsize is not None
+            else (size if size is not None else kw.get("labelsize"))
+        )
+        ls_pt = _coerce_fontsize_pt(ls) if ls is not None else None
+        self._update(label=str(label), label_size=ls_pt)
+
+    def set_ticks(
+        self,
+        vals: Sequence[float],
+        *,
+        labels: Sequence[Any] | None = None,
+        **kw: Any,
+    ) -> None:
+        tick_list = [float(v) for v in vals]
+        str_labels = [str(s) for s in labels] if labels is not None else None
+        self._update(ticks=tick_list, ticklabels=str_labels)
+
+    def set_ticklabels(self, labels: Sequence[Any], **kw: Any) -> None:
+        str_labels = [str(s) for s in labels]
+        ts = kw.get("fontsize", kw.get("size"))
+        ts_pt = _coerce_fontsize_pt(ts) if ts is not None else None
+        self._update(ticklabels=str_labels, tick_label_size=ts_pt)
+
+    def minorticks_off(self) -> None:
+        self._update(minor_ticks=False)
+
+    def minorticks_on(self) -> None:
+        self._update(minor_ticks=True)
+
+    def update_normal(self, m: Any) -> None:
+        return None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._fallback, name)
+
+
+def embed_html_runtime_js() -> str:
+    """Return the shared JS runtime defining `window.__plotatoInitEmbed(embedId)`.
+
+    Include this script once per HTML page when rendering multiple figures with
+    `fig.to_embed_html(include_js=False)`.
+    """
+    return _rust_embed_html_runtime_js()
+
+
+def embed_html_script_tag() -> str:
+    """Return a `<script>...</script>` tag wrapping `embed_html_runtime_js()`."""
+    return f"<script>\n{embed_html_runtime_js()}\n</script>"
+
+
 class Proj:
     """Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."""
 
@@ -2019,6 +2292,13 @@ class Figure:
                 _rebind_ax(a)
 
     def _rebind_handle(self, new_handle: FigureHandle) -> None:
+        if hasattr(self._handle, "next_colorbar_id") and hasattr(
+            new_handle, "set_next_colorbar_id"
+        ):
+            try:
+                new_handle.set_next_colorbar_id(int(self._handle.next_colorbar_id()))
+            except Exception:
+                pass
         target: Any = new_handle
         if (
             self._live_viewer is not None
@@ -2667,6 +2947,8 @@ class Figure:
         rows: Any = None,
         cols: Any = None,
         ax: Axes | int | Sequence[Axes | int] | AxesGrid | None = None,
+        *,
+        one_based: bool = False,
     ) -> tuple[str, int | None, int | None, int | None, int | None, int | None]:
         if ax is not None:
             if isinstance(ax, AxesGrid):
@@ -2726,8 +3008,9 @@ class Figure:
                     return ("span", None, r0, r1, c0, c1)
             raise ValueError(f"invalid span specification: {span!r}")
         if any(v is not None for v in (row, col, rows, cols)):
-            r0, r1 = _parse_span_range(rows if rows is not None else row, self._nrows)
-            c0, c1 = _parse_span_range(cols if cols is not None else col, self._ncols)
+            span_parser = _parse_1based_span_range if one_based else _parse_span_range
+            r0, r1 = span_parser(rows if rows is not None else row, self._nrows)
+            c0, c1 = span_parser(cols if cols is not None else col, self._ncols)
             return ("span", None, r0, r1, c0, c1)
         return ("figure", None, None, None, None, None)
 
@@ -2806,7 +3089,7 @@ class Figure:
         self,
         target_key: tuple[Any, ...],
         cb_kw: dict[str, Any],
-    ) -> None:
+    ) -> int | None:
         target_kind, axes_id, r0, r1, c0, c1 = target_key
         self._handle.add_colorbar(
             target_kind=target_kind,
@@ -2817,6 +3100,7 @@ class Figure:
             col_end=c1,
             **cb_kw,
         )
+        return self._handle.last_colorbar_id()
 
     def _merge_legend_slot(
         self,
@@ -3038,7 +3322,7 @@ class Figure:
         explicit_cmap: bool,
         explicit_vmin: bool,
         explicit_vmax: bool,
-    ) -> None:
+    ) -> tuple[int | None, dict[str, Any] | None]:
         # On-the-fly 1D artist colorbars (e.g. `ax.plot(..., colorbar='b')` or `ax.colorbar(hs, ...)`)
         # have no explicit cmap and no 2D mappable on the target axes. Defer & merge repeated calls
         # on the same `(target_key, norm_loc)` so we build a single discrete colorbar from the real
@@ -3052,12 +3336,13 @@ class Figure:
                 if series_1d:
                     slot = self._pending_1d_colorbars.get(pkey)
                     if slot is None:
-                        self._pending_1d_colorbars[pkey] = {
+                        slot = {
                             "kw": dict(cb_kw),
                             "explicit_vmin": explicit_vmin,
                             "explicit_vmax": explicit_vmax,
                             "explicit_norm": cb_kw.get("norm") is not None,
                         }
+                        self._pending_1d_colorbars[pkey] = slot
                     else:
                         cur = slot["kw"]
                         for k, v in cb_kw.items():
@@ -3073,13 +3358,15 @@ class Figure:
                             slot["explicit_vmax"] = True
                         if cb_kw.get("norm") is not None:
                             slot["explicit_norm"] = True
-                    return
+                    return (None, slot)
 
         # Pop and merge any pending 1D colorbar on the same slot so a subsequent 2D mappable
         # (or explicit cmap colorbar) replaces/merges it cleanly instead of emitting duplicates.
         pending_1d = self._pending_1d_colorbars.pop(pkey, None)
+        carried_proxies: list[_ColorbarProxy] = []
         merged_cb_kw = dict(cb_kw)
         if pending_1d is not None:
+            carried_proxies.extend(pending_1d.get("proxies", ()))
             for k, v in pending_1d["kw"].items():
                 if k in (
                     "colormap",
@@ -3099,8 +3386,17 @@ class Figure:
         if queue:
             slot = self._guide_queue.get(qkey)
             if slot is None:
-                slot = {"kw": {}, "explicit_vmin": False, "explicit_vmax": False}
+                slot = {
+                    "kw": {},
+                    "explicit_vmin": False,
+                    "explicit_vmax": False,
+                    "proxies": [],
+                }
                 self._guide_queue[qkey] = slot
+            if carried_proxies:
+                slot.setdefault("proxies", []).extend(carried_proxies)
+                for p in carried_proxies:
+                    p._slot_ref = slot
             self._merge_colorbar_slot(
                 slot,
                 merged_cb_kw,
@@ -3108,10 +3404,11 @@ class Figure:
                 explicit_vmin=explicit_vmin,
                 explicit_vmax=explicit_vmax,
             )
-            return
+            return (None, slot)
 
         slot = self._guide_queue.pop(qkey, None)
         if slot is not None:
+            carried_proxies.extend(slot.get("proxies", ()))
             self._merge_colorbar_slot(
                 slot,
                 merged_cb_kw,
@@ -3119,9 +3416,31 @@ class Figure:
                 explicit_vmin=explicit_vmin,
                 explicit_vmax=explicit_vmax,
             )
-            self._emit_colorbar_from_kw(target_key, slot["kw"])
+            cb_id = self._emit_colorbar_from_kw(target_key, slot["kw"])
         else:
-            self._emit_colorbar_from_kw(target_key, merged_cb_kw)
+            cb_id = self._emit_colorbar_from_kw(target_key, merged_cb_kw)
+        for p in carried_proxies:
+            p._bind_id(cb_id)
+        return (cb_id, None)
+
+    def _make_colorbar_proxy(
+        self,
+        cb_id: int | None,
+        slot_ref: dict[str, Any] | None,
+        *,
+        host_ax: Any = None,
+        fallback: Any = None,
+    ) -> _ColorbarProxy:
+        proxy = _ColorbarProxy(
+            self,
+            cb_id,
+            slot_ref=slot_ref,
+            host_ax=host_ax,
+            fallback=fallback if fallback is not None else self,
+        )
+        if cb_id is None and slot_ref is not None:
+            slot_ref.setdefault("proxies", []).append(proxy)
+        return proxy
 
     def _flush_1d_colorbar_slot(
         self,
@@ -3166,7 +3485,9 @@ class Figure:
                         else:
                             step = 2 if n <= 12 else max(2, n // 5)
                             cb_kw["ticks"] = [float(i) for i in range(0, n, step)]
-        self._emit_colorbar_from_kw(target_key, cb_kw)
+        cb_id = self._emit_colorbar_from_kw(target_key, cb_kw)
+        for p in slot.get("proxies", ()):
+            p._bind_id(cb_id)
 
     def _sync_spec_for_render(self) -> None:
         """Synchronize Python-side format metadata, ABC templates, and sharing masks into Rust `FigureSpec`."""
@@ -3194,6 +3515,9 @@ class Figure:
                 ):
                     py_needs_json = True
                     break
+            if getattr(a, "_custom_arrows", None):
+                py_needs_json = True
+                break
             gl = getattr(a, "_gridlines_major", None)
             if gl is not None and (
                 gl.right_labels
@@ -3234,7 +3558,7 @@ class Figure:
                         dirty = True
                         break
 
-        # 2. Propagate per-axes `xticklabelloc` / `yticklabelloc` overrides (e.g. `top` / `neither`)
+        # 2. Propagate per-axes `xticklabelloc` / `yticklabelloc` overrides without clobbering formatters
         for ax_spec in axes_specs:
             aid = int(ax_spec.get("id", -1))
             ax_obj = ax_by_id.get(aid)
@@ -3245,36 +3569,56 @@ class Figure:
                 continue
             cfg = ax_spec.setdefault("config", {})
             xtl = meta.get("xticklabelloc")
-            if xtl is not None:
+            if xtl is not None and cfg.get("xtick_label_loc") is None:
                 xtl_s = (
                     str(xtl).strip().lower()
                     if not isinstance(xtl, bool)
-                    else ("bottom" if xtl else "none")
+                    else ("bottom" if xtl else "neither")
                 )
-                if xtl_s in ("t", "top") and cfg.get("x_tick_loc") is None:
-                    cfg["x_tick_loc"] = "Top"
-                    dirty = True
-                elif (
-                    xtl_s in ("neither", "none", "off", "false", "")
-                    and cfg.get("x_formatter") is None
-                ):
-                    cfg["x_formatter"] = "Null"
+                xtl_map = {
+                    "t": "Top",
+                    "top": "Top",
+                    "b": "Bottom",
+                    "bottom": "Bottom",
+                    "both": "Both",
+                    "all": "Both",
+                    "neither": "Neither",
+                    "none": "Neither",
+                    "off": "Neither",
+                    "false": "Neither",
+                    "": "Neither",
+                }
+                mapped_x = xtl_map.get(xtl_s)
+                if mapped_x is not None:
+                    cfg["xtick_label_loc"] = mapped_x
+                    if mapped_x == "Top" and cfg.get("x_tick_loc") is None:
+                        cfg["x_tick_loc"] = "Top"
                     dirty = True
             ytl = meta.get("yticklabelloc")
-            if ytl is not None:
+            if ytl is not None and cfg.get("ytick_label_loc") is None:
                 ytl_s = (
                     str(ytl).strip().lower()
                     if not isinstance(ytl, bool)
-                    else ("left" if ytl else "none")
+                    else ("left" if ytl else "neither")
                 )
-                if ytl_s in ("r", "right") and cfg.get("y_tick_loc") is None:
-                    cfg["y_tick_loc"] = "Right"
-                    dirty = True
-                elif (
-                    ytl_s in ("neither", "none", "off", "false", "")
-                    and cfg.get("y_formatter") is None
-                ):
-                    cfg["y_formatter"] = "Null"
+                ytl_map = {
+                    "l": "Left",
+                    "left": "Left",
+                    "r": "Right",
+                    "right": "Right",
+                    "both": "Both",
+                    "all": "Both",
+                    "neither": "Neither",
+                    "none": "Neither",
+                    "off": "Neither",
+                    "false": "Neither",
+                    "": "Neither",
+                }
+                mapped_y = ytl_map.get(ytl_s)
+                if mapped_y is not None:
+                    cfg["ytick_label_loc"] = mapped_y
+                    if mapped_y == "Right" and cfg.get("y_tick_loc") is None:
+                        cfg["y_tick_loc"] = "Right"
                     dirty = True
 
         # 3. ABC deduplication (per-axes `abc="a."` -> `"a.", "b."`) & mosaic array-order ABC
@@ -3870,8 +4214,15 @@ class Figure:
             dirty = True
 
         if dirty:
-            new_handle = _roundtrip_spec_doc(spec_doc)
-            self._rebind_handle(new_handle)
+            self._handle.restore_from_json(json.dumps(spec_doc))
+
+        # 7. Refresh custom styled arrows in place without rebuilding the native handle
+        if any(getattr(a, "_custom_arrows", None) for a in self._axes):
+            from .annotate_helpers import sync_custom_arrows_in_spec
+
+            arrow_spec_doc = json.loads(self._handle.to_json())
+            if sync_custom_arrows_in_spec(self, arrow_spec_doc):
+                self._handle.restore_from_json(json.dumps(arrow_spec_doc))
 
     def _flush_guide_queue(self) -> None:
         if self._guide_queue:
@@ -3881,7 +4232,9 @@ class Figure:
                 if guide_kind == "legend":
                     self._flush_legend_slot(target_key, slot)
                 elif guide_kind == "colorbar":
-                    self._emit_colorbar_from_kw(target_key, slot["kw"])
+                    cb_id = self._emit_colorbar_from_kw(target_key, slot["kw"])
+                    for p in slot.get("proxies", ()):
+                        p._bind_id(cb_id)
         if self._pending_1d_colorbars:
             pending_1d = list(self._pending_1d_colorbars.items())
             self._pending_1d_colorbars.clear()
@@ -4011,6 +4364,8 @@ class Figure:
         tickdir: str | None = None,
         minorticks: bool | None = None,
         labelloc: str | None = None,
+        labelsize: float | str | None = None,
+        ticklabelsize: float | str | None = None,
         labelweight: str | None = None,
         labelrotation: float | None = None,
         extendsize: float | str | None = None,
@@ -4109,7 +4464,6 @@ class Figure:
                         artist_discrete_colors = cols
                         artist_discrete_labels = lbls
                     mappable = None
-        was_mpl_mappable = False
         if mappable is not None and not isinstance(mappable, Mappable):
             if isinstance(mappable, _ArtistHandle):
                 ent = _handle_to_entry_dict(mappable)
@@ -4118,7 +4472,6 @@ class Figure:
                     artist_discrete_labels = [ent.get("label")]
                 mappable = None
             else:
-                was_mpl_mappable = True
                 # Matplotlib ScalarMappable (e.g., from Seaborn `sns.heatmap`)
                 if cmap is None and hasattr(mappable, "get_cmap"):
                     try:
@@ -4141,7 +4494,13 @@ class Figure:
                     mappable = a._last_mappable
                     break
         target_kind, axes_id, r0, r1, c0, c1 = self._resolve_guide_target(
-            span=span, row=row, col=col, rows=rows, cols=cols, ax=ax
+            span=span,
+            row=row,
+            col=col,
+            rows=rows,
+            cols=cols,
+            ax=ax,
+            one_based=True,
         )
         cmap_obj: Colormap | None = None
         if artist_discrete_colors is not None:
@@ -4412,6 +4771,8 @@ class Figure:
             "tick_dir": str(tickdir) if tickdir is not None else None,
             "minor_ticks": bool(minorticks) if minorticks is not None else None,
             "label_loc": str(labelloc) if labelloc is not None else None,
+            "label_size": _coerce_fontsize_pt(labelsize),
+            "tick_label_size": _coerce_fontsize_pt(ticklabelsize),
             "label_weight": str(labelweight) if labelweight is not None else None,
             "label_rotation": float(labelrotation)
             if labelrotation is not None
@@ -4424,7 +4785,7 @@ class Figure:
             **cb_extra_kw,
         }
         target_key = (target_kind, axes_id, r0, r1, c0, c1)
-        self._handle_colorbar_queue(
+        cb_id, slot_ref = self._handle_colorbar_queue(
             target_key=target_key,
             norm_loc=_normalize_guide_loc(eff_side, "r"),
             queue=bool(queue),
@@ -4433,52 +4794,12 @@ class Figure:
             explicit_vmin=(vmin is not None),
             explicit_vmax=(vmax is not None),
         )
-        if cax is not None or extra_cb_kw or was_mpl_mappable or ax is not None:
-            fig_ref = self
-            cb_ax = (
-                self._axes[axes_id]
-                if (axes_id is not None and 0 <= axes_id < len(self._axes))
-                else (self._axes[0] if self._axes else None)
-            )
-
-            class _ColorbarOutlineProxy:
-                def set_linewidth(self, lw: float) -> None:
-                    pass
-
-                def set_edgecolor(self, color: Any) -> None:
-                    pass
-
-                def set_visible(self, v: bool) -> None:
-                    pass
-
-            class _ColorbarProxy:
-                def __init__(self) -> None:
-                    self.ax = cb_ax
-                    self.outline = _ColorbarOutlineProxy()
-
-                def set_label(self, text: str, **kw: Any) -> None:
-                    pass
-
-                def set_ticks(self, vals: Any, **kw: Any) -> None:
-                    pass
-
-                def set_ticklabels(self, labels: Any, **kw: Any) -> None:
-                    pass
-
-                def minorticks_off(self) -> None:
-                    pass
-
-                def minorticks_on(self) -> None:
-                    pass
-
-                def update_normal(self, m: Any) -> None:
-                    pass
-
-                def __getattr__(self, name: str) -> Any:
-                    return getattr(fig_ref, name)
-
-            return _ColorbarProxy()
-        return self
+        cb_ax = (
+            self._axes[axes_id]
+            if (axes_id is not None and 0 <= axes_id < len(self._axes))
+            else (self._axes[0] if self._axes else None)
+        )
+        return self._make_colorbar_proxy(cb_id, slot_ref, host_ax=cb_ax, fallback=self)
 
     def legend(
         self,
@@ -4558,7 +4879,13 @@ class Figure:
             )
 
         target_kind, axes_id, r0, r1, c0, c1 = self._resolve_guide_target(
-            span=span, row=row, col=col, rows=rows, cols=cols, ax=ax
+            span=span,
+            row=row,
+            col=col,
+            rows=rows,
+            cols=cols,
+            ax=ax,
+            one_based=False,
         )
         cols_val = ncols if ncols is not None else ncol
         eff_frame = frameon if frameon is not None else frame
@@ -5074,16 +5401,30 @@ class Figure:
             )
         return html
 
-    def to_embed_html(self) -> str:
+    def to_embed_html(
+        self,
+        include_js: bool = True,
+        facecolor: str | None = None,
+    ) -> str:
         """Render the figure to a self-contained, collision-free embeddable HTML fragment.
 
         Designed for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts
         without CSS/JS ID collisions across multiple figures on the same page.
 
+        Parameters
+        ----------
+        include_js : bool, default True
+            When ``True``, inline the interactive JS runtime inside the fragment.
+            Set ``False`` on multi-figure pages and emit ``plotato.embed_html_script_tag()``
+            once to share the runtime across all figures.
+        facecolor : str or color, optional
+            Override the HTML embed stage background color (use ``"none"`` or
+            ``"transparent"`` for a transparent container background).
+
         Returns
         -------
         str
-            Self-contained HTML ``<div>`` snippet with scoped interactive hover/zoom script.
+            Embeddable HTML ``<div>`` snippet with scoped CSS and interactive hover/zoom.
 
         Example
         -------
@@ -5091,7 +5432,11 @@ class Figure:
         >>> html_fragment = fig.to_embed_html()
         """
         self._flush_guide_queue()
-        html = self._handle.to_embed_html()
+        eff_fc = _coerce_color_arg(facecolor) if facecolor is not None else None
+        html = self._handle.to_embed_html(
+            include_js=bool(include_js),
+            facecolor=eff_fc,
+        )
         if self._external_slots:
             from .external import composite_html
 

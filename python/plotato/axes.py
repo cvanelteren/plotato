@@ -2030,9 +2030,24 @@ class _SpineProxy:
 class _TickLabelProxy:
     """Lightweight tick label text proxy returned by `get_xticklabels()` / `get_yticklabels()`."""
 
-    def __init__(self, text: str, visible: bool = True) -> None:
+    def __init__(
+        self,
+        text: str,
+        visible: bool = True,
+        *,
+        ax: Axes | None = None,
+        axis: str | None = None,
+    ) -> None:
         self._text = str(text)
         self._visible = bool(visible)
+        self._ax = ax
+        self._axis = axis
+        self._rotation: Any = 0.0
+        self._ha: str = "center"
+        self._va: str = "baseline"
+        self._color: Any = None
+        self._fontsize: Any = 8.5
+        self._fontweight: Any = "normal"
 
     def get_text(self) -> str:
         return self._text
@@ -2051,21 +2066,90 @@ class _TickLabelProxy:
 
     def set_rotation(self, angle: Any) -> None:
         self._rotation = angle
+        if self._ax is not None and self._axis in ("x", "y") and angle is not None:
+            rot_val = (
+                90.0
+                if str(angle).lower() == "vertical"
+                else (0.0 if str(angle).lower() == "horizontal" else float(angle))
+            )
+            if self._axis == "x":
+                self._ax._handle.format_axes(self._ax._id, tick_rotation_x=rot_val)
+            else:
+                self._ax._handle.format_axes(self._ax._id, tick_rotation_y=rot_val)
 
     def get_rotation(self) -> Any:
-        return getattr(self, "_rotation", 0.0)
-
-    def set_ha(self, ha: str) -> None:
-        pass
-
-    def set_va(self, va: str) -> None:
-        pass
+        return self._rotation
 
     def set_horizontalalignment(self, ha: str) -> None:
-        pass
+        self._ha = str(ha)
+
+    set_ha = set_horizontalalignment
+
+    def get_horizontalalignment(self) -> str:
+        return self._ha
+
+    get_ha = get_horizontalalignment
 
     def set_verticalalignment(self, va: str) -> None:
-        pass
+        self._va = str(va)
+
+    set_va = set_verticalalignment
+
+    def get_verticalalignment(self) -> str:
+        return self._va
+
+    get_va = get_verticalalignment
+
+    def set_fontweight(self, weight: Any) -> None:
+        self._fontweight = weight
+        if self._ax is not None and self._axis in ("x", "y") and weight is not None:
+            w_str = str(weight)
+            if self._axis == "x":
+                self._ax._format_meta["xticklabelweight"] = w_str
+                self._ax._handle.format_axes(self._ax._id, tick_label_weight_x=w_str)
+            else:
+                self._ax._format_meta["yticklabelweight"] = w_str
+                self._ax._handle.format_axes(self._ax._id, tick_label_weight_y=w_str)
+
+    set_weight = set_fontweight
+
+    def get_fontweight(self) -> Any:
+        return self._fontweight
+
+    get_weight = get_fontweight
+
+    def set_color(self, color: Any) -> None:
+        self._color = color
+        if self._ax is not None and self._axis in ("x", "y") and color is not None:
+            col_str = _coerce_single_color(color) or str(color)
+            if self._axis == "x":
+                self._ax._format_meta["xcolor"] = col_str
+                self._ax._handle.format_axes(self._ax._id, x_color=col_str)
+            else:
+                self._ax._format_meta["ycolor"] = col_str
+                self._ax._handle.format_axes(self._ax._id, y_color=col_str)
+
+    def get_color(self) -> Any:
+        return self._color
+
+    def set_fontsize(self, size: Any) -> None:
+        self._fontsize = size
+        if self._ax is not None and self._axis in ("x", "y") and size is not None:
+            fs_pt = _coerce_fontsize_pt(size)
+            if fs_pt is not None:
+                if self._axis == "x":
+                    self._ax._format_meta["xticklabelsize"] = fs_pt
+                    self._ax._handle.format_axes(self._ax._id, tick_label_size_x=fs_pt)
+                else:
+                    self._ax._format_meta["yticklabelsize"] = fs_pt
+                    self._ax._handle.format_axes(self._ax._id, tick_label_size_y=fs_pt)
+
+    set_size = set_fontsize
+
+    def get_fontsize(self) -> Any:
+        return self._fontsize
+
+    get_size = get_fontsize
 
     def update(self, props: Mapping[str, Any]) -> None:
         for k, v in props.items():
@@ -2078,11 +2162,6 @@ class _TickLabelProxy:
 
     def get_window_extent(self, renderer: Any = None) -> _Bbox:
         return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
-
-    def set_horizontalalignment(self, ha: str) -> None:
-        return None
-
-    set_ha = set_horizontalalignment
 
     def __str__(self) -> str:
         return self._text
@@ -2119,6 +2198,12 @@ class _TextProxy:
             self._fontfamily = [str(fontname)] if fontname else ["sans-serif"]
         self._fontname = str(fontname) if fontname else self._fontfamily[0]
         self._visible = bool(visible)
+        self._rotation: Any = 0.0
+        self._ha: str = "center"
+        self._va: str = "baseline"
+        self._color: Any = None
+        self._fontsize: Any = 8.5
+        self._fontweight: Any = "normal"
 
     def get_text(self) -> str:
         return self._text
@@ -2148,19 +2233,53 @@ class _TextProxy:
         self._rotation = angle
 
     def get_rotation(self) -> Any:
-        return getattr(self, "_rotation", 0.0)
-
-    def set_ha(self, ha: str) -> None:
-        pass
-
-    def set_va(self, va: str) -> None:
-        pass
+        return self._rotation
 
     def set_horizontalalignment(self, ha: str) -> None:
-        pass
+        self._ha = str(ha)
+
+    set_ha = set_horizontalalignment
+
+    def get_horizontalalignment(self) -> str:
+        return self._ha
+
+    get_ha = get_horizontalalignment
 
     def set_verticalalignment(self, va: str) -> None:
-        pass
+        self._va = str(va)
+
+    set_va = set_verticalalignment
+
+    def get_verticalalignment(self) -> str:
+        return self._va
+
+    get_va = get_verticalalignment
+
+    def set_fontweight(self, weight: Any) -> None:
+        self._fontweight = weight
+
+    set_weight = set_fontweight
+
+    def get_fontweight(self) -> Any:
+        return self._fontweight
+
+    get_weight = get_fontweight
+
+    def set_color(self, color: Any) -> None:
+        self._color = color
+
+    def get_color(self) -> Any:
+        return self._color
+
+    def set_fontsize(self, size: Any) -> None:
+        self._fontsize = size
+
+    set_size = set_fontsize
+
+    def get_fontsize(self) -> Any:
+        return self._fontsize
+
+    get_size = get_fontsize
 
     def update(self, props: Mapping[str, Any]) -> None:
         for k, v in props.items():
@@ -2173,11 +2292,6 @@ class _TextProxy:
 
     def get_window_extent(self, renderer: Any = None) -> _Bbox:
         return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
-
-    def set_horizontalalignment(self, ha: str) -> None:
-        return None
-
-    set_ha = set_horizontalalignment
 
     def __str__(self) -> str:
         return self._text
@@ -2668,6 +2782,32 @@ def _normalize_tick_side_for_rust(loc: Any, axis: str) -> str | None:
         return None
 
 
+def _normalize_tick_loc_for_rust(loc: Any, axis: str) -> str | None:
+    """Return a valid Rust `TickLoc` string (`bottom`/`top`/`left`/`right`/`both`/`neither`)."""
+    if loc is None or isinstance(loc, tuple):
+        return None
+    if isinstance(loc, bool):
+        if not loc:
+            return "neither"
+        return "bottom" if axis == "x" else "left"
+    s = str(loc).strip().lower()
+    if s in ("neither", "none", "off", "false", ""):
+        return "neither"
+    if s in ("both", "all"):
+        return "both"
+    if axis == "x":
+        if s in ("t", "top"):
+            return "top"
+        if s in ("b", "bottom"):
+            return "bottom"
+        return None
+    if s in ("l", "left"):
+        return "left"
+    if s in ("r", "right"):
+        return "right"
+    return None
+
+
 class Mappable:
     """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."""
 
@@ -2774,13 +2914,18 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
     color_chars = set("rgbcmykw")
     marker_map = {
         "o": "o",
-        ".": "o",
-        ",": ".",
+        ".": ".",
+        ",": ",",
         "s": "s",
         "^": "^",
         "v": "v",
         "<": "<",
         ">": ">",
+        "1": "1",
+        "2": "2",
+        "3": "3",
+        "4": "4",
+        "8": "8",
         "D": "D",
         "d": "d",
         "+": "+",
@@ -2925,6 +3070,7 @@ class Axes:
         self._x_unit: Any = None
         self._y_unit: Any = None
         self._data_insets: list[tuple[Axes, tuple[float, float, float, float]]] = []
+        self._custom_arrows: list[dict[str, Any]] = []
         self._insets: list[Axes] = []
         self._is_inset: bool = False
         self._call_cycle_state: tuple[Any, int] | None = None
@@ -5407,6 +5553,7 @@ class Axes:
                     series_idx=s_idx,
                 )
             )
+            self.lines.extend(created_handles)
             self._maybe_add_guides(
                 None,
                 colorbar=colorbar,
@@ -5589,6 +5736,7 @@ class Axes:
                                 series_idx=s_idx,
                             )
                         )
+                self.lines.extend(created_handles)
                 self._maybe_add_guides(
                     None,
                     colorbar=colorbar,
@@ -5683,6 +5831,7 @@ class Axes:
                     series_idx=s_idx,
                 )
             )
+        self.lines.extend(created_handles)
         self._maybe_add_guides(
             None,
             colorbar=colorbar,
@@ -7304,22 +7453,47 @@ class Axes:
             if scalar_color is not None
             else (call_colors[0] if call_colors else None)
         )
-        self._handle.add_bar(
-            self._id,
-            pos_arr,
-            val_arr,
-            width=eff_w,
-            bottoms=bottom,
-            horizontal=horizontal,
-            color=use_col,
-            edgecolor=scalar_ec,
-            edgewidth=edgewidth,
-            alpha=scalar_alpha,
-            label=label if isinstance(label, str) or label is None else str(label),
-            category_labels=final_cats,
-            zorder=zorder,
-            hatch=scalar_hatch,
+        bot_arr_scalar = (
+            None
+            if bottom is None
+            else np.broadcast_to(np.asarray(bottom, dtype=np.float64), val_arr.shape)
         )
+        finite_bar_mask = np.isfinite(pos_arr) & np.isfinite(val_arr)
+        if bot_arr_scalar is not None:
+            finite_bar_mask = finite_bar_mask & np.isfinite(bot_arr_scalar)
+        if not np.all(finite_bar_mask):
+            emit_pos = pos_arr[finite_bar_mask]
+            emit_val = val_arr[finite_bar_mask]
+            emit_bot = (
+                bot_arr_scalar[finite_bar_mask] if bot_arr_scalar is not None else None
+            )
+            emit_cats = (
+                [c for c, keep in zip(final_cats, finite_bar_mask) if keep]
+                if final_cats is not None and len(final_cats) == len(finite_bar_mask)
+                else final_cats
+            )
+        else:
+            emit_pos = pos_arr
+            emit_val = val_arr
+            emit_bot = bottom
+            emit_cats = final_cats
+        if emit_pos.size > 0:
+            self._handle.add_bar(
+                self._id,
+                emit_pos,
+                emit_val,
+                width=eff_w,
+                bottoms=emit_bot,
+                horizontal=horizontal,
+                color=use_col,
+                edgecolor=scalar_ec,
+                edgewidth=edgewidth,
+                alpha=scalar_alpha,
+                label=label if isinstance(label, str) or label is None else str(label),
+                category_labels=emit_cats,
+                zorder=zorder,
+                hatch=scalar_hatch,
+            )
         if bar_labels:
             bl_kw = dict(bar_labels_kw) if bar_labels_kw is not None else {}
             if isinstance(bar_labels, str):
@@ -9152,6 +9326,7 @@ class Axes:
                             alpha=float(alpha),
                         )
                     )
+                self.collections.extend(fb_handles)
                 self._maybe_add_guides(
                     None,
                     colorbar=colorbar,
@@ -9292,8 +9467,10 @@ class Axes:
                 if gy2 is not None
                 else np.ones_like(y1_fin, dtype=bool)
             )
-            if np.any(y1_fin & y2_fin):
-                if step is not None:
+            x_fin = np.isfinite(x_arr)
+            finite_mask = x_fin & y1_fin & y2_fin
+            if np.any(finite_mask):
+                if not np.all(finite_mask):
                     if np.isscalar(gy2):
                         y2_arr = np.full_like(y1_arr, float(gy2))
                     else:
@@ -9301,23 +9478,78 @@ class Axes:
                         y2_arr = np.broadcast_to(
                             np.asarray(y2_num, dtype=np.float64), y1_arr.shape
                         ).copy()
-                    x_out, y1_out, y2_out = _apply_step_fill(x_arr, y1_arr, y2_arr)
+                    seg_col = (
+                        single_col
+                        if single_col is not None
+                        else self._handle.next_cycle_color(self._id)
+                    )
+                    emitted = False
+                    i = 0
+                    n_pts = finite_mask.size
+                    while i < n_pts:
+                        if not finite_mask[i]:
+                            i += 1
+                            continue
+                        j = i + 1
+                        while j < n_pts and finite_mask[j]:
+                            j += 1
+                        sx = x_arr[i:j]
+                        sy1 = y1_arr[i:j]
+                        sy2 = y2_arr[i:j]
+                        if step is not None:
+                            sx, sy1, sy2 = _apply_step_fill(sx, sy1, sy2)
+                        self._handle.add_fill_between(
+                            self._id,
+                            sx,
+                            sy1,
+                            y2=sy2,
+                            color=seg_col,
+                            alpha=float(alpha),
+                            edgecolor=edgecolor,
+                            edgewidth=ew,
+                            label=single_lbl if not emitted else None,
+                            zorder=zorder,
+                            hatch=hatch,
+                        )
+                        emitted = True
+                        i = j
                 else:
-                    x_out, y1_out, y2_out = x_num, y1_num, gy2
-                self._handle.add_fill_between(
-                    self._id,
-                    x_out,
-                    y1_out,
-                    y2=y2_out,
-                    color=single_col,
-                    alpha=float(alpha),
-                    edgecolor=edgecolor,
-                    edgewidth=ew,
-                    label=single_lbl,
-                    zorder=zorder,
-                    hatch=hatch,
-                )
+                    if step is not None:
+                        if np.isscalar(gy2):
+                            y2_arr = np.full_like(y1_arr, float(gy2))
+                        else:
+                            y2_num, _, _ = to_numeric_or_categorical(gy2)
+                            y2_arr = np.broadcast_to(
+                                np.asarray(y2_num, dtype=np.float64), y1_arr.shape
+                            ).copy()
+                        x_out, y1_out, y2_out = _apply_step_fill(x_arr, y1_arr, y2_arr)
+                    else:
+                        x_out, y1_out, y2_out = x_num, y1_num, gy2
+                    self._handle.add_fill_between(
+                        self._id,
+                        x_out,
+                        y1_out,
+                        y2=y2_out,
+                        color=single_col,
+                        alpha=float(alpha),
+                        edgecolor=edgecolor,
+                        edgewidth=ew,
+                        label=single_lbl,
+                        zorder=zorder,
+                        hatch=hatch,
+                    )
 
+        fb_handle = _ArtistHandle(
+            self,
+            kind="patch",
+            label=single_lbl,
+            color=single_col,
+            edgecolor=edgecolor,
+            linewidth=ew,
+            alpha=float(alpha),
+            hatch=hatch,
+        )
+        self.collections.append(fb_handle)
         self._maybe_add_guides(
             None,
             colorbar=colorbar,
@@ -9325,7 +9557,7 @@ class Axes:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return fb_handle
 
     def errorbar(
         self,
@@ -9420,13 +9652,14 @@ class Axes:
             if isinstance(eff_yerr, np.ndarray) and eff_yerr.size == 1
             else eff_yerr
         )
+        eff_eb_color = color if color is not None else c
         self._handle.add_errorbar(
             self._id,
             x_plot,
             y_plot,
             xerr=xerr_arg,
             yerr=yerr_arg,
-            color=color if color is not None else c,
+            color=eff_eb_color,
             linewidth=eff_eb_lw,
             capsize=float(np.asarray(capsize).ravel()[0]),
             marker=marker,
@@ -9435,6 +9668,17 @@ class Axes:
             label=label,
             zorder=zorder,
         )
+        eb_handle = _ArtistHandle(
+            self,
+            kind="line",
+            label=label,
+            color=eff_eb_color,
+            linewidth=eff_eb_lw,
+            marker=marker,
+            markersize=eff_eb_ms,
+            alpha=eff_eb_alpha,
+        )
+        self.lines.append(eb_handle)
         return self
 
     def imshow(
@@ -9704,6 +9948,7 @@ class Axes:
         )
         if auto_cbar_label is not None:
             mappable.cbar_label = auto_cbar_label
+        arr = np.ascontiguousarray(arr, dtype=np.float64)
         self._handle.add_image(
             self._id,
             arr,
@@ -10016,6 +10261,9 @@ class Axes:
         )
         if auto_cbar_label_pm is not None:
             mappable.cbar_label = auto_cbar_label_pm
+        x_edges = np.ascontiguousarray(x_edges, dtype=np.float64)
+        y_edges = np.ascontiguousarray(y_edges, dtype=np.float64)
+        z = np.ascontiguousarray(z, dtype=np.float64)
         self._handle.add_quadmesh(
             self._id,
             x_edges,
@@ -10028,6 +10276,7 @@ class Axes:
             label=label,
             zorder=zorder,
         )
+        self.collections.append(mappable)
         if labels:
             x_centers = 0.5 * (x_edges[:-1] + x_edges[1:])
             y_centers = 0.5 * (y_edges[:-1] + y_edges[1:])
@@ -10175,6 +10424,9 @@ class Axes:
         if cbar_label is not None:
             mappable.cbar_label = cbar_label
         eff_levels = mappable.levels if mappable.levels is not None else levels
+        x = np.ascontiguousarray(x, dtype=np.float64)
+        y = np.ascontiguousarray(y, dtype=np.float64)
+        z = np.ascontiguousarray(z, dtype=np.float64)
         self._last_contour_data = (x, y, z, eff_levels)
         self._handle.add_contour(
             self._id,
@@ -10192,6 +10444,7 @@ class Axes:
             zorder=zorder,
             extend=mappable.extend,
         )
+        self.collections.append(mappable)
         self._maybe_add_guides(
             mappable,
             colorbar=colorbar,
@@ -11605,17 +11858,31 @@ class Axes:
         """Add a horizontal reference line across the axes."""
         if _mp_data.is_datetime_scalar(y):
             self._is_datetime_y = True
+        eff_col = color if color is not None else c
+        eff_lw = linewidth if linewidth is not None else lw
+        eff_ls = linestyle if linestyle is not None else ls
         self._handle.add_hline(
             self._id,
             _mp_data.coerce_coord_scalar(y),
             xmin_frac=float(xmin),
             xmax_frac=float(xmax),
-            color=color if color is not None else c,
-            linewidth=linewidth if linewidth is not None else lw,
-            linestyle=linestyle if linestyle is not None else ls,
+            color=eff_col,
+            linewidth=eff_lw,
+            linestyle=eff_ls,
             alpha=float(alpha),
             label=label,
             zorder=int(round(zorder)) if zorder is not None else None,
+        )
+        self.lines.append(
+            _ArtistHandle(
+                self,
+                kind="line",
+                label=label,
+                color=eff_col,
+                linewidth=eff_lw,
+                linestyle=eff_ls,
+                alpha=float(alpha),
+            )
         )
         return self
 
@@ -11640,17 +11907,31 @@ class Axes:
         """Add a vertical reference line across the axes."""
         if _mp_data.is_datetime_scalar(x):
             self._is_datetime_x = True
+        eff_col = color if color is not None else c
+        eff_lw = linewidth if linewidth is not None else lw
+        eff_ls = linestyle if linestyle is not None else ls
         self._handle.add_vline(
             self._id,
             _mp_data.coerce_coord_scalar(x),
             ymin_frac=float(ymin),
             ymax_frac=float(ymax),
-            color=color if color is not None else c,
-            linewidth=linewidth if linewidth is not None else lw,
-            linestyle=linestyle if linestyle is not None else ls,
+            color=eff_col,
+            linewidth=eff_lw,
+            linestyle=eff_ls,
             alpha=float(alpha),
             label=label,
             zorder=int(round(zorder)) if zorder is not None else None,
+        )
+        self.lines.append(
+            _ArtistHandle(
+                self,
+                kind="line",
+                label=label,
+                color=eff_col,
+                linewidth=eff_lw,
+                linestyle=eff_ls,
+                alpha=float(alpha),
+            )
         )
         return self
 
@@ -12185,15 +12466,18 @@ class Axes:
                 eff_in_axes_frac = False
             if xytext is not None:
                 eff_textcoords = textcoords if textcoords is not None else xycoords
-                if eff_textcoords == "data":
+                if eff_textcoords == "data" and not eff_in_axes_frac:
                     xytext_resolved = (
                         _mp_data.coerce_coord_scalar(xytext[0]),
                         _mp_data.coerce_coord_scalar(xytext[1]),
                     )
+                elif eff_textcoords == "data" and eff_in_axes_frac:
+                    xytext_resolved = (float(xytext[0]), float(xytext[1]))
                 else:
                     xytext_resolved = _resolve_coord(
                         self, xytext, eff_textcoords, ref_xy=xy_resolved
                     )
+                    eff_in_axes_frac = False
             else:
                 xytext_resolved = None
 
@@ -12209,8 +12493,8 @@ class Axes:
             bboxpad=bboxpad,
         )
 
-        if xytext_resolved is not None or arrowprops is not None:
-            props = dict(arrowprops) if arrowprops is not None else {}
+        if arrowprops is not None:
+            props = dict(arrowprops)
             tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
             arrow_lw = (
                 linewidth
@@ -12236,11 +12520,12 @@ class Axes:
             )
             return self
 
+        tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
         self._handle.add_annotation(
             self._id,
             str(text),
-            xy_resolved[0],
-            xy_resolved[1],
+            tx,
+            ty,
             color=color,
             font_size=fs,
             align=eff_ha,
@@ -16055,10 +16340,82 @@ class Axes:
         self._last_mappable = None
         self._insets.clear()
         self._data_insets.clear()
+        self._custom_arrows.clear()
+        self.lines.clear()
+        self.collections.clear()
+        self.patches.clear()
+        self.texts.clear()
+        self.containers.clear()
+        self._labeled_handles.clear()
+        self._last_legend_entries = None
+        self._auto_inverted_x = False
+        self._auto_inverted_y = False
+        self._invert_x = False
+        self._invert_y = False
+        self._user_invert_x = False
+        self._user_invert_y = False
+        self._user_xlim = False
+        self._user_ylim = False
+        self._xlabel_visible = True
+        self._ylabel_visible = True
+        for _meta_k in (
+            "title",
+            "ltitle",
+            "rtitle",
+            "xlabel",
+            "ylabel",
+            "zlabel",
+            "tlabel",
+            "llabel",
+            "rlabel",
+            "titleloc",
+            "titlepad",
+            "xlabelpad",
+            "ylabelpad",
+            "suptitle",
+            "figtitle",
+            "abcpad",
+            "xlim",
+            "ylim",
+            "xticks",
+            "yticks",
+            "xticklabels",
+            "yticklabels",
+            "xtickloc",
+            "ytickloc",
+            "xticklabelloc",
+            "yticklabelloc",
+            "xticklabelsize",
+            "yticklabelsize",
+            "xticklabelweight",
+            "yticklabelweight",
+        ):
+            self._format_meta.pop(_meta_k, None)
         self._nested_container_hidden = False
         self._broken_axis_converted = False
-        if self._figure is not None and hasattr(self._figure, "_external_slots"):
-            self._figure._external_slots.pop(self._id, None)
+        if self._figure is not None:
+            if hasattr(self._figure, "_external_slots"):
+                self._figure._external_slots.pop(self._id, None)
+            if hasattr(self._figure, "_pending_1d_colorbars"):
+                for k in [
+                    k
+                    for k in self._figure._pending_1d_colorbars
+                    if k[0][0] == "axes" and k[0][1] == self._id
+                ]:
+                    slot = self._figure._pending_1d_colorbars.pop(k, None)
+                    if slot is not None:
+                        for p in slot.get("proxies", ()):
+                            p._bind_id(None)
+            if hasattr(self._figure, "_guide_queue"):
+                for k in [
+                    k
+                    for k in self._figure._guide_queue
+                    if k[1][0] == "axes" and k[1][1] == self._id
+                ]:
+                    slot = self._figure._guide_queue.pop(k, None)
+                    if slot is not None:
+                        for p in slot.get("proxies", ()):
+                            p._bind_id(None)
         return self
 
     clear = cla
@@ -16399,6 +16756,7 @@ class Axes:
         gridminor: bool | None = None,
         xgridminor: bool | None = None,
         ygridminor: bool | None = None,
+        tickminor: bool | None = None,
         xtickminor: bool | None = None,
         ytickminor: bool | None = None,
         spines: Any = None,
@@ -16422,6 +16780,9 @@ class Axes:
         ticklen: float | str | None = None,
         xticklen: float | str | None = None,
         yticklen: float | str | None = None,
+        tickminorlen: float | str | None = None,
+        xtickminorlen: float | str | None = None,
+        ytickminorlen: float | str | None = None,
         ticklenratio: float | None = None,
         xticklenratio: float | None = None,
         yticklenratio: float | None = None,
@@ -16674,18 +17035,18 @@ class Axes:
         if eff_yticklabelloc is not None:
             self._format_meta["yticklabelloc"] = eff_yticklabelloc
 
-        raw_xtickloc = (
-            xtickloc
-            if xtickloc is not None
-            else (xloc if xloc is not None else eff_xticklabelloc)
+        raw_xtickloc = xtickloc if xtickloc is not None else xloc
+        raw_ytickloc = ytickloc if ytickloc is not None else yloc
+        rust_x_tick_loc = _normalize_tick_side_for_rust(
+            raw_xtickloc if raw_xtickloc is not None else eff_xticklabelloc, "x"
         )
-        raw_ytickloc = (
-            ytickloc
-            if ytickloc is not None
-            else (yloc if yloc is not None else eff_yticklabelloc)
+        rust_y_tick_loc = _normalize_tick_side_for_rust(
+            raw_ytickloc if raw_ytickloc is not None else eff_yticklabelloc, "y"
         )
-        rust_x_tick_loc = _normalize_tick_side_for_rust(raw_xtickloc, "x")
-        rust_y_tick_loc = _normalize_tick_side_for_rust(raw_ytickloc, "y")
+        rust_xtick_loc = _normalize_tick_loc_for_rust(raw_xtickloc, "x")
+        rust_ytick_loc = _normalize_tick_loc_for_rust(raw_ytickloc, "y")
+        rust_xtick_label_loc = _normalize_tick_loc_for_rust(eff_xticklabelloc, "x")
+        rust_ytick_label_loc = _normalize_tick_loc_for_rust(eff_yticklabelloc, "y")
         rust_x_spine_loc = _normalize_spine_loc_for_rust(eff_xspineloc)
         rust_y_spine_loc = _normalize_spine_loc_for_rust(eff_yspineloc)
 
@@ -16811,6 +17172,12 @@ class Axes:
 
         eff_xticklen = _coerce_unit_pt(xticklen if xticklen is not None else ticklen)
         eff_yticklen = _coerce_unit_pt(yticklen if yticklen is not None else ticklen)
+        eff_xtickminorlen = _coerce_unit_pt(
+            xtickminorlen if xtickminorlen is not None else tickminorlen
+        )
+        eff_ytickminorlen = _coerce_unit_pt(
+            ytickminorlen if ytickminorlen is not None else tickminorlen
+        )
         if eff_xticklen is not None:
             self._xticklen_pt = eff_xticklen
         if eff_yticklen is not None:
@@ -16886,15 +17253,16 @@ class Axes:
         gy = ygrid if ygrid is not None else (grid if grid is not None else rgrid)
         gmx = xgridminor if xgridminor is not None else gridminor
         gmy = ygridminor if ygridminor is not None else gridminor
+        eff_minor = tickminor if tickminor is not None else minor
         mx = (
             xminor
             if xminor is not None
-            else (xtickminor if xtickminor is not None else minor)
+            else (xtickminor if xtickminor is not None else eff_minor)
         )
         my = (
             yminor
             if yminor is not None
-            else (ytickminor if ytickminor is not None else minor)
+            else (ytickminor if ytickminor is not None else eff_minor)
         )
         ix = invert_x if invert_x is not None else xreverse
         iy = invert_y if invert_y is not None else yreverse
@@ -16992,23 +17360,59 @@ class Axes:
             if resolved_yscale is None:
                 resolved_yscale = "datetime"
 
-        # Merge xmin/xmax and ymin/ymax (keep xbounds/ybounds routed to Rust x_bounds/y_bounds!)
-        eff_xlim: tuple[float, float] | None = (
-            (
-                _mp_data.coerce_coord_scalar(xlim[0]),
-                _mp_data.coerce_coord_scalar(xlim[1]),
-            )
-            if xlim is not None
-            else None
-        )
-        eff_ylim: tuple[float, float] | None = (
-            (
-                _mp_data.coerce_coord_scalar(ylim[0]),
-                _mp_data.coerce_coord_scalar(ylim[1]),
-            )
-            if ylim is not None
-            else None
-        )
+        # Lazy layout lookup only when needed for partial xlim/ylim, xmin/xmax/ymin/ymax, or fallback locator/formatter
+        cached_layout: dict[str, Any] | None = None
+
+        def _get_ax_layout() -> dict[str, Any] | None:
+            nonlocal cached_layout
+            if cached_layout is None:
+                try:
+                    full_layout = json.loads(self._handle.layout_json())
+                    cached_layout = _find_axes_layout_entry(full_layout, self._id)
+                except Exception:
+                    return None
+            return cached_layout
+
+        # Merge xlim/ylim (including partial None bounds resolved against displayed limits)
+        # with xmin/xmax/ymin/ymax
+        eff_xlim: tuple[float, float] | None = None
+        if xlim is not None:
+            x0_raw, x1_raw = xlim[0], xlim[1]
+            if x0_raw is None or x1_raw is None:
+                cur_x_lo, cur_x_hi = self.get_xlim()
+                eff_xlim = (
+                    _mp_data.coerce_coord_scalar(x0_raw)
+                    if x0_raw is not None
+                    else float(cur_x_lo),
+                    _mp_data.coerce_coord_scalar(x1_raw)
+                    if x1_raw is not None
+                    else float(cur_x_hi),
+                )
+            else:
+                eff_xlim = (
+                    _mp_data.coerce_coord_scalar(x0_raw),
+                    _mp_data.coerce_coord_scalar(x1_raw),
+                )
+
+        eff_ylim: tuple[float, float] | None = None
+        if ylim is not None:
+            y0_raw, y1_raw = ylim[0], ylim[1]
+            if y0_raw is None or y1_raw is None:
+                cur_y_lo, cur_y_hi = self.get_ylim()
+                eff_ylim = (
+                    _mp_data.coerce_coord_scalar(y0_raw)
+                    if y0_raw is not None
+                    else float(cur_y_lo),
+                    _mp_data.coerce_coord_scalar(y1_raw)
+                    if y1_raw is not None
+                    else float(cur_y_hi),
+                )
+            else:
+                eff_ylim = (
+                    _mp_data.coerce_coord_scalar(y0_raw),
+                    _mp_data.coerce_coord_scalar(y1_raw),
+                )
+
         eff_xbounds: tuple[float, float] | None = (
             (
                 _mp_data.coerce_coord_scalar(xbounds[0]),
@@ -17025,19 +17429,6 @@ class Axes:
             if ybounds is not None
             else None
         )
-
-        # Lazy layout lookup only when needed for xmin/xmax/ymin/ymax or fallback locator/formatter
-        cached_layout: dict[str, Any] | None = None
-
-        def _get_ax_layout() -> dict[str, Any] | None:
-            nonlocal cached_layout
-            if cached_layout is None:
-                try:
-                    full_layout = json.loads(self._handle.layout_json())
-                    cached_layout = _find_axes_layout_entry(full_layout, self._id)
-                except Exception:
-                    return None
-            return cached_layout
 
         if eff_xlim is None and (xmin is not None or xmax is not None):
             ax_lay = _get_ax_layout()
@@ -17594,19 +17985,53 @@ class Axes:
         if ylabel is not None:
             self._format_meta["ylabel"] = str(ylabel)
         if eff_xlim is not None:
-            self._format_meta["xlim"] = eff_xlim
-            self._user_xlim = True
-            if ix is None and eff_xlim[0] < eff_xlim[1] and self._auto_inverted_x:
+            lo_x_lim, hi_x_lim = eff_xlim
+            if (
+                math.isfinite(lo_x_lim)
+                and math.isfinite(hi_x_lim)
+                and lo_x_lim > hi_x_lim
+            ):
+                eff_xlim = (hi_x_lim, lo_x_lim)
+                if ix is None:
+                    ix = True
+                    self._invert_x = True
+                    self._auto_inverted_x = True
+            elif (
+                math.isfinite(lo_x_lim)
+                and math.isfinite(hi_x_lim)
+                and lo_x_lim < hi_x_lim
+                and ix is None
+            ):
                 ix = False
                 self._invert_x = False
                 self._auto_inverted_x = False
+                self._user_invert_x = False
+            self._format_meta["xlim"] = eff_xlim
+            self._user_xlim = True
         if eff_ylim is not None:
-            self._format_meta["ylim"] = eff_ylim
-            self._user_ylim = True
-            if iy is None and eff_ylim[0] < eff_ylim[1] and self._auto_inverted_y:
+            lo_y_lim, hi_y_lim = eff_ylim
+            if (
+                math.isfinite(lo_y_lim)
+                and math.isfinite(hi_y_lim)
+                and lo_y_lim > hi_y_lim
+            ):
+                eff_ylim = (hi_y_lim, lo_y_lim)
+                if iy is None:
+                    iy = True
+                    self._invert_y = True
+                    self._auto_inverted_y = True
+            elif (
+                math.isfinite(lo_y_lim)
+                and math.isfinite(hi_y_lim)
+                and lo_y_lim < hi_y_lim
+                and iy is None
+            ):
                 iy = False
                 self._invert_y = False
                 self._auto_inverted_y = False
+                self._user_invert_y = False
+            self._format_meta["ylim"] = eff_ylim
+            self._user_ylim = True
         if eff_xticks is not None and not isinstance(
             eff_xticks, (int, float, np.number)
         ):
@@ -17702,6 +18127,10 @@ class Axes:
             tick_rotation_y=float(rot_y) if rot_y is not None else None,
             x_tick_loc=rust_x_tick_loc,
             y_tick_loc=rust_y_tick_loc,
+            xtick_loc=rust_xtick_loc,
+            ytick_loc=rust_ytick_loc,
+            xtick_label_loc=rust_xtick_label_loc,
+            ytick_label_loc=rust_ytick_label_loc,
             tick_dir_x=eff_xtickdir,
             tick_dir_y=eff_ytickdir,
             x_bounds=eff_xbounds,
@@ -17733,6 +18162,8 @@ class Axes:
             y_color=ycolor if ycolor is not None else color,
             xtick_len_pt=eff_xticklen,
             ytick_len_pt=eff_yticklen,
+            xtick_minor_len_pt=eff_xtickminorlen,
+            ytick_minor_len_pt=eff_ytickminorlen,
             xtick_width_pt=eff_xtickwidth,
             ytick_width_pt=eff_ytickwidth,
             title_pad_pt=_coerce_unit_pt(titlepad),
@@ -17896,6 +18327,13 @@ class Axes:
         set_ternary_label(self, "r", label, color=color, fontsize=fontsize)
         return self
 
+    def _live_axes_inversion(self) -> tuple[bool, bool]:
+        try:
+            inv_x, inv_y = self._handle.axes_inversion(self._id)
+            return (bool(inv_x), bool(inv_y))
+        except Exception:
+            return (bool(self._invert_x), bool(self._invert_y))
+
     def set_xlim(
         self,
         left: Any = None,
@@ -17912,29 +18350,42 @@ class Axes:
             right = xmax
         if left is None and right is None:
             return self
-        has_dt = False
         if right is None and isinstance(left, (tuple, list, np.ndarray)):
-            has_dt = _mp_data.is_datetime_scalar(
-                left[0]
-            ) or _mp_data.is_datetime_scalar(left[1])
-            lo = _mp_data.coerce_coord_scalar(left[0])
-            hi = _mp_data.coerce_coord_scalar(left[1])
+            raw_lo, raw_hi = left[0], left[1]
         else:
+            raw_lo, raw_hi = left, right
+        if raw_lo is None and raw_hi is None:
+            return self
+        has_dt = _mp_data.is_datetime_scalar(raw_lo) or _mp_data.is_datetime_scalar(
+            raw_hi
+        )
+        if raw_lo is None or raw_hi is None:
             cur_lo, cur_hi = self.get_xlim()
-            has_dt = _mp_data.is_datetime_scalar(left) or _mp_data.is_datetime_scalar(
-                right
-            )
-            lo = _mp_data.coerce_coord_scalar(left) if left is not None else cur_lo
-            hi = _mp_data.coerce_coord_scalar(right) if right is not None else cur_hi
-        fmt_kw: dict[str, Any] = {"xlim": (lo, hi)}
+            lo = _mp_data.coerce_coord_scalar(raw_lo) if raw_lo is not None else cur_lo
+            hi = _mp_data.coerce_coord_scalar(raw_hi) if raw_hi is not None else cur_hi
+        else:
+            lo = _mp_data.coerce_coord_scalar(raw_lo)
+            hi = _mp_data.coerce_coord_scalar(raw_hi)
+        fmt_kw: dict[str, Any] = {}
         if has_dt:
             self._is_datetime_x = True
             fmt_kw["xscale"] = "datetime"
-        if lo < hi and self._auto_inverted_x and not self._user_invert_x:
-            self._invert_x = False
-            self._auto_inverted_x = False
-            fmt_kw["invert_x"] = False
-        self._format_meta["xlim"] = (lo, hi)
+        if math.isfinite(lo) and math.isfinite(hi) and lo > hi:
+            ordered = (hi, lo)
+            self._invert_x = True
+            self._auto_inverted_x = True
+            fmt_kw["xlim"] = ordered
+            fmt_kw["invert_x"] = True
+            self._format_meta["xlim"] = ordered
+        else:
+            ordered = (lo, hi)
+            fmt_kw["xlim"] = ordered
+            if math.isfinite(lo) and math.isfinite(hi) and lo < hi:
+                self._invert_x = False
+                self._auto_inverted_x = False
+                self._user_invert_x = False
+                fmt_kw["invert_x"] = False
+            self._format_meta["xlim"] = ordered
         self._user_xlim = True
         self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
@@ -17942,18 +18393,21 @@ class Axes:
         return self
 
     def get_xlim(self) -> tuple[float, float]:
+        inv_x, _ = self._live_axes_inversion()
         if "xlim" in self._format_meta:
             lo, hi = self._format_meta["xlim"]
-            return (float(lo), float(hi))
+            lo_f, hi_f = float(lo), float(hi)
+            return (hi_f, lo_f) if (inv_x and lo_f < hi_f) else (lo_f, hi_f)
         try:
             layout = json.loads(self._handle.layout_json())
             ax_lay = _find_axes_layout_entry(layout, self._id)
             if ax_lay is not None and "x_bounds" in ax_lay:
                 bx = ax_lay["x_bounds"]
-                return (float(bx[0]), float(bx[1]))
+                lo_f, hi_f = float(bx[0]), float(bx[1])
+                return (hi_f, lo_f) if (inv_x and lo_f < hi_f) else (lo_f, hi_f)
         except Exception:
             pass
-        return (0.0, 1.0)
+        return (1.0, 0.0) if inv_x else (0.0, 1.0)
 
     def set_ylim(
         self,
@@ -17971,29 +18425,42 @@ class Axes:
             top = ymax
         if bottom is None and top is None:
             return self
-        has_dt = False
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
-            has_dt = _mp_data.is_datetime_scalar(
-                bottom[0]
-            ) or _mp_data.is_datetime_scalar(bottom[1])
-            lo = _mp_data.coerce_coord_scalar(bottom[0])
-            hi = _mp_data.coerce_coord_scalar(bottom[1])
+            raw_lo, raw_hi = bottom[0], bottom[1]
         else:
+            raw_lo, raw_hi = bottom, top
+        if raw_lo is None and raw_hi is None:
+            return self
+        has_dt = _mp_data.is_datetime_scalar(raw_lo) or _mp_data.is_datetime_scalar(
+            raw_hi
+        )
+        if raw_lo is None or raw_hi is None:
             cur_lo, cur_hi = self.get_ylim()
-            has_dt = _mp_data.is_datetime_scalar(bottom) or _mp_data.is_datetime_scalar(
-                top
-            )
-            lo = _mp_data.coerce_coord_scalar(bottom) if bottom is not None else cur_lo
-            hi = _mp_data.coerce_coord_scalar(top) if top is not None else cur_hi
-        fmt_kw: dict[str, Any] = {"ylim": (lo, hi)}
+            lo = _mp_data.coerce_coord_scalar(raw_lo) if raw_lo is not None else cur_lo
+            hi = _mp_data.coerce_coord_scalar(raw_hi) if raw_hi is not None else cur_hi
+        else:
+            lo = _mp_data.coerce_coord_scalar(raw_lo)
+            hi = _mp_data.coerce_coord_scalar(raw_hi)
+        fmt_kw: dict[str, Any] = {}
         if has_dt:
             self._is_datetime_y = True
             fmt_kw["yscale"] = "datetime"
-        if lo < hi and self._auto_inverted_y and not self._user_invert_y:
-            self._invert_y = False
-            self._auto_inverted_y = False
-            fmt_kw["invert_y"] = False
-        self._format_meta["ylim"] = (lo, hi)
+        if math.isfinite(lo) and math.isfinite(hi) and lo > hi:
+            ordered = (hi, lo)
+            self._invert_y = True
+            self._auto_inverted_y = True
+            fmt_kw["ylim"] = ordered
+            fmt_kw["invert_y"] = True
+            self._format_meta["ylim"] = ordered
+        else:
+            ordered = (lo, hi)
+            fmt_kw["ylim"] = ordered
+            if math.isfinite(lo) and math.isfinite(hi) and lo < hi:
+                self._invert_y = False
+                self._auto_inverted_y = False
+                self._user_invert_y = False
+                fmt_kw["invert_y"] = False
+            self._format_meta["ylim"] = ordered
         self._user_ylim = True
         self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
@@ -18001,18 +18468,21 @@ class Axes:
         return self
 
     def get_ylim(self) -> tuple[float, float]:
+        _, inv_y = self._live_axes_inversion()
         if "ylim" in self._format_meta:
             lo, hi = self._format_meta["ylim"]
-            return (float(lo), float(hi))
+            lo_f, hi_f = float(lo), float(hi)
+            return (hi_f, lo_f) if (inv_y and lo_f < hi_f) else (lo_f, hi_f)
         try:
             layout = json.loads(self._handle.layout_json())
             ax_lay = _find_axes_layout_entry(layout, self._id)
             if ax_lay is not None and "y_bounds" in ax_lay:
                 by = ax_lay["y_bounds"]
-                return (float(by[0]), float(by[1]))
+                lo_f, hi_f = float(by[0]), float(by[1])
+                return (hi_f, lo_f) if (inv_y and lo_f < hi_f) else (lo_f, hi_f)
         except Exception:
             pass
-        return (0.0, 1.0)
+        return (1.0, 0.0) if inv_y else (0.0, 1.0)
 
     def get_xticks(self, *, minor: bool = False) -> np.ndarray:
         if not minor and "xticks" in self._format_meta:
@@ -18046,7 +18516,7 @@ class Axes:
         vis = self._format_meta.get("xticklabelloc") not in (False, "none", "neither")
         if not minor and "xticklabels" in self._format_meta:
             return [
-                _TickLabelProxy(str(s), visible=vis)
+                _TickLabelProxy(str(s), visible=vis, ax=self, axis="x")
                 for s in self._format_meta["xticklabels"]
             ]
         try:
@@ -18056,7 +18526,10 @@ class Axes:
                 key = "minor" if minor else "major"
                 ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
                 return [
-                    _TickLabelProxy(str(t.get("label", "")), visible=vis) for t in ticks
+                    _TickLabelProxy(
+                        str(t.get("label", "")), visible=vis, ax=self, axis="x"
+                    )
+                    for t in ticks
                 ]
         except Exception:
             pass
@@ -18066,7 +18539,7 @@ class Axes:
         vis = self._format_meta.get("yticklabelloc") not in (False, "none", "neither")
         if not minor and "yticklabels" in self._format_meta:
             return [
-                _TickLabelProxy(str(s), visible=vis)
+                _TickLabelProxy(str(s), visible=vis, ax=self, axis="y")
                 for s in self._format_meta["yticklabels"]
             ]
         try:
@@ -18076,7 +18549,10 @@ class Axes:
                 key = "minor" if minor else "major"
                 ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
                 return [
-                    _TickLabelProxy(str(t.get("label", "")), visible=vis) for t in ticks
+                    _TickLabelProxy(
+                        str(t.get("label", "")), visible=vis, ax=self, axis="y"
+                    )
+                    for t in ticks
                 ]
         except Exception:
             pass
@@ -18128,24 +18604,26 @@ class Axes:
         return self
 
     def invert_xaxis(self) -> Axes:
-        self._invert_x = not self._invert_x
+        cur_x, _ = self._live_axes_inversion()
+        self._invert_x = not cur_x
         self._user_invert_x = True
         self._auto_inverted_x = False
         self._handle.format_axes(self._id, invert_x=self._invert_x)
         return self
 
     def invert_yaxis(self) -> Axes:
-        self._invert_y = not self._invert_y
+        _, cur_y = self._live_axes_inversion()
+        self._invert_y = not cur_y
         self._user_invert_y = True
         self._auto_inverted_y = False
         self._handle.format_axes(self._id, invert_y=self._invert_y)
         return self
 
     def xaxis_inverted(self) -> bool:
-        return bool(self._invert_x)
+        return self._live_axes_inversion()[0]
 
     def yaxis_inverted(self) -> bool:
-        return bool(self._invert_y)
+        return self._live_axes_inversion()[1]
 
     def set_aspect(
         self,
@@ -18241,6 +18719,7 @@ class Axes:
         self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         str_labels = [str(s) for s in labels]
+        self._format_meta["xticklabels"] = str_labels
         rot_val = (
             (
                 90.0
@@ -18250,17 +18729,41 @@ class Axes:
             if rotation is not None
             else None
         )
-        self._handle.format_axes(
-            self._id,
-            xticklabels=str_labels,
-            tick_rotation_x=rot_val,
-        )
-        return [_TextProxy(s) for s in str_labels]
+        fs_raw = kwargs.get("fontsize", kwargs.get("size"))
+        fs_pt = _coerce_fontsize_pt(fs_raw) if fs_raw is not None else None
+        col = kwargs.get("color")
+        fw = kwargs.get("fontweight", kwargs.get("weight"))
+        fmt_kw: dict[str, Any] = {
+            "xticklabels": str_labels,
+            "tick_rotation_x": rot_val,
+        }
+        if fw is not None:
+            self._format_meta["xticklabelweight"] = str(fw)
+            fmt_kw["tick_label_weight_x"] = str(fw)
+        if fs_pt is not None:
+            fmt_kw["tick_label_size_x"] = fs_pt
+            self._format_meta["xticklabelsize"] = fs_pt
+        if col is not None:
+            fmt_kw["x_color"] = str(col)
+            self._format_meta["xcolor"] = str(col)
+        self._handle.format_axes(self._id, **fmt_kw)
+        proxies = [_TextProxy(s) for s in str_labels]
+        for p in proxies:
+            if rot_val is not None:
+                p.set_rotation(rot_val)
+            if fs_pt is not None:
+                p.set_fontsize(fs_pt)
+            if col is not None:
+                p.set_color(col)
+            if fw is not None:
+                p.set_fontweight(fw)
+        return proxies
 
     def set_yticklabels(
         self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
         str_labels = [str(s) for s in labels]
+        self._format_meta["yticklabels"] = str_labels
         rot_val = (
             (
                 90.0
@@ -18270,12 +18773,35 @@ class Axes:
             if rotation is not None
             else None
         )
-        self._handle.format_axes(
-            self._id,
-            yticklabels=str_labels,
-            tick_rotation_y=rot_val,
-        )
-        return [_TextProxy(s) for s in str_labels]
+        fs_raw = kwargs.get("fontsize", kwargs.get("size"))
+        fs_pt = _coerce_fontsize_pt(fs_raw) if fs_raw is not None else None
+        col = kwargs.get("color")
+        fw = kwargs.get("fontweight", kwargs.get("weight"))
+        fmt_kw: dict[str, Any] = {
+            "yticklabels": str_labels,
+            "tick_rotation_y": rot_val,
+        }
+        if fw is not None:
+            self._format_meta["yticklabelweight"] = str(fw)
+            fmt_kw["tick_label_weight_y"] = str(fw)
+        if fs_pt is not None:
+            fmt_kw["tick_label_size_y"] = fs_pt
+            self._format_meta["yticklabelsize"] = fs_pt
+        if col is not None:
+            fmt_kw["y_color"] = str(col)
+            self._format_meta["ycolor"] = str(col)
+        self._handle.format_axes(self._id, **fmt_kw)
+        proxies = [_TextProxy(s) for s in str_labels]
+        for p in proxies:
+            if rot_val is not None:
+                p.set_rotation(rot_val)
+            if fs_pt is not None:
+                p.set_fontsize(fs_pt)
+            if col is not None:
+                p.set_color(col)
+            if fw is not None:
+                p.set_fontweight(fw)
+        return proxies
 
     def set_facecolor(self, color: str) -> Axes:
         self._handle.format_axes(self._id, facecolor=color)
@@ -18329,11 +18855,46 @@ class Axes:
         self._tick_params_meta[(ax_norm, which_norm)] = dict(kwargs)
         fmt_kw: dict[str, Any] = {}
 
-        if which_norm in ("minor", "both"):
+        tlen = kwargs.get("length")
+        tlen_f = float(tlen) if tlen is not None else None
+
+        if which_norm == "minor":
+            if tlen_f is not None and tlen_f == 0.0:
+                if ax_norm in ("both", "x"):
+                    fmt_kw["xtickminor"] = False
+                    fmt_kw["xtickminorlen"] = 0.0
+                if ax_norm in ("both", "y"):
+                    fmt_kw["ytickminor"] = False
+                    fmt_kw["ytickminorlen"] = 0.0
+            else:
+                if ax_norm in ("both", "x"):
+                    fmt_kw["xtickminor"] = True
+                    if tlen_f is not None:
+                        fmt_kw["xtickminorlen"] = tlen_f
+                if ax_norm in ("both", "y"):
+                    fmt_kw["ytickminor"] = True
+                    if tlen_f is not None:
+                        fmt_kw["ytickminorlen"] = tlen_f
+        elif which_norm == "major":
+            if tlen_f is not None:
+                if ax_norm == "both":
+                    fmt_kw["ticklen"] = tlen_f
+                elif ax_norm == "x":
+                    fmt_kw["xticklen"] = tlen_f
+                else:
+                    fmt_kw["yticklen"] = tlen_f
+        else:  # which_norm == "both"
+            enable_minor = tlen_f is None or tlen_f > 0.0
             if ax_norm in ("both", "x"):
-                fmt_kw["xtickminor"] = True
+                fmt_kw["xtickminor"] = enable_minor
+                if tlen_f is not None:
+                    fmt_kw["xticklen"] = tlen_f
+                    fmt_kw["xtickminorlen"] = tlen_f
             if ax_norm in ("both", "y"):
-                fmt_kw["ytickminor"] = True
+                fmt_kw["ytickminor"] = enable_minor
+                if tlen_f is not None:
+                    fmt_kw["yticklen"] = tlen_f
+                    fmt_kw["ytickminorlen"] = tlen_f
 
         direction = kwargs.get("direction")
         if direction is not None:
@@ -18378,15 +18939,6 @@ class Axes:
             if ax_norm in ("both", "y"):
                 fmt_kw["yrotation"] = float(rot)
 
-        tlen = kwargs.get("length")
-        if tlen is not None:
-            if ax_norm == "both":
-                fmt_kw["ticklen"] = float(tlen)
-            elif ax_norm == "x":
-                fmt_kw["xticklen"] = float(tlen)
-            else:
-                fmt_kw["yticklen"] = float(tlen)
-
         twidth = kwargs.get("width")
         if twidth is not None:
             if ax_norm == "both":
@@ -18396,37 +18948,116 @@ class Axes:
             else:
                 fmt_kw["ytickwidth"] = float(twidth)
 
+        def _sides_from_loc(raw: Any, default_side: str) -> set[str]:
+            if raw is None:
+                return {default_side}
+            if raw is False:
+                return set()
+            if raw is True:
+                return {default_side}
+            s = str(raw).strip().lower()
+            if s in ("neither", "none", "off", "false", ""):
+                return set()
+            if s in ("both", "all"):
+                return (
+                    {"top", "bottom"}
+                    if default_side in ("top", "bottom")
+                    else {"left", "right"}
+                )
+            if s in ("t", "top"):
+                return {"top"}
+            if s in ("b", "bottom"):
+                return {"bottom"}
+            if s in ("l", "left"):
+                return {"left"}
+            if s in ("r", "right"):
+                return {"right"}
+            return {default_side}
+
+        def _loc_from_sides(sides: set[str], primary: str, secondary: str) -> str:
+            if primary in sides and secondary in sides:
+                return "both"
+            if primary in sides:
+                return primary
+            if secondary in sides:
+                return secondary
+            return "neither"
+
         if ax_norm in ("both", "x"):
             top_v = kwargs.get("top")
             bot_v = kwargs.get("bottom")
             ltop_v = kwargs.get("labeltop")
             lbot_v = kwargs.get("labelbottom")
-            t_on = top_v if top_v is not None else ltop_v
-            b_on = bot_v if bot_v is not None else lbot_v
-            if t_on is True and b_on is False:
-                fmt_kw["xtickloc"] = "top"
-            elif b_on is True and t_on is False:
-                fmt_kw["xtickloc"] = "bottom"
-            elif t_on is True and b_on is None:
-                fmt_kw["xtickloc"] = "top"
-            elif b_on is True and t_on is None:
-                fmt_kw["xtickloc"] = "bottom"
+            if which_norm == "minor":
+                if (bot_v is False and top_v is not True) or (
+                    top_v is False and bot_v is False
+                ):
+                    fmt_kw["xtickminor"] = False
+            else:
+                if top_v is not None or bot_v is not None:
+                    x_sides = _sides_from_loc(
+                        self._format_meta.get("xtickloc"), "bottom"
+                    )
+                    if top_v is True:
+                        x_sides.add("top")
+                    elif top_v is False:
+                        x_sides.discard("top")
+                    if bot_v is True:
+                        x_sides.add("bottom")
+                    elif bot_v is False:
+                        x_sides.discard("bottom")
+                    fmt_kw["xtickloc"] = _loc_from_sides(x_sides, "bottom", "top")
+
+                if ltop_v is not None or lbot_v is not None:
+                    xl_sides = _sides_from_loc(
+                        self._format_meta.get("xticklabelloc"), "bottom"
+                    )
+                    if ltop_v is True:
+                        xl_sides.add("top")
+                    elif ltop_v is False:
+                        xl_sides.discard("top")
+                    if lbot_v is True:
+                        xl_sides.add("bottom")
+                    elif lbot_v is False:
+                        xl_sides.discard("bottom")
+                    fmt_kw["xticklabelloc"] = _loc_from_sides(xl_sides, "bottom", "top")
 
         if ax_norm in ("both", "y"):
             left_v = kwargs.get("left")
             right_v = kwargs.get("right")
             lleft_v = kwargs.get("labelleft")
             lright_v = kwargs.get("labelright")
-            l_on = left_v if left_v is not None else lleft_v
-            r_on = right_v if right_v is not None else lright_v
-            if r_on is True and l_on is False:
-                fmt_kw["ytickloc"] = "right"
-            elif l_on is True and r_on is False:
-                fmt_kw["ytickloc"] = "left"
-            elif r_on is True and l_on is None:
-                fmt_kw["ytickloc"] = "right"
-            elif l_on is True and r_on is None:
-                fmt_kw["ytickloc"] = "left"
+            if which_norm == "minor":
+                if (left_v is False and right_v is not True) or (
+                    left_v is False and right_v is False
+                ):
+                    fmt_kw["ytickminor"] = False
+            else:
+                if left_v is not None or right_v is not None:
+                    y_sides = _sides_from_loc(self._format_meta.get("ytickloc"), "left")
+                    if left_v is True:
+                        y_sides.add("left")
+                    elif left_v is False:
+                        y_sides.discard("left")
+                    if right_v is True:
+                        y_sides.add("right")
+                    elif right_v is False:
+                        y_sides.discard("right")
+                    fmt_kw["ytickloc"] = _loc_from_sides(y_sides, "left", "right")
+
+                if lleft_v is not None or lright_v is not None:
+                    yl_sides = _sides_from_loc(
+                        self._format_meta.get("yticklabelloc"), "left"
+                    )
+                    if lleft_v is True:
+                        yl_sides.add("left")
+                    elif lleft_v is False:
+                        yl_sides.discard("left")
+                    if lright_v is True:
+                        yl_sides.add("right")
+                    elif lright_v is False:
+                        yl_sides.discard("right")
+                    fmt_kw["yticklabelloc"] = _loc_from_sides(yl_sides, "left", "right")
 
         if fmt_kw:
             self.format(**fmt_kw)
@@ -18757,6 +19388,8 @@ class Axes:
         linewidth: float | str | None = None,
         lw: float | str | None = None,
         labelloc: str | None = None,
+        labelsize: float | str | None = None,
+        ticklabelsize: float | str | None = None,
         labelweight: str | None = None,
         labelrotation: float | None = None,
         extendsize: float | str | None = None,
@@ -19078,6 +19711,8 @@ class Axes:
             "tick_dir": str(tickdir) if tickdir is not None else None,
             "minor_ticks": bool(minorticks) if minorticks is not None else None,
             "label_loc": str(labelloc) if labelloc is not None else None,
+            "label_size": _coerce_fontsize_pt(labelsize),
+            "tick_label_size": _coerce_fontsize_pt(ticklabelsize),
             "label_weight": str(labelweight) if labelweight is not None else None,
             "label_rotation": float(labelrotation)
             if labelrotation is not None
@@ -19093,7 +19728,7 @@ class Axes:
         target_key = ("axes", self._id, None, None, None, None)
         norm_loc = _normalize_guide_loc(eff_side, "r")
         if self._figure is not None and hasattr(self._figure, "_handle_colorbar_queue"):
-            self._figure._handle_colorbar_queue(
+            cb_id, slot_ref = self._figure._handle_colorbar_queue(
                 target_key=target_key,
                 norm_loc=norm_loc,
                 queue=bool(queue),
@@ -19102,12 +19737,14 @@ class Axes:
                 explicit_vmin=(vmin is not None),
                 explicit_vmax=(vmax is not None),
             )
-        else:
-            self._handle.add_colorbar(
-                target_kind="axes",
-                axes_id=self._id,
-                **cb_kw,
+            return self._figure._make_colorbar_proxy(
+                cb_id, slot_ref, host_ax=self, fallback=self
             )
+        self._handle.add_colorbar(
+            target_kind="axes",
+            axes_id=self._id,
+            **cb_kw,
+        )
         return self
 
     # ------------------------------------------------------------------

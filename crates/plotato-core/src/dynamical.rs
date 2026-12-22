@@ -920,6 +920,10 @@ pub fn apply_trajectory(
                 head_length: head_len,
                 head_width,
                 font_size: None,
+                clip_text: None,
+                clip_ha: None,
+                clip_va: None,
+                clip_pad_pt: None,
             });
             arrows_emitted += 1;
         }

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 372,
+    "python_top": 374,
     "python_figure": 47,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 721,
-    "rust": 267,
+    "python_total": 723,
+    "rust": 269,
     "julia": 131,
     "c_abi": 125,
-    "all": 1244
+    "all": 1248
   },
   "python": {
     "top_level": [
@@ -7193,6 +7193,40 @@
         ],
         "returns": "np.ndarray",
         "example": "import plotato as plt\nimport numpy as np\n\nxc = np.array([[0.5, 1.5], [0.5, 1.5]])\nedges = plt.edges2d(xc)\nfig, ax = plt.subplots()\nax.pcolormesh(edges, edges.T, np.array([[1.0, 2.0], [3.0, 4.0]]))\nplt.show()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-embed_html_runtime_js",
+        "symbol": "plt.embed_html_runtime_js",
+        "name": "embed_html_runtime_js",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.embed_html_runtime_js()",
+        "full_signature": "plt.embed_html_runtime_js()",
+        "desc": "Return the shared JS runtime defining `window.__plotatoInitEmbed(embedId)`.",
+        "full_desc": "Return the shared JS runtime defining `window.__plotatoInitEmbed(embedId)`.\n\nInclude this script once per HTML page when rendering multiple figures with\n`fig.to_embed_html(include_js=False)`.",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nresult = plt.embed_html_runtime_js()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-embed_html_script_tag",
+        "symbol": "plt.embed_html_script_tag",
+        "name": "embed_html_script_tag",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.embed_html_script_tag()",
+        "full_signature": "plt.embed_html_script_tag()",
+        "desc": "Return a `<script>...</script>` tag wrapping `embed_html_runtime_js()`.",
+        "full_desc": "Return a `<script>...</script>` tag wrapping `embed_html_runtime_js()`.",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nresult = plt.embed_html_script_tag()",
         "icon": ""
       },
       {
@@ -23024,7 +23058,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.colorbar(mappable=None, cax=None, ax=None, loc='r', side=None, span=None, row=None, col=None, rows, ...)",
-        "full_signature": "fig.colorbar(mappable=None, cax=None, ax=None, loc='r', side=None, span=None, row=None, col=None, rows=None, cols=None, cmap=None, vmin=None, vmax=None, label=None, ticks=None, ticklabels=None, width=None, pad=None, extend=None, length=None, shrink=None, length_frac=None, draw_edges=None, drawedges=None, reverse=None, tick_loc=None, tickloc=None, ticklen=None, tickdir=None, minorticks=None, labelloc=None, labelweight=None, labelrotation=None, extendsize=None, extendfrac=None, extendrect=None, frame=None, frameon=None, framealpha=None, discrete=None, levels=None, norm=None, locator=None, formatter=None, format=None, align=None, queue=False, **extra_cb_kw)",
+        "full_signature": "fig.colorbar(mappable=None, cax=None, ax=None, loc='r', side=None, span=None, row=None, col=None, rows=None, cols=None, cmap=None, vmin=None, vmax=None, label=None, ticks=None, ticklabels=None, width=None, pad=None, extend=None, length=None, shrink=None, length_frac=None, draw_edges=None, drawedges=None, reverse=None, tick_loc=None, tickloc=None, ticklen=None, tickdir=None, minorticks=None, labelloc=None, labelsize=None, ticklabelsize=None, labelweight=None, labelrotation=None, extendsize=None, extendfrac=None, extendrect=None, frame=None, frameon=None, framealpha=None, discrete=None, levels=None, norm=None, locator=None, formatter=None, format=None, align=None, queue=False, **extra_cb_kw)",
         "desc": "Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf`).",
         "full_desc": "Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables).\n\nAdds a figure-level colorbar along an outer edge or spanning selected grid rows and columns. Automatically uses discrete levels when given a filled contour mappable.",
         "params": [
@@ -23213,6 +23247,18 @@
             "type": "str | None",
             "default": "None",
             "desc": "Side of the colorbar on which the label is rendered."
+          },
+          {
+            "name": "labelsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ticklabelsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "labelweight",
@@ -24839,11 +24885,24 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_embed_html()",
-        "full_signature": "fig.to_embed_html()",
+        "signature": "fig.to_embed_html(include_js=True, facecolor=None)",
+        "full_signature": "fig.to_embed_html(include_js=True, facecolor=None)",
         "desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.",
         "full_desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.\n\nDesigned for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts\nwithout CSS/JS ID collisions across multiple figures on the same page.\n\nRenders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Drop multiple embeds onto one page, Jupyter/Marimo notebook, or static site without external CDN scripts or ID conflicts.",
-        "params": [],
+        "params": [
+          {
+            "name": "include_js",
+            "type": "bool",
+            "default": "True",
+            "desc": "When ``True``, inline the interactive JS runtime inside the fragment. Set ``False`` on multi-figure pages and emit ``plotato.embed_html_script_tag()`` once to share the runtime across all figures."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Override the HTML embed stage background color (use ``\"none\"`` or ``\"transparent\"`` for a transparent container background)."
+          }
+        ],
         "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, tooltips, legend toggles, and SVG/PNG download.",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 120)\nfig, ax = plt.subplots(refwidth=4.0)\nax.plot(x, np.sin(x), color=\"#e87d4b\", label=\"sin(x)\")\nax.plot(x, np.cos(x), color=\"#5ec2b0\", label=\"cos(x)\")\nax.legend(loc=\"ur\")\nax.format(title=\"Interactive embed\", xlabel=\"x\", ylabel=\"y\")\n\nfragment = fig.to_embed_html()\nwith open(\"embed.html\", \"w\", encoding=\"utf-8\") as f:\n    f.write(fragment)",
         "icon": ""
@@ -29876,7 +29935,7 @@
         "group": "Guides, panels & twins",
         "kind": "method",
         "signature": "ax.colorbar(mappable=None, loc='r', side=None, cmap=None, cmap_kw=None, vmin=None, vmax=None, label=N, ...)",
-        "full_signature": "ax.colorbar(mappable=None, loc='r', side=None, cmap=None, cmap_kw=None, vmin=None, vmax=None, label=None, labels=None, ticks=None, ticklabels=None, width=None, pad=None, extend=None, length=None, shrink=None, drawedges=None, reverse=None, tickloc=None, ticklen=None, tickdir=None, minorticks=None, tickminor=None, linewidth=None, lw=None, labelloc=None, labelweight=None, labelrotation=None, extendsize=None, extendfrac=None, extendrect=None, values=None, center_levels=None, frame=None, frameon=None, framealpha=None, discrete=None, levels=None, norm=None, locator=None, formatter=None, format=None, align=None, queue=False, **extra_kwargs)",
+        "full_signature": "ax.colorbar(mappable=None, loc='r', side=None, cmap=None, cmap_kw=None, vmin=None, vmax=None, label=None, labels=None, ticks=None, ticklabels=None, width=None, pad=None, extend=None, length=None, shrink=None, drawedges=None, reverse=None, tickloc=None, ticklen=None, tickdir=None, minorticks=None, tickminor=None, linewidth=None, lw=None, labelloc=None, labelsize=None, ticklabelsize=None, labelweight=None, labelrotation=None, extendsize=None, extendfrac=None, extendrect=None, values=None, center_levels=None, frame=None, frameon=None, framealpha=None, discrete=None, levels=None, norm=None, locator=None, formatter=None, format=None, align=None, queue=False, **extra_kwargs)",
         "desc": "Add an outer or inset axes-level colorbar (auto-discrete for `contourf`).",
         "full_desc": "Add an axes-level outer or inset (`loc='ul'|'ur'|'ll'|'lr'`) colorbar.\n\nAutomatically draws discrete stepped color bands when given a `contourf` mappable,\nexplicit `levels`, `values`, or `discrete=True` (matching UltraPlot).\n\nPlaces an outer ('r', 'l', 't', 'b') or inset ('ur', 'ul', 'lr', 'll') colorbar. The Rust layout solver allocates space automatically so labels never collide with adjacent panels.",
         "params": [
@@ -30035,6 +30094,18 @@
             "type": "str | None",
             "default": "None",
             "desc": "Side of the colorbar where the axis label is placed."
+          },
+          {
+            "name": "labelsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ticklabelsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "labelweight",
@@ -32538,7 +32609,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=No, ...)",
-        "full_signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=None, lefttitle=None, rtitle=None, righttitle=None, ultitle=None, upperlefttitle=None, uctitle=None, uppercentertitle=None, urtitle=None, upperrighttitle=None, lltitle=None, lowerlefttitle=None, lctitle=None, lowercentertitle=None, lrtitle=None, lowerrighttitle=None, xlabel=None, ylabel=None, zlabel=None, xlim=None, ylim=None, zlim=None, xmin=None, xmax=None, ymin=None, ymax=None, xbounds=None, ybounds=None, inbounds=None, xscale=None, yscale=None, zscale=None, grid=None, xgrid=None, ygrid=None, minor=None, xminor=None, yminor=None, gridminor=None, xgridminor=None, ygridminor=None, xtickminor=None, ytickminor=None, spines=None, xrotation=None, yrotation=None, tick_rotation_x=None, tick_rotation_y=None, ...)",
+        "full_signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=None, lefttitle=None, rtitle=None, righttitle=None, ultitle=None, upperlefttitle=None, uctitle=None, uppercentertitle=None, urtitle=None, upperrighttitle=None, lltitle=None, lowerlefttitle=None, lctitle=None, lowercentertitle=None, lrtitle=None, lowerrighttitle=None, xlabel=None, ylabel=None, zlabel=None, xlim=None, ylim=None, zlim=None, xmin=None, xmax=None, ymin=None, ymax=None, xbounds=None, ybounds=None, inbounds=None, xscale=None, yscale=None, zscale=None, grid=None, xgrid=None, ygrid=None, minor=None, xminor=None, yminor=None, gridminor=None, xgridminor=None, ygridminor=None, tickminor=None, xtickminor=None, ytickminor=None, spines=None, xrotation=None, yrotation=None, tick_rotation_x=None, tick, ...)",
         "desc": "Configure axes titles, limits, scales, ticks, grids, spines, and map features.",
         "full_desc": "Configure axes titles, limits, scales, ticks, grids, spines, and map features.\n\nUltraPlot-style single-call axes formatter. Sets limits, major/minor tick locators, scales, labels, titles, gridlines, spines, and geographic overlays (coast, borders, land, ocean, lonlines, latlines).",
         "params": [
@@ -32819,6 +32890,12 @@
             "desc": ""
           },
           {
+            "name": "tickminor",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "xtickminor",
             "type": "bool | None",
             "default": "None",
@@ -32952,6 +33029,24 @@
           },
           {
             "name": "yticklen",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "tickminorlen",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "xtickminorlen",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ytickminorlen",
             "type": "float | str | None",
             "default": "None",
             "desc": ""
@@ -49692,6 +49787,23 @@
       "icon": ""
     },
     {
+      "slug": "rust-figure-to_embed_html_with_options",
+      "symbol": "Figure::to_embed_html_with_options",
+      "name": "to_embed_html_with_options",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_embed_html_with_options( &self, include_js: bool, facecolor: Option<Color>, ) -> Result<String, PlotatoError>",
+      "full_signature": "pub fn to_embed_html_with_options( &self, include_js: bool, facecolor: Option<Color>, ) -> Result<String, PlotatoError>",
+      "desc": "Render this figure to an embeddable HTML fragment with explicit options for omitting/inlining the shared JS runtime and overriding the container background color.",
+      "full_desc": "Render this figure to an embeddable HTML fragment with explicit options for omitting/inlining the shared JS runtime and overriding the container background color.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_embed_html_with_options(/* ... */);",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-to_typst",
       "symbol": "Figure::to_typst",
       "name": "to_typst",
@@ -49730,6 +49842,23 @@
       ],
       "returns": "Result<(), PlotatoError> indicating success or a rendering or I/O error.",
       "example": "use plotato::{Figure, PlotatoError};\n\nfn main() -> Result<(), PlotatoError> {\n    let mut fig = Figure::new();\n    let ax = fig.axes();\n    ax.plot(&[0.0, 1.0, 2.0, 3.0], &[0.0, 1.2, 0.8, 2.1]);\n    fig.save(\"output.svg\")?;\n    Ok(())\n}",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-embed_html_runtime_js",
+      "symbol": "Figure::embed_html_runtime_js",
+      "name": "embed_html_runtime_js",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn embed_html_runtime_js() -> &'static str",
+      "full_signature": "pub fn embed_html_runtime_js() -> &'static str",
+      "desc": "Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitEmbed` for pages embedding multiple figures with `include_js = false`.",
+      "full_desc": "Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitEmbed` for pages embedding multiple figures with `include_js = false`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.embed_html_runtime_js(/* ... */);",
       "icon": ""
     },
     {

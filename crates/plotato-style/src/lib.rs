@@ -113,6 +113,91 @@ pub fn estimate_text_size_with_linespacing(
     (max_line_w, height)
 }
 
+/// Clip an arrow's tail `(sx, sy)` against the padded bounding box of text anchored at `(sx, sy)`
+/// so the arrow shaft exits cleanly from the text box perimeter toward `(tx, ty)`.
+#[allow(clippy::too_many_arguments)]
+pub fn clip_arrow_tail_to_text_bbox(
+    sx: f64,
+    sy: f64,
+    tx: f64,
+    ty: f64,
+    text: &str,
+    font_size: f64,
+    ha: TextAlign,
+    va: TextVAlign,
+    pad_pt: f64,
+) -> (f64, f64) {
+    if text.trim().is_empty()
+        || !sx.is_finite()
+        || !sy.is_finite()
+        || !tx.is_finite()
+        || !ty.is_finite()
+    {
+        return (sx, sy);
+    }
+    let dx = tx - sx;
+    let dy = ty - sy;
+    let len = dx.hypot(dy);
+    if !len.is_finite() || len <= 1e-6 {
+        return (sx, sy);
+    }
+
+    let fs = if font_size.is_finite() && font_size > 0.0 {
+        font_size
+    } else {
+        9.0
+    };
+    let pad = if pad_pt.is_finite() && pad_pt >= 0.0 {
+        pad_pt
+    } else {
+        2.5
+    };
+    let (tw, th) = estimate_text_size(text, fs, false);
+    let n_lines = text.split('\n').count().max(1);
+    let (x0, x1) = match ha {
+        TextAlign::Left => (sx, sx + tw),
+        TextAlign::Center => (sx - 0.5 * tw, sx + 0.5 * tw),
+        TextAlign::Right => (sx - tw, sx),
+    };
+    let cy = valign_center_y(sy, va, fs, n_lines);
+    let y0 = cy - 0.5 * th;
+    let y1 = cy + 0.5 * th;
+
+    let min_x = x0 - pad;
+    let max_x = x1 + pad;
+    let min_y = y0 - pad;
+    let max_y = y1 + pad;
+
+    let (t_enter_x, t_exit_x) = if dx.abs() > 1e-12 {
+        let a = (min_x - sx) / dx;
+        let b = (max_x - sx) / dx;
+        (a.min(b), a.max(b))
+    } else if sx < min_x || sx > max_x {
+        return (sx, sy);
+    } else {
+        (f64::NEG_INFINITY, f64::INFINITY)
+    };
+
+    let (t_enter_y, t_exit_y) = if dy.abs() > 1e-12 {
+        let a = (min_y - sy) / dy;
+        let b = (max_y - sy) / dy;
+        (a.min(b), a.max(b))
+    } else if sy < min_y || sy > max_y {
+        return (sx, sy);
+    } else {
+        (f64::NEG_INFINITY, f64::INFINITY)
+    };
+
+    let t_enter = t_enter_x.max(t_enter_y);
+    let t_exit = t_exit_x.min(t_exit_y);
+    if !t_exit.is_finite() || t_exit < t_enter.max(0.0) || t_exit <= 0.0 {
+        return (sx, sy);
+    }
+
+    let t_clip = t_exit.clamp(0.0, 1.0);
+    (sx + t_clip * dx, sy + t_clip * dy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,5 +245,113 @@ mod tests {
         let (w_unformatted, _) =
             estimate_text_size("Signal (muV) vs Time (10^-3 s) extra", 9.2, false);
         assert!(w_raw_est < w_unformatted);
+    }
+
+    #[test]
+    fn clip_arrow_tail_exits_padded_text_bbox_along_ray() {
+        let (tw, th) = estimate_text_size("Peak Value", 10.0, false);
+        let pad = 3.0;
+        // Horizontal arrow pointing right from centered text at (100, 100) to (200, 100)
+        let (cx, cy) = clip_arrow_tail_to_text_bbox(
+            100.0,
+            100.0,
+            200.0,
+            100.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Center,
+            TextVAlign::Center,
+            pad,
+        );
+        assert!((cx - (100.0 + 0.5 * tw + pad)).abs() < 1e-6);
+        assert!((cy - 100.0).abs() < 1e-6);
+
+        // Vertical arrow pointing down from centered text at (100, 100) to (100, 200)
+        let (vx, vy) = clip_arrow_tail_to_text_bbox(
+            100.0,
+            100.0,
+            100.0,
+            200.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Center,
+            TextVAlign::Center,
+            pad,
+        );
+        assert!((vx - 100.0).abs() < 1e-6);
+        assert!((vy - (100.0 + 0.5 * th + pad)).abs() < 1e-6);
+
+        // Left-aligned text pointing right exits at sx + tw + pad
+        let (lx, ly) = clip_arrow_tail_to_text_bbox(
+            50.0,
+            50.0,
+            200.0,
+            50.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Left,
+            TextVAlign::Center,
+            pad,
+        );
+        assert!((lx - (50.0 + tw + pad)).abs() < 1e-6);
+        assert!((ly - 50.0).abs() < 1e-6);
+
+        // Right-aligned text pointing left exits at sx - tw - pad
+        let (rx, ry) = clip_arrow_tail_to_text_bbox(
+            200.0,
+            50.0,
+            10.0,
+            50.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Right,
+            TextVAlign::Center,
+            pad,
+        );
+        assert!((rx - (200.0 - tw - pad)).abs() < 1e-6);
+        assert!((ry - 50.0).abs() < 1e-6);
+
+        // Top-aligned text pointing down exits at sy + th + pad; Bottom-aligned pointing up exits at sy - th - pad
+        let (_, ty) = clip_arrow_tail_to_text_bbox(
+            100.0,
+            50.0,
+            100.0,
+            200.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Center,
+            TextVAlign::Top,
+            pad,
+        );
+        assert!((ty - (50.0 + th + pad)).abs() < 1e-6);
+
+        let (_, by) = clip_arrow_tail_to_text_bbox(
+            100.0,
+            200.0,
+            100.0,
+            50.0,
+            "Peak Value",
+            10.0,
+            TextAlign::Center,
+            TextVAlign::Bottom,
+            pad,
+        );
+        assert!((by - (200.0 - th - pad)).abs() < 1e-6);
+
+        // Empty text leaves tail unchanged
+        assert_eq!(
+            clip_arrow_tail_to_text_bbox(
+                10.0,
+                20.0,
+                100.0,
+                20.0,
+                "",
+                10.0,
+                TextAlign::Center,
+                TextVAlign::Center,
+                2.5
+            ),
+            (10.0, 20.0)
+        );
     }
 }

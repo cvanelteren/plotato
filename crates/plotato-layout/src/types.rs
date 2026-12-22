@@ -1,5 +1,5 @@
 use plotato_core::{
-    ColorNorm, ColorbarExtend, LegendEntry, Side, SpineOffset, TickResult, TwinKind,
+    ColorNorm, ColorbarExtend, LegendEntry, Side, SpineOffset, TickLoc, TickResult, TwinKind,
 };
 use plotato_style::{Color, FontWeight, HatchPattern, TextAlign, Theme, TickDirection};
 use serde::{Deserialize, Serialize};
@@ -187,6 +187,14 @@ pub struct AxesLayout {
     #[serde(default)]
     pub y_tick_loc: Option<Side>,
     #[serde(default)]
+    pub xtick_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub ytick_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub xtick_label_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub ytick_label_loc: Option<TickLoc>,
+    #[serde(default)]
     pub tick_dir_x: Option<TickDirection>,
     #[serde(default)]
     pub tick_dir_y: Option<TickDirection>,
@@ -195,9 +203,17 @@ pub struct AxesLayout {
     #[serde(default)]
     pub tick_label_size_y: Option<f64>,
     #[serde(default)]
+    pub tick_label_weight_x: Option<FontWeight>,
+    #[serde(default)]
+    pub tick_label_weight_y: Option<FontWeight>,
+    #[serde(default)]
     pub xtick_len_pt: Option<f64>,
     #[serde(default)]
     pub ytick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub xtick_minor_len_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_minor_len_pt: Option<f64>,
     #[serde(default)]
     pub xtick_width_pt: Option<f64>,
     #[serde(default)]
@@ -244,6 +260,10 @@ pub struct ColorbarLayout {
     pub extend_size_pt: Option<f64>,
     #[serde(default)]
     pub extend_rect: bool,
+    #[serde(default)]
+    pub label_size: Option<f64>,
+    #[serde(default)]
+    pub tick_label_size: Option<f64>,
     pub ticks: TickResult,
     pub label: Option<PositionedText>,
 }
@@ -294,4 +314,88 @@ pub struct LayoutResult {
     pub span_labels: Vec<PositionedText>,
     pub colorbars: Vec<ColorbarLayout>,
     pub legends: Vec<LegendLayout>,
+}
+
+/// Resolve `(draw_bottom, draw_top)` for X tick marks.
+#[inline]
+pub fn resolve_x_tick_sides(x_tick_loc: Option<Side>, xtick_loc: Option<TickLoc>) -> (bool, bool) {
+    match xtick_loc {
+        Some(TickLoc::Neither) => (false, false),
+        Some(TickLoc::Top) => (false, true),
+        Some(TickLoc::Bottom) => (true, false),
+        Some(TickLoc::Both) => (true, true),
+        _ => match x_tick_loc {
+            Some(Side::Top) => (false, true),
+            _ => (true, false),
+        },
+    }
+}
+
+/// Resolve `(draw_left, draw_right)` for Y tick marks.
+#[inline]
+pub fn resolve_y_tick_sides(y_tick_loc: Option<Side>, ytick_loc: Option<TickLoc>) -> (bool, bool) {
+    match ytick_loc {
+        Some(TickLoc::Neither) => (false, false),
+        Some(TickLoc::Right) => (false, true),
+        Some(TickLoc::Left) => (true, false),
+        Some(TickLoc::Both) => (true, true),
+        _ => match y_tick_loc {
+            Some(Side::Right) => (false, true),
+            _ => (true, false),
+        },
+    }
+}
+
+/// Resolve `(show_bottom, show_top)` for X tick labels.
+#[inline]
+pub fn resolve_x_tick_label_sides(
+    show_x_ticklabels: bool,
+    x_tick_loc: Option<Side>,
+    xtick_loc: Option<TickLoc>,
+    xtick_label_loc: Option<TickLoc>,
+) -> (bool, bool) {
+    if !show_x_ticklabels {
+        return (false, false);
+    }
+    match xtick_label_loc {
+        Some(TickLoc::Neither) => (false, false),
+        Some(TickLoc::Top) => (false, true),
+        Some(TickLoc::Bottom) => (true, false),
+        Some(TickLoc::Both) => (true, true),
+        _ => match xtick_loc {
+            Some(TickLoc::Top) => (false, true),
+            Some(TickLoc::Bottom) | Some(TickLoc::Both) => (true, false),
+            _ => match x_tick_loc {
+                Some(Side::Top) => (false, true),
+                _ => (true, false),
+            },
+        },
+    }
+}
+
+/// Resolve `(show_left, show_right)` for Y tick labels.
+#[inline]
+pub fn resolve_y_tick_label_sides(
+    show_y_ticklabels: bool,
+    y_tick_loc: Option<Side>,
+    ytick_loc: Option<TickLoc>,
+    ytick_label_loc: Option<TickLoc>,
+) -> (bool, bool) {
+    if !show_y_ticklabels {
+        return (false, false);
+    }
+    match ytick_label_loc {
+        Some(TickLoc::Neither) => (false, false),
+        Some(TickLoc::Right) => (false, true),
+        Some(TickLoc::Left) => (true, false),
+        Some(TickLoc::Both) => (true, true),
+        _ => match ytick_loc {
+            Some(TickLoc::Right) => (false, true),
+            Some(TickLoc::Left) | Some(TickLoc::Both) => (true, false),
+            _ => match y_tick_loc {
+                Some(Side::Right) => (false, true),
+                _ => (true, false),
+            },
+        },
+    }
 }

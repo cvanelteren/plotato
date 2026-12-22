@@ -49,6 +49,18 @@ pub enum MarkerShape {
     HalfCircleLeft,
     HLine,
     VLine,
+    XFilled,
+    PlusFilled,
+    TriangleRight,
+    TriangleLeft,
+    Pentagon,
+    Point,
+    Pixel,
+    TriDown,
+    TriUp,
+    TriLeft,
+    TriRight,
+    Octagon,
 }
 
 impl MarkerShape {
@@ -59,11 +71,23 @@ impl MarkerShape {
             "s" | "square" => Some(Self::Square),
             "^" | "triangle_up" => Some(Self::TriangleUp),
             "v" | "triangle_down" => Some(Self::TriangleDown),
+            ">" | "triangle_right" | "triangle-right" => Some(Self::TriangleRight),
+            "<" | "triangle_left" | "triangle-left" => Some(Self::TriangleLeft),
             "D" | "d" | "diamond" => Some(Self::Diamond),
             "+" | "plus" => Some(Self::Plus),
-            "x" | "X" | "cross" => Some(Self::Cross),
+            "P" | "plus_filled" | "plus-filled" => Some(Self::PlusFilled),
+            "x" | "cross" => Some(Self::Cross),
+            "X" | "x_filled" | "x-filled" => Some(Self::XFilled),
             "*" | "star" => Some(Self::Star),
+            "p" | "pentagon" => Some(Self::Pentagon),
             "h" | "H" | "hexagon" => Some(Self::Hexagon),
+            "8" | "octagon" => Some(Self::Octagon),
+            "." | "point" => Some(Self::Point),
+            "," | "pixel" => Some(Self::Pixel),
+            "1" | "tri_down" | "tri-down" => Some(Self::TriDown),
+            "2" | "tri_up" | "tri-up" => Some(Self::TriUp),
+            "3" | "tri_left" | "tri-left" => Some(Self::TriLeft),
+            "4" | "tri_right" | "tri-right" => Some(Self::TriRight),
             "half" | "half_circle" | "half_circle_left" | "half-circle" | "half-circle-left" => {
                 Some(Self::HalfCircleLeft)
             }
@@ -71,6 +95,22 @@ impl MarkerShape {
             "|" | "vline" | "v_line" | "v-line" => Some(Self::VLine),
             _ => None,
         }
+    }
+
+    /// Returns `true` for stroke-only markers (no interior fill region).
+    #[inline]
+    pub fn is_stroke_only(self) -> bool {
+        matches!(
+            self,
+            Self::Plus
+                | Self::Cross
+                | Self::HLine
+                | Self::VLine
+                | Self::TriDown
+                | Self::TriUp
+                | Self::TriLeft
+                | Self::TriRight
+        )
     }
 }
 
@@ -568,6 +608,37 @@ mod tests {
             MarkerShape::from_str_spec("half_circle_left"),
             Some(MarkerShape::HalfCircleLeft)
         );
+        assert_eq!(MarkerShape::from_str_spec("x"), Some(MarkerShape::Cross));
+        assert_eq!(MarkerShape::from_str_spec("X"), Some(MarkerShape::XFilled));
+        assert_eq!(
+            MarkerShape::from_str_spec("x_filled"),
+            Some(MarkerShape::XFilled)
+        );
+        assert_eq!(MarkerShape::from_str_spec("+"), Some(MarkerShape::Plus));
+        assert_eq!(
+            MarkerShape::from_str_spec("P"),
+            Some(MarkerShape::PlusFilled)
+        );
+        assert_eq!(
+            MarkerShape::from_str_spec(">"),
+            Some(MarkerShape::TriangleRight)
+        );
+        assert_eq!(
+            MarkerShape::from_str_spec("<"),
+            Some(MarkerShape::TriangleLeft)
+        );
+        assert_eq!(MarkerShape::from_str_spec("p"), Some(MarkerShape::Pentagon));
+        assert_eq!(MarkerShape::from_str_spec("."), Some(MarkerShape::Point));
+        assert_eq!(MarkerShape::from_str_spec(","), Some(MarkerShape::Pixel));
+        assert_eq!(MarkerShape::from_str_spec("1"), Some(MarkerShape::TriDown));
+        assert_eq!(MarkerShape::from_str_spec("2"), Some(MarkerShape::TriUp));
+        assert_eq!(MarkerShape::from_str_spec("3"), Some(MarkerShape::TriLeft));
+        assert_eq!(MarkerShape::from_str_spec("4"), Some(MarkerShape::TriRight));
+        assert_eq!(MarkerShape::from_str_spec("8"), Some(MarkerShape::Octagon));
+        assert!(MarkerShape::Cross.is_stroke_only());
+        assert!(MarkerShape::TriDown.is_stroke_only());
+        assert!(!MarkerShape::XFilled.is_stroke_only());
+        assert!(!MarkerShape::PlusFilled.is_stroke_only());
         assert_eq!(MarkerShape::from_str_spec("unknown"), None);
     }
 

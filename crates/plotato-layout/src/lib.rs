@@ -110,6 +110,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Axes(0),
@@ -395,6 +398,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         // Figure-level outer bottom multi-column legend
@@ -988,6 +994,9 @@ mod tests {
                 label_rotation: None,
                 extend_size_pt: None,
                 extend_rect: false,
+                label_size: None,
+                tick_label_size: None,
+                id: None,
             });
         }
         let layout = solve_layout(&fig).unwrap();
@@ -1112,6 +1121,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Figure,
@@ -1141,6 +1153,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Figure,
@@ -2157,6 +2172,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         // Legend with alphabetize, reverse, order="C", center=true, 3 items in 2 cols -> ragged row 2
@@ -2377,6 +2395,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2499,6 +2520,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         };
 
         // Right-side colorbars aligned top (Start) and bottom (End)
@@ -2610,6 +2634,9 @@ mod tests {
             label_rotation: Some(0.0),
             extend_size_pt: Some(9.0),
             extend_rect: true,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -4424,5 +4451,35 @@ mod tests {
 
         let layout = solve_layout(&fig).unwrap();
         assert_all_axes_and_insets_strictly_inside_page(&layout);
+    }
+
+    #[test]
+    fn empty_custom_tick_labels_hide_all_major_labels() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![0.0, 10.0, 20.0, 30.0],
+            None,
+        )
+        .unwrap();
+        fig.axes[0].config.xticklabels = Some(vec![]);
+        fig.axes[0].config.yticklabels = Some(vec![]);
+
+        // Also test with explicit custom xticks/yticks
+        fig.add_line(1, vec![0.0, 1.0, 2.0], vec![0.0, 5.0, 10.0], None)
+            .unwrap();
+        fig.axes[1].config.xticks = Some(vec![0.0, 1.0, 2.0]);
+        fig.axes[1].config.xticklabels = Some(vec![]);
+        fig.axes[1].config.yticks = Some(vec![0.0, 5.0, 10.0]);
+        fig.axes[1].config.yticklabels = Some(vec![]);
+
+        let layout = solve_layout(&fig).unwrap();
+        for ax in &layout.axes {
+            assert!(!ax.x_ticks.major.is_empty());
+            assert!(!ax.y_ticks.major.is_empty());
+            assert!(ax.x_ticks.major.iter().all(|t| t.label.is_empty()));
+            assert!(ax.y_ticks.major.iter().all(|t| t.label.is_empty()));
+        }
     }
 }

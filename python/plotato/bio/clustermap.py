@@ -1277,9 +1277,9 @@ def clustermap(
             k in cb_options for k in ("row", "rows", "col", "cols", "span", "ax")
         ):
             if eff_loc in ("r", "right", "l", "left"):
-                cb_options["row"] = hm_row
+                cb_options["row"] = hm_row + 1
             elif eff_loc in ("t", "top", "b", "bottom"):
-                cb_options["col"] = hm_col
+                cb_options["col"] = hm_col + 1
         fig.colorbar(mappable, loc=eff_loc, **cb_options)
 
     return ClusterGrid(

@@ -10,11 +10,13 @@ use crate::guides::{
 use crate::types::{
     AxesLayout, ColorbarLayout, InsetLayout, LayoutResult, LegendLayout, PanelLayout,
     PositionedText, Rect, SecondaryAxisLayout, TwinAxisLayout, resolve_spine_coord,
+    resolve_x_tick_label_sides, resolve_x_tick_sides, resolve_y_tick_label_sides,
+    resolve_y_tick_sides,
 };
 use plotato_core::{
     AbcLocation, AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideAlign, GuideSpec,
     GuideTarget, InsetSpec, LegendLocation, LocatorSpec, PanelSpec, ScaleKind, SecondaryAxisSpec,
-    SeriesSpec, ShareMode, Side, SpineOffset, Tick, TickResult, TwinKind, compute_ticks,
+    SeriesSpec, ShareMode, Side, SpineOffset, Tick, TickLoc, TickResult, TwinKind, compute_ticks,
     compute_ticks_with_spec, format_tick, format_tick_with_spec, scale_forward,
 };
 use plotato_style::{
@@ -603,6 +605,8 @@ fn build_ticks(
     formatter: Option<&FormatterSpec>,
     target_count: usize,
 ) -> TickResult {
+    let hide_all_labels = custom_labels.is_some_and(|lbls| lbls.is_empty());
+
     if let Some(vals) = custom_ticks {
         let finite: Vec<f64> = vals.iter().copied().filter(|v| v.is_finite()).collect();
         let step = if finite.len() >= 2 {
@@ -614,13 +618,17 @@ fn build_ticks(
             .into_iter()
             .enumerate()
             .map(|(i, v)| {
-                let label = custom_labels
-                    .and_then(|lbls| lbls.get(i))
-                    .cloned()
-                    .unwrap_or_else(|| match formatter {
-                        Some(fmt) => format_tick_with_spec(v, scale, step, fmt, i),
-                        None => format_tick(v, scale, step),
-                    });
+                let label = if hide_all_labels {
+                    String::new()
+                } else {
+                    custom_labels
+                        .and_then(|lbls| lbls.get(i))
+                        .cloned()
+                        .unwrap_or_else(|| match formatter {
+                            Some(fmt) => format_tick_with_spec(v, scale, step, fmt, i),
+                            None => format_tick(v, scale, step),
+                        })
+                };
                 Tick {
                     value: v,
                     label,
@@ -642,10 +650,14 @@ fn build_ticks(
             .iter()
             .enumerate()
             .map(|(i, cat)| {
-                let label = custom_labels
-                    .and_then(|lbls| lbls.get(i))
-                    .cloned()
-                    .unwrap_or_else(|| cat.clone());
+                let label = if hide_all_labels {
+                    String::new()
+                } else {
+                    custom_labels
+                        .and_then(|lbls| lbls.get(i))
+                        .cloned()
+                        .unwrap_or_else(|| cat.clone())
+                };
                 Tick {
                     value: i as f64,
                     label,
@@ -663,7 +675,7 @@ fn build_ticks(
     if let Some((positions, labels)) = bar_cat_ticks
         && !positions.is_empty()
         && positions.len() == labels.len()
-        && custom_labels.is_none()
+        && (custom_labels.is_none() || hide_all_labels)
     {
         let major = positions
             .iter()
@@ -671,7 +683,11 @@ fn build_ticks(
             .filter(|(p, _)| p.is_finite())
             .map(|(&p, lbl)| Tick {
                 value: p,
-                label: lbl.clone(),
+                label: if hide_all_labels {
+                    String::new()
+                } else {
+                    lbl.clone()
+                },
                 is_major: true,
             })
             .collect();
@@ -691,9 +707,15 @@ fn build_ticks(
         formatter,
     );
     if let Some(lbls) = custom_labels {
-        for (i, tick) in result.major.iter_mut().enumerate() {
-            if let Some(l) = lbls.get(i) {
-                tick.label = l.clone();
+        if lbls.is_empty() {
+            for tick in &mut result.major {
+                tick.label.clear();
+            }
+        } else {
+            for (i, tick) in result.major.iter_mut().enumerate() {
+                if let Some(l) = lbls.get(i) {
+                    tick.label = l.clone();
+                }
             }
         }
     }
@@ -1168,11 +1190,23 @@ struct WcsTickPlacement {
 
 fn resolve_wcs_tick_placement(ax: &AxesSpec) -> WcsTickPlacement {
     let AxesProjection::Wcs(wcs) = &ax.projection else {
+        let x_tick_loc = match ax.config.xtick_loc {
+            Some(TickLoc::Top) => Some(Side::Top),
+            Some(TickLoc::Bottom) => Some(Side::Bottom),
+            Some(TickLoc::Both) | Some(TickLoc::Neither) => None,
+            _ => ax.config.x_tick_loc,
+        };
+        let y_tick_loc = match ax.config.ytick_loc {
+            Some(TickLoc::Right) => Some(Side::Right),
+            Some(TickLoc::Left) => Some(Side::Left),
+            Some(TickLoc::Both) | Some(TickLoc::Neither) => None,
+            _ => ax.config.y_tick_loc,
+        };
         return WcsTickPlacement {
-            x_tick_loc: ax.config.x_tick_loc,
-            y_tick_loc: ax.config.y_tick_loc,
-            show_x_ticklabels: true,
-            show_y_ticklabels: true,
+            x_tick_loc,
+            y_tick_loc,
+            show_x_ticklabels: ax.config.xtick_label_loc != Some(TickLoc::Neither),
+            show_y_ticklabels: ax.config.ytick_label_loc != Some(TickLoc::Neither),
             x_use_top_ticks: false,
             y_use_right_ticks: false,
             x_extra_top_ticks: false,
@@ -1255,24 +1289,36 @@ impl AxesMetrics {
     /// projection extra_pad such as Geo/Taylor labels, and primary/twin axis labels).
     fn side_chrome(&self, ax: &AxesSpec) -> SideReservation {
         let wp = resolve_wcs_tick_placement(ax);
-        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
-        let xtick_bottom = if x_ticks_on_top {
-            0.0
-        } else {
+        let (x_tick_bot, x_tick_top) = resolve_x_tick_sides(wp.x_tick_loc, ax.config.xtick_loc);
+        let (x_lbl_bot, x_lbl_top) = resolve_x_tick_label_sides(
+            wp.show_x_ticklabels,
+            wp.x_tick_loc,
+            ax.config.xtick_loc,
+            ax.config.xtick_label_loc,
+        );
+        let (y_tick_left, y_tick_right) = resolve_y_tick_sides(wp.y_tick_loc, ax.config.ytick_loc);
+        let (y_lbl_left, y_lbl_right) = resolve_y_tick_label_sides(
+            wp.show_y_ticklabels,
+            wp.y_tick_loc,
+            ax.config.ytick_loc,
+            ax.config.ytick_label_loc,
+        );
+        let xtick_bottom = if x_lbl_bot || x_tick_bot {
             self.xtick_space
+        } else {
+            0.0
         };
-        let xtick_top = if x_ticks_on_top {
+        let xtick_top = if x_lbl_top || x_tick_top {
             self.xtick_space
         } else {
             0.0
         };
-        let ytick_left = if y_ticks_on_right {
-            0.0
-        } else {
+        let ytick_left = if y_lbl_left || y_tick_left {
             self.ytick_space
+        } else {
+            0.0
         };
-        let ytick_right = if y_ticks_on_right {
+        let ytick_right = if y_lbl_right || y_tick_right {
             self.ytick_space
         } else {
             0.0
@@ -1345,16 +1391,22 @@ fn compute_axes_metrics(
 ) -> AxesMetrics {
     let mut m = AxesMetrics::default();
     let tick_mark = tick_mark_outward(theme);
-    let xtick_len = ax
-        .config
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let ytick_len = ax
-        .config
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
+    let xtick_len = if ax.config.xtick_loc == Some(TickLoc::Neither) {
+        0.0
+    } else {
+        ax.config
+            .xtick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
+    let ytick_len = if ax.config.ytick_loc == Some(TickLoc::Neither) {
+        0.0
+    } else {
+        ax.config
+            .ytick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
     let tick_mark_x = tick_mark_outward_dir_len(
         ax.config.tick_dir_x.unwrap_or(theme.tick_direction),
         xtick_len,
@@ -1375,13 +1427,16 @@ fn compute_axes_metrics(
         .unwrap_or(theme.tick_label_size);
     let hide_cartesian = hides_cartesian_ticks(ax);
 
+    let tick_bold_x = ax.config.tick_label_weight_x == Some(FontWeight::Bold);
+    let tick_bold_y = ax.config.tick_label_weight_y == Some(FontWeight::Bold);
+
     if show_x_ticklabels && !x_ticks.major.is_empty() {
         let theta = ax.config.tick_rotation_x.to_radians().abs();
         let sin_t = theta.sin();
         let cos_t = theta.cos();
         let mut max_h = 0.0_f64;
         for (i, t) in x_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, tick_fs_x, false);
+            let (tw, th) = estimate_text_size(&t.label, tick_fs_x, tick_bold_x);
             let proj_h = tw * sin_t + th * cos_t;
             let proj_w = tw * cos_t + th * sin_t;
             max_h = max_h.max(proj_h);
@@ -1403,7 +1458,7 @@ fn compute_axes_metrics(
         let cos_t = theta.cos();
         let mut max_w = 0.0_f64;
         for (i, t) in y_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, tick_fs_y, false);
+            let (tw, th) = estimate_text_size(&t.label, tick_fs_y, tick_bold_y);
             let proj_w = tw * cos_t + th * sin_t;
             let proj_h = tw * sin_t + th * cos_t;
             max_w = max_w.max(proj_w);
@@ -1759,16 +1814,22 @@ fn measure_insets_overhang(
             let x_bar_cats = bar_category_ticks_for_axis(ax, false);
             let y_bar_cats = bar_category_ticks_for_axis(ax, true);
 
-            let xtick_len = ax
-                .config
-                .xtick_len_pt
-                .filter(|v| v.is_finite() && *v >= 0.0)
-                .unwrap_or(theme.tick_major_size);
-            let ytick_len = ax
-                .config
-                .ytick_len_pt
-                .filter(|v| v.is_finite() && *v >= 0.0)
-                .unwrap_or(theme.tick_major_size);
+            let xtick_len = if ax.config.xtick_loc == Some(TickLoc::Neither) {
+                0.0
+            } else {
+                ax.config
+                    .xtick_len_pt
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .unwrap_or(theme.tick_major_size)
+            };
+            let ytick_len = if ax.config.ytick_loc == Some(TickLoc::Neither) {
+                0.0
+            } else {
+                ax.config
+                    .ytick_len_pt
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .unwrap_or(theme.tick_major_size)
+            };
             let tick_mark_x = tick_mark_outward_dir_len(
                 ax.config.tick_dir_x.unwrap_or(theme.tick_direction),
                 xtick_len,
@@ -2455,8 +2516,10 @@ fn build_inset_layout(
         x_ticks,
         y_ticks,
         z_ticks,
-        show_x_ticklabels: inset_rb.show_x_ticklabels,
-        show_y_ticklabels: inset_rb.show_y_ticklabels,
+        show_x_ticklabels: inset_rb.show_x_ticklabels
+            && ax.config.xtick_label_loc != Some(TickLoc::Neither),
+        show_y_ticklabels: inset_rb.show_y_ticklabels
+            && ax.config.ytick_label_loc != Some(TickLoc::Neither),
         title,
         extra_titles: Vec::new(),
         abc_label: None,
@@ -2479,12 +2542,20 @@ fn build_inset_layout(
         y_spine_loc: ax.config.y_spine_loc.clone(),
         x_tick_loc: ax.config.x_tick_loc,
         y_tick_loc: ax.config.y_tick_loc,
+        xtick_loc: ax.config.xtick_loc,
+        ytick_loc: ax.config.ytick_loc,
+        xtick_label_loc: ax.config.xtick_label_loc,
+        ytick_label_loc: ax.config.ytick_label_loc,
         tick_dir_x: ax.config.tick_dir_x,
         tick_dir_y: ax.config.tick_dir_y,
         tick_label_size_x: ax.config.tick_label_size_x,
         tick_label_size_y: ax.config.tick_label_size_y,
+        tick_label_weight_x: ax.config.tick_label_weight_x,
+        tick_label_weight_y: ax.config.tick_label_weight_y,
         xtick_len_pt: ax.config.xtick_len_pt,
         ytick_len_pt: ax.config.ytick_len_pt,
+        xtick_minor_len_pt: ax.config.xtick_minor_len_pt,
+        ytick_minor_len_pt: ax.config.ytick_minor_len_pt,
         xtick_width_pt: ax.config.xtick_width_pt,
         ytick_width_pt: ax.config.ytick_width_pt,
         title_border: ax.config.title_border,
@@ -2693,10 +2764,12 @@ fn build_panel_axes_layout(
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 5));
 
-    let show_x_ticklabels =
-        panel_rb.show_x_ticklabels && !(panel.share && matches!(panel.side, Side::Top));
-    let show_y_ticklabels =
-        panel_rb.show_y_ticklabels && !(panel.share && matches!(panel.side, Side::Right));
+    let show_x_ticklabels = panel_rb.show_x_ticklabels
+        && !(panel.share && matches!(panel.side, Side::Top))
+        && ax.config.xtick_label_loc != Some(TickLoc::Neither);
+    let show_y_ticklabels = panel_rb.show_y_ticklabels
+        && !(panel.share && matches!(panel.side, Side::Right))
+        && ax.config.ytick_label_loc != Some(TickLoc::Neither);
 
     let tick_mark = tick_mark_outward(theme);
     let xtick_space = if show_x_ticklabels && !x_ticks.major.is_empty() {
@@ -2950,12 +3023,20 @@ fn build_panel_axes_layout(
         y_spine_loc: ax.config.y_spine_loc.clone(),
         x_tick_loc: ax.config.x_tick_loc,
         y_tick_loc: ax.config.y_tick_loc,
+        xtick_loc: ax.config.xtick_loc,
+        ytick_loc: ax.config.ytick_loc,
+        xtick_label_loc: ax.config.xtick_label_loc,
+        ytick_label_loc: ax.config.ytick_label_loc,
         tick_dir_x: ax.config.tick_dir_x,
         tick_dir_y: ax.config.tick_dir_y,
         tick_label_size_x: ax.config.tick_label_size_x,
         tick_label_size_y: ax.config.tick_label_size_y,
+        tick_label_weight_x: ax.config.tick_label_weight_x,
+        tick_label_weight_y: ax.config.tick_label_weight_y,
         xtick_len_pt: ax.config.xtick_len_pt,
         ytick_len_pt: ax.config.ytick_len_pt,
+        xtick_minor_len_pt: ax.config.xtick_minor_len_pt,
+        ytick_minor_len_pt: ax.config.ytick_minor_len_pt,
         xtick_width_pt: ax.config.xtick_width_pt,
         ytick_width_pt: ax.config.ytick_width_pt,
         title_border: ax.config.title_border,
@@ -3327,6 +3408,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 label_rotation,
                 extend_size_pt,
                 extend_rect,
+                label_size,
+                tick_label_size,
+                id: _,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -3359,6 +3443,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *label_rotation,
                     *extend_size_pt,
                     *extend_rect,
+                    *label_size,
+                    *tick_label_size,
                     label.as_deref(),
                     ticks.as_deref(),
                     locator.as_ref(),
@@ -4041,12 +4127,42 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let ax_abc_loc = abc_locs[i];
 
         let wp = resolve_wcs_tick_placement(ax);
-        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
-        let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
-        let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
-        let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
-        let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
+        let (x_tick_bot, x_tick_top) = resolve_x_tick_sides(wp.x_tick_loc, ax.config.xtick_loc);
+        let (x_lbl_bot, x_lbl_top) = resolve_x_tick_label_sides(
+            wp.show_x_ticklabels,
+            wp.x_tick_loc,
+            ax.config.xtick_loc,
+            ax.config.xtick_label_loc,
+        );
+        let (y_tick_left, y_tick_right) = resolve_y_tick_sides(wp.y_tick_loc, ax.config.ytick_loc);
+        let (y_lbl_left, y_lbl_right) = resolve_y_tick_label_sides(
+            wp.show_y_ticklabels,
+            wp.y_tick_loc,
+            ax.config.ytick_loc,
+            ax.config.ytick_label_loc,
+        );
+        let x_ticks_on_top = (x_lbl_top || x_tick_top) && !(x_lbl_bot || x_tick_bot);
+        let y_ticks_on_right = (y_lbl_right || y_tick_right) && !(y_lbl_left || y_tick_left);
+        let xtick_bottom = if x_lbl_bot || x_tick_bot {
+            m.xtick_space
+        } else {
+            0.0
+        };
+        let xtick_top = if x_lbl_top || x_tick_top {
+            m.xtick_space
+        } else {
+            0.0
+        };
+        let ytick_left = if y_lbl_left || y_tick_left {
+            m.ytick_space
+        } else {
+            0.0
+        };
+        let ytick_right = if y_lbl_right || y_tick_right {
+            m.ytick_space
+        } else {
+            0.0
+        };
 
         let outer_left_abc_space =
             if matches!(ax_abc_loc, Some(AbcLocation::OuterLeft)) && m.abc_w > 0.0 {
@@ -4619,12 +4735,20 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             y_spine_loc: ax.config.y_spine_loc.clone(),
             x_tick_loc: wp.x_tick_loc,
             y_tick_loc: wp.y_tick_loc,
+            xtick_loc: ax.config.xtick_loc,
+            ytick_loc: ax.config.ytick_loc,
+            xtick_label_loc: ax.config.xtick_label_loc,
+            ytick_label_loc: ax.config.ytick_label_loc,
             tick_dir_x: ax.config.tick_dir_x,
             tick_dir_y: ax.config.tick_dir_y,
             tick_label_size_x: ax.config.tick_label_size_x,
             tick_label_size_y: ax.config.tick_label_size_y,
+            tick_label_weight_x: ax.config.tick_label_weight_x,
+            tick_label_weight_y: ax.config.tick_label_weight_y,
             xtick_len_pt: ax.config.xtick_len_pt,
             ytick_len_pt: ax.config.ytick_len_pt,
+            xtick_minor_len_pt: ax.config.xtick_minor_len_pt,
+            ytick_minor_len_pt: ax.config.ytick_minor_len_pt,
             xtick_width_pt: ax.config.xtick_width_pt,
             ytick_width_pt: ax.config.ytick_width_pt,
             title_border: ax.config.title_border,

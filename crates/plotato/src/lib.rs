@@ -31,7 +31,7 @@ pub mod sci;
 
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
-pub use figure::{Figure, subplots};
+pub use figure::{Figure, embed_html_runtime_js, subplots};
 pub use group::AxesGroup;
 pub use index::AxesIndex;
 #[cfg(feature = "polars")]
@@ -55,7 +55,7 @@ pub use plotato_core::{
     RenderOutput, ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2,
     SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout,
     ScaleKind, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
-    StabilityKind, StepMode, TernaryConfig, ThemeOverride, TissotConfig, TrajectoryConfig,
+    StabilityKind, StepMode, TernaryConfig, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
     TreemapConfig, TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec,
     add_curved_arrow, add_rounded_rect, apply_adjust_text, apply_adjust_text_with_bounds,
     apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
