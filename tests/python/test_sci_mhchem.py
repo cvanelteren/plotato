@@ -81,11 +81,10 @@ def _extract_svg_text_content(svg: str) -> str:
     root = _assert_valid_svg(svg)
     parts: list[str] = []
     for elem in root.iter():
-        if elem.tag.endswith("text") or elem.tag.endswith("tspan"):
-            if elem.text:
-                parts.append(elem.text)
-            if elem.tail:
-                parts.append(elem.tail)
+        if elem.tag.endswith("text"):
+            text = "".join(elem.itertext())
+            if text:
+                parts.append(text)
     return "\n".join(parts)
 
 

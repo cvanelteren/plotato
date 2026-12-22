@@ -291,6 +291,7 @@ fn write_svg_positioned_segments(
             let trimmed_start = seg.trim_start_matches(' ');
             let lead_len = seg.len() - trimmed_start.len();
             if lead_len > 0 {
+                out.push_str(&seg[..lead_len]);
                 *cur_x +=
                     measure_plain_run_width(&seg[..lead_len], font_size, bold, italic, font_family);
             }
@@ -304,6 +305,7 @@ fn write_svg_positioned_segments(
             }
             if trail_len > 0 {
                 let trail_start = seg.len() - trail_len;
+                out.push_str(&seg[trail_start..]);
                 *cur_x += measure_plain_run_width(
                     &seg[trail_start..],
                     font_size,
