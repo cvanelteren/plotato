@@ -1146,7 +1146,7 @@ pub fn render_legend(
             hatches,
         );
 
-        if plotato_style::has_rich_mathtext(&item.entry.label) {
+        if crate::util::svg_has_rich_mathtext(&item.entry.label) {
             let font_stack = theme.font_family_stack();
             crate::util::push_rich_mathtext_svg(
                 out,

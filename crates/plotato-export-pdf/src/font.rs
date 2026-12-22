@@ -1,5 +1,6 @@
 //! System font discovery via `fontdb`, OpenType advance metrics, and text positioning for `krilla`.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -9,15 +10,56 @@ use krilla::num::NormalizedF32;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
+use plotato_core::TextMode;
 use plotato_layout::PositionedText;
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
     TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, layout_mathtext_with_linespacing,
-    layout_mathtext_with_linespacing_styled, parse_mathtext_lines,
+    layout_mathtext_with_linespacing_styled, parse_mathtext_lines, parse_plain_text_lines,
     valign_center_y_with_linespacing,
 };
 
 use crate::PdfError;
+
+thread_local! {
+    static ACTIVE_PDF_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
+}
+
+pub(crate) struct ActivePdfTextModeGuard {
+    prev: TextMode,
+}
+
+impl ActivePdfTextModeGuard {
+    pub(crate) fn set(mode: TextMode) -> Self {
+        let prev = ACTIVE_PDF_TEXT_MODE.with(|cell| cell.replace(mode));
+        Self { prev }
+    }
+}
+
+impl Drop for ActivePdfTextModeGuard {
+    fn drop(&mut self) {
+        ACTIVE_PDF_TEXT_MODE.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn active_pdf_text_mode() -> TextMode {
+    ACTIVE_PDF_TEXT_MODE.with(Cell::get)
+}
+
+#[inline]
+fn pdf_parse_lines(text: &str) -> Vec<Vec<MathRun>> {
+    if active_pdf_text_mode() == TextMode::Plain {
+        parse_plain_text_lines(text)
+    } else {
+        parse_mathtext_lines(text)
+    }
+}
+
+#[inline]
+fn pdf_has_rich_mathtext(text: &str) -> bool {
+    active_pdf_text_mode() == TextMode::MathText && has_rich_mathtext(text)
+}
 
 const SANS_CANDIDATES: &[&str] = &[
     "TeX Gyre Heros",
@@ -88,7 +130,7 @@ impl LoadedFont {
 pub(crate) struct FontPack {
     pub regular: LoadedFont,
     pub bold: LoadedFont,
-    family_spec: String,
+    pub(crate) family_spec: String,
     user_db: Option<Arc<fontdb::Database>>,
     italic: OnceLock<Option<LoadedFont>>,
     bold_italic: OnceLock<Option<LoadedFont>>,
@@ -1035,7 +1077,7 @@ pub(crate) fn draw_positioned_text_with_halo(
     halo_color: Color,
     halo_width: f64,
 ) {
-    let lines = parse_mathtext_lines(&pt.text);
+    let lines = pdf_parse_lines(&pt.text);
     if lines.is_empty()
         || !pt.x.is_finite()
         || !pt.y.is_finite()
@@ -1055,7 +1097,7 @@ pub(crate) fn draw_positioned_text_with_halo(
         ));
     }
 
-    if has_rich_mathtext(&pt.text) {
+    if pdf_has_rich_mathtext(&pt.text) {
         let layout = layout_mathtext_with_linespacing(
             &pt.text,
             pt.font_size,
@@ -1154,7 +1196,7 @@ pub(crate) fn draw_text_anchored(
     align: TextAlign,
     rotation_deg: f64,
 ) {
-    let lines = parse_mathtext_lines(text);
+    let lines = pdf_parse_lines(text);
     if lines.is_empty()
         || !x.is_finite()
         || !y.is_finite()
@@ -1177,7 +1219,7 @@ pub(crate) fn draw_text_anchored(
         ));
     }
 
-    if has_rich_mathtext(text) {
+    if pdf_has_rich_mathtext(text) {
         let layout = layout_mathtext_with_linespacing(
             text,
             font_size,
@@ -1271,7 +1313,7 @@ pub(crate) fn draw_annotation_styled(
     bbox_linewidth: Option<f64>,
     axes_linewidth: f64,
 ) {
-    let lines = parse_mathtext_lines(text);
+    let lines = pdf_parse_lines(text);
     if lines.is_empty()
         || !x.is_finite()
         || !y.is_finite()
@@ -1288,7 +1330,7 @@ pub(crate) fn draw_annotation_styled(
     let line_height = font_size * ls;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
     let cy = valign_center_y_with_linespacing(y, valign, font_size, n_lines, ls);
-    let rich_layout = if has_rich_mathtext(text) {
+    let rich_layout = if pdf_has_rich_mathtext(text) {
         Some(layout_mathtext_with_linespacing_styled(
             text,
             font_size,

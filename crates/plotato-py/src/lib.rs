@@ -263,7 +263,7 @@ fn clear_registered_fonts() {
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, font_size_pt, bold = false, linespacing = None, font_family = "", italic = false))]
+#[pyo3(signature = (text, font_size_pt, bold = false, linespacing = None, font_family = "", italic = false, text_mode = None))]
 fn measure_text_size_pt(
     text: &str,
     font_size_pt: f64,
@@ -271,18 +271,26 @@ fn measure_text_size_pt(
     linespacing: Option<f64>,
     font_family: &str,
     italic: bool,
-) -> (f64, f64) {
+    text_mode: Option<&str>,
+) -> PyResult<(f64, f64)> {
     let ls = linespacing
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(plotato_style::DEFAULT_LINESPACING);
-    plotato_style::measure_text_size_for_family_styled(
+    let mode: plotato_core::TextMode = match text_mode {
+        Some(m) if !m.trim().is_empty() => m
+            .parse()
+            .map_err(|e: plotato_core::CoreError| PyValueError::new_err(e.to_string()))?,
+        _ => plotato_core::TextMode::MathText,
+    };
+    Ok(plotato_style::measure_text_size_for_mode_styled(
         text,
         font_size_pt,
         bold,
         italic,
         ls,
         font_family,
-    )
+        mode.into(),
+    ))
 }
 
 #[pyfunction]

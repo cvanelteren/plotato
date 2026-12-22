@@ -18767,6 +18767,18 @@ class Axes:
                 ax_theme_ov["suptitle_pad"] = stp_pt
         if ax_theme_ov:
             self._handle.set_theme_override(ax_theme_ov)
+        if extra_format_kwargs.get("text_mode") is not None:
+            _tm = extra_format_kwargs.get("text_mode")
+            if self._figure is not None:
+                self._figure.set_text_mode(_tm)
+            else:
+                self._handle.set_text_mode(str(_tm))
+        if extra_format_kwargs.get("typst_preamble") is not None:
+            _tp = extra_format_kwargs.get("typst_preamble")
+            if self._figure is not None:
+                self._figure.set_typst_preamble(_tp)
+            else:
+                self._handle.set_typst_preamble(None if _tp is None else str(_tp))
 
         _fmt_call_kw: dict[str, Any] = dict(
             title=eff_title,

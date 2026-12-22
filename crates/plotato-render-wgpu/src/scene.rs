@@ -101,6 +101,7 @@ pub struct SceneCache {
     pub labels: Vec<TextLabel>,
     pub tick_label_ranges: Vec<(usize, Range<usize>)>,
     pub font_family: String,
+    pub text_mode: plotato_core::TextMode,
 }
 
 impl SceneCache {
@@ -115,6 +116,8 @@ impl SceneCache {
         layout: &LayoutResult,
         options: &RenderOptions,
     ) -> Result<Self, WgpuError> {
+        let _text_mode_guard =
+            text::ActiveWgpuTextModeGuard::set(crate::native_fallback_text_mode(spec.text_mode));
         tessellate::build_scene(spec, layout, options)
     }
 
@@ -725,6 +728,7 @@ impl SceneCache {
         drop(unmap_guard);
         drop(rt_guard);
 
+        let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.text_mode);
         if bgra {
             text::composite_labels_bgra_with_family(
                 &mut pixels,

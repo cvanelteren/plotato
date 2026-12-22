@@ -19,14 +19,18 @@ use plotato_core::{
     SeriesSpec, ShareMode, Side, SpineOffset, Tick, TickLoc, TickResult, TwinKind, compute_ticks,
     compute_ticks_with_spec, format_tick, format_tick_with_spec, scale_forward,
 };
-use plotato_style::{
-    FontWeight, TextAlign, Theme, TickDirection, estimate_text_size_for_family, inches_to_pt,
-};
+use plotato_style::{FontWeight, TextAlign, Theme, TickDirection, inches_to_pt};
 
 #[inline]
 fn measure_text(text: &str, font_size_pt: f64, bold: bool, theme: &Theme) -> (f64, f64) {
     let stack = theme.font_family_stack();
-    estimate_text_size_for_family(text, font_size_pt, bold, stack.as_ref())
+    crate::measure_text_for_mode(
+        text,
+        font_size_pt,
+        bold,
+        stack.as_ref(),
+        crate::active_layout_text_mode(),
+    )
 }
 
 #[inline]

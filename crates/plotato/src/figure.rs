@@ -3,7 +3,7 @@ use std::path::Path;
 
 use plotato_core::{
     AbcConfig, AxesSpec, CoreError, FigureSpec, GuideTarget, LegendLocation, ShareMode, Side,
-    ThemeOverride,
+    TextMode, ThemeOverride,
 };
 use plotato_render_wgpu::RgbaImage;
 use plotato_style::{Color, Theme};
@@ -120,6 +120,19 @@ impl Figure {
     /// Set the figure suptitle.
     pub fn suptitle(&mut self, s: impl Into<String>) -> &mut Self {
         self.spec.suptitle = Some(s.into());
+        self
+    }
+
+    /// Set the figure text interpretation mode (`TextMode::MathText`, `TextMode::Typst`, or `TextMode::Plain`).
+    pub fn text_mode(&mut self, mode: TextMode) -> &mut Self {
+        self.spec.text_mode = mode;
+        self
+    }
+
+    /// Set an optional Typst preamble injected after `#set page(...)` and `#set text(...)`.
+    pub fn typst_preamble(&mut self, preamble: impl Into<String>) -> &mut Self {
+        let s = preamble.into();
+        self.spec.typst_preamble = if s.trim().is_empty() { None } else { Some(s) };
         self
     }
 

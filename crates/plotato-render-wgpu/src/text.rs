@@ -1,16 +1,58 @@
 //! Crisp TrueType text rasterizer using `fontdb` and `fontdue`.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
+use plotato_core::TextMode;
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
     TextAlign, has_rich_mathtext, is_combining_mark, layout_mathtext_with_linespacing_styled,
-    parse_mathtext_lines,
+    parse_mathtext_lines, parse_plain_text_lines,
 };
 
 use crate::WgpuError;
+
+thread_local! {
+    static ACTIVE_WGPU_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
+}
+
+pub(crate) struct ActiveWgpuTextModeGuard {
+    prev: TextMode,
+}
+
+impl ActiveWgpuTextModeGuard {
+    pub(crate) fn set(mode: TextMode) -> Self {
+        let prev = ACTIVE_WGPU_TEXT_MODE.with(|cell| cell.replace(mode));
+        Self { prev }
+    }
+}
+
+impl Drop for ActiveWgpuTextModeGuard {
+    fn drop(&mut self) {
+        ACTIVE_WGPU_TEXT_MODE.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn active_wgpu_text_mode() -> TextMode {
+    ACTIVE_WGPU_TEXT_MODE.with(Cell::get)
+}
+
+#[inline]
+fn wgpu_parse_lines(text: &str) -> Vec<Vec<MathRun>> {
+    if active_wgpu_text_mode() == TextMode::Plain {
+        parse_plain_text_lines(text)
+    } else {
+        parse_mathtext_lines(text)
+    }
+}
+
+#[inline]
+fn wgpu_has_rich_mathtext(text: &str) -> bool {
+    active_wgpu_text_mode() == TextMode::MathText && has_rich_mathtext(text)
+}
 
 const SANS_CANDIDATES: &[&str] = &[
     "TeX Gyre Heros",
@@ -101,7 +143,7 @@ pub(crate) fn measure_text_box_pt_styled(
     linespacing: f64,
     font_family: &str,
 ) -> (f64, f64) {
-    let lines = parse_mathtext_lines(text);
+    let lines = wgpu_parse_lines(text);
     if lines.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
         return (0.0, 0.0);
     }
@@ -110,7 +152,18 @@ pub(crate) fn measure_text_box_pt_styled(
     } else {
         DEFAULT_LINESPACING
     };
-    if has_rich_mathtext(text) {
+    let mode = active_wgpu_text_mode();
+    if mode == TextMode::Typst {
+        return plotato_style::measure_typst_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            matches!(weight, FontWeight::Bold),
+            italic,
+            ls,
+            font_family,
+        );
+    }
+    if wgpu_has_rich_mathtext(text) {
         let layout = layout_mathtext_with_linespacing_styled(
             text,
             font_size_pt,
@@ -122,13 +175,14 @@ pub(crate) fn measure_text_box_pt_styled(
         return (layout.width_pt, layout.height_pt);
     }
     let Some(fonts) = load_fonts_for_family(font_family) else {
-        return plotato_style::measure_text_size_for_family_styled(
+        return plotato_style::measure_text_size_for_mode_styled(
             text,
             font_size_pt,
             matches!(weight, FontWeight::Bold),
             italic,
             ls,
             font_family,
+            mode.into(),
         );
     };
     let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
@@ -1022,7 +1076,7 @@ fn composite_labels_with_order(
             continue;
         }
 
-        let lines = parse_mathtext_lines(&label.text);
+        let lines = wgpu_parse_lines(&label.text);
         if lines.is_empty() {
             continue;
         }
@@ -1055,7 +1109,7 @@ fn composite_labels_with_order(
         let mut max_lx = i32::MIN;
         let mut max_ly = i32::MIN;
 
-        if has_rich_mathtext(&label.text) {
+        if wgpu_has_rich_mathtext(&label.text) {
             let layout = layout_mathtext_with_linespacing_styled(
                 &label.text,
                 label.font_size_pt,

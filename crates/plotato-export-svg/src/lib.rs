@@ -15,8 +15,8 @@ pub use crate::axes::taylor_diagram_rect;
 use crate::guides::{render_colorbar, render_legend, write_colorbar_gradient_def};
 use crate::hatch::HatchRegistry;
 use crate::util::{push_opacity_attr, push_positioned_text, write_escaped_xml};
-use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
-use plotato_layout::{AxesLayout, LayoutError, LayoutResult, solve_layout};
+use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
+use plotato_layout::{AxesLayout, LayoutError, LayoutResult, solve_layout_with_text_mode};
 use std::fmt::Write as _;
 use thiserror::Error;
 
@@ -77,14 +77,41 @@ fn write_axes_clip_defs(out: &mut String, al: &AxesLayout, clip_id: &str) {
     }
 }
 
+#[inline]
+fn native_fallback_text_mode(mode: TextMode) -> TextMode {
+    match mode {
+        TextMode::Typst => TextMode::Plain,
+        other => other,
+    }
+}
+
 pub fn render_svg(spec: &FigureSpec) -> Result<String, SvgError> {
-    let layout = solve_layout(spec)?;
-    render_svg_with_layout(spec, &layout)
+    let eff_mode = native_fallback_text_mode(spec.text_mode);
+    let layout = solve_layout_with_text_mode(spec, eff_mode)?;
+    render_svg_with_layout_and_mode(spec, &layout, eff_mode)
 }
 
 pub fn render_svg_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
+) -> Result<String, SvgError> {
+    render_svg_with_layout_and_mode(spec, layout, native_fallback_text_mode(spec.text_mode))
+}
+
+/// Render SVG vector geometry for `plotato-export-typst`'s underlay, preserving
+/// `spec.text_mode` (including `TextMode::Typst`) so annotation bboxes and arrow
+/// clipping match the Typst-compiled label overlay.
+pub fn render_svg_for_typst_underlay(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, SvgError> {
+    render_svg_with_layout_and_mode(spec, layout, spec.text_mode)
+}
+
+fn render_svg_with_layout_and_mode(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    text_mode: TextMode,
 ) -> Result<String, SvgError> {
     let w = layout.figure_width_pt;
     let h = layout.figure_height_pt;
@@ -98,6 +125,7 @@ pub fn render_svg_with_layout(
         theme.font_families.join(", ")
     };
     let _svg_font_guard = util::ActiveSvgFontGuard::set(&font_stack);
+    let _svg_text_mode_guard = util::ActiveSvgTextModeGuard::set(text_mode);
     body.push_str("<g font-family=\"");
     write_escaped_xml(&mut body, &font_stack);
     body.push_str("\">\n");
@@ -181,6 +209,7 @@ mod tests {
         GuideTarget, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, PolarConfig,
         ScaleKind, SeriesSpec, Side, StepMode, ViolinGroupData,
     };
+    use plotato_layout::solve_layout;
     use plotato_style::{
         Color, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,
     };
@@ -4926,5 +4955,29 @@ mod tests {
         assert!(svg.contains("font-style=\"italic\""));
         assert!(svg.contains("transform=\"rotate(-90.00,"));
         assert!(svg.contains(">Italic note</text>"));
+    }
+
+    #[test]
+    fn text_mode_plain_renders_dollars_literally_without_mathtext() {
+        let mut fig = FigureSpec::subplots(1, 1)
+            .with_text_mode(plotato_core::TextMode::Plain)
+            .with_suptitle("Cost: $5 to $10");
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Price $1 - $2"))
+            .unwrap();
+        fig.axes_mut(0)
+            .unwrap()
+            .set_xlabel(r"Literal $\frac{a}{b}$");
+        fig.add_legend(
+            plotato_core::GuideTarget::Axes(0),
+            plotato_core::LegendLocation::UpperLeft,
+            None,
+            None,
+        );
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+        assert!(svg.contains(">Cost: $5 to $10</text>"));
+        assert!(svg.contains(">Price $1 - $2</text>"));
+        assert!(svg.contains(r">Literal $\frac{a}{b}$</text>"));
     }
 }

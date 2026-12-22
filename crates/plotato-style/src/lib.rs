@@ -13,6 +13,7 @@ pub mod mathtext;
 pub mod mathtext_layout;
 pub mod mhchem;
 pub mod theme;
+pub mod typst_metrics;
 
 pub use color::{Color, StyleError, parse_color, parse_color_with_cycle};
 pub use colormap::Colormap;
@@ -38,6 +39,7 @@ pub use theme::{
     SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection, normalize_dash_pattern,
     valign_center_y, valign_center_y_with_linespacing,
 };
+pub use typst_metrics::{has_typst_tall_math, strip_typst_markup_for_metrics};
 
 /// Convert inches to typographic points (`1 in = 72 pt`).
 #[inline]
@@ -242,6 +244,134 @@ pub fn measure_text_size_for_family_styled(
     (max_line_w, height)
 }
 
+/// Parse text into plain literal lines without `$...$` mathtext or `\ce{...}` expansion.
+pub fn parse_plain_text_lines(text: &str) -> Vec<Vec<MathRun>> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    text.split('\n')
+        .map(|line| {
+            let clean = line.strip_suffix('\r').unwrap_or(line);
+            if clean.is_empty() {
+                Vec::new()
+            } else {
+                vec![MathRun {
+                    text: clean.to_string(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: false,
+                }]
+            }
+        })
+        .collect()
+}
+
+/// Measure plain literal text bounding box `(width_pt, height_pt)` without `$...$` math parsing.
+pub fn measure_plain_text_size_for_family_styled(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
+    if text.is_empty() {
+        return (0.0, font_size_pt);
+    }
+    let ls = if linespacing.is_finite() && linespacing > 0.0 {
+        linespacing
+    } else {
+        DEFAULT_LINESPACING
+    };
+    let mut max_line_w = 0.0_f64;
+    let mut n_lines = 0usize;
+    for line in text.split('\n') {
+        n_lines += 1;
+        let clean = line.strip_suffix('\r').unwrap_or(line);
+        let w = measure_plain_run_width(clean, font_size_pt, bold, italic, font_family);
+        if w > max_line_w {
+            max_line_w = w;
+        }
+    }
+    let height = (n_lines.max(1) as f64) * font_size_pt * ls;
+    (max_line_w, height)
+}
+
+/// Measure Typst-markup text bounding box `(width_pt, height_pt)` using stripped visible text.
+pub fn measure_typst_text_size_for_family_styled(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
+    if text.is_empty() {
+        return (0.0, font_size_pt);
+    }
+    let visible = strip_typst_markup_for_metrics(text);
+    let (w, mut h) = measure_plain_text_size_for_family_styled(
+        &visible,
+        font_size_pt,
+        bold,
+        italic,
+        linespacing,
+        font_family,
+    );
+    if has_typst_tall_math(text) {
+        h *= 1.35;
+    }
+    (w, h)
+}
+
+/// Mode controlling how text is measured and clipped for bounding boxes and arrows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextMetricsMode {
+    #[default]
+    MathText,
+    Typst,
+    Plain,
+}
+
+/// Measure text bounding box `(width_pt, height_pt)` respecting `mode`, `bold`, `italic`,
+/// `linespacing`, and `font_family`.
+pub fn measure_text_size_for_mode_styled(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: f64,
+    font_family: &str,
+    mode: TextMetricsMode,
+) -> (f64, f64) {
+    match mode {
+        TextMetricsMode::MathText => measure_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            bold,
+            italic,
+            linespacing,
+            font_family,
+        ),
+        TextMetricsMode::Typst => measure_typst_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            bold,
+            italic,
+            linespacing,
+            font_family,
+        ),
+        TextMetricsMode::Plain => measure_plain_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            bold,
+            italic,
+            linespacing,
+            font_family,
+        ),
+    }
+}
+
 /// Font-family-aware text bounding box measurement `(width_pt, height_pt)`.
 ///
 /// Uses real zero-copy OpenType/TrueType glyph metrics via [`measure_text_size_for_family`] on
@@ -401,6 +531,44 @@ pub fn clip_arrow_tail_to_text_bbox_styled(
     pad_pt: f64,
     font_family: &str,
 ) -> (f64, f64) {
+    clip_arrow_tail_to_text_bbox_styled_for_mode(
+        sx,
+        sy,
+        tx,
+        ty,
+        text,
+        font_size,
+        bold,
+        italic,
+        linespacing,
+        rotation_deg,
+        ha,
+        va,
+        pad_pt,
+        font_family,
+        TextMetricsMode::MathText,
+    )
+}
+
+/// Text-mode-aware variant of [`clip_arrow_tail_to_text_bbox_styled`].
+#[allow(clippy::too_many_arguments)]
+pub fn clip_arrow_tail_to_text_bbox_styled_for_mode(
+    sx: f64,
+    sy: f64,
+    tx: f64,
+    ty: f64,
+    text: &str,
+    font_size: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: Option<f64>,
+    rotation_deg: f64,
+    ha: TextAlign,
+    va: TextVAlign,
+    pad_pt: f64,
+    font_family: &str,
+    mode: TextMetricsMode,
+) -> (f64, f64) {
     if text.trim().is_empty()
         || !sx.is_finite()
         || !sy.is_finite()
@@ -429,7 +597,7 @@ pub fn clip_arrow_tail_to_text_bbox_styled(
     } else {
         2.5
     };
-    let (tw, th) = measure_text_size_for_family_styled(text, fs, bold, italic, ls, font_family);
+    let (tw, th) = measure_text_size_for_mode_styled(text, fs, bold, italic, ls, font_family, mode);
     let n_lines = text.split('\n').count().max(1);
     let (x0, x1) = match ha {
         TextAlign::Left => (0.0, tw),

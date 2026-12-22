@@ -19,7 +19,7 @@ use plotato_geo::{
 use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign, Theme,
-    TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
+    TickDirection, clip_arrow_tail_to_text_bbox_styled_for_mode, estimate_text_size,
 };
 
 use crate::WgpuError;
@@ -740,7 +740,7 @@ pub(crate) fn tessellate_patches_2d(
                         let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                         let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                         let font_stack = theme.font_family_stack();
-                        (csx, csy) = clip_arrow_tail_to_text_bbox_styled(
+                        (csx, csy) = clip_arrow_tail_to_text_bbox_styled_for_mode(
                             sx,
                             sy,
                             tx,
@@ -755,6 +755,7 @@ pub(crate) fn tessellate_patches_2d(
                             eff_va,
                             eff_pad,
                             font_stack.as_ref(),
+                            crate::text::active_wgpu_text_mode().into(),
                         );
                     }
                     push_arrow_2d_with_clipped_tail(

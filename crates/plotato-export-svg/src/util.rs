@@ -1,15 +1,43 @@
-use plotato_core::{ColorNorm, ScaleKind, scale_normalize};
+use plotato_core::{ColorNorm, ScaleKind, TextMode, scale_normalize};
 use plotato_layout::{PositionedText, Rect};
 use plotato_style::{
     Color, FontWeight, LineStyle, MathFontStyle, MathPrimitive, MathRun, MathRunStyle, TextAlign,
     has_rich_mathtext, is_combining_mark, is_math_alphanumeric_char,
-    layout_mathtext_with_linespacing_styled, parse_mathtext_lines,
+    layout_mathtext_with_linespacing_styled, parse_mathtext_lines, parse_plain_text_lines,
 };
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 
 thread_local! {
     static ACTIVE_SVG_FONT_FAMILY: RefCell<String> = const { RefCell::new(String::new()) };
+    static ACTIVE_SVG_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
+}
+
+pub(crate) struct ActiveSvgTextModeGuard {
+    prev: TextMode,
+}
+
+impl ActiveSvgTextModeGuard {
+    pub(crate) fn set(mode: TextMode) -> Self {
+        let prev = ACTIVE_SVG_TEXT_MODE.with(|cell| cell.replace(mode));
+        Self { prev }
+    }
+}
+
+impl Drop for ActiveSvgTextModeGuard {
+    fn drop(&mut self) {
+        ACTIVE_SVG_TEXT_MODE.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn active_svg_text_mode() -> TextMode {
+    ACTIVE_SVG_TEXT_MODE.with(Cell::get)
+}
+
+#[inline]
+pub(crate) fn svg_has_rich_mathtext(text: &str) -> bool {
+    active_svg_text_mode() == TextMode::MathText && has_rich_mathtext(text)
 }
 
 pub(crate) struct ActiveSvgFontGuard {
@@ -507,7 +535,11 @@ pub fn write_svg_text_body_with_linespacing_styled(
     linespacing: Option<f64>,
     base_italic: bool,
 ) {
-    let lines = parse_mathtext_lines(raw_text);
+    let lines = if active_svg_text_mode() == TextMode::Plain {
+        parse_plain_text_lines(raw_text)
+    } else {
+        parse_mathtext_lines(raw_text)
+    };
     if lines.is_empty() {
         return;
     }
@@ -616,7 +648,7 @@ pub fn push_positioned_text_halo(
     if pt.text.is_empty() || !pt.x.is_finite() || !pt.y.is_finite() {
         return;
     }
-    if has_rich_mathtext(&pt.text) {
+    if svg_has_rich_mathtext(&pt.text) {
         push_rich_mathtext_svg(
             out,
             &pt.text,
@@ -710,7 +742,7 @@ pub fn push_text_styled(
     if text.is_empty() || !x.is_finite() || !y.is_finite() {
         return;
     }
-    if has_rich_mathtext(text) {
+    if svg_has_rich_mathtext(text) {
         push_rich_mathtext_svg_styled(
             out,
             text,

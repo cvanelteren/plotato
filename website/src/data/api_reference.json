@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 378,
-    "python_figure": 48,
+    "python_figure": 52,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 728,
-    "rust": 279,
+    "python_total": 732,
+    "rust": 281,
     "julia": 131,
     "c_abi": 125,
-    "all": 1263
+    "all": 1269
   },
   "python": {
     "top_level": [
@@ -1702,8 +1702,8 @@
         "section": "Python top-level",
         "group": "Figure & layout",
         "kind": "class",
-        "signature": "plt.Figure(handle, nrows=1, ncols=1, axes_list=None, backend=None, cells=None)",
-        "full_signature": "plt.Figure(handle, nrows=1, ncols=1, axes_list=None, backend=None, cells=None)",
+        "signature": "plt.Figure(handle, nrows=1, ncols=1, axes_list=None, backend=None, cells=None, text_mode=None, typst, ...)",
+        "full_signature": "plt.Figure(handle, nrows=1, ncols=1, axes_list=None, backend=None, cells=None, text_mode=None, typst_preamble=None)",
         "desc": "High-level Plotato figure wrapping `FigureHandle`.",
         "full_desc": "High-level Plotato figure wrapping `FigureHandle`.\n\nHigh-level Python figure class wrapping a Rust FigureHandle and managing its subplot grid. Normally constructed via plt.figure() or plt.subplots() rather than directly.",
         "params": [
@@ -1742,6 +1742,18 @@
             "type": "Sequence[tuple[int, int, int, int]] | None",
             "default": "None",
             "desc": "Grid cell span definitions as (row_start, row_end, col_start, col_end) tuples."
+          },
+          {
+            "name": "text_mode",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "typst_preamble",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           }
         ],
         "returns": "None",
@@ -8041,6 +8053,18 @@
             "desc": ""
           },
           {
+            "name": "text_mode",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "typst_preamble",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "**kwargs",
             "type": "Any",
             "default": "",
@@ -11593,6 +11617,18 @@
           },
           {
             "name": "order",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "text_mode",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "typst_preamble",
             "type": "str | None",
             "default": "None",
             "desc": ""
@@ -23734,7 +23770,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlep, ...)",
-        "full_signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlepad=None, suptitlecolor=None, abc=None, abcloc=None, abc_loc=None, abcborder=None, abcbbox=None, abcsize=None, abcweight=None, abccolor=None, abcpad=None, align_row_titles=None, theme=None, dpi=None, size_in=None, figsize=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, toplabelweight=None, leftlabelweight=None, rightlabelweight=None, bottomlabelweight=None, toplabelsize=None, leftlabelsize=None, rightlabelsize=None, bottomlabelsize=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, outerpad=None, innerpad=None, panelpad=None, includepanels=None, **axes_kwargs)",
+        "full_signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlepad=None, suptitlecolor=None, abc=None, abcloc=None, abc_loc=None, abcborder=None, abcbbox=None, abcsize=None, abcweight=None, abccolor=None, abcpad=None, align_row_titles=None, theme=None, dpi=None, size_in=None, figsize=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, toplabelweight=None, leftlabelweight=None, rightlabelweight=None, bottomlabelweight=None, toplabelsize=None, leftlabelsize=None, rightlabelsize=None, bottomlabelsize=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, outerpad=None, innerpad=None, panelpad=None, includepanels=None, text_mode=None, typst_preamble=None, **axes_kwargs)",
         "desc": "Configure figure-level styling and broadcast axes-level options to subplots.",
         "full_desc": "Configure figure-level settings and broadcast any axes-level kwargs to all or targeted subplots.\n\nConfigures figure-wide properties such as suptitles, `abc` panel labels, outer row/column labels, spacing, and themes, and broadcasts remaining keyword arguments to `ax.format`. Pass `axs` to target a specific subset of subplots instead of the entire grid.",
         "params": [
@@ -24013,6 +24049,18 @@
             "type": "Any",
             "default": "None",
             "desc": "Whether broadcast formatting keywords also apply to attached panel axes."
+          },
+          {
+            "name": "text_mode",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "typst_preamble",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "**axes_kwargs",
@@ -24675,6 +24723,54 @@
         "icon": ""
       },
       {
+        "slug": "fig-set_text_mode",
+        "symbol": "fig.set_text_mode",
+        "name": "set_text_mode",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.set_text_mode(mode)",
+        "full_signature": "fig.set_text_mode(mode)",
+        "desc": "Set text interpretation mode (`\"mathtext\"`, `\"typst\"`, or `\"plain\"`).",
+        "full_desc": "Set text interpretation mode (`\"mathtext\"`, `\"typst\"`, or `\"plain\"`).",
+        "params": [
+          {
+            "name": "mode",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Figure",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.set_text_mode(mode)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-set_typst_preamble",
+        "symbol": "fig.set_typst_preamble",
+        "name": "set_typst_preamble",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.set_typst_preamble(preamble)",
+        "full_signature": "fig.set_typst_preamble(preamble)",
+        "desc": "Set or clear the Typst preamble injected into Typst exports.",
+        "full_desc": "Set or clear the Typst preamble injected into Typst exports.",
+        "params": [
+          {
+            "name": "preamble",
+            "type": "str | None",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Figure",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.set_typst_preamble(preamble)",
+        "icon": ""
+      },
+      {
         "slug": "fig-show",
         "symbol": "fig.show",
         "name": "show",
@@ -25154,6 +25250,23 @@
         "icon": "/generated/plot_types/annotate.svg"
       },
       {
+        "slug": "fig-text_mode",
+        "symbol": "fig.text_mode",
+        "name": "text_mode",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure property",
+        "kind": "property",
+        "signature": "fig.text_mode()",
+        "full_signature": "fig.text_mode()",
+        "desc": "Active text interpretation mode (`\"mathtext\"`, `\"typst\"`, or `\"plain\"`).",
+        "full_desc": "Active text interpretation mode (`\"mathtext\"`, `\"typst\"`, or `\"plain\"`).",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.text_mode()",
+        "icon": ""
+      },
+      {
         "slug": "fig-tight_layout",
         "symbol": "fig.tight_layout",
         "name": "tight_layout",
@@ -25424,6 +25537,23 @@
         ],
         "returns": "Any",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_widget()",
+        "icon": ""
+      },
+      {
+        "slug": "fig-typst_preamble",
+        "symbol": "fig.typst_preamble",
+        "name": "typst_preamble",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure property",
+        "kind": "property",
+        "signature": "fig.typst_preamble()",
+        "full_signature": "fig.typst_preamble()",
+        "desc": "Optional Typst preamble emitted after `#set page(...)` and `#set text(...)`.",
+        "full_desc": "Optional Typst preamble emitted after `#set page(...)` and `#set text(...)`.",
+        "params": [],
+        "returns": "str | None",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.typst_preamble()",
         "icon": ""
       }
     ],
@@ -49809,6 +49939,40 @@
       ],
       "returns": "&mut Self: Mutable reference to the figure for method chaining.",
       "example": "use plotato::{Figure};\n\nlet mut fig = Figure::new(1, 2, 150.0);\nfig.suptitle(\"Sensor Comparison\");\nfig.ax(0).plot(&[0.0, 1.0, 2.0], &[1.0, 2.5, 2.0]);\nfig.ax(1).plot(&[0.0, 1.0, 2.0], &[2.0, 1.5, 3.0]);\nfig.savefig(\"comparison.png\");",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-text_mode",
+      "symbol": "Figure::text_mode",
+      "name": "text_mode",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn text_mode(&mut self, mode: TextMode) -> &mut Self",
+      "full_signature": "pub fn text_mode(&mut self, mode: TextMode) -> &mut Self",
+      "desc": "Set the figure text interpretation mode (`TextMode::MathText`, `TextMode::Typst`, or `TextMode::Plain`).",
+      "full_desc": "Set the figure text interpretation mode (`TextMode::MathText`, `TextMode::Typst`, or `TextMode::Plain`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.text_mode(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-typst_preamble",
+      "symbol": "Figure::typst_preamble",
+      "name": "typst_preamble",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn typst_preamble(&mut self, preamble: impl Into<String>) -> &mut Self",
+      "full_signature": "pub fn typst_preamble(&mut self, preamble: impl Into<String>) -> &mut Self",
+      "desc": "Set an optional Typst preamble injected after `#set page(...)` and `#set text(...)`.",
+      "full_desc": "Set an optional Typst preamble injected after `#set page(...)` and `#set text(...)`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.typst_preamble(/* ... */);",
       "icon": ""
     },
     {

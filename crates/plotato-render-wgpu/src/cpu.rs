@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
-use plotato_layout::{LayoutResult, solve_layout};
+use plotato_layout::{LayoutResult, solve_layout_with_text_mode};
 use plotato_style::pt_to_px;
 use resvg::{tiny_skia, usvg};
 
@@ -392,7 +392,8 @@ pub(crate) fn unpremultiply_rgba_in_place(pixels: &mut [u8]) {
 ///
 /// This path never initializes a GPU adapter or `wgpu` device.
 pub fn render_rgba_cpu(spec: &FigureSpec, dpi: f64) -> Result<RgbaImage, WgpuError> {
-    let layout = solve_layout(spec)?;
+    let layout =
+        solve_layout_with_text_mode(spec, crate::native_fallback_text_mode(spec.text_mode))?;
     render_rgba_cpu_with_layout(spec, &layout, dpi)
 }
 
@@ -523,7 +524,9 @@ impl RenderBackend for CpuRasterBackend {
         } else {
             spec.dpi
         };
-        let layout = solve_layout(spec).map_err(|e| e.to_string())?;
+        let layout =
+            solve_layout_with_text_mode(spec, crate::native_fallback_text_mode(spec.text_mode))
+                .map_err(|e| e.to_string())?;
         let img = if crate::cpu_direct::can_render_direct_cpu(spec, &layout) {
             crate::cpu_direct::render_rgba_cpu_direct_with_decimation(
                 spec,
@@ -547,6 +550,7 @@ pub(crate) static TEST_FONT_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plotato_layout::solve_layout;
     use std::time::Instant;
 
     use plotato_core::{

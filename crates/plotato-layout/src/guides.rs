@@ -4,10 +4,7 @@ use plotato_core::{
     LegendEntry, LegendLocation, LocatorSpec, ScaleKind, Side, Tick, TickResult,
     compute_ticks_with_spec, format_tick, format_tick_with_spec,
 };
-use plotato_style::{
-    Color, FontWeight, TextAlign, Theme, TickDirection, em_to_pt, estimate_text_size_for_family,
-    inches_to_pt,
-};
+use plotato_style::{Color, FontWeight, TextAlign, Theme, TickDirection, em_to_pt, inches_to_pt};
 
 pub const LEGEND_SWATCH_WIDTH_PT: f64 = 14.0;
 const LEGEND_SWATCH_GAP_PT: f64 = 5.0;
@@ -203,14 +200,16 @@ pub fn measure_colorbar(
         .unwrap_or(theme.label_size);
 
     let font_stack = theme.font_family_stack();
+    let text_mode = crate::active_layout_text_mode();
     let mut tick_max_w = 0.0_f64;
     let mut tick_max_h = 0.0_f64;
     for t in &ticks.major {
-        let (tw, th) = estimate_text_size_for_family(
+        let (tw, th) = crate::measure_text_for_mode(
             &t.label,
             eff_tick_label_size,
             false,
             font_stack.as_ref(),
+            text_mode,
         );
         tick_max_w = tick_max_w.max(tw);
         tick_max_h = tick_max_h.max(th);
@@ -224,7 +223,13 @@ pub fn measure_colorbar(
     let (label_w, label_h) = clean_label
         .as_deref()
         .map(|s| {
-            estimate_text_size_for_family(s, eff_label_size, label_is_bold, font_stack.as_ref())
+            crate::measure_text_for_mode(
+                s,
+                eff_label_size,
+                label_is_bold,
+                font_stack.as_ref(),
+                text_mode,
+            )
         })
         .unwrap_or((0.0, 0.0));
 
@@ -707,13 +712,15 @@ pub fn measure_legend(
     let mut max_label_h = fs * 1.22;
 
     let font_stack = theme.font_family_stack();
+    let text_mode = crate::active_layout_text_mode();
     for (i, entry) in ordered_entries.iter().enumerate() {
         let c = if col_major && nrows > 0 {
             (i / nrows).min(cols.saturating_sub(1))
         } else {
             i % cols.max(1)
         };
-        let (lw, lh) = estimate_text_size_for_family(&entry.label, fs, false, font_stack.as_ref());
+        let (lw, lh) =
+            crate::measure_text_for_mode(&entry.label, fs, false, font_stack.as_ref(), text_mode);
         col_label_widths[c] = col_label_widths[c].max(lw);
         item_widths.push(LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT + lw);
         max_label_h = max_label_h.max(lh);
@@ -746,7 +753,7 @@ pub fn measure_legend(
         .map(ToOwned::to_owned);
     let (title_w, title_h) = clean_title
         .as_deref()
-        .map(|t| estimate_text_size_for_family(t, fs, true, font_stack.as_ref()))
+        .map(|t| crate::measure_text_for_mode(t, fs, true, font_stack.as_ref(), text_mode))
         .unwrap_or((0.0, 0.0));
     let title_total_h = if clean_title.is_some() {
         title_h + if nrows > 0 { LEGEND_TITLE_GAP_PT } else { 0.0 }

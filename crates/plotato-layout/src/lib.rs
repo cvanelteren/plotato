@@ -7,8 +7,67 @@ pub mod types;
 
 pub use types::*;
 
-use plotato_core::FigureSpec;
+use plotato_core::{FigureSpec, TextMode};
+use std::cell::Cell;
 use thiserror::Error;
+
+thread_local! {
+    static ACTIVE_LAYOUT_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
+}
+
+pub(crate) struct ActiveLayoutTextModeGuard {
+    prev: TextMode,
+}
+
+impl ActiveLayoutTextModeGuard {
+    pub(crate) fn set(mode: TextMode) -> Self {
+        let prev = ACTIVE_LAYOUT_TEXT_MODE.with(|cell| cell.replace(mode));
+        Self { prev }
+    }
+}
+
+impl Drop for ActiveLayoutTextModeGuard {
+    fn drop(&mut self) {
+        ACTIVE_LAYOUT_TEXT_MODE.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn active_layout_text_mode() -> TextMode {
+    ACTIVE_LAYOUT_TEXT_MODE.with(Cell::get)
+}
+
+/// Measure text `(width_pt, height_pt)` respecting the active [`TextMode`].
+#[inline]
+pub fn measure_text_for_mode(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    font_family: &str,
+    mode: TextMode,
+) -> (f64, f64) {
+    match mode {
+        TextMode::MathText => {
+            plotato_style::estimate_text_size_for_family(text, font_size_pt, bold, font_family)
+        }
+        TextMode::Typst => plotato_style::measure_typst_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            bold,
+            false,
+            plotato_style::DEFAULT_LINESPACING,
+            font_family,
+        ),
+        TextMode::Plain => plotato_style::measure_plain_text_size_for_family_styled(
+            text,
+            font_size_pt,
+            bold,
+            false,
+            plotato_style::DEFAULT_LINESPACING,
+            font_family,
+        ),
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum LayoutError {
@@ -20,6 +79,15 @@ pub enum LayoutError {
 
 /// Deterministically solve figure geometry, data bounds, shared ticks, outer colorbars & legends.
 pub fn solve_layout(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
+    solve_layout_with_text_mode(spec, spec.text_mode)
+}
+
+/// Deterministically solve figure layout using an explicit [`TextMode`] override for text metrics.
+pub fn solve_layout_with_text_mode(
+    spec: &FigureSpec,
+    mode: TextMode,
+) -> Result<LayoutResult, LayoutError> {
+    let _mode_guard = ActiveLayoutTextModeGuard::set(mode);
     solver::solve(spec)
 }
 
@@ -5053,6 +5121,70 @@ mod tests {
             "matrix title should reserve extra top margin (mat y={} vs plain y={})",
             lm.axes[0].plot_box.y,
             lp.axes[0].plot_box.y
+        );
+    }
+
+    #[test]
+    fn text_mode_typst_and_plain_metrics_control_layout() {
+        let styled = "#text(fill: red)[$x$]";
+        let (w_typst, _) =
+            measure_text_for_mode(styled, 9.0, false, "TeX Gyre Heros", TextMode::Typst);
+        let (w_x, _) = measure_text_for_mode("x", 9.0, false, "TeX Gyre Heros", TextMode::Plain);
+        let (w_plain_raw, _) =
+            measure_text_for_mode(styled, 9.0, false, "TeX Gyre Heros", TextMode::Plain);
+        assert!(
+            (w_typst - w_x).abs() < 1.0,
+            "Typst mode should measure `{styled}` (~{w_x:.2}pt), got {w_typst:.2}pt"
+        );
+        assert!(
+            w_plain_raw > w_typst * 5.0,
+            "Plain mode should measure raw markup length ({w_plain_raw:.2}pt vs {w_typst:.2}pt)"
+        );
+
+        // Plain mode keeps literal `$` signs when measuring `"$5 to $10"`
+        let (w_plain_price, _) = measure_text_for_mode(
+            "Cost: $5 to $10",
+            9.0,
+            false,
+            "TeX Gyre Heros",
+            TextMode::Plain,
+        );
+        let (w_math_price, _) = measure_text_for_mode(
+            "Cost: $5 to $10",
+            9.0,
+            false,
+            "TeX Gyre Heros",
+            TextMode::MathText,
+        );
+        assert!(
+            w_plain_price > w_math_price + 3.0,
+            "Plain mode keeps both literal `$` glyphs ({w_plain_price:.2}pt > {w_math_price:.2}pt)"
+        );
+
+        // Legend box width in Typst mode matches stripped visible text rather than markup syntax
+        let mut fig_typst = FigureSpec::subplots(1, 1).with_text_mode(TextMode::Typst);
+        fig_typst.axes[0].series.push(line_series(
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+            Some("#text(fill: red, weight: \"bold\")[$x$]"),
+        ));
+        fig_typst.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+
+        let mut fig_plain = FigureSpec::subplots(1, 1).with_text_mode(TextMode::Plain);
+        fig_plain.axes[0].series.push(line_series(
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+            Some("#text(fill: red, weight: \"bold\")[$x$]"),
+        ));
+        fig_plain.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+
+        let lt = solve_layout(&fig_typst).unwrap();
+        let lp = solve_layout(&fig_plain).unwrap();
+        assert!(
+            lp.legends[0].box_rect.width > lt.legends[0].box_rect.width * 2.0,
+            "Typst legend ({:.1}pt) should be much narrower than raw Plain legend ({:.1}pt)",
+            lt.legends[0].box_rect.width,
+            lp.legends[0].box_rect.width
         );
     }
 }

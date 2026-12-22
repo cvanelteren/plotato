@@ -5,8 +5,8 @@ mod font;
 
 use krilla::page::PageSettings;
 use krilla::{Document, SerializeSettings};
-use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
-use plotato_layout::{LayoutError, LayoutResult, solve_layout};
+use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
+use plotato_layout::{LayoutError, LayoutResult, solve_layout_with_text_mode};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -43,10 +43,19 @@ pub fn render_pdf(spec: &FigureSpec) -> Result<Vec<u8>, PdfError> {
     render_pdf_with_compression(spec, true)
 }
 
+#[inline]
+fn native_fallback_text_mode(mode: TextMode) -> TextMode {
+    match mode {
+        TextMode::Typst => TextMode::Plain,
+        other => other,
+    }
+}
+
 /// Render `spec` to PDF bytes, optionally disabling Flate content-stream compression
 /// (`compress = false`) for faster export at the cost of larger output size.
 pub fn render_pdf_with_compression(spec: &FigureSpec, compress: bool) -> Result<Vec<u8>, PdfError> {
-    let layout = solve_layout(spec)?;
+    let eff_mode = native_fallback_text_mode(spec.text_mode);
+    let layout = solve_layout_with_text_mode(spec, eff_mode)?;
     render_pdf_with_layout_and_compression(spec, &layout, compress)
 }
 
@@ -79,6 +88,8 @@ pub fn render_pdf_with_layout_and_compression(
         ))
     })?;
 
+    let _pdf_text_mode_guard =
+        font::ActivePdfTextModeGuard::set(native_fallback_text_mode(spec.text_mode));
     let family_spec = layout.theme.font_families.join(", ");
     let fonts = font::load_fonts_for_family(&family_spec)?;
 
@@ -107,6 +118,7 @@ mod tests {
         AbcConfig, AnnotationSpec, AxesProjection, BoxGroupData, Camera3D, GuideTarget,
         Interpolation, LegendLocation, ScaleKind, SeriesSpec, Side, StepMode, ViolinGroupData,
     };
+    use plotato_layout::solve_layout;
     use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, TextAlign};
 
     #[test]
@@ -4079,5 +4091,31 @@ mod tests {
         );
         assert_ne!(pdf_dn, pdf_sym);
         assert_ne!(pdf_dn, pdf_up);
+    }
+
+    #[test]
+    fn text_mode_plain_renders_dollars_literally_in_pdf() {
+        let mut fig_plain = FigureSpec::subplots(1, 1)
+            .with_text_mode(plotato_core::TextMode::Plain)
+            .with_suptitle("Cost: $5 to $10");
+        fig_plain
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        fig_plain
+            .axes_mut(0)
+            .unwrap()
+            .set_xlabel(r"Literal $\frac{a}{b}$");
+
+        let mut fig_math = fig_plain.clone();
+        fig_math.text_mode = plotato_core::TextMode::MathText;
+
+        let pdf_plain = render_pdf(&fig_plain).unwrap();
+        let pdf_math = render_pdf(&fig_math).unwrap();
+        assert_valid_pdf_17(&pdf_plain);
+        assert_valid_pdf_17(&pdf_math);
+        assert_ne!(
+            pdf_plain, pdf_math,
+            "Plain mode PDF should differ from MathText PDF for strings containing `$...$`"
+        );
     }
 }
