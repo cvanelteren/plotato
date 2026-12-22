@@ -1,7 +1,8 @@
 import { defineConfig } from "astro/config";
 
-const site = process.env.ASTRO_SITE || "https://plotato.dev";
-const base = process.env.ASTRO_BASE || "/";
+const DEFAULT_SITE = "https://plotato.readthedocs.io/en/latest/";
+const site = (process.env.ASTRO_SITE || DEFAULT_SITE).trim();
+const base = (process.env.ASTRO_BASE || new URL(site).pathname || "/").trim();
 
 export default defineConfig({
   site,

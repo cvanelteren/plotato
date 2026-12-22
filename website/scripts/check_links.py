@@ -62,10 +62,14 @@ CHECKED_LINK_RELS = {
 
 SRC_TAGS = {"img", "script", "source", "video", "audio", "iframe", "embed", "track"}
 
-FENCED_CODE_RE = re.compile(r"(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n.*?\n\2\3[ \t]*(?=\n|$)", re.DOTALL)
+FENCED_CODE_RE = re.compile(
+    r"(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n.*?\n\2\3[ \t]*(?=\n|$)", re.DOTALL
+)
 INLINE_CODE_RE = re.compile(r"(`+)([^`]*?)\1")
 # Matches `[text](target)` and `![alt](target)` (with optional title and <angle> target).
-MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
+MD_LINK_RE = re.compile(
+    r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
 # Matches reference-style Markdown link definitions: `[id]: target`
 MD_REF_DEF_RE = re.compile(r"(?m)^[ \t]{0,3}\[[^\]]+\]:[ \t]*(<[^>]+>|[^\s]+)")
 
@@ -117,7 +121,7 @@ class PageParser(HTMLParser):
             href = attr_map.get("href", "").strip()
             rel_tokens = {r.lower() for r in attr_map.get("rel", "").split()}
             if href and (rel_tokens & CHECKED_LINK_RELS):
-                self._record_asset(f"<link rel=\"{attr_map.get('rel', '')}\">", href)
+                self._record_asset(f'<link rel="{attr_map.get("rel", "")}">', href)
         elif tag in SRC_TAGS:
             src = attr_map.get("src", "").strip()
             if src:
@@ -259,7 +263,11 @@ def _resolve_dist_path(
                 return index_file, None
             return None, "directory has no index.html"
         # Clean URL without extension (e.g. `/api/foo` -> `dist/api/foo.html` or `dist/api/foo/index.html`)
-        html_sibling = candidate.with_suffix(candidate.suffix + ".html") if candidate.suffix else candidate.with_suffix(".html")
+        html_sibling = (
+            candidate.with_suffix(candidate.suffix + ".html")
+            if candidate.suffix
+            else candidate.with_suffix(".html")
+        )
         if html_sibling.is_file():
             return html_sibling, None
 
@@ -274,7 +282,13 @@ def check_dist(
     dist_dir = dist_dir.resolve()
     if not dist_dir.is_dir():
         return (
-            [BrokenLink(str(dist_dir), str(dist_dir), "dist directory does not exist (run `pnpm build` first)")],
+            [
+                BrokenLink(
+                    str(dist_dir),
+                    str(dist_dir),
+                    "dist directory does not exist (run `pnpm build` first)",
+                )
+            ],
             {"pages": 0, "links": 0, "assets": 0},
             {},
         )
@@ -365,7 +379,9 @@ def check_dist(
             split = urllib.parse.urlsplit(raw_asset)
             path_part = split.path
             if not path_part:
-                broken.append(BrokenLink(rel_src, raw_asset, f"empty asset path ({desc})"))
+                broken.append(
+                    BrokenLink(rel_src, raw_asset, f"empty asset path ({desc})")
+                )
                 continue
             target_file, err = _resolve_dist_path(
                 dist_dir=dist_dir,
@@ -420,7 +436,10 @@ def check_markdown_files(
         targets: list[tuple[str, str]] = []
 
         # 1. Markdown `[text](target)`, `![alt](target)`, and `[id]: target` links.
-        for pattern, desc in ((MD_LINK_RE, "markdown link"), (MD_REF_DEF_RE, "markdown ref link")):
+        for pattern, desc in (
+            (MD_LINK_RE, "markdown link"),
+            (MD_REF_DEF_RE, "markdown ref link"),
+        ):
             for match in pattern.finditer(cleaned):
                 raw_target = match.group(1).strip()
                 if raw_target.startswith("<") and raw_target.endswith(">"):
@@ -459,16 +478,26 @@ def check_markdown_files(
                 candidate.relative_to(repo_root)
             except ValueError:
                 broken.append(
-                    BrokenLink(rel_src, raw_target, f"path escapes repository root ({desc})")
+                    BrokenLink(
+                        rel_src, raw_target, f"path escapes repository root ({desc})"
+                    )
                 )
                 continue
 
             if not candidate.exists():
                 broken.append(
-                    BrokenLink(rel_src, raw_target, f"target path does not exist on disk ({desc})")
+                    BrokenLink(
+                        rel_src,
+                        raw_target,
+                        f"target path does not exist on disk ({desc})",
+                    )
                 )
 
-    return broken, {"markdown_files": files_checked, "markdown_links": links_checked}, external_refs
+    return (
+        broken,
+        {"markdown_files": files_checked, "markdown_links": links_checked},
+        external_refs,
+    )
 
 
 def _probe_external_url(url: str, timeout: float) -> str | None:
@@ -510,17 +539,91 @@ def check_external_urls(
         return broken, 0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        future_map = {pool.submit(_probe_external_url, url, timeout): url for url in urls}
+        future_map = {
+            pool.submit(_probe_external_url, url, timeout): url for url in urls
+        }
         for future in concurrent.futures.as_completed(future_map):
             url = future_map[future]
             err = future.result()
             if err is not None:
                 sources = sorted(external_refs[url])
-                src_label = sources[0] if len(sources) == 1 else f"{sources[0]} (+{len(sources) - 1} more)"
-                broken.append(BrokenLink(src_label, url, f"external link failed: {err}"))
+                src_label = (
+                    sources[0]
+                    if len(sources) == 1
+                    else f"{sources[0]} (+{len(sources) - 1} more)"
+                )
+                broken.append(
+                    BrokenLink(src_label, url, f"external link failed: {err}")
+                )
 
     broken.sort(key=lambda b: (b.source, b.target))
     return broken, len(urls)
+
+
+def check_seo_consistency(
+    dist_dir: Path,
+    *,
+    site_url: str,
+    base_prefix: str,
+) -> list[BrokenLink]:
+    """Verify robots.txt, sitemap.xml, and HTML canonical URLs share one base."""
+    broken: list[BrokenLink] = []
+    parsed_site = urllib.parse.urlparse(site_url)
+    origin = f"{parsed_site.scheme}://{parsed_site.netloc}"
+    expected_sitemap = f"{origin}{base_prefix}/sitemap.xml"
+
+    sitemap_path = dist_dir / "sitemap.xml"
+    robots_path = dist_dir / "robots.txt"
+    sitemap_urls: set[str] = set()
+    if sitemap_path.is_file():
+        sitemap_xml = sitemap_path.read_text(encoding="utf-8", errors="replace")
+        sitemap_urls = set(re.findall(r"<loc>([^<]+)</loc>", sitemap_xml))
+        if not sitemap_urls:
+            broken.append(
+                BrokenLink(
+                    "dist/sitemap.xml", "", "sitemap.xml contains no <loc> entries"
+                )
+            )
+    else:
+        broken.append(BrokenLink("dist/sitemap.xml", "", "missing dist/sitemap.xml"))
+
+    if robots_path.is_file():
+        robots_txt = robots_path.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"(?m)^Sitemap:\s*(\S+)\s*$", robots_txt)
+        actual_sm = m.group(1) if m else ""
+        if actual_sm != expected_sitemap:
+            broken.append(
+                BrokenLink(
+                    "dist/robots.txt",
+                    actual_sm,
+                    f"Sitemap directive does not match expected {expected_sitemap!r}",
+                )
+            )
+    else:
+        broken.append(BrokenLink("dist/robots.txt", "", "missing dist/robots.txt"))
+
+    if sitemap_urls:
+        canonical_re = re.compile(
+            r'<link\b[^>]*rel=["\']canonical["\'][^>]*href=["\']([^"\']+)["\']',
+            re.IGNORECASE,
+        )
+        for html_file in sorted(dist_dir.rglob("*.html")):
+            rel = html_file.relative_to(dist_dir).as_posix()
+            if rel == "404.html" or rel.endswith("/404.html"):
+                continue
+            text = html_file.read_text(encoding="utf-8", errors="replace")
+            cm = canonical_re.search(text)
+            if cm:
+                canon = cm.group(1)
+                if canon not in sitemap_urls:
+                    broken.append(
+                        BrokenLink(
+                            f"dist/{rel}",
+                            canon,
+                            "canonical URL missing from dist/sitemap.xml",
+                        )
+                    )
+    return broken
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -528,7 +631,14 @@ def main(argv: list[str] | None = None) -> int:
     default_website_dir = script_dir.parent
     default_repo_root = default_website_dir.parent
     default_dist_dir = default_website_dir / "dist"
-    default_base = os.environ.get("ASTRO_BASE", "/")
+    default_site = os.environ.get(
+        "ASTRO_SITE", "https://plotato.readthedocs.io/en/latest/"
+    ).strip()
+    default_base = (
+        os.environ.get("ASTRO_BASE", "").strip()
+        or urllib.parse.urlparse(default_site).path
+        or "/"
+    )
 
     parser = argparse.ArgumentParser(
         description="Check internal links, fragments, and local assets in Plotato's built site and repo docs."
@@ -575,11 +685,14 @@ def main(argv: list[str] | None = None) -> int:
         base_prefix = ""
 
     dist_broken, dist_stats, dist_ext = check_dist(args.dist, base_prefix=base_prefix)
+    seo_broken = check_seo_consistency(
+        args.dist, site_url=default_site, base_prefix=base_prefix
+    )
 
     md_paths = [args.repo_root / rel for rel in args.markdown]
     md_broken, md_stats, md_ext = check_markdown_files(args.repo_root, md_paths)
 
-    all_broken: list[BrokenLink] = [*dist_broken, *md_broken]
+    all_broken: list[BrokenLink] = [*dist_broken, *seo_broken, *md_broken]
 
     ext_checked = 0
     if args.check_external:
@@ -595,7 +708,9 @@ def main(argv: list[str] | None = None) -> int:
     elapsed = time.perf_counter() - t0
 
     if all_broken:
-        print(f"Dead link check FAILED: {len(all_broken)} broken link(s) found ({elapsed:.2f}s)\n")
+        print(
+            f"Dead link check FAILED: {len(all_broken)} broken link(s) found ({elapsed:.2f}s)\n"
+        )
         for item in all_broken:
             print(f"  - ({item.source}, {item.target!r}, {item.reason})")
         print(

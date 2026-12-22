@@ -9,6 +9,12 @@ import plotTypes from "../data/plot_types.json";
 const [firstTopNav, ...restTopNav] = TOP_NAV;
 
 const year = new Date().getFullYear();
+const siteUrl = Astro.site ?? new URL("https://plotato.readthedocs.io/en/latest/");
+const homeUrl = new URL(withBase("/"), siteUrl).href;
+const homeImageUrl = new URL(
+  withBase("/images/showcase_sci_projections.png"),
+  siteUrl,
+).href;
 
 const homeJsonLd = [
   {
@@ -20,12 +26,12 @@ const homeJsonLd = [
     applicationSubCategory: "Scientific Visualization and Plotting Library",
     operatingSystem: "Linux, macOS, Windows",
     softwareVersion: "0.5.0",
-    url: "https://plotato.dev/",
+    url: homeUrl,
     downloadUrl: "https://pypi.org/project/plotato/",
     installUrl: "https://pypi.org/project/plotato/",
     codeRepository: "https://github.com/cvanelteren/plotato",
     license: "https://www.apache.org/licenses/LICENSE-2.0",
-    image: "https://plotato.dev/images/showcase_sci_projections.png",
+    image: homeImageUrl,
     description:
       "Fast pure-Rust, GPU-accelerated scientific plotting engine with a drop-in Matplotlib and UltraPlot Python API, Cartopy-free geographic maps, publication PDF/SVG/PNG/Typst export, and native Rust and Julia bindings.",
     author: {
@@ -52,7 +58,7 @@ const homeJsonLd = [
     runtimePlatform: ["Python 3", "Rust", "Julia", "WebAssembly"],
     license: "https://www.apache.org/licenses/LICENSE-2.0",
     version: "0.5.0",
-    url: "https://plotato.dev/",
+    url: homeUrl,
   },
 ];
 
