@@ -101,6 +101,9 @@ const FALLBACK_MATH_CANDIDATES: &[&str] = &[
     "TeX Gyre Termes Math",
     "STIX Two Math",
     "STIXGeneral",
+    "Noto Sans Math",
+    "Noto Sans Symbols 2",
+    "Noto Sans Symbols",
     "Cambria Math",
 ];
 

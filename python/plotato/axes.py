@@ -2035,13 +2035,25 @@ class _SpineProxy:
         return self._visible
 
     def set_color(self, c: Any) -> None:
-        self._color = None if c is None else str(c)
-        if self._side in ("bottom", "top"):
-            self._ax._handle.format_axes(self._ax._id, x_color=self._color)
-        else:
-            self._ax._handle.format_axes(self._ax._id, y_color=self._color)
+        self._color = None if c is None else (_coerce_single_color(c) or str(c))
+        if self._color is not None:
+            side_kw_map = {
+                "bottom": "spine_color_bottom",
+                "top": "spine_color_top",
+                "left": "spine_color_left",
+                "right": "spine_color_right",
+            }
+            kw_name = side_kw_map.get(self._side)
+            if kw_name is not None:
+                self._ax._format_meta[kw_name] = self._color
+                self._ax._handle.format_axes(self._ax._id, **{kw_name: self._color})
 
     set_edgecolor = set_color
+
+    def get_color(self) -> str | None:
+        return self._color
+
+    get_edgecolor = get_color
 
     def set_linewidth(self, w: Any) -> None:
         self._linewidth = None if w is None else float(w)
@@ -2229,11 +2241,11 @@ class _TickLabelProxy:
         if self._ax is not None and self._axis in ("x", "y") and color is not None:
             col_str = _coerce_single_color(color) or str(color)
             if self._axis == "x":
-                self._ax._format_meta["xcolor"] = col_str
-                self._ax._handle.format_axes(self._ax._id, x_color=col_str)
+                self._ax._format_meta["xticklabelcolor"] = col_str
+                self._ax._handle.format_axes(self._ax._id, tick_label_color_x=col_str)
             else:
-                self._ax._format_meta["ycolor"] = col_str
-                self._ax._handle.format_axes(self._ax._id, y_color=col_str)
+                self._ax._format_meta["yticklabelcolor"] = col_str
+                self._ax._handle.format_axes(self._ax._id, tick_label_color_y=col_str)
 
     def get_color(self) -> Any:
         return self._color
@@ -5420,6 +5432,8 @@ class Axes:
         >>> fig, ax = plt.subplots()
         >>> ax.plot([0, 1, 2], [0, 1, 4], color="#1f77b4", label="quadratic")
         """
+        if zorder is not None and not isinstance(zorder, bool):
+            zorder = round(float(zorder))
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         autoformat = (
@@ -6216,6 +6230,8 @@ class Axes:
             Color spec or numeric array mapped through ``cmap`` (returns a ``Mappable``).
         data, hue, by : Any, optional
             Optional DataFrame/mapping container and grouping variable.
+        zorder : int or float, optional
+            Drawing layer order (rounded to the nearest integer layer).
 
         Returns
         -------
@@ -6227,6 +6243,8 @@ class Axes:
         >>> fig, ax = plt.subplots()
         >>> m = ax.scatter(x, y, c=z, s=36, cmap="viridis")
         """
+        if zorder is not None and not isinstance(zorder, bool):
+            zorder = round(float(zorder))
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         if args:
@@ -19077,7 +19095,7 @@ class Axes:
         if eff_fs is not None:
             fmt_kw["xlabel_size"] = _coerce_fontsize_pt(eff_fs)
         if color is not None:
-            fmt_kw["xlabel_color"] = str(color)
+            fmt_kw["xlabel_color"] = _coerce_single_color(color) or str(color)
         if rotation is not None:
             fmt_kw["xlabel_rotation"] = _coerce_mpl_rotation_to_svg_deg(rotation)
         if kwargs.get("labelpad") is not None:
@@ -19110,7 +19128,7 @@ class Axes:
         if eff_fs is not None:
             fmt_kw["ylabel_size"] = _coerce_fontsize_pt(eff_fs)
         if color is not None:
-            fmt_kw["ylabel_color"] = str(color)
+            fmt_kw["ylabel_color"] = _coerce_single_color(color) or str(color)
         if rotation is not None:
             fmt_kw["ylabel_rotation"] = _coerce_mpl_rotation_to_svg_deg(rotation)
         if kwargs.get("labelpad") is not None:
@@ -19635,8 +19653,9 @@ class Axes:
             fmt_kw["tick_label_size_x"] = fs_pt
             self._format_meta["xticklabelsize"] = fs_pt
         if col is not None:
-            fmt_kw["x_color"] = str(col)
-            self._format_meta["xcolor"] = str(col)
+            col_str = _coerce_single_color(col) or str(col)
+            fmt_kw["tick_label_color_x"] = col_str
+            self._format_meta["xticklabelcolor"] = col_str
         self._handle.format_axes(self._id, **fmt_kw)
         proxies = [_TextProxy(s) for s in str_labels]
         for p in proxies:
@@ -19679,8 +19698,9 @@ class Axes:
             fmt_kw["tick_label_size_y"] = fs_pt
             self._format_meta["yticklabelsize"] = fs_pt
         if col is not None:
-            fmt_kw["y_color"] = str(col)
-            self._format_meta["ycolor"] = str(col)
+            col_str = _coerce_single_color(col) or str(col)
+            fmt_kw["tick_label_color_y"] = col_str
+            self._format_meta["yticklabelcolor"] = col_str
         self._handle.format_axes(self._id, **fmt_kw)
         proxies = [_TextProxy(s) for s in str_labels]
         for p in proxies:
@@ -19796,17 +19816,27 @@ class Axes:
             else:
                 fmt_kw["ytickdir"] = str(direction)
 
+        rust_color_kw: dict[str, Any] = {}
         color = kwargs.get("color", kwargs.get("colors"))
         if color is not None:
-            if ax_norm == "both":
-                fmt_kw["color"] = str(color)
-            elif ax_norm == "x":
-                fmt_kw["xcolor"] = str(color)
-            else:
-                fmt_kw["ycolor"] = str(color)
+            c_str = _coerce_single_color(color) or str(color)
+            if which_norm in ("major", "both"):
+                if ax_norm in ("both", "x"):
+                    rust_color_kw["tick_color_x"] = c_str
+                    self._format_meta["xtickcolor"] = c_str
+                if ax_norm in ("both", "y"):
+                    rust_color_kw["tick_color_y"] = c_str
+                    self._format_meta["ytickcolor"] = c_str
+            if which_norm in ("minor", "both"):
+                if ax_norm in ("both", "x"):
+                    rust_color_kw["tick_minor_color_x"] = c_str
+                    self._format_meta["xtickminorcolor"] = c_str
+                if ax_norm in ("both", "y"):
+                    rust_color_kw["tick_minor_color_y"] = c_str
+                    self._format_meta["ytickminorcolor"] = c_str
 
         labelsize = kwargs.get("labelsize")
-        if labelsize is not None:
+        if labelsize is not None and which_norm in ("major", "both"):
             if ax_norm == "both":
                 fmt_kw["ticklabelsize"] = labelsize
             elif ax_norm == "x":
@@ -19815,13 +19845,14 @@ class Axes:
                 fmt_kw["yticklabelsize"] = labelsize
 
         labelcolor = kwargs.get("labelcolor", kwargs.get("colors"))
-        if labelcolor is not None:
-            if ax_norm == "both":
-                fmt_kw["labelcolor"] = str(labelcolor)
-            elif ax_norm == "x":
-                fmt_kw["xlabelcolor"] = str(labelcolor)
-            else:
-                fmt_kw["ylabelcolor"] = str(labelcolor)
+        if labelcolor is not None and which_norm in ("major", "both"):
+            lc_str = _coerce_single_color(labelcolor) or str(labelcolor)
+            if ax_norm in ("both", "x"):
+                rust_color_kw["tick_label_color_x"] = lc_str
+                self._format_meta["xticklabelcolor"] = lc_str
+            if ax_norm in ("both", "y"):
+                rust_color_kw["tick_label_color_y"] = lc_str
+                self._format_meta["yticklabelcolor"] = lc_str
 
         rot = kwargs.get("labelrotation", kwargs.get("rotation"))
         if rot is not None:
@@ -19952,6 +19983,8 @@ class Axes:
 
         if fmt_kw:
             self.format(**fmt_kw)
+        if rust_color_kw:
+            self._handle.format_axes(self._id, **rust_color_kw)
         return self
 
     # ------------------------------------------------------------------

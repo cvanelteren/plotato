@@ -1384,10 +1384,38 @@ fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "rightarrow" | "to" => "->",
         "leftarrow" | "gets" => "<-",
         "leftrightarrow" => "<->",
-        "Rightarrow" => "=>",
+        "Rightarrow" | "implies" => "=>",
         "Leftarrow" => "arrow.l.double",
-        "Leftrightarrow" => "<=>",
+        "Leftrightarrow" | "iff" => "<=>",
+        "longrightarrow" => "arrow.r.long",
+        "longleftarrow" => "arrow.l.long",
+        "longleftrightarrow" => "arrow.l.r.long",
+        "Longrightarrow" => "arrow.r.double.long",
+        "Longleftarrow" => "arrow.l.double.long",
+        "Longleftrightarrow" => "arrow.l.r.double.long",
+        "longmapsto" => "arrow.r.long.bar",
         "mapsto" => "|->",
+        "hookrightarrow" => "arrow.r.hook",
+        "hookleftarrow" => "arrow.l.hook",
+        "uparrow" => "arrow.t",
+        "downarrow" => "arrow.b",
+        "updownarrow" => "arrow.t.b",
+        "Uparrow" => "arrow.t.double",
+        "Downarrow" => "arrow.b.double",
+        "Updownarrow" => "arrow.t.b.double",
+        "nearrow" => "arrow.tr",
+        "searrow" => "arrow.br",
+        "swarrow" => "arrow.bl",
+        "nwarrow" => "arrow.tl",
+        "diamond" => "diamond.stroked.small",
+        "Diamond" => "diamond.stroked",
+        "lozenge" => "lozenge.stroked",
+        "blacklozenge" => "lozenge.filled",
+        "blackdiamond" => "diamond.filled",
+        "square" | "Box" => "square.stroked",
+        "blacksquare" => "square.filled",
+        "triangle" | "bigtriangleup" => "triangle.stroked.t",
+        "triangledown" | "bigtriangledown" => "triangle.stroked.b",
         "in" => "in",
         "notin" => "in.not",
         "subset" => "subset",
@@ -1420,6 +1448,13 @@ fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "lvert" | "rvert" | "vert" => "|",
         "lVert" | "rVert" | "Vert" => "‖",
         "star" => "star.op",
+        "ast" => "ast.op",
+        "bullet" => "bullet",
+        "odot" => "dot.o",
+        "oplus" => "plus.o",
+        "otimes" => "times.o",
+        "ominus" => "minus.o",
+        "oslash" => "slash.o",
         "dagger" => "dagger",
         "ddagger" => "dagger.double",
         "Re" => "Re",
@@ -1675,6 +1710,27 @@ mod tests {
         assert_eq!(
             latex_to_typst_content(r"$\ce{Ca(OH)2}$"),
             r#"$"Ca"("OH")_2$"#
+        );
+    }
+
+    #[test]
+    fn translates_long_arrows_and_geometric_symbols_to_typst() {
+        assert_eq!(
+            latex_to_typst_content(r"$A \longrightarrow B$"),
+            "$A arrow.r.long B$"
+        );
+        assert_eq!(
+            latex_to_typst_content(
+                r"$\diamond + \Diamond + \longleftarrow + \Longrightarrow + \odot + \ominus + \oslash$"
+            ),
+            "$diamond.stroked.small + diamond.stroked + arrow.l.long + arrow.r.double.long + dot.o + minus.o + slash.o$"
+        );
+        let all_syms = latex_to_typst_content(
+            r"$\longrightarrow \longleftarrow \longleftrightarrow \Longrightarrow \Longleftarrow \Longleftrightarrow \longmapsto \mapsto \hookrightarrow \hookleftarrow \uparrow \downarrow \updownarrow \Uparrow \Downarrow \Updownarrow \nearrow \searrow \swarrow \nwarrow \diamond \Diamond \lozenge \blacklozenge \square \Box \blacksquare \triangle \bigtriangleup \triangledown \bigtriangledown \star \ast \circ \bullet \odot \oplus \otimes \ominus \oslash \dagger \ddagger$",
+        );
+        assert!(
+            !all_syms.contains('"'),
+            "all arrows/geometric commands must map to Typst math symbols, not fallback quoted text: {all_syms}"
         );
     }
 }

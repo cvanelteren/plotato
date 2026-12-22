@@ -145,6 +145,17 @@ pub fn is_math_alphanumeric_char(ch: char) -> bool {
     )
 }
 
+/// Returns `true` for Unicode math, arrow, and geometric symbol codepoints (`U+2190..=U+2BFF`)
+/// that are absent from Plotato's default primary sans face (`TeX Gyre Heros`), so SVG export
+/// isolates them in a math-fallback `<tspan>` (preventing `usvg`/`resvg` from bleeding fallback
+/// font advances onto adjacent ASCII spaces/`+` operators and ensuring `Noto Sans Math` resolves
+/// cleanly on Noto-only hosts).
+#[inline]
+pub fn is_math_symbol_fallback_char(ch: char) -> bool {
+    matches!(ch, '\u{2190}'..='\u{2BFF}')
+        && crate::heros_metrics::heros_char_advance_em(ch, false, false).is_none()
+}
+
 /// Map ASCII alphanumerics to Unicode Blackboard Bold (`\mathbb{...}`):
 /// `A-Z` -> `𝔸..ℤ`, `a-z` -> `𝕒..𝕫`, `0-9` -> `𝟘..𝟡`.
 pub(crate) fn to_blackboard_bold(input: &str) -> String {
@@ -1803,9 +1814,35 @@ pub(crate) fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "Rightarrow" | "implies" => "⇒",
         "Leftarrow" => "⇐",
         "Leftrightarrow" | "iff" => "⇔",
+        "longrightarrow" => "⟶",
+        "longleftarrow" => "⟵",
+        "longleftrightarrow" => "⟷",
+        "Longrightarrow" => "⟹",
+        "Longleftarrow" => "⟸",
+        "Longleftrightarrow" => "⟺",
+        "longmapsto" => "⟼",
+        "mapsto" => "↦",
+        "hookrightarrow" => "↪",
+        "hookleftarrow" => "↩",
         "uparrow" => "↑",
         "downarrow" => "↓",
         "updownarrow" => "↕",
+        "Uparrow" => "⇑",
+        "Downarrow" => "⇓",
+        "Updownarrow" => "⇕",
+        "nearrow" => "↗",
+        "searrow" => "↘",
+        "swarrow" => "↙",
+        "nwarrow" => "↖",
+        "diamond" => "⋄",
+        "Diamond" => "◇",
+        "lozenge" => "◊",
+        "blacklozenge" => "⧫",
+        "blackdiamond" => "◆",
+        "square" | "Box" => "□",
+        "blacksquare" => "■",
+        "triangle" | "bigtriangleup" => "△",
+        "triangledown" | "bigtriangledown" => "▽",
         "degree" => "°",
         "circ" => "∘",
         "ell" => "ℓ",
@@ -1833,8 +1870,11 @@ pub(crate) fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "ast" => "∗",
         "star" => "⋆",
         "bullet" => "•",
+        "odot" => "⊙",
         "oplus" => "⊕",
         "otimes" => "⊗",
+        "ominus" => "⊖",
+        "oslash" => "⊘",
         "dagger" => "†",
         "ddagger" => "‡",
         "Re" => "ℜ",
@@ -2732,5 +2772,57 @@ mod tests {
             y_spans[1] > 18.0,
             "scaled delimiters must exceed single-line height"
         );
+    }
+
+    #[test]
+    fn formats_long_arrows_and_geometric_symbols_flat_and_rich() {
+        assert_eq!(format_mathtext(r"$A \longrightarrow B$"), "A ⟶ B");
+        assert_eq!(
+            format_mathtext(
+                r"$\longleftarrow \longleftrightarrow \Longrightarrow \Longleftarrow \Longleftrightarrow \longmapsto \mapsto \hookrightarrow \hookleftarrow$"
+            ),
+            "⟵ ⟷ ⟹ ⟸ ⟺ ⟼ ↦ ↪ ↩"
+        );
+        assert_eq!(
+            format_mathtext(
+                r"$\uparrow \downarrow \updownarrow \Uparrow \Downarrow \Updownarrow \nearrow \searrow \swarrow \nwarrow$"
+            ),
+            "↑ ↓ ↕ ⇑ ⇓ ⇕ ↗ ↘ ↙ ↖"
+        );
+        assert_eq!(
+            format_mathtext(
+                r"$\diamond \Diamond \lozenge \blacklozenge \blackdiamond \square \Box \blacksquare \triangle \bigtriangleup \triangledown \bigtriangledown$"
+            ),
+            "⋄ ◇ ◊ ⧫ ◆ □ □ ■ △ △ ▽ ▽"
+        );
+        assert_eq!(
+            format_mathtext(
+                r"$\star \ast \circ \bullet \odot \oplus \otimes \ominus \oslash \dagger \ddagger$"
+            ),
+            "⋆ ∗ ∘ • ⊙ ⊕ ⊗ ⊖ ⊘ † ‡"
+        );
+
+        // Rich 2D layout uses the same symbol table and never leaves literal backslashes.
+        let rich = crate::layout_mathtext(
+            r"$\frac{A \longrightarrow B}{\diamond + \Diamond + \odot}$",
+            12.0,
+            false,
+            "",
+        );
+        let joined: String = rich.lines[0]
+            .spans
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect();
+        assert!(joined.contains('⟶'), "missing longrightarrow in {joined:?}");
+        assert!(joined.contains('⋄'), "missing diamond in {joined:?}");
+        assert!(joined.contains('◇'), "missing Diamond in {joined:?}");
+        assert!(joined.contains('⊙'), "missing odot in {joined:?}");
+        assert!(!joined.contains('\\'), "unexpected backslash in {joined:?}");
+
+        // Canonical metrics must have exact non-zero widths for long arrows and geometric symbols.
+        let _guard = crate::heros_metrics::CanonicalFontMetricsGuard::enter();
+        assert!(crate::heros_metrics::dejavu_fallback_char_advance_em('⟶').unwrap() > 1.2);
+        assert!(crate::heros_metrics::dejavu_fallback_char_advance_em('⋄').unwrap() > 0.5);
     }
 }

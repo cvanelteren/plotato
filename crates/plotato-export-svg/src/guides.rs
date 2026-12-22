@@ -1170,6 +1170,25 @@ pub fn render_legend(
                 None,
                 font_stack.as_ref(),
             );
+        } else if crate::util::svg_text_needs_chunk_isolation(&item.entry.label) {
+            let font_stack = theme.font_family_stack();
+            crate::util::push_chunk_isolated_text_with_pivot_styled(
+                out,
+                &item.entry.label,
+                item.label_x,
+                item.label_y,
+                item.label_x,
+                item.label_y,
+                legend.fontsize,
+                FontWeight::Normal,
+                false,
+                theme.label_color,
+                TextAlign::Left,
+                0.0,
+                None,
+                None,
+                font_stack.as_ref(),
+            );
         } else {
             let _ = write!(
                 out,

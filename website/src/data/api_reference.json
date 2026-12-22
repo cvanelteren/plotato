@@ -3488,7 +3488,7 @@
         "signature": "plt.Patch(facecolor=None, fc=None, edgecolor=None, ec=None, color=None, linewidth=None, lw=None, li, ...)",
         "full_signature": "plt.Patch(facecolor=None, fc=None, edgecolor=None, ec=None, color=None, linewidth=None, lw=None, linestyle=None, ls=None, alpha=None, hatch=None, fill=True, label=None, zorder=None, transform=None, visible=True, **extra_kwargs)",
         "desc": "Base Matplotlib-compatible patch artist with common styling getters/setters.",
-        "full_desc": "Base Matplotlib-compatible patch artist with common styling getters/setters.",
+        "full_desc": "Base Matplotlib-compatible patch artist with common styling getters/setters.\n\nDefaults to Matplotlib's `zorder=1`; numeric `zorder` values are rounded to\nthe nearest integer layer when serialized to the Rust rendering backends.",
         "params": [
           {
             "name": "facecolor",
@@ -43480,7 +43480,7 @@
             "name": "zorder",
             "type": "int | None",
             "default": "None",
-            "desc": "Drawing layer order (higher values draw on top)."
+            "desc": "Drawing layer order (rounded to the nearest integer layer)."
           },
           {
             "name": "means",

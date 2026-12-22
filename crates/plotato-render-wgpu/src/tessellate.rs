@@ -2337,72 +2337,81 @@ fn tessellate_axes_2d(
         let lw_bottom = resolve_side_lw(al.spine_lw_bottom.or(ax.config.spine_lw_bottom));
         let lw_top = resolve_side_lw(al.spine_lw_top.or(ax.config.spine_lw_top));
 
-        if edge_col[3] > 0.0 || (uniform_accent && x_edge_col[3] > 0.0) {
-            if spines.left && lw_left > 0.0 {
-                let hw = 0.5 * lw_left;
-                let sy_d0 = if y_bounded { sy0 } else { sy0 - hw };
-                let sy_d1 = if y_bounded { sy1 } else { sy1 + hw };
-                if sy_d1 > sy_d0 {
-                    let lc = if uniform_accent {
-                        y_edge_col
-                    } else if y_on_right_spine {
-                        edge_col
-                    } else {
-                        y_edge_col
-                    };
-                    sb.b2
-                        .push_line_segment(y_spine_x, sy_d0, y_spine_x, sy_d1, lw_left, lc);
-                }
+        let lc = ax
+            .config
+            .spine_color_left
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or(if uniform_accent {
+                y_edge_col
+            } else if y_on_right_spine {
+                edge_col
+            } else {
+                y_edge_col
+            });
+        let bc = ax
+            .config
+            .spine_color_bottom
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or(if uniform_accent {
+                x_edge_col
+            } else if x_on_top_spine {
+                edge_col
+            } else {
+                x_edge_col
+            });
+        let tc = ax
+            .config
+            .spine_color_top
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or(if uniform_accent || x_on_top_spine {
+                x_edge_col
+            } else {
+                edge_col
+            });
+        let rc = ax
+            .config
+            .spine_color_right
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or(if uniform_accent || y_on_right_spine {
+                y_edge_col
+            } else {
+                edge_col
+            });
+
+        if spines.left && lw_left > 0.0 && lc[3] > 0.0 {
+            let hw = 0.5 * lw_left;
+            let sy_d0 = if y_bounded { sy0 } else { sy0 - hw };
+            let sy_d1 = if y_bounded { sy1 } else { sy1 + hw };
+            if sy_d1 > sy_d0 {
+                sb.b2
+                    .push_line_segment(y_spine_x, sy_d0, y_spine_x, sy_d1, lw_left, lc);
             }
-            if spines.bottom && lw_bottom > 0.0 {
-                let hw = 0.5 * lw_bottom;
-                let sx_d0 = if x_bounded { sx0 } else { sx0 - hw };
-                let sx_d1 = if x_bounded { sx1 } else { sx1 + hw };
-                if sx_d1 > sx_d0 {
-                    let bc = if uniform_accent {
-                        x_edge_col
-                    } else if x_on_top_spine {
-                        edge_col
-                    } else {
-                        x_edge_col
-                    };
-                    sb.b2
-                        .push_line_segment(sx_d0, x_spine_y, sx_d1, x_spine_y, lw_bottom, bc);
-                }
+        }
+        if spines.bottom && lw_bottom > 0.0 && bc[3] > 0.0 {
+            let hw = 0.5 * lw_bottom;
+            let sx_d0 = if x_bounded { sx0 } else { sx0 - hw };
+            let sx_d1 = if x_bounded { sx1 } else { sx1 + hw };
+            if sx_d1 > sx_d0 {
+                sb.b2
+                    .push_line_segment(sx_d0, x_spine_y, sx_d1, x_spine_y, lw_bottom, bc);
             }
-            if spines.top && lw_top > 0.0 {
-                let hw = 0.5 * lw_top;
-                let sx_d0 = if x_bounded { sx0 } else { sx0 - hw };
-                let sx_d1 = if x_bounded { sx1 } else { sx1 + hw };
-                if sx_d1 > sx_d0 {
-                    let tc = if uniform_accent || x_on_top_spine {
-                        x_edge_col
-                    } else {
-                        edge_col
-                    };
-                    sb.b2
-                        .push_line_segment(sx_d0, top_spine_y, sx_d1, top_spine_y, lw_top, tc);
-                }
+        }
+        if spines.top && lw_top > 0.0 && tc[3] > 0.0 {
+            let hw = 0.5 * lw_top;
+            let sx_d0 = if x_bounded { sx0 } else { sx0 - hw };
+            let sx_d1 = if x_bounded { sx1 } else { sx1 + hw };
+            if sx_d1 > sx_d0 {
+                sb.b2
+                    .push_line_segment(sx_d0, top_spine_y, sx_d1, top_spine_y, lw_top, tc);
             }
-            if spines.right && lw_right > 0.0 {
-                let hw = 0.5 * lw_right;
-                let sy_d0 = if y_bounded { sy0 } else { sy0 - hw };
-                let sy_d1 = if y_bounded { sy1 } else { sy1 + hw };
-                if sy_d1 > sy_d0 {
-                    let rc = if uniform_accent || y_on_right_spine {
-                        y_edge_col
-                    } else {
-                        edge_col
-                    };
-                    sb.b2.push_line_segment(
-                        right_spine_x,
-                        sy_d0,
-                        right_spine_x,
-                        sy_d1,
-                        lw_right,
-                        rc,
-                    );
-                }
+        }
+        if spines.right && lw_right > 0.0 && rc[3] > 0.0 {
+            let hw = 0.5 * lw_right;
+            let sy_d0 = if y_bounded { sy0 } else { sy0 - hw };
+            let sy_d1 = if y_bounded { sy1 } else { sy1 + hw };
+            if sy_d1 > sy_d0 {
+                sb.b2
+                    .push_line_segment(right_spine_x, sy_d0, right_spine_x, sy_d1, lw_right, rc);
             }
         }
 
@@ -2848,10 +2857,32 @@ pub(crate) fn tessellate_cartesian_ticks(
             TickDirection::In => 0.0,
         }
     };
-    let tick_c_x = ax.config.x_color.unwrap_or(theme.tick_color);
-    let tick_c_y = ax.config.y_color.unwrap_or(theme.tick_color);
+    let tick_c_x = ax
+        .config
+        .tick_color_x
+        .or(ax.config.x_color)
+        .unwrap_or(theme.tick_color);
+    let tick_c_y = ax
+        .config
+        .tick_color_y
+        .or(ax.config.y_color)
+        .unwrap_or(theme.tick_color);
+    let minor_tick_c_x = ax.config.tick_minor_color_x.unwrap_or(tick_c_x);
+    let minor_tick_c_y = ax.config.tick_minor_color_y.unwrap_or(tick_c_y);
+    let tick_lbl_c_x = ax
+        .config
+        .tick_label_color_x
+        .or(ax.config.x_color)
+        .unwrap_or(theme.tick_color);
+    let tick_lbl_c_y = ax
+        .config
+        .tick_label_color_y
+        .or(ax.config.y_color)
+        .unwrap_or(theme.tick_color);
     let tick_col_x = color_to_arr(tick_c_x, 1.0);
     let tick_col_y = color_to_arr(tick_c_y, 1.0);
+    let minor_tick_col_x = color_to_arr(minor_tick_c_x, 1.0);
+    let minor_tick_col_y = color_to_arr(minor_tick_c_y, 1.0);
 
     let tick_w_x_font = ax.config.tick_label_weight_x.unwrap_or(FontWeight::Normal);
     let tick_w_y_font = ax.config.tick_label_weight_y.unwrap_or(FontWeight::Normal);
@@ -2908,7 +2939,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     y_pt: ay,
                     font_size_pt: fs_x,
                     weight: tick_w_x_font,
-                    color: tick_c_x,
+                    color: tick_lbl_c_x,
                     align: al,
                     rotation_deg: rot,
                     border_color: None,
@@ -2934,7 +2965,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     y_pt: ay,
                     font_size_pt: fs_x,
                     weight: tick_w_x_font,
-                    color: tick_c_x,
+                    color: tick_lbl_c_x,
                     align: al,
                     rotation_deg: rot,
                     border_color: None,
@@ -2959,11 +2990,11 @@ pub(crate) fn tessellate_cartesian_ticks(
             }
             if x_ticks_bot {
                 let (y1, y2) = tick_endpoints(x_bot_y, minor_len_x, dir_x, true);
-                b2.push_line_segment(px, y1, px, y2, minor_w_x, tick_col_x);
+                b2.push_line_segment(px, y1, px, y2, minor_w_x, minor_tick_col_x);
             }
             if x_ticks_top {
                 let (y1, y2) = tick_endpoints(x_top_y, minor_len_x, dir_x, false);
-                b2.push_line_segment(px, y1, px, y2, minor_w_x, tick_col_x);
+                b2.push_line_segment(px, y1, px, y2, minor_w_x, minor_tick_col_x);
             }
         }
     }
@@ -3021,7 +3052,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     y_pt: py,
                     font_size_pt: fs_y,
                     weight: tick_w_y_font,
-                    color: tick_c_y,
+                    color: tick_lbl_c_y,
                     align,
                     rotation_deg: rot,
                     border_color: None,
@@ -3050,7 +3081,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     y_pt: py,
                     font_size_pt: fs_y,
                     weight: tick_w_y_font,
-                    color: tick_c_y,
+                    color: tick_lbl_c_y,
                     align,
                     rotation_deg: rot,
                     border_color: None,
@@ -3075,11 +3106,11 @@ pub(crate) fn tessellate_cartesian_ticks(
             }
             if y_ticks_left {
                 let (x1, x2) = tick_endpoints(y_left_x, minor_len_y, dir_y, false);
-                b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
+                b2.push_line_segment(x1, py, x2, py, minor_w_y, minor_tick_col_y);
             }
             if y_ticks_right {
                 let (x1, x2) = tick_endpoints(y_right_x, minor_len_y, dir_y, true);
-                b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
+                b2.push_line_segment(x1, py, x2, py, minor_w_y, minor_tick_col_y);
             }
         }
     }

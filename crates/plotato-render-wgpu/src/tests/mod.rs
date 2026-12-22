@@ -5970,3 +5970,157 @@ fn text_mode_plain_renders_dollars_literally_in_cpu_and_wgpu() {
         );
     }
 }
+
+#[test]
+fn default_zorder_rect_behind_zorder5_scatter_and_independent_spine_tick_colors_cpu_wgpu() {
+    use plotato_core::PatchSpec;
+    use plotato_layout::solve_layout;
+    use plotato_style::SpineVisibility;
+
+    // 1. Default-zorder (None) white Rectangle behind zorder=5 red diamond Scatter
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((3.5, 2.5));
+    {
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 1.0));
+        ax.config.ylim = Some((0.0, 1.0));
+        ax.config.grid_x = Some(false);
+        ax.config.grid_y = Some(false);
+        ax.config.spines = Some(SpineVisibility {
+            top: false,
+            right: false,
+            bottom: false,
+            left: false,
+        });
+        ax.config.xticks = Some(vec![]);
+        ax.config.yticks = Some(vec![]);
+        ax.add_patch(PatchSpec::Rect {
+            x: 0.1,
+            y: 0.1,
+            width: 0.8,
+            height: 0.8,
+            facecolor: Color::WHITE,
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 1.0,
+            alpha: 1.0,
+            hatch: HatchPattern::None,
+            zorder: Some(1),
+        });
+        ax.add_series(SeriesSpec::Scatter {
+            x: vec![0.45, 0.55],
+            y: vec![0.5, 0.5],
+            sizes: vec![400.0],
+            color: Color::from_hex("#ee1111").unwrap(),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Diamond,
+            edgecolor: None,
+            edgewidth: 0.6,
+            alpha: 1.0,
+            label: None,
+            zorder: 5,
+        });
+    }
+
+    let count_red = |img: &RgbaImage| -> usize {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] > 180 && px[1] < 80 && px[2] < 80 && px[3] > 200)
+            .count()
+    };
+
+    let layout = solve_layout(&fig).unwrap();
+    let cpu_direct = render_rgba_cpu(&fig, 100.0).unwrap();
+    let cpu_svg = crate::cpu::render_rgba_cpu_svg_fallback(&fig, &layout, 100.0).unwrap();
+    assert!(
+        count_red(&cpu_direct) > 100,
+        "CPU direct must show zorder=5 scatter over default-zorder Rect, got {}",
+        count_red(&cpu_direct)
+    );
+    assert!(
+        count_red(&cpu_svg) > 100,
+        "CPU SVG fallback must show zorder=5 scatter over default-zorder Rect, got {}",
+        count_red(&cpu_svg)
+    );
+    if let Ok(gpu) = render_rgba(&fig, 100.0) {
+        assert!(
+            count_red(&gpu) > 100,
+            "WGPU must show zorder=5 scatter over default-zorder Rect, got {}",
+            count_red(&gpu)
+        );
+    }
+
+    // 2. Explicit zorder=6 white Rectangle MUST hide zorder=5 red scatter
+    let mut fig_cover = fig.clone();
+    if let PatchSpec::Rect { zorder, .. } = &mut fig_cover.axes_mut(0).unwrap().patches[0] {
+        *zorder = Some(6);
+    }
+    assert_eq!(
+        count_red(&render_rgba_cpu(&fig_cover, 100.0).unwrap()),
+        0,
+        "zorder=6 Rect must hide zorder=5 scatter on CPU direct"
+    );
+    if let Ok(gpu_cov) = render_rgba(&fig_cover, 100.0) {
+        assert_eq!(
+            count_red(&gpu_cov),
+            0,
+            "zorder=6 Rect must hide zorder=5 scatter on WGPU"
+        );
+    }
+
+    // 3. Independent bottom spine (red), x ticks (blue), x tick labels (orange), xlabel (green)
+    let mut fig_cols = FigureSpec::subplots(1, 1);
+    fig_cols.size_in = Some((4.0, 3.0));
+    fig_cols
+        .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+        .unwrap();
+    {
+        let ax = fig_cols.axes_mut(0).unwrap();
+        ax.config.spine_color_bottom = Some(Color::from_hex("#ee0000").unwrap());
+        ax.config.spine_lw_bottom = Some(2.5);
+        ax.config.tick_color_x = Some(Color::from_hex("#0000ee").unwrap());
+        ax.config.xtick_len_pt = Some(8.0);
+        ax.config.xtick_width_pt = Some(2.0);
+        ax.config.tick_label_color_x = Some(Color::from_hex("#dd8800").unwrap());
+        ax.config.xlabel = Some(r"$A \longrightarrow B \diamond$".into());
+        ax.config.xlabel_color = Some(Color::from_hex("#009900").unwrap());
+    }
+    let check_4_colors = |img: &RgbaImage, tag: &str| {
+        let mut red = 0usize;
+        let mut blue = 0usize;
+        let mut orange = 0usize;
+        let mut green = 0usize;
+        for px in img.pixels.chunks_exact(4) {
+            if px[3] < 120 {
+                continue;
+            }
+            if px[0] > 180 && px[1] < 70 && px[2] < 70 {
+                red += 1;
+            } else if px[2] > 180 && px[0] < 70 && px[1] < 70 {
+                blue += 1;
+            } else if px[0] > 170 && px[1] > 80 && px[1] < 170 && px[2] < 60 {
+                orange += 1;
+            } else if px[1] > 110 && px[0] < 70 && px[2] < 70 {
+                green += 1;
+            }
+        }
+        assert!(red > 20, "[{tag}] missing red bottom spine ({red})");
+        assert!(blue > 10, "[{tag}] missing blue x ticks ({blue})");
+        assert!(
+            orange > 10,
+            "[{tag}] missing orange x tick labels ({orange})"
+        );
+        assert!(green > 10, "[{tag}] missing green xlabel ({green})");
+    };
+    let layout_cols = solve_layout(&fig_cols).unwrap();
+    check_4_colors(&render_rgba_cpu(&fig_cols, 120.0).unwrap(), "cpu_direct");
+    check_4_colors(
+        &crate::cpu::render_rgba_cpu_svg_fallback(&fig_cols, &layout_cols, 120.0).unwrap(),
+        "cpu_svg",
+    );
+    if let Ok(gpu_cols) = render_rgba(&fig_cols, 120.0) {
+        check_4_colors(&gpu_cols, "wgpu");
+    }
+}
