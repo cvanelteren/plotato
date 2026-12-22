@@ -622,7 +622,11 @@ def _quadratic_bezier_tangent(
 
 
 class Patch:
-    """Base Matplotlib-compatible patch artist with common styling getters/setters."""
+    """Base Matplotlib-compatible patch artist with common styling getters/setters.
+
+    Defaults to Matplotlib's ``zorder=1``; numeric ``zorder`` values are rounded to
+    the nearest integer layer when serialized to the Rust rendering backends.
+    """
 
     def __init__(
         self,
@@ -667,7 +671,7 @@ class Patch:
         self._hatch: str | None = hatch
         self._fill: bool = bool(fill)
         self._label: str = "" if label is None else str(label)
-        self._zorder: float | None = None if zorder is None else float(zorder)
+        self._zorder: float | None = 1.0 if zorder is None else float(zorder)
         self._transform: Any = transform
         self._visible: bool = bool(visible)
         self._extra_kwargs: dict[str, Any] = dict(extra_kwargs)
@@ -1322,7 +1326,7 @@ class Line2D:
         self._drawstyle: str | None = drawstyle
         self._alpha: float | None = None if alpha is None else float(alpha)
         self._label: str = "" if label is None else str(label)
-        self._zorder: float | None = None if zorder is None else float(zorder)
+        self._zorder: float | None = 2.0 if zorder is None else float(zorder)
         self._transform: Any = transform
         self._visible: bool = bool(visible)
         self._extra_kwargs: dict[str, Any] = dict(extra_kwargs)
@@ -1513,6 +1517,8 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     get_zorder = getattr(patch, "get_zorder", None)
     raw_z = get_zorder() if callable(get_zorder) else getattr(patch, "zorder", None)
     zorder = _coerce_zorder(raw_z)
+    if zorder is None:
+        zorder = 1
 
     get_tf = getattr(patch, "get_transform", None)
     transform = get_tf() if callable(get_tf) else getattr(patch, "transform", None)
@@ -1590,7 +1596,7 @@ def _emit_closed_polygon(
         linewidth=lw if lw is not None else 1.0,
         linestyle=ls,
         alpha=alpha,
-        zorder=style["zorder"],
+        zorder=style["zorder"] if style["zorder"] is not None else 1,
     )
 
 
@@ -1836,7 +1842,7 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
             linewidth=lw if lw is not None else 1.0,
             linestyle=ls,
             alpha=alpha,
-            zorder=style["zorder"],
+            zorder=style["zorder"] if style["zorder"] is not None else 1,
         )
 
 

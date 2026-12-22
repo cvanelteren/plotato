@@ -2384,8 +2384,28 @@ fn render_axes_2d(
             };
         let x_ec = ax.config.x_color.unwrap_or(ec);
         let y_ec = ax.config.y_color.unwrap_or(ec);
-        let x_tick_col = ax.config.x_color.unwrap_or(theme.tick_color);
-        let y_tick_col = ax.config.y_color.unwrap_or(theme.tick_color);
+        let x_tick_col = ax
+            .config
+            .tick_color_x
+            .or(ax.config.x_color)
+            .unwrap_or(theme.tick_color);
+        let y_tick_col = ax
+            .config
+            .tick_color_y
+            .or(ax.config.y_color)
+            .unwrap_or(theme.tick_color);
+        let x_minor_tick_col = ax.config.tick_minor_color_x.unwrap_or(x_tick_col);
+        let y_minor_tick_col = ax.config.tick_minor_color_y.unwrap_or(y_tick_col);
+        let x_tick_label_col = ax
+            .config
+            .tick_label_color_x
+            .or(ax.config.x_color)
+            .unwrap_or(theme.tick_color);
+        let y_tick_label_col = ax
+            .config
+            .tick_label_color_y
+            .or(ax.config.y_color)
+            .unwrap_or(theme.tick_color);
         let x_tick_on_top = match ax_layout.x_tick_loc {
             Some(Side::Top) => true,
             Some(Side::Bottom) => false,
@@ -2409,7 +2429,9 @@ fn render_axes_2d(
         };
 
         if draw_y_left && sy1 > sy0 && lw_left > 0.0 {
-            let lc = all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec });
+            let lc = ax.config.spine_color_left.unwrap_or_else(|| {
+                all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec })
+            });
             stroke_line(
                 surface,
                 x_yspine,
@@ -2423,7 +2445,9 @@ fn render_axes_2d(
             );
         }
         if draw_y_right && sy1 > sy0 && lw_right > 0.0 {
-            let rc = all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec });
+            let rc = ax.config.spine_color_right.unwrap_or_else(|| {
+                all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec })
+            });
             stroke_line(
                 surface,
                 pb.right(),
@@ -2437,7 +2461,10 @@ fn render_axes_2d(
             );
         }
         if draw_x_bottom && sx1 > sx0 && lw_bottom > 0.0 {
-            let bc = all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec });
+            let bc = ax
+                .config
+                .spine_color_bottom
+                .unwrap_or_else(|| all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec }));
             stroke_line(
                 surface,
                 sx0,
@@ -2451,7 +2478,10 @@ fn render_axes_2d(
             );
         }
         if draw_x_top && sx1 > sx0 && lw_top > 0.0 {
-            let tc = all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec });
+            let tc = ax
+                .config
+                .spine_color_top
+                .unwrap_or_else(|| all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec }));
             stroke_line(surface, sx0, pb.y, sx1, pb.y, tc, lw_top, &[], x_cap);
         }
 
@@ -2609,7 +2639,7 @@ fn render_axes_2d(
                             my0,
                             cx,
                             my1,
-                            x_tick_col,
+                            x_minor_tick_col,
                             minor_w_x,
                             &[],
                             LineCap::Butt,
@@ -2644,7 +2674,7 @@ fn render_axes_2d(
                             ty,
                             tick_fs_x,
                             tick_w_x_font,
-                            x_tick_col,
+                            x_tick_label_col,
                             TextAlign::Center,
                             -rot,
                         );
@@ -2659,7 +2689,7 @@ fn render_axes_2d(
                             ty,
                             tick_fs_x,
                             tick_w_x_font,
-                            x_tick_col,
+                            x_tick_label_col,
                             TextAlign::Center,
                             -rot,
                         );
@@ -2734,7 +2764,7 @@ fn render_axes_2d(
                             cy,
                             mx1,
                             cy,
-                            y_tick_col,
+                            y_minor_tick_col,
                             minor_w_y,
                             &[],
                             LineCap::Butt,
@@ -2782,7 +2812,7 @@ fn render_axes_2d(
                                 cy,
                                 tick_fs_y,
                                 tick_w_y_font,
-                                y_tick_col,
+                                y_tick_label_col,
                                 TextAlign::Center,
                                 -rot_y,
                             );
@@ -2806,7 +2836,7 @@ fn render_axes_2d(
                                 cy,
                                 tick_fs_y,
                                 tick_w_y_font,
-                                y_tick_col,
+                                y_tick_label_col,
                                 align,
                                 0.0,
                             );
@@ -2828,7 +2858,7 @@ fn render_axes_2d(
                 invert_y: tx.config.invert_y,
             };
             let tx_accent = tx.config.y_color;
-            if let Some(sc) = tx_accent
+            if let Some(sc) = tx.config.spine_color_right.or(tx_accent)
                 && theme.axes_linewidth > 0.0
                 && sc.a > 0.0
             {
@@ -2844,7 +2874,17 @@ fn render_axes_2d(
                     LineCap::Square,
                 );
             }
-            let tx_tick_col = tx_accent.unwrap_or(theme.tick_color);
+            let tx_tick_col = tx
+                .config
+                .tick_color_y
+                .or(tx_accent)
+                .unwrap_or(theme.tick_color);
+            let tx_minor_tick_col = tx.config.tick_minor_color_y.unwrap_or(tx_tick_col);
+            let tx_tick_label_col = tx
+                .config
+                .tick_label_color_y
+                .or(tx_accent)
+                .unwrap_or(theme.tick_color);
             let tx_tick_fs = tx
                 .config
                 .tick_label_size_y
@@ -2880,7 +2920,7 @@ fn render_axes_2d(
                             cy,
                             tx_tick_fs,
                             FontWeight::Normal,
-                            tx_tick_col,
+                            tx_tick_label_col,
                             TextAlign::Left,
                             0.0,
                         );
@@ -2899,7 +2939,7 @@ fn render_axes_2d(
                             cy,
                             pb.right() + tw_min_out,
                             cy,
-                            tx_tick_col,
+                            tx_minor_tick_col,
                             theme.tick_minor_width,
                             &[],
                             LineCap::Butt,
@@ -2924,7 +2964,7 @@ fn render_axes_2d(
                 invert_y: ax.config.invert_y,
             };
             let ty_accent = ty.config.x_color;
-            if let Some(sc) = ty_accent
+            if let Some(sc) = ty.config.spine_color_top.or(ty_accent)
                 && theme.axes_linewidth > 0.0
                 && sc.a > 0.0
             {
@@ -2940,7 +2980,17 @@ fn render_axes_2d(
                     LineCap::Square,
                 );
             }
-            let ty_tick_col = ty_accent.unwrap_or(theme.tick_color);
+            let ty_tick_col = ty
+                .config
+                .tick_color_x
+                .or(ty_accent)
+                .unwrap_or(theme.tick_color);
+            let ty_minor_tick_col = ty.config.tick_minor_color_x.unwrap_or(ty_tick_col);
+            let ty_tick_label_col = ty
+                .config
+                .tick_label_color_x
+                .or(ty_accent)
+                .unwrap_or(theme.tick_color);
             let ty_tick_fs = ty
                 .config
                 .tick_label_size_x
@@ -2977,7 +3027,7 @@ fn render_axes_2d(
                             label_y,
                             ty_tick_fs,
                             FontWeight::Normal,
-                            ty_tick_col,
+                            ty_tick_label_col,
                             TextAlign::Center,
                             0.0,
                         );
@@ -2996,7 +3046,7 @@ fn render_axes_2d(
                             pb.y - tw_min_out,
                             cx,
                             pb.y + tw_min_in,
-                            theme.tick_color,
+                            ty_minor_tick_col,
                             theme.tick_minor_width,
                             &[],
                             LineCap::Butt,

@@ -2,8 +2,9 @@ use plotato_core::{ColorNorm, ScaleKind, TextMode, scale_normalize};
 use plotato_layout::{PositionedText, Rect};
 use plotato_style::{
     Color, FontWeight, LineStyle, MathFontStyle, MathPrimitive, MathRun, MathRunStyle, TextAlign,
-    has_rich_mathtext, is_combining_mark, is_math_alphanumeric_char,
-    layout_mathtext_with_linespacing_styled, parse_mathtext_lines, parse_plain_text_lines,
+    has_rich_mathtext, is_combining_mark, is_math_alphanumeric_char, is_math_symbol_fallback_char,
+    layout_mathtext_with_linespacing_styled, measure_plain_run_width, parse_mathtext_lines,
+    parse_plain_text_lines,
 };
 use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
@@ -11,6 +12,29 @@ use std::fmt::Write as _;
 thread_local! {
     static ACTIVE_SVG_FONT_FAMILY: RefCell<String> = const { RefCell::new(String::new()) };
     static ACTIVE_SVG_TEXT_MODE: Cell<TextMode> = const { Cell::new(TextMode::MathText) };
+    static SKIP_ANNOTATION_BBOX: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) struct SkipAnnotationBboxGuard {
+    prev: bool,
+}
+
+impl SkipAnnotationBboxGuard {
+    pub(crate) fn set(skip: bool) -> Self {
+        let prev = SKIP_ANNOTATION_BBOX.with(|cell| cell.replace(skip));
+        Self { prev }
+    }
+}
+
+impl Drop for SkipAnnotationBboxGuard {
+    fn drop(&mut self) {
+        SKIP_ANNOTATION_BBOX.with(|cell| cell.set(self.prev));
+    }
+}
+
+#[inline]
+pub(crate) fn skip_annotation_bbox() -> bool {
+    SKIP_ANNOTATION_BBOX.with(Cell::get)
 }
 
 pub(crate) struct ActiveSvgTextModeGuard {
@@ -172,19 +196,21 @@ pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     );
 }
 
-/// Escape XML text, wrapping any `base + combining mark` cluster (e.g. `D̂`, `λ̂`, `α̂`)
-/// in a `DejaVu Sans` `<tspan>` and any Unicode Mathematical Alphanumeric / Script / Blackboard
-/// Bold glyph (`𝔸..ℤ`, `𝒜..𝒵`, `ℝ`, `ℒ`) in a math-capable `<tspan>` so fonts without coverage
-/// (like TeX Gyre Heros in `resvg`) never drop accents or render tofu.
-fn write_svg_escaped_text(out: &mut String, s: &str) {
-    if !s
-        .chars()
-        .any(|c| is_combining_mark(c) || is_math_alphanumeric_char(c))
-    {
-        write_escaped_xml(out, s);
-        return;
-    }
+const SVG_MATH_ALPHA_FONT_FAMILY: &str = "DejaVu Math TeX Gyre, TeX Gyre Termes Math, STIX Two Math, Noto Sans Math, DejaVu Sans, sans-serif";
+const SVG_MATH_SYM_FONT_FAMILY: &str = "DejaVu Sans, DejaVu Math TeX Gyre, TeX Gyre Termes Math, STIX Two Math, Noto Sans Math, Noto Sans Symbols 2, Noto Sans Symbols, sans-serif";
+const SVG_COMBINING_FONT_FAMILY: &str = "DejaVu Sans, Noto Sans, sans-serif";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SvgFallbackSegmentKind {
+    Plain,
+    MathAlpha,
+    MathSym,
+    Combining,
+}
+
+fn split_svg_fallback_segments(s: &str) -> Vec<(SvgFallbackSegmentKind, String)> {
     let chars: Vec<char> = s.chars().collect();
+    let mut out = Vec::new();
     let mut i = 0;
     let mut plain = String::new();
     while i < chars.len() {
@@ -194,28 +220,278 @@ fn write_svg_escaped_text(out: &mut String, s: &str) {
         }
         let has_comb = end > i + 1;
         let is_math_alpha = is_math_alphanumeric_char(chars[i]);
-        if has_comb || is_math_alpha {
+        let is_math_sym = !is_math_alpha && !has_comb && is_math_symbol_fallback_char(chars[i]);
+        if has_comb || is_math_alpha || is_math_sym {
             if !plain.is_empty() {
-                write_escaped_xml(out, &plain);
-                plain.clear();
+                out.push((SvgFallbackSegmentKind::Plain, std::mem::take(&mut plain)));
             }
-            if is_math_alpha {
-                out.push_str(
-                    "<tspan font-family=\"DejaVu Math TeX Gyre, TeX Gyre Termes Math, STIX Two Math, DejaVu Sans, sans-serif\">",
-                );
+            let kind = if is_math_alpha {
+                while end < chars.len()
+                    && is_math_alphanumeric_char(chars[end])
+                    && !chars.get(end + 1).is_some_and(|&c| is_combining_mark(c))
+                {
+                    end += 1;
+                }
+                SvgFallbackSegmentKind::MathAlpha
+            } else if is_math_sym {
+                while end < chars.len()
+                    && is_math_symbol_fallback_char(chars[end])
+                    && !chars.get(end + 1).is_some_and(|&c| is_combining_mark(c))
+                {
+                    end += 1;
+                }
+                SvgFallbackSegmentKind::MathSym
             } else {
-                out.push_str("<tspan font-family=\"DejaVu Sans, sans-serif\">");
-            }
+                SvgFallbackSegmentKind::Combining
+            };
             let cluster: String = chars[i..end].iter().collect();
-            write_escaped_xml(out, &cluster);
-            out.push_str("</tspan>");
+            out.push((kind, cluster));
         } else {
             plain.push(chars[i]);
         }
         i = end;
     }
     if !plain.is_empty() {
-        write_escaped_xml(out, &plain);
+        out.push((SvgFallbackSegmentKind::Plain, plain));
+    }
+    out
+}
+
+#[inline]
+fn str_needs_chunk_isolation(s: &str) -> bool {
+    s.chars()
+        .any(|c| is_math_symbol_fallback_char(c) || is_math_alphanumeric_char(c))
+}
+
+#[inline]
+pub(crate) fn svg_text_needs_chunk_isolation(raw_text: &str) -> bool {
+    let lines = if active_svg_text_mode() == TextMode::Plain {
+        parse_plain_text_lines(raw_text)
+    } else {
+        parse_mathtext_lines(raw_text)
+    };
+    lines
+        .iter()
+        .any(|line| line.iter().any(|run| str_needs_chunk_isolation(&run.text)))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_svg_positioned_segments(
+    out: &mut String,
+    text: &str,
+    cur_x: &mut f64,
+    font_size: f64,
+    bold: bool,
+    italic: bool,
+    font_family: &str,
+    extra_tspan_attrs: &str,
+) {
+    for (kind, seg) in split_svg_fallback_segments(text) {
+        if kind == SvgFallbackSegmentKind::Plain {
+            let trimmed_start = seg.trim_start_matches(' ');
+            let lead_len = seg.len() - trimmed_start.len();
+            if lead_len > 0 {
+                out.push_str(&seg[..lead_len]);
+                *cur_x +=
+                    measure_plain_run_width(&seg[..lead_len], font_size, bold, italic, font_family);
+            }
+            let core = trimmed_start.trim_end_matches(' ');
+            let trail_len = trimmed_start.len() - core.len();
+            if !core.is_empty() {
+                let _ = write!(out, "<tspan x=\"{:.2}\"{extra_tspan_attrs}>", *cur_x);
+                write_escaped_xml(out, core);
+                out.push_str("</tspan>");
+                *cur_x += measure_plain_run_width(core, font_size, bold, italic, font_family);
+            }
+            if trail_len > 0 {
+                let trail_start = seg.len() - trail_len;
+                out.push_str(&seg[trail_start..]);
+                *cur_x += measure_plain_run_width(
+                    &seg[trail_start..],
+                    font_size,
+                    bold,
+                    italic,
+                    font_family,
+                );
+            }
+        } else {
+            let fallback_family = match kind {
+                SvgFallbackSegmentKind::MathAlpha => SVG_MATH_ALPHA_FONT_FAMILY,
+                SvgFallbackSegmentKind::MathSym => SVG_MATH_SYM_FONT_FAMILY,
+                SvgFallbackSegmentKind::Combining => SVG_COMBINING_FONT_FAMILY,
+                SvgFallbackSegmentKind::Plain => unreachable!(),
+            };
+            let _ = write!(
+                out,
+                "<tspan x=\"{:.2}\"{extra_tspan_attrs} font-family=\"{fallback_family}\">",
+                *cur_x
+            );
+            write_escaped_xml(out, &seg);
+            out.push_str("</tspan>");
+            *cur_x += measure_plain_run_width(&seg, font_size, bold, italic, font_family);
+        }
+    }
+}
+
+/// Render non-rich text containing math/arrow/geometric fallback glyphs as explicitly positioned
+/// `<tspan x="...">` chunks inside `<text text-anchor="start">`.
+///
+/// Each `<tspan x="...">` starts an independent SVG/usvg `TextChunk` so `usvg`'s fallback shaper
+/// can never discard primary-font glyphs (like ASCII spaces or `+`) across an entire chunk when a
+/// fallback font matches all characters in that chunk.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn push_chunk_isolated_text_with_pivot_styled(
+    out: &mut String,
+    text: &str,
+    x: f64,
+    y: f64,
+    pivot_x: f64,
+    pivot_y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    italic: bool,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+    linespacing: Option<f64>,
+    halo: Option<(Color, f64)>,
+    font_family: &str,
+) {
+    let lines = if active_svg_text_mode() == TextMode::Plain {
+        parse_plain_text_lines(text)
+    } else {
+        parse_mathtext_lines(text)
+    };
+    if lines.is_empty() {
+        return;
+    }
+    let bold = matches!(weight, FontWeight::Bold);
+    let ls = linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+    let n = lines.len();
+    let line_step_pt = ls * font_size;
+
+    let _ = write!(
+        out,
+        "<text x=\"{x:.2}\" y=\"{y:.2}\" font-size=\"{font_size:.2}\""
+    );
+    if let Some(w) = font_weight_str(weight) {
+        let _ = write!(out, " font-weight=\"{w}\"");
+    }
+    if italic {
+        out.push_str(" font-style=\"italic\"");
+    }
+    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+    push_opacity_attr(out, "fill-opacity", color.a);
+    if let Some((hc, hw)) = halo.filter(|(hc, hw)| hc.a > 0.0 && hw.is_finite() && *hw > 0.0) {
+        let _ = write!(
+            out,
+            " paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{hw:.2}\" stroke-linejoin=\"round\"",
+            hc.to_svg_rgb()
+        );
+        push_opacity_attr(out, "stroke-opacity", hc.a);
+    }
+    out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\"");
+    if rotation_deg.abs() > 1e-6 && rotation_deg.is_finite() {
+        let _ = write!(
+            out,
+            " transform=\"rotate({rotation_deg:.2}, {pivot_x:.2}, {pivot_y:.2})\""
+        );
+    }
+    out.push('>');
+
+    with_active_svg_font_family(font_family, |fam| {
+        for (idx, line) in lines.iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let line_y = y + (idx as f64 - 0.5 * (n.saturating_sub(1) as f64)) * line_step_pt;
+            let line_w: f64 = line
+                .iter()
+                .map(|run| {
+                    let run_fs = match run.style {
+                        MathRunStyle::Normal => font_size,
+                        MathRunStyle::Superscript | MathRunStyle::Subscript => {
+                            (font_size * 0.70).max(1.0)
+                        }
+                    };
+                    measure_plain_run_width(
+                        &run.text,
+                        run_fs,
+                        bold,
+                        run.effective_italic(italic),
+                        fam,
+                    )
+                })
+                .sum();
+            let mut cur_x = match align {
+                TextAlign::Left => x,
+                TextAlign::Center => x - 0.5 * line_w,
+                TextAlign::Right => x - line_w,
+            };
+            for run in line {
+                let run_fs = match run.style {
+                    MathRunStyle::Normal => font_size,
+                    MathRunStyle::Superscript | MathRunStyle::Subscript => {
+                        (font_size * 0.70).max(1.0)
+                    }
+                };
+                let run_y = line_y + svg_math_run_offset_pt(run.style, font_size);
+                let run_italic = run.effective_italic(italic);
+                let mut extra = String::new();
+                // Always emit explicit `y` on every positioned `<tspan>` so normal runs
+                // following a superscript/subscript reset back to the line baseline.
+                let _ = write!(extra, " y=\"{run_y:.2}\"");
+                if run.style != MathRunStyle::Normal {
+                    let _ = write!(extra, " font-size=\"{run_fs:.2}\"");
+                }
+                if run_italic != italic {
+                    let st = if run_italic { "italic" } else { "normal" };
+                    let _ = write!(extra, " font-style=\"{st}\"");
+                }
+                write_svg_positioned_segments(
+                    out, &run.text, &mut cur_x, run_fs, bold, run_italic, fam, &extra,
+                );
+            }
+        }
+    });
+
+    out.push_str("</text>\n");
+}
+
+/// Escape XML text, isolating:
+/// - `base + combining mark` clusters (e.g. `D̂`, `λ̂`, `α̂`) in a `DejaVu Sans` `<tspan>`,
+/// - Unicode Mathematical Alphanumeric / Script / Blackboard Bold glyphs (`𝔸..ℤ`, `𝒜..𝒵`, `ℝ`, `ℒ`)
+///   in a math-capable `<tspan>`, and
+/// - Unicode math/arrow/geometric symbols absent from `TeX Gyre Heros` (e.g. `⋄`, `◇`, `⟶`, `■`,
+///   `⊙`, `⊕`, `⊗`) in a dedicated fallback `<tspan>`.
+fn write_svg_escaped_text(out: &mut String, s: &str) {
+    if !s.chars().any(|c| {
+        is_combining_mark(c) || is_math_alphanumeric_char(c) || is_math_symbol_fallback_char(c)
+    }) {
+        write_escaped_xml(out, s);
+        return;
+    }
+    for (kind, seg) in split_svg_fallback_segments(s) {
+        match kind {
+            SvgFallbackSegmentKind::Plain => write_escaped_xml(out, &seg),
+            SvgFallbackSegmentKind::MathAlpha => {
+                let _ = write!(out, "<tspan font-family=\"{SVG_MATH_ALPHA_FONT_FAMILY}\">");
+                write_escaped_xml(out, &seg);
+                out.push_str("</tspan>");
+            }
+            SvgFallbackSegmentKind::MathSym => {
+                let _ = write!(out, "<tspan font-family=\"{SVG_MATH_SYM_FONT_FAMILY}\">");
+                write_escaped_xml(out, &seg);
+                out.push_str("</tspan>");
+            }
+            SvgFallbackSegmentKind::Combining => {
+                let _ = write!(out, "<tspan font-family=\"{SVG_COMBINING_FONT_FAMILY}\">");
+                write_escaped_xml(out, &seg);
+                out.push_str("</tspan>");
+            }
+        }
     }
 }
 
@@ -383,7 +659,28 @@ pub fn push_rich_mathtext_svg_with_pivot_styled(
                 push_opacity_attr(out, "stroke-opacity", hc.a);
             }
             out.push_str(" text-anchor=\"start\">");
-            write_svg_escaped_text(out, &span.text);
+            if str_needs_chunk_isolation(&span.text) {
+                let mut cur_x = sx;
+                let span_fam_override = match span.font_style {
+                    MathFontStyle::Mono => "DejaVu Sans Mono, Liberation Mono, monospace",
+                    MathFontStyle::Sans => "TeX Gyre Heros, DejaVu Sans, sans-serif",
+                    _ => font_family,
+                };
+                with_active_svg_font_family(span_fam_override, |fam| {
+                    write_svg_positioned_segments(
+                        out,
+                        &span.text,
+                        &mut cur_x,
+                        span.font_size_pt,
+                        span.font_style.is_bold(),
+                        span.font_style.is_italic(),
+                        fam,
+                        "",
+                    );
+                });
+            } else {
+                write_svg_escaped_text(out, &span.text);
+            }
             out.push_str("</text>\n");
         }
 
@@ -665,6 +962,26 @@ pub fn push_positioned_text_halo(
         );
         return;
     }
+    if svg_text_needs_chunk_isolation(&pt.text) {
+        push_chunk_isolated_text_with_pivot_styled(
+            out,
+            &pt.text,
+            pt.x,
+            pt.y,
+            pt.x,
+            pt.y,
+            pt.font_size,
+            pt.weight,
+            false,
+            pt.color,
+            pt.align,
+            pt.rotation_deg,
+            None,
+            Some((halo_color, halo_width)),
+            "",
+        );
+        return;
+    }
     let anchor = text_anchor_str(pt.align);
     let _ = write!(
         out,
@@ -746,6 +1063,26 @@ pub fn push_text_styled(
         push_rich_mathtext_svg_styled(
             out,
             text,
+            x,
+            y,
+            font_size,
+            weight,
+            italic,
+            color,
+            align,
+            rotation_deg,
+            None,
+            None,
+            "",
+        );
+        return;
+    }
+    if svg_text_needs_chunk_isolation(text) {
+        push_chunk_isolated_text_with_pivot_styled(
+            out,
+            text,
+            x,
+            y,
             x,
             y,
             font_size,

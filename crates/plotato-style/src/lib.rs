@@ -27,7 +27,7 @@ pub use heros_metrics::CanonicalFontMetricsGuard;
 pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use mathtext::{
     MathRun, MathRunStyle, format_mathtext, is_combining_mark, is_math_alphanumeric_char,
-    parse_mathtext_lines, parse_mathtext_runs,
+    is_math_symbol_fallback_char, parse_mathtext_lines, parse_mathtext_runs,
 };
 pub use mathtext_layout::{
     MathFontStyle, MathLayout, MathLineLayout, MathPrimitive, MathSpan, has_rich_mathtext,
@@ -39,7 +39,9 @@ pub use theme::{
     SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection, normalize_dash_pattern,
     valign_center_y, valign_center_y_with_linespacing,
 };
-pub use typst_metrics::{has_typst_tall_math, strip_typst_markup_for_metrics};
+pub use typst_metrics::{
+    has_typst_inline_bold, has_typst_tall_math, strip_typst_markup_for_metrics,
+};
 
 /// Convert inches to typographic points (`1 in = 72 pt`).
 #[inline]
@@ -310,10 +312,11 @@ pub fn measure_typst_text_size_for_family_styled(
         return (0.0, font_size_pt);
     }
     let visible = strip_typst_markup_for_metrics(text);
+    let eff_bold = bold || has_typst_inline_bold(text);
     let (w, mut h) = measure_plain_text_size_for_family_styled(
         &visible,
         font_size_pt,
-        bold,
+        eff_bold,
         italic,
         linespacing,
         font_family,

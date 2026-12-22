@@ -115,10 +115,20 @@ const FAST_EXTRA_MATH_MONO_PATHS: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuMathTeXGyre.ttf",
     "/usr/share/fonts/tex-gyre-math/texgyretermes-math.otf",
     "/usr/share/fonts/opentype/tex-gyre-math/texgyretermes-math.otf",
+    "/usr/share/fonts/OTF/STIXTwoMath-Regular.otf",
+    "/usr/share/fonts/opentype/stix/STIXTwoMath-Regular.otf",
+    "/usr/share/fonts/noto/NotoSansMath-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansMath-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf",
     "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "/usr/share/fonts/noto/NotoSansMono-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
 ];
 
 static FAST_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
@@ -441,7 +451,11 @@ pub fn render_rgba_cpu_svg_fallback(
     let svg = plotato_export_svg::render_svg_with_layout(spec, layout)?;
     let needs_math_or_mono = svg.contains("DejaVu Math TeX Gyre")
         || svg.contains("DejaVu Sans Mono")
-        || svg.contains("TeX Gyre Termes Math");
+        || svg.contains("TeX Gyre Termes Math")
+        || svg.contains("Noto Sans Math")
+        || svg
+            .chars()
+            .any(|c| matches!(c, '\u{2190}'..='\u{2BFF}' | '\u{1D400}'..='\u{1D7FF}'));
     let cached_fonts = if needs_math_or_mono
         && plotato_style::font_registry_generation() == 0
         && is_all_default_sans(&layout.theme.font_families)
