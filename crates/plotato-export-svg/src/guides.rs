@@ -764,7 +764,9 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     push_text(
                         out,
@@ -789,7 +791,9 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     push_text(
                         out,
@@ -814,7 +818,9 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     push_text(
                         out,
@@ -839,7 +845,9 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     push_text(
                         out,

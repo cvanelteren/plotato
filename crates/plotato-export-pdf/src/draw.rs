@@ -5120,6 +5120,8 @@ fn render_series_2d(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
             if *nrows == 0
@@ -5135,8 +5137,11 @@ fn render_series_2d(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let a_mul = alpha.clamp(0.0, 1.0);
+            let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
+            let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
             let mut batcher = ColorPathBatcher::with_capacity(256);
+            let mut edge_pb = active_ec.map(|_| PathBuilder::new());
             let mapped_x: Vec<Option<f64>> = x_edges.iter().map(|&v| mapper.map_x(v)).collect();
             let mapped_y: Vec<Option<f64>> = y_edges.iter().map(|&v| mapper.map_y(v)).collect();
 
@@ -5170,9 +5175,28 @@ fn render_series_2d(
                     if let Some(kr) = krect(Rect::new(rx, ry, rw + 0.12, rh + 0.12)) {
                         batcher.bucket_mut(fill).push_rect(kr);
                     }
+                    if let Some(pb) = edge_pb.as_mut()
+                        && let Some(kr) = krect(Rect::new(rx, ry, rw, rh))
+                    {
+                        pb.push_rect(kr);
+                    }
                 }
             }
             batcher.flush_fill_stroke(surface, None, None);
+            if let (Some(ec), Some(pb)) = (active_ec, edge_pb)
+                && let Some(path) = pb.finish()
+                && let Some(stroke) = make_stroke(
+                    ec.with_alpha(ec.a * a_mul),
+                    eff_lw,
+                    &[],
+                    LineCap::Butt,
+                    LineJoin::Miter,
+                )
+            {
+                surface.set_fill(None);
+                surface.set_stroke(Some(stroke));
+                surface.draw_path(&path);
+            }
         }
 
         SeriesSpec::Contour {

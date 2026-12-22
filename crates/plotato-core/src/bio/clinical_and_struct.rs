@@ -186,6 +186,7 @@ fn push_polygon(
         alpha,
         hatch: HatchPattern::None,
         zorder: None,
+        exclude_from_bounds: false,
     });
 }
 
@@ -257,6 +258,8 @@ pub(super) fn bio_push_line(
         alpha,
         step,
         zorder,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 }
 

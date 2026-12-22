@@ -522,7 +522,7 @@ def _fancy_bbox_vertices(
 def _parse_arrowstyle(
     arrowstyle: Any,
 ) -> tuple[bool, bool, bool, float, float]:
-    """Return ``(head_start, head_end, filled, head_length_scale, head_width_scale)``."""
+    """Return ``(head_start, head_end, filled, head_length_scale, head_half_width_scale)``."""
     if isinstance(arrowstyle, str):
         name, params = _parse_style_spec(arrowstyle)
         hl = params.get("head_length", 0.4)
@@ -542,12 +542,13 @@ def _parse_arrowstyle(
         if name in ("-", "curve", "none"):
             return (False, False, False, 0.0, 0.0)
         if name in ("simple", "fancy", "wedge"):
+            # Matplotlib Simple/Fancy specify full head_width (default 0.4 -> half-width 0.2).
             return (
                 False,
                 True,
                 True,
                 params.get("head_length", 0.5),
-                params.get("head_width", 0.4),
+                0.5 * params.get("head_width", 0.4),
             )
         return (False, True, False, hl, hw)
 
@@ -564,7 +565,7 @@ def _parse_arrowstyle(
         or "filled" in cls_name
     )
     if cls_name in ("simple", "fancy", "wedge"):
-        return (False, True, True, hl, hw)
+        return (False, True, True, hl, 0.5 * hw)
     if cls_name == "curve":
         return (False, False, False, 0.0, 0.0)
     if not begin and not end and "curve" not in cls_name:
@@ -1186,7 +1187,19 @@ class FancyBboxPatch(Patch):
 
 
 class FancyArrowPatch(Patch):
-    """Straight or quadratic-Bezier curved arrow from ``posA`` to ``posB``."""
+    """Straight or quadratic-Bezier curved arrow from ``posA`` to ``posB``.
+
+    Notes
+    -----
+    - ``mutation_scale`` defaults to ``1.0`` (matching Matplotlib). For curve arrow
+      styles (``"->"``, ``"-|>"``, ``"<->"``, etc.), ``head_length`` and ``head_width``
+      are multiplied by ``mutation_scale`` in typographic points (with ``head_width``
+      as half-width on each side of the shaft).
+    - ``simple``, ``fancy``, and ``wedge`` styles are approximated as filled
+      triangular arrowheads scaled by ``mutation_scale``.
+    - ``shrinkA`` and ``shrinkB`` default to ``0.0`` points (Matplotlib defaults to
+      ``2`` points); when nonzero, endpoints are trimmed by exact arc length in points.
+    """
 
     def __init__(
         self,
@@ -1195,7 +1208,7 @@ class FancyArrowPatch(Patch):
         *,
         arrowstyle: str = "->",
         connectionstyle: str = "arc3,rad=0.0",
-        mutation_scale: float = 10.0,
+        mutation_scale: float = 1.0,
         shrinkA: float = 0.0,
         shrinkB: float = 0.0,
         **kwargs: Any,
@@ -1978,82 +1991,735 @@ def _draw_fancy_bbox(ax: Any, patch: Any) -> None:
     _emit_closed_polygon(ax, pts, style)
 
 
-def _emit_curved_arrowhead(
-    ax: Any,
-    tip: tuple[float, float],
-    tangent: tuple[float, float],
+def _scale_forward_scalar(v: float, scale_spec: Any) -> float:
+    """Forward scale transform matching `plotato-core/src/scale.rs`."""
+    if not math.isfinite(v):
+        return math.nan
+    if scale_spec is None or scale_spec == "Linear":
+        return v
+    if isinstance(scale_spec, dict):
+        if "Log" in scale_spec:
+            base = float(scale_spec["Log"].get("base", 10.0))
+            if v <= 0.0 or not (math.isfinite(base) and base > 1.0):
+                return math.nan
+            return math.log(v) / math.log(base)
+        if "Symlog" in scale_spec:
+            cfg = scale_spec["Symlog"]
+            lt = max(abs(float(cfg.get("linthresh", 1.0))), 1e-12)
+            ls = float(cfg.get("linscale", 1.0))
+            if not (math.isfinite(ls) and ls > 0.0):
+                ls = 1.0
+            b = float(cfg.get("base", 10.0))
+            if not (math.isfinite(b) and b > 1.0 + 1e-9):
+                b = 10.0
+            if abs(v) <= lt:
+                return (v / lt) * ls
+            sign = 1.0 if v >= 0.0 else -1.0
+            return sign * (ls + math.log(abs(v) / lt) / math.log(b))
+        if "Power" in scale_spec:
+            cfg = scale_spec["Power"]
+            g = float(cfg.get("gamma", 1.0))
+            if not (math.isfinite(g) and g > 0.0):
+                return v
+            if cfg.get("inverse", False):
+                g = 1.0 / g
+            if v == 0.0:
+                return 0.0
+            return math.copysign(abs(v) ** g, v)
+    if scale_spec == "Logit":
+        p = min(max(v, 1e-12), 1.0 - 1e-12)
+        return math.log(p / (1.0 - p))
+    return v
+
+
+def _scale_inverse_scalar(t: float, scale_spec: Any) -> float:
+    """Inverse scale transform matching `plotato-core/src/scale.rs`."""
+    if not math.isfinite(t):
+        return math.nan
+    if scale_spec is None or scale_spec == "Linear":
+        return t
+    if isinstance(scale_spec, dict):
+        if "Log" in scale_spec:
+            base = float(scale_spec["Log"].get("base", 10.0))
+            if not (math.isfinite(base) and base > 1.0):
+                return math.nan
+            # Clamp exponent to avoid overflow on extreme extrapolation
+            exp_clamped = min(max(t, -300.0), 300.0)
+            return base**exp_clamped
+        if "Symlog" in scale_spec:
+            cfg = scale_spec["Symlog"]
+            lt = max(abs(float(cfg.get("linthresh", 1.0))), 1e-12)
+            ls = float(cfg.get("linscale", 1.0))
+            if not (math.isfinite(ls) and ls > 0.0):
+                ls = 1.0
+            b = float(cfg.get("base", 10.0))
+            if not (math.isfinite(b) and b > 1.0 + 1e-9):
+                b = 10.0
+            if abs(t) <= ls:
+                return (t / ls) * lt
+            sign = 1.0 if t >= 0.0 else -1.0
+            exp_clamped = min(abs(t) - ls, 300.0)
+            return sign * lt * (b**exp_clamped)
+        if "Power" in scale_spec:
+            cfg = scale_spec["Power"]
+            g = float(cfg.get("gamma", 1.0))
+            if not (math.isfinite(g) and g > 0.0):
+                return t
+            if not cfg.get("inverse", False):
+                g = 1.0 / g
+            if t == 0.0:
+                return 0.0
+            return math.copysign(abs(t) ** g, t)
+    if scale_spec == "Logit":
+        tc = min(max(t, -50.0), 50.0)
+        return 1.0 / (1.0 + math.exp(-tc))
+    return t
+
+
+def _find_axes_spec_and_host(
+    spec_doc: dict[str, Any], axes_id: int
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+    """Locate `(ax_spec, host_spec, twin_kind)` for `axes_id` in a `FigureSpec` JSON dict."""
+
+    def _walk(
+        entry: Any,
+        host: dict[str, Any] | None = None,
+        tkind: str | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+        if not isinstance(entry, dict):
+            return (None, None, None)
+        if int(entry.get("id", -1)) == axes_id:
+            return (entry, host, tkind)
+        for tw_key, kind_name in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
+            tw = entry.get(tw_key)
+            if isinstance(tw, dict):
+                found = _walk(tw, entry, kind_name)
+                if found[0] is not None:
+                    return found
+        for tw in entry.get("extra_twins") or ():
+            if isinstance(tw, dict):
+                found = _walk(tw, entry, "TwinX")
+                if found[0] is not None:
+                    return found
+        for container_key in ("panels", "insets"):
+            for wrapper in entry.get(container_key) or ():
+                if isinstance(wrapper, dict):
+                    found = _walk(wrapper.get("axes"), None, None)
+                    if found[0] is not None:
+                        return found
+        return (None, None, None)
+
+    for ax_item in spec_doc.get("axes") or ():
+        found = _walk(ax_item, None, None)
+        if found[0] is not None:
+            return found
+    return (None, None, None)
+
+
+def _find_axes_layout_with_host(
+    layout_doc: dict[str, Any], axes_id: int
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+    """Locate `(ax_layout, host_layout, twin_kind)` for `axes_id` in a `LayoutResult` JSON dict."""
+
+    def _walk(
+        entry: Any,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+        if not isinstance(entry, dict):
+            return (None, None, None)
+        if int(entry.get("axes_id", -1)) == axes_id:
+            return (entry, None, None)
+        for tw_key, kind_name in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
+            tw = entry.get(tw_key)
+            if isinstance(tw, dict) and int(tw.get("axes_id", -1)) == axes_id:
+                return (tw, entry, tw.get("kind") or kind_name)
+        for tw in entry.get("extra_twins") or ():
+            if isinstance(tw, dict) and int(tw.get("axes_id", -1)) == axes_id:
+                return (tw, entry, tw.get("kind") or "TwinX")
+        for container_key in ("panels", "insets"):
+            for wrapper in entry.get(container_key) or ():
+                if isinstance(wrapper, dict):
+                    found = _walk(wrapper.get("axes"))
+                    if found[0] is not None:
+                        return found
+        return (None, None, None)
+
+    for ax_item in layout_doc.get("axes") or ():
+        found = _walk(ax_item)
+        if found[0] is not None:
+            return found
+    return (None, None, None)
+
+
+def _extract_cartesian_transform_state(
+    spec_doc: dict[str, Any],
+    layout_doc: dict[str, Any],
+    axes_id: int,
+) -> dict[str, Any] | None:
+    """Build exact plot-box, scale, bounds, and inversion metadata for `axes_id`."""
+    ax_spec, host_spec, spec_tw = _find_axes_spec_and_host(spec_doc, axes_id)
+    if ax_spec is None:
+        return None
+    proj = ax_spec.get("projection", "Cartesian2D")
+    if proj != "Cartesian2D":
+        return None
+
+    ax_lay, host_lay, lay_tw = _find_axes_layout_with_host(layout_doc, axes_id)
+    if ax_lay is None:
+        return None
+
+    tw_kind = lay_tw or spec_tw
+    cfg = ax_spec.get("config") or {}
+    host_cfg = (host_spec.get("config") or {}) if host_spec is not None else {}
+
+    if host_lay is not None and tw_kind in ("TwinX", "TwinY"):
+        pb = host_lay.get("plot_box") or {}
+        own_bounds = ax_lay.get("bounds")
+        if tw_kind == "TwinX":
+            xb = host_lay.get("x_bounds")
+            yb = own_bounds
+            xscale = host_cfg.get("xscale", "Linear")
+            yscale = cfg.get("yscale", "Linear")
+            invert_x = bool(host_cfg.get("invert_x", False))
+            invert_y = bool(cfg.get("invert_y", False))
+        else:
+            xb = own_bounds
+            yb = host_lay.get("y_bounds")
+            xscale = cfg.get("xscale", "Linear")
+            yscale = host_cfg.get("yscale", "Linear")
+            invert_x = bool(cfg.get("invert_x", False))
+            invert_y = bool(host_cfg.get("invert_y", False))
+    else:
+        pb = ax_lay.get("plot_box") or {}
+        xb = ax_lay.get("x_bounds")
+        yb = ax_lay.get("y_bounds")
+        xscale = cfg.get("xscale", "Linear")
+        yscale = cfg.get("yscale", "Linear")
+        invert_x = bool(cfg.get("invert_x", False))
+        invert_y = bool(cfg.get("invert_y", False))
+
+    width_pt = float(pb.get("width", 0.0))
+    height_pt = float(pb.get("height", 0.0))
+    if not (
+        math.isfinite(width_pt)
+        and width_pt > 1.0
+        and math.isfinite(height_pt)
+        and height_pt > 1.0
+        and isinstance(xb, (list, tuple))
+        and len(xb) == 2
+        and isinstance(yb, (list, tuple))
+        and len(yb) == 2
+    ):
+        return None
+    x0, x1 = float(xb[0]), float(xb[1])
+    y0, y1 = float(yb[0]), float(yb[1])
+    fx0 = _scale_forward_scalar(x0, xscale)
+    fx1 = _scale_forward_scalar(x1, xscale)
+    fy0 = _scale_forward_scalar(y0, yscale)
+    fy1 = _scale_forward_scalar(y1, yscale)
+    if not (
+        math.isfinite(fx0)
+        and math.isfinite(fx1)
+        and abs(fx1 - fx0) > 1e-15
+        and math.isfinite(fy0)
+        and math.isfinite(fy1)
+        and abs(fy1 - fy0) > 1e-15
+    ):
+        return None
+
+    return {
+        "width_pt": width_pt,
+        "height_pt": height_pt,
+        "x0": x0,
+        "x1": x1,
+        "y0": y0,
+        "y1": y1,
+        "fx0": fx0,
+        "fx1": fx1,
+        "fy0": fy0,
+        "fy1": fy1,
+        "xscale": xscale,
+        "yscale": yscale,
+        "invert_x": invert_x,
+        "invert_y": invert_y,
+        "layout_key": (
+            round(width_pt, 4),
+            round(height_pt, 4),
+            round(x0, 9),
+            round(x1, 9),
+            round(y0, 9),
+            round(y1, 9),
+            repr(xscale),
+            repr(yscale),
+            invert_x,
+            invert_y,
+        ),
+    }
+
+
+def _display_to_data_pt(
+    px: float, py: float, state: dict[str, Any]
+) -> tuple[float, float]:
+    """Map display Y-up point `(px, py)` in `[0, W] x [0, H]` back to data `(xd, yd)`."""
+    ux = px / state["width_pt"]
+    uy = py / state["height_pt"]
+    if state["invert_x"]:
+        ux = 1.0 - ux
+    if state["invert_y"]:
+        uy = 1.0 - uy
+    fx = state["fx0"] + ux * (state["fx1"] - state["fx0"])
+    fy = state["fy0"] + uy * (state["fy1"] - state["fy0"])
+    return (
+        _scale_inverse_scalar(fx, state["xscale"]),
+        _scale_inverse_scalar(fy, state["yscale"]),
+    )
+
+
+def _data_to_display_pt(
+    xd: float, yd: float, state: dict[str, Any], *, is_axes_transform: bool = False
+) -> tuple[float, float]:
+    """Map data `(xd, yd)` (or axes-fraction `(u, v)`) to display Y-up point `(px, py)`."""
+    if is_axes_transform:
+        return (xd * state["width_pt"], yd * state["height_pt"])
+    fx = _scale_forward_scalar(xd, state["xscale"])
+    fy = _scale_forward_scalar(yd, state["yscale"])
+    ux = (fx - state["fx0"]) / (state["fx1"] - state["fx0"])
+    uy = (fy - state["fy0"]) / (state["fy1"] - state["fy0"])
+    if state["invert_x"]:
+        ux = 1.0 - ux
+    if state["invert_y"]:
+        uy = 1.0 - uy
+    return (ux * state["width_pt"], uy * state["height_pt"])
+
+
+def _compute_fancy_arrow_display_geometry(
     *,
-    chord_len: float,
-    mutation_scale: float,
-    head_length_scale: float,
-    head_width_scale: float,
+    pos_a: tuple[float, float],
+    pos_b: tuple[float, float],
+    is_axes_transform: bool,
+    rad: float,
+    head_a: bool,
+    head_b: bool,
     filled: bool,
-    color: str,
-    linewidth: float,
-    alpha: float,
-    zorder: int | None,
-) -> None:
-    """Emit an aspect-aware arrowhead triangle or chevron at ``tip`` along ``tangent``."""
+    hl_pt: float,
+    hw_half_pt: float,
+    shrink_a: float,
+    shrink_b: float,
+    state: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Compute signed display-point Bezier shaft, exact arc-length shrink, and arrowheads."""
+    pa = _data_to_display_pt(
+        pos_a[0], pos_a[1], state, is_axes_transform=is_axes_transform
+    )
+    pb = _data_to_display_pt(
+        pos_b[0], pos_b[1], state, is_axes_transform=is_axes_transform
+    )
+    if not (
+        math.isfinite(pa[0])
+        and math.isfinite(pa[1])
+        and math.isfinite(pb[0])
+        and math.isfinite(pb[1])
+    ):
+        return None
+
+    dx_pt = pb[0] - pa[0]
+    dy_pt = pb[1] - pa[1]
+    chord_pt = math.hypot(dx_pt, dy_pt)
+    if chord_pt <= 1e-9:
+        return None
+
+    # Matplotlib `arc3,rad=...` quadratic Bezier control point in display Y-up space:
+    # rad > 0 bows clockwise/downward for left-to-right arrows, and upward when reversed/inverted.
+    is_curved = abs(rad) > 1e-9
+    ctrl = (
+        0.5 * (pa[0] + pb[0]) + rad * dy_pt,
+        0.5 * (pa[1] + pb[1]) - rad * dx_pt,
+    )
+
+    if is_curved:
+        n_dense = 256
+        t_dense = np.linspace(0.0, 1.0, n_dense + 1)
+        u_dense = 1.0 - t_dense
+        xs_d = (
+            u_dense * u_dense * pa[0]
+            + 2.0 * u_dense * t_dense * ctrl[0]
+            + t_dense * t_dense * pb[0]
+        )
+        ys_d = (
+            u_dense * u_dense * pa[1]
+            + 2.0 * u_dense * t_dense * ctrl[1]
+            + t_dense * t_dense * pb[1]
+        )
+        seg_lens = np.hypot(np.diff(xs_d), np.diff(ys_d))
+        cum = np.concatenate(([0.0], np.cumsum(seg_lens)))
+        total_len = float(cum[-1])
+        if total_len <= 1e-9:
+            return None
+        sa = max(0.0, shrink_a)
+        sb = max(0.0, shrink_b)
+        if sa + sb > 0.85 * total_len:
+            sc = (0.85 * total_len) / (sa + sb)
+            sa *= sc
+            sb *= sc
+        s_start = sa
+        s_end = total_len - sb
+        trimmed_len = max(0.0, s_end - s_start)
+        t_start = float(np.interp(s_start, cum, t_dense))
+        t_end = float(np.interp(s_end, cum, t_dense))
+
+        def _eval_pt(t_val: float) -> tuple[float, float]:
+            u_val = 1.0 - t_val
+            return (
+                u_val * u_val * pa[0]
+                + 2.0 * u_val * t_val * ctrl[0]
+                + t_val * t_val * pb[0],
+                u_val * u_val * pa[1]
+                + 2.0 * u_val * t_val * ctrl[1]
+                + t_val * t_val * pb[1],
+            )
+
+        tip_a_pt = _eval_pt(t_start)
+        tip_b_pt = _eval_pt(t_end)
+        tan_b_raw = _quadratic_bezier_tangent(pa, ctrl, pb, t_end)
+        tan_a_raw = _quadratic_bezier_tangent(pa, ctrl, pb, t_start)
+        tan_a_raw = (-tan_a_raw[0], -tan_a_raw[1])
+
+        # For filled heads, pull shaft ends slightly back inside the head so line caps don't poke past the tip.
+        s_shaft_start = s_start + (
+            min(0.55 * hl_pt, 0.35 * trimmed_len) if (filled and head_a) else 0.0
+        )
+        s_shaft_end = s_end - (
+            min(0.55 * hl_pt, 0.35 * trimmed_len) if (filled and head_b) else 0.0
+        )
+        if s_shaft_end > s_shaft_start + 1e-6:
+            ts0 = float(np.interp(s_shaft_start, cum, t_dense))
+            ts1 = float(np.interp(s_shaft_end, cum, t_dense))
+            shaft_pts_pt = _quadratic_bezier_points(
+                pa, ctrl, pb, n=48, t_start=ts0, t_end=ts1
+            )
+        else:
+            shaft_pts_pt = [tip_a_pt, tip_b_pt]
+    else:
+        total_len = chord_pt
+        sa = max(0.0, shrink_a)
+        sb = max(0.0, shrink_b)
+        if sa + sb > 0.85 * total_len:
+            sc = (0.85 * total_len) / (sa + sb)
+            sa *= sc
+            sb *= sc
+        t_start = sa / total_len
+        t_end = 1.0 - sb / total_len
+        trimmed_len = max(0.0, total_len - sa - sb)
+        tip_a_pt = (pa[0] + dx_pt * t_start, pa[1] + dy_pt * t_start)
+        tip_b_pt = (pa[0] + dx_pt * t_end, pa[1] + dy_pt * t_end)
+        tan_b_raw = (dx_pt, dy_pt)
+        tan_a_raw = (-dx_pt, -dy_pt)
+        nonlinear = state["xscale"] not in (None, "Linear") or state["yscale"] not in (
+            None,
+            "Linear",
+        )
+        n_seg = 16 if nonlinear else 2
+        shaft_pts_pt = [
+            (
+                tip_a_pt[0] + (tip_b_pt[0] - tip_a_pt[0]) * (i / n_seg),
+                tip_a_pt[1] + (tip_b_pt[1] - tip_a_pt[1]) * (i / n_seg),
+            )
+            for i in range(n_seg + 1)
+        ]
+
+    def _head_pts_data(
+        tip_pt: tuple[float, float], tan_raw: tuple[float, float]
+    ) -> list[tuple[float, float]] | None:
+        mag = math.hypot(tan_raw[0], tan_raw[1])
+        if mag <= 1e-12:
+            return None
+        ux = tan_raw[0] / mag
+        uy = tan_raw[1] / mag
+        px = -uy
+        py = ux
+        left_pt = (
+            tip_pt[0] - ux * hl_pt + px * hw_half_pt,
+            tip_pt[1] - uy * hl_pt + py * hw_half_pt,
+        )
+        right_pt = (
+            tip_pt[0] - ux * hl_pt - px * hw_half_pt,
+            tip_pt[1] - uy * hl_pt - py * hw_half_pt,
+        )
+        pts_pt = [tip_pt, left_pt, right_pt] if filled else [left_pt, tip_pt, right_pt]
+        pts_d = [_display_to_data_pt(p[0], p[1], state) for p in pts_pt]
+        if not all(math.isfinite(x) and math.isfinite(y) for x, y in pts_d):
+            return None
+        return pts_d
+
+    shaft_data = [_display_to_data_pt(p[0], p[1], state) for p in shaft_pts_pt]
+    shaft_data = [
+        (x, y) for x, y in shaft_data if math.isfinite(x) and math.isfinite(y)
+    ]
+    sa_data = _display_to_data_pt(tip_a_pt[0], tip_a_pt[1], state)
+    sb_data = _display_to_data_pt(tip_b_pt[0], tip_b_pt[1], state)
+    mid_pt = (0.5 * (tip_a_pt[0] + tip_b_pt[0]), 0.5 * (tip_a_pt[1] + tip_b_pt[1]))
+    mid_data = _display_to_data_pt(mid_pt[0], mid_pt[1], state)
+
+    return {
+        "sa_data": sa_data,
+        "sb_data": sb_data,
+        "mid_data": mid_data,
+        "shaft_data": shaft_data,
+        "head_b_data": _head_pts_data(tip_b_pt, tan_b_raw) if head_b else None,
+        "head_a_data": _head_pts_data(tip_a_pt, tan_a_raw) if head_a else None,
+    }
+
+
+def _register_fancy_arrow_record(ax: Any, record: dict[str, Any]) -> None:
+    """Attach a live `FancyArrowPatch` record on `ax` and register `ax` on its parent figure."""
+    if not hasattr(ax, "_fancy_arrows"):
+        ax._fancy_arrows = []
+    ax._fancy_arrows.append(record)
+    fig = getattr(ax, "_figure", None)
+    if fig is not None:
+        tracked = getattr(fig, "_fancy_arrow_axes", None)
+        if tracked is None:
+            tracked = []
+            fig._fancy_arrow_axes = tracked
+        if not any(existing is ax for existing in tracked):
+            tracked.append(ax)
+
+
+def _collect_live_figure_axes(fig: Any) -> list[Any]:
+    """Return all live Axes objects currently attached to `fig`'s active handle."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return []
+    live: list[Any] = []
+    seen: set[int] = set()
+
+    def _visit(ax_obj: Any) -> None:
+        if ax_obj is None or id(ax_obj) in seen:
+            return
+        if getattr(ax_obj, "_handle", None) is not fig_handle:
+            return
+        seen.add(id(ax_obj))
+        live.append(ax_obj)
+        for child_attr in ("_insets", "_panels", "_twins", "_extra_twins"):
+            children = getattr(ax_obj, child_attr, None)
+            if isinstance(children, (list, tuple)):
+                for ch in children:
+                    _visit(ch)
+
+    for a in getattr(fig, "_axes", ()) or ():
+        _visit(a)
+    tracked = getattr(fig, "_fancy_arrow_axes", None)
+    if isinstance(tracked, list):
+        kept: list[Any] = []
+        for a in tracked:
+            if (
+                getattr(a, "_handle", None) is fig_handle
+                and getattr(a, "_figure", None) is fig
+                and getattr(a, "_fancy_arrows", None)
+            ):
+                kept.append(a)
+                _visit(a)
+        fig._fancy_arrow_axes = kept
+    return live
+
+
+def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+    """Recompute live `FancyArrowPatch` shaft/head/endpoint geometry against the solved layout."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    candidates = [
+        a for a in _collect_live_figure_axes(fig) if getattr(a, "_fancy_arrows", None)
+    ]
+    if not candidates:
+        return False
+
+    try:
+        import json as _json
+
+        layout_doc = _json.loads(fig_handle.layout_json())
+    except Exception:
+        return False
+
+    dirty = False
+    for ax in candidates:
+        if getattr(ax, "_handle", None) is not fig_handle:
+            continue
+        records = getattr(ax, "_fancy_arrows", None)
+        if not records:
+            continue
+        ax_id = int(ax._id)
+        state = _extract_cartesian_transform_state(spec_doc, layout_doc, ax_id)
+        if state is None:
+            continue
+        ax_spec, _, _ = _find_axes_spec_and_host(spec_doc, ax_id)
+        if ax_spec is None:
+            continue
+        series_list = ax_spec.get("series")
+        patches_list = ax_spec.get("patches")
+        cur_key = state["layout_key"]
+
+        for rec in records:
+            if rec.get("owner_handle") is not fig_handle:
+                continue
+            if rec.get("layout_key") == cur_key:
+                continue
+            geom = _compute_fancy_arrow_display_geometry(
+                pos_a=rec["pos_a"],
+                pos_b=rec["pos_b"],
+                is_axes_transform=rec["is_axes_transform"],
+                rad=rec["rad"],
+                head_a=rec["head_a"],
+                head_b=rec["head_b"],
+                filled=rec["filled"],
+                hl_pt=rec["hl_pt"],
+                hw_half_pt=rec["hw_half_pt"],
+                shrink_a=rec["shrink_a"],
+                shrink_b=rec["shrink_b"],
+                state=state,
+            )
+            if geom is None:
+                continue
+
+            if rec["mode"] == "straight_arrow":
+                sa_d = geom["sa_data"]
+                sb_d = geom["sb_data"]
+                mid_d = geom["mid_data"]
+                p_b = rec.get("arrow_b_patch_idx")
+                p_a = rec.get("arrow_a_patch_idx")
+                if (
+                    p_b is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_b < len(patches_list)
+                    and isinstance(patches_list[p_b], dict)
+                    and isinstance(patches_list[p_b].get("Arrow"), dict)
+                ):
+                    arr_body = patches_list[p_b]["Arrow"]
+                    tail = mid_d if p_a is not None else sa_d
+                    if all(math.isfinite(v) for v in (*sb_d, *tail)):
+                        arr_body["x"] = float(sb_d[0])
+                        arr_body["y"] = float(sb_d[1])
+                        arr_body["xytext"] = [float(tail[0]), float(tail[1])]
+                        dirty = True
+                if (
+                    p_a is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_a < len(patches_list)
+                    and isinstance(patches_list[p_a], dict)
+                    and isinstance(patches_list[p_a].get("Arrow"), dict)
+                ):
+                    arr_body = patches_list[p_a]["Arrow"]
+                    tail = mid_d if p_b is not None else sb_d
+                    if all(math.isfinite(v) for v in (*sa_d, *tail)):
+                        arr_body["x"] = float(sa_d[0])
+                        arr_body["y"] = float(sa_d[1])
+                        arr_body["xytext"] = [float(tail[0]), float(tail[1])]
+                        dirty = True
+            else:
+                s_idx = rec.get("shaft_series_idx")
+                shaft_d = geom["shaft_data"]
+                if (
+                    s_idx is not None
+                    and len(shaft_d) >= 2
+                    and isinstance(series_list, list)
+                    and 0 <= s_idx < len(series_list)
+                    and isinstance(series_list[s_idx], dict)
+                    and isinstance(series_list[s_idx].get("Line"), dict)
+                ):
+                    line_body = series_list[s_idx]["Line"]
+                    if (
+                        line_body.get("bounds_override") is not None
+                        or line_body.get("exclude_from_bounds") is True
+                    ):
+                        line_body["x"] = [float(p[0]) for p in shaft_d]
+                        line_body["y"] = [float(p[1]) for p in shaft_d]
+                        dirty = True
+
+                for key_patch, key_line, head_pts in (
+                    ("head_b_patch_idx", "head_b_series_idx", geom["head_b_data"]),
+                    ("head_a_patch_idx", "head_a_series_idx", geom["head_a_data"]),
+                ):
+                    if head_pts is None or len(head_pts) < 3:
+                        continue
+                    p_idx = rec.get(key_patch)
+                    if (
+                        p_idx is not None
+                        and isinstance(patches_list, list)
+                        and 0 <= p_idx < len(patches_list)
+                        and isinstance(patches_list[p_idx], dict)
+                        and isinstance(patches_list[p_idx].get("Polygon"), dict)
+                    ):
+                        poly_body = patches_list[p_idx]["Polygon"]
+                        if poly_body.get("exclude_from_bounds") is True:
+                            poly_body["points"] = [
+                                [float(p[0]), float(p[1])] for p in head_pts
+                            ]
+                            dirty = True
+                    l_idx = rec.get(key_line)
+                    if (
+                        l_idx is not None
+                        and isinstance(series_list, list)
+                        and 0 <= l_idx < len(series_list)
+                        and isinstance(series_list[l_idx], dict)
+                        and isinstance(series_list[l_idx].get("Line"), dict)
+                    ):
+                        head_line_body = series_list[l_idx]["Line"]
+                        if head_line_body.get("exclude_from_bounds") is True:
+                            head_line_body["x"] = [float(p[0]) for p in head_pts]
+                            head_line_body["y"] = [float(p[1]) for p in head_pts]
+                            dirty = True
+
+            rec["layout_key"] = cur_key
+
+    return dirty
+
+
+def _fallback_cartesian_state(
+    ax: Any,
+    p_a: tuple[float, float],
+    p_b: tuple[float, float],
+) -> dict[str, Any]:
+    """Fallback linear transform state for non-Cartesian projections (e.g. Taylor/polar)."""
     x0, x1 = _axes_limits(ax, "x")
     y0, y1 = _axes_limits(ax, "y")
     span_x = abs(x1 - x0)
     span_y = abs(y1 - y0)
-    # Fall back gracefully when limits are still default [0, 1] on a larger data range.
     if span_x <= 1e-12:
-        span_x = max(chord_len, 1.0)
+        x0, x1 = min(p_a[0], p_b[0]), max(p_a[0], p_b[0])
+        if abs(x1 - x0) <= 1e-12:
+            x0, x1 = 0.0, 1.0
     if span_y <= 1e-12:
-        span_y = max(chord_len, 1.0)
-    ref_x = max(span_x, chord_len)
-    ref_y = max(span_y, chord_len)
-
-    # Normalize direction in visual/isotropic coordinates so arrowheads are not skewed.
-    tx_v = tangent[0] / ref_x
-    ty_v = tangent[1] / ref_y
-    mag_v = math.hypot(tx_v, ty_v)
-    if mag_v <= 1e-12:
-        return
-    ux_v = tx_v / mag_v
-    uy_v = ty_v / mag_v
-    px_v = -uy_v
-    py_v = ux_v
-
-    # Size relative to normalized visual span (~250 pt typical axes dimension).
-    hl_pt = max(3.5, mutation_scale * head_length_scale * 1.5)
-    hw_pt = max(2.5, mutation_scale * head_width_scale * 2.0)
-    hl_v = min(0.08, hl_pt / 240.0)
-    hw_v = min(0.05, 0.5 * hw_pt / 240.0)
-
-    left = (
-        tip[0] - (ux_v * hl_v - px_v * hw_v) * ref_x,
-        tip[1] - (uy_v * hl_v - py_v * hw_v) * ref_y,
-    )
-    right = (
-        tip[0] - (ux_v * hl_v + px_v * hw_v) * ref_x,
-        tip[1] - (uy_v * hl_v + py_v * hw_v) * ref_y,
-    )
-
-    if filled:
-        ax._handle.add_polygon(
-            ax._id,
-            np.asarray([tip, left, right], dtype=np.float64),
-            facecolor=color,
-            edgecolor=color,
-            edgewidth=0.5,
-            alpha=alpha,
-            zorder=zorder,
-        )
-    else:
-        ax._handle.add_line(
-            ax._id,
-            [left[0], tip[0], right[0]],
-            [left[1], tip[1], right[1]],
-            label=None,
-            color=color,
-            linewidth=linewidth,
-            linestyle="-",
-            alpha=alpha,
-            zorder=zorder,
-        )
+        y0, y1 = min(p_a[1], p_b[1]), max(p_a[1], p_b[1])
+        if abs(y1 - y0) <= 1e-12:
+            y0, y1 = 0.0, 1.0
+    fig = getattr(ax, "_figure", None)
+    w_pt, h_pt = 240.0, 180.0
+    if fig is not None and callable(getattr(fig, "get_size_inches", None)):
+        try:
+            fw, fh = fig.get_size_inches()
+            if math.isfinite(fw) and math.isfinite(fh) and fw > 0.0 and fh > 0.0:
+                w_pt = max(36.0, float(fw) * 72.0 * 0.78)
+                h_pt = max(36.0, float(fh) * 72.0 * 0.78)
+        except Exception:
+            pass
+    lo_x, hi_x = min(x0, x1), max(x0, x1)
+    lo_y, hi_y = min(y0, y1), max(y0, y1)
+    return {
+        "width_pt": w_pt,
+        "height_pt": h_pt,
+        "x0": lo_x,
+        "x1": hi_x,
+        "y0": lo_y,
+        "y1": hi_y,
+        "fx0": lo_x,
+        "fx1": hi_x,
+        "fy0": lo_y,
+        "fy1": hi_y,
+        "xscale": "Linear",
+        "yscale": "Linear",
+        "invert_x": x0 > x1,
+        "invert_y": y0 > y1,
+        "layout_key": None,
+    }
 
 
 def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
@@ -2061,14 +2727,13 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     pair = getattr(patch, "_posA_posB", None)
     if pair is None or len(pair) < 2 or pair[0] is None or pair[1] is None:
         return
-    p_a = (float(pair[0][0]), float(pair[0][1]))
-    p_b = (float(pair[1][0]), float(pair[1][1]))
-    p_a, p_b = _transform_points(ax, [p_a, p_b], style["transform"])
+    raw_a = (float(pair[0][0]), float(pair[0][1]))
+    raw_b = (float(pair[1][0]), float(pair[1][1]))
+    is_axes_tf = _is_axes_transform(ax, style["transform"])
 
-    dx = p_b[0] - p_a[0]
-    dy = p_b[1] - p_a[1]
-    chord = math.hypot(dx, dy)
-    if chord <= 1e-12:
+    if not is_axes_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
+        return
+    if is_axes_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
         return
 
     arrowstyle = (
@@ -2084,7 +2749,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     mscale = float(
         patch.get_mutation_scale()
         if callable(getattr(patch, "get_mutation_scale", None))
-        else getattr(patch, "_mutation_scale", 10.0)
+        else getattr(patch, "_mutation_scale", 1.0)
     )
     shrink_a = max(0.0, float(getattr(patch, "shrinkA", 0.0)))
     shrink_b = max(0.0, float(getattr(patch, "shrinkB", 0.0)))
@@ -2108,144 +2773,342 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     if ls == "none" or lw <= 0.0:
         return
 
-    # Convert shrinkA/shrinkB (points) into safe parametric trims along [0, 1].
-    t0 = 0.0
-    t1 = 1.0
-    if shrink_a > 0.0 or shrink_b > 0.0:
-        x0, x1 = _axes_limits(ax, "x")
-        y0, y1 = _axes_limits(ax, "y")
-        span = max(math.hypot(x1 - x0, y1 - y0), chord, 1e-9)
-        data_per_pt = span / 300.0
-        fa = (shrink_a * data_per_pt) / chord
-        fb = (shrink_b * data_per_pt) / chord
-        total_f = fa + fb
-        if total_f > 0.8:
-            scale_f = 0.8 / total_f
-            fa *= scale_f
-            fb *= scale_f
-        t0 = fa
-        t1 = 1.0 - fb
-
     is_curved = abs(rad) > 1e-9
     dashed = ls not in (None, "-", "none")
+    hl_pt = max(0.5, mscale * hl_scale)
+    hw_half_pt = max(0.25, mscale * hw_scale)
+    hl_arrow_pt = max(1.0, hl_pt)
+    hw_arrow_pt = max(1.0, 2.0 * hw_half_pt)
 
-    # Straight, solid, headed arrows use the crisp native Rust `add_arrow`.
-    if not is_curved and not dashed and (head_a or head_b):
-        sa = (p_a[0] + dx * t0, p_a[1] + dy * t0)
-        sb = (p_a[0] + dx * t1, p_a[1] + dy * t1)
+    # Straight, solid, headed arrows with zero shrink in data coordinates use native Rust
+    # `add_arrow` directly (Rust handles post-layout screen-space scale/inversion/resize).
+    if (
+        not is_curved
+        and not dashed
+        and (head_a or head_b)
+        and shrink_a <= 0.0
+        and shrink_b <= 0.0
+        and not is_axes_tf
+    ):
         col_alpha = _apply_alpha_to_color(col, alpha)
-        hl_pt = max(3.0, mscale * hl_scale * 1.5)
-        hw_pt = max(2.5, mscale * hw_scale * 2.0)
-
         if head_b and not head_a:
             ax._handle.add_arrow(
                 ax._id,
-                sb[0],
-                sb[1],
-                [sa[0], sa[1]],
+                raw_b[0],
+                raw_b[1],
+                [raw_a[0], raw_a[1]],
                 color=col_alpha,
                 linewidth=lw,
-                head_length=hl_pt,
-                head_width=hw_pt,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
                 zorder=style["zorder"],
             )
             return
         if head_a and not head_b:
             ax._handle.add_arrow(
                 ax._id,
-                sa[0],
-                sa[1],
-                [sb[0], sb[1]],
+                raw_a[0],
+                raw_a[1],
+                [raw_b[0], raw_b[1]],
                 color=col_alpha,
                 linewidth=lw,
-                head_length=hl_pt,
-                head_width=hw_pt,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
                 zorder=style["zorder"],
             )
             return
-        # Double-headed straight arrow `<->` / `<|-|>`: meet cleanly at midpoint.
-        mx = 0.5 * (sa[0] + sb[0])
-        my = 0.5 * (sa[1] + sb[1])
+        mx = 0.5 * (raw_a[0] + raw_b[0])
+        my = 0.5 * (raw_a[1] + raw_b[1])
         ax._handle.add_arrow(
             ax._id,
-            sb[0],
-            sb[1],
+            raw_b[0],
+            raw_b[1],
             [mx, my],
             color=col_alpha,
             linewidth=lw,
-            head_length=hl_pt,
-            head_width=hw_pt,
+            head_length=hl_arrow_pt,
+            head_width=hw_arrow_pt,
             zorder=style["zorder"],
         )
         ax._handle.add_arrow(
             ax._id,
-            sa[0],
-            sa[1],
+            raw_a[0],
+            raw_a[1],
             [mx, my],
             color=col_alpha,
             linewidth=lw,
-            head_length=hl_pt,
-            head_width=hw_pt,
+            head_length=hl_arrow_pt,
+            head_width=hw_arrow_pt,
             zorder=style["zorder"],
         )
         return
 
-    # Curved shaft (quadratic Bezier `arc3,rad=...`), headless `"-"`, or dashed shaft.
-    ctrl = (
-        0.5 * (p_a[0] + p_b[0]) + rad * dy,
-        0.5 * (p_a[1] + p_b[1]) - rad * dx,
+    # Inspect live Cartesian transform state (falls back cleanly for non-Cartesian axes)
+    state: dict[str, Any] | None = None
+    is_live_cartesian = False
+    patch_count_before: int | None = None
+    handle = getattr(ax, "_handle", None)
+    if (
+        handle is not None
+        and hasattr(handle, "to_json")
+        and hasattr(handle, "layout_json")
+    ):
+        try:
+            import json as _json
+
+            cur_spec = _json.loads(handle.to_json())
+            ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
+            if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
+                patch_count_before = len(ax_entry["patches"])
+            if (
+                ax_entry is not None
+                and ax_entry.get("projection", "Cartesian2D") == "Cartesian2D"
+            ):
+                is_live_cartesian = True
+                cur_layout = _json.loads(handle.layout_json())
+                state = _extract_cartesian_transform_state(
+                    cur_spec, cur_layout, int(ax._id)
+                )
+        except Exception:
+            state = None
+
+    if state is None:
+        state = _fallback_cartesian_state(ax, raw_a, raw_b)
+
+    geom = _compute_fancy_arrow_display_geometry(
+        pos_a=raw_a,
+        pos_b=raw_b,
+        is_axes_transform=is_axes_tf,
+        rad=rad,
+        head_a=head_a,
+        head_b=head_b,
+        filled=filled,
+        hl_pt=hl_pt,
+        hw_half_pt=hw_half_pt,
+        shrink_a=shrink_a,
+        shrink_b=shrink_b,
+        state=state,
     )
-    shaft_pts = _quadratic_bezier_points(
-        p_a,
-        ctrl,
-        p_b,
-        n=48 if is_curved else 2,
-        t_start=t0,
-        t_end=t1,
-    )
-    ax._handle.add_line(
+    if geom is None:
+        # Placeholder geometry when coordinates are outside current default limits (e.g. log
+        # scale or limits set after add_patch); sync_fancy_arrows_in_spec will recompute on render.
+        sa_fb, sb_fb = _transform_points(ax, [raw_a, raw_b], style["transform"])
+        geom = {
+            "sa_data": sa_fb,
+            "sb_data": sb_fb,
+            "mid_data": (0.5 * (sa_fb[0] + sb_fb[0]), 0.5 * (sa_fb[1] + sb_fb[1])),
+            "shaft_data": [sa_fb, sb_fb],
+            "head_b_data": [sb_fb, sa_fb, sb_fb] if head_b else None,
+            "head_a_data": [sa_fb, sb_fb, sa_fb] if head_a else None,
+        }
+        state_key = None
+    else:
+        state_key = state["layout_key"]
+
+    # Straight solid headed arrows with shrinkA/shrinkB or axes transform: use PatchSpec::Arrow
+    # with live endpoint sync so shrink is exact in screen points across log/symlog/resize.
+    if not is_curved and not dashed and (head_a or head_b):
+        sa_d = geom["sa_data"]
+        sb_d = geom["sb_data"]
+        mid_d = geom["mid_data"]
+        col_alpha = _apply_alpha_to_color(col, alpha)
+        arrow_b_idx: int | None = None
+        arrow_a_idx: int | None = None
+
+        if head_b and not head_a:
+            ax._handle.add_arrow(
+                ax._id,
+                sb_d[0],
+                sb_d[1],
+                [sa_d[0], sa_d[1]],
+                color=col_alpha,
+                linewidth=lw,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
+                zorder=style["zorder"],
+            )
+            if patch_count_before is not None:
+                arrow_b_idx = patch_count_before
+        elif head_a and not head_b:
+            ax._handle.add_arrow(
+                ax._id,
+                sa_d[0],
+                sa_d[1],
+                [sb_d[0], sb_d[1]],
+                color=col_alpha,
+                linewidth=lw,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
+                zorder=style["zorder"],
+            )
+            if patch_count_before is not None:
+                arrow_a_idx = patch_count_before
+        else:
+            ax._handle.add_arrow(
+                ax._id,
+                sb_d[0],
+                sb_d[1],
+                [mid_d[0], mid_d[1]],
+                color=col_alpha,
+                linewidth=lw,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
+                zorder=style["zorder"],
+            )
+            ax._handle.add_arrow(
+                ax._id,
+                sa_d[0],
+                sa_d[1],
+                [mid_d[0], mid_d[1]],
+                color=col_alpha,
+                linewidth=lw,
+                head_length=hl_arrow_pt,
+                head_width=hw_arrow_pt,
+                zorder=style["zorder"],
+            )
+            if patch_count_before is not None:
+                arrow_b_idx = patch_count_before
+                arrow_a_idx = patch_count_before + 1
+
+        if is_live_cartesian and (arrow_b_idx is not None or arrow_a_idx is not None):
+            _register_fancy_arrow_record(
+                ax,
+                {
+                    "mode": "straight_arrow",
+                    "owner_handle": ax._handle,
+                    "layout_key": None,
+                    "pos_a": raw_a,
+                    "pos_b": raw_b,
+                    "is_axes_transform": is_axes_tf,
+                    "rad": rad,
+                    "head_a": head_a,
+                    "head_b": head_b,
+                    "filled": filled,
+                    "hl_pt": hl_pt,
+                    "hw_half_pt": hw_half_pt,
+                    "shrink_a": shrink_a,
+                    "shrink_b": shrink_b,
+                    "arrow_b_patch_idx": arrow_b_idx,
+                    "arrow_a_patch_idx": arrow_a_idx,
+                },
+            )
+        return
+
+    # Curved shaft (arc3), headless "-", or dashed shaft.
+    # Decouple autolimits from curved Bezier bulge and arrowhead polygons so repeated renders
+    # converge in 1 pass to an exact fixed point (using only fixed user endpoints posA/posB).
+    shaft_bounds_override: tuple[list[float], list[float]] | None = None
+    shaft_exclude_bounds = is_axes_tf
+    if not is_axes_tf:
+        shaft_bounds_override = (
+            [min(raw_a[0], raw_b[0]), max(raw_a[0], raw_b[0])],
+            [min(raw_a[1], raw_b[1]), max(raw_a[1], raw_b[1])],
+        )
+
+    shaft_data = geom["shaft_data"]
+    shaft_series_idx = ax._handle.add_line(
         ax._id,
-        [p[0] for p in shaft_pts],
-        [p[1] for p in shaft_pts],
+        [p[0] for p in shaft_data],
+        [p[1] for p in shaft_data],
         label=None,
         color=col,
         linewidth=lw,
         linestyle=ls,
         alpha=alpha,
         zorder=style["zorder"],
+        bounds_override=shaft_bounds_override,
+        exclude_from_bounds=shaft_exclude_bounds,
     )
 
-    if head_b:
-        tan_b = _quadratic_bezier_tangent(p_a, ctrl, p_b, t1)
-        _emit_curved_arrowhead(
+    head_b_patch_idx: int | None = None
+    head_b_series_idx: int | None = None
+    head_a_patch_idx: int | None = None
+    head_a_series_idx: int | None = None
+
+    if head_b and geom["head_b_data"] is not None:
+        hb = geom["head_b_data"]
+        if filled:
+            ax._handle.add_polygon(
+                ax._id,
+                np.asarray(hb, dtype=np.float64),
+                facecolor=col,
+                edgecolor=col,
+                edgewidth=0.5,
+                alpha=alpha,
+                zorder=style["zorder"],
+                exclude_from_bounds=True,
+            )
+            if patch_count_before is not None:
+                head_b_patch_idx = patch_count_before
+                patch_count_before += 1
+        else:
+            head_b_series_idx = ax._handle.add_line(
+                ax._id,
+                [p[0] for p in hb],
+                [p[1] for p in hb],
+                label=None,
+                color=col,
+                linewidth=lw,
+                linestyle="-",
+                alpha=alpha,
+                zorder=style["zorder"],
+                exclude_from_bounds=True,
+            )
+
+    if head_a and geom["head_a_data"] is not None:
+        ha = geom["head_a_data"]
+        if filled:
+            ax._handle.add_polygon(
+                ax._id,
+                np.asarray(ha, dtype=np.float64),
+                facecolor=col,
+                edgecolor=col,
+                edgewidth=0.5,
+                alpha=alpha,
+                zorder=style["zorder"],
+                exclude_from_bounds=True,
+            )
+            if patch_count_before is not None:
+                head_a_patch_idx = patch_count_before
+                patch_count_before += 1
+        else:
+            head_a_series_idx = ax._handle.add_line(
+                ax._id,
+                [p[0] for p in ha],
+                [p[1] for p in ha],
+                label=None,
+                color=col,
+                linewidth=lw,
+                linestyle="-",
+                alpha=alpha,
+                zorder=style["zorder"],
+                exclude_from_bounds=True,
+            )
+
+    if is_live_cartesian:
+        _register_fancy_arrow_record(
             ax,
-            shaft_pts[-1],
-            tan_b,
-            chord_len=chord,
-            mutation_scale=mscale,
-            head_length_scale=hl_scale,
-            head_width_scale=hw_scale,
-            filled=filled,
-            color=col,
-            linewidth=lw,
-            alpha=alpha,
-            zorder=style["zorder"],
-        )
-    if head_a:
-        tan_a = _quadratic_bezier_tangent(p_a, ctrl, p_b, t0)
-        _emit_curved_arrowhead(
-            ax,
-            shaft_pts[0],
-            (-tan_a[0], -tan_a[1]),
-            chord_len=chord,
-            mutation_scale=mscale,
-            head_length_scale=hl_scale,
-            head_width_scale=hw_scale,
-            filled=filled,
-            color=col,
-            linewidth=lw,
-            alpha=alpha,
-            zorder=style["zorder"],
+            {
+                "mode": "curved_poly",
+                "owner_handle": ax._handle,
+                "layout_key": None,
+                "pos_a": raw_a,
+                "pos_b": raw_b,
+                "is_axes_transform": is_axes_tf,
+                "rad": rad,
+                "head_a": head_a,
+                "head_b": head_b,
+                "filled": filled,
+                "hl_pt": hl_pt,
+                "hw_half_pt": hw_half_pt,
+                "shrink_a": shrink_a,
+                "shrink_b": shrink_b,
+                "shaft_series_idx": shaft_series_idx,
+                "head_b_patch_idx": head_b_patch_idx,
+                "head_b_series_idx": head_b_series_idx,
+                "head_a_patch_idx": head_a_patch_idx,
+                "head_a_series_idx": head_a_series_idx,
+            },
         )
 
 

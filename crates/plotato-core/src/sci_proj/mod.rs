@@ -206,6 +206,8 @@ fn push_marked_line(
         alpha: sanitize_alpha(stroke.alpha, 1.0),
         step: StepMode::None,
         zorder: stroke.zorder,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 }
 

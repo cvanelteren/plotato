@@ -1447,6 +1447,8 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(15.0),
                 alpha: 0.45,
+                edgecolor: None,
+                linewidth: None,
                 label: None,
                 zorder: 0,
             });
@@ -1530,6 +1532,7 @@ mod tests {
                 alpha: 0.8,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: 4.0,
@@ -1764,6 +1767,7 @@ mod tests {
                 alpha: 1.0,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: f64::NAN,
@@ -2674,6 +2678,8 @@ mod tests {
                     alpha: 1.0,
                     step: plotato_core::StepMode::None,
                     zorder: 2,
+                    bounds_override: None,
+                    exclude_from_bounds: false,
                 });
             }
 
@@ -2765,6 +2771,8 @@ mod tests {
                     alpha: 1.0,
                     step: plotato_core::StepMode::None,
                     zorder: 2,
+                    bounds_override: None,
+                    exclude_from_bounds: false,
                 });
             }
 
@@ -2852,6 +2860,8 @@ mod tests {
                 alpha: 1.0,
                 step: plotato_core::StepMode::None,
                 zorder: 2,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -2906,6 +2916,8 @@ mod tests {
                 alpha: 1.0,
                 step: plotato_core::StepMode::None,
                 zorder: 2,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 

@@ -1576,8 +1576,8 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=10.0, shrinkA, ...)",
-        "full_signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=10.0, shrinkA=0.0, shrinkB=0.0, **kwargs)",
+        "signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=1.0, shrinkA=, ...)",
+        "full_signature": "plt.FancyArrowPatch(posA, posB, arrowstyle='->', connectionstyle='arc3,rad=0.0', mutation_scale=1.0, shrinkA=0.0, shrinkB=0.0, **kwargs)",
         "desc": "Straight or quadratic-Bezier curved arrow from `posA` to `posB`.",
         "full_desc": "Straight or quadratic-Bezier curved arrow from `posA` to `posB`.",
         "params": [
@@ -1608,7 +1608,7 @@
           {
             "name": "mutation_scale",
             "type": "float",
-            "default": "10.0",
+            "default": "1.0",
             "desc": ""
           },
           {
@@ -33770,6 +33770,18 @@
             "desc": ""
           },
           {
+            "name": "xlabelrotation",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ylabelrotation",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "labelweight",
             "type": "str | None",
             "default": "None",
@@ -39375,7 +39387,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nDraws a 2D pseudocolor mesh from grid cell boundaries and scalar values, returning a Mappable for colorbar attachment. Supports irregular coordinate grids, discrete level binning, and diverging or robust color limits.",
         "params": [
@@ -39584,6 +39596,42 @@
             "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
           },
           {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ec",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "linewidths",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Shorthand for linewidth in points."
+          },
+          {
             "name": "label",
             "type": "str | None",
             "default": "None",
@@ -39651,7 +39699,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders a 2D scalar field on a regular or rectilinear grid with automatic colormap and normalization inference. Supports ProPlot-style options such as diverging, robust, levels, and inline colorbar placement.",
         "params": [
@@ -39860,6 +39908,42 @@
             "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
           },
           {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ec",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "linewidths",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Shorthand for linewidth in points."
+          },
+          {
             "name": "label",
             "type": "str | None",
             "default": "None",
@@ -39927,7 +40011,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.\n\nThis method renders a 2D scalar field over regular or curvilinear grid coordinates. Use levels or diverging=True with colorbar='r' for discrete or zero-centered color scales.",
         "params": [
@@ -40134,6 +40218,42 @@
             "type": "float | None",
             "default": "1.0",
             "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ec",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "linewidths",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Shorthand for linewidth in points."
           },
           {
             "name": "label",
@@ -44417,8 +44537,8 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.set_xlabel(xlabel, visible=None, x=None, fontsize=None, size=None, color=None, **kwargs)",
-        "full_signature": "ax.set_xlabel(xlabel, visible=None, x=None, fontsize=None, size=None, color=None, **kwargs)",
+        "signature": "ax.set_xlabel(xlabel, visible=None, x=None, fontsize=None, size=None, color=None, rotation=None, **kwargs)",
+        "full_signature": "ax.set_xlabel(xlabel, visible=None, x=None, fontsize=None, size=None, color=None, rotation=None, **kwargs)",
         "desc": "Sets the text and styling for the horizontal x-axis label.",
         "full_desc": "Sets the text and styling for the horizontal x-axis label. Pass visible=False to hide the label without clearing its string.",
         "params": [
@@ -44457,6 +44577,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "rotation",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "**kwargs",
@@ -44627,8 +44753,8 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.set_ylabel(ylabel, visible=None, y=None, fontsize=None, size=None, color=None, **kwargs)",
-        "full_signature": "ax.set_ylabel(ylabel, visible=None, y=None, fontsize=None, size=None, color=None, **kwargs)",
+        "signature": "ax.set_ylabel(ylabel, visible=None, y=None, fontsize=None, size=None, color=None, rotation=None, **kwargs)",
+        "full_signature": "ax.set_ylabel(ylabel, visible=None, y=None, fontsize=None, size=None, color=None, rotation=None, **kwargs)",
         "desc": "Set the Y-axis title string on this subplot.",
         "full_desc": "Set the Y-axis title string on this subplot. Pass visible=False to store the label while hiding it from layout rendering.",
         "params": [
@@ -44667,6 +44793,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "rotation",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "**kwargs",

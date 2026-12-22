@@ -179,6 +179,8 @@ fn push_line(
         dash_pattern: None,
         dash_offset: None,
         capstyle: None,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 }
 
