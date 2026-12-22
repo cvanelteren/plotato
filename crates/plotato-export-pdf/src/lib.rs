@@ -3,8 +3,8 @@
 mod draw;
 mod font;
 
-use krilla::Document;
 use krilla::page::PageSettings;
+use krilla::{Document, SerializeSettings};
 use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
 use plotato_layout::{LayoutError, LayoutResult, solve_layout};
 use thiserror::Error;
@@ -40,13 +40,29 @@ impl RenderBackend for PdfBackend {
 }
 
 pub fn render_pdf(spec: &FigureSpec) -> Result<Vec<u8>, PdfError> {
+    render_pdf_with_compression(spec, true)
+}
+
+/// Render `spec` to PDF bytes, optionally disabling Flate content-stream compression
+/// (`compress = false`) for faster export at the cost of larger output size.
+pub fn render_pdf_with_compression(spec: &FigureSpec, compress: bool) -> Result<Vec<u8>, PdfError> {
     let layout = solve_layout(spec)?;
-    render_pdf_with_layout(spec, &layout)
+    render_pdf_with_layout_and_compression(spec, &layout, compress)
 }
 
 pub fn render_pdf_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
+) -> Result<Vec<u8>, PdfError> {
+    render_pdf_with_layout_and_compression(spec, layout, true)
+}
+
+/// Render `spec` with a pre-solved `layout` to PDF bytes, controlling Flate content-stream
+/// compression via `compress`.
+pub fn render_pdf_with_layout_and_compression(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    compress: bool,
 ) -> Result<Vec<u8>, PdfError> {
     let width = layout.figure_width_pt as f32;
     let height = layout.figure_height_pt as f32;
@@ -66,7 +82,11 @@ pub fn render_pdf_with_layout(
     let family_spec = layout.theme.font_families.join(", ");
     let fonts = font::load_fonts_for_family(&family_spec)?;
 
-    let mut document = Document::new();
+    let serialize_settings = SerializeSettings {
+        compress_content_streams: compress,
+        ..SerializeSettings::default()
+    };
+    let mut document = Document::new_with(serialize_settings);
     {
         let mut page = document.start_page_with(page_settings);
         let mut surface = page.surface();
@@ -115,6 +135,80 @@ mod tests {
         assert!(pdf.starts_with(b"%PDF-"), "missing %PDF- header");
         let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(64)..]);
         assert!(tail.contains("%%EOF"), "missing %%EOF trailer in: {tail:?}");
+    }
+
+    #[test]
+    fn uncompressed_fast_pdf_mode_produces_valid_pdf_with_matching_page_count() {
+        let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Fast PDF Check");
+        let xs: Vec<f64> = (0..500).map(|i| i as f64 * 0.02).collect();
+        let ys: Vec<f64> = xs.iter().map(|&x| x.sin()).collect();
+        fig.add_line(0, xs, ys, Some("Wave")).unwrap();
+
+        let pdf_compressed = render_pdf_with_compression(&fig, true).unwrap();
+        let pdf_uncompressed = render_pdf_with_compression(&fig, false).unwrap();
+
+        assert!(pdf_compressed.starts_with(b"%PDF-"));
+        assert!(pdf_uncompressed.starts_with(b"%PDF-"));
+        let tail_u =
+            String::from_utf8_lossy(&pdf_uncompressed[pdf_uncompressed.len().saturating_sub(64)..]);
+        assert!(
+            tail_u.contains("%%EOF"),
+            "missing %%EOF trailer in uncompressed PDF: {tail_u:?}"
+        );
+        // Both are single-page PDFs with matching `/Count 1`
+        let c_str = String::from_utf8_lossy(&pdf_compressed);
+        let u_str = String::from_utf8_lossy(&pdf_uncompressed);
+        assert!(c_str.contains("/Count 1"));
+        assert!(u_str.contains("/Count 1"));
+        assert!(
+            pdf_uncompressed.len() > pdf_compressed.len(),
+            "uncompressed PDF ({}) should be larger than compressed PDF ({})",
+            pdf_uncompressed.len(),
+            pdf_compressed.len()
+        );
+    }
+
+    #[test]
+    fn dense_100k_line_pdf_compression_modes() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        let n = 100_000usize;
+        let xs: Vec<f64> = (0..n).map(|i| i as f64 * 0.0001).collect();
+        let ys: Vec<f64> = xs
+            .iter()
+            .map(|&x| (x * 4.0).sin() + 0.25 * (x * 23.0).cos())
+            .collect();
+        fig.add_line(0, xs, ys, None).unwrap();
+        fig.axes_mut(0).unwrap().set_title("100k PDF");
+
+        // Warmup
+        let _ = render_pdf_with_compression(&fig, true).unwrap();
+        let _ = render_pdf_with_compression(&fig, false).unwrap();
+
+        let mut t_comp = Vec::with_capacity(3);
+        let mut len_comp = 0usize;
+        for _ in 0..3 {
+            let t0 = std::time::Instant::now();
+            let b = render_pdf_with_compression(&fig, true).unwrap();
+            t_comp.push(t0.elapsed().as_secs_f64() * 1000.0);
+            len_comp = b.len();
+            assert!(b.starts_with(b"%PDF-"));
+        }
+        let mut t_raw = Vec::with_capacity(3);
+        let mut len_raw = 0usize;
+        for _ in 0..3 {
+            let t0 = std::time::Instant::now();
+            let b = render_pdf_with_compression(&fig, false).unwrap();
+            t_raw.push(t0.elapsed().as_secs_f64() * 1000.0);
+            len_raw = b.len();
+            assert!(b.starts_with(b"%PDF-"));
+        }
+        t_comp.sort_by(f64::total_cmp);
+        t_raw.sort_by(f64::total_cmp);
+        eprintln!(
+            "[pdf-100k] compress=true: median={:.2}ms ({len_comp} bytes) | compress=false: median={:.2}ms ({len_raw} bytes)",
+            t_comp[1], t_raw[1]
+        );
+        assert!(len_raw > len_comp);
     }
 
     #[test]

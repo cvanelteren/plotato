@@ -4941,13 +4941,20 @@ class Figure:
             return composite_svg(svg, self._external_slots, self._handle.layout_json())
         return svg
 
-    def to_pdf(self, backend: BackendName | str | None = None) -> bytes:
+    def to_pdf(
+        self,
+        backend: BackendName | str | None = None,
+        compress: bool = True,
+    ) -> bytes:
         """Render the figure to vector PDF bytes.
 
         Parameters
         ----------
         backend : BackendName, optional
             Override the active rendering backend (e.g. ``"pdf"`` or ``"typst"``).
+        compress : bool, default True
+            Whether to Flate-compress PDF content streams. Set ``False`` for faster
+            PDF export at the cost of larger output file size.
 
         Returns
         -------
@@ -4969,8 +4976,10 @@ class Figure:
                 self.to_rgba(dpi=pdf_dpi, fast=False), dpi=pdf_dpi
             )
         if eff_b == "typst":
-            return self._handle.to_pdf_with_backend(backend=eff_b)
-        return self._handle.to_pdf()
+            return self._handle.to_pdf_with_backend(
+                backend=eff_b, compress=bool(compress)
+            )
+        return self._handle.to_pdf(compress=bool(compress))
 
     def to_rgba(
         self,
@@ -5223,6 +5232,7 @@ class Figure:
         transparent: bool | None = None,
         bbox_inches: Any = None,
         pad_inches: float | None = None,
+        compress: bool = True,
         **extra_kwargs: Any,
     ) -> Path | None:
         """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
@@ -5242,6 +5252,8 @@ class Figure:
             Temporary figure background color override for this export.
         transparent : bool, optional
             When ``True``, export with a transparent figure background.
+        compress : bool, default True
+            When exporting to ``.pdf``, whether to Flate-compress PDF content streams.
 
         Returns
         -------
@@ -5296,7 +5308,7 @@ class Figure:
             if fmt == "svg":
                 payload: str | bytes = self.to_svg(backend=backend)
             elif fmt == "pdf":
-                payload = self.to_pdf(backend=backend)
+                payload = self.to_pdf(backend=backend, compress=compress)
             elif fmt == "png":
                 payload = self.to_png(dpi=dpi, backend=backend)
             elif fmt in ("html", "htm"):

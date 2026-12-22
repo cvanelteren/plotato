@@ -5,10 +5,10 @@
     "python_axes": 292,
     "projections": 10,
     "python_total": 721,
-    "rust": 266,
+    "rust": 267,
     "julia": 131,
     "c_abi": 125,
-    "all": 1243
+    "all": 1244
   },
   "python": {
     "top_level": [
@@ -24115,7 +24115,7 @@
         "group": "Export & viewer",
         "kind": "method",
         "signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=No, ...)",
-        "full_signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, **extra_kwargs)",
+        "full_signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, **extra_kwargs)",
         "desc": "Save the figure to a file path or writable buffer (`BytesIO` / `StringIO`).",
         "full_desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`).\n\nDispatches by `format=` (if given) or file extension (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`).\n\nDispatches directly to the backend matching the file extension: .png (wgpu GPU), .svg (pure vector), .pdf (krilla PDF), .typ (Typst + LaTeX math), .html (interactive HTML/WASM), or .json (FigureSpec).",
         "params": [
@@ -24174,6 +24174,12 @@
             "desc": ""
           },
           {
+            "name": "compress",
+            "type": "bool",
+            "default": "True",
+            "desc": "When exporting to ``.pdf``, whether to Flate-compress PDF content streams."
+          },
+          {
             "name": "**extra_kwargs",
             "type": "Any",
             "default": "",
@@ -24193,7 +24199,7 @@
         "group": "Export & viewer",
         "kind": "method",
         "signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=No, ...)",
-        "full_signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, **extra_kwargs)",
+        "full_signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, **extra_kwargs)",
         "desc": "Save the figure to a file path or writable buffer (`BytesIO` / `StringIO`).",
         "full_desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`).\n\nDispatches by `format=` (if given) or file extension (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`).\n\nExports the figure to disk or a writable file-like object. Selects the output format from the file extension unless format or backend is specified.",
         "params": [
@@ -24250,6 +24256,12 @@
             "type": "float | None",
             "default": "None",
             "desc": ""
+          },
+          {
+            "name": "compress",
+            "type": "bool",
+            "default": "True",
+            "desc": "When exporting to ``.pdf``, whether to Flate-compress PDF content streams."
           },
           {
             "name": "**extra_kwargs",
@@ -24878,8 +24890,8 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_pdf(backend=None)",
-        "full_signature": "fig.to_pdf(backend=None)",
+        "signature": "fig.to_pdf(backend=None, compress=True)",
+        "full_signature": "fig.to_pdf(backend=None, compress=True)",
         "desc": "Render the figure to vector PDF bytes.",
         "full_desc": "Render the figure to PDF bytes.\n\nRenders the entire figure and all its subplots into an in-memory PDF byte string. Write the returned bytes to a file or stream them directly in web or notebook workflows.",
         "params": [
@@ -24888,6 +24900,12 @@
             "type": "BackendName | str | None",
             "default": "None",
             "desc": "Override the active rendering backend (e.g. ``\"pdf\"`` or ``\"typst\"``)."
+          },
+          {
+            "name": "compress",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to Flate-compress PDF content streams. Set ``False`` for faster PDF export at the cost of larger output file size."
           }
         ],
         "returns": "bytes Raw PDF document bytes. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> pdf_bytes = fig.to_pdf()",
@@ -49620,6 +49638,23 @@
       "params": [],
       "returns": "Result containing encoded PDF bytes or a PlotatoError.",
       "example": "use plotato::{Figure, PlotatoError};\n\nfn export_pdf() -> Result<Vec<u8>, PlotatoError> {\n    let mut fig = Figure::new(640.0, 480.0);\n    let ax = fig.axes_mut();\n    ax.plot(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0]);\n    let pdf_bytes = fig.to_pdf()?;\n    std::fs::write(\"chart.pdf\", &pdf_bytes).unwrap();\n    Ok(pdf_bytes)\n}",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-to_pdf_with_compression",
+      "symbol": "Figure::to_pdf_with_compression",
+      "name": "to_pdf_with_compression",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError>",
+      "full_signature": "pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError>",
+      "desc": "Render this figure to publication vector PDF bytes via `krilla`, optionally disabling Flate content-stream compression (`compress = false`) for faster export at the cost of larger output size.",
+      "full_desc": "Render this figure to publication vector PDF bytes via `krilla`, optionally disabling Flate content-stream compression (`compress = false`) for faster export at the cost of larger output size.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_pdf_with_compression(/* ... */);",
       "icon": ""
     },
     {
