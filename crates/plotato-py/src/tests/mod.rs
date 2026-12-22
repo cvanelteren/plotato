@@ -41,9 +41,7 @@ fn module_helpers_return_expected_lists() {
 
 #[test]
 fn figure_handle_rust_spec_and_json_roundtrip() {
-    let mut handle = FigureHandle {
-        spec: plotato_core::FigureSpec::subplots(2, 2),
-    };
+    let mut handle = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(2, 2));
     assert_eq!(handle.axes_count(), 4);
     assert_eq!(handle.axes_ids(), vec![0, 1, 2, 3]);
     assert_eq!(handle.next_cycle_color(0).unwrap(), "#0072b2");
@@ -230,6 +228,14 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -274,6 +280,14 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             Some(&sp_tup),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -672,6 +686,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         h.add_legend(
@@ -956,6 +972,14 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
@@ -1014,6 +1038,14 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&log_norm),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -1140,6 +1172,14 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -1182,6 +1222,14 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&b_norm),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -1395,6 +1443,10 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             6.0,
             4.0,
             Some(8.0),
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[3].patches.len(), 8);
@@ -1533,6 +1585,14 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             Some("/"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -2089,6 +2149,8 @@ fn pyo3_v04_mosaic_extra_titles_taylor_colorbar_extend_and_wcs_parity() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert!(matches!(
@@ -2118,6 +2180,8 @@ fn pyo3_v04_mosaic_extra_titles_taylor_colorbar_extend_and_wcs_parity() {
             Some(0.45),
             Some(true),
             Some(0.85),
+            None,
+            None,
             None,
             None,
             None,
@@ -2866,6 +2930,8 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert!(matches!(
@@ -3195,6 +3261,14 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             Some("#aa1122"),
             Some("#2233bb"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -4031,6 +4105,14 @@ fmt_obj = CustomFmt()
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -4083,6 +4165,8 @@ fmt_obj = CustomFmt()
             Some(&loc_obj),
             Some(&fmt_obj),
             Some("top"),
+            None,
+            None,
             None,
             None,
             None,
@@ -4219,6 +4303,14 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             None,       // x_spine_bounds
             None,       // y_spine_bounds
             None,       // inbounds
+            None,       // xtick_minor_len_pt
+            None,       // ytick_minor_len_pt
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -4268,6 +4360,8 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             Some(0.0),    // label_rotation
             Some(8.0),    // extend_size_pt
             Some(true),   // extend_rect
+            None,         // label_size
+            None,         // tick_label_size
         )
         .unwrap();
         assert!(matches!(
@@ -4685,6 +4779,14 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert!(!h.spec.axes[0].config.title_above);
@@ -4699,9 +4801,7 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
 fn ternary_and_card_py_bindings() {
     Python::initialize();
     Python::attach(|py| {
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 2),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 2));
         h.set_axes_projection_ternary(
             0,
             100.0,
@@ -4815,9 +4915,7 @@ fn flow_and_vector_py_bindings() {
         let total_area: f64 = rects.iter().map(|r| r.3 * r.4).sum();
         assert!((total_area - 1.0).abs() < 1e-12);
 
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 3),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 3));
         h.add_treemap(
             0,
             vec!["A".into(), "B".into(), "C".into()],
@@ -4954,9 +5052,7 @@ fn categorical_beeswarm_and_grouped_py_bindings() {
         assert_eq!(pos.len(), 2);
         assert_eq!(pos[0].len(), 3);
 
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 3),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 3));
         let g0 = PyList::new(py, [1.0_f64, 1.05, 1.1, 1.4]).unwrap();
         let g1 = PyList::new(py, [2.0_f64, 2.04, 2.1, 2.5]).unwrap();
         let swarm_groups = PyList::new(py, [&g0, &g1]).unwrap().into_any();
@@ -5026,9 +5122,7 @@ fn categorical_beeswarm_and_grouped_py_bindings() {
 fn pyo3_stat_publication_plots_roundtrip() {
     Python::initialize();
     Python::attach(|py| {
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(2, 2),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(2, 2));
         h.spec.grid.share_x = ShareMode::None;
         h.spec.grid.share_y = ShareMode::None;
         let fc = PyList::new(py, [-2.5_f64, -1.4, 0.1, 1.8, 3.0])
@@ -5127,9 +5221,7 @@ fn pyo3_stat_publication_plots_roundtrip() {
 fn circular_chord_parallel_and_radar_py_bindings() {
     Python::initialize();
     Python::attach(|py| {
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 3),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 3));
 
         // 0: Chord
         let r0 = PyList::new(py, [0.0_f64, 5.0, 2.0]).unwrap();
@@ -5220,9 +5312,7 @@ fn circular_chord_parallel_and_radar_py_bindings() {
 fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
     Python::initialize();
     Python::attach(|_py| {
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 1),
-        };
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 1));
         h.format_axes(
             0,
             None,
@@ -5295,6 +5385,14 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             Some((1.0, 3.0)),
             Some((0.2, 0.8)),
             Some(true),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -5377,6 +5475,14 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             Some((f64::NAN, 1.0)),
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         );
         assert!(err.is_err());
 
@@ -5392,11 +5498,11 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
 fn pyo3_dynamical_systems_fixed_points_bifurcation_trajectory() {
     Python::initialize();
     Python::attach(|py| {
-        let mut h = FigureHandle {
-            spec: plotato_core::FigureSpec::subplots(1, 3)
+        let mut h = FigureHandle::from_spec(
+            plotato_core::FigureSpec::subplots(1, 3)
                 .with_size_in(11.0, 3.8)
                 .with_dpi(110.0),
-        };
+        );
 
         // 0: Fixed points (mix of str, bool, int codes)
         let fx = PyList::new(py, [-1.0_f64, 0.0, 1.0, 2.0]).unwrap();
@@ -5547,11 +5653,11 @@ fn pyo3_geo_wave7_basemaps_choropleths_carto_and_helpers() {
     );
 
     // 2. BasemapPreset parsing via set_basemap and configure_geo(..., basemap=...)
-    let mut h = FigureHandle {
-        spec: plotato_core::FigureSpec::subplots(2, 2)
+    let mut h = FigureHandle::from_spec(
+        plotato_core::FigureSpec::subplots(2, 2)
             .with_size_in(11.0, 6.5)
             .with_dpi(100.0),
-    };
+    );
     for id in 0..3 {
         h.set_axes_projection_geo(
             id, "robinson", None, None, None, None, None, None, None, None, None, None, None, None,
@@ -6172,4 +6278,301 @@ fn parse_logicle_scale_and_new_geo_projections() {
             "failed to parse geo projection alias '{alias}'"
         );
     }
+}
+
+#[test]
+fn pyo3_fortran_transpose_extract_2d_f64_preserves_row_major_order() {
+    Python::initialize();
+    Python::attach(|py| {
+        let np = py.import("numpy").expect("numpy available");
+        for dtype in ["float64", "float32", "int64", "int32"] {
+            // C-order [[1, 2, 3], [4, 5, 6]] transposed -> F-order [[1, 4], [2, 5], [3, 6]]
+            let base = np
+                .call_method1("array", (vec![vec![1, 2, 3], vec![4, 5, 6]], dtype))
+                .unwrap();
+            let transposed = base.getattr("T").unwrap();
+            let (data, nrows, ncols) =
+                crate::numpy_extract::extract_2d_f64(&transposed).expect("extract .T");
+            assert_eq!((nrows, ncols), (3, 2), "dtype={dtype}");
+            assert_eq!(
+                data,
+                vec![1.0, 4.0, 2.0, 5.0, 3.0, 6.0],
+                "F-contiguous .T array scrambled for dtype={dtype}"
+            );
+        }
+    });
+}
+
+#[test]
+fn pyo3_colorbar_update_theme_minor_tick_and_embed_html_options() {
+    Python::initialize();
+    Python::attach(|py| {
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 1));
+        assert_eq!(h.colorbar_count(), 0);
+        h.add_colorbar(
+            "axes",
+            Some(0),
+            None,
+            None,
+            None,
+            None,
+            "right",
+            Some("Viridis".to_string()),
+            0.0,
+            10.0,
+            Some("Initial".to_string()),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(11.0),
+            Some(8.5),
+        )
+        .unwrap();
+        assert_eq!(h.colorbar_count(), 1);
+
+        let ticks_list = PyList::new(py, [0.0_f64, 5.0, 10.0]).unwrap();
+        h.update_colorbar(
+            0,
+            Some("Updated".to_string()),
+            Some(ticks_list.as_any()),
+            Some(vec![
+                "low".to_string(),
+                "mid".to_string(),
+                "high".to_string(),
+            ]),
+            Some(12.5),
+            Some(9.5),
+            Some(true),
+        )
+        .unwrap();
+        assert!(
+            h.update_colorbar(1, None, None, None, None, None, None)
+                .is_err()
+        );
+        assert!(matches!(
+            &h.spec.guides[0],
+            plotato_core::GuideSpec::Colorbar {
+                label: Some(lbl),
+                label_size: Some(ls),
+                tick_label_size: Some(ts),
+                minor_ticks: true,
+                ..
+            } if lbl == "Updated" && (*ls - 12.5).abs() < 1e-12 && (*ts - 9.5).abs() < 1e-12
+        ));
+
+        let ov_dict = PyDict::new(py);
+        ov_dict.set_item("tick_minor_size", 0.0_f64).unwrap();
+        let ov = crate::parse::parse_theme_override(ov_dict.as_any()).unwrap();
+        assert_eq!(ov.tick_minor_size, Some(0.0));
+
+        let full = h.to_embed_html(py, true, None).unwrap();
+        let slim = h.to_embed_html(py, false, Some("none")).unwrap();
+        assert!(full.len() > slim.len() + 40_000);
+        assert!(slim.contains("background: transparent;"));
+        assert!(!slim.contains("background: #000000;"));
+        let custom = h.to_embed_html(py, false, Some("#20242a")).unwrap();
+        assert!(custom.contains("background: #20242a;"));
+        assert!(crate::embed_html_runtime_js().contains("window.__plotatoInitEmbed"));
+    });
+}
+
+#[test]
+fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion() {
+    Python::initialize();
+    Python::attach(|py| {
+        let mut h = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 2));
+        for ax_id in [0usize, 1usize] {
+            h.add_colorbar(
+                "axes",
+                Some(ax_id),
+                None,
+                None,
+                None,
+                None,
+                "right",
+                Some("Viridis".to_string()),
+                0.0,
+                1.0,
+                Some(format!("Bar {ax_id}")),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        }
+        let id1 = h.last_colorbar_id().expect("second colorbar id");
+        assert!(id1 >= 2);
+        let id0 = id1 - 1;
+
+        // Clear axes 0 -> removes colorbar 0, shifting spec.guides indices
+        h.clear_axes(0).unwrap();
+        assert_eq!(h.colorbar_count(), 1);
+
+        // Stale id0 must safely no-op (Ok(false)) and NEVER mutate bar 1
+        assert!(
+            !h.update_colorbar_by_id(id0, Some("Hijacked".into()), None, None, None, None, None)
+                .unwrap()
+        );
+        // Surviving id1 still updates bar 1 cleanly
+        assert!(
+            h.update_colorbar_by_id(
+                id1,
+                Some("Bar 1 Updated".into()),
+                None,
+                None,
+                Some(13.0),
+                Some(9.0),
+                Some(true)
+            )
+            .unwrap()
+        );
+        assert!(matches!(
+            &h.spec.guides[0],
+            plotato_core::GuideSpec::Colorbar {
+                id: Some(cid),
+                label: Some(lbl),
+                label_size: Some(ls),
+                tick_label_size: Some(ts),
+                ..
+            } if *cid == id1 && lbl == "Bar 1 Updated" && (*ls - 13.0).abs() < 1e-12 && (*ts - 9.0).abs() < 1e-12
+        ));
+
+        // set_theme_override merge preserves tick_minor_size
+        let ov1 = PyDict::new(py);
+        ov1.set_item("tick_major_size", 5.0_f64).unwrap();
+        h.set_theme_override(ov1.as_any()).unwrap();
+        let ov2 = PyDict::new(py);
+        ov2.set_item("tick_minor_size", 0.0_f64).unwrap();
+        h.set_theme_override(ov2.as_any()).unwrap();
+        let merged = h.spec.theme_override.as_ref().unwrap();
+        assert_eq!(merged.tick_major_size, Some(5.0));
+        assert_eq!(merged.tick_minor_size, Some(0.0));
+
+        // axes_inversion survives from_json roundtrip, and next_colorbar_id stays monotonic
+        h.spec.axes[1].config.invert_x = true;
+        h.spec.axes[1].config.invert_y = false;
+        let json = h.to_json(py).unwrap();
+        let mut reloaded = FigureHandle::from_json(py, &json).unwrap();
+        assert_eq!(reloaded.axes_inversion(0).unwrap(), (false, false));
+        assert_eq!(reloaded.axes_inversion(1).unwrap(), (true, false));
+        reloaded
+            .add_colorbar(
+                "axes",
+                Some(0),
+                None,
+                None,
+                None,
+                None,
+                "right",
+                None,
+                0.0,
+                1.0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        let id2 = reloaded.last_colorbar_id().unwrap();
+        assert!(
+            id2 > id1,
+            "reloaded next_colorbar_id ({id2}) must exceed {id1}"
+        );
+
+        // next_colorbar_id never shrinks on restore_from_json or set_next_colorbar_id
+        let high_next = reloaded.next_colorbar_id();
+        let empty_json = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 2))
+            .to_json(py)
+            .unwrap();
+        reloaded.restore_from_json(py, &empty_json).unwrap();
+        assert_eq!(reloaded.next_colorbar_id(), high_next);
+        reloaded.set_next_colorbar_id(1); // must NOT shrink
+        assert_eq!(reloaded.next_colorbar_id(), high_next);
+        reloaded.set_next_colorbar_id(high_next + 10);
+        assert_eq!(reloaded.next_colorbar_id(), high_next + 10);
+
+        // clear_axes resets data-bound AxesConfig (xlim, ylim, invert, xticklabels, tick_label_weight)
+        // while preserving structural projection
+        let mut h_cla = FigureHandle::from_spec(plotato_core::FigureSpec::subplots(1, 1));
+        h_cla.spec.axes[0].config.xlim = Some((10.0, 20.0));
+        h_cla.spec.axes[0].config.ylim = Some((5.0, 15.0));
+        h_cla.spec.axes[0].config.invert_x = true;
+        h_cla.spec.axes[0].config.invert_y = true;
+        h_cla.spec.axes[0].config.xticklabels = Some(vec![]);
+        h_cla.spec.axes[0].config.xtick_label_loc = Some(plotato_core::TickLoc::Neither);
+        h_cla.spec.axes[0].config.tick_label_weight_x = Some(FontWeight::Bold);
+        h_cla.clear_axes(0).unwrap();
+        let cfg = &h_cla.spec.axes[0].config;
+        assert_eq!(cfg.xlim, None);
+        assert_eq!(cfg.ylim, None);
+        assert!(!cfg.invert_x);
+        assert!(!cfg.invert_y);
+        assert_eq!(cfg.xticklabels, None);
+        assert_eq!(cfg.xtick_label_loc, None);
+        assert_eq!(cfg.tick_label_weight_x, None);
+    });
 }

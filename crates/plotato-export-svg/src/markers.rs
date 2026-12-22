@@ -90,6 +90,13 @@ pub fn push_marker(
         }
         MarkerShape::Plus => {
             let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
+            let (stroke_col, stroke_alpha) = if let Some(ec) = edgecolor
+                && (ec.a * alpha) > 0.0
+            {
+                (ec, (ec.a * alpha).clamp(0.0, 1.0))
+            } else {
+                (fill, fill_alpha)
+            };
             let _ = write!(
                 out,
                 "<path d=\"M {:.2} {cy:.2} L {:.2} {cy:.2} M {cx:.2} {:.2} L {cx:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
@@ -97,14 +104,21 @@ pub fn push_marker(
                 cx + r,
                 cy - r,
                 cy + r,
-                fill.to_svg_rgb()
+                stroke_col.to_svg_rgb()
             );
-            push_opacity_attr(out, "stroke-opacity", fill_alpha);
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
             out.push_str("/>\n");
         }
         MarkerShape::Cross => {
             let d = r * 0.78;
             let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
+            let (stroke_col, stroke_alpha) = if let Some(ec) = edgecolor
+                && (ec.a * alpha) > 0.0
+            {
+                (ec, (ec.a * alpha).clamp(0.0, 1.0))
+            } else {
+                (fill, fill_alpha)
+            };
             let _ = write!(
                 out,
                 "<path d=\"M {:.2} {:.2} L {:.2} {:.2} M {:.2} {:.2} L {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
@@ -116,9 +130,9 @@ pub fn push_marker(
                 cy + d,
                 cx + d,
                 cy - d,
-                fill.to_svg_rgb()
+                stroke_col.to_svg_rgb()
             );
-            push_opacity_attr(out, "stroke-opacity", fill_alpha);
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
             out.push_str("/>\n");
         }
         MarkerShape::Star => {
@@ -187,9 +201,9 @@ pub fn push_marker(
         }
         MarkerShape::HLine => {
             let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
-            let (stroke_col, stroke_alpha) = if fill_alpha > 0.0 {
-                (fill, fill_alpha)
-            } else if let Some(ec) = edgecolor {
+            let (stroke_col, stroke_alpha) = if let Some(ec) = edgecolor
+                && (ec.a * alpha) > 0.0
+            {
                 (ec, (ec.a * alpha).clamp(0.0, 1.0))
             } else {
                 (fill, fill_alpha)
@@ -206,9 +220,9 @@ pub fn push_marker(
         }
         MarkerShape::VLine => {
             let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
-            let (stroke_col, stroke_alpha) = if fill_alpha > 0.0 {
-                (fill, fill_alpha)
-            } else if let Some(ec) = edgecolor {
+            let (stroke_col, stroke_alpha) = if let Some(ec) = edgecolor
+                && (ec.a * alpha) > 0.0
+            {
                 (ec, (ec.a * alpha).clamp(0.0, 1.0))
             } else {
                 (fill, fill_alpha)
@@ -218,6 +232,180 @@ pub fn push_marker(
                 "<path d=\"M {cx:.2} {:.2} L {cx:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
                 cy - r,
                 cy + r,
+                stroke_col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::XFilled => {
+            let h = r * 0.5;
+            let a = r;
+            let pts = [
+                (cx - h, cy - a),
+                (cx, cy - h),
+                (cx + h, cy - a),
+                (cx + a, cy - h),
+                (cx + h, cy),
+                (cx + a, cy + h),
+                (cx + h, cy + a),
+                (cx, cy + h),
+                (cx - h, cy + a),
+                (cx - a, cy + h),
+                (cx - h, cy),
+                (cx - a, cy - h),
+            ];
+            out.push_str("<polygon points=\"");
+            for (i, &(px, py)) in pts.iter().enumerate() {
+                if i > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            out.push('"');
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::PlusFilled => {
+            let t = r / 3.0;
+            let a = r;
+            let pts = [
+                (cx - t, cy - a),
+                (cx + t, cy - a),
+                (cx + t, cy - t),
+                (cx + a, cy - t),
+                (cx + a, cy + t),
+                (cx + t, cy + t),
+                (cx + t, cy + a),
+                (cx - t, cy + a),
+                (cx - t, cy + t),
+                (cx - a, cy + t),
+                (cx - a, cy - t),
+                (cx - t, cy - t),
+            ];
+            out.push_str("<polygon points=\"");
+            for (i, &(px, py)) in pts.iter().enumerate() {
+                if i > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            out.push('"');
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::TriangleRight => {
+            let r_tri = r * 1.15;
+            let dy = r_tri * 0.8660254;
+            let dx_left = r_tri * 0.55;
+            let _ = write!(
+                out,
+                "<polygon points=\"{:.2},{cy:.2} {:.2},{:.2} {:.2},{:.2}\"",
+                cx + r_tri,
+                cx - dx_left,
+                cy + dy,
+                cx - dx_left,
+                cy - dy
+            );
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::TriangleLeft => {
+            let r_tri = r * 1.15;
+            let dy = r_tri * 0.8660254;
+            let dx_right = r_tri * 0.55;
+            let _ = write!(
+                out,
+                "<polygon points=\"{:.2},{cy:.2} {:.2},{:.2} {:.2},{:.2}\"",
+                cx - r_tri,
+                cx + dx_right,
+                cy - dy,
+                cx + dx_right,
+                cy + dy
+            );
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::Pentagon => {
+            let r_p = r * 1.1;
+            out.push_str("<polygon points=\"");
+            for i in 0..5 {
+                let angle =
+                    -std::f64::consts::FRAC_PI_2 + (i as f64) * (2.0 * std::f64::consts::PI / 5.0);
+                let px = cx + r_p * angle.cos();
+                let py = cy + r_p * angle.sin();
+                if i > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            out.push('"');
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::Octagon => {
+            let r_o = r * 1.05;
+            out.push_str("<polygon points=\"");
+            for i in 0..8 {
+                let angle = std::f64::consts::FRAC_PI_8 + (i as f64) * std::f64::consts::FRAC_PI_4;
+                let px = cx + r_o * angle.cos();
+                let py = cy + r_o * angle.sin();
+                if i > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            out.push('"');
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::Point => {
+            let r_pt = r * 0.45;
+            let _ = write!(out, "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r_pt:.2}\"");
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::Pixel => {
+            let half = r * 0.35;
+            let side = 2.0 * half;
+            let _ = write!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{side:.2}\" height=\"{side:.2}\"",
+                cx - half,
+                cy - half
+            );
+            push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::TriDown
+        | MarkerShape::TriUp
+        | MarkerShape::TriLeft
+        | MarkerShape::TriRight => {
+            let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
+            let (stroke_col, stroke_alpha) = if let Some(ec) = edgecolor
+                && (ec.a * alpha) > 0.0
+            {
+                (ec, (ec.a * alpha).clamp(0.0, 1.0))
+            } else {
+                (fill, fill_alpha)
+            };
+            let s = r * 0.8660254;
+            let h = r * 0.5;
+            let prongs = match shape {
+                MarkerShape::TriDown => [(cx, cy + r), (cx + s, cy - h), (cx - s, cy - h)],
+                MarkerShape::TriUp => [(cx, cy - r), (cx + s, cy + h), (cx - s, cy + h)],
+                MarkerShape::TriLeft => [(cx - r, cy), (cx + h, cy - s), (cx + h, cy + s)],
+                MarkerShape::TriRight => [(cx + r, cy), (cx - h, cy - s), (cx - h, cy + s)],
+                _ => unreachable!(),
+            };
+            let _ = write!(
+                out,
+                "<path d=\"M {cx:.2} {cy:.2} L {:.2} {:.2} M {cx:.2} {cy:.2} L {:.2} {:.2} M {cx:.2} {cy:.2} L {:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
+                prongs[0].0,
+                prongs[0].1,
+                prongs[1].0,
+                prongs[1].1,
+                prongs[2].0,
+                prongs[2].1,
                 stroke_col.to_svg_rgb()
             );
             push_opacity_attr(out, "stroke-opacity", stroke_alpha);

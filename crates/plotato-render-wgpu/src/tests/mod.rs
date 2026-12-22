@@ -1631,6 +1631,10 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             head_length: 4.5,
             head_width: 3.0,
             font_size: Some(8.0),
+            clip_text: None,
+            clip_ha: None,
+            clip_va: None,
+            clip_pad_pt: None,
         });
     }
 
@@ -2766,6 +2770,9 @@ fn extra_titles_and_colorbar_extend_caps_tessellate_and_render() {
         label_rotation: None,
         extend_size_pt: None,
         extend_rect: false,
+        label_size: None,
+        tick_label_size: None,
+        id: None,
     });
     fig.guides.push(GuideSpec::Colorbar {
         target: GuideTarget::Axes(1),
@@ -2795,6 +2802,9 @@ fn extra_titles_and_colorbar_extend_caps_tessellate_and_render() {
         label_rotation: None,
         extend_size_pt: None,
         extend_rect: false,
+        label_size: None,
+        tick_label_size: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();
@@ -3297,6 +3307,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Axes(1),
@@ -3949,6 +3962,9 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         label_rotation: None,
         extend_size_pt: None,
         extend_rect: false,
+        label_size: None,
+        tick_label_size: None,
+        id: None,
     });
     cb_fig.guides.push(GuideSpec::Colorbar {
         target: GuideTarget::Figure,
@@ -3978,6 +3994,9 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         label_rotation: None,
         extend_size_pt: None,
         extend_rect: false,
+        label_size: None,
+        tick_label_size: None,
+        id: None,
     });
     let cb_layout = solve_layout(&cb_fig).unwrap();
     let cb_scene = SceneCache::build(&cb_fig, &cb_layout).unwrap();
@@ -4079,6 +4098,9 @@ fn alignment_wave1_renderer_fixes_wgpu() {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
     }
     let s_no_edges = SceneCache::build(&de_false, &solve_layout(&de_false).unwrap()).unwrap();
@@ -5095,6 +5117,102 @@ fn npstere_boundinglat_60_has_zero_pixels_south_of_60n_in_wgpu_and_cpu() {
                 && cpu_img.pixels[off + 1] > 240
                 && cpu_img.pixels[off + 2] > 240,
             "CPU PNG corner ({r}, {c}) must be white"
+        );
+    }
+}
+
+#[test]
+fn filled_x_marker_white_fill_black_edge_has_visible_black_pixels_in_cpu_render() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((3.0, 3.0));
+    fig.axes[0].config.xlim = Some((0.0, 2.0));
+    fig.axes[0].config.ylim = Some((0.0, 2.0));
+    fig.axes[0].config.grid_x = Some(false);
+    fig.axes[0].config.grid_y = Some(false);
+    fig.axes[0].config.spines = Some(plotato_style::SpineVisibility {
+        left: false,
+        right: false,
+        top: false,
+        bottom: false,
+    });
+    fig.axes[0].config.xticks = Some(vec![]);
+    fig.axes[0].config.yticks = Some(vec![]);
+    fig.axes[0].add_series(SeriesSpec::Scatter {
+        x: vec![1.0],
+        y: vec![1.0],
+        sizes: vec![400.0], // 20pt diameter XFilled
+        color: Color::WHITE,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
+        marker: MarkerShape::XFilled,
+        edgecolor: Some(Color::BLACK),
+        edgewidth: 1.5,
+        alpha: 1.0,
+        label: None,
+        zorder: 0,
+    });
+
+    let img = render_rgba_cpu(&fig, 100.0).unwrap();
+    let dark_pixels = img
+        .pixels
+        .chunks_exact(4)
+        .filter(|px| px[3] > 200 && px[0] < 60 && px[1] < 60 && px[2] < 60)
+        .count();
+    assert!(
+        dark_pixels > 40,
+        "expected visible black edge pixels for white-filled XFilled marker, got {dark_pixels}"
+    );
+}
+
+#[test]
+fn tri_markers_white_fill_black_edge_render_visible_dark_pixels_in_cpu_render() {
+    for shape in [
+        MarkerShape::TriDown,
+        MarkerShape::TriUp,
+        MarkerShape::TriLeft,
+        MarkerShape::TriRight,
+    ] {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.size_in = Some((3.0, 3.0));
+        fig.axes[0].config.xlim = Some((0.0, 2.0));
+        fig.axes[0].config.ylim = Some((0.0, 2.0));
+        fig.axes[0].config.grid_x = Some(false);
+        fig.axes[0].config.grid_y = Some(false);
+        fig.axes[0].config.spines = Some(plotato_style::SpineVisibility {
+            left: false,
+            right: false,
+            top: false,
+            bottom: false,
+        });
+        fig.axes[0].config.xticks = Some(vec![]);
+        fig.axes[0].config.yticks = Some(vec![]);
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: vec![1.0],
+            y: vec![1.0],
+            sizes: vec![400.0],
+            color: Color::WHITE,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: shape,
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 1.5,
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+        let img = render_rgba_cpu(&fig, 100.0).unwrap();
+        let dark_pixels = img
+            .pixels
+            .chunks_exact(4)
+            .filter(|px| px[3] > 200 && px[0] < 60 && px[1] < 60 && px[2] < 60)
+            .count();
+        assert!(
+            dark_pixels > 25,
+            "expected visible black pixels for {shape:?} with white fill + black edgecolor, got {dark_pixels}"
         );
     }
 }

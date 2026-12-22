@@ -2397,6 +2397,10 @@ fn collect_colorbar_labels<'a>(
     };
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
+    let tick_fs = cb
+        .tick_label_size
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.tick_label_size);
     let span = cb.vmax - cb.vmin;
     let tick_side = match (cb.horizontal, cb.tick_loc) {
         (true, Some(s @ (Side::Top | Side::Bottom))) => s,
@@ -2418,7 +2422,7 @@ fn collect_colorbar_labels<'a>(
             }
             _ => raw_u.clamp(0.0, 1.0),
         };
-        let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+        let (_, th) = estimate_text_size(&t.label, tick_fs, false);
         let (x, y, align) = match tick_side {
             Side::Right => (
                 body.right() + tick_len + tick_pad,
@@ -2445,7 +2449,7 @@ fn collect_colorbar_labels<'a>(
             text: Cow::Borrowed(&t.label),
             x,
             y,
-            font_size: theme.tick_label_size,
+            font_size: tick_fs,
             weight: FontWeight::Normal,
             color: tick_col,
             align,
@@ -2578,6 +2582,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         fig.guides.push(GuideSpec::Legend {
@@ -2740,6 +2747,10 @@ mod tests {
             head_length: 5.0,
             head_width: 3.0,
             font_size: Some(8.0),
+            clip_text: None,
+            clip_ha: None,
+            clip_va: None,
+            clip_pad_pt: None,
         });
 
         // Panel 1: Polar
@@ -3270,6 +3281,9 @@ mod tests {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
 
         let typst_src = render_typst(&fig).expect("Wave 2 Typst should render");

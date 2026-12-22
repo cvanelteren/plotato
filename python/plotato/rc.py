@@ -2181,6 +2181,7 @@ class RcConfigurator(dict[str, Any]):
         _set_float(
             "tick_major_size", "tick.len", "xtick.major.size", "ytick.major.size"
         )
+        _set_float("tick_minor_size", "xtick.minor.size", "ytick.minor.size")
         _set_bool(
             "tick_minor_visible",
             "tick.minor",

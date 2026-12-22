@@ -5,7 +5,7 @@ use crate::scale::ScaleKind;
 use crate::ticks::{FormatterSpec, LocatorSpec};
 use plotato_style::{
     Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
-    TextAlign, Theme, TickDirection,
+    TextAlign, TextVAlign, Theme, TickDirection,
 };
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -48,6 +48,8 @@ pub struct ThemeOverride {
     pub line_width: Option<f64>,
     #[serde(default)]
     pub tick_major_size: Option<f64>,
+    #[serde(default)]
+    pub tick_minor_size: Option<f64>,
     #[serde(default)]
     pub tick_minor_visible: Option<bool>,
     #[serde(default)]
@@ -158,6 +160,9 @@ fn effective_theme_from<'a>(
     }
     if let Some(v) = ov.tick_major_size {
         t.tick_major_size = v;
+    }
+    if let Some(v) = ov.tick_minor_size {
+        t.tick_minor_size = v;
     }
     if let Some(v) = ov.tick_minor_visible {
         t.tick_minor_visible = v;
@@ -565,6 +570,9 @@ impl FigureSpec {
             label_rotation: None,
             extend_size_pt: None,
             extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: None,
         });
         self
     }
@@ -2146,6 +2154,31 @@ pub struct SecondaryAxisSpec {
     pub label: Option<String>,
 }
 
+/// Declarative tick or tick-label visibility/side specification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TickLoc {
+    Bottom,
+    Top,
+    Left,
+    Right,
+    Both,
+    Neither,
+}
+
+impl TickLoc {
+    pub fn from_str_spec(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "bottom" | "b" => Some(Self::Bottom),
+            "top" | "t" => Some(Self::Top),
+            "left" | "l" => Some(Self::Left),
+            "right" | "r" => Some(Self::Right),
+            "both" => Some(Self::Both),
+            "neither" | "none" | "off" | "false" | "" => Some(Self::Neither),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesConfig {
     pub title: Option<String>,
@@ -2210,6 +2243,14 @@ pub struct AxesConfig {
     #[serde(default)]
     pub y_tick_loc: Option<Side>,
     #[serde(default)]
+    pub xtick_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub ytick_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub xtick_label_loc: Option<TickLoc>,
+    #[serde(default)]
+    pub ytick_label_loc: Option<TickLoc>,
+    #[serde(default)]
     pub tick_dir_x: Option<TickDirection>,
     #[serde(default)]
     pub tick_dir_y: Option<TickDirection>,
@@ -2246,6 +2287,10 @@ pub struct AxesConfig {
     #[serde(default)]
     pub tick_label_size_y: Option<f64>,
     #[serde(default)]
+    pub tick_label_weight_x: Option<FontWeight>,
+    #[serde(default)]
+    pub tick_label_weight_y: Option<FontWeight>,
+    #[serde(default)]
     pub abc_override: Option<String>,
     #[serde(default)]
     pub abc_loc_override: Option<AbcLocation>,
@@ -2263,6 +2308,10 @@ pub struct AxesConfig {
     pub xtick_len_pt: Option<f64>,
     #[serde(default)]
     pub ytick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub xtick_minor_len_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_minor_len_pt: Option<f64>,
     #[serde(default)]
     pub xtick_width_pt: Option<f64>,
     #[serde(default)]
@@ -2337,6 +2386,10 @@ impl Default for AxesConfig {
             tick_rotation_y: 0.0,
             x_tick_loc: None,
             y_tick_loc: None,
+            xtick_loc: None,
+            ytick_loc: None,
+            xtick_label_loc: None,
+            ytick_label_loc: None,
             tick_dir_x: None,
             tick_dir_y: None,
             x_bounds: None,
@@ -2353,6 +2406,8 @@ impl Default for AxesConfig {
             y_color: None,
             tick_label_size_x: None,
             tick_label_size_y: None,
+            tick_label_weight_x: None,
+            tick_label_weight_y: None,
             abc_override: None,
             abc_loc_override: None,
             polar: PolarConfig::default(),
@@ -2362,6 +2417,8 @@ impl Default for AxesConfig {
             y_formatter: None,
             xtick_len_pt: None,
             ytick_len_pt: None,
+            xtick_minor_len_pt: None,
+            ytick_minor_len_pt: None,
             xtick_width_pt: None,
             ytick_width_pt: None,
             title_pad_pt: None,
@@ -2478,6 +2535,14 @@ pub enum PatchSpec {
         head_length: f64,
         head_width: f64,
         font_size: Option<f64>,
+        #[serde(default)]
+        clip_text: Option<String>,
+        #[serde(default)]
+        clip_ha: Option<TextAlign>,
+        #[serde(default)]
+        clip_va: Option<TextVAlign>,
+        #[serde(default)]
+        clip_pad_pt: Option<f64>,
     },
 }
 
@@ -3674,6 +3739,12 @@ pub enum GuideSpec {
         extend_size_pt: Option<f64>,
         #[serde(default)]
         extend_rect: bool,
+        #[serde(default)]
+        label_size: Option<f64>,
+        #[serde(default)]
+        tick_label_size: Option<f64>,
+        #[serde(default)]
+        id: Option<u64>,
     },
     Legend {
         target: GuideTarget,
@@ -3872,6 +3943,10 @@ mod tests {
             head_length: 6.0,
             head_width: 4.0,
             font_size: Some(8.0),
+            clip_text: None,
+            clip_ha: None,
+            clip_va: None,
+            clip_pad_pt: None,
         });
         fig.axes[0].add_series(SeriesSpec::Stem {
             x: vec![0.0, 1.0, 2.0],

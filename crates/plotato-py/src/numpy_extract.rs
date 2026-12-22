@@ -1,6 +1,6 @@
 //! Zero-copy NumPy and Python sequence extraction helpers.
 
-use numpy::{PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -53,36 +53,52 @@ pub fn extract_2d_f64(obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, usize, usiz
     if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f64>>() {
         let view = arr.as_array();
         let (nrows, ncols) = view.dim();
-        let data = match arr.as_slice() {
-            Ok(slice) => slice.to_vec(),
-            Err(_) => view.iter().copied().collect(),
+        let data = if arr.is_c_contiguous() {
+            match arr.as_slice() {
+                Ok(slice) => slice.to_vec(),
+                Err(_) => view.iter().copied().collect(),
+            }
+        } else {
+            view.iter().copied().collect()
         };
         return Ok((data, nrows, ncols));
     }
     if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, f32>>() {
         let view = arr.as_array();
         let (nrows, ncols) = view.dim();
-        let data = match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => view.iter().map(|&v| v as f64).collect(),
+        let data = if arr.is_c_contiguous() {
+            match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => view.iter().map(|&v| v as f64).collect(),
+            }
+        } else {
+            view.iter().map(|&v| v as f64).collect()
         };
         return Ok((data, nrows, ncols));
     }
     if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i64>>() {
         let view = arr.as_array();
         let (nrows, ncols) = view.dim();
-        let data = match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => view.iter().map(|&v| v as f64).collect(),
+        let data = if arr.is_c_contiguous() {
+            match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => view.iter().map(|&v| v as f64).collect(),
+            }
+        } else {
+            view.iter().map(|&v| v as f64).collect()
         };
         return Ok((data, nrows, ncols));
     }
     if let Ok(arr) = obj.extract::<PyReadonlyArray2<'_, i32>>() {
         let view = arr.as_array();
         let (nrows, ncols) = view.dim();
-        let data = match arr.as_slice() {
-            Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
-            Err(_) => view.iter().map(|&v| v as f64).collect(),
+        let data = if arr.is_c_contiguous() {
+            match arr.as_slice() {
+                Ok(slice) => slice.iter().map(|&v| v as f64).collect(),
+                Err(_) => view.iter().map(|&v| v as f64).collect(),
+            }
+        } else {
+            view.iter().map(|&v| v as f64).collect()
         };
         return Ok((data, nrows, ncols));
     }
