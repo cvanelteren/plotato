@@ -19,6 +19,11 @@ fn version() -> &'static str {
 }
 
 #[pyfunction]
+fn figure_spec_schema_version() -> u32 {
+    plotato_core::FIGURE_SPEC_SCHEMA_VERSION
+}
+
+#[pyfunction]
 fn available_colormaps() -> Vec<String> {
     let mut names: Vec<String> = Colormap::builtin_names()
         .iter()
@@ -731,6 +736,7 @@ fn save_rgba_ffmpeg(
 fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
+    m.add_function(wrap_pyfunction!(figure_spec_schema_version, m)?)?;
     m.add_function(wrap_pyfunction!(embed_html_runtime_js, m)?)?;
     m.add_function(wrap_pyfunction!(encode_animation_apng, m)?)?;
     m.add_function(wrap_pyfunction!(encode_animation_gif, m)?)?;
