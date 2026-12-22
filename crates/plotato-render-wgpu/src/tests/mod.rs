@@ -4996,6 +4996,8 @@ fn wgpu_texture_cache_keys_hash_full_scalar_and_rgba_buffers() {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_crs: None,
+            affine: None,
         });
         fig
     };
@@ -5051,6 +5053,8 @@ fn wgpu_texture_cache_keys_hash_full_scalar_and_rgba_buffers() {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_crs: None,
+            affine: None,
         });
         fig
     };
@@ -5654,4 +5658,223 @@ fn errorbar_nan_one_sided_arm_draws_only_upper_or_lower_on_cpu_and_wgpu() {
         dn_wgpu2 > 15 && up_wgpu2 == 0,
         "WGPU lower-only NaN errorbar must draw only lower arm (upper={up_wgpu2}, lower={dn_wgpu2})"
     );
+}
+
+#[test]
+fn projected_utm_and_rotated_georaster_wgpu_cpu_pdf_parity_and_cache_invalidation() {
+    use crate::scene::SceneItem;
+    use plotato_core::{
+        GeoProjection, GeoRasterConfig, GeoRasterExtent, InputCrs, apply_geo_raster,
+    };
+
+    let make_geo_fig =
+        |proj: GeoProjection, lonlim: Option<(f64, f64)>, latlim: Option<(f64, f64)>| {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.size_in = Some((4.0, 3.0));
+            fig.axes[0].projection = AxesProjection::Geo {
+                projection: proj,
+                show_coastlines: false,
+                show_graticules: false,
+                ocean_color: Some(Color::WHITE),
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim,
+                latlim,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: false,
+                show_minor_graticules: Some(false),
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
+            };
+            fig
+        };
+
+    // 1. Projected UTM 31N GeoRaster on PlateCarree (CPU vs WGPU vs PDF parity)
+    let mut fig_utm = make_geo_fig(
+        GeoProjection::PlateCarree,
+        Some((-4.0, 10.0)),
+        Some((44.0, 54.0)),
+    );
+    let utm31n = InputCrs::from_epsg(32631).unwrap();
+    let src_rows = 32;
+    let src_cols = 32;
+    let mut src_utm = vec![0.0; src_rows * src_cols];
+    for r in 0..src_rows {
+        for c in 0..src_cols {
+            src_utm[r * src_cols + c] = (r + c) as f64 / (src_rows + src_cols) as f64;
+        }
+    }
+    let cfg_utm = GeoRasterConfig {
+        colormap: "Viridis".to_string(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        out_rows: 80,
+        out_cols: 120,
+        source_crs: utm31n,
+        affine: None,
+        ..GeoRasterConfig::default()
+    };
+    let theme = fig_utm.effective_theme();
+    apply_geo_raster(
+        &mut fig_utm.axes[0],
+        &src_utm,
+        src_rows,
+        src_cols,
+        GeoRasterExtent::new(200_000.0, 800_000.0, 5_100_000.0, 5_700_000.0),
+        &cfg_utm,
+        &theme,
+    )
+    .unwrap();
+
+    // Verify backwards-compatible serde roundtrip with source_crs & affine
+    let json_utm = fig_utm.to_json().unwrap();
+    let parsed_utm = FigureSpec::from_json(&json_utm).unwrap();
+    assert_eq!(parsed_utm.axes[0].series.len(), 1);
+
+    let lay_utm = solve_layout(&fig_utm).unwrap();
+    let cpu_utm = render_rgba_cpu(&fig_utm, 72.0).unwrap();
+    let wgpu_utm = render_rgba_with_layout(&fig_utm, &lay_utm, 72.0).unwrap();
+    assert_eq!(cpu_utm.width, wgpu_utm.width);
+    assert_eq!(cpu_utm.height, wgpu_utm.height);
+    // Count non-white pixels in both CPU and WGPU renders (must match closely!)
+    let non_white = |img: &RgbaImage| -> usize {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] < 240 || px[1] < 240 || px[2] < 240)
+            .count()
+    };
+    let nw_cpu = non_white(&cpu_utm);
+    let nw_wgpu = non_white(&wgpu_utm);
+    assert!(
+        nw_cpu > 500 && nw_wgpu > 500,
+        "UTM raster must render visibly (cpu={nw_cpu}, wgpu={nw_wgpu})"
+    );
+    let rel_diff = (nw_cpu as f64 - nw_wgpu as f64).abs() / (nw_cpu.max(1) as f64);
+    assert!(
+        rel_diff < 0.08,
+        "UTM CPU vs WGPU non-white pixel parity drifted: cpu={nw_cpu}, wgpu={nw_wgpu} (rel_diff={rel_diff:.3})"
+    );
+
+    // 2. Rotated GeoTIFF affine on PlateCarree (CPU vs WGPU parity)
+    let mut fig_rot = make_geo_fig(
+        GeoProjection::PlateCarree,
+        Some((0.0, 20.0)),
+        Some((35.0, 55.0)),
+    );
+    let theta = 25.0_f64.to_radians();
+    let px = 0.25;
+    let rot_affine = [
+        6.0,
+        px * theta.cos(),
+        px * theta.sin(),
+        47.0,
+        px * theta.sin(),
+        -px * theta.cos(),
+    ];
+    let cfg_rot = GeoRasterConfig {
+        colormap: "Plasma".to_string(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        out_rows: 80,
+        out_cols: 80,
+        source_crs: InputCrs::Geographic,
+        affine: Some(rot_affine),
+        ..GeoRasterConfig::default()
+    };
+    let theme_rot = fig_rot.effective_theme();
+    apply_geo_raster(
+        &mut fig_rot.axes[0],
+        &src_utm,
+        src_rows,
+        src_cols,
+        GeoRasterExtent::global(),
+        &cfg_rot,
+        &theme_rot,
+    )
+    .unwrap();
+    let lay_rot = solve_layout(&fig_rot).unwrap();
+    let cpu_rot = render_rgba_cpu(&fig_rot, 72.0).unwrap();
+    let wgpu_rot = render_rgba_with_layout(&fig_rot, &lay_rot, 72.0).unwrap();
+    let nw_rot_cpu = non_white(&cpu_rot);
+    let nw_rot_wgpu = non_white(&wgpu_rot);
+    assert!(nw_rot_cpu > 300 && nw_rot_wgpu > 300);
+    let rel_rot_diff = (nw_rot_cpu as f64 - nw_rot_wgpu as f64).abs() / (nw_rot_cpu.max(1) as f64);
+    assert!(
+        rel_rot_diff < 0.08,
+        "Rotated affine CPU vs WGPU parity drifted: cpu={nw_rot_cpu}, wgpu={nw_rot_wgpu}"
+    );
+
+    // 3. WGPU texture cache key MUST invalidate when `source_crs` or `affine` changes,
+    // even if the pixel buffer is identical!
+    let extract_key = |fig: &FigureSpec| -> u64 {
+        let lay = solve_layout(fig).unwrap();
+        let sc = SceneCache::build(fig, &lay).unwrap();
+        sc.items
+            .iter()
+            .find_map(|it| match it {
+                SceneItem::BatchImage(b) => Some(b.texture_key),
+                _ => None,
+            })
+            .expect("BatchImage")
+    };
+    let make_meta_fig = |source_crs: Option<InputCrs>, affine: Option<[f64; 6]>, is_rgba: bool| {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].add_series(SeriesSpec::GeoRaster {
+            values: if is_rgba {
+                Vec::new()
+            } else {
+                vec![0.5; 16 * 16]
+            },
+            rgba: is_rgba.then(|| vec![128u8; 16 * 16 * 4]),
+            nrows: 16,
+            ncols: 16,
+            x_bounds: (-1.0, 1.0),
+            y_bounds: (-1.0, 1.0),
+            colormap: if is_rgba {
+                String::new()
+            } else {
+                "Viridis".into()
+            },
+            vmin: (!is_rgba).then_some(0.0),
+            vmax: (!is_rgba).then_some(1.0),
+            interpolation: Interpolation::Bilinear,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+            source_crs,
+            affine,
+        });
+        fig
+    };
+    for is_rgba in [false, true] {
+        let k_base = extract_key(&make_meta_fig(None, None, is_rgba));
+        let k_utm = extract_key(&make_meta_fig(Some(utm31n), None, is_rgba));
+        let k_3857 = extract_key(&make_meta_fig(Some(InputCrs::WebMercator), None, is_rgba));
+        let k_aff = extract_key(&make_meta_fig(None, Some(rot_affine), is_rgba));
+        assert_ne!(
+            k_base, k_utm,
+            "cache key must change with source_crs (rgba={is_rgba})"
+        );
+        assert_ne!(
+            k_utm, k_3857,
+            "cache key must distinguish UTM vs 3857 (rgba={is_rgba})"
+        );
+        assert_ne!(
+            k_base, k_aff,
+            "cache key must change with affine (rgba={is_rgba})"
+        );
+    }
 }

@@ -13,7 +13,7 @@ use plotato_core::{
     compute_violin_stats, scale_normalize,
 };
 use plotato_geo::{
-    WcsBeamSpec, WcsGridOverlay, WcsScalebarSpec, WcsSpec, format_angular_length,
+    InputCrs, WcsBeamSpec, WcsGridOverlay, WcsScalebarSpec, WcsSpec, format_angular_length,
     project_lonlat_shifted,
 };
 use plotato_layout::{
@@ -3510,6 +3510,8 @@ fn tessellate_series_2d(
             vmax,
             interpolation,
             alpha,
+            source_crs,
+            affine,
             ..
         } => {
             tessellate_geo_raster(
@@ -3526,6 +3528,8 @@ fn tessellate_series_2d(
                 color_norm,
                 *interpolation,
                 *alpha,
+                *source_crs,
+                *affine,
                 mapper,
             )?;
         }
@@ -4932,6 +4936,7 @@ fn image_texture_fingerprint(
     vmax: Option<f64>,
     color_norm: &ColorNorm,
     eff_alpha: f32,
+    extra_salt: u64,
 ) -> u64 {
     let mut h = DefaultHasher::new();
     nrows.hash(&mut h);
@@ -4943,8 +4948,37 @@ fn image_texture_fingerprint(
     vmax.map(f64::to_bits).hash(&mut h);
     format!("{color_norm:?}").hash(&mut h);
     eff_alpha.to_bits().hash(&mut h);
+    extra_salt.hash(&mut h);
     for &v in data {
         v.to_bits().hash(&mut h);
+    }
+    h.finish()
+}
+
+fn geo_raster_metadata_salt(source_crs: Option<InputCrs>, affine: Option<[f64; 6]>) -> u64 {
+    let mut h = DefaultHasher::new();
+    match source_crs {
+        None => 0u8.hash(&mut h),
+        Some(crs) => {
+            1u8.hash(&mut h);
+            crs.hash_into(&mut h);
+        }
+    }
+    match affine {
+        None => 0u8.hash(&mut h),
+        Some(gt) => {
+            1u8.hash(&mut h);
+            for v in gt {
+                let bits = if v.is_nan() {
+                    0x7ff8_0000_0000_0000
+                } else if v == 0.0 {
+                    0.0_f64.to_bits()
+                } else {
+                    v.to_bits()
+                };
+                bits.hash(&mut h);
+            }
+        }
     }
     h.finish()
 }
@@ -5140,6 +5174,7 @@ fn emit_gpu_image_quad(
     vmax: Option<f64>,
     color_norm: &ColorNorm,
     eff_alpha: f32,
+    extra_salt: u64,
     plot_box: Rect,
 ) -> Result<(), WgpuError> {
     let max_tex_dim = GpuContext::shared()
@@ -5150,7 +5185,7 @@ fn emit_gpu_image_quad(
     let tex_h = nrows.min(max_tex_dim).max(1) as u32;
     let cmap = resolve_cmap(sb.spec, colormap);
     let key = image_texture_fingerprint(
-        data, nrows, ncols, colormap, &cmap, vmin, vmax, color_norm, eff_alpha,
+        data, nrows, ncols, colormap, &cmap, vmin, vmax, color_norm, eff_alpha, extra_salt,
     );
     let is_cached = GpuContext::shared()
         .map(|ctx| ctx.has_cached_image(key, tex_w, tex_h))
@@ -5250,6 +5285,7 @@ fn tessellate_image(
         vmax,
         color_norm,
         eff_alpha,
+        0,
         pb,
     )
 }
@@ -5269,6 +5305,8 @@ pub(crate) fn tessellate_geo_raster(
     color_norm: &ColorNorm,
     interpolation: Interpolation,
     alpha: f32,
+    source_crs: Option<InputCrs>,
+    affine: Option<[f64; 6]>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), WgpuError> {
     if nrows == 0 || ncols == 0 {
@@ -5300,6 +5338,7 @@ pub(crate) fn tessellate_geo_raster(
     // GeoRaster row 0 is at y_bounds.1 (top / origin_lower = false).
     let flip_y = cy0 < cy1;
     let nearest = matches!(interpolation, Interpolation::Nearest);
+    let meta_salt = geo_raster_metadata_salt(source_crs, affine);
 
     if let Some(buf) = src_rgba {
         if buf.len() != nrows * ncols * 4 {
@@ -5313,10 +5352,11 @@ pub(crate) fn tessellate_geo_raster(
         let tex_h = nrows.min(max_tex_dim).max(1) as u32;
 
         let mut h = DefaultHasher::new();
-        "geo-rgba-v1".hash(&mut h);
+        "geo-rgba-v2".hash(&mut h);
         nrows.hash(&mut h);
         ncols.hash(&mut h);
         eff_alpha.to_bits().hash(&mut h);
+        meta_salt.hash(&mut h);
         buf.hash(&mut h);
         let key = h.finish();
         let is_cached = GpuContext::shared()
@@ -5379,7 +5419,7 @@ pub(crate) fn tessellate_geo_raster(
     }
     emit_gpu_image_quad(
         sb, values, nrows, ncols, rx, ry, rw, rh, flip_x, flip_y, nearest, colormap, vmin, vmax,
-        color_norm, eff_alpha, pb,
+        color_norm, eff_alpha, meta_salt, pb,
     )
 }
 
@@ -5462,7 +5502,7 @@ fn tessellate_quadmesh(
             let flip_y = cy0 > cy1;
             return emit_gpu_image_quad(
                 sb, z, nrows, ncols, rx, ry, rw, rh, flip_x, flip_y, true, colormap, vmin, vmax,
-                color_norm, eff_alpha, pb,
+                color_norm, eff_alpha, 0, pb,
             );
         }
         return Ok(());

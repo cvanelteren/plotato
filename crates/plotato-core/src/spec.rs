@@ -12,8 +12,8 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 pub use plotato_geo::{
-    CelestialFrame, GeoProjection, WcsBeamSpec, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,
-    WcsSip, WcsSpec, WcsTickFormat, format_angular_length, format_dec_sexagesimal,
+    CelestialFrame, GeoProjection, InputCrs, WcsBeamSpec, WcsOverlaySpec, WcsProjection,
+    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, format_angular_length, format_dec_sexagesimal,
     format_ra_sexagesimal, transform_celestial_frame,
 };
 
@@ -3178,6 +3178,10 @@ pub enum SeriesSpec {
         alpha: f32,
         label: Option<String>,
         zorder: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_crs: Option<InputCrs>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        affine: Option<[f64; 6]>,
     },
     QuadMesh {
         /// Length `ncols + 1`

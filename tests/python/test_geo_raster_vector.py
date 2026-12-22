@@ -760,8 +760,20 @@ def _write_projected_or_rotated_geotiff(
     return path
 
 
-def test_projected_crs_and_rotated_tiff_rejected_cleanly(tmp_path: Path) -> None:
-    # 1. Projected xarray (EPSG:32631 UTM meters) raises ValueError instead of blank raster
+def test_projected_crs_and_rotated_tiff_rejected_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _block_pyproj(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "pyproj" or name.startswith("pyproj."):
+            raise ImportError("pyproj blocked for test")
+        return real_import(name, *args, **kwargs)
+
+    # 1. Built-in projected CRS (EPSG:32631) is detected as non-geographic, and exotic
+    #    projected CRS (EPSG:2154 Lambert-93) raises a clear ValueError when pyproj is unavailable.
     da_utm = xr.DataArray(
         np.ones((8, 8), dtype=np.float64),
         dims=("y", "x"),
@@ -774,49 +786,64 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(tmp_path: Path) -> None
     )
     meta_utm = detect_xarray_geo_metadata(da_utm)
     assert meta_utm["is_geographic"] is False
-    fig, ax = plt.subplots(proj="robinson")
-    with pytest.raises(ValueError, match="projected CRS|EPSG:32631"):
-        ax.geo_raster(da_utm)
+    assert meta_utm["source_crs"] == "EPSG:32631"
 
-    # Projected WKT containing nested GEOGCS["WGS 84"] must ALSO be detected as projected!
-    utm_wkt = (
-        'PROJCS["WGS 84 / UTM zone 31N",GEOGCS["WGS 84",DATUM["WGS_1984"],'
-        'AUTHORITY["EPSG","4326"]],PROJECTION["Transverse_Mercator"],AUTHORITY["EPSG","32631"]]'
+    # Projected WKT containing nested GEOGCS["WGS 84"] must ALSO be detected as projected
+    # and unknown projected EPSG:2154 must NOT falsely match Geographic!
+    lcc_wkt = (
+        'PROJCS["RGF93 / Lambert-93",GEOGCS["WGS 84",DATUM["WGS_1984"],'
+        'AUTHORITY["EPSG","4326"]],PROJECTION["Lambert_Conformal_Conic_2SP"],AUTHORITY["EPSG","2154"]]'
     )
-    da_wkt = da_utm.assign_coords(spatial_ref=((), 0, {"crs_wkt": utm_wkt}))
-    assert detect_xarray_geo_metadata(da_wkt)["is_geographic"] is False
-    with pytest.raises(ValueError, match="projected CRS"):
-        ax.geo_raster(da_wkt)
+    da_lcc = da_utm.assign_coords(spatial_ref=((), 0, {"crs_wkt": lcc_wkt}))
+    meta_lcc = detect_xarray_geo_metadata(da_lcc)
+    assert meta_lcc["is_geographic"] is False
+    assert meta_lcc["source_crs"] is None
 
-    # 2. Projected GeoTIFF (EPSG:32631) rejected in both pure-Python and rasterio loaders
+    monkeypatch.setattr(builtins, "__import__", _block_pyproj)
+    monkeypatch.delitem(__import__("sys").modules, "pyproj", raising=False)
+
+    fig, ax = plt.subplots(proj="robinson")
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
+        ax.geo_raster(da_lcc)
+
+    # 2. Exotic projected GeoTIFF (EPSG:2154) rejected cleanly without pyproj in both loaders
+    lcc_tif = _write_projected_or_rotated_geotiff(
+        tmp_path / "lcc2154.tif", projected_epsg=2154
+    )
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
+        load_geotiff(lcc_tif, prefer_rasterio=False)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
+        load_geotiff(lcc_tif, prefer_rasterio=True)
+
+    # 3. Built-in UTM 31N and rotated GeoTIFF now load natively even with pyproj blocked!
     utm_tif = _write_projected_or_rotated_geotiff(
         tmp_path / "utm31n.tif", projected_epsg=32631
     )
-    with pytest.raises(ValueError, match="projected CRS|32631"):
-        load_geotiff(utm_tif, prefer_rasterio=False)
-    with pytest.raises(ValueError, match="projected CRS|32631"):
-        load_geotiff(utm_tif, prefer_rasterio=True)
+    arr_utm, _, meta_u = load_geotiff(utm_tif, prefer_rasterio=False)
+    assert arr_utm.shape == (8, 8)
+    assert meta_u["source_crs"] == "EPSG:32631"
 
-    # 3. Rotated/sheared TIFF ModelTransformationTag rejected in both loaders
     rot_tif = _write_projected_or_rotated_geotiff(
         tmp_path / "rotated.tif", rotated_affine=True
     )
-    with pytest.raises(ValueError, match="Rotated or sheared"):
-        load_geotiff(rot_tif, prefer_rasterio=False)
-    with pytest.raises(ValueError, match="Rotated or sheared"):
-        load_geotiff(rot_tif, prefer_rasterio=True)
+    _, _, meta_rot_py = load_geotiff(rot_tif, prefer_rasterio=False)
+    assert meta_rot_py["is_rotated"] is True
+    assert meta_rot_py["affine"] is not None
+    _, _, meta_rot_rio = load_geotiff(rot_tif, prefer_rasterio=True)
+    assert meta_rot_rio["is_rotated"] is True
+    assert meta_rot_rio["affine"] is not None
 
-    # 4. Projected Shapefile (.prj) rejected cleanly
-    shp_path = _write_synthetic_shapefile(tmp_path / "utm_shapes")
-    shp_path.with_suffix(".prj").write_text(utm_wkt, encoding="utf-8")
-    with pytest.raises(ValueError, match="projected CRS"):
+    # 4. Exotic projected Shapefile (.prj EPSG:2154) rejected cleanly when pyproj unavailable
+    shp_path = _write_synthetic_shapefile(tmp_path / "lcc_shapes")
+    shp_path.with_suffix(".prj").write_text(lcc_wkt, encoding="utf-8")
+    with pytest.raises(ValueError, match="pyproj|projected CRS"):
         load_shapefile(shp_path)
 
-    # 5. Projected GeoParquet (b"geo" metadata PROJJSON ProjectedCRS) rejected cleanly
+    # 5. Exotic projected GeoParquet (EPSG:2154) rejected cleanly when pyproj unavailable
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    pq_utm = tmp_path / "utm.geoparquet"
+    pq_lcc = tmp_path / "lcc.geoparquet"
     geo_meta = {
         "version": "1.0.0",
         "primary_column": "geometry",
@@ -825,8 +852,8 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(tmp_path: Path) -> None
                 "encoding": "WKB",
                 "crs": {
                     "type": "ProjectedCRS",
-                    "name": "WGS 84 / UTM zone 31N",
-                    "id": {"authority": "EPSG", "code": 32631},
+                    "name": "RGF93 / Lambert-93",
+                    "id": {"authority": "EPSG", "code": 2154},
                 },
             }
         },
@@ -836,10 +863,11 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(tmp_path: Path) -> None
         metadata={b"geo": json.dumps(geo_meta).encode("utf-8")},
     )
     pq.write_table(
-        pa.table({"geometry": [_wkb_point(500000.0, 5000000.0)]}, schema=schema), pq_utm
+        pa.table({"geometry": [_wkb_point(648235.88, 6862268.36)]}, schema=schema),
+        pq_lcc,
     )
-    with pytest.raises(ValueError, match="projected CRS|32631"):
-        load_geoparquet(pq_utm)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
+        load_geoparquet(pq_lcc)
 
 
 def test_antimeridian_lon_179_minus179_and_xarray_explicit_coords_no_double_flip() -> (
