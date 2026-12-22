@@ -1,80 +1,80 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="662.40pt" height="334.80pt" viewBox="0 0 662.40 334.80">
 <defs>
-<clipPath id="clip-ax-0"><rect x="87.47" y="46.69" width="564.45" height="252.14"/></clipPath>
+<clipPath id="clip-ax-0"><rect x="86.26" y="46.69" width="565.91" height="252.14"/></clipPath>
 </defs>
 <g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
 <rect x="0.00" y="0.00" width="100%" height="100%" fill="#191411"/>
-<rect x="87.47" y="46.69" width="564.45" height="252.14" fill="#191411"/>
+<rect x="86.26" y="46.69" width="565.91" height="252.14" fill="#191411"/>
 <g clip-path="url(#clip-ax-0)">
-<line x1="87.47" y1="46.69" x2="87.47" y2="298.83" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
-<line x1="243.26" y1="46.69" x2="243.26" y2="298.83" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
-<line x1="399.04" y1="46.69" x2="399.04" y2="298.83" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
-<line x1="554.83" y1="46.69" x2="554.83" y2="298.83" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
+<line x1="86.26" y1="46.69" x2="86.26" y2="298.83" stroke="#2f2620" stroke-width="0.60" stroke-opacity="0.850" stroke-dasharray="2.40,1.32"/>
+<line x1="242.44" y1="46.69" x2="242.44" y2="298.83" stroke="#2f2620" stroke-width="0.60" stroke-opacity="0.850" stroke-dasharray="2.40,1.32"/>
+<line x1="398.63" y1="46.69" x2="398.63" y2="298.83" stroke="#2f2620" stroke-width="0.60" stroke-opacity="0.850" stroke-dasharray="2.40,1.32"/>
+<line x1="554.82" y1="46.69" x2="554.82" y2="298.83" stroke="#2f2620" stroke-width="0.60" stroke-opacity="0.850" stroke-dasharray="2.40,1.32"/>
 </g>
 <g clip-path="url(#clip-ax-0)">
-<rect x="87.47" y="46.69" width="311.57" height="252.14" fill="#28b7b4" fill-opacity="0.055"/>
-<line x1="399.04" y1="298.83" x2="399.04" y2="46.69" stroke="#28b7b4" stroke-width="1.00" stroke-opacity="0.450" stroke-dasharray="1.10,1.80"/>
-<rect x="87.47" y="254.52" width="128.52" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="205.94" width="168.46" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="157.35" width="129.86" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="108.77" width="181.04" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="60.19" width="199.71" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="266.91" width="325.41" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="218.32" width="343.11" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="169.74" width="372.84" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="121.16" width="471.92" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="72.58" width="424.60" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="279.29" width="336.93" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="230.71" width="357.34" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="182.13" width="403.12" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="133.55" width="438.68" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
-<rect x="87.47" y="84.97" width="464.83" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="46.69" width="312.38" height="252.14" fill="#28b7b4" fill-opacity="0.055"/>
+<line x1="398.63" y1="298.83" x2="398.63" y2="46.69" stroke="#28b7b4" stroke-width="1.00" stroke-opacity="0.450" stroke-dasharray="1.10,1.80"/>
+<rect x="86.26" y="254.52" width="134.38" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="205.94" width="174.86" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="157.35" width="153.06" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="108.77" width="152.73" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="60.19" width="186.55" height="10.41" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="266.91" width="329.66" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="218.32" width="331.49" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="169.74" width="390.69" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="121.16" width="475.30" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="72.58" width="431.16" height="10.41" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="279.29" width="341.68" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="230.71" width="383.43" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="182.13" width="424.80" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="133.55" width="447.35" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<rect x="86.26" y="84.97" width="466.77" height="10.41" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
 </g>
-<line x1="87.47" y1="46.69" x2="87.47" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="87.47" y1="298.83" x2="651.92" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="87.47" y1="46.69" x2="651.92" y2="46.69" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="651.92" y1="46.69" x2="651.92" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="87.47" y1="298.83" x2="87.47" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="87.47" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1 ms</text>
-<line x1="243.26" y1="298.83" x2="243.26" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="243.26" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">10 ms</text>
-<line x1="399.04" y1="298.83" x2="399.04" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="399.04" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">100 ms</text>
-<line x1="554.83" y1="298.83" x2="554.83" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="554.83" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1 s</text>
-<line x1="87.47" y1="272.11" x2="83.47" y2="272.11" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="81.47" y="272.11" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">3D Surface 60×60</text>
-<line x1="87.47" y1="223.53" x2="83.47" y2="223.53" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="81.47" y="223.53" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Contourf + Colorbar</text>
-<line x1="87.47" y1="174.95" x2="83.47" y2="174.95" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="81.47" y="174.95" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Multi-Subplot 2×2</text>
-<line x1="87.47" y1="126.37" x2="83.47" y2="126.37" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="81.47" y="126.37" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Global Geo Map</text>
-<line x1="87.47" y1="77.78" x2="83.47" y2="77.78" stroke="#4b3d34" stroke-width="0.60"/>
-<text x="81.47" y="77.78" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Dense Scatter 50k</text>
-<text x="393.40" y="53.49" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms - faster than a blink</text>
-<text x="225.45" y="259.72" font-size="8.00" fill="#f8d182" text-anchor="start" dominant-baseline="central">6.7 ms   -   22× faster</text>
-<text x="421.15" y="272.11" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">122.7 ms</text>
-<text x="432.67" y="284.50" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">145.5 ms</text>
-<text x="265.39" y="211.14" font-size="8.00" fill="#f8d182" text-anchor="start" dominant-baseline="central">12.1 ms   -   16× faster</text>
-<text x="438.85" y="223.53" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">159.4 ms</text>
-<text x="453.08" y="235.92" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">196.7 ms</text>
-<text x="226.79" y="162.56" font-size="8.00" fill="#f8d182" text-anchor="start" dominant-baseline="central">6.8 ms   -   57× faster</text>
-<text x="468.58" y="174.95" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">247.3 ms</text>
-<text x="498.85" y="187.33" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">386.9 ms</text>
-<text x="277.97" y="113.98" font-size="8.00" fill="#f8d182" text-anchor="start" dominant-baseline="central">14.5 ms   -   45× faster</text>
-<text x="567.65" y="126.37" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">1,070 ms</text>
-<text x="534.42" y="138.75" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">654.5 ms</text>
-<text x="296.64" y="65.40" font-size="8.00" fill="#f8d182" text-anchor="start" dominant-baseline="central">19.1 ms   -   50× faster</text>
-<text x="520.34" y="77.78" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">531.5 ms</text>
-<text x="560.57" y="90.17" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">963.4 ms</text>
-<text x="369.70" y="324.81" font-size="9.00" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">End-to-end render time (log scale — shorter is faster)</text>
-<text x="369.70" y="10.60" font-size="10.00" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">PNG (wgpu GPU) — Plotato vs Matplotlib &amp; UltraPlot</text>
-<rect x="237.63" y="28.29" width="14.00" height="7.31" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<text x="256.63" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">Plotato (wgpu PNG)</text>
-<rect x="345.23" y="28.29" width="14.00" height="7.31" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
-<text x="364.23" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">Matplotlib 3.11</text>
-<rect x="433.06" y="28.29" width="14.00" height="7.31" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
-<text x="452.06" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">UltraPlot 2.7</text>
+<line x1="86.26" y1="46.69" x2="86.26" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="86.26" y1="298.83" x2="652.16" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="86.26" y1="46.69" x2="652.16" y2="46.69" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="652.16" y1="46.69" x2="652.16" y2="298.83" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="86.26" y1="298.83" x2="86.26" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="86.26" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1 ms</text>
+<line x1="242.44" y1="298.83" x2="242.44" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="242.44" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">10 ms</text>
+<line x1="398.63" y1="298.83" x2="398.63" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="398.63" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">100 ms</text>
+<line x1="554.82" y1="298.83" x2="554.82" y2="302.83" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="554.82" y="310.07" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1 s</text>
+<line x1="86.26" y1="272.11" x2="82.26" y2="272.11" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="80.26" y="272.11" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">3D Surface 60×60</text>
+<line x1="86.26" y1="223.53" x2="82.26" y2="223.53" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="80.26" y="223.53" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Contourf + Colorbar</text>
+<line x1="86.26" y1="174.95" x2="82.26" y2="174.95" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="80.26" y="174.95" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Multi-Subplot 2×2</text>
+<line x1="86.26" y1="126.37" x2="82.26" y2="126.37" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="80.26" y="126.37" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Global Geo Map</text>
+<line x1="86.26" y1="77.78" x2="82.26" y2="77.78" stroke="#4b3d34" stroke-width="0.60"/>
+<text x="80.26" y="77.78" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Dense Scatter 50k</text>
+<text x="392.98" y="57.76" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms - faster than a blink</text>
+<text x="230.12" y="259.72" font-size="8.00" font-weight="bold" fill="#f8d182" text-anchor="start" dominant-baseline="central">7.3 ms   -   21× faster</text>
+<text x="424.21" y="272.11" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">129.0 ms</text>
+<text x="436.22" y="284.50" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">154.0 ms</text>
+<text x="270.59" y="211.14" font-size="8.00" font-weight="bold" fill="#f8d182" text-anchor="start" dominant-baseline="central">13.2 ms   -   22× faster</text>
+<text x="426.04" y="223.53" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">132.6 ms</text>
+<text x="477.97" y="235.92" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">285.0 ms</text>
+<text x="248.79" y="162.56" font-size="8.00" font-weight="bold" fill="#f8d182" text-anchor="start" dominant-baseline="central">9.5 ms   -   55× faster</text>
+<text x="485.24" y="174.95" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">317.3 ms</text>
+<text x="519.35" y="187.33" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">524.6 ms</text>
+<text x="248.47" y="113.98" font-size="8.00" font-weight="bold" fill="#f8d182" text-anchor="start" dominant-baseline="central">9.5 ms   -   77× faster</text>
+<text x="569.85" y="126.37" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">1,104 ms</text>
+<text x="541.90" y="138.75" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">731.5 ms</text>
+<text x="282.29" y="65.40" font-size="8.00" font-weight="bold" fill="#f8d182" text-anchor="start" dominant-baseline="central">15.6 ms   -   62× faster</text>
+<text x="525.71" y="77.78" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">576.1 ms</text>
+<text x="561.31" y="90.17" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">973.9 ms</text>
+<text x="369.21" y="324.81" font-size="9.00" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">End-to-end render time (log scale — shorter is faster)</text>
+<text x="369.21" y="10.60" font-size="10.00" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">PNG (wgpu GPU) — Plotato vs Matplotlib &amp; UltraPlot</text>
+<rect x="240.85" y="28.29" width="14.00" height="7.31" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<text x="259.85" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">Plotato (wgpu PNG)</text>
+<rect x="346.32" y="28.29" width="14.00" height="7.31" fill="#7b6f67" stroke="#000000" stroke-width="0.60"/>
+<text x="365.32" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">Matplotlib 3.11</text>
+<rect x="431.25" y="28.29" width="14.00" height="7.31" fill="#4e443e" stroke="#000000" stroke-width="0.60"/>
+<text x="450.25" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">UltraPlot 2.7</text>
 </g>
 </svg>
