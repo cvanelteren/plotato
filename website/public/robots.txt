@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://plotato.dev/sitemap.xml
+Sitemap: https://plotato.readthedocs.io/en/latest/sitemap.xml

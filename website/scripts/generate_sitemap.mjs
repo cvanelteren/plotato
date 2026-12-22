@@ -12,10 +12,11 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const websiteDir = path.resolve(scriptDir, "..");
 const distDir = path.join(websiteDir, "dist");
 
-const siteRaw = (process.env.ASTRO_SITE || "https://plotato.dev").trim();
-const baseRaw = (process.env.ASTRO_BASE || "/").trim();
-
+const DEFAULT_SITE = "https://plotato.readthedocs.io/en/latest/";
+const siteRaw = (process.env.ASTRO_SITE || DEFAULT_SITE).trim();
 const siteUrl = new URL(siteRaw);
+const baseRaw = (process.env.ASTRO_BASE || siteUrl.pathname || "/").trim();
+
 const basePrefix = baseRaw.replace(/\/+$/, "");
 const lastmod = new Date().toISOString().slice(0, 10);
 
@@ -122,4 +123,27 @@ lines.push("</urlset>", "");
 
 const outPath = path.join(distDir, "sitemap.xml");
 fs.writeFileSync(outPath, lines.join("\n"), "utf8");
-console.log(`Generated ${outPath} with ${routes.length} URLs (site=${siteUrl.origin}${basePrefix || "/"}).`);
+
+const sitemapUrl = routeToUrl("/sitemap.xml");
+const robotsTxt = `User-agent: *\nAllow: /\n\nSitemap: ${sitemapUrl}\n`;
+const robotsPath = path.join(distDir, "robots.txt");
+fs.writeFileSync(robotsPath, robotsTxt, "utf8");
+
+const llmsSrcPath = path.join(websiteDir, "public", "llms.txt");
+const llmsDstPath = path.join(distDir, "llms.txt");
+if (fs.existsSync(llmsSrcPath)) {
+  const defaultPrefix = DEFAULT_SITE.replace(/\/+$/, "");
+  const targetPrefix = `${siteUrl.origin}${basePrefix}`;
+  const llmsContent = fs.readFileSync(llmsSrcPath, "utf8");
+  fs.writeFileSync(
+    llmsDstPath,
+    targetPrefix === defaultPrefix
+      ? llmsContent
+      : llmsContent.replaceAll(defaultPrefix, targetPrefix),
+    "utf8",
+  );
+}
+
+console.log(
+  `Generated ${outPath} (${routes.length} URLs) and ${robotsPath} (sitemap=${sitemapUrl}).`,
+);
