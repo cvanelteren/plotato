@@ -2517,8 +2517,7 @@ fn render_axes_2d(
                     let th = tick_fs_x * 1.22;
                     let proj_h = tw * sin_t + th * cos_t;
                     if x_lbls_bot {
-                        let out_off = if draw_x_ticks_bot { out_reserve_x } else { 0.0 };
-                        let ty = y_xspine + out_off + theme.tick_major_pad + 0.5 * proj_h;
+                        let ty = y_xspine + out_reserve_x + theme.tick_major_pad + 0.5 * proj_h;
                         draw_text_anchored(
                             surface,
                             fonts,
@@ -2533,8 +2532,7 @@ fn render_axes_2d(
                         );
                     }
                     if x_lbls_top {
-                        let out_off = if draw_x_ticks_top { out_reserve_x } else { 0.0 };
-                        let ty = pb.y - out_off - theme.tick_major_pad - 0.5 * proj_h;
+                        let ty = pb.y - out_reserve_x - theme.tick_major_pad - 0.5 * proj_h;
                         draw_text_anchored(
                             surface,
                             fonts,
@@ -2641,23 +2639,22 @@ fn render_axes_2d(
                     && cy >= sy0 - 1.0
                     && cy <= sy1 + 1.0
                 {
-                    for (show_side, y_tick_x, is_right, has_ticks) in [
-                        (y_lbls_left, x_yspine, false, draw_y_ticks_left),
-                        (y_lbls_right, pb.right(), true, draw_y_ticks_right),
+                    for (show_side, y_tick_x, is_right) in [
+                        (y_lbls_left, x_yspine, false),
+                        (y_lbls_right, pb.right(), true),
                     ] {
                         if !show_side {
                             continue;
                         }
-                        let out_off = if has_ticks { out_reserve_y } else { 0.0 };
                         if rotated_y {
                             let tw =
                                 fonts.measure_line_width(&tick.label, tick_fs_y, tick_w_y_font);
                             let th = tick_fs_y * 1.22;
                             let proj_w = tw * cos_y + th * sin_y;
                             let cx_lbl = if is_right {
-                                y_tick_x + out_off + theme.tick_major_pad + 0.5 * proj_w
+                                y_tick_x + out_reserve_y + theme.tick_major_pad + 0.5 * proj_w
                             } else {
-                                y_tick_x - out_off - theme.tick_major_pad - 0.5 * proj_w
+                                y_tick_x - out_reserve_y - theme.tick_major_pad - 0.5 * proj_w
                             };
                             draw_text_anchored(
                                 surface,
@@ -2673,9 +2670,15 @@ fn render_axes_2d(
                             );
                         } else {
                             let (label_x, align) = if is_right {
-                                (y_tick_x + out_off + theme.tick_major_pad, TextAlign::Left)
+                                (
+                                    y_tick_x + out_reserve_y + theme.tick_major_pad,
+                                    TextAlign::Left,
+                                )
                             } else {
-                                (y_tick_x - out_off - theme.tick_major_pad, TextAlign::Right)
+                                (
+                                    y_tick_x - out_reserve_y - theme.tick_major_pad,
+                                    TextAlign::Right,
+                                )
                             };
                             draw_text_anchored(
                                 surface,
