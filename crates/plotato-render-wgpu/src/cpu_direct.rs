@@ -26,8 +26,8 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, Colormap, DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape,
-    TextAlign, TextVAlign, Theme, TickDirection, clip_arrow_tail_to_text_bbox_for_family,
-    estimate_text_size, measure_text_size_for_family_with_linespacing, pt_to_px,
+    TextAlign, TextVAlign, Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled,
+    estimate_text_size, measure_text_size_for_family_styled, pt_to_px,
     valign_center_y_with_linespacing,
 };
 use resvg::tiny_skia::{
@@ -564,6 +564,7 @@ fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &PositionedText) {
         border_width_pt: 0.0,
         bbox: None,
         linespacing: None,
+        italic: false,
     });
 }
 
@@ -2888,6 +2889,337 @@ fn flush_labels_to_pixmap(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn render_single_shape_patch_direct(
+    pixmap: &mut Pixmap,
+    patch: &PatchSpec,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+    clip_mask: &Mask,
+) -> Result<(), WgpuError> {
+    match patch {
+        PatchSpec::Rect {
+            x,
+            y,
+            width,
+            height,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            if let (Some((x0, y0)), Some((x1, y1))) = (
+                mapper.map_point_px(*x, *y),
+                mapper.map_point_px(*x + *width, *y + *height),
+            ) {
+                let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                fill_and_stroke_rect_px(
+                    pixmap,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *facecolor,
+                    fill_alpha,
+                    *edgecolor,
+                    (*edgewidth as f32) * scale,
+                    *alpha,
+                    true,
+                    Some(clip_mask),
+                );
+            }
+        }
+        PatchSpec::Circle {
+            cx,
+            cy,
+            radius,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            if let (Some((px, py)), Some((rx_px_pt, _)), Some((_, ry_px_pt))) = (
+                mapper.map_point_px(*cx, *cy),
+                mapper.map_point_px(*cx + *radius, *cy),
+                mapper.map_point_px(*cx, *cy + *radius),
+            ) {
+                let rx = (rx_px_pt - px).abs();
+                let ry = (ry_px_pt - py).abs();
+                if let Some(path) = build_ellipse_path(px, py, rx, ry) {
+                    let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                    if fill_alpha > 0.0 {
+                        let paint = solid_paint(*facecolor, *alpha, true);
+                        pixmap.fill_path(
+                            &path,
+                            &paint,
+                            FillRule::Winding,
+                            Transform::identity(),
+                            Some(clip_mask),
+                        );
+                    }
+                    if let Some(ec) = edgecolor
+                        && *edgewidth > 0.0
+                    {
+                        let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                        if sa > 0.0 {
+                            let paint = solid_paint(*ec, *alpha, true);
+                            let stroke = Stroke {
+                                width: (*edgewidth as f32) * scale,
+                                ..Stroke::default()
+                            };
+                            pixmap.stroke_path(
+                                &path,
+                                &paint,
+                                &stroke,
+                                Transform::identity(),
+                                Some(clip_mask),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        PatchSpec::Polygon {
+            points,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let mapped: Vec<(f32, f32)> = points
+                .iter()
+                .filter_map(|&[px, py]| mapper.map_point_px(px, py))
+                .collect();
+            if mapped.len() >= 3 {
+                let mut pb = PathBuilder::new();
+                pb.move_to(mapped[0].0, mapped[0].1);
+                for &(mx, my) in &mapped[1..] {
+                    pb.line_to(mx, my);
+                }
+                pb.close();
+                if let Some(path) = pb.finish() {
+                    let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                    if fill_alpha > 0.0 {
+                        let paint = solid_paint(*facecolor, *alpha, true);
+                        pixmap.fill_path(
+                            &path,
+                            &paint,
+                            FillRule::Winding,
+                            Transform::identity(),
+                            Some(clip_mask),
+                        );
+                    }
+                    if let Some(ec) = edgecolor
+                        && *edgewidth > 0.0
+                    {
+                        let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                        if sa > 0.0 {
+                            let paint = solid_paint(*ec, *alpha, true);
+                            let stroke = Stroke {
+                                width: (*edgewidth as f32) * scale,
+                                line_join: LineJoin::Round,
+                                ..Stroke::default()
+                            };
+                            pixmap.stroke_path(
+                                &path,
+                                &paint,
+                                &stroke,
+                                Transform::identity(),
+                                Some(clip_mask),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        PatchSpec::Arrow {
+            x,
+            y,
+            xytext,
+            text,
+            color,
+            linewidth,
+            head_length,
+            head_width,
+            font_size,
+            clip_text,
+            clip_ha,
+            clip_va,
+            clip_pad_pt,
+            clip_rotation_deg,
+            clip_bold,
+            clip_italic,
+            clip_linespacing,
+            ..
+        } => {
+            if let (Some((tx, ty)), Some((sx_pt, sy_pt))) = (
+                mapper.map_point_pt(*x, *y),
+                mapper.map_point_pt(xytext[0], xytext[1]),
+            ) {
+                let dx = tx - sx_pt;
+                let dy = ty - sy_pt;
+                let len = dx.hypot(dy);
+                let has_shaft = *linewidth > 0.0;
+                let lw = linewidth.max(0.6);
+                if len > 1e-3 && len.is_finite() && color.a > 0.0 {
+                    let ux = dx / len;
+                    let uy = dy / len;
+                    let perp_x = -uy;
+                    let perp_y = ux;
+                    let hl = if has_shaft {
+                        head_length.max(2.0).min(len * 0.7)
+                    } else {
+                        head_length.max(2.0)
+                    };
+                    let hw = 0.5 * head_width.max(1.5);
+                    let shaft_x = tx - ux * hl;
+                    let shaft_y = ty - uy * hl;
+
+                    let (mut csx, mut csy) = (sx_pt, sy_pt);
+                    if has_shaft
+                        && let Some(ctext) = clip_text
+                            .as_deref()
+                            .or(text.as_deref())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    {
+                        let eff_ha = clip_ha.unwrap_or_else(|| {
+                            if clip_text.is_none() {
+                                if dx > 2.0 {
+                                    TextAlign::Right
+                                } else if dx < -2.0 {
+                                    TextAlign::Left
+                                } else {
+                                    TextAlign::Center
+                                }
+                            } else {
+                                TextAlign::Left
+                            }
+                        });
+                        let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                        let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                        let font_stack = theme.font_family_stack();
+                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
+                            sx_pt,
+                            sy_pt,
+                            tx,
+                            ty,
+                            ctext,
+                            font_size.unwrap_or(theme.font_size),
+                            *clip_bold,
+                            *clip_italic,
+                            *clip_linespacing,
+                            clip_rotation_deg.unwrap_or(0.0),
+                            eff_ha,
+                            eff_va,
+                            eff_pad,
+                            font_stack.as_ref(),
+                        );
+                        let max_move = (len - hl).max(0.0);
+                        if (nx - sx_pt).hypot(ny - sy_pt) < max_move {
+                            csx = nx;
+                            csy = ny;
+                        } else {
+                            csx = shaft_x;
+                            csy = shaft_y;
+                        }
+                    }
+
+                    if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
+                        let stroke = Stroke {
+                            width: (lw as f32) * scale,
+                            line_cap: LineCap::Round,
+                            ..Stroke::default()
+                        };
+                        stroke_segment(
+                            pixmap,
+                            (csx * sx) as f32,
+                            (csy * sy) as f32,
+                            (shaft_x * sx) as f32,
+                            (shaft_y * sy) as f32,
+                            *color,
+                            1.0,
+                            &stroke,
+                            Some(clip_mask),
+                        );
+                    }
+
+                    let bx1 = shaft_x + perp_x * hw;
+                    let by1 = shaft_y + perp_y * hw;
+                    let bx2 = shaft_x - perp_x * hw;
+                    let by2 = shaft_y - perp_y * hw;
+                    let mut pb = PathBuilder::new();
+                    pb.move_to((tx * sx) as f32, (ty * sy) as f32);
+                    pb.line_to((bx1 * sx) as f32, (by1 * sy) as f32);
+                    pb.line_to((bx2 * sx) as f32, (by2 * sy) as f32);
+                    pb.close();
+                    if let Some(path) = pb.finish() {
+                        let paint = solid_paint(*color, 1.0, true);
+                        pixmap.fill_path(
+                            &path,
+                            &paint,
+                            FillRule::Winding,
+                            Transform::identity(),
+                            Some(clip_mask),
+                        );
+                    }
+                }
+
+                if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    let align = if dx > 2.0 {
+                        TextAlign::Right
+                    } else if dx < -2.0 {
+                        TextAlign::Left
+                    } else {
+                        TextAlign::Center
+                    };
+                    let (ox, oy) = if len > 1e-3 {
+                        (-2.5 * dx / len, -2.5 * dy / len)
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    let arrow_label = TextLabel {
+                        text: lbl.to_string(),
+                        x_pt: sx_pt + ox,
+                        y_pt: sy_pt + oy,
+                        font_size_pt: font_size.unwrap_or(theme.font_size),
+                        weight: FontWeight::Normal,
+                        color: *color,
+                        align,
+                        rotation_deg: 0.0,
+                        border_color: None,
+                        border_width_pt: 0.0,
+                        bbox: None,
+                        linespacing: None,
+                        italic: false,
+                    };
+                    let w = pixmap.width();
+                    let h = pixmap.height();
+                    crate::text::composite_labels_premul_with_family(
+                        pixmap.data_mut(),
+                        w,
+                        h,
+                        &[arrow_label],
+                        dpi,
+                        font_stack,
+                        Some(clip_mask.data()),
+                    )?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_shape_patches_direct(
     pixmap: &mut Pixmap,
     patches: &[PatchSpec],
@@ -2901,311 +3233,12 @@ fn render_shape_patches_direct(
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
     for patch in patches {
-        match patch {
-            PatchSpec::Rect {
-                x,
-                y,
-                width,
-                height,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                ..
-            } => {
-                if let (Some((x0, y0)), Some((x1, y1))) = (
-                    mapper.map_point_px(*x, *y),
-                    mapper.map_point_px(*x + *width, *y + *height),
-                ) {
-                    let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-                    fill_and_stroke_rect_px(
-                        pixmap,
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                        *facecolor,
-                        fill_alpha,
-                        *edgecolor,
-                        (*edgewidth as f32) * scale,
-                        *alpha,
-                        true,
-                        Some(clip_mask),
-                    );
-                }
-            }
-            PatchSpec::Circle {
-                cx,
-                cy,
-                radius,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                ..
-            } => {
-                if let (Some((px, py)), Some((rx_px_pt, _)), Some((_, ry_px_pt))) = (
-                    mapper.map_point_px(*cx, *cy),
-                    mapper.map_point_px(*cx + *radius, *cy),
-                    mapper.map_point_px(*cx, *cy + *radius),
-                ) {
-                    let rx = (rx_px_pt - px).abs();
-                    let ry = (ry_px_pt - py).abs();
-                    if let Some(path) = build_ellipse_path(px, py, rx, ry) {
-                        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-                        if fill_alpha > 0.0 {
-                            let paint = solid_paint(*facecolor, *alpha, true);
-                            pixmap.fill_path(
-                                &path,
-                                &paint,
-                                FillRule::Winding,
-                                Transform::identity(),
-                                Some(clip_mask),
-                            );
-                        }
-                        if let Some(ec) = edgecolor
-                            && *edgewidth > 0.0
-                        {
-                            let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                            if sa > 0.0 {
-                                let paint = solid_paint(*ec, *alpha, true);
-                                let stroke = Stroke {
-                                    width: (*edgewidth as f32) * scale,
-                                    ..Stroke::default()
-                                };
-                                pixmap.stroke_path(
-                                    &path,
-                                    &paint,
-                                    &stroke,
-                                    Transform::identity(),
-                                    Some(clip_mask),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            PatchSpec::Polygon {
-                points,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                ..
-            } => {
-                let mapped: Vec<(f32, f32)> = points
-                    .iter()
-                    .filter_map(|&[px, py]| mapper.map_point_px(px, py))
-                    .collect();
-                if mapped.len() >= 3 {
-                    let mut pb = PathBuilder::new();
-                    pb.move_to(mapped[0].0, mapped[0].1);
-                    for &(mx, my) in &mapped[1..] {
-                        pb.line_to(mx, my);
-                    }
-                    pb.close();
-                    if let Some(path) = pb.finish() {
-                        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-                        if fill_alpha > 0.0 {
-                            let paint = solid_paint(*facecolor, *alpha, true);
-                            pixmap.fill_path(
-                                &path,
-                                &paint,
-                                FillRule::Winding,
-                                Transform::identity(),
-                                Some(clip_mask),
-                            );
-                        }
-                        if let Some(ec) = edgecolor
-                            && *edgewidth > 0.0
-                        {
-                            let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                            if sa > 0.0 {
-                                let paint = solid_paint(*ec, *alpha, true);
-                                let stroke = Stroke {
-                                    width: (*edgewidth as f32) * scale,
-                                    line_join: LineJoin::Round,
-                                    ..Stroke::default()
-                                };
-                                pixmap.stroke_path(
-                                    &path,
-                                    &paint,
-                                    &stroke,
-                                    Transform::identity(),
-                                    Some(clip_mask),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            PatchSpec::Arrow {
-                x,
-                y,
-                xytext,
-                text,
-                color,
-                linewidth,
-                head_length,
-                head_width,
-                font_size,
-                clip_text,
-                clip_ha,
-                clip_va,
-                clip_pad_pt,
-            } => {
-                if let (Some((tx, ty)), Some((sx_pt, sy_pt))) = (
-                    mapper.map_point_pt(*x, *y),
-                    mapper.map_point_pt(xytext[0], xytext[1]),
-                ) {
-                    let dx = tx - sx_pt;
-                    let dy = ty - sy_pt;
-                    let len = dx.hypot(dy);
-                    let has_shaft = *linewidth > 0.0;
-                    let lw = linewidth.max(0.6);
-                    if len > 1e-3 && len.is_finite() && color.a > 0.0 {
-                        let ux = dx / len;
-                        let uy = dy / len;
-                        let perp_x = -uy;
-                        let perp_y = ux;
-                        let hl = if has_shaft {
-                            head_length.max(2.0).min(len * 0.7)
-                        } else {
-                            head_length.max(2.0)
-                        };
-                        let hw = 0.5 * head_width.max(1.5);
-                        let shaft_x = tx - ux * hl;
-                        let shaft_y = ty - uy * hl;
-
-                        let (mut csx, mut csy) = (sx_pt, sy_pt);
-                        if has_shaft
-                            && let Some(ctext) = clip_text
-                                .as_deref()
-                                .or(text.as_deref())
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                        {
-                            let eff_ha = clip_ha.unwrap_or_else(|| {
-                                if clip_text.is_none() {
-                                    if dx > 2.0 {
-                                        TextAlign::Right
-                                    } else if dx < -2.0 {
-                                        TextAlign::Left
-                                    } else {
-                                        TextAlign::Center
-                                    }
-                                } else {
-                                    TextAlign::Left
-                                }
-                            });
-                            let eff_va = clip_va.unwrap_or(TextVAlign::Center);
-                            let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                            let font_stack = theme.font_family_stack();
-                            let (nx, ny) = clip_arrow_tail_to_text_bbox_for_family(
-                                sx_pt,
-                                sy_pt,
-                                tx,
-                                ty,
-                                ctext,
-                                font_size.unwrap_or(theme.font_size),
-                                eff_ha,
-                                eff_va,
-                                eff_pad,
-                                font_stack.as_ref(),
-                            );
-                            let max_move = (len - hl).max(0.0);
-                            if (nx - sx_pt).hypot(ny - sy_pt) < max_move {
-                                csx = nx;
-                                csy = ny;
-                            } else {
-                                csx = shaft_x;
-                                csy = shaft_y;
-                            }
-                        }
-
-                        if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
-                            let stroke = Stroke {
-                                width: (lw as f32) * scale,
-                                line_cap: LineCap::Round,
-                                ..Stroke::default()
-                            };
-                            stroke_segment(
-                                pixmap,
-                                (csx * sx) as f32,
-                                (csy * sy) as f32,
-                                (shaft_x * sx) as f32,
-                                (shaft_y * sy) as f32,
-                                *color,
-                                1.0,
-                                &stroke,
-                                Some(clip_mask),
-                            );
-                        }
-
-                        let bx1 = shaft_x + perp_x * hw;
-                        let by1 = shaft_y + perp_y * hw;
-                        let bx2 = shaft_x - perp_x * hw;
-                        let by2 = shaft_y - perp_y * hw;
-                        let mut pb = PathBuilder::new();
-                        pb.move_to((tx * sx) as f32, (ty * sy) as f32);
-                        pb.line_to((bx1 * sx) as f32, (by1 * sy) as f32);
-                        pb.line_to((bx2 * sx) as f32, (by2 * sy) as f32);
-                        pb.close();
-                        if let Some(path) = pb.finish() {
-                            let paint = solid_paint(*color, 1.0, true);
-                            pixmap.fill_path(
-                                &path,
-                                &paint,
-                                FillRule::Winding,
-                                Transform::identity(),
-                                Some(clip_mask),
-                            );
-                        }
-                    }
-
-                    if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                        let align = if dx > 2.0 {
-                            TextAlign::Right
-                        } else if dx < -2.0 {
-                            TextAlign::Left
-                        } else {
-                            TextAlign::Center
-                        };
-                        let (ox, oy) = if len > 1e-3 {
-                            (-2.5 * dx / len, -2.5 * dy / len)
-                        } else {
-                            (0.0, 0.0)
-                        };
-                        let arrow_label = TextLabel {
-                            text: lbl.to_string(),
-                            x_pt: sx_pt + ox,
-                            y_pt: sy_pt + oy,
-                            font_size_pt: font_size.unwrap_or(theme.font_size),
-                            weight: FontWeight::Normal,
-                            color: *color,
-                            align,
-                            rotation_deg: 0.0,
-                            border_color: None,
-                            border_width_pt: 0.0,
-                            bbox: None,
-                            linespacing: None,
-                        };
-                        let w = pixmap.width();
-                        let h = pixmap.height();
-                        crate::text::composite_labels_premul_with_family(
-                            pixmap.data_mut(),
-                            w,
-                            h,
-                            &[arrow_label],
-                            dpi,
-                            font_stack,
-                            Some(clip_mask.data()),
-                        )?;
-                    }
-                }
-            }
-            _ => {}
+        if patch.zorder().is_some() || patch.is_reference() {
+            continue;
         }
+        render_single_shape_patch_direct(
+            pixmap, patch, mapper, theme, sx, sy, scale, dpi, font_stack, clip_mask,
+        )?;
     }
     Ok(())
 }
@@ -3226,9 +3259,6 @@ fn render_axes_series_and_patches_direct(
     clip_mask: &Mask,
     decimate_lines: bool,
 ) -> Result<(), WgpuError> {
-    let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
-    series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -3236,47 +3266,41 @@ fn render_axes_series_and_patches_direct(
         .map(series_zorder)
         .max();
 
-    if let Some(bg_z) = max_bg_raster_z {
-        for patch in &ax.patches {
-            if matches!(
-                patch,
-                PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
-            ) {
-                render_single_ref_patch_direct(
-                    pixmap, patch, mapper, theme, sx, sy, scale, clip_mask,
-                );
-            }
+    // 1. Default-zorder reference patches drawn behind series (unless bg raster promotes HLine/VLine)
+    for patch in &ax.patches {
+        if patch.zorder().is_some() {
+            continue;
         }
-        let mut items: Vec<(i32, u8, usize)> =
-            Vec::with_capacity(series_order.len() + ax.patches.len());
-        for &idx in &series_order {
-            items.push((series_zorder(&ax.series[idx]), 1, idx));
+        let draw_underlay = if max_bg_raster_z.is_some() {
+            matches!(patch, PatchSpec::HSpan { .. } | PatchSpec::VSpan { .. })
+        } else {
+            patch.is_reference()
+        };
+        if draw_underlay {
+            render_single_ref_patch_direct(pixmap, patch, mapper, theme, sx, sy, scale, clip_mask);
         }
-        for (pidx, patch) in ax.patches.iter().enumerate() {
-            match patch {
-                PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } => {
-                    items.push((*z, 0, pidx));
-                }
-                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
-                    items.push((bg_z, 2, pidx));
-                }
-                _ => {}
-            }
+    }
+
+    // 2. Interleaved series + explicit-zorder ref/shape patches (+ bg-raster default HLine/VLine)
+    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(ax.series.len() + ax.patches.len());
+    for (i, s) in ax.series.iter().enumerate() {
+        items.push((series_zorder(s), 1, i));
+    }
+    for (j, patch) in ax.patches.iter().enumerate() {
+        if let Some(z) = patch.zorder() {
+            let kind = if patch.is_reference() { 0 } else { 3 };
+            items.push((z, kind, j));
+        } else if let Some(bg_z) = max_bg_raster_z
+            && matches!(patch, PatchSpec::HLine { .. } | PatchSpec::VLine { .. })
+        {
+            items.push((bg_z, 2, j));
         }
-        items.sort_by_key(|&(z, kind, _)| (z, kind));
-        for (_, kind, idx) in items {
-            if kind == 1 {
+    }
+    items.sort_by_key(|&(z, kind, _)| (z, kind));
+
+    for (_, kind, idx) in items {
+        match kind {
+            1 => {
                 render_single_series_direct(
                     pixmap,
                     spec,
@@ -3288,7 +3312,22 @@ fn render_axes_series_and_patches_direct(
                     clip_mask,
                     decimate_lines,
                 )?;
-            } else {
+            }
+            3 => {
+                render_single_shape_patch_direct(
+                    pixmap,
+                    &ax.patches[idx],
+                    mapper,
+                    theme,
+                    sx,
+                    sy,
+                    scale,
+                    dpi,
+                    font_stack,
+                    clip_mask,
+                )?;
+            }
+            _ => {
                 render_single_ref_patch_direct(
                     pixmap,
                     &ax.patches[idx],
@@ -3301,105 +3340,9 @@ fn render_axes_series_and_patches_direct(
                 );
             }
         }
-    } else {
-        for patch in &ax.patches {
-            if matches!(
-                patch,
-                PatchSpec::HSpan { zorder: None, .. }
-                    | PatchSpec::VSpan { zorder: None, .. }
-                    | PatchSpec::HLine { zorder: None, .. }
-                    | PatchSpec::VLine { zorder: None, .. }
-            ) {
-                render_single_ref_patch_direct(
-                    pixmap, patch, mapper, theme, sx, sy, scale, clip_mask,
-                );
-            }
-        }
-        let has_z_reflines = ax.patches.iter().any(|p| {
-            matches!(
-                p,
-                PatchSpec::HLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::HSpan {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VSpan {
-                    zorder: Some(_),
-                    ..
-                }
-            )
-        });
-        if has_z_reflines {
-            let mut items: Vec<(i32, u8, usize)> =
-                Vec::with_capacity(series_order.len() + ax.patches.len());
-            for &idx in &series_order {
-                items.push((series_zorder(&ax.series[idx]), 1, idx));
-            }
-            for (pidx, patch) in ax.patches.iter().enumerate() {
-                if let PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } = patch
-                {
-                    items.push((*z, 0, pidx));
-                }
-            }
-            items.sort_by_key(|&(z, kind, _)| (z, kind));
-            for (_, kind, idx) in items {
-                if kind == 1 {
-                    render_single_series_direct(
-                        pixmap,
-                        spec,
-                        &ax.series[idx],
-                        mapper,
-                        theme,
-                        scale,
-                        clip_box_px,
-                        clip_mask,
-                        decimate_lines,
-                    )?;
-                } else {
-                    render_single_ref_patch_direct(
-                        pixmap,
-                        &ax.patches[idx],
-                        mapper,
-                        theme,
-                        sx,
-                        sy,
-                        scale,
-                        clip_mask,
-                    );
-                }
-            }
-        } else {
-            for &idx in &series_order {
-                render_single_series_direct(
-                    pixmap,
-                    spec,
-                    &ax.series[idx],
-                    mapper,
-                    theme,
-                    scale,
-                    clip_box_px,
-                    clip_mask,
-                    decimate_lines,
-                )?;
-            }
-        }
     }
 
+    // 3. Default-zorder shape patches drawn on top of series
     render_shape_patches_direct(
         pixmap,
         &ax.patches,
@@ -3452,10 +3395,11 @@ fn render_single_annotation_direct(
         // strictly occlude previously painted text in painter's order.
         flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
 
-        let (tw, th) = measure_text_size_for_family_with_linespacing(
+        let (tw, th) = measure_text_size_for_family_styled(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
+            ann.italic,
             ls,
             theme_font_stack.as_ref(),
         );
@@ -3539,6 +3483,7 @@ fn render_single_annotation_direct(
         },
         bbox: None,
         linespacing: ann.linespacing,
+        italic: ann.italic,
     });
     Ok(())
 }
@@ -3758,6 +3703,7 @@ fn render_twin_chrome_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
 
@@ -3942,6 +3888,7 @@ fn render_twin_chrome_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
 
@@ -4006,10 +3953,11 @@ fn push_styled_positioned_label_direct(
     if bbox {
         flush_labels_to_pixmap(pixmap, labels, dpi, font_stack)?;
         let theme_font_stack = theme.font_family_stack();
-        let (tw, th) = measure_text_size_for_family_with_linespacing(
+        let (tw, th) = measure_text_size_for_family_styled(
             &t.text,
             t.font_size,
             t.weight == FontWeight::Bold,
+            false,
             DEFAULT_LINESPACING,
             theme_font_stack.as_ref(),
         );
@@ -4061,6 +4009,7 @@ fn push_styled_positioned_label_direct(
         border_width_pt: if border { 2.5 } else { 0.0 },
         bbox: None,
         linespacing: None,
+        italic: false,
     });
     Ok(())
 }
@@ -4914,6 +4863,7 @@ fn render_axes_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
             if x_lbls_top {
@@ -4938,6 +4888,7 @@ fn render_axes_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -5043,6 +4994,7 @@ fn render_axes_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
             if y_lbls_right {
@@ -5060,6 +5012,7 @@ fn render_axes_direct(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -6126,6 +6079,7 @@ fn render_colorbar_direct(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -6160,6 +6114,7 @@ fn render_colorbar_direct(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -6194,6 +6149,7 @@ fn render_colorbar_direct(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -6228,6 +6184,7 @@ fn render_colorbar_direct(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -6580,6 +6537,7 @@ fn render_legend_direct(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }

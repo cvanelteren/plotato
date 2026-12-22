@@ -1069,10 +1069,45 @@ def _parse_pctile_spec(
     return (tail, 100.0 - tail)
 
 
+def _coerce_mpl_rotation_to_svg_deg(rotation: float | str) -> float:
+    """Convert Matplotlib CCW-positive ``rotation`` (or ``'vertical'``/``'horizontal'``)
+    to Plotato's screen-space CW-positive ``rotation_deg`` (matching SVG ``rotate()``)."""
+    if isinstance(rotation, str):
+        s = rotation.strip().lower()
+        if s == "vertical":
+            val = 90.0
+        elif s == "horizontal":
+            val = 0.0
+        else:
+            val = float(s)
+    else:
+        val = float(rotation)
+    return 0.0 if val == 0.0 else -val
+
+
+def _coerce_fontstyle_italic(
+    fontstyle: str | None = None,
+    style: str | None = None,
+) -> bool:
+    raw = fontstyle if fontstyle is not None else style
+    if raw is None:
+        return False
+    s = str(raw).strip().lower()
+    if s in ("italic", "oblique", "slanted"):
+        return True
+    if s in ("normal", "roman", "regular", "upright", ""):
+        return False
+    raise ValueError(
+        f"Unsupported fontstyle {raw!r}; expected 'normal', 'italic', or 'oblique'"
+    )
+
+
 def _resolve_text_style(
     *,
-    rotation: float | None = None,
+    rotation: float | str | None = None,
     rotation_deg: float | None = None,
+    fontstyle: str | None = None,
+    style: str | None = None,
     border: bool | None = None,
     bordercolor: str | None = None,
     borderwidth: float | None = None,
@@ -1085,8 +1120,11 @@ def _resolve_text_style(
     eff_rot = (
         float(rotation_deg)
         if rotation_deg is not None
-        else (float(rotation) if rotation is not None else None)
+        else (
+            _coerce_mpl_rotation_to_svg_deg(rotation) if rotation is not None else None
+        )
     )
+    eff_italic = _coerce_fontstyle_italic(fontstyle=fontstyle, style=style)
     if border is False:
         b_col: str | None = None
         b_w: float | None = 0.0
@@ -1172,6 +1210,7 @@ def _resolve_text_style(
 
     return {
         "rotation_deg": eff_rot,
+        "italic": eff_italic,
         "border_color": b_col,
         "border_width": b_w,
         "bbox_facecolor": fc,
@@ -12488,6 +12527,7 @@ class Axes:
         linewidth: float | None = None,
         alpha: float = 1.0,
         hatch: str | None = None,
+        zorder: int | float | None = None,
     ) -> Axes:
         """Add a rectangle patch (`add_rect((x, y), width, height)` or `add_rect(x, y, width, height)`)."""
         if isinstance(x_or_xy, (tuple, list, np.ndarray)):
@@ -12511,6 +12551,7 @@ class Axes:
             edgewidth=edgewidth if edgewidth is not None else linewidth,
             alpha=float(alpha),
             hatch=hatch,
+            zorder=round(float(zorder)) if zorder is not None else None,
         )
         return self
 
@@ -12527,6 +12568,7 @@ class Axes:
         linewidth: float | None = None,
         alpha: float = 1.0,
         hatch: str | None = None,
+        zorder: int | float | None = None,
     ) -> Axes:
         """Add a circle patch (`add_circle((cx, cy), radius)` or `add_circle(cx, cy, radius)`)."""
         if isinstance(cx_or_xy, (tuple, list, np.ndarray)):
@@ -12549,6 +12591,7 @@ class Axes:
             edgewidth=edgewidth if edgewidth is not None else linewidth,
             alpha=float(alpha),
             hatch=hatch,
+            zorder=round(float(zorder)) if zorder is not None else None,
         )
         return self
 
@@ -12563,6 +12606,7 @@ class Axes:
         linewidth: float | None = None,
         alpha: float = 1.0,
         hatch: str | None = None,
+        zorder: int | float | None = None,
     ) -> Axes:
         """Add a closed polygon patch from `(N, 2)` coordinates."""
         pts = np.asarray(points, dtype=np.float64)
@@ -12574,6 +12618,7 @@ class Axes:
             edgewidth=edgewidth if edgewidth is not None else linewidth,
             alpha=float(alpha),
             hatch=hatch,
+            zorder=round(float(zorder)) if zorder is not None else None,
         )
         return self
 
@@ -12593,11 +12638,13 @@ class Axes:
         verticalalignment: str | None = None,
         weight: str | None = None,
         fontweight: str | None = None,
+        fontstyle: str | None = None,
+        style: str | None = None,
         linespacing: float | None = None,
         align: str | None = None,
         transform: Any = None,
         in_axes_fraction: bool | None = None,
-        rotation: float | None = None,
+        rotation: float | str | None = None,
         rotation_deg: float | None = None,
         border: bool | None = None,
         bordercolor: str | None = None,
@@ -12686,6 +12733,8 @@ class Axes:
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
+            fontstyle=fontstyle,
+            style=style,
             border=border,
             bordercolor=bordercolor,
             borderwidth=borderwidth,
@@ -12821,6 +12870,8 @@ class Axes:
         verticalalignment: str | None = None,
         weight: str | None = None,
         fontweight: str | None = None,
+        fontstyle: str | None = None,
+        style: str | None = None,
         linespacing: float | None = None,
         align: str | None = None,
         transform: Any = None,
@@ -12829,7 +12880,7 @@ class Axes:
         lw: float | None = None,
         head_length: float = 6.0,
         head_width: float = 4.0,
-        rotation: float | None = None,
+        rotation: float | str | None = None,
         rotation_deg: float | None = None,
         border: bool | None = None,
         bordercolor: str | None = None,
@@ -12935,6 +12986,8 @@ class Axes:
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
+            fontstyle=fontstyle,
+            style=style,
             border=border,
             bordercolor=bordercolor,
             borderwidth=borderwidth,

@@ -1081,6 +1081,7 @@ impl<'a> AxesHandle<'a> {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         self
     }
@@ -1107,6 +1108,11 @@ impl<'a> AxesHandle<'a> {
             clip_ha: None,
             clip_va: None,
             clip_pad_pt: None,
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
         self
     }

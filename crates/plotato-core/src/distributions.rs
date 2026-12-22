@@ -335,6 +335,7 @@ pub fn apply_raincloud(
                     edgewidth,
                     alpha: cloud_alpha,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
         }
@@ -410,6 +411,7 @@ pub fn apply_raincloud(
                 edgewidth: edgewidth.max(0.85),
                 alpha: box_alpha,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
 
             // Bold median bar rendered as a crisp patch immediately on top of the quartile box
@@ -438,6 +440,7 @@ pub fn apply_raincloud(
                 edgewidth: 0.0,
                 alpha: 1.0,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
 
             // Optional contrasting diamond mean marker rendered on top of the box
@@ -457,6 +460,7 @@ pub fn apply_raincloud(
                     edgewidth: edgewidth.max(0.85),
                     alpha: 1.0,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
         }
@@ -760,6 +764,7 @@ pub fn apply_ridgeline(
             edgewidth: lw,
             alpha,
             hatch: HatchPattern::None,
+            zorder: None,
         });
 
         // 2. Top ridge contour (`SeriesSpec::Line`) with monotonically increasing `zorder`
@@ -821,6 +826,7 @@ pub fn apply_ridgeline(
                     edgewidth: 0.0,
                     alpha: 0.92,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
         }

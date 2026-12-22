@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use fontdue::{Font, FontSettings, Metrics};
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
-    TextAlign, has_rich_mathtext, is_combining_mark, layout_mathtext_with_linespacing,
+    TextAlign, has_rich_mathtext, is_combining_mark, layout_mathtext_with_linespacing_styled,
     parse_mathtext_lines,
 };
 
@@ -71,6 +71,7 @@ pub struct TextLabel {
     pub y_pt: f64,
     pub font_size_pt: f64,
     pub weight: FontWeight,
+    pub italic: bool,
     pub color: Color,
     pub align: TextAlign,
     pub rotation_deg: f64,
@@ -81,10 +82,22 @@ pub struct TextLabel {
 }
 
 /// Measure formatted text width and height in typographic points (`pt`).
+#[allow(dead_code)]
 pub(crate) fn measure_text_box_pt_with_linespacing(
     text: &str,
     font_size_pt: f64,
     weight: FontWeight,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
+    measure_text_box_pt_styled(text, font_size_pt, weight, false, linespacing, font_family)
+}
+
+pub(crate) fn measure_text_box_pt_styled(
+    text: &str,
+    font_size_pt: f64,
+    weight: FontWeight,
+    italic: bool,
     linespacing: f64,
     font_family: &str,
 ) -> (f64, f64) {
@@ -98,20 +111,22 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
         DEFAULT_LINESPACING
     };
     if has_rich_mathtext(text) {
-        let layout = layout_mathtext_with_linespacing(
+        let layout = layout_mathtext_with_linespacing_styled(
             text,
             font_size_pt,
             matches!(weight, FontWeight::Bold),
+            italic,
             ls,
             font_family,
         );
         return (layout.width_pt, layout.height_pt);
     }
     let Some(fonts) = load_fonts_for_family(font_family) else {
-        return plotato_style::estimate_text_size_for_family_with_linespacing(
+        return plotato_style::measure_text_size_for_family_styled(
             text,
             font_size_pt,
             matches!(weight, FontWeight::Bold),
+            italic,
             ls,
             font_family,
         );
@@ -121,7 +136,13 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
     let mut max_w = 0.0_f64;
     for line in &lines {
         if !line.is_empty() {
-            max_w = max_w.max(measure_runs_width_px(fonts.as_ref(), weight, line, px_size) as f64);
+            max_w = max_w.max(measure_runs_width_px_styled(
+                fonts.as_ref(),
+                weight,
+                italic,
+                line,
+                px_size,
+            ) as f64);
         }
     }
     let h = font_size_pt * ls * (n_lines as f64);
@@ -136,6 +157,7 @@ pub(crate) struct FontPack {
     bold_italic: OnceLock<Option<Font>>,
     mono: OnceLock<Option<Font>>,
     fallback: OnceLock<Option<Font>>,
+    fallback_italic: OnceLock<Option<Font>>,
     fallback_math: OnceLock<Option<Font>>,
     fallback_user_db: Option<Arc<fontdb::Database>>,
 }
@@ -155,6 +177,7 @@ impl FontPack {
             bold_italic: OnceLock::new(),
             mono: OnceLock::new(),
             fallback: OnceLock::new(),
+            fallback_italic: OnceLock::new(),
             fallback_math: OnceLock::new(),
             fallback_user_db,
         }
@@ -206,6 +229,9 @@ impl FontPack {
             if !fast_db.is_empty()
                 && let Some(f) = try_in(fast_db, cand)
             {
+                return Some(f);
+            }
+            if let Some(f) = try_in(system_font_db(), cand) {
                 return Some(f);
             }
         }
@@ -314,6 +340,7 @@ impl FontPack {
             .as_ref()
     }
 
+    #[allow(dead_code)]
     fn font_for_char(&self, weight: FontWeight, ch: char) -> (u8, &Font) {
         let style = if matches!(weight, FontWeight::Bold) {
             MathFontStyle::Bold
@@ -323,10 +350,48 @@ impl FontPack {
         self.font_for_char_styled(style, ch)
     }
 
+    fn fallback_italic_font(&self) -> Option<&Font> {
+        self.fallback_italic
+            .get_or_init(|| {
+                let try_in = |db: &fontdb::Database| -> Option<Font> {
+                    for &cand in FALLBACK_CANDIDATES {
+                        for st in [fontdb::Style::Italic, fontdb::Style::Oblique] {
+                            let q = fontdb::Query {
+                                families: &[fontdb::Family::Name(cand)],
+                                weight: fontdb::Weight::NORMAL,
+                                stretch: fontdb::Stretch::Normal,
+                                style: st,
+                            };
+                            if let Some(id) = db.query(&q)
+                                && let Some(f) = try_load_font(db, id)
+                            {
+                                return Some(f);
+                            }
+                        }
+                    }
+                    None
+                };
+                let fast_db = fast_system_font_db();
+                if !fast_db.is_empty()
+                    && let Some(f) = try_in(fast_db)
+                {
+                    return Some(f);
+                }
+                try_in(system_font_db())
+            })
+            .as_ref()
+    }
+
     fn font_for_char_styled(&self, style: MathFontStyle, ch: char) -> (u8, &Font) {
         let (slot, primary) = self.select_math_style(style);
         if primary.lookup_glyph_index(ch) != 0 {
             return (slot, primary);
+        }
+        if style.is_italic()
+            && let Some(fbi) = self.fallback_italic_font()
+            && fbi.lookup_glyph_index(ch) != 0
+        {
+            return (7, fbi);
         }
         if let Some(fb) = self.fallback_font()
             && fb.lookup_glyph_index(ch) != 0
@@ -991,10 +1056,11 @@ fn composite_labels_with_order(
         let mut max_ly = i32::MIN;
 
         if has_rich_mathtext(&label.text) {
-            let layout = layout_mathtext_with_linespacing(
+            let layout = layout_mathtext_with_linespacing_styled(
                 &label.text,
                 label.font_size_pt,
                 matches!(label.weight, FontWeight::Bold),
+                label.italic,
                 ls as f64,
                 font_family,
             );
@@ -1157,8 +1223,13 @@ fn composite_labels_with_order(
                 if line_runs.is_empty() {
                     continue;
                 }
-                let line_w =
-                    measure_runs_width_px(fonts.as_ref(), label.weight, line_runs, px_size);
+                let line_w = measure_runs_width_px_styled(
+                    fonts.as_ref(),
+                    label.weight,
+                    label.italic,
+                    line_runs,
+                    px_size,
+                );
                 let start_x = match label.align {
                     TextAlign::Left => 0.0,
                     TextAlign::Center => -0.5 * line_w,
@@ -1178,13 +1249,21 @@ fn composite_labels_with_order(
                             ((px_size * 0.70).clamp(1.0, 512.0), 0.24 * px_size)
                         }
                     };
+                    let eff_italic = run.effective_italic(label.italic);
+                    let run_math_style =
+                        match (matches!(label.weight, FontWeight::Bold), eff_italic) {
+                            (false, false) => MathFontStyle::Normal,
+                            (true, false) => MathFontStyle::Bold,
+                            (false, true) => MathFontStyle::Italic,
+                            (true, true) => MathFontStyle::BoldItalic,
+                        };
                     let run_size_key = (run_px * 16.0).round() as u32;
                     let baseline_y = base_baseline_y + y_off_px;
                     let mut prev_ch: Option<(u8, char)> = None;
                     let mut last_base_box: Option<(f32, f32)> = None; // (center_x, top_y)
 
                     for ch in run.text.chars() {
-                        let (font_slot, font) = fonts.font_for_char(label.weight, ch);
+                        let (font_slot, font) = fonts.font_for_char_styled(run_math_style, ch);
                         if is_combining_mark(ch) {
                             let key = (font_slot, ch, run_size_key);
                             let (metrics, _) = glyph_cache
@@ -1688,14 +1767,19 @@ fn blit_mask_rot_neg90(
     }
 }
 
-fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_size: f32) -> f32 {
+fn measure_line_width_px_styled(
+    fonts: &FontPack,
+    style: MathFontStyle,
+    line: &str,
+    px_size: f32,
+) -> f32 {
     let mut w = 0.0_f32;
     let mut prev: Option<(u8, char)> = None;
     for ch in line.chars() {
         if is_combining_mark(ch) {
             continue;
         }
-        let (slot, font) = fonts.font_for_char(weight, ch);
+        let (slot, font) = fonts.font_for_char_styled(style, ch);
         if let Some((ps, p)) = prev
             && ps == slot
             && let Some(kern) = font.horizontal_kern(p, ch, px_size)
@@ -1708,12 +1792,14 @@ fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_si
     w
 }
 
-fn measure_runs_width_px(
+fn measure_runs_width_px_styled(
     fonts: &FontPack,
     weight: FontWeight,
+    base_italic: bool,
     runs: &[MathRun],
     px_size: f32,
 ) -> f32 {
+    let bold = matches!(weight, FontWeight::Bold);
     let mut w = 0.0_f32;
     for run in runs {
         let run_px = match run.style {
@@ -1722,7 +1808,14 @@ fn measure_runs_width_px(
                 (px_size * 0.70).clamp(1.0, 512.0)
             }
         };
-        w += measure_line_width_px(fonts, weight, &run.text, run_px);
+        let eff_italic = run.effective_italic(base_italic);
+        let style = match (bold, eff_italic) {
+            (false, false) => MathFontStyle::Normal,
+            (true, false) => MathFontStyle::Bold,
+            (false, true) => MathFontStyle::Italic,
+            (true, true) => MathFontStyle::BoldItalic,
+        };
+        w += measure_line_width_px_styled(fonts, style, &run.text, run_px);
     }
     w
 }
@@ -2090,6 +2183,7 @@ mod tests {
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             };
             composite_labels(&mut pixels, 160, 60, &[label], 72.0).unwrap();
             let drawn = pixels.chunks_exact(4).filter(|p| p[0] < 240).count();
@@ -2176,6 +2270,7 @@ mod tests {
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         };
         composite_labels(&mut pixels, 320, 120, &[label], 72.0).unwrap();
         let dark_pixels = pixels

@@ -177,6 +177,7 @@ pub fn add_rounded_rect(
         edgewidth,
         alpha: alpha.clamp(0.0, 1.0),
         hatch: HatchPattern::None,
+        zorder: None,
     });
 }
 
@@ -305,6 +306,7 @@ pub fn add_curved_arrow(
         edgewidth: 0.4,
         alpha: clamped_alpha,
         hatch: HatchPattern::None,
+        zorder: None,
     });
 }
 
@@ -363,6 +365,7 @@ fn push_card_annotation(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
 }
 
@@ -567,6 +570,7 @@ pub fn apply_card(axes: &mut AxesSpec, card: &CardSpec, dark: bool) {
                 edgewidth: 0.0,
                 alpha: 0.85,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
         }
         cursor_y -= 0.06 * h;

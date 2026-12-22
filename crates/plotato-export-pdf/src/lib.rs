@@ -313,6 +313,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
         fig.add_legend(
@@ -1243,6 +1244,7 @@ mod tests {
                 edgewidth: 0.6,
                 alpha: 0.35,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Circle {
                 cx: 3.5,
@@ -1253,6 +1255,7 @@ mod tests {
                 edgewidth: 0.5,
                 alpha: 0.4,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Polygon {
                 points: vec![[0.2, 1.5], [0.8, 1.5], [0.5, 2.2]],
@@ -1261,6 +1264,7 @@ mod tests {
                 edgewidth: 0.0,
                 alpha: 0.4,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: 2.0,
@@ -1276,6 +1280,11 @@ mod tests {
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                zorder: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
             });
         }
 
@@ -1524,6 +1533,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.4,
                 hatch: HatchPattern::BackSlash,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Circle {
                 cx: 3.0,
@@ -1534,6 +1544,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.45,
                 hatch: HatchPattern::Dots,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Polygon {
                 points: vec![[2.2, 0.5], [3.6, 0.5], [2.9, 1.8]],
@@ -1542,6 +1553,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.45,
                 hatch: HatchPattern::Cross,
+                zorder: None,
             });
         }
 
@@ -1922,6 +1934,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
         if let Some(ax2) = fig.axes_mut(2) {
@@ -2298,6 +2311,7 @@ mod tests {
                 bbox_pad: 2.5,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
 
@@ -3121,6 +3135,7 @@ mod tests {
             edgewidth: 0.8,
             alpha: 0.6,
             hatch: HatchPattern::Slash,
+            zorder: None,
         });
         ax.add_patch(plotato_core::PatchSpec::Rect {
             x: -5.0e6,
@@ -3132,6 +3147,7 @@ mod tests {
             edgewidth: 0.8,
             alpha: 0.5,
             hatch: HatchPattern::Dots,
+            zorder: None,
         });
         ax.add_patch(plotato_core::PatchSpec::Polygon {
             points: vec![
@@ -3145,6 +3161,7 @@ mod tests {
             edgewidth: 0.8,
             alpha: 0.4,
             hatch: HatchPattern::Cross,
+            zorder: None,
         });
 
         let t0 = std::time::Instant::now();
@@ -3195,6 +3212,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
         assert_valid_pdf(&pdf);
@@ -3889,6 +3907,7 @@ mod tests {
             bbox_pad: 3.0,
             bbox_radius_pt: Some(4.0),
             bbox_linewidth: Some(1.2),
+            italic: false,
         });
         fig.axes[1].series.push(SeriesSpec::Contour {
             x: vec![0.0, 1.0, 2.0],
