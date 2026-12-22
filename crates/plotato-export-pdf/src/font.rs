@@ -11,8 +11,9 @@ use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use plotato_layout::PositionedText;
 use plotato_style::{
-    Color, DEFAULT_LINESPACING, FontWeight, MathRun, MathRunStyle, TextAlign, TextVAlign,
-    estimate_text_size, parse_mathtext_lines, valign_center_y_with_linespacing,
+    Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
+    TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, layout_mathtext_with_linespacing,
+    parse_mathtext_lines, valign_center_y_with_linespacing,
 };
 
 use crate::PdfError;
@@ -49,16 +50,71 @@ const MONO_CANDIDATES: &[&str] = &[
     "Nimbus Mono PS",
 ];
 
+const FALLBACK_SANS_CANDIDATES: &[&str] =
+    &["DejaVu Sans", "Noto Sans", "FreeSans", "Liberation Sans"];
+
+const FALLBACK_MATH_CANDIDATES: &[&str] = &[
+    "DejaVu Math TeX Gyre",
+    "TeX Gyre Termes Math",
+    "STIX Two Math",
+    "STIXGeneral",
+    "Cambria Math",
+];
+
 #[derive(Clone)]
 pub(crate) struct LoadedFont {
     pub font: Font,
     metrics: Option<Arc<OpenTypeAdvance>>,
 }
 
-#[derive(Clone)]
+impl LoadedFont {
+    #[inline]
+    fn has_char(&self, ch: char) -> bool {
+        self.metrics
+            .as_ref()
+            .is_none_or(|m| m.cmap.contains_key(&(ch as u32)))
+    }
+
+    fn measure_width(&self, text: &str, font_size: f64, bold: bool) -> f64 {
+        if let Some(metrics) = &self.metrics {
+            metrics.measure_width(text, font_size)
+        } else {
+            estimate_text_size(text, font_size, bold).0
+        }
+    }
+}
+
 pub(crate) struct FontPack {
     pub regular: LoadedFont,
     pub bold: LoadedFont,
+    family_spec: String,
+    user_db: Option<Arc<fontdb::Database>>,
+    italic: OnceLock<Option<LoadedFont>>,
+    bold_italic: OnceLock<Option<LoadedFont>>,
+    mono: OnceLock<Option<LoadedFont>>,
+    fallback_sans: OnceLock<Option<LoadedFont>>,
+    fallback_math: OnceLock<Option<LoadedFont>>,
+}
+
+impl FontPack {
+    fn new(
+        regular: LoadedFont,
+        bold: LoadedFont,
+        family_spec: String,
+        user_db: Option<Arc<fontdb::Database>>,
+    ) -> Self {
+        Self {
+            regular,
+            bold,
+            family_spec,
+            user_db,
+            italic: OnceLock::new(),
+            bold_italic: OnceLock::new(),
+            mono: OnceLock::new(),
+            fallback_sans: OnceLock::new(),
+            fallback_math: OnceLock::new(),
+        }
+    }
 }
 
 type CustomDefaultFontsCache = RwLock<Option<(u64, &'static FontPack)>>;
@@ -113,7 +169,7 @@ fn load_system_default_fonts() -> Result<&'static FontPack, PdfError> {
             "no usable TrueType/OpenType font found in system font database".to_string()
         })?;
         let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
-        Ok(FontPack { regular, bold })
+        Ok(FontPack::new(regular, bold, String::new(), None))
     });
     match res {
         Ok(pack) => Ok(pack),
@@ -182,7 +238,12 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
         })?;
         let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
             .unwrap_or_else(|| regular.clone());
-        Box::leak(Box::new(FontPack { regular, bold }))
+        Box::leak(Box::new(FontPack::new(
+            regular,
+            bold,
+            String::new(),
+            Some(user_db),
+        )))
     };
 
     *guard = Some((generation, pack));
@@ -294,7 +355,12 @@ pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPa
     let pack: &'static FontPack = if let Some(reg) = regular {
         let bold = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::BOLD)
             .unwrap_or_else(|| reg.clone());
-        Box::leak(Box::new(FontPack { regular: reg, bold }))
+        Box::leak(Box::new(FontPack::new(
+            reg,
+            bold,
+            trimmed.to_string(),
+            user_db_arc.filter(|db| !db.is_empty()),
+        )))
     } else {
         load_default_fonts()?
     };
@@ -430,13 +496,160 @@ impl FontPack {
         }
     }
 
-    pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
-        let loaded = self.select(weight);
-        if let Some(metrics) = &loaded.metrics {
-            metrics.measure_width(text, font_size)
-        } else {
-            estimate_text_size(text, font_size, weight == FontWeight::Bold).0
+    fn load_styled_face(&self, weight: fontdb::Weight, style: fontdb::Style) -> Option<LoadedFont> {
+        let sys_db = system_font_db();
+        let udb = self.user_db.as_deref();
+        let try_in = |db: &fontdb::Database, fam: &str| -> Option<LoadedFont> {
+            for st in [style, fontdb::Style::Oblique] {
+                let q = fontdb::Query {
+                    families: &[fontdb::Family::Name(fam)],
+                    weight,
+                    stretch: fontdb::Stretch::Normal,
+                    style: st,
+                };
+                if let Some(id) = db.query(&q)
+                    && let Some(loaded) = try_load_face(db, id)
+                {
+                    return Some(loaded);
+                }
+                if style == fontdb::Style::Normal {
+                    break;
+                }
+            }
+            None
+        };
+        if !self.family_spec.is_empty() {
+            for raw in self.family_spec.split(',') {
+                let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
+                if tok.is_empty() {
+                    continue;
+                }
+                if let Some(u) = udb
+                    && let Some(f) = try_in(u, tok)
+                {
+                    return Some(f);
+                }
+                if let Some(f) = try_in(sys_db, tok) {
+                    return Some(f);
+                }
+            }
         }
+        for &cand in SANS_CANDIDATES {
+            if let Some(u) = udb
+                && let Some(f) = try_in(u, cand)
+            {
+                return Some(f);
+            }
+            if let Some(f) = try_in(sys_db, cand) {
+                return Some(f);
+            }
+        }
+        None
+    }
+
+    fn select_math_style(&self, style: MathFontStyle) -> &LoadedFont {
+        match style {
+            MathFontStyle::Normal | MathFontStyle::Sans => &self.regular,
+            MathFontStyle::Bold => &self.bold,
+            MathFontStyle::Italic => self
+                .italic
+                .get_or_init(|| {
+                    self.load_styled_face(fontdb::Weight::NORMAL, fontdb::Style::Italic)
+                })
+                .as_ref()
+                .unwrap_or(&self.regular),
+            MathFontStyle::BoldItalic => self
+                .bold_italic
+                .get_or_init(|| self.load_styled_face(fontdb::Weight::BOLD, fontdb::Style::Italic))
+                .as_ref()
+                .unwrap_or(&self.bold),
+            MathFontStyle::Mono => self
+                .mono
+                .get_or_init(|| {
+                    let sys_db = system_font_db();
+                    for &cand in MONO_CANDIDATES {
+                        if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
+                            return Some(f);
+                        }
+                    }
+                    None
+                })
+                .as_ref()
+                .unwrap_or(&self.regular),
+        }
+    }
+
+    fn fallback_sans_font(&self) -> Option<&LoadedFont> {
+        self.fallback_sans
+            .get_or_init(|| {
+                let sys_db = system_font_db();
+                for &cand in FALLBACK_SANS_CANDIDATES {
+                    if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
+                        return Some(f);
+                    }
+                }
+                None
+            })
+            .as_ref()
+    }
+
+    fn fallback_math_font(&self) -> Option<&LoadedFont> {
+        self.fallback_math
+            .get_or_init(|| {
+                let sys_db = system_font_db();
+                for &cand in FALLBACK_MATH_CANDIDATES {
+                    if let Some(f) = query_family_face(sys_db, cand, fontdb::Weight::NORMAL) {
+                        return Some(f);
+                    }
+                }
+                None
+            })
+            .as_ref()
+    }
+
+    fn pick_face_for_char<'a>(&'a self, primary: &'a LoadedFont, ch: char) -> &'a LoadedFont {
+        if primary.has_char(ch) {
+            return primary;
+        }
+        if let Some(fb) = self.fallback_sans_font()
+            && fb.has_char(ch)
+        {
+            return fb;
+        }
+        if let Some(fb) = self.fallback_math_font()
+            && fb.has_char(ch)
+        {
+            return fb;
+        }
+        primary
+    }
+
+    pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
+        let primary = self.select(weight);
+        let bold = weight == FontWeight::Bold;
+        if text.chars().all(|c| primary.has_char(c)) {
+            return primary.measure_width(text, font_size, bold);
+        }
+        let mut total = 0.0_f64;
+        let mut seg = String::new();
+        let mut cur_face: Option<&LoadedFont> = None;
+        for ch in text.chars() {
+            let face = self.pick_face_for_char(primary, ch);
+            if let Some(cf) = cur_face
+                && !std::ptr::eq(cf, face)
+            {
+                total += cf.measure_width(&seg, font_size, bold);
+                seg.clear();
+            }
+            cur_face = Some(face);
+            seg.push(ch);
+        }
+        if let Some(cf) = cur_face
+            && !seg.is_empty()
+        {
+            total += cf.measure_width(&seg, font_size, bold);
+        }
+        total
     }
 
     pub fn measure_runs_width(&self, runs: &[MathRun], font_size: f64, weight: FontWeight) -> f64 {
@@ -452,6 +665,228 @@ impl FontPack {
     }
 }
 
+fn draw_text_with_fallback(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    primary: &LoadedFont,
+    text: &str,
+    start_x: f64,
+    baseline_y: f64,
+    font_size: f64,
+    bold: bool,
+) -> f64 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    if text.chars().all(|c| primary.has_char(c)) {
+        surface.draw_text(
+            Point::from_xy(start_x as f32, baseline_y as f32),
+            primary.font.clone(),
+            font_size as f32,
+            text,
+            false,
+            TextDirection::Auto,
+        );
+        return primary.measure_width(text, font_size, bold);
+    }
+
+    let mut pen_x = start_x;
+    let mut seg = String::new();
+    let mut cur_face: Option<&LoadedFont> = None;
+    for ch in text.chars() {
+        let face = fonts.pick_face_for_char(primary, ch);
+        if let Some(cf) = cur_face
+            && !std::ptr::eq(cf, face)
+        {
+            surface.draw_text(
+                Point::from_xy(pen_x as f32, baseline_y as f32),
+                cf.font.clone(),
+                font_size as f32,
+                &seg,
+                false,
+                TextDirection::Auto,
+            );
+            pen_x += cf.measure_width(&seg, font_size, bold);
+            seg.clear();
+        }
+        cur_face = Some(face);
+        seg.push(ch);
+    }
+    if let Some(cf) = cur_face
+        && !seg.is_empty()
+    {
+        surface.draw_text(
+            Point::from_xy(pen_x as f32, baseline_y as f32),
+            cf.font.clone(),
+            font_size as f32,
+            &seg,
+            false,
+            TextDirection::Auto,
+        );
+        pen_x += cf.measure_width(&seg, font_size, bold);
+    }
+    pen_x - start_x
+}
+
+fn draw_rich_mathtext_pdf(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    layout: &plotato_style::MathLayout,
+    x: f64,
+    y: f64,
+    align: TextAlign,
+    color: Color,
+    halo: Option<(Color, f64)>,
+) {
+    let draw_all_spans = |surface: &mut Surface<'_>| {
+        for (line_idx, line) in layout.lines.iter().enumerate() {
+            let base_y = y + layout.line_baselines_pt[line_idx];
+            let start_x = match align {
+                TextAlign::Left => x,
+                TextAlign::Center => x - 0.5 * line.width_pt,
+                TextAlign::Right => x - line.width_pt,
+            };
+            for span in &line.spans {
+                if span.text.is_empty() {
+                    continue;
+                }
+                let face = fonts.select_math_style(span.font_style);
+                draw_text_with_fallback(
+                    surface,
+                    fonts,
+                    face,
+                    &span.text,
+                    start_x + span.x_pt,
+                    base_y + span.baseline_y_pt,
+                    span.font_size_pt,
+                    span.font_style.is_bold(),
+                );
+            }
+        }
+    };
+
+    if let Some((hc, hw)) = halo
+        && hc.a > 0.0
+        && hw.is_finite()
+        && hw > 0.0
+    {
+        let [r8, g8, b8, _] = hc.to_rgba8();
+        surface.set_fill(None);
+        surface.set_stroke(Some(Stroke {
+            paint: rgb::Color::new(r8, g8, b8).into(),
+            width: hw as f32,
+            miter_limit: 10.0,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            opacity: NormalizedF32::new(hc.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
+            dash: None,
+        }));
+        draw_all_spans(surface);
+    }
+
+    if color.a <= 0.0 {
+        return;
+    }
+
+    let [r8, g8, b8, _] = color.to_rgba8();
+    let opacity = NormalizedF32::new(color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
+
+    surface.set_stroke(None);
+    surface.set_fill(Some(Fill {
+        paint: rgb::Color::new(r8, g8, b8).into(),
+        opacity,
+        rule: FillRule::NonZero,
+    }));
+    draw_all_spans(surface);
+
+    for (line_idx, line) in layout.lines.iter().enumerate() {
+        let base_y = y + layout.line_baselines_pt[line_idx];
+        let start_x = match align {
+            TextAlign::Left => x,
+            TextAlign::Center => x - 0.5 * line.width_pt,
+            TextAlign::Right => x - line.width_pt,
+        };
+        for prim in &line.primitives {
+            match prim {
+                MathPrimitive::Rule {
+                    x0,
+                    y: py,
+                    x1,
+                    thickness,
+                } => {
+                    let mut pb = PathBuilder::new();
+                    pb.move_to((start_x + x0) as f32, (base_y + py) as f32);
+                    pb.line_to((start_x + x1) as f32, (base_y + py) as f32);
+                    if let Some(path) = pb.finish() {
+                        surface.set_fill(None);
+                        surface.set_stroke(Some(Stroke {
+                            paint: rgb::Color::new(r8, g8, b8).into(),
+                            width: *thickness as f32,
+                            miter_limit: 10.0,
+                            line_cap: LineCap::Butt,
+                            line_join: LineJoin::Miter,
+                            opacity,
+                            dash: None,
+                        }));
+                        surface.draw_path(&path);
+                    }
+                }
+                MathPrimitive::Polyline {
+                    points,
+                    stroke_width,
+                } => {
+                    if points.len() < 2 {
+                        continue;
+                    }
+                    let mut pb = PathBuilder::new();
+                    for (idx, (px, py)) in points.iter().enumerate() {
+                        if idx == 0 {
+                            pb.move_to((start_x + px) as f32, (base_y + py) as f32);
+                        } else {
+                            pb.line_to((start_x + px) as f32, (base_y + py) as f32);
+                        }
+                    }
+                    if let Some(path) = pb.finish() {
+                        surface.set_fill(None);
+                        surface.set_stroke(Some(Stroke {
+                            paint: rgb::Color::new(r8, g8, b8).into(),
+                            width: *stroke_width as f32,
+                            miter_limit: 10.0,
+                            line_cap: LineCap::Round,
+                            line_join: LineJoin::Round,
+                            opacity,
+                            dash: None,
+                        }));
+                        surface.draw_path(&path);
+                    }
+                }
+                MathPrimitive::Dot { cx, cy, radius } => {
+                    let x0 = (start_x + cx) as f32;
+                    let y0 = (base_y + cy) as f32;
+                    let r = *radius as f32;
+                    let c = r * 0.55228475_f32;
+                    let mut pb = PathBuilder::new();
+                    pb.move_to(x0 + r, y0);
+                    pb.cubic_to(x0 + r, y0 + c, x0 + c, y0 + r, x0, y0 + r);
+                    pb.cubic_to(x0 - c, y0 + r, x0 - r, y0 + c, x0 - r, y0);
+                    pb.cubic_to(x0 - r, y0 - c, x0 - c, y0 - r, x0, y0 - r);
+                    pb.cubic_to(x0 + c, y0 - r, x0 + r, y0 - c, x0 + r, y0);
+                    pb.close();
+                    if let Some(path) = pb.finish() {
+                        surface.set_stroke(None);
+                        surface.set_fill(Some(Fill {
+                            paint: rgb::Color::new(r8, g8, b8).into(),
+                            opacity,
+                            rule: FillRule::NonZero,
+                        }));
+                        surface.draw_path(&path);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn draw_math_runs_line(
     surface: &mut Surface<'_>,
     fonts: &FontPack,
@@ -462,6 +897,7 @@ fn draw_math_runs_line(
     weight: FontWeight,
 ) {
     let loaded = fonts.select(weight);
+    let bold = weight == FontWeight::Bold;
     let mut pen_x = start_x;
     for run in runs {
         if run.text.is_empty() {
@@ -472,15 +908,16 @@ fn draw_math_runs_line(
             MathRunStyle::Superscript => ((font_size * 0.70).max(1.0), -0.32 * font_size),
             MathRunStyle::Subscript => ((font_size * 0.70).max(1.0), 0.24 * font_size),
         };
-        surface.draw_text(
-            Point::from_xy(pen_x as f32, (baseline_y + y_off) as f32),
-            loaded.font.clone(),
-            run_fs as f32,
+        pen_x += draw_text_with_fallback(
+            surface,
+            fonts,
+            loaded,
             &run.text,
-            false,
-            TextDirection::Auto,
+            pen_x,
+            baseline_y + y_off,
+            run_fs,
+            bold,
         );
-        pen_x += fonts.measure_line_width(&run.text, run_fs, weight);
     }
 }
 
@@ -530,6 +967,30 @@ pub(crate) fn draw_positioned_text_with_halo(
             pt.x as f32,
             pt.y as f32,
         ));
+    }
+
+    if has_rich_mathtext(&pt.text) {
+        let layout = layout_mathtext_with_linespacing(
+            &pt.text,
+            pt.font_size,
+            pt.weight == FontWeight::Bold,
+            DEFAULT_LINESPACING,
+            &fonts.family_spec,
+        );
+        draw_rich_mathtext_pdf(
+            surface,
+            fonts,
+            &layout,
+            pt.x,
+            pt.y,
+            pt.align,
+            pt.color,
+            Some((halo_color, halo_width)),
+        );
+        if rotated {
+            surface.pop();
+        }
+        return;
     }
 
     let n_lines = lines.len().max(1);
@@ -629,6 +1090,21 @@ pub(crate) fn draw_text_anchored(
         ));
     }
 
+    if has_rich_mathtext(text) {
+        let layout = layout_mathtext_with_linespacing(
+            text,
+            font_size,
+            weight == FontWeight::Bold,
+            DEFAULT_LINESPACING,
+            &fonts.family_spec,
+        );
+        draw_rich_mathtext_pdf(surface, fonts, &layout, x, y, align, color, None);
+        if rotated {
+            surface.pop();
+        }
+        return;
+    }
+
     surface.set_stroke(None);
     surface.set_fill(Some(Fill {
         paint: rgb::Color::new(r8, g8, b8).into(),
@@ -722,10 +1198,30 @@ pub(crate) fn draw_annotation_styled(
     let line_height = font_size * ls;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
     let cy = valign_center_y_with_linespacing(y, valign, font_size, n_lines, ls);
-    let max_w = lines
-        .iter()
-        .map(|line| fonts.measure_runs_width(line, font_size, weight))
-        .fold(0.0_f64, f64::max);
+    let rich_layout = if has_rich_mathtext(text) {
+        Some(layout_mathtext_with_linespacing(
+            text,
+            font_size,
+            weight == FontWeight::Bold,
+            ls,
+            &fonts.family_spec,
+        ))
+    } else {
+        None
+    };
+    let max_w = if let Some(rl) = &rich_layout {
+        rl.width_pt
+    } else {
+        lines
+            .iter()
+            .map(|line| fonts.measure_runs_width(line, font_size, weight))
+            .fold(0.0_f64, f64::max)
+    };
+    let total_h_box = if let Some(rl) = &rich_layout {
+        rl.height_pt
+    } else {
+        (n_lines as f64) * line_height
+    };
 
     let rotated = if let Some(tf) = annotation_rotation_transform(rotation_deg, x, y) {
         surface.push_transform(&tf);
@@ -741,7 +1237,7 @@ pub(crate) fn draw_annotation_styled(
         } else {
             0.0
         };
-        let total_h = (n_lines as f64) * line_height;
+        let total_h = total_h_box;
         let bx = match align {
             TextAlign::Left => x,
             TextAlign::Center => x - 0.5 * max_w,
@@ -813,6 +1309,15 @@ pub(crate) fn draw_annotation_styled(
                 }
             }
         }
+    }
+
+    if let Some(rl) = &rich_layout {
+        let halo = border_color.map(|bc| (bc, border_width));
+        draw_rich_mathtext_pdf(surface, fonts, rl, x, cy, align, color, halo);
+        if rotated {
+            surface.pop();
+        }
+        return;
     }
 
     let draw_lines = |surface: &mut Surface<'_>| {
@@ -1143,5 +1648,30 @@ mod tests {
             let pdf = crate::render_pdf(&fig).expect("PDF render with registered font");
             assert!(pdf.starts_with(b"%PDF-"));
         }
+    }
+
+    #[test]
+    fn pdf_renders_rich_mathtext_end_to_end() {
+        let mut fig = plotato_core::FigureSpec::subplots(1, 1).with_suptitle(
+            r"$\mathbb{E}[\sqrt[3]{x^2+y^2}] = \begin{pmatrix} a & b \\ c & d \end{pmatrix}$",
+        );
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0],
+            vec![0.2, 1.4, 0.8],
+            Some(r"$\mathbf{F} + \mathit{v} + \mathtt{id} + \mathcal{L} + \overline{x} + \underline{y}$"),
+        )
+        .unwrap();
+        fig.axes[0].config.xlabel =
+            Some(r"$\left(\frac{\hat{x} + \vec{v}}{\sqrt{2\pi}}\right) + \widehat{AB}$".into());
+        fig.add_legend(
+            plotato_core::GuideTarget::Axes(0),
+            plotato_core::LegendLocation::UpperRight,
+            None,
+            None,
+        );
+        let pdf = crate::render_pdf(&fig).expect("rich mathtext PDF render");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 2000);
     }
 }

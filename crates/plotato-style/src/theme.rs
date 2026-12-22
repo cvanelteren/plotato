@@ -562,6 +562,17 @@ impl Theme {
         self.font_families.first().map(String::as_str).unwrap_or("")
     }
 
+    /// Full comma-separated CSS/rc font family fallback stack (`"A, B, sans-serif"`),
+    /// borrowing without allocation when zero or one family is configured.
+    #[inline]
+    pub fn font_family_stack(&self) -> std::borrow::Cow<'_, str> {
+        match self.font_families.as_slice() {
+            [] => std::borrow::Cow::Borrowed(""),
+            [only] => std::borrow::Cow::Borrowed(only.as_str()),
+            many => std::borrow::Cow::Owned(many.join(", ")),
+        }
+    }
+
     pub fn by_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "ultraplot" | "default" => Some(Self::ultraplot()),

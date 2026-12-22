@@ -913,6 +913,33 @@ class TestDejaVuSansWidthEstimate:
     """DejaVu Sans text width estimate is wider than TeX Gyre Heros so labels don't overflow."""
 
     def test_dejavu_sans_reserves_wider_layout_than_tex_gyre_heros(self) -> None:
+        from plotato._plotato import (
+            estimate_text_size_heuristic_pt,
+            measure_text_size_pt,
+        )
+
+        # Heuristic family scaling always distinguishes DejaVu Sans > TeX Gyre Heros.
+        assert (
+            estimate_text_size_heuristic_pt(
+                "Perturbation Amplitude Measurement Label", 10.0, False, "DejaVu Sans"
+            )[0]
+            > estimate_text_size_heuristic_pt(
+                "Perturbation Amplitude Measurement Label",
+                10.0,
+                False,
+                "TeX Gyre Heros",
+            )[0]
+        )
+
+        w_probe_heros = measure_text_size_pt(
+            "WWWW", 10.0, False, None, "TeX Gyre Heros"
+        )[0]
+        w_probe_djv = measure_text_size_pt("WWWW", 10.0, False, None, "DejaVu Sans")[0]
+        if w_probe_djv <= w_probe_heros:
+            pytest.skip(
+                "TeX Gyre Heros is not installed on this host; both families resolve to the same fallback face"
+            )
+
         long_label = "Perturbation Amplitude Measurement Label"
         with plt.rc.context({"font.family": "TeX Gyre Heros"}):
             fig_heros, ax_heros = plt.subplots()

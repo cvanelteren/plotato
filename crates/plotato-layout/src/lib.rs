@@ -1300,7 +1300,12 @@ mod tests {
         );
         let ls = solve_layout(&fig_wide_sup).unwrap();
         let sup = ls.suptitle.as_ref().unwrap();
-        let (sw, sh) = plotato_style::estimate_text_size(&sup.text, sup.font_size, true);
+        let (sw, sh) = plotato_style::measure_text_size_for_family(
+            &sup.text,
+            sup.font_size,
+            true,
+            fig_wide_sup.theme.primary_font_family(),
+        );
         assert!(sup.x - 0.5 * sw >= -1e-6);
         assert!(sup.x + 0.5 * sw <= ls.figure_width_pt + 1e-6);
         assert!(sup.y - 0.5 * sh >= 0.0);
@@ -1879,7 +1884,13 @@ mod tests {
                 .major
                 .iter()
                 .map(|t| {
-                    plotato_style::estimate_text_size(&t.label, fig.theme.tick_label_size, false).0
+                    plotato_style::measure_text_size_for_family(
+                        &t.label,
+                        fig.theme.tick_label_size,
+                        false,
+                        fig.theme.primary_font_family(),
+                    )
+                    .0
                 })
                 .fold(0.0_f64, f64::max);
             assert!(
@@ -1892,7 +1903,12 @@ mod tests {
             // Aligned vertically with title
             assert!((abc.y - title.y).abs() < 1e-6);
             // Does not clip off the left edge of the figure
-            let (abc_w, _) = plotato_style::estimate_text_size(&abc.text, abc.font_size, true);
+            let (abc_w, _) = plotato_style::measure_text_size_for_family(
+                &abc.text,
+                abc.font_size,
+                true,
+                fig.theme.primary_font_family(),
+            );
             assert!(abc.x - abc_w >= -1e-6);
         }
     }
@@ -4013,10 +4029,11 @@ mod tests {
     }
 
     fn text_bbox(t: &PositionedText) -> Rect {
-        let (tw, th) = plotato_style::estimate_text_size(
+        let (tw, th) = plotato_style::measure_text_size_for_family(
             &t.text,
             t.font_size,
             t.weight == plotato_style::FontWeight::Bold,
+            "",
         );
         let theta = t.rotation_deg.to_radians().abs();
         let proj_w = tw * theta.cos() + th * theta.sin();
@@ -4100,7 +4117,12 @@ mod tests {
                 if px < pb.x - 0.5 || px > pb.right() + 0.5 {
                     continue;
                 }
-                let (tw, th) = plotato_style::estimate_text_size(&t.label, fs_x, false);
+                let (tw, th) = plotato_style::measure_text_size_for_family(
+                    &t.label,
+                    fs_x,
+                    false,
+                    theme.primary_font_family(),
+                );
                 let y0 = if x_on_top {
                     pb.y - out_x - theme.tick_major_pad - th
                 } else {
@@ -4124,7 +4146,12 @@ mod tests {
                 if py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
                     continue;
                 }
-                let (tw, th) = plotato_style::estimate_text_size(&t.label, fs_y, false);
+                let (tw, th) = plotato_style::measure_text_size_for_family(
+                    &t.label,
+                    fs_y,
+                    false,
+                    theme.primary_font_family(),
+                );
                 let x0 = if y_on_right {
                     pb.right() + out_y + theme.tick_major_pad
                 } else {
@@ -4945,6 +4972,64 @@ mod tests {
             lay_dn.axes[0].y_bounds.1 <= 5.05,
             "yerr=NaN must not mirror yerr_low upward: {:?}",
             lay_dn.axes[0].y_bounds
+        );
+    }
+
+    #[test]
+    fn real_glyph_metrics_and_rich_mathtext_size_layout_accurately() {
+        // Wide vs narrow legend labels reflect real glyph widths
+        let mut fig_wide = FigureSpec::subplots(1, 1);
+        fig_wide
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("WWWWWWWWWW"))
+            .unwrap();
+        fig_wide.add_legend(
+            plotato_core::GuideTarget::Axes(0),
+            plotato_core::LegendLocation::UpperRight,
+            None,
+            None,
+        );
+        let mut fig_narrow = FigureSpec::subplots(1, 1);
+        fig_narrow
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("iiiiiiiiii"))
+            .unwrap();
+        fig_narrow.add_legend(
+            plotato_core::GuideTarget::Axes(0),
+            plotato_core::LegendLocation::UpperRight,
+            None,
+            None,
+        );
+
+        let lw = solve_layout(&fig_wide).unwrap();
+        let ln = solve_layout(&fig_narrow).unwrap();
+        assert!(
+            lw.legends[0].box_rect.width > ln.legends[0].box_rect.width * 1.8,
+            "WWWWWWWWWW legend ({}) should be much wider than iiiiiiiiii legend ({})",
+            lw.legends[0].box_rect.width,
+            ln.legends[0].box_rect.width
+        );
+
+        // Tall matrix title reserves taller top margin than plain title
+        let mut fig_plain = FigureSpec::subplots(1, 1);
+        fig_plain
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        fig_plain.axes[0].config.title = Some("Plain Title".into());
+
+        let mut fig_mat = FigureSpec::subplots(1, 1);
+        fig_mat
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        fig_mat.axes[0].config.title = Some(
+            r"$\mathbb{E}[\sqrt{x^2+y^2}] = \begin{pmatrix} a & b \\ c & d \end{pmatrix}$".into(),
+        );
+
+        let lp = solve_layout(&fig_plain).unwrap();
+        let lm = solve_layout(&fig_mat).unwrap();
+        assert!(
+            lm.axes[0].plot_box.y > lp.axes[0].plot_box.y + 4.0,
+            "matrix title should reserve extra top margin (mat y={} vs plain y={})",
+            lm.axes[0].plot_box.y,
+            lp.axes[0].plot_box.y
         );
     }
 }

@@ -621,8 +621,23 @@ def _estimate_rust_text_size_pt(
     *,
     bold: bool = False,
     linespacing: float | None = None,
+    font_family: str = "",
 ) -> tuple[float, float]:
-    """Match `crates/plotato-style/src/lib.rs` `estimate_text_size_with_linespacing`."""
+    """Match `crates/plotato-style/src/lib.rs` `measure_text_size_for_family_with_linespacing`."""
+    try:
+        from ._plotato import measure_text_size_pt
+
+        ls_arg = (
+            float(linespacing)
+            if (linespacing is not None and float(linespacing) > 0.0)
+            else None
+        )
+        w, h = measure_text_size_pt(
+            text_str, float(fs_pt), bool(bold), ls_arg, str(font_family)
+        )
+        return (float(w), float(h))
+    except Exception:
+        pass
     lines = text_str.splitlines()
     if not lines:
         return (0.0, fs_pt)
@@ -662,6 +677,38 @@ def _estimate_rust_text_size_pt(
     return (max_line_w, height)
 
 
+def _active_font_family_for_axes(
+    ax: Any, spec_doc: Mapping[str, Any] | None = None
+) -> str:
+    """Resolve the active font family stack for `ax` (`theme_override.font_family` -> rc -> base theme)."""
+    doc = spec_doc
+    if doc is None:
+        with contextlib.suppress(Exception):
+            doc = json.loads(ax._handle.to_json())
+    if isinstance(doc, Mapping):
+        t_ov = doc.get("theme_override")
+        if isinstance(t_ov, Mapping):
+            ff = t_ov.get("font_family")
+            if isinstance(ff, str) and ff.strip():
+                return ff.strip()
+    with contextlib.suppress(Exception):
+        from .rc import rc
+
+        ov = rc.to_theme_override()
+        ff = ov.get("font_family")
+        if isinstance(ff, str) and ff.strip():
+            return ff.strip()
+    if isinstance(doc, Mapping):
+        theme = doc.get("theme")
+        if isinstance(theme, Mapping):
+            fams = theme.get("font_families")
+            if isinstance(fams, list) and fams:
+                parts = [str(f).strip() for f in fams if str(f).strip()]
+                if parts:
+                    return ", ".join(parts)
+    return ""
+
+
 def _clip_polyline_start_to_text_bbox(
     pts_pt: np.ndarray,
     text_str: str,
@@ -673,12 +720,17 @@ def _clip_polyline_start_to_text_bbox(
     bold: bool = False,
     linespacing: float | None = None,
     pad_pt: float = 2.5,
+    font_family: str = "",
 ) -> float:
     """Return arc-length to trim from the start of `pts_pt` so the shaft starts outside the text box."""
     if pts_pt.shape[0] < 2:
         return 0.0
     text_w, text_h = _estimate_rust_text_size_pt(
-        text_str, fs_pt, bold=bold, linespacing=linespacing
+        text_str,
+        fs_pt,
+        bold=bold,
+        linespacing=linespacing,
+        font_family=font_family,
     )
     if text_w <= 0.0:
         return 0.0
@@ -769,6 +821,7 @@ def _compute_custom_arrow_geometry(
     font_weight: str | None,
     linespacing: float | None,
     norm_bbox: Mapping[str, Any],
+    font_family: str = "",
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, str, str]:
     """Compute custom styled-arrow shaft and arrowhead coordinates in data space for a live layout."""
     sx = width_pt / (x1 - x0)
@@ -811,6 +864,7 @@ def _compute_custom_arrow_geometry(
                     bold=eff_custom_bold,
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
+                    font_family=font_family,
                 )
                 if text_str is not None
                 else 0.0
@@ -856,6 +910,7 @@ def _compute_custom_arrow_geometry(
                     bold=eff_custom_bold,
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
+                    font_family=font_family,
                 )
                 if text_str is not None
                 else 0.0
@@ -972,6 +1027,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
         ):
             continue
         (x0, x1), (y0, y1) = _get_axes_bounds(ax)
+        active_ff = _active_font_family_for_axes(ax, spec_doc)
         cur_key = (
             round(width_pt, 4),
             round(height_pt, 4),
@@ -979,6 +1035,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
             round(x1, 9),
             round(y0, 9),
             round(y1, 9),
+            active_ff,
         )
         ax_spec = _find_axes_spec_entry(spec_doc, int(ax._id))
         if ax_spec is None:
@@ -989,6 +1046,8 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
         for rec in records:
             if rec.get("layout_key") == cur_key:
                 continue
+            sync_geom_args = dict(rec["geom_args"])
+            sync_geom_args["font_family"] = active_ff
             shaft_data, end_head_data, start_head_data, _, _ = (
                 _compute_custom_arrow_geometry(
                     x0=x0,
@@ -997,7 +1056,7 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
                     y1=y1,
                     width_pt=width_pt,
                     height_pt=height_pt,
-                    **rec["geom_args"],
+                    **sync_geom_args,
                 )
             )
             s_idx = rec.get("series_idx")
@@ -1315,6 +1374,7 @@ def draw_styled_arrow(
         "font_weight": font_weight,
         "linespacing": linespacing,
         "norm_bbox": dict(norm_bbox),
+        "font_family": _active_font_family_for_axes(ax),
     }
 
     shaft_data, end_head_data, start_head_data, eff_custom_align, eff_custom_va = (
@@ -1393,6 +1453,7 @@ def draw_styled_arrow(
                     round(x1, 9),
                     round(y0, 9),
                     round(y1, 9),
+                    geom_args["font_family"],
                 ),
                 "series_idx": shaft_series_idx,
                 "end_patch_idx": end_patch_idx,

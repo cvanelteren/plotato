@@ -63,6 +63,7 @@ fn assert_spilhaus_has_no_wrap_chords(svg: &str, map_width_pt: f64) {
 
 #[test]
 fn rust_visual_consistency_and_baselines() {
+    let _canonical_guard = plotato_style::CanonicalFontMetricsGuard::enter();
     let cases = common::build_cases();
     let update = std::env::var("PLOTATO_UPDATE_BASELINES")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
