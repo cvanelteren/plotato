@@ -2,6 +2,7 @@
 
 mod context;
 mod cpu;
+mod cpu_direct;
 mod interactive;
 mod scene;
 mod tessellate;
@@ -16,8 +17,9 @@ use thiserror::Error;
 pub use context::{GpuContext, MarkerInstance, Vertex2D, Vertex3D};
 pub use cpu::{
     CpuRasterBackend, render_png_cpu, render_png_cpu_with_layout, render_rgba_cpu,
-    render_rgba_cpu_with_layout,
+    render_rgba_cpu_svg_fallback, render_rgba_cpu_with_layout,
 };
+pub use cpu_direct::{can_render_direct_cpu, render_rgba_cpu_direct};
 pub use interactive::RetainedGpuScene;
 pub use scene::{
     Batch2DKind, DrawBatch2D, DrawBatch3D, DrawBatchGlobe, DrawBatchImage, DrawBatchMarkers,

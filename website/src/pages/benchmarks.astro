@@ -8,7 +8,7 @@ const headings = [
   { slug: "all-backends", text: "Plotato backends and the 100 ms threshold" },
   { slug: "speedup-overview", text: "Speedup over UltraPlot" },
   { slug: "full-matrix", text: "Timing table" },
-  { slug: "cold-start-cpu", text: "Cold-start CPU rasterizer" },
+  { slug: "cold-start-cpu", text: "CPU rasterizer and fast PDF mode" },
   { slug: "gpu-modes", text: "GPU modes" },
   { slug: "faq", text: "Benchmark FAQ" },
 ];
@@ -20,7 +20,7 @@ const benchFaq = [
   },
   {
     q: "Does Plotato need a GPU to beat Matplotlib?",
-    a: "No. Vector SVG (2.5 ms for 2x2 subplots), krilla PDF (61.0 ms for 50k scatter points), and the CPU PNG backend (14.0 ms cold start with tiny-skia and resvg) use no GPU. They run in headless containers and CI.",
+    a: "No. Vector SVG (2.5 ms for 2x2 subplots), krilla PDF (61.0 ms for 50k scatter points, or 14.4 ms for 100k-point lines with compress=False), and the direct tiny-skia CPU PNG backend (2.3 ms warm 1x1, 7.4 ms warm 100k-point line, 10.6 ms cold first render, with resvg fallback) use no GPU. They run in headless containers and CI.",
   },
   {
     q: "Why is Plotato up to 73.6x faster on global geographic maps?",
@@ -179,7 +179,7 @@ function ratio(base: number, pt: number): string {
 <DocsLayout
   title="Benchmarks"
   seoTitle="Plotato vs Matplotlib Benchmarks | Fast Rust Scientific Plotting"
-  description="PNG, SVG, PDF, Typst, and HTML render times comparing Plotato's six Rust backends against Matplotlib 3.11 and UltraPlot 2.7, including 14 ms cold-start CPU PNGs."
+  description="PNG, SVG, PDF, Typst, and HTML render times comparing Plotato's six Rust backends against Matplotlib 3.11 and UltraPlot 2.7, including 2.3 ms warm CPU PNGs and 14.4 ms fast 100k-line PDFs."
   keywords="plotato benchmarks, matplotlib vs plotato, fast python plotting benchmark, rust plotting performance, cartopy benchmark, matplotlib pdf slow"
   jsonLd={benchFaqLd}
   section="Performance"
@@ -219,11 +219,13 @@ function ratio(base: number, pt: number): string {
         </td>
       </tr>
       <tr>
-        <th scope="row">14.0 ms</th>
+        <th scope="row">2.3 ms</th>
         <td>
-          Cold-start pure-Rust CPU 1×1 PNG (<code>backend="cpu"</code>, <code>tiny-skia</code> +{" "}
-          <code>resvg</code>). Cold 2×2 PNG finishes in 47.1 ms; cold Python subprocess 1×1 PNG
-          finishes in 42.3 ms (10× to 33× faster than cold GPU init).
+          Warm pure-Rust CPU 1×1 PNG (<code>backend="cpu"</code>, direct <code>tiny-skia</code>{" "}
+          rasterizer with <code>resvg</code> fallback). Warm 100k-point line PNG finishes in 7.4 ms
+          (13.8× faster than the SVG fallback). Cold 1×1 first render finishes in 10.6 ms, which is
+          44× faster than cold GPU init. Opt-in <code>to_pdf(compress=False)</code> cuts 100k-point
+          PDF export from 131.3 ms to 14.4 ms.
         </td>
       </tr>
       <tr>
@@ -368,13 +370,16 @@ function ratio(base: number, pt: number): string {
     </table>
   </div>
 
-  <h2 id="cold-start-cpu">Cold-start CPU rasterizer</h2>
+  <h2 id="cold-start-cpu">CPU rasterizer and fast PDF mode</h2>
   <p>
-    GPU rasterization with <code>wgpu</code> shines once a process stays warm (6.7 to 19.1 ms per
+    GPU rasterization with <code>wgpu</code> is fast once a process stays warm (6.7 to 19.1 ms per
     PNG), but creating a Vulkan, Metal, or DX12 device takes about 470 ms on the first frame. For
     short-lived CLI scripts, CI jobs, serverless workers, and headless containers without a GPU
-    driver, Plotato ships a pure-Rust CPU rasterizer (<code>backend="cpu"</code>) powered by{" "}
-    <code>tiny-skia</code> and <code>resvg</code>.
+    driver, Plotato ships a pure-Rust CPU rasterizer (<code>backend="cpu"</code>). Standard 2D
+    Cartesian plots draw directly into a single <code>tiny-skia</code> pixmap with{" "}
+    <code>fontdue</code> text and screen-space line decimation. Complex projections (3D, Geo,
+    Polar, WCS, Taylor), insets, twins, hatches, and mathtext fall back automatically to{" "}
+    <code>plotato-export-svg</code> and <code>resvg</code>.
   </p>
 
   <div class="plt-table-wrap">
@@ -382,29 +387,53 @@ function ratio(base: number, pt: number): string {
       <thead>
         <tr>
           <th>Scenario</th>
-          <th>Backend</th>
+          <th>Backend / call</th>
           <th>Measured time</th>
           <th>Best fit</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td>Cold 1×1 PNG (in-process Rust/Python)</td>
+          <td>Warm 1×1 PNG (full Python call)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">14.0 ms</td>
-          <td>Short-lived scripts, serverless workers, headless CI</td>
+          <td class="font-mono">2.3 ms</td>
+          <td>Fast headless PNG exports without GPU setup (4.1× faster than resvg)</td>
         </tr>
         <tr>
-          <td>Cold 1×1 PNG (fresh Python subprocess)</td>
+          <td>Warm 2×2 multi-panel PNG (full Python call)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">42.3 ms</td>
-          <td>End-to-end CLI invocation including <code>import plotato</code></td>
+          <td class="font-mono">15.2 ms</td>
+          <td>Multi-panel reports in headless containers and CI (2.5× faster than resvg)</td>
         </tr>
         <tr>
-          <td>Cold 2×2 multi-panel PNG</td>
+          <td>Warm 100k-point line PNG (full Python call)</td>
           <td><code>backend="cpu"</code></td>
-          <td class="font-mono">47.1 ms</td>
-          <td>10× to 33× faster than cold GPU init (~470 ms)</td>
+          <td class="font-mono">7.4 ms</td>
+          <td>Dense time series with exact min/max pixel decimation (13.8× faster than resvg)</td>
+        </tr>
+        <tr>
+          <td>Cold 1×1 PNG (first render in process)</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">10.6 ms</td>
+          <td>44× faster than cold GPU init (~470 ms)</td>
+        </tr>
+        <tr>
+          <td>Cold 2×2 multi-panel PNG (first render in process)</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">23.2 ms</td>
+          <td>20× faster than cold GPU init (~470 ms)</td>
+        </tr>
+        <tr>
+          <td>Warm 100k-point line PDF (compressed)</td>
+          <td><code>to_pdf(compress=True)</code></td>
+          <td class="font-mono">131.3 ms</td>
+          <td>Default archival PDF output (773 KB)</td>
+        </tr>
+        <tr>
+          <td>Warm 100k-point line PDF (uncompressed)</td>
+          <td><code>to_pdf(compress=False)</code></td>
+          <td class="font-mono">14.4 ms</td>
+          <td>9.1× faster draft or local print PDFs (2.05 MB)</td>
         </tr>
         <tr>
           <td>Warm 2×2 multi-panel PNG</td>
@@ -420,7 +449,9 @@ function ratio(base: number, pt: number): string {
     Pass <code>backend="cpu"</code> to <code>fig.save("plot.png", backend="cpu")</code> or{" "}
     <code>fig.to_png(backend="cpu")</code> in Python, or call <code>fig.to_png_cpu(150.0)</code> in
     Rust. Call <code>plt.set_backend("cpu")</code> to make CPU rasterization the default for an
-    entire script.
+    entire script. For faster dense vector PDF export, pass <code>compress=False</code> to{" "}
+    <code>fig.to_pdf(compress=False)</code> or <code>fig.save("plot.pdf", compress=False)</code> in
+    Python, or call <code>fig.to_pdf_with_compression(false)</code> in Rust.
   </p>
 
   <h2 id="gpu-modes">GPU modes</h2>

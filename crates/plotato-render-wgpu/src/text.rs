@@ -110,15 +110,44 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
 pub(crate) struct FontPack {
     regular: Font,
     bold: Font,
-    fallback: Option<Font>,
+    fallback: OnceLock<Option<Font>>,
+    fallback_user_db: Option<Arc<fontdb::Database>>,
 }
 
 impl FontPack {
+    fn new(regular: Font, bold: Font, fallback_user_db: Option<Arc<fontdb::Database>>) -> Self {
+        Self {
+            regular,
+            bold,
+            fallback: OnceLock::new(),
+            fallback_user_db,
+        }
+    }
+
     fn select(&self, weight: FontWeight) -> &Font {
         match weight {
             FontWeight::Bold => &self.bold,
             FontWeight::Normal | FontWeight::Medium => &self.regular,
         }
+    }
+
+    fn fallback_font(&self) -> Option<&Font> {
+        self.fallback
+            .get_or_init(|| {
+                if let Some(udb) = &self.fallback_user_db
+                    && let Some(f) = load_fallback_font(udb)
+                {
+                    return Some(f);
+                }
+                let fast_db = fast_system_font_db();
+                if !fast_db.is_empty()
+                    && let Some(f) = load_fallback_font(fast_db)
+                {
+                    return Some(f);
+                }
+                load_fallback_font(system_font_db())
+            })
+            .as_ref()
     }
 
     fn font_for_char(&self, weight: FontWeight, ch: char) -> (u8, &Font) {
@@ -133,7 +162,7 @@ impl FontPack {
                 primary,
             );
         }
-        if let Some(fb) = &self.fallback
+        if let Some(fb) = self.fallback_font()
             && fb.lookup_glyph_index(ch) != 0
         {
             return (2, fb);
@@ -153,11 +182,35 @@ type CustomFontPackCache = RwLock<Option<(u64, Option<Arc<FontPack>>)>>;
 type FamilyFontPackCache = RwLock<HashMap<(u64, String), Option<Arc<FontPack>>>>;
 type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
 
+static FAST_SYS_FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static SYSTEM_FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static DEFAULT_FONT_PACK: OnceLock<Option<Arc<FontPack>>> = OnceLock::new();
 static CUSTOM_FONT_PACK: OnceLock<CustomFontPackCache> = OnceLock::new();
 static FAMILY_FONT_PACK: OnceLock<FamilyFontPackCache> = OnceLock::new();
 static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
+
+fn fast_system_font_db() -> &'static fontdb::Database {
+    FAST_SYS_FONT_DB.get_or_init(|| {
+        let mut db = fontdb::Database::new();
+        let mut loaded_groups = 0usize;
+        for group in crate::cpu::FAST_FONT_GROUPS {
+            let mut group_loaded = false;
+            for &path_str in *group {
+                let path = std::path::Path::new(path_str);
+                if path.is_file() && db.load_font_file(path).is_ok() {
+                    group_loaded = true;
+                }
+            }
+            if group_loaded {
+                loaded_groups += 1;
+                if loaded_groups >= 2 {
+                    break;
+                }
+            }
+        }
+        db
+    })
+}
 
 fn system_font_db() -> &'static fontdb::Database {
     SYSTEM_FONT_DB.get_or_init(|| {
@@ -197,15 +250,15 @@ fn registered_font_db(generation: u64) -> Arc<fontdb::Database> {
 fn default_font_pack() -> Option<Arc<FontPack>> {
     DEFAULT_FONT_PACK
         .get_or_init(|| {
-            let db = system_font_db();
+            let fast_db = fast_system_font_db();
+            let db = if !fast_db.is_empty() {
+                fast_db
+            } else {
+                system_font_db()
+            };
             let regular = load_best_font(db, fontdb::Weight::NORMAL)?;
             let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
-            let fallback = load_fallback_font(db);
-            Some(Arc::new(FontPack {
-                regular,
-                bold,
-                fallback,
-            }))
+            Some(Arc::new(FontPack::new(regular, bold, None)))
         })
         .clone()
 }
@@ -266,35 +319,21 @@ fn load_fonts() -> Option<Arc<FontPack>> {
         let regular = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::NORMAL)?;
         let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
             .unwrap_or_else(|| regular.clone());
-        let fallback = load_fallback_font(&user_db).or_else(|| load_fallback_font(sys_db));
-        Some(Arc::new(FontPack {
-            regular,
-            bold,
-            fallback,
-        }))
+        Some(Arc::new(FontPack::new(regular, bold, Some(user_db))))
     };
 
     *guard = Some((generation, built.clone()));
     built
 }
 
-fn load_font_for_family_spec(
-    user_db: Option<&fontdb::Database>,
-    sys_db: &fontdb::Database,
-    family_spec: &str,
+fn load_font_for_single_token_in_db(
+    db: &fontdb::Database,
+    tok: &str,
     weight: fontdb::Weight,
 ) -> Option<Font> {
-    let query_name = |name: &str| -> Option<Font> {
-        if let Some(udb) = user_db
-            && let Some(f) = query_family_font(udb, name, weight)
-        {
-            return Some(f);
-        }
-        query_family_font(sys_db, name, weight)
-    };
     let query_generic = |generic: fontdb::Family<'_>, candidates: &[&str]| -> Option<Font> {
         for &cand in candidates {
-            if let Some(f) = query_name(cand) {
+            if let Some(f) = query_family_font(db, cand, weight) {
                 return Some(f);
             }
         }
@@ -304,46 +343,51 @@ fn load_font_for_family_spec(
             stretch: fontdb::Stretch::Normal,
             style: fontdb::Style::Normal,
         };
-        if let Some(udb) = user_db
-            && let Some(id) = udb.query(&q)
-            && let Some(f) = try_load_font(udb, id)
-        {
-            return Some(f);
-        }
-        if let Some(id) = sys_db.query(&q)
-            && let Some(f) = try_load_font(sys_db, id)
-        {
-            return Some(f);
-        }
-        None
+        db.query(&q).and_then(|id| try_load_font(db, id))
     };
+
+    match tok.to_ascii_lowercase().as_str() {
+        "serif" => query_generic(fontdb::Family::Serif, SERIF_CANDIDATES),
+        "sans-serif" | "sans" | "sans serif" => {
+            query_generic(fontdb::Family::SansSerif, SANS_CANDIDATES)
+        }
+        "monospace" | "mono" => query_generic(fontdb::Family::Monospace, MONO_CANDIDATES),
+        _ => query_family_font(db, tok, weight),
+    }
+}
+
+/// Resolve a CSS-style comma-separated `family_spec` strictly in requested token order.
+///
+/// For each token, checks `user_db`, then `fast_db`, then lazily `system_font_db()` before
+/// ever advancing to the next fallback token. This guarantees e.g. `"DejaVu Serif, sans-serif"`
+/// resolves an installed Serif font from `system_font_db()` rather than matching the trailing
+/// `"sans-serif"` inside `fast_db`.
+fn load_font_for_family_spec_ordered(
+    user_db: Option<&fontdb::Database>,
+    fast_db: &fontdb::Database,
+    family_spec: &str,
+    weight: fontdb::Weight,
+) -> Option<Font> {
+    let mut full_sys_db: Option<&'static fontdb::Database> = None;
 
     for raw in family_spec.split(',') {
         let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
         if tok.is_empty() {
             continue;
         }
-        match tok.to_ascii_lowercase().as_str() {
-            "serif" => {
-                if let Some(f) = query_generic(fontdb::Family::Serif, SERIF_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            "sans-serif" | "sans" | "sans serif" => {
-                if let Some(f) = query_generic(fontdb::Family::SansSerif, SANS_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            "monospace" | "mono" => {
-                if let Some(f) = query_generic(fontdb::Family::Monospace, MONO_CANDIDATES) {
-                    return Some(f);
-                }
-            }
-            _ => {
-                if let Some(f) = query_name(tok) {
-                    return Some(f);
-                }
-            }
+        if let Some(udb) = user_db
+            && let Some(f) = load_font_for_single_token_in_db(udb, tok, weight)
+        {
+            return Some(f);
+        }
+        if !fast_db.is_empty()
+            && let Some(f) = load_font_for_single_token_in_db(fast_db, tok, weight)
+        {
+            return Some(f);
+        }
+        let sys_db = *full_sys_db.get_or_insert_with(system_font_db);
+        if let Some(f) = load_font_for_single_token_in_db(sys_db, tok, weight) {
+            return Some(f);
         }
     }
     None
@@ -351,9 +395,16 @@ fn load_font_for_family_spec(
 
 fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
     let trimmed = family_spec.trim();
+    let first_tok = trimmed
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(|c| c == '\'' || c == '"');
     if trimmed.is_empty()
-        || trimmed.eq_ignore_ascii_case("TeX Gyre Heros")
-        || trimmed.eq_ignore_ascii_case("sans-serif")
+        || first_tok.is_empty()
+        || first_tok.eq_ignore_ascii_case("TeX Gyre Heros")
+        || first_tok.eq_ignore_ascii_case("sans-serif")
     {
         return load_fonts();
     }
@@ -370,7 +421,6 @@ fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
         return cached;
     }
 
-    let sys_db = system_font_db();
     let user_db_arc = if generation > 0 {
         Some(registered_font_db(generation))
     } else {
@@ -378,19 +428,18 @@ fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
     };
     let user_db = user_db_arc.as_deref().filter(|db| !db.is_empty());
 
+    let fast_db = fast_system_font_db();
     let built = if let Some(regular) =
-        load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::NORMAL)
+        load_font_for_family_spec_ordered(user_db, fast_db, trimmed, fontdb::Weight::NORMAL)
     {
-        let bold = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::BOLD)
-            .unwrap_or_else(|| regular.clone());
-        let fallback = user_db
-            .and_then(load_fallback_font)
-            .or_else(|| load_fallback_font(sys_db));
-        Some(Arc::new(FontPack {
+        let bold =
+            load_font_for_family_spec_ordered(user_db, fast_db, trimmed, fontdb::Weight::BOLD)
+                .unwrap_or_else(|| regular.clone());
+        Some(Arc::new(FontPack::new(
             regular,
             bold,
-            fallback,
-        }))
+            user_db_arc.filter(|db| !db.is_empty()),
+        )))
     } else {
         load_fonts()
     };
@@ -1433,6 +1482,63 @@ mod tests {
             assert_eq!(plotato_style::register_font_file(&sys_ttf).unwrap(), 1);
             let pack3 = load_fonts().expect("file-registered font should load");
             assert!(!Arc::ptr_eq(&pack1, &pack3));
+        }
+    }
+
+    #[test]
+    fn load_fonts_for_family_respects_token_order_for_serif_before_sans_fallback() {
+        let _lock = crate::cpu::TEST_FONT_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        plotato_style::clear_registered_fonts();
+        let _guard = TextFontRegistryGuard;
+
+        // Only assert serif differentiation when the host actually has a serif font installed.
+        let sys_db = system_font_db();
+        let has_serif = SERIF_CANDIDATES
+            .iter()
+            .any(|&cand| query_family_font(sys_db, cand, fontdb::Weight::NORMAL).is_some());
+        if !has_serif {
+            return;
+        }
+
+        let sans_pack = load_fonts_for_family("sans-serif").expect("sans pack");
+        let serif_only = load_fonts_for_family("serif").expect("serif-only pack");
+        let serif_with_sans_fallback =
+            load_fonts_for_family("serif, sans-serif").expect("serif, sans-serif pack");
+
+        let (m_sans, bmp_sans) = sans_pack.regular.rasterize('R', 32.0);
+        let (m_serif, bmp_serif) = serif_only.regular.rasterize('R', 32.0);
+        let (m_combo, bmp_combo) = serif_with_sans_fallback.regular.rasterize('R', 32.0);
+
+        assert_eq!(
+            (m_combo.width, m_combo.height, bmp_combo.as_slice()),
+            (m_serif.width, m_serif.height, bmp_serif.as_slice()),
+            "`serif, sans-serif` must resolve installed Serif rather than falling back to Sans"
+        );
+        if (m_sans.width, m_sans.height, bmp_sans.as_slice())
+            != (m_serif.width, m_serif.height, bmp_serif.as_slice())
+        {
+            assert_ne!(
+                bmp_combo, bmp_sans,
+                "`serif, sans-serif` unexpectedly rendered with Sans glyphs"
+            );
+        }
+
+        // Also test explicit named serif followed by sans-serif fallback (e.g. DejaVu Serif)
+        if let Some(&installed_serif) = SERIF_CANDIDATES
+            .iter()
+            .find(|&&cand| query_family_font(sys_db, cand, fontdb::Weight::NORMAL).is_some())
+        {
+            let spec_named = format!("{installed_serif}, Georgia, sans-serif");
+            let named_only = load_fonts_for_family(installed_serif).expect("named serif");
+            let named_combo = load_fonts_for_family(&spec_named).expect("named serif + fallback");
+            let (_, bmp_only) = named_only.regular.rasterize('R', 32.0);
+            let (_, bmp_named_combo) = named_combo.regular.rasterize('R', 32.0);
+            assert_eq!(
+                bmp_named_combo, bmp_only,
+                "`{spec_named}` must resolve `{installed_serif}` rather than `sans-serif`"
+            );
         }
     }
 }

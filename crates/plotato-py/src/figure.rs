@@ -8700,19 +8700,24 @@ impl FigureHandle {
             .map_err(PyRuntimeError::new_err)
     }
 
-    pub fn to_pdf<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+    #[pyo3(signature = (compress = true))]
+    pub fn to_pdf<'py>(&self, py: Python<'py>, compress: bool) -> PyResult<Bound<'py, PyBytes>> {
         let spec = &self.spec;
         let bytes = py
-            .detach(|| plotato_export_pdf::render_pdf(spec).map_err(|e| e.to_string()))
+            .detach(|| {
+                plotato_export_pdf::render_pdf_with_compression(spec, compress)
+                    .map_err(|e| e.to_string())
+            })
             .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes))
     }
 
-    #[pyo3(signature = (backend = None))]
+    #[pyo3(signature = (backend = None, compress = true))]
     pub fn to_pdf_with_backend(
         &self,
         py: Python<'_>,
         backend: Option<&str>,
+        compress: bool,
     ) -> PyResult<Py<PyBytes>> {
         let use_typst = match backend {
             Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Typst),
@@ -8724,7 +8729,8 @@ impl FigureHandle {
                 if use_typst {
                     plotato_export_typst::compile_typst_pdf(spec).map_err(|e| e.to_string())
                 } else {
-                    plotato_export_pdf::render_pdf(spec).map_err(|e| e.to_string())
+                    plotato_export_pdf::render_pdf_with_compression(spec, compress)
+                        .map_err(|e| e.to_string())
                 }
             })
             .map_err(PyRuntimeError::new_err)?;

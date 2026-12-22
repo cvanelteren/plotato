@@ -458,6 +458,15 @@ impl Figure {
         Ok(plotato_export_pdf::render_pdf(&self.spec)?)
     }
 
+    /// Render this figure to publication vector PDF bytes via `krilla`,
+    /// optionally disabling Flate content-stream compression (`compress = false`)
+    /// for faster export at the cost of larger output size.
+    pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError> {
+        Ok(plotato_export_pdf::render_pdf_with_compression(
+            &self.spec, compress,
+        )?)
+    }
+
     /// Render this figure to a standalone interactive HTML5 document.
     pub fn to_html(&self) -> Result<String, PlotatoError> {
         Ok(plotato_wasm::render_interactive_html(&self.spec)?)

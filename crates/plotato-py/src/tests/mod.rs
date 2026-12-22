@@ -707,7 +707,9 @@ fn pyo3_all_series_format_axes_and_guides() {
         assert_eq!(h.spec.axes[3].series.len(), 4);
         assert!(h.spec.validate().is_ok());
 
-        let _pdf = h.to_pdf(py).unwrap();
+        let _pdf = h.to_pdf(py, true).unwrap();
+        let _pdf_fast = h.to_pdf(py, false).unwrap();
+        assert!(_pdf_fast.as_bytes().starts_with(b"%PDF-"));
         let _png = h.to_png(py, Some(100.0)).unwrap();
         let _svg = h.to_svg(py).unwrap();
         let _html = h.to_html(py).unwrap();
@@ -4346,7 +4348,7 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
         // Render across SVG, PDF, Typst, and WGPU PNG to verify end-to-end zero-panic output
         let svg = h.to_svg(py).unwrap();
         assert!(svg.contains("<svg") && svg.contains("rx=\"3.50\""));
-        let pdf = h.to_pdf(py).unwrap();
+        let pdf = h.to_pdf(py, true).unwrap();
         assert!(pdf.as_bytes().starts_with(b"%PDF-"));
         let typ = h.to_typst(py).unwrap();
         assert!(typ.contains("CI + Mean"));
@@ -5497,7 +5499,7 @@ fn pyo3_dynamical_systems_fixed_points_bifurcation_trajectory() {
         assert!(svg.contains("Saddle"));
         assert!(svg.contains("Fold"));
 
-        let pdf = h.to_pdf(py).unwrap();
+        let pdf = h.to_pdf(py, true).unwrap();
         assert!(pdf.as_bytes().starts_with(b"%PDF-"));
     });
 }
@@ -5994,7 +5996,7 @@ fn pyo3_geo_wave7_basemaps_choropleths_carto_and_helpers() {
         let svg = h.to_svg(py).unwrap();
         assert!(svg.contains("<svg"));
         assert!(svg.contains("500 mi"));
-        let pdf = h.to_pdf(py).unwrap();
+        let pdf = h.to_pdf(py, true).unwrap();
         assert!(pdf.as_bytes().starts_with(b"%PDF-"));
     });
 }
