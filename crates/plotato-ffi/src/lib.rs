@@ -1382,6 +1382,9 @@ pub unsafe extern "C" fn plotato_add_line(
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         Ok(())
     })
@@ -1467,6 +1470,9 @@ pub unsafe extern "C" fn plotato_add_line_styled(
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         Ok(())
     })
@@ -2017,6 +2023,11 @@ pub unsafe extern "C" fn plotato_add_errorbar(
             color: resolved_color,
             linewidth: lw,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Circle,
             markersize: theme.marker_size,
             alpha: 1.0,
@@ -2159,6 +2170,7 @@ pub unsafe extern "C" fn plotato_add_contour(
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linestyles: None,
             alpha: resolved_alpha,
             label: None,
             zorder,
@@ -2226,6 +2238,8 @@ pub unsafe extern "C" fn plotato_add_annotation(
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         Ok(())
     })

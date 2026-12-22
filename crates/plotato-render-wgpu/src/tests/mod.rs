@@ -104,6 +104,9 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::ErrorBar {
             x: vec![0.5, 1.5, 2.5],
@@ -113,6 +116,11 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             color: Color::from_hex("#2a7b76").unwrap(),
             linewidth: 1.1,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Diamond,
             markersize: 4.5,
             alpha: 1.0,
@@ -136,6 +144,8 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
     }
 
@@ -252,6 +262,7 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             vmin: Some(0.0),
             vmax: Some(4.0),
             linewidth: 1.0,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder: 1,
@@ -302,6 +313,7 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             vmin: Some(0.0),
             vmax: Some(1.0),
             linewidth: 1.0,
+            linestyles: None,
             alpha: 0.5,
             label: None,
             zorder: 1,
@@ -562,6 +574,9 @@ fn scissor_clipping_and_text_labels_and_scene_cache_multi_dpi() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
     }
 
@@ -885,6 +900,9 @@ fn nan_inf_empty_and_extreme_dashed_line_safety() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         // Scatter with mismatched shorter `sizes` slice and NaN entries
         ax.add_series(SeriesSpec::Scatter {
@@ -919,6 +937,9 @@ fn nan_inf_empty_and_extreme_dashed_line_safety() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
     }
     {
@@ -1220,6 +1241,9 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Bar {
             positions: vec![0.5, 2.0, 4.0],
@@ -1301,6 +1325,9 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -1384,6 +1411,9 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
     }
 
@@ -1844,6 +1874,9 @@ fn globe3d_textured_shader_horizon_ring_and_multi_subplot_depth() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.0, -74.0],
@@ -2582,6 +2615,9 @@ fn geo_orthographic_and_globe3d_borders_rivers_limb_culling_and_diameter() {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
         f
@@ -2850,6 +2886,9 @@ fn taylor_diagram_quadrants_rmsd_and_clipping_render() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         fig.axes[0].add_series(SeriesSpec::ErrorBar {
             x: vec![0.7, 2.0],
@@ -2859,6 +2898,11 @@ fn taylor_diagram_quadrants_rmsd_and_clipping_render() {
             color: Color::from_hex("#c85a32").unwrap(),
             linewidth: 1.0,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Square,
             markersize: 4.0,
             alpha: 1.0,
@@ -3206,6 +3250,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.config.xscale = ScaleKind::Asinh { linear_width: 1.0 };
         ax.config.yscale = ScaleKind::Symlog {
@@ -3245,6 +3292,8 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             bbox_facecolor: Some(Color::from_hex("#fef3c7").unwrap()),
             bbox_edgecolor: Some(Color::from_hex("#d97706").unwrap()),
             bbox_pad: 3.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
     }
 
@@ -3352,6 +3401,10 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             align: plotato_core::GuideAlign::Center,
             fancybox: None,
             shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
         });
     }
 
@@ -3435,6 +3488,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(-1.0),
             vmax: Some(1.0),
             linewidth: 0.9,
+            linestyles: None,
             alpha: 0.9,
             label: None,
             zorder: 2,
@@ -3516,6 +3570,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(-1.5),
             vmax: Some(2.0),
             linewidth: 0.8,
+            linestyles: None,
             alpha: 0.7,
             label: None,
             zorder: 1,
@@ -3633,6 +3688,9 @@ fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
     });
     let polar_layout = solve_layout(&polar_fig).unwrap();
     let polar_scene = SceneCache::build(&polar_fig, &polar_layout).unwrap();
@@ -3904,6 +3962,7 @@ fn visual_parity_fixes_inset_spines_abc_geo_polar_contourf() {
         vmin: Some(0.0),
         vmax: Some(3.0),
         linewidth: 0.8,
+        linestyles: None,
         alpha: 1.0,
         label: None,
         zorder: 1,
@@ -4131,6 +4190,8 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     });
     let title_layout = solve_layout(&title_fig).unwrap();
     let title_scene = SceneCache::build(&title_fig, &title_layout).unwrap();
@@ -4319,6 +4380,7 @@ fn contourf_extend_modes_cartesian_and_geo_wgpu() {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
@@ -4662,6 +4724,11 @@ fn polar_series_parity_errorbar_stem_contour_quiver_wgpu() {
         color: Color::from_hex("#dc2626").unwrap(),
         linewidth: 1.2,
         capsize: 3.5,
+        xerr_low: None,
+        yerr_low: None,
+        ecolor: None,
+        elinewidth: None,
+        capthick: None,
         marker: MarkerShape::Circle,
         markersize: 4.5,
         alpha: 1.0,
@@ -4741,6 +4808,7 @@ fn polar_series_parity_errorbar_stem_contour_quiver_wgpu() {
             vmin: Some(-0.5),
             vmax: Some(0.5),
             linewidth: 0.8,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder: 1,
@@ -4777,6 +4845,7 @@ fn polar_series_parity_errorbar_stem_contour_quiver_wgpu() {
         vmin: Some(-1.0),
         vmax: Some(1.0),
         linewidth: 1.1,
+        linestyles: None,
         alpha: 1.0,
         label: None,
         zorder: 2,
@@ -5215,4 +5284,374 @@ fn tri_markers_white_fill_black_edge_render_visible_dark_pixels_in_cpu_render() 
             "expected visible black pixels for {shape:?} with white fill + black edgecolor, got {dark_pixels}"
         );
     }
+}
+
+#[test]
+fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_cpu_and_wgpu() {
+    use plotato_core::{AnnotationSpec, ColorbarExtend, PatchSpec};
+    use plotato_style::{FontWeight, LineCap, LineStyle};
+
+    // 1. Direct CPU path with custom dash_pattern, dash_offset, capstyle, grid & spine overrides
+    let mut fig_line = FigureSpec::subplots(1, 1);
+    fig_line.axes[0].series.push(SeriesSpec::Line {
+        x: vec![0.0, 1.0, 2.0],
+        y: vec![0.2, 0.8, 0.4],
+        label: None,
+        color: Color::from_hex("#1d4e89").unwrap(),
+        linewidth: 3.0,
+        linestyle: LineStyle::Solid,
+        dash_pattern: Some(vec![8.0, 4.0]),
+        dash_offset: Some(2.0),
+        capstyle: Some(LineCap::Round),
+        marker: MarkerShape::None,
+        markersize: 0.0,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
+        alpha: 1.0,
+        step: StepMode::None,
+        zorder: 1,
+    });
+    fig_line.axes[0].config.grid_linestyle = Some(LineStyle::Dashed);
+    fig_line.axes[0].config.grid_linewidth = Some(1.0);
+    fig_line.axes[0].config.grid_alpha = Some(0.3);
+    fig_line.axes[0].config.spine_linewidth = Some(1.5);
+    let lay_line = plotato_layout::solve_layout(&fig_line).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(
+        &fig_line, &lay_line
+    ));
+    let img_direct = render_rgba_cpu(&fig_line, 100.0).unwrap();
+    let img_wgpu = render_rgba_with_layout(&fig_line, &lay_line, 100.0).unwrap();
+    assert!(count_non_bg_pixels(&img_direct, [255, 255, 255, 255]) > 100);
+    assert!(count_non_bg_pixels(&img_wgpu, [255, 255, 255, 255]) > 100);
+
+    // 2. QuadMesh + default-zorder bright magenta HLine must show magenta pixels on top in BOTH CPU and WGPU!
+    let mut fig_mesh = FigureSpec::subplots(1, 1);
+    fig_mesh.axes[0].series.push(SeriesSpec::QuadMesh {
+        x_edges: vec![0.0, 1.0, 2.0],
+        y_edges: vec![0.0, 1.0, 2.0],
+        z: vec![0.0, 0.0, 0.0, 0.0],
+        nrows: 2,
+        ncols: 2,
+        colormap: "Viridis".into(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        alpha: 1.0,
+        label: None,
+        zorder: 0,
+    });
+    fig_mesh.axes[0].patches.push(PatchSpec::HLine {
+        y: 1.0,
+        xmin_frac: 0.0,
+        xmax_frac: 1.0,
+        color: Color::from_hex("#ff00ff").unwrap(),
+        linewidth: 3.0,
+        linestyle: LineStyle::Solid,
+        alpha: 1.0,
+        label: None,
+        zorder: None,
+    });
+    fig_mesh.axes[0].annotations.push(AnnotationSpec {
+        text: "Note".into(),
+        x: 1.0,
+        y: 1.5,
+        color: Some(Color::BLACK),
+        font_size: Some(9.0),
+        align: TextAlign::Center,
+        valign: plotato_style::TextVAlign::Center,
+        font_weight: FontWeight::Normal,
+        linespacing: None,
+        in_axes_fraction: false,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: Some(Color::WHITE),
+        bbox_edgecolor: Some(Color::BLACK),
+        bbox_pad: 3.0,
+        bbox_radius_pt: Some(4.0),
+        bbox_linewidth: Some(1.2),
+    });
+    fig_mesh.axes[0].series.push(SeriesSpec::Contour {
+        x: vec![0.0, 1.0, 2.0],
+        y: vec![0.0, 1.0, 2.0],
+        z: vec![0.0, 0.5, 1.0, 0.5, 1.0, 1.5, 1.0, 1.5, 2.0],
+        nrows: 3,
+        ncols: 3,
+        levels: vec![0.5, 1.0],
+        filled: false,
+        extend: ColorbarExtend::Neither,
+        colormap: "Greys".into(),
+        vmin: Some(0.0),
+        vmax: Some(2.0),
+        linewidth: 1.2,
+        linestyles: Some(vec![LineStyle::Solid, LineStyle::Dashed]),
+        alpha: 1.0,
+        label: None,
+        zorder: 2,
+    });
+    let lay_mesh = plotato_layout::solve_layout(&fig_mesh).unwrap();
+    let img_mesh_cpu = render_rgba_cpu(&fig_mesh, 100.0).unwrap();
+    let img_mesh_wgpu = render_rgba_with_layout(&fig_mesh, &lay_mesh, 100.0).unwrap();
+    let count_magenta = |img: &RgbaImage| -> usize {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[3] > 200 && px[0] > 200 && px[1] < 80 && px[2] > 200)
+            .count()
+    };
+    assert!(
+        count_magenta(&img_mesh_cpu) > 30,
+        "default HLine must be visible above QuadMesh in CPU render, got {} magenta px",
+        count_magenta(&img_mesh_cpu)
+    );
+    assert!(
+        count_magenta(&img_mesh_wgpu) > 30,
+        "default HLine must be visible above QuadMesh in WGPU render, got {} magenta px",
+        count_magenta(&img_mesh_wgpu)
+    );
+
+    // 3. Explicit QuadMesh zorder=3 must COVER default-zorder HLine on both CPU and WGPU!
+    let mut fig_mesh_z3 = FigureSpec::subplots(1, 1);
+    fig_mesh_z3.axes[0].series.push(SeriesSpec::QuadMesh {
+        x_edges: vec![0.0, 1.0, 2.0],
+        y_edges: vec![0.0, 1.0, 2.0],
+        z: vec![0.0, 0.0, 0.0, 0.0],
+        nrows: 2,
+        ncols: 2,
+        colormap: "Viridis".into(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        alpha: 1.0,
+        label: None,
+        zorder: 3,
+    });
+    fig_mesh_z3.axes[0].patches.push(PatchSpec::HLine {
+        y: 1.0,
+        xmin_frac: 0.0,
+        xmax_frac: 1.0,
+        color: Color::from_hex("#ff00ff").unwrap(),
+        linewidth: 3.0,
+        linestyle: LineStyle::Solid,
+        alpha: 1.0,
+        label: None,
+        zorder: None,
+    });
+    let lay_z3 = plotato_layout::solve_layout(&fig_mesh_z3).unwrap();
+    let img_z3_cpu = render_rgba_cpu(&fig_mesh_z3, 100.0).unwrap();
+    let img_z3_wgpu = render_rgba_with_layout(&fig_mesh_z3, &lay_z3, 100.0).unwrap();
+    assert_eq!(
+        count_magenta(&img_z3_cpu),
+        0,
+        "explicit zorder=3 QuadMesh must cover default HLine on CPU"
+    );
+    assert_eq!(
+        count_magenta(&img_z3_wgpu),
+        0,
+        "explicit zorder=3 QuadMesh must cover default HLine on WGPU"
+    );
+
+    // 4. Odd-length dash [4, 2, 1] on CPU direct must NOT render solid (strictly fewer pixels than solid)
+    let make_hline_fig = |pat: Option<Vec<f64>>| {
+        let mut f = FigureSpec::subplots(1, 1);
+        f.axes[0].config.grid_x = Some(false);
+        f.axes[0].config.grid_y = Some(false);
+        f.axes[0].series.push(SeriesSpec::Line {
+            x: vec![0.0, 10.0],
+            y: vec![1.0, 1.0],
+            label: None,
+            color: Color::from_hex("#ff0000").unwrap(),
+            linewidth: 2.5,
+            linestyle: LineStyle::Solid,
+            dash_pattern: pat,
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 1,
+        });
+        f
+    };
+    let count_red = |img: &RgbaImage| -> usize {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[3] > 200 && px[0] > 200 && px[1] < 80 && px[2] < 80)
+            .count()
+    };
+    let f_solid = make_hline_fig(None);
+    let f_odd = make_hline_fig(Some(vec![4.0, 2.0, 1.0]));
+    let lay_odd = plotato_layout::solve_layout(&f_odd).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(&f_odd, &lay_odd));
+    let px_solid = count_red(&render_rgba_cpu(&f_solid, 100.0).unwrap());
+    let px_odd_cpu = count_red(&render_rgba_cpu(&f_odd, 100.0).unwrap());
+    let px_odd_wgpu = count_red(&render_rgba_with_layout(&f_odd, &lay_odd, 100.0).unwrap());
+    assert!(
+        px_odd_cpu > 20 && px_odd_cpu < (px_solid as f64 * 0.75) as usize,
+        "odd dash [4,2,1] on CPU direct must be dashed, not solid (odd={px_odd_cpu}, solid={px_solid})"
+    );
+    assert!(
+        px_odd_wgpu > 20 && px_odd_wgpu < (px_solid as f64 * 0.75) as usize,
+        "odd dash [4,2,1] on WGPU must be dashed (odd={px_odd_wgpu}, solid={px_solid})"
+    );
+
+    // 5. Asymmetric ErrorBar with elinewidth=0.2 vs capthick=3.0 on CPU direct & WGPU
+    let make_eb_fig = |ct: f64| {
+        let mut f = FigureSpec::subplots(1, 1);
+        f.axes[0].config.grid_x = Some(false);
+        f.axes[0].config.grid_y = Some(false);
+        f.axes[0].series.push(SeriesSpec::ErrorBar {
+            x: vec![1.0, 2.0],
+            y: vec![5.0, 5.0],
+            xerr: None,
+            yerr: Some(vec![0.5, 0.5]),
+            xerr_low: None,
+            yerr_low: Some(vec![3.0, 3.0]),
+            color: Color::BLACK,
+            ecolor: Some(Color::from_hex("#ff0000").unwrap()),
+            linewidth: 0.0,
+            elinewidth: Some(0.2),
+            capsize: 8.0,
+            capthick: Some(ct),
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        f
+    };
+    let f_thin_cap = make_eb_fig(0.2);
+    let f_thick_cap = make_eb_fig(3.0);
+    let lay_thick = plotato_layout::solve_layout(&f_thick_cap).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(
+        &f_thick_cap,
+        &lay_thick
+    ));
+    let red_thin_cpu = count_red(&render_rgba_cpu(&f_thin_cap, 100.0).unwrap());
+    let red_thick_cpu = count_red(&render_rgba_cpu(&f_thick_cap, 100.0).unwrap());
+    assert!(
+        red_thick_cpu > red_thin_cpu * 2,
+        "capthick=3.0 must draw significantly thicker caps than 0.2 on CPU direct ({red_thick_cpu} vs {red_thin_cpu})"
+    );
+    let red_thin_wgpu = count_red(
+        &render_rgba_with_layout(
+            &f_thin_cap,
+            &plotato_layout::solve_layout(&f_thin_cap).unwrap(),
+            100.0,
+        )
+        .unwrap(),
+    );
+    let red_thick_wgpu =
+        count_red(&render_rgba_with_layout(&f_thick_cap, &lay_thick, 100.0).unwrap());
+    assert!(
+        red_thick_wgpu > red_thin_wgpu * 2,
+        "capthick=3.0 must draw significantly thicker caps than 0.2 on WGPU ({red_thick_wgpu} vs {red_thin_wgpu})"
+    );
+}
+
+#[test]
+fn errorbar_nan_one_sided_arm_draws_only_upper_or_lower_on_cpu_and_wgpu() {
+    let make_fig = |yerr: Option<Vec<f64>>, yerr_low: Option<Vec<f64>>| {
+        let mut f = FigureSpec::subplots(1, 1);
+        f.axes[0].config.grid_x = Some(false);
+        f.axes[0].config.grid_y = Some(false);
+        f.axes[0].config.xlim = Some((0.0, 1.0));
+        f.axes[0].config.ylim = Some((0.0, 1.0));
+        f.axes[0].series.push(SeriesSpec::ErrorBar {
+            x: vec![0.5],
+            y: vec![0.5],
+            xerr: None,
+            yerr,
+            xerr_low: None,
+            yerr_low,
+            color: Color::BLACK,
+            ecolor: Some(Color::from_hex("#ff0000").unwrap()),
+            linewidth: 0.0,
+            elinewidth: Some(2.0),
+            capsize: 6.0,
+            capthick: Some(2.0),
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        f
+    };
+
+    let count_red_halves =
+        |img: &RgbaImage, pb: plotato_layout::Rect, dpi: f64| -> (usize, usize) {
+            let x0 = pt_to_px(pb.x, dpi).floor() as u32;
+            let x1 = (pt_to_px(pb.right(), dpi).ceil() as u32).min(img.width);
+            let y0 = pt_to_px(pb.y, dpi).floor() as u32;
+            let y1 = (pt_to_px(pb.bottom(), dpi).ceil() as u32).min(img.height);
+            let mid_y = pt_to_px(pb.y + 0.5 * pb.height, dpi).round() as u32;
+            let mut upper = 0usize;
+            let mut lower = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let idx = ((py * img.width + px) * 4) as usize;
+                    let r = img.pixels[idx];
+                    let g = img.pixels[idx + 1];
+                    let b = img.pixels[idx + 2];
+                    let a = img.pixels[idx + 3];
+                    if a > 200 && r > 200 && g < 80 && b < 80 {
+                        if py + 3 < mid_y {
+                            upper += 1;
+                        } else if py > mid_y + 3 {
+                            lower += 1;
+                        }
+                    }
+                }
+            }
+            (upper, lower)
+        };
+
+    // Upper-only: yerr=[0.4], yerr_low=[NaN]
+    let f_up = make_fig(Some(vec![0.4]), Some(vec![f64::NAN]));
+    let lay_up = plotato_layout::solve_layout(&f_up).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(&f_up, &lay_up));
+    let (up_cpu, dn_cpu) = count_red_halves(
+        &render_rgba_cpu(&f_up, 100.0).unwrap(),
+        lay_up.axes[0].plot_box,
+        100.0,
+    );
+    assert!(
+        up_cpu > 15 && dn_cpu == 0,
+        "CPU direct upper-only NaN errorbar must draw only upper arm (upper={up_cpu}, lower={dn_cpu})"
+    );
+    let (up_wgpu, dn_wgpu) = count_red_halves(
+        &render_rgba_with_layout(&f_up, &lay_up, 100.0).unwrap(),
+        lay_up.axes[0].plot_box,
+        100.0,
+    );
+    assert!(
+        up_wgpu > 15 && dn_wgpu == 0,
+        "WGPU upper-only NaN errorbar must draw only upper arm (upper={up_wgpu}, lower={dn_wgpu})"
+    );
+
+    // Lower-only: yerr=[NaN], yerr_low=[0.4]
+    let f_dn = make_fig(Some(vec![f64::NAN]), Some(vec![0.4]));
+    let lay_dn = plotato_layout::solve_layout(&f_dn).unwrap();
+    let (up_cpu2, dn_cpu2) = count_red_halves(
+        &render_rgba_cpu(&f_dn, 100.0).unwrap(),
+        lay_dn.axes[0].plot_box,
+        100.0,
+    );
+    assert!(
+        dn_cpu2 > 15 && up_cpu2 == 0,
+        "CPU direct lower-only NaN errorbar must draw only lower arm (upper={up_cpu2}, lower={dn_cpu2})"
+    );
+    let (up_wgpu2, dn_wgpu2) = count_red_halves(
+        &render_rgba_with_layout(&f_dn, &lay_dn, 100.0).unwrap(),
+        lay_dn.axes[0].plot_box,
+        100.0,
+    );
+    assert!(
+        dn_wgpu2 > 15 && up_wgpu2 == 0,
+        "WGPU lower-only NaN errorbar must draw only lower arm (upper={up_wgpu2}, lower={dn_wgpu2})"
+    );
 }

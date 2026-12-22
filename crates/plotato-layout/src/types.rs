@@ -1,7 +1,7 @@
 use plotato_core::{
     ColorNorm, ColorbarExtend, LegendEntry, Side, SpineOffset, TickLoc, TickResult, TwinKind,
 };
-use plotato_style::{Color, FontWeight, HatchPattern, TextAlign, Theme, TickDirection};
+use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, TextAlign, Theme, TickDirection};
 use serde::{Deserialize, Serialize};
 
 /// Axis-aligned rectangle in typographic points (`pt`), top-left origin.
@@ -226,6 +226,50 @@ pub struct AxesLayout {
     pub abc_border: bool,
     #[serde(default)]
     pub abc_bbox: bool,
+    #[serde(default)]
+    pub grid_linestyle: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linewidth: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha: Option<f64>,
+    #[serde(default)]
+    pub title_weight: Option<FontWeight>,
+    #[serde(default)]
+    pub title_color: Option<Color>,
+    #[serde(default)]
+    pub label_pad_x: Option<f64>,
+    #[serde(default)]
+    pub label_pad_y: Option<f64>,
+    #[serde(default)]
+    pub abc_size: Option<f64>,
+    #[serde(default)]
+    pub abc_color: Option<Color>,
+    #[serde(default)]
+    pub spine_linewidth: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_bottom: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_top: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_left: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_right: Option<f64>,
+    #[serde(default)]
+    pub grid_linestyle_x: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linestyle_y: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linewidth_x: Option<f64>,
+    #[serde(default)]
+    pub grid_linewidth_y: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha_x: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha_y: Option<f64>,
+    #[serde(default)]
+    pub grid_color_x: Option<Color>,
+    #[serde(default)]
+    pub grid_color_y: Option<Color>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -300,6 +344,14 @@ pub struct LegendLayout {
     pub fancybox: bool,
     #[serde(default)]
     pub shadow: bool,
+    #[serde(default)]
+    pub columnspacing_pt: Option<f64>,
+    #[serde(default)]
+    pub pad_pt: Option<f64>,
+    #[serde(default)]
+    pub bbox_to_anchor: Option<[f64; 2]>,
+    #[serde(default)]
+    pub bbox_to_anchor_size: Option<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -317,6 +317,7 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     abccolor: str | None
     xticklabelpad: float | str | None
     yticklabelpad: float | str | None
+    labelpad: float | str | None
     xlabelpad: float | str | None
     ylabelpad: float | str | None
     xlabelweight: str | None
@@ -431,6 +432,7 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     ytickminor: bool | None
     xticklabelpad: float | str | None
     yticklabelpad: float | str | None
+    labelpad: float | str | None
     xlabelpad: float | str | None
     ylabelpad: float | str | None
     # Grid & spines

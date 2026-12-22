@@ -1122,6 +1122,14 @@ fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "hbar" => "ℏ",
         "angstrom" | "AA" => "Å",
         "angle" => "∠",
+        "langle" => "⟨",
+        "rangle" => "⟩",
+        "lfloor" => "⌊",
+        "rfloor" => "⌋",
+        "lceil" => "⌈",
+        "rceil" => "⌉",
+        "lvert" => "|",
+        "rvert" => "|",
         "perp" | "bot" => "⊥",
         "top" => "⊤",
         "parallel" => "∥",
@@ -1571,5 +1579,15 @@ mod tests {
                 style: MathRunStyle::Normal,
             }]
         );
+    }
+
+    #[test]
+    fn bracket_delimiters_langle_rangle_floor_ceil_vert() {
+        assert_eq!(format_mathtext(r"$\langle{x}\rangle$"), "⟨x⟩");
+        assert_eq!(format_mathtext(r"$\langle x \rangle$"), "⟨ x ⟩");
+        assert_eq!(format_mathtext(r"$\left\langle\psi\right\rangle$"), "⟨ψ⟩");
+        assert_eq!(format_mathtext(r"$\lfloor{x}\rfloor$"), "⌊x⌋");
+        assert_eq!(format_mathtext(r"$\lceil{x}\rceil$"), "⌈x⌉");
+        assert_eq!(format_mathtext(r"$\lvert{z}\rvert$"), "|z|");
     }
 }

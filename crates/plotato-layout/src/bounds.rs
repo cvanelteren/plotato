@@ -218,22 +218,33 @@ fn collect_inbounds_y_acc(ax: &AxesSpec, x_window: (f64, f64)) -> AxisAccumulato
                     }
                 }
             }
-            SeriesSpec::ErrorBar { x, y, yerr, .. } => {
+            SeriesSpec::ErrorBar {
+                x,
+                y,
+                yerr,
+                yerr_low,
+                ..
+            } => {
                 let n = x.len().min(y.len());
                 for i in 0..n {
                     let xv = x[i];
                     if xv.is_finite() && xv >= x_min && xv <= x_max {
                         let yv = y[i];
                         if yv.is_finite() {
-                            if let Some(ye) = yerr
+                            let y_up = yerr
                                 .as_ref()
                                 .and_then(|v| v.get(i).copied())
-                                .filter(|v| v.is_finite())
-                            {
-                                y_acc.push_non_bar(yv - ye.abs());
-                                y_acc.push_non_bar(yv + ye.abs());
-                            } else {
-                                y_acc.push_non_bar(yv);
+                                .filter(|v| v.is_finite() && *v >= 0.0);
+                            let y_dn = match yerr_low {
+                                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                                None => y_up,
+                            };
+                            y_acc.push_non_bar(yv);
+                            if let Some(d) = y_dn {
+                                y_acc.push_non_bar(yv - d);
+                            }
+                            if let Some(u) = y_up {
+                                y_acc.push_non_bar(yv + u);
                             }
                         }
                     }
@@ -343,22 +354,33 @@ fn collect_inbounds_x_acc(ax: &AxesSpec, y_window: (f64, f64)) -> AxisAccumulato
                     }
                 }
             }
-            SeriesSpec::ErrorBar { x, y, xerr, .. } => {
+            SeriesSpec::ErrorBar {
+                x,
+                y,
+                xerr,
+                xerr_low,
+                ..
+            } => {
                 let n = x.len().min(y.len());
                 for i in 0..n {
                     let yv = y[i];
                     if yv.is_finite() && yv >= y_min && yv <= y_max {
                         let xv = x[i];
                         if xv.is_finite() {
-                            if let Some(xe) = xerr
+                            let x_up = xerr
                                 .as_ref()
                                 .and_then(|v| v.get(i).copied())
-                                .filter(|v| v.is_finite())
-                            {
-                                x_acc.push_non_bar(xv - xe.abs());
-                                x_acc.push_non_bar(xv + xe.abs());
-                            } else {
-                                x_acc.push_non_bar(xv);
+                                .filter(|v| v.is_finite() && *v >= 0.0);
+                            let x_dn = match xerr_low {
+                                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                                None => x_up,
+                            };
+                            x_acc.push_non_bar(xv);
+                            if let Some(d) = x_dn {
+                                x_acc.push_non_bar(xv - d);
+                            }
+                            if let Some(u) = x_up {
+                                x_acc.push_non_bar(xv + u);
                             }
                         }
                     }
@@ -525,34 +547,50 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 y_acc.push_slice_non_bar(y2);
             }
             SeriesSpec::ErrorBar {
-                x, y, xerr, yerr, ..
+                x,
+                y,
+                xerr,
+                yerr,
+                xerr_low,
+                yerr_low,
+                ..
             } => {
                 let n = x.len().min(y.len());
                 for i in 0..n {
                     let xv = x[i];
                     if xv.is_finite() {
-                        if let Some(xe) = xerr
+                        let x_up = xerr
                             .as_ref()
                             .and_then(|v| v.get(i).copied())
-                            .filter(|v| v.is_finite())
-                        {
-                            x_acc.push_non_bar(xv - xe.abs());
-                            x_acc.push_non_bar(xv + xe.abs());
-                        } else {
-                            x_acc.push_non_bar(xv);
+                            .filter(|v| v.is_finite() && *v >= 0.0);
+                        let x_dn = match xerr_low {
+                            Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                            None => x_up,
+                        };
+                        x_acc.push_non_bar(xv);
+                        if let Some(d) = x_dn {
+                            x_acc.push_non_bar(xv - d);
+                        }
+                        if let Some(u) = x_up {
+                            x_acc.push_non_bar(xv + u);
                         }
                     }
                     let yv = y[i];
                     if yv.is_finite() {
-                        if let Some(ye) = yerr
+                        let y_up = yerr
                             .as_ref()
                             .and_then(|v| v.get(i).copied())
-                            .filter(|v| v.is_finite())
-                        {
-                            y_acc.push_non_bar(yv - ye.abs());
-                            y_acc.push_non_bar(yv + ye.abs());
-                        } else {
-                            y_acc.push_non_bar(yv);
+                            .filter(|v| v.is_finite() && *v >= 0.0);
+                        let y_dn = match yerr_low {
+                            Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                            None => y_up,
+                        };
+                        y_acc.push_non_bar(yv);
+                        if let Some(d) = y_dn {
+                            y_acc.push_non_bar(yv - d);
+                        }
+                        if let Some(u) = y_up {
+                            y_acc.push_non_bar(yv + u);
                         }
                     }
                 }
@@ -1723,6 +1761,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
         ax
@@ -1899,6 +1940,11 @@ mod tests {
             color: Color::BLACK,
             linewidth: 1.0,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Circle,
             markersize: 4.0,
             alpha: 1.0,

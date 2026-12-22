@@ -65,6 +65,31 @@ pub fn push_dash_attr(out: &mut String, linestyle: LineStyle, linewidth: f64) {
     out.push('"');
 }
 
+pub fn push_custom_dash_attr(
+    out: &mut String,
+    linestyle: LineStyle,
+    linewidth: f64,
+    dash_pattern: Option<&[f64]>,
+    dash_offset: Option<f64>,
+) {
+    let custom = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
+    if let Some(dashes) = custom {
+        out.push_str(" stroke-dasharray=\"");
+        for (i, d) in dashes.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{d:.2}");
+        }
+        out.push('"');
+    } else {
+        push_dash_attr(out, linestyle, linewidth);
+    }
+    if let Some(off) = dash_offset.filter(|v| v.is_finite()) {
+        let _ = write!(out, " stroke-dashoffset=\"{off:.2}\"");
+    }
+}
+
 pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     if pt.text.is_empty() {
         return;

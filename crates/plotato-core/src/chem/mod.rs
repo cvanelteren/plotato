@@ -156,6 +156,9 @@ pub(crate) fn make_line_series(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
         alpha: alpha.clamp(0.0, 1.0),
         step: StepMode::None,
         zorder,
@@ -189,6 +192,9 @@ pub(crate) fn make_marker_line_series(
         markerfacecolor: Some(color),
         markeredgecolor: Some(edge_color),
         markeredgewidth: Some(edge_width),
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
         alpha: alpha.clamp(0.0, 1.0),
         step: StepMode::None,
         zorder,
@@ -322,6 +328,8 @@ pub(crate) fn make_annotation(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     }
 }
 

@@ -7,7 +7,7 @@ use plotato_core::{
     StepMode, ThemeOverride,
 };
 use plotato_style::{
-    Color, ColorCycle, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
+    Color, ColorCycle, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape, SpineVisibility,
     TextAlign, TickDirection, parse_color, parse_color_with_cycle,
 };
 use pyo3::exceptions::PyValueError;
@@ -579,6 +579,10 @@ pub fn parse_tick_direction(s: &str) -> PyResult<TickDirection> {
     }
 }
 
+pub fn parse_line_cap(s: &str) -> PyResult<LineCap> {
+    LineCap::from_str_spec(s).ok_or_else(|| PyValueError::new_err(format!("unknown capstyle: {s}")))
+}
+
 pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
     let dict = obj
         .cast::<PyDict>()
@@ -624,6 +628,34 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
             "grid_alpha" => ov.grid_alpha = Some(v.extract::<f32>()?),
             "grid_linewidth" => ov.grid_linewidth = Some(v.extract::<f64>()?),
             "grid_minor_alpha" => ov.grid_minor_alpha = Some(v.extract::<f32>()?),
+            "grid_linestyle" => {
+                let s: String = v.extract()?;
+                ov.grid_linestyle = Some(parse_linestyle(&s)?);
+            }
+            "title_weight" => {
+                let s: String = v.extract()?;
+                ov.title_weight = Some(parse_font_weight(&s)?);
+            }
+            "title_color" => {
+                let s: String = v.extract()?;
+                ov.title_color = Some(parse_color_spec(&s, None)?);
+            }
+            "label_pad" => ov.label_pad = Some(v.extract::<f64>()?),
+            "suptitle_size" => ov.suptitle_size = Some(v.extract::<f64>()?),
+            "suptitle_weight" => {
+                let s: String = v.extract()?;
+                ov.suptitle_weight = Some(parse_font_weight(&s)?);
+            }
+            "suptitle_pad" => ov.suptitle_pad = Some(v.extract::<f64>()?),
+            "abc_size" => ov.abc_size = Some(v.extract::<f64>()?),
+            "abc_weight" => {
+                let s: String = v.extract()?;
+                ov.abc_weight = Some(parse_font_weight(&s)?);
+            }
+            "abc_color" => {
+                let s: String = v.extract()?;
+                ov.abc_color = Some(parse_color_spec(&s, None)?);
+            }
             "line_width" => ov.line_width = Some(v.extract::<f64>()?),
             "tick_major_size" => ov.tick_major_size = Some(v.extract::<f64>()?),
             "tick_minor_size" => ov.tick_minor_size = Some(v.extract::<f64>()?),

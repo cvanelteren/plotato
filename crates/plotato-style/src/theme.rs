@@ -2,6 +2,33 @@ use crate::color::Color;
 use crate::cycle::ColorCycle;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum LineCap {
+    #[default]
+    Butt,
+    Round,
+    Square,
+}
+
+impl LineCap {
+    pub fn from_str_spec(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "butt" => Some(Self::Butt),
+            "round" => Some(Self::Round),
+            "projecting" | "square" => Some(Self::Square),
+            _ => None,
+        }
+    }
+
+    pub fn as_svg_str(self) -> &'static str {
+        match self {
+            Self::Butt => "butt",
+            Self::Round => "round",
+            Self::Square => "square",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LineStyle {
     Solid,
@@ -32,6 +59,27 @@ impl LineStyle {
             _ => None,
         }
     }
+}
+
+/// Normalize a custom dash pattern (in points) per SVG/PDF/Canvas rules:
+/// filters to finite positive entries, returns `None` when empty, and duplicates
+/// odd-length patterns (`[a, b, c]` -> `[a, b, c, a, b, c]`) so every backend
+/// (including `tiny_skia::StrokeDash`, which requires even-length arrays) renders
+/// the exact same alternating on/off dash cycle.
+pub fn normalize_dash_pattern(pat: &[f64]) -> Option<Vec<f64>> {
+    let mut valid: Vec<f64> = pat
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    if valid.len() % 2 == 1 {
+        let copy = valid.clone();
+        valid.extend(copy);
+    }
+    Some(valid)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,6 +338,8 @@ pub struct Theme {
     pub suptitle_pad: f64,
     pub abc_size: f64,
     pub abc_weight: FontWeight,
+    #[serde(default)]
+    pub abc_color: Option<Color>,
 
     pub tick_label_size: f64,
     pub tick_color: Color,
@@ -390,6 +440,7 @@ impl Theme {
             suptitle_pad: 5.0,
             abc_size: 10.0,
             abc_weight: FontWeight::Bold,
+            abc_color: None,
 
             tick_label_size: 8.6,
             tick_color: edge,
@@ -503,6 +554,12 @@ impl Theme {
         t.line_width = 1.2;
         t.cycle = ColorCycle::nature_minimal();
         t
+    }
+
+    /// Primary requested font family (first entry of `font_families`, or `""` if empty).
+    #[inline]
+    pub fn primary_font_family(&self) -> &str {
+        self.font_families.first().map(String::as_str).unwrap_or("")
     }
 
     pub fn by_name(name: &str) -> Option<Self> {
@@ -740,5 +797,16 @@ mod tests {
         obj.remove("grid_minor_alpha");
         let decoded: Theme = serde_json::from_value(val).unwrap();
         assert_eq!(decoded, t);
+    }
+
+    #[test]
+    fn normalize_dash_pattern_duplicates_odd_length_and_filters_invalid() {
+        assert_eq!(
+            normalize_dash_pattern(&[4.0, 2.0, 1.0]),
+            Some(vec![4.0, 2.0, 1.0, 4.0, 2.0, 1.0])
+        );
+        assert_eq!(normalize_dash_pattern(&[6.0, 2.0]), Some(vec![6.0, 2.0]));
+        assert_eq!(normalize_dash_pattern(&[0.0, -1.0, f64::NAN]), None);
+        assert_eq!(normalize_dash_pattern(&[]), None);
     }
 }

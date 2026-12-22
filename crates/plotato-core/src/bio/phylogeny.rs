@@ -764,6 +764,9 @@ impl<'a> PhyloPainter<'a> {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
             alpha,
             step: StepMode::None,
             zorder,
@@ -833,6 +836,8 @@ impl<'a> PhyloPainter<'a> {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         self.ax.annotations.last_mut().unwrap()
     }

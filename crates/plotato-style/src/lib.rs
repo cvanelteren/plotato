@@ -24,8 +24,9 @@ pub use mathtext::{
 };
 pub use mhchem::{expand_mhchem_in_text, format_chem_formula};
 pub use theme::{
-    DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
-    TextAlign, TextVAlign, Theme, TickDirection, valign_center_y, valign_center_y_with_linespacing,
+    DEFAULT_LINESPACING, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape,
+    SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection, normalize_dash_pattern,
+    valign_center_y, valign_center_y_with_linespacing,
 };
 
 /// Convert inches to typographic points (`1 in = 72 pt`).
@@ -53,12 +54,65 @@ pub fn pt_to_px(pt: f64, dpi: f64) -> f64 {
 }
 
 /// Deterministic text bounding box estimation `(width_pt, height_pt)` calibrated for
-/// Helvetica / Arial / DejaVu Sans so layout never depends on a GPU or renderer callback.
+/// Helvetica / Arial / TeX Gyre Heros so layout never depends on a GPU or renderer callback.
 ///
 /// Strings containing `$` are measured after [`format_mathtext`] conversion so layout
 /// reserves the exact rendered width rather than raw LaTeX command length.
 pub fn estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f64) {
     estimate_text_size_with_linespacing(text, font_size_pt, bold, DEFAULT_LINESPACING)
+}
+
+/// Horizontal width scale factor for a requested primary font family relative to
+/// Helvetica / TeX Gyre Heros (`1.0`).
+#[inline]
+pub fn font_family_width_scale(font_family: &str) -> f64 {
+    let primary = font_family
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .to_ascii_lowercase();
+    if primary.starts_with("dejavu sans mono") || primary.starts_with("dejavu serif") {
+        1.08
+    } else if primary.starts_with("dejavu sans") {
+        1.10
+    } else {
+        1.0
+    }
+}
+
+/// Font-family-aware text bounding box estimation `(width_pt, height_pt)`.
+///
+/// Returns identical dimensions to [`estimate_text_size`] for Helvetica / TeX Gyre Heros /
+/// Arial / sans-serif (`1.0×`), while scaling wider metrics such as `DejaVu Sans` (`1.10×`)
+/// and `DejaVu Serif` / `DejaVu Sans Mono` (`1.08×`).
+pub fn estimate_text_size_for_family(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    font_family: &str,
+) -> (f64, f64) {
+    estimate_text_size_for_family_with_linespacing(
+        text,
+        font_size_pt,
+        bold,
+        DEFAULT_LINESPACING,
+        font_family,
+    )
+}
+
+pub fn estimate_text_size_for_family_with_linespacing(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
+    let (w, h) = estimate_text_size_with_linespacing(text, font_size_pt, bold, linespacing);
+    let scale = font_family_width_scale(font_family);
+    if scale == 1.0 { (w, h) } else { (w * scale, h) }
 }
 
 pub fn estimate_text_size_with_linespacing(
@@ -353,5 +407,30 @@ mod tests {
             ),
             (10.0, 20.0)
         );
+    }
+
+    #[test]
+    fn font_family_aware_text_metrics_scales_dejavu_without_changing_default() {
+        let base = estimate_text_size("Perturbation Response", 10.0, false);
+        assert_eq!(
+            estimate_text_size_for_family("Perturbation Response", 10.0, false, "TeX Gyre Heros"),
+            base
+        );
+        assert_eq!(
+            estimate_text_size_for_family("Perturbation Response", 10.0, false, "Helvetica"),
+            base
+        );
+        let dejavu_sans =
+            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans");
+        assert!((dejavu_sans.0 - base.0 * 1.10).abs() < 1e-9);
+        assert!((dejavu_sans.1 - base.1).abs() < 1e-9);
+
+        let dejavu_serif =
+            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Serif");
+        assert!((dejavu_serif.0 - base.0 * 1.08).abs() < 1e-9);
+
+        let dejavu_mono =
+            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans Mono");
+        assert!((dejavu_mono.0 - base.0 * 1.08).abs() < 1e-9);
     }
 }

@@ -340,6 +340,8 @@ pub fn apply_treemap(
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
     }
@@ -883,6 +885,8 @@ pub fn apply_sankey(
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
     }
@@ -946,6 +950,8 @@ pub fn apply_sankey(
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
     }
@@ -1486,6 +1492,9 @@ pub fn apply_curved_quiver(
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
 
         if cfg.arrow_at_end {

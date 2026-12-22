@@ -300,6 +300,17 @@ fn make_fill(c: Color) -> Fill {
 }
 
 fn make_stroke(c: Color, width: f64, dash: &[f64], cap: LineCap, join: LineJoin) -> Option<Stroke> {
+    make_stroke_with_offset(c, width, dash, 0.0, cap, join)
+}
+
+fn make_stroke_with_offset(
+    c: Color,
+    width: f64,
+    dash: &[f64],
+    dash_offset: f64,
+    cap: LineCap,
+    join: LineJoin,
+) -> Option<Stroke> {
     if c.a <= 0.0 || !width.is_finite() || width <= 0.0 {
         return None;
     }
@@ -310,12 +321,17 @@ fn make_stroke(c: Color, width: f64, dash: &[f64], cap: LineCap, join: LineJoin)
         .filter(|v| v.is_finite() && *v > 0.0)
         .map(|v| v as f32)
         .collect();
+    let offset = if dash_offset.is_finite() {
+        dash_offset as f32
+    } else {
+        0.0
+    };
     let stroke_dash = if dash_arr.is_empty() {
         None
     } else {
         Some(StrokeDash {
             array: dash_arr,
-            offset: 0.0,
+            offset,
         })
     };
     Some(Stroke {
@@ -327,6 +343,33 @@ fn make_stroke(c: Color, width: f64, dash: &[f64], cap: LineCap, join: LineJoin)
         opacity,
         dash: stroke_dash,
     })
+}
+
+#[inline]
+fn to_krilla_cap(cap: plotato_style::LineCap) -> LineCap {
+    match cap {
+        plotato_style::LineCap::Butt => LineCap::Butt,
+        plotato_style::LineCap::Round => LineCap::Round,
+        plotato_style::LineCap::Square => LineCap::Square,
+    }
+}
+
+fn resolve_line_dash_and_cap(
+    linestyle: LineStyle,
+    linewidth: f64,
+    dash_pattern: Option<&[f64]>,
+    capstyle: Option<plotato_style::LineCap>,
+) -> (Vec<f64>, LineCap) {
+    let custom = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
+    let dash = custom.unwrap_or_else(|| linestyle.dash_array(linewidth));
+    let cap = capstyle.map(to_krilla_cap).unwrap_or_else(|| {
+        if dash.is_empty() {
+            LineCap::Round
+        } else {
+            LineCap::Butt
+        }
+    });
+    (dash, cap)
 }
 
 fn krect(r: Rect) -> Option<KRect> {
@@ -417,15 +460,31 @@ fn stroke_polyline(
     dash: &[f64],
     closed: bool,
 ) {
-    if pts.len() < 2 {
-        return;
-    }
     let cap = if dash.is_empty() {
         LineCap::Round
     } else {
         LineCap::Butt
     };
-    let Some(stroke) = make_stroke(color, width, dash, cap, LineJoin::Round) else {
+    stroke_polyline_styled(surface, pts, color, width, dash, 0.0, cap, closed);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stroke_polyline_styled(
+    surface: &mut Surface<'_>,
+    pts: &[[f64; 2]],
+    color: Color,
+    width: f64,
+    dash: &[f64],
+    dash_offset: f64,
+    cap: LineCap,
+    closed: bool,
+) {
+    if pts.len() < 2 {
+        return;
+    }
+    let Some(stroke) =
+        make_stroke_with_offset(color, width, dash, dash_offset, cap, LineJoin::Round)
+    else {
         return;
     };
     let mut pb = PathBuilder::new();
@@ -1795,6 +1854,8 @@ fn draw_annotation(
         ann.bbox_facecolor,
         ann.bbox_edgecolor,
         ann.bbox_pad,
+        ann.bbox_radius_pt,
+        ann.bbox_linewidth,
         theme.axes_linewidth,
     );
 }
@@ -1974,126 +2035,228 @@ fn render_axes_2d(
     let grid_y = !is_wcs && ax.config.grid_y.unwrap_or(default_grid);
     let grid_minor_x = !is_wcs && !pie_only && ax_layout.grid_minor_x;
     let grid_minor_y = !is_wcs && !pie_only && ax_layout.grid_minor_y;
-    if grid_minor_x || grid_minor_y {
-        let gm_color = theme
-            .grid_color
-            .with_alpha(theme.grid_color.a * theme.grid_alpha * 0.5);
-        let gm_lw = (theme.grid_linewidth * 0.65).max(0.25);
-        let gm_dash = theme.grid_linestyle.dash_array(gm_lw);
-        if grid_minor_x {
-            for &v in &ax_layout.x_ticks.minor {
-                if let Some(cx) = mapper.map_x(v)
-                    && cx >= pb.x - 0.5
-                    && cx <= pb.right() + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        cx,
-                        pb.y,
-                        cx,
-                        pb.bottom(),
-                        gm_color,
-                        gm_lw,
-                        &gm_dash,
-                        LineCap::Butt,
-                    );
-                }
-            }
-        }
-        if grid_minor_y {
-            for &v in &ax_layout.y_ticks.minor {
-                if let Some(cy) = mapper.map_y(v)
-                    && cy >= pb.y - 0.5
-                    && cy <= pb.bottom() + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        pb.x,
-                        cy,
-                        pb.right(),
-                        cy,
-                        gm_color,
-                        gm_lw,
-                        &gm_dash,
-                        LineCap::Butt,
-                    );
-                }
+    let eff_grid_ls_base = ax_layout
+        .grid_linestyle
+        .or(ax.config.grid_linestyle)
+        .unwrap_or(theme.grid_linestyle);
+    let eff_grid_lw_base = ax_layout
+        .grid_linewidth
+        .or(ax.config.grid_linewidth)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.grid_linewidth);
+    let eff_grid_alpha_base = ax_layout
+        .grid_alpha
+        .or(ax.config.grid_alpha)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(theme.grid_alpha);
+    let eff_grid_color_base = ax.config.grid_color.unwrap_or(theme.grid_color);
+
+    let grid_ls_x = ax_layout
+        .grid_linestyle_x
+        .or(ax.config.grid_linestyle_x)
+        .unwrap_or(eff_grid_ls_base);
+    let grid_lw_x = ax_layout
+        .grid_linewidth_x
+        .or(ax.config.grid_linewidth_x)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(eff_grid_lw_base);
+    let grid_alpha_x = ax_layout
+        .grid_alpha_x
+        .or(ax.config.grid_alpha_x)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(eff_grid_alpha_base);
+    let grid_color_x = ax_layout
+        .grid_color_x
+        .or(ax.config.grid_color_x)
+        .unwrap_or(eff_grid_color_base);
+
+    let grid_ls_y = ax_layout
+        .grid_linestyle_y
+        .or(ax.config.grid_linestyle_y)
+        .unwrap_or(eff_grid_ls_base);
+    let grid_lw_y = ax_layout
+        .grid_linewidth_y
+        .or(ax.config.grid_linewidth_y)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(eff_grid_lw_base);
+    let grid_alpha_y = ax_layout
+        .grid_alpha_y
+        .or(ax.config.grid_alpha_y)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(eff_grid_alpha_base);
+    let grid_color_y = ax_layout
+        .grid_color_y
+        .or(ax.config.grid_color_y)
+        .unwrap_or(eff_grid_color_base);
+
+    if grid_minor_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
+        let gm_color = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x * 0.5);
+        let gm_lw = (grid_lw_x * 0.65).max(0.25);
+        let gm_dash = grid_ls_x.dash_array(gm_lw);
+        for &v in &ax_layout.x_ticks.minor {
+            if let Some(cx) = mapper.map_x(v)
+                && cx >= pb.x - 0.5
+                && cx <= pb.right() + 0.5
+            {
+                stroke_line(
+                    surface,
+                    cx,
+                    pb.y,
+                    cx,
+                    pb.bottom(),
+                    gm_color,
+                    gm_lw,
+                    &gm_dash,
+                    LineCap::Butt,
+                );
             }
         }
     }
-    if grid_x || grid_y {
-        let gcolor = theme
-            .grid_color
-            .with_alpha(theme.grid_color.a * theme.grid_alpha);
-        let gdash = theme.grid_linestyle.dash_array(theme.grid_linewidth);
-        if grid_x {
-            for t in &ax_layout.x_ticks.major {
-                if let Some(cx) = mapper.map_x(t.value)
-                    && cx >= pb.x - 0.5
-                    && cx <= pb.right() + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        cx,
-                        pb.y,
-                        cx,
-                        pb.bottom(),
-                        gcolor,
-                        theme.grid_linewidth,
-                        &gdash,
-                        LineCap::Butt,
-                    );
-                }
+    if grid_minor_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
+        let gm_color = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y * 0.5);
+        let gm_lw = (grid_lw_y * 0.65).max(0.25);
+        let gm_dash = grid_ls_y.dash_array(gm_lw);
+        for &v in &ax_layout.y_ticks.minor {
+            if let Some(cy) = mapper.map_y(v)
+                && cy >= pb.y - 0.5
+                && cy <= pb.bottom() + 0.5
+            {
+                stroke_line(
+                    surface,
+                    pb.x,
+                    cy,
+                    pb.right(),
+                    cy,
+                    gm_color,
+                    gm_lw,
+                    &gm_dash,
+                    LineCap::Butt,
+                );
             }
         }
-        if grid_y {
-            for t in &ax_layout.y_ticks.major {
-                if let Some(cy) = mapper.map_y(t.value)
-                    && cy >= pb.y - 0.5
-                    && cy <= pb.bottom() + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        pb.x,
-                        cy,
-                        pb.right(),
-                        cy,
-                        gcolor,
-                        theme.grid_linewidth,
-                        &gdash,
-                        LineCap::Butt,
-                    );
-                }
+    }
+    if grid_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
+        let gcolor = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x);
+        let gdash = grid_ls_x.dash_array(grid_lw_x);
+        for t in &ax_layout.x_ticks.major {
+            if let Some(cx) = mapper.map_x(t.value)
+                && cx >= pb.x - 0.5
+                && cx <= pb.right() + 0.5
+            {
+                stroke_line(
+                    surface,
+                    cx,
+                    pb.y,
+                    cx,
+                    pb.bottom(),
+                    gcolor,
+                    grid_lw_x,
+                    &gdash,
+                    LineCap::Butt,
+                );
+            }
+        }
+    }
+    if grid_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
+        let gcolor = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y);
+        let gdash = grid_ls_y.dash_array(grid_lw_y);
+        for t in &ax_layout.y_ticks.major {
+            if let Some(cy) = mapper.map_y(t.value)
+                && cy >= pb.y - 0.5
+                && cy <= pb.bottom() + 0.5
+            {
+                stroke_line(
+                    surface,
+                    pb.x,
+                    cy,
+                    pb.right(),
+                    cy,
+                    gcolor,
+                    grid_lw_y,
+                    &gdash,
+                    LineCap::Butt,
+                );
             }
         }
     }
 
     // 3. Series, patches, annotations & twin series clipped to plot_box
     with_rect_clip(surface, pb, |surface| {
-        // Underlay reference patches (HSpan/VSpan and default-zorder HLine/VLine)
-        render_reference_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
+        let max_bg_raster_z = ax
+            .series
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s,
+                    SeriesSpec::Image { .. }
+                        | SeriesSpec::QuadMesh { .. }
+                        | SeriesSpec::GeoRaster { .. }
+                        | SeriesSpec::Contour { filled: true, .. }
+                ) && series_zorder(s) <= 1
+            })
+            .map(series_zorder)
+            .max();
+        if max_bg_raster_z.is_some() {
+            // Draw only HSpan/VSpan (zorder: None) beneath background rasters; default-zorder
+            // HLine/VLine will interleave immediately above background rasters.
+            let span_refs: Vec<PatchSpec> = ax
+                .patches
+                .iter()
+                .filter(|p| {
+                    matches!(
+                        p,
+                        PatchSpec::HSpan { zorder: None, .. }
+                            | PatchSpec::VSpan { zorder: None, .. }
+                    )
+                })
+                .cloned()
+                .collect();
+            if !span_refs.is_empty() {
+                render_patches_2d(surface, &span_refs, &mapper, ax.config.hatch, theme, fonts)?;
+            }
+        } else {
+            // Underlay reference patches (HSpan/VSpan and default-zorder HLine/VLine)
+            render_reference_patches_2d(
+                surface,
+                &ax.patches,
+                &mapper,
+                ax.config.hatch,
+                theme,
+                fonts,
+            )?;
+        }
 
-        // Interleave data series and explicit-zorder HLine/VLine/HSpan/VSpan patches by zorder
+        // Interleave data series and explicit-zorder (plus post-raster default) ref patches
         let mut items: Vec<(i32, u8, usize)> =
             Vec::with_capacity(ax.series.len() + ax.patches.len());
         for (i, s) in ax.series.iter().enumerate() {
             items.push((series_zorder(s), 1, i));
         }
         for (j, p) in ax.patches.iter().enumerate() {
-            if let PatchSpec::HLine {
-                zorder: Some(z), ..
-            }
-            | PatchSpec::VLine {
-                zorder: Some(z), ..
-            }
-            | PatchSpec::HSpan {
-                zorder: Some(z), ..
-            }
-            | PatchSpec::VSpan {
-                zorder: Some(z), ..
-            } = p
-            {
-                items.push((*z, 0, j));
+            match p {
+                PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
+                    zorder: Some(z), ..
+                } => {
+                    items.push((*z, 0, j));
+                }
+                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. }
+                    if max_bg_raster_z.is_some() =>
+                {
+                    items.push((max_bg_raster_z.unwrap(), 2, j));
+                }
+                _ => {}
             }
         }
         items.sort_by_key(|&(z, kind, _)| (z, kind));
@@ -2212,7 +2375,31 @@ fn render_axes_2d(
         if ax.twin_y.is_some() && ax.config.spines.is_none() {
             spines.top = true;
         }
-        let lw = theme.axes_linewidth;
+        let lw = ax_layout
+            .spine_linewidth
+            .or(ax.config.spine_linewidth)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.axes_linewidth);
+        let lw_left = ax_layout
+            .spine_lw_left
+            .or(ax.config.spine_lw_left)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(lw);
+        let lw_right = ax_layout
+            .spine_lw_right
+            .or(ax.config.spine_lw_right)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(lw);
+        let lw_bottom = ax_layout
+            .spine_lw_bottom
+            .or(ax.config.spine_lw_bottom)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(lw);
+        let lw_top = ax_layout
+            .spine_lw_top
+            .or(ax.config.spine_lw_top)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(lw);
         let ec = theme.axes_edgecolor;
 
         // Spine clipping bounds in canvas points
@@ -2310,11 +2497,21 @@ fn render_axes_2d(
             LineCap::Square
         };
 
-        if draw_y_left && sy1 > sy0 {
+        if draw_y_left && sy1 > sy0 && lw_left > 0.0 {
             let lc = all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec });
-            stroke_line(surface, x_yspine, sy0, x_yspine, sy1, lc, lw, &[], y_cap);
+            stroke_line(
+                surface,
+                x_yspine,
+                sy0,
+                x_yspine,
+                sy1,
+                lc,
+                lw_left,
+                &[],
+                y_cap,
+            );
         }
-        if draw_y_right && sy1 > sy0 {
+        if draw_y_right && sy1 > sy0 && lw_right > 0.0 {
             let rc = all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec });
             stroke_line(
                 surface,
@@ -2323,18 +2520,28 @@ fn render_axes_2d(
                 pb.right(),
                 sy1,
                 rc,
-                lw,
+                lw_right,
                 &[],
                 y_cap,
             );
         }
-        if draw_x_bottom && sx1 > sx0 {
+        if draw_x_bottom && sx1 > sx0 && lw_bottom > 0.0 {
             let bc = all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec });
-            stroke_line(surface, sx0, y_xspine, sx1, y_xspine, bc, lw, &[], x_cap);
+            stroke_line(
+                surface,
+                sx0,
+                y_xspine,
+                sx1,
+                y_xspine,
+                bc,
+                lw_bottom,
+                &[],
+                x_cap,
+            );
         }
-        if draw_x_top && sx1 > sx0 {
+        if draw_x_top && sx1 > sx0 && lw_top > 0.0 {
             let tc = all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec });
-            stroke_line(surface, sx0, pb.y, sx1, pb.y, tc, lw, &[], x_cap);
+            stroke_line(surface, sx0, pb.y, sx1, pb.y, tc, lw_top, &[], x_cap);
         }
 
         let dir_x = ax_layout.tick_dir_x.unwrap_or(theme.tick_direction);
@@ -3974,6 +4181,9 @@ fn render_series_2d(
             color,
             linewidth,
             linestyle,
+            dash_pattern,
+            dash_offset,
+            capstyle,
             marker,
             markersize,
             markerfacecolor,
@@ -4001,11 +4211,22 @@ fn render_series_2d(
                 segments.push(cur);
             }
 
-            if *linestyle != LineStyle::None && *linewidth > 0.0 {
-                let dash = linestyle.dash_array(*linewidth);
+            let has_custom_dash = dash_pattern
+                .as_ref()
+                .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+            if (*linestyle != LineStyle::None || has_custom_dash) && *linewidth > 0.0 {
+                let (dash, cap) = resolve_line_dash_and_cap(
+                    *linestyle,
+                    *linewidth,
+                    dash_pattern.as_deref(),
+                    *capstyle,
+                );
+                let off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
                 for seg in segments {
                     let expanded = expand_step(&seg, *step);
-                    stroke_polyline(surface, &expanded, c, *linewidth, &dash, false);
+                    stroke_polyline_styled(
+                        surface, &expanded, c, *linewidth, &dash, off, cap, false,
+                    );
                 }
             }
             if *marker != MarkerShape::None && *markersize > 0.0 {
@@ -4580,9 +4801,14 @@ fn render_series_2d(
             y,
             xerr,
             yerr,
+            xerr_low,
+            yerr_low,
             color,
+            ecolor,
             linewidth,
+            elinewidth,
             capsize,
+            capthick,
             marker,
             markersize,
             alpha,
@@ -4590,101 +4816,148 @@ fn render_series_2d(
         } => {
             let n = x.len().min(y.len());
             let c = color.with_alpha(color.a * alpha);
-            let lw = linewidth.max(0.5);
+            let ec_base = ecolor.unwrap_or(*color);
+            let ec = ec_base.with_alpha(ec_base.a * alpha);
+            let stem_lw = elinewidth
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or_else(|| linewidth.max(0.8));
+            let cap_lw = capthick
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(stem_lw);
             let cap = capsize.max(0.0);
+
+            // Connecting data line (split on NaN/Inf) matching SVG, WGPU, and CPU direct
+            if *linewidth > 0.0 && c.a > 0.0 {
+                let mut seg: Vec<[f64; 2]> = Vec::new();
+                for i in 0..n {
+                    if let Some(pt) = mapper.map_point(x[i], y[i]) {
+                        seg.push(pt);
+                    } else if seg.len() >= 2 {
+                        stroke_polyline(surface, &seg, c, *linewidth, &[], false);
+                        seg.clear();
+                    } else {
+                        seg.clear();
+                    }
+                }
+                if seg.len() >= 2 {
+                    stroke_polyline(surface, &seg, c, *linewidth, &[], false);
+                }
+            }
 
             for i in 0..n {
                 let Some(center) = mapper.map_point(x[i], y[i]) else {
                     continue;
                 };
-                if let Some(xe) = xerr
+                let x_up = xerr
                     .as_ref()
                     .and_then(|v| v.get(i).copied())
-                    .filter(|v| v.is_finite())
+                    .filter(|v| v.is_finite() && *v >= 0.0);
+                let x_dn = match xerr_low {
+                    Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                    None => x_up,
+                };
+                if (x_up.is_some() || x_dn.is_some())
                     && let (Some(p0), Some(p1)) = (
-                        mapper.map_point(x[i] - xe.abs(), y[i]),
-                        mapper.map_point(x[i] + xe.abs(), y[i]),
+                        mapper.map_point(x[i] - x_dn.unwrap_or(0.0), y[i]),
+                        mapper.map_point(x[i] + x_up.unwrap_or(0.0), y[i]),
                     )
                 {
-                    stroke_line(
-                        surface,
-                        p0[0],
-                        p0[1],
-                        p1[0],
-                        p1[1],
-                        c,
-                        lw,
-                        &[],
-                        LineCap::Butt,
-                    );
-                    if cap > 0.0 {
+                    if stem_lw > 0.0 {
                         stroke_line(
                             surface,
                             p0[0],
-                            p0[1] - cap,
-                            p0[0],
-                            p0[1] + cap,
-                            c,
-                            lw,
-                            &[],
-                            LineCap::Butt,
-                        );
-                        stroke_line(
-                            surface,
+                            p0[1],
                             p1[0],
-                            p1[1] - cap,
-                            p1[0],
-                            p1[1] + cap,
-                            c,
-                            lw,
+                            p1[1],
+                            ec,
+                            stem_lw,
                             &[],
                             LineCap::Butt,
                         );
                     }
+                    if cap > 0.0 && cap_lw > 0.0 {
+                        if x_dn.is_some() {
+                            stroke_line(
+                                surface,
+                                p0[0],
+                                p0[1] - cap,
+                                p0[0],
+                                p0[1] + cap,
+                                ec,
+                                cap_lw,
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                        if x_up.is_some() {
+                            stroke_line(
+                                surface,
+                                p1[0],
+                                p1[1] - cap,
+                                p1[0],
+                                p1[1] + cap,
+                                ec,
+                                cap_lw,
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                    }
                 }
-                if let Some(ye) = yerr
+                let y_up = yerr
                     .as_ref()
                     .and_then(|v| v.get(i).copied())
-                    .filter(|v| v.is_finite())
+                    .filter(|v| v.is_finite() && *v >= 0.0);
+                let y_dn = match yerr_low {
+                    Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                    None => y_up,
+                };
+                if (y_up.is_some() || y_dn.is_some())
                     && let (Some(p0), Some(p1)) = (
-                        mapper.map_point(x[i], y[i] - ye.abs()),
-                        mapper.map_point(x[i], y[i] + ye.abs()),
+                        mapper.map_point(x[i], y[i] - y_dn.unwrap_or(0.0)),
+                        mapper.map_point(x[i], y[i] + y_up.unwrap_or(0.0)),
                     )
                 {
-                    stroke_line(
-                        surface,
-                        p0[0],
-                        p0[1],
-                        p1[0],
-                        p1[1],
-                        c,
-                        lw,
-                        &[],
-                        LineCap::Butt,
-                    );
-                    if cap > 0.0 {
+                    if stem_lw > 0.0 {
                         stroke_line(
                             surface,
-                            p0[0] - cap,
+                            p0[0],
                             p0[1],
-                            p0[0] + cap,
-                            p0[1],
-                            c,
-                            lw,
+                            p1[0],
+                            p1[1],
+                            ec,
+                            stem_lw,
                             &[],
                             LineCap::Butt,
                         );
-                        stroke_line(
-                            surface,
-                            p1[0] - cap,
-                            p1[1],
-                            p1[0] + cap,
-                            p1[1],
-                            c,
-                            lw,
-                            &[],
-                            LineCap::Butt,
-                        );
+                    }
+                    if cap > 0.0 && cap_lw > 0.0 {
+                        if y_dn.is_some() {
+                            stroke_line(
+                                surface,
+                                p0[0] - cap,
+                                p0[1],
+                                p0[0] + cap,
+                                p0[1],
+                                ec,
+                                cap_lw,
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                        if y_up.is_some() {
+                            stroke_line(
+                                surface,
+                                p1[0] - cap,
+                                p1[1],
+                                p1[0] + cap,
+                                p1[1],
+                                ec,
+                                cap_lw,
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
                     }
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
@@ -4905,6 +5178,7 @@ fn render_series_2d(
             vmin,
             vmax,
             linewidth,
+            linestyles,
             alpha,
             ..
         } => {
@@ -5138,13 +5412,20 @@ fn render_series_2d(
                 let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved_levels);
                 let lw = linewidth.max(0.4);
                 let neg_dashed = colormap.starts_with("__mono_dash_");
-                for cl in contours {
+                let custom_ls = linestyles.as_deref().filter(|v| !v.is_empty());
+                for (level_idx, cl) in contours.into_iter().enumerate() {
+                    let level_ls = custom_ls.map(|v| v[level_idx % v.len()]);
+                    if level_ls == Some(LineStyle::None) {
+                        continue;
+                    }
                     let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
                     let stroke_col = col.with_alpha(col.a * *alpha);
-                    let dash: &[f64] = if neg_dashed && cl.level < 0.0 {
-                        &[4.5, 3.0]
+                    let dash: Vec<f64> = if let Some(ls) = level_ls {
+                        ls.dash_array(lw)
+                    } else if neg_dashed && cl.level < 0.0 {
+                        vec![4.5, 3.0]
                     } else {
-                        &[]
+                        Vec::new()
                     };
                     for poly in cl.polylines {
                         let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(poly.len());
@@ -5153,7 +5434,7 @@ fn render_series_2d(
                                 mapped.push(p);
                             }
                         }
-                        stroke_polyline(surface, &mapped, stroke_col, lw, dash, false);
+                        stroke_polyline(surface, &mapped, stroke_col, lw, &dash, false);
                     }
                 }
             }
@@ -10464,6 +10745,7 @@ fn render_geo_series(
             vmin,
             vmax,
             linewidth,
+            linestyles,
             alpha,
             ..
         } => {
@@ -10625,7 +10907,13 @@ fn render_geo_series(
             } else {
                 let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved_levels);
                 let lw = linewidth.max(0.4);
-                for cl in contours {
+                let custom_ls = linestyles.as_deref().filter(|v| !v.is_empty());
+                for (level_idx, cl) in contours.into_iter().enumerate() {
+                    let level_ls = custom_ls.map(|v| v[level_idx % v.len()]);
+                    if level_ls == Some(LineStyle::None) {
+                        continue;
+                    }
+                    let dash = level_ls.map(|ls| ls.dash_array(lw)).unwrap_or_default();
                     let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
                     let stroke_col = col.with_alpha(col.a * *alpha);
                     for poly in cl.polylines {
@@ -10645,7 +10933,7 @@ fn render_geo_series(
                                 .iter()
                                 .filter_map(|p| mapper.map_point(p[0], p[1]))
                                 .collect();
-                            stroke_polyline(surface, &mapped, stroke_col, lw, &[], false);
+                            stroke_polyline(surface, &mapped, stroke_col, lw, &dash, false);
                         }
                     }
                 }

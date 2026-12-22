@@ -289,6 +289,7 @@ if TYPE_CHECKING:
         FixedLocator as FixedLocator,
         Formatter as Formatter,
         FracFormatter as FracFormatter,
+        FuncFormatter as FuncFormatter,
         IndexFormatter as IndexFormatter,
         IndexLocator as IndexLocator,
         LatitudeFormatter as LatitudeFormatter,
@@ -611,6 +612,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "FixedLocator": (".tickers", "FixedLocator"),
     "Formatter": (".tickers", "Formatter"),
     "FracFormatter": (".tickers", "FracFormatter"),
+    "FuncFormatter": (".tickers", "FuncFormatter"),
     "IndexFormatter": (".tickers", "IndexFormatter"),
     "IndexLocator": (".tickers", "IndexLocator"),
     "LatitudeFormatter": (".tickers", "LatitudeFormatter"),
@@ -935,6 +937,7 @@ __all__ = [
     "LogFormatter",
     "NullFormatter",
     "PercentFormatter",
+    "FuncFormatter",
     "Formatter",
     # Semantic legends
     "LegendEntry",

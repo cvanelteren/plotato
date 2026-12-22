@@ -4,8 +4,8 @@ use crate::norm::ColorNorm;
 use crate::scale::ScaleKind;
 use crate::ticks::{FormatterSpec, LocatorSpec};
 use plotato_style::{
-    Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
-    TextAlign, TextVAlign, Theme, TickDirection,
+    Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape,
+    SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection,
 };
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -44,6 +44,26 @@ pub struct ThemeOverride {
     pub grid_linewidth: Option<f64>,
     #[serde(default)]
     pub grid_minor_alpha: Option<f32>,
+    #[serde(default)]
+    pub grid_linestyle: Option<LineStyle>,
+    #[serde(default)]
+    pub title_weight: Option<FontWeight>,
+    #[serde(default)]
+    pub title_color: Option<Color>,
+    #[serde(default)]
+    pub label_pad: Option<f64>,
+    #[serde(default)]
+    pub suptitle_size: Option<f64>,
+    #[serde(default)]
+    pub suptitle_weight: Option<FontWeight>,
+    #[serde(default)]
+    pub suptitle_pad: Option<f64>,
+    #[serde(default)]
+    pub abc_size: Option<f64>,
+    #[serde(default)]
+    pub abc_weight: Option<FontWeight>,
+    #[serde(default)]
+    pub abc_color: Option<Color>,
     #[serde(default)]
     pub line_width: Option<f64>,
     #[serde(default)]
@@ -111,6 +131,163 @@ impl Default for FigureSpec {
     }
 }
 
+impl ThemeOverride {
+    /// Apply all `Some(...)` overrides on top of `theme` and return the resulting [`Theme`].
+    pub fn apply_to(&self, theme: &Theme) -> Theme {
+        let mut t = theme.clone();
+        if let Some(v) = self.font_size {
+            t.font_size = v;
+        }
+        if let Some(v) = self.title_size {
+            t.title_size = v;
+        }
+        if let Some(v) = self.title_weight {
+            t.title_weight = v;
+        }
+        if let Some(v) = self.title_color {
+            t.title_color = v;
+        }
+        if let Some(v) = self.label_size {
+            t.label_size = v;
+        }
+        if let Some(v) = self.label_pad {
+            t.label_pad = v;
+        }
+        if let Some(v) = self.suptitle_size {
+            t.suptitle_size = v;
+        }
+        if let Some(v) = self.suptitle_weight {
+            t.suptitle_weight = v;
+        }
+        if let Some(v) = self.suptitle_pad {
+            t.suptitle_pad = v;
+        }
+        if let Some(v) = self.abc_size {
+            t.abc_size = v;
+        }
+        if let Some(v) = self.abc_weight {
+            t.abc_weight = v;
+        }
+        if let Some(v) = self.abc_color {
+            t.abc_color = Some(v);
+        }
+        if let Some(v) = self.tick_label_size {
+            t.tick_label_size = v;
+        }
+        if let Some(v) = self.axes_linewidth {
+            t.axes_linewidth = v;
+        }
+        if let Some(v) = self.axes_edgecolor {
+            t.axes_edgecolor = v;
+        }
+        if let Some(v) = self.axes_facecolor {
+            t.axes_facecolor = v;
+        }
+        if let Some(v) = self.figure_facecolor {
+            t.figure_facecolor = v;
+        }
+        if let Some(v) = self.grid_color {
+            t.grid_color = v;
+        }
+        if let Some(v) = self.grid_alpha {
+            t.grid_alpha = v;
+        }
+        if let Some(v) = self.grid_minor_alpha {
+            t.grid_minor_alpha = v;
+        }
+        if let Some(v) = self.grid_linewidth {
+            t.grid_linewidth = v;
+        }
+        if let Some(v) = self.grid_linestyle {
+            t.grid_linestyle = v;
+        }
+        if let Some(v) = self.line_width {
+            t.line_width = v;
+        }
+        if let Some(v) = self.tick_major_size {
+            t.tick_major_size = v;
+        }
+        if let Some(v) = self.tick_minor_size {
+            t.tick_minor_size = v;
+        }
+        if let Some(v) = self.tick_minor_visible {
+            t.tick_minor_visible = v;
+        }
+        if let Some(v) = self.tick_direction {
+            t.tick_direction = v;
+        }
+        if let Some(v) = self.legend_frameon {
+            t.legend_frameon = v;
+        }
+        if let Some(v) = self.legend_font_size {
+            t.legend_fontsize = v;
+        }
+        if let Some(v) = self.colorbar_width_pt {
+            t.colorbar_width_in = v / 72.0;
+        }
+        if let Some(v) = self.colorbar_pad_em {
+            t.colorbar_pad_em = v;
+        }
+        if let Some(ref fam) = self.font_family
+            && !fam.trim().is_empty()
+        {
+            let parts: Vec<String> = fam
+                .split(',')
+                .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            for (i, part) in parts.into_iter().enumerate() {
+                t.font_families.insert(i, part);
+            }
+        }
+        if let Some(v) = self.spines_top {
+            t.axes_spines.top = v;
+        }
+        if let Some(v) = self.spines_right {
+            t.axes_spines.right = v;
+        }
+        if let Some(v) = self.spines_bottom {
+            t.axes_spines.bottom = v;
+        }
+        if let Some(v) = self.spines_left {
+            t.axes_spines.left = v;
+        }
+        if let Some(v) = self.axes_grid {
+            t.axes_grid = v;
+        }
+        if let Some(v) = self.axes_grid_minor {
+            t.axes_grid_minor = v;
+        }
+        if let Some(ref cyc_name) = self.cycle {
+            if let Ok(cyc) = ColorCycle::by_name(cyc_name) {
+                t.cycle = cyc;
+            } else if cyc_name.contains(',') || cyc_name.trim_start().starts_with('#') {
+                let colors: Vec<Color> = cyc_name
+                    .split(',')
+                    .filter_map(|part| {
+                        let s = part.trim();
+                        if s.is_empty() {
+                            None
+                        } else {
+                            Color::from_hex(s).ok()
+                        }
+                    })
+                    .collect();
+                if !colors.is_empty() {
+                    t.cycle = ColorCycle::new("custom", colors);
+                }
+            }
+        }
+        if let Some(ref cm) = self.cmap_sequential {
+            t.cmap_sequential = cm.clone();
+        }
+        if let Some(ref cm) = self.cmap_diverging {
+            t.cmap_diverging = cm.clone();
+        }
+        t
+    }
+}
+
 fn effective_theme_from<'a>(
     theme: &'a Theme,
     theme_override: Option<&ThemeOverride>,
@@ -118,127 +295,7 @@ fn effective_theme_from<'a>(
     let Some(ov) = theme_override else {
         return Cow::Borrowed(theme);
     };
-    let mut t = theme.clone();
-    if let Some(v) = ov.font_size {
-        t.font_size = v;
-    }
-    if let Some(v) = ov.title_size {
-        t.title_size = v;
-    }
-    if let Some(v) = ov.label_size {
-        t.label_size = v;
-    }
-    if let Some(v) = ov.tick_label_size {
-        t.tick_label_size = v;
-    }
-    if let Some(v) = ov.axes_linewidth {
-        t.axes_linewidth = v;
-    }
-    if let Some(v) = ov.axes_edgecolor {
-        t.axes_edgecolor = v;
-    }
-    if let Some(v) = ov.axes_facecolor {
-        t.axes_facecolor = v;
-    }
-    if let Some(v) = ov.figure_facecolor {
-        t.figure_facecolor = v;
-    }
-    if let Some(v) = ov.grid_color {
-        t.grid_color = v;
-    }
-    if let Some(v) = ov.grid_alpha {
-        t.grid_alpha = v;
-    }
-    if let Some(v) = ov.grid_minor_alpha {
-        t.grid_minor_alpha = v;
-    }
-    if let Some(v) = ov.grid_linewidth {
-        t.grid_linewidth = v;
-    }
-    if let Some(v) = ov.line_width {
-        t.line_width = v;
-    }
-    if let Some(v) = ov.tick_major_size {
-        t.tick_major_size = v;
-    }
-    if let Some(v) = ov.tick_minor_size {
-        t.tick_minor_size = v;
-    }
-    if let Some(v) = ov.tick_minor_visible {
-        t.tick_minor_visible = v;
-    }
-    if let Some(v) = ov.tick_direction {
-        t.tick_direction = v;
-    }
-    if let Some(v) = ov.legend_frameon {
-        t.legend_frameon = v;
-    }
-    if let Some(v) = ov.legend_font_size {
-        t.legend_fontsize = v;
-    }
-    if let Some(v) = ov.colorbar_width_pt {
-        t.colorbar_width_in = v / 72.0;
-    }
-    if let Some(v) = ov.colorbar_pad_em {
-        t.colorbar_pad_em = v;
-    }
-    if let Some(ref fam) = ov.font_family
-        && !fam.trim().is_empty()
-    {
-        let parts: Vec<String> = fam
-            .split(',')
-            .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        for (i, part) in parts.into_iter().enumerate() {
-            t.font_families.insert(i, part);
-        }
-    }
-    if let Some(v) = ov.spines_top {
-        t.axes_spines.top = v;
-    }
-    if let Some(v) = ov.spines_right {
-        t.axes_spines.right = v;
-    }
-    if let Some(v) = ov.spines_bottom {
-        t.axes_spines.bottom = v;
-    }
-    if let Some(v) = ov.spines_left {
-        t.axes_spines.left = v;
-    }
-    if let Some(v) = ov.axes_grid {
-        t.axes_grid = v;
-    }
-    if let Some(v) = ov.axes_grid_minor {
-        t.axes_grid_minor = v;
-    }
-    if let Some(ref cyc_name) = ov.cycle {
-        if let Ok(cyc) = ColorCycle::by_name(cyc_name) {
-            t.cycle = cyc;
-        } else if cyc_name.contains(',') || cyc_name.trim_start().starts_with('#') {
-            let colors: Vec<Color> = cyc_name
-                .split(',')
-                .filter_map(|part| {
-                    let s = part.trim();
-                    if s.is_empty() {
-                        None
-                    } else {
-                        Color::from_hex(s).ok()
-                    }
-                })
-                .collect();
-            if !colors.is_empty() {
-                t.cycle = ColorCycle::new("custom", colors);
-            }
-        }
-    }
-    if let Some(ref cm) = ov.cmap_sequential {
-        t.cmap_sequential = cm.clone();
-    }
-    if let Some(ref cm) = ov.cmap_diverging {
-        t.cmap_diverging = cm.clone();
-    }
-    Cow::Owned(t)
+    Cow::Owned(ov.apply_to(theme))
 }
 
 fn find_axes_mut(axes: &mut [AxesSpec], id: usize) -> Option<&mut AxesSpec> {
@@ -603,6 +660,10 @@ impl FigureSpec {
             align: GuideAlign::Center,
             fancybox: None,
             shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
         });
         self
     }
@@ -1475,6 +1536,9 @@ impl AxesSpec {
             color,
             linewidth: theme.line_width,
             linestyle: LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
             marker: MarkerShape::None,
             markersize: theme.marker_size,
             alpha: 1.0,
@@ -1831,7 +1895,13 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             }
         }
         SeriesSpec::ErrorBar {
-            x, y, xerr, yerr, ..
+            x,
+            y,
+            xerr,
+            yerr,
+            xerr_low,
+            yerr_low,
+            ..
         } => {
             if x.len() != y.len() {
                 return Err(CoreError::DataLengthMismatch(format!(
@@ -1855,6 +1925,24 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                 return Err(CoreError::DataLengthMismatch(format!(
                     "ErrorBar: yerr.len() ({}) != y.len() ({})",
                     ye.len(),
+                    y.len()
+                )));
+            }
+            if let Some(xel) = xerr_low
+                && xel.len() != x.len()
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "ErrorBar: xerr_low.len() ({}) != x.len() ({})",
+                    xel.len(),
+                    x.len()
+                )));
+            }
+            if let Some(yel) = yerr_low
+                && yel.len() != y.len()
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "ErrorBar: yerr_low.len() ({}) != y.len() ({})",
+                    yel.len(),
                     y.len()
                 )));
             }
@@ -2337,6 +2425,50 @@ pub struct AxesConfig {
     /// Optional per-axes gridline / graticule color override (set e.g. by [`BasemapPreset`]).
     #[serde(default)]
     pub grid_color: Option<Color>,
+    #[serde(default)]
+    pub grid_linestyle: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linewidth: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha: Option<f64>,
+    #[serde(default)]
+    pub title_weight: Option<FontWeight>,
+    #[serde(default)]
+    pub title_color: Option<Color>,
+    #[serde(default)]
+    pub label_pad_x: Option<f64>,
+    #[serde(default)]
+    pub label_pad_y: Option<f64>,
+    #[serde(default)]
+    pub abc_size: Option<f64>,
+    #[serde(default)]
+    pub abc_color: Option<Color>,
+    #[serde(default)]
+    pub spine_linewidth: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_bottom: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_top: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_left: Option<f64>,
+    #[serde(default)]
+    pub spine_lw_right: Option<f64>,
+    #[serde(default)]
+    pub grid_linestyle_x: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linestyle_y: Option<LineStyle>,
+    #[serde(default)]
+    pub grid_linewidth_x: Option<f64>,
+    #[serde(default)]
+    pub grid_linewidth_y: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha_x: Option<f64>,
+    #[serde(default)]
+    pub grid_alpha_y: Option<f64>,
+    #[serde(default)]
+    pub grid_color_x: Option<Color>,
+    #[serde(default)]
+    pub grid_color_y: Option<Color>,
 }
 
 impl Default for AxesConfig {
@@ -2430,6 +2562,28 @@ impl Default for AxesConfig {
             spine_offsets: Vec::new(),
             inbounds: false,
             grid_color: None,
+            grid_linestyle: None,
+            grid_linewidth: None,
+            grid_alpha: None,
+            title_weight: None,
+            title_color: None,
+            label_pad_x: None,
+            label_pad_y: None,
+            abc_size: None,
+            abc_color: None,
+            spine_linewidth: None,
+            spine_lw_bottom: None,
+            spine_lw_top: None,
+            spine_lw_left: None,
+            spine_lw_right: None,
+            grid_linestyle_x: None,
+            grid_linestyle_y: None,
+            grid_linewidth_x: None,
+            grid_linewidth_y: None,
+            grid_alpha_x: None,
+            grid_alpha_y: None,
+            grid_color_x: None,
+            grid_color_y: None,
         }
     }
 }
@@ -2649,6 +2803,10 @@ pub struct AnnotationSpec {
     pub bbox_edgecolor: Option<Color>,
     #[serde(default)]
     pub bbox_pad: f64,
+    #[serde(default)]
+    pub bbox_radius_pt: Option<f64>,
+    #[serde(default)]
+    pub bbox_linewidth: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2834,6 +2992,12 @@ pub enum SeriesSpec {
         color: Color,
         linewidth: f64,
         linestyle: LineStyle,
+        #[serde(default)]
+        dash_pattern: Option<Vec<f64>>,
+        #[serde(default)]
+        dash_offset: Option<f64>,
+        #[serde(default)]
+        capstyle: Option<LineCap>,
         marker: MarkerShape,
         markersize: f64,
         #[serde(default)]
@@ -2958,9 +3122,19 @@ pub enum SeriesSpec {
         xerr: Option<Vec<f64>>,
         #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         yerr: Option<Vec<f64>>,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
+        xerr_low: Option<Vec<f64>>,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
+        yerr_low: Option<Vec<f64>>,
         color: Color,
+        #[serde(default)]
+        ecolor: Option<Color>,
         linewidth: f64,
+        #[serde(default)]
+        elinewidth: Option<f64>,
         capsize: f64,
+        #[serde(default)]
+        capthick: Option<f64>,
         marker: MarkerShape,
         markersize: f64,
         alpha: f32,
@@ -3041,6 +3215,8 @@ pub enum SeriesSpec {
         vmin: Option<f64>,
         vmax: Option<f64>,
         linewidth: f64,
+        #[serde(default)]
+        linestyles: Option<Vec<LineStyle>>,
         alpha: f32,
         label: Option<String>,
         zorder: i32,
@@ -3774,6 +3950,14 @@ pub enum GuideSpec {
         fancybox: Option<bool>,
         #[serde(default)]
         shadow: bool,
+        #[serde(default)]
+        columnspacing_pt: Option<f64>,
+        #[serde(default)]
+        pad_pt: Option<f64>,
+        #[serde(default)]
+        bbox_to_anchor: Option<[f64; 2]>,
+        #[serde(default)]
+        bbox_to_anchor_size: Option<[f64; 2]>,
     },
 }
 
@@ -5127,6 +5311,11 @@ mod tests {
             color: Color::BLACK,
             linewidth: 1.0,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Circle,
             markersize: 4.0,
             alpha: 1.0,

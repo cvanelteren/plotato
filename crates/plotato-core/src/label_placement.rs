@@ -1148,6 +1148,8 @@ pub fn apply_adjust_text_with_bounds(
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
     }
 

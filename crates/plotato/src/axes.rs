@@ -469,6 +469,9 @@ impl<'a> AxesHandle<'a> {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         self
     }
@@ -493,6 +496,11 @@ impl<'a> AxesHandle<'a> {
             color,
             linewidth: theme.line_width,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Circle,
             markersize: theme.marker_size,
             alpha: 1.0,
@@ -614,6 +622,7 @@ impl<'a> AxesHandle<'a> {
             vmin: None,
             vmax: None,
             linewidth: theme.line_width,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder,
@@ -650,6 +659,7 @@ impl<'a> AxesHandle<'a> {
             vmin: None,
             vmax: None,
             linewidth: 0.0,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder,
@@ -1069,6 +1079,8 @@ impl<'a> AxesHandle<'a> {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         self
     }

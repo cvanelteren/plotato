@@ -377,7 +377,9 @@ def test_errorbar_2d_asymmetric_yerr() -> None:
     eb = [s["ErrorBar"] for s in _series_of(spec) if "ErrorBar" in s]
     assert len(eb) == 1
     assert eb[0]["yerr"] is not None and eb[0]["xerr"] is not None
-    assert np.allclose(eb[0]["y"], y + 0.5 * (yerr[1] - yerr[0]))
+    assert np.allclose(eb[0]["y"], y)
+    assert np.allclose(eb[0]["yerr_low"], yerr[0])
+    assert np.allclose(eb[0]["yerr"], yerr[1])
     uplt.close(fig)
 
 

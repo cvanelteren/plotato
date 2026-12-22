@@ -2165,7 +2165,16 @@ class RcConfigurator(dict[str, Any]):
 
         _set_pt("font_size", "font.size")
         _set_pt("title_size", "title.size")
+        _set_str("title_weight", "title.weight", "axes.titleweight")
+        _set_str("title_color", "title.color", "axes.titlecolor")
         _set_pt("label_size", "label.size")
+        _set_pt("label_pad", "label.pad", "axes.labelpad")
+        _set_pt("suptitle_size", "figure.titlesize", "suptitle.size")
+        _set_str("suptitle_weight", "figure.titleweight", "suptitle.weight")
+        _set_pt("suptitle_pad", "suptitle.pad")
+        _set_pt("abc_size", "abc.size")
+        _set_str("abc_weight", "abc.weight")
+        _set_str("abc_color", "abc.color")
         _set_pt(
             "tick_label_size", "tick.labelsize", "xtick.labelsize", "ytick.labelsize"
         )
@@ -2176,6 +2185,9 @@ class RcConfigurator(dict[str, Any]):
         _set_str("grid_color", "grid.color")
         _set_float("grid_alpha", "grid.alpha")
         _set_float("grid_linewidth", "grid.linewidth", "grid.width")
+        _set_str(
+            "grid_linestyle", "grid.linestyle", "grid.style", "grid.major.linestyle"
+        )
         _set_float("grid_minor_alpha", "gridminor.alpha")
         _set_float("line_width", "linewidth")
         _set_float(

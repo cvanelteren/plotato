@@ -56,45 +56,193 @@ class BaseLocator:
         return f"{type(self).__name__}()"
 
 
+_DEFAULT_MAXN_STEPS: tuple[float, ...] = (1.0, 2.0, 2.5, 5.0, 10.0)
+
+
 class MaxNLocator(BaseLocator):
     """Wilkinson-style nice-number tick locator targeting at most `nbins` intervals."""
 
     def __init__(
         self,
-        nbins: int = 7,
-        steps: Sequence[float] = (1.0, 2.0, 2.5, 5.0, 10.0),
+        nbins: int | str = 7,
+        steps: Sequence[float] | None = None,
+        *,
+        integer: bool = False,
+        symmetric: bool = False,
+        prune: str | None = None,
+        min_n_ticks: int = 2,
     ) -> None:
-        nb = int(nbins)
+        if isinstance(nbins, str):
+            nb_tok = nbins.strip().lower()
+            if nb_tok == "auto":
+                nb = 7
+            else:
+                nb = int(nbins)
+        else:
+            nb = int(nbins)
         if nb < 1:
             raise ValueError(f"nbins must be >= 1, got {nbins!r}")
         self.nbins = nb
-        self.steps = tuple(float(s) for s in steps)
+        if steps is None:
+            self.steps: tuple[float, ...] = _DEFAULT_MAXN_STEPS
+        else:
+            parsed_steps = tuple(
+                sorted(
+                    {
+                        float(s)
+                        for s in steps
+                        if math.isfinite(float(s)) and float(s) > 0.0
+                    }
+                )
+            )
+            self.steps = parsed_steps if parsed_steps else _DEFAULT_MAXN_STEPS
+        self.integer = bool(integer)
+        self.symmetric = bool(symmetric)
+        if prune is not None:
+            p_norm = str(prune).strip().lower()
+            if p_norm not in ("lower", "upper", "both"):
+                raise ValueError(
+                    f"prune must be 'lower', 'upper', 'both', or None; got {prune!r}"
+                )
+            self.prune: str | None = p_norm
+        else:
+            self.prune = None
+        self.min_n_ticks = max(1, int(min_n_ticks))
 
-    def tick_values(self, vmin: float, vmax: float) -> list[float]:
-        lo, hi = _normalize_bounds(vmin, vmax)
-        if lo == hi:
-            return [_clean_float(lo)]
-        span = hi - lo
-        raw_step = span / float(self.nbins)
-        mag = 10.0 ** math.floor(math.log10(raw_step))
-        norm = raw_step / mag
-        chosen = self.steps[-1]
-        for s in self.steps:
-            if s >= norm - 1e-12:
-                chosen = s
-                break
-        step = chosen * mag
+    def _apply_prune(self, ticks: list[float]) -> list[float]:
+        if not self.prune or not ticks:
+            return ticks
+        out = list(ticks)
+        if self.prune in ("lower", "both") and len(out) > 1:
+            out = out[1:]
+        if self.prune in ("upper", "both") and len(out) > 1:
+            out = out[:-1]
+        return out
+
+    def _ticks_for_step(
+        self, lo: float, hi: float, step: float, *, enforce_integer: bool = False
+    ) -> list[float]:
         eps = step * 1e-9
         start = math.ceil((lo - eps) / step) * step
         stop = math.floor((hi + eps) / step) * step
+        if enforce_integer:
+            start = float(round(start))
+            stop = float(round(stop))
+        if stop < start - eps:
+            return []
         n_ticks = int(round((stop - start) / step)) + 1
         return [_clean_float(start + i * step) for i in range(max(0, n_ticks))]
 
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if self.symmetric:
+            bound = max(abs(lo), abs(hi))
+            lo, hi = -bound, bound
+        if lo == hi:
+            if self.integer:
+                return [_clean_float(float(round(lo)))]
+            return [_clean_float(lo)]
+
+        span = hi - lo
+        raw_step = span / float(self.nbins)
+        base_exp = math.floor(math.log10(raw_step))
+
+        # Match Matplotlib MaxNLocator: only enforce integer steps (>= 1) when the
+        # interval actually contains at least `min_n_ticks` integers; otherwise fall
+        # back to nice fractional steps so sub-integer intervals like [0.2, 0.8]
+        # never return an empty tick list.
+        enforce_integer = self.integer and (
+            math.floor(hi + 1e-12) - math.ceil(lo - 1e-12) >= self.min_n_ticks - 1
+        )
+
+        candidates: list[float] = []
+        exp_min = max(0, base_exp - 2) if enforce_integer else (base_exp - 2)
+        exp_max = max(exp_min + 3, base_exp + 2)
+        for exp in range(exp_min, exp_max + 1):
+            mag = 10.0**exp
+            for s in self.steps:
+                cand = s * mag
+                if enforce_integer:
+                    if cand < 1.0 - 1e-12:
+                        continue
+                    rc = round(cand)
+                    if abs(cand - rc) < 1e-9 and rc >= 1:
+                        candidates.append(float(rc))
+                elif cand > 0.0 and math.isfinite(cand):
+                    candidates.append(cand)
+        if enforce_integer:
+            candidates.append(1.0)
+        candidates = sorted(set(candidates))
+
+        if not enforce_integer and self.prune is None and self.min_n_ticks <= 2:
+            mag = 10.0**base_exp
+            norm = raw_step / mag
+            chosen = self.steps[-1]
+            for s in self.steps:
+                if s >= norm - 1e-12:
+                    chosen = s
+                    break
+            step = chosen * mag
+            ticks = self._ticks_for_step(lo, hi, step, enforce_integer=False)
+            if len(ticks) >= self.min_n_ticks:
+                return ticks
+
+        # Pick the smallest step >= raw_step that produces enough ticks (<= nbins intervals)
+        best_ticks: list[float] | None = None
+        for step in candidates:
+            if step < raw_step - 1e-12:
+                continue
+            ticks = self._apply_prune(
+                self._ticks_for_step(lo, hi, step, enforce_integer=enforce_integer)
+            )
+            if len(ticks) >= self.min_n_ticks:
+                best_ticks = ticks
+                break
+
+        if best_ticks is None:
+            # Relax step downward to satisfy min_n_ticks if possible
+            for step in reversed(candidates):
+                if step >= raw_step - 1e-12:
+                    continue
+                ticks = self._apply_prune(
+                    self._ticks_for_step(lo, hi, step, enforce_integer=enforce_integer)
+                )
+                if len(ticks) >= self.min_n_ticks:
+                    best_ticks = ticks
+                    break
+
+        if best_ticks is None:
+            # Fallback: use smallest valid candidate step
+            fallback_step = candidates[0] if candidates else max(1e-12, raw_step)
+            best_ticks = self._apply_prune(
+                self._ticks_for_step(
+                    lo, hi, fallback_step, enforce_integer=enforce_integer
+                )
+            )
+        return best_ticks
+
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        if (
+            self.integer
+            or self.symmetric
+            or self.prune is not None
+            or self.steps != _DEFAULT_MAXN_STEPS
+            or self.min_n_ticks != 2
+        ):
+            return None
         return {"kind": "maxn", "nbins": self.nbins}
 
     def __repr__(self) -> str:
-        return f"MaxNLocator(nbins={self.nbins!r})"
+        parts = [f"nbins={self.nbins!r}"]
+        if self.integer:
+            parts.append("integer=True")
+        if self.symmetric:
+            parts.append("symmetric=True")
+        if self.prune is not None:
+            parts.append(f"prune={self.prune!r}")
+        if self.min_n_ticks != 2:
+            parts.append(f"min_n_ticks={self.min_n_ticks!r}")
+        return f"MaxNLocator({', '.join(parts)})"
 
 
 class AutoLocator(MaxNLocator):
@@ -2011,15 +2159,28 @@ class PercentFormatter(BaseFormatter):
         return f"{self._auto.format_data(pct)}{self.symbol}"
 
 
-class _CallableFormatter(BaseFormatter):
-    def __init__(self, fn: Callable[..., str]) -> None:
-        self._fn = fn
+class FuncFormatter(BaseFormatter):
+    """Matplotlib-compatible tick formatter wrapping a callable ``func(x, pos)`` or ``func(x)``."""
+
+    def __init__(self, func: Callable[..., str]) -> None:
+        if not callable(func):
+            raise TypeError(
+                f"FuncFormatter expects a callable, got {type(func).__name__}"
+            )
+        self.func = func
 
     def format_data(self, val: float, pos: int | None = None) -> str:
         try:
-            return str(self._fn(val, pos))
+            return str(self.func(val, pos))
         except TypeError:
-            return str(self._fn(val))
+            return str(self.func(val))
+
+    def __repr__(self) -> str:
+        name = getattr(self.func, "__name__", repr(self.func))
+        return f"FuncFormatter({name})"
+
+
+_CallableFormatter = FuncFormatter
 
 
 class _TemplateFormatter(BaseFormatter):
@@ -2208,5 +2369,6 @@ __all__ = [
     "compute_datetime_axis_ticks",
     "NullFormatter",
     "PercentFormatter",
+    "FuncFormatter",
     "Formatter",
 ]

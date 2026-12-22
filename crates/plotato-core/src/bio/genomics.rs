@@ -125,6 +125,8 @@ fn push_text(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     });
     ax.annotations.last_mut().unwrap()
 }
@@ -178,6 +180,9 @@ fn push_solid_line(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
         alpha,
         step: StepMode::None,
         zorder,

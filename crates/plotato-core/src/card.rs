@@ -283,6 +283,9 @@ pub fn add_curved_arrow(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
     });
 
     // Tangent-aligned arrowhead triangle polygon (rendered above series in all backends)
@@ -358,6 +361,8 @@ fn push_card_annotation(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     });
 }
 
