@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from . import bio as bio
     from . import card as card
     from . import chem as chem
+    from . import codemode as codemode
     from . import colors as colors
     from . import data as data
     from . import demos as demos
@@ -683,6 +684,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "bio",
         "card",
         "chem",
+        "codemode",
         "colors",
         "data",
         "demos",
