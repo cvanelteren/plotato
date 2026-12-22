@@ -199,7 +199,14 @@ pub fn render_axes_with_clip(
             return;
         }
         if bbox {
-            let (tw, th) = estimate_text_size(&t.text, t.font_size, t.weight == FontWeight::Bold);
+            let font_stack = theme.font_family_stack();
+            let (tw, th) = plotato_style::measure_text_size_for_family_with_linespacing(
+                &t.text,
+                t.font_size,
+                t.weight == FontWeight::Bold,
+                plotato_style::DEFAULT_LINESPACING,
+                font_stack.as_ref(),
+            );
             let pad_x = 3.0;
             let pad_y = 1.8;
             let bx = match t.align {
@@ -348,32 +355,92 @@ pub fn render_axes_with_clip(
 }
 
 fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayout, theme: &Theme) {
-    render_axes_annotations_with_bounds(out, ax, al, al.x_bounds, al.y_bounds, theme);
+    render_axes_annotations_with_transform(
+        out,
+        ax,
+        al,
+        al.x_bounds,
+        al.y_bounds,
+        &ax.config.xscale,
+        &ax.config.yscale,
+        ax.config.invert_x,
+        ax.config.invert_y,
+        theme,
+    );
     if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
-        render_axes_annotations_with_bounds(out, tx, al, al.x_bounds, tl.bounds, theme);
+        render_axes_annotations_with_transform(
+            out,
+            tx,
+            al,
+            al.x_bounds,
+            tl.bounds,
+            &ax.config.xscale,
+            &tx.config.yscale,
+            ax.config.invert_x,
+            tx.config.invert_y,
+            theme,
+        );
     }
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
-        render_axes_annotations_with_bounds(out, ty, al, tl.bounds, al.y_bounds, theme);
+        render_axes_annotations_with_transform(
+            out,
+            ty,
+            al,
+            tl.bounds,
+            al.y_bounds,
+            &ty.config.xscale,
+            &ax.config.yscale,
+            ty.config.invert_x,
+            ax.config.invert_y,
+            theme,
+        );
     }
     for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
         let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
         match kind {
             TwinKind::TwinX => {
-                render_axes_annotations_with_bounds(out, twin, al, al.x_bounds, tl.bounds, theme);
+                render_axes_annotations_with_transform(
+                    out,
+                    twin,
+                    al,
+                    al.x_bounds,
+                    tl.bounds,
+                    &ax.config.xscale,
+                    &twin.config.yscale,
+                    ax.config.invert_x,
+                    twin.config.invert_y,
+                    theme,
+                );
             }
             TwinKind::TwinY => {
-                render_axes_annotations_with_bounds(out, twin, al, tl.bounds, al.y_bounds, theme);
+                render_axes_annotations_with_transform(
+                    out,
+                    twin,
+                    al,
+                    tl.bounds,
+                    al.y_bounds,
+                    &twin.config.xscale,
+                    &ax.config.yscale,
+                    twin.config.invert_x,
+                    ax.config.invert_y,
+                    theme,
+                );
             }
         }
     }
 }
 
-fn render_axes_annotations_with_bounds(
+#[allow(clippy::too_many_arguments)]
+fn render_axes_annotations_with_transform(
     out: &mut String,
     ax: &AxesSpec,
     al: &AxesLayout,
     x_bounds: (f64, f64),
     y_bounds: (f64, f64),
+    xscale: &ScaleKind,
+    yscale: &ScaleKind,
+    invert_x: bool,
+    invert_y: bool,
     theme: &Theme,
 ) {
     if ax.annotations.is_empty() {
@@ -383,10 +450,10 @@ fn render_axes_annotations_with_bounds(
         plot_box: al.plot_box,
         x_bounds,
         y_bounds,
-        xscale: &ax.config.xscale,
-        yscale: &ax.config.yscale,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
+        xscale,
+        yscale,
+        invert_x,
+        invert_y,
         color_norm: &ax.config.color_norm,
     };
     let polar_mapper =
@@ -568,11 +635,13 @@ pub(crate) fn render_single_annotation(
             .border_color
             .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
             .map(|bc| (bc, ann.border_width));
-        crate::util::push_rich_mathtext_svg(
+        crate::util::push_rich_mathtext_svg_with_pivot(
             out,
             &ann.text,
             px,
             cy,
+            px,
+            py,
             fs,
             ann.font_weight,
             col,
@@ -868,153 +937,15 @@ fn render_axes_2d(
         || has_extra_twins
     {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        let max_bg_raster_z = ax
-            .series
-            .iter()
-            .filter(|s| is_bg_raster_series(s) && series_zorder(s) <= 1)
-            .map(series_zorder)
-            .max();
-        if let Some(bg_z) = max_bg_raster_z {
-            render_span_reference_patches(
-                out,
-                &ax.patches,
-                &mapper,
-                theme,
-                ax.config.hatch,
-                hatches,
-            );
-            let mut items: Vec<(i32, u8, usize)> =
-                Vec::with_capacity(series_order.len() + ax.patches.len());
-            for &idx in series_order {
-                items.push((series_zorder(&ax.series[idx]), 1, idx));
-            }
-            for (pidx, patch) in ax.patches.iter().enumerate() {
-                match patch {
-                    PatchSpec::HLine {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::VLine {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::HSpan {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::VSpan {
-                        zorder: Some(z), ..
-                    } => {
-                        items.push((*z, 0, pidx));
-                    }
-                    PatchSpec::HLine { zorder: None, .. }
-                    | PatchSpec::VLine { zorder: None, .. } => {
-                        items.push((bg_z, 2, pidx));
-                    }
-                    _ => {}
-                }
-            }
-            items.sort_by_key(|&(z, kind, _)| (z, kind));
-            for (_, kind, idx) in items {
-                if kind == 1 {
-                    render_series_2d(
-                        out,
-                        spec,
-                        &ax.series[idx],
-                        &mapper,
-                        theme,
-                        ax.config.hatch,
-                        hatches,
-                    )?;
-                } else {
-                    render_single_ref_patch(
-                        out,
-                        &ax.patches[idx],
-                        &mapper,
-                        theme,
-                        ax.config.hatch,
-                        hatches,
-                    );
-                }
-            }
-        } else {
-            render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
-            let has_z_reflines = ax.patches.iter().any(|p| {
-                matches!(
-                    p,
-                    PatchSpec::HLine {
-                        zorder: Some(_),
-                        ..
-                    } | PatchSpec::VLine {
-                        zorder: Some(_),
-                        ..
-                    } | PatchSpec::HSpan {
-                        zorder: Some(_),
-                        ..
-                    } | PatchSpec::VSpan {
-                        zorder: Some(_),
-                        ..
-                    }
-                )
-            });
-            if has_z_reflines {
-                let mut items: Vec<(i32, u8, usize)> =
-                    Vec::with_capacity(series_order.len() + ax.patches.len());
-                for &idx in series_order {
-                    items.push((series_zorder(&ax.series[idx]), 1, idx));
-                }
-                for (pidx, patch) in ax.patches.iter().enumerate() {
-                    if let PatchSpec::HLine {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::VLine {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::HSpan {
-                        zorder: Some(z), ..
-                    }
-                    | PatchSpec::VSpan {
-                        zorder: Some(z), ..
-                    } = patch
-                    {
-                        items.push((*z, 0, pidx));
-                    }
-                }
-                items.sort_by_key(|&(z, kind, _)| (z, kind));
-                for (_, kind, idx) in items {
-                    if kind == 1 {
-                        render_series_2d(
-                            out,
-                            spec,
-                            &ax.series[idx],
-                            &mapper,
-                            theme,
-                            ax.config.hatch,
-                            hatches,
-                        )?;
-                    } else {
-                        render_single_ref_patch(
-                            out,
-                            &ax.patches[idx],
-                            &mapper,
-                            theme,
-                            ax.config.hatch,
-                            hatches,
-                        );
-                    }
-                }
-            } else {
-                for &idx in series_order {
-                    render_series_2d(
-                        out,
-                        spec,
-                        &ax.series[idx],
-                        &mapper,
-                        theme,
-                        ax.config.hatch,
-                        hatches,
-                    )?;
-                }
-            }
-        }
-        render_shape_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
+        render_axes_series_and_patches_ordered(
+            out,
+            spec,
+            ax,
+            series_order,
+            &mapper,
+            theme,
+            hatches,
+        )?;
 
         if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
             let twin_mapper = DataMapper2D {
@@ -2248,17 +2179,156 @@ fn render_axes_series_and_patches(
 ) -> Result<(), SvgError> {
     let mut order: Vec<usize> = (0..ax.series.len()).collect();
     order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-    render_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
-    for idx in order {
-        render_series_2d(
-            out,
-            spec,
-            &ax.series[idx],
-            mapper,
-            theme,
-            ax.config.hatch,
-            hatches,
-        )?;
+    render_axes_series_and_patches_ordered(out, spec, ax, &order, mapper, theme, hatches)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_axes_series_and_patches_ordered(
+    out: &mut String,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    series_order: &[usize],
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) -> Result<(), SvgError> {
+    let max_bg_raster_z = ax
+        .series
+        .iter()
+        .filter(|s| is_bg_raster_series(s) && series_zorder(s) <= 1)
+        .map(series_zorder)
+        .max();
+    if let Some(bg_z) = max_bg_raster_z {
+        render_span_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(series_order.len() + ax.patches.len());
+        for &idx in series_order {
+            items.push((series_zorder(&ax.series[idx]), 1, idx));
+        }
+        for (pidx, patch) in ax.patches.iter().enumerate() {
+            match patch {
+                PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
+                    zorder: Some(z), ..
+                } => {
+                    items.push((*z, 0, pidx));
+                }
+                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
+                    items.push((bg_z, 2, pidx));
+                }
+                _ => {}
+            }
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                render_series_2d(
+                    out,
+                    spec,
+                    &ax.series[idx],
+                    mapper,
+                    theme,
+                    ax.config.hatch,
+                    hatches,
+                )?;
+            } else {
+                render_single_ref_patch(
+                    out,
+                    &ax.patches[idx],
+                    mapper,
+                    theme,
+                    ax.config.hatch,
+                    hatches,
+                );
+            }
+        }
+    } else {
+        render_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
+        let has_z_reflines = ax.patches.iter().any(|p| {
+            matches!(
+                p,
+                PatchSpec::HLine {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VLine {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::HSpan {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VSpan {
+                    zorder: Some(_),
+                    ..
+                }
+            )
+        });
+        if has_z_reflines {
+            let mut items: Vec<(i32, u8, usize)> =
+                Vec::with_capacity(series_order.len() + ax.patches.len());
+            for &idx in series_order {
+                items.push((series_zorder(&ax.series[idx]), 1, idx));
+            }
+            for (pidx, patch) in ax.patches.iter().enumerate() {
+                if let PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
+                    zorder: Some(z), ..
+                } = patch
+                {
+                    items.push((*z, 0, pidx));
+                }
+            }
+            items.sort_by_key(|&(z, kind, _)| (z, kind));
+            for (_, kind, idx) in items {
+                if kind == 1 {
+                    render_series_2d(
+                        out,
+                        spec,
+                        &ax.series[idx],
+                        mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    )?;
+                } else {
+                    render_single_ref_patch(
+                        out,
+                        &ax.patches[idx],
+                        mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    );
+                }
+            }
+        } else {
+            for &idx in series_order {
+                render_series_2d(
+                    out,
+                    spec,
+                    &ax.series[idx],
+                    mapper,
+                    theme,
+                    ax.config.hatch,
+                    hatches,
+                )?;
+            }
+        }
     }
     render_shape_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
     Ok(())

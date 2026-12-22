@@ -785,6 +785,12 @@ struct PlacedGlyph {
     key: GlyphKey,
 }
 
+#[derive(Clone, Copy)]
+struct BlendTarget<'a> {
+    premul: bool,
+    clip_mask: Option<&'a [u8]>,
+}
+
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer.
 #[allow(dead_code)]
 pub fn composite_labels(
@@ -794,7 +800,19 @@ pub fn composite_labels(
     labels: &[TextLabel],
     dpi: f64,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, false, "")
+    composite_labels_with_order(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        false,
+        "",
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
 }
 
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer using `font_family`.
@@ -806,7 +824,45 @@ pub fn composite_labels_with_family(
     dpi: f64,
     font_family: &str,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, false, font_family)
+    composite_labels_with_order(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        false,
+        font_family,
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
+}
+
+/// Composite all positioned TrueType labels onto a premultiplied RGBA8 `tiny_skia::Pixmap` buffer,
+/// optionally clipped by a `width * height` alpha mask (`tiny_skia::Mask::data()`).
+pub(crate) fn composite_labels_premul_with_family(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+    font_family: &str,
+    clip_mask: Option<&[u8]>,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        false,
+        font_family,
+        BlendTarget {
+            premul: true,
+            clip_mask,
+        },
+    )
 }
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer (zero-swap GPUI fast path).
@@ -818,7 +874,19 @@ pub fn composite_labels_bgra(
     labels: &[TextLabel],
     dpi: f64,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, true, "")
+    composite_labels_with_order(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        true,
+        "",
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
 }
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer using `font_family`.
@@ -830,9 +898,22 @@ pub fn composite_labels_bgra_with_family(
     dpi: f64,
     font_family: &str,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, true, font_family)
+    composite_labels_with_order(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        true,
+        font_family,
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn composite_labels_with_order(
     pixels: &mut [u8],
     width: u32,
@@ -841,6 +922,7 @@ fn composite_labels_with_order(
     dpi: f64,
     bgra: bool,
     font_family: &str,
+    target: BlendTarget<'_>,
 ) -> Result<(), WgpuError> {
     if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
         return Ok(());
@@ -1209,6 +1291,7 @@ fn composite_labels_with_order(
                 bbox.facecolor,
                 bbox.edgecolor,
                 bgra,
+                target,
             );
         }
         let halo_info = label.border_color.and_then(|bc| {
@@ -1248,6 +1331,7 @@ fn composite_labels_with_order(
                     g8,
                     b8,
                     label_alpha,
+                    target,
                 );
             }
         } else {
@@ -1309,6 +1393,7 @@ fn composite_labels_with_order(
                         hg,
                         hb,
                         ha,
+                        target,
                     );
                 }
                 if !px_primitives.is_empty() {
@@ -1325,6 +1410,7 @@ fn composite_labels_with_order(
                         g8,
                         b8,
                         label_alpha,
+                        target,
                     );
                 } else {
                     for g in &placed {
@@ -1342,6 +1428,7 @@ fn composite_labels_with_order(
                             g8,
                             b8,
                             label_alpha,
+                            target,
                         );
                     }
                 }
@@ -1351,6 +1438,7 @@ fn composite_labels_with_order(
                 if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
                     blit_mask_rot_neg90(
                         pixels, width, height, hm, mask_w, mask_h, ox, oy, ax, ay, hr, hg, hb, ha,
+                        target,
                     );
                 }
                 blit_mask_rot_neg90(
@@ -1368,13 +1456,14 @@ fn composite_labels_with_order(
                     g8,
                     b8,
                     label_alpha,
+                    target,
                 );
             } else {
                 let theta = rot.to_radians() as f32;
                 if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
                     blit_rotated_mask(
                         pixels, width, height, hm, mask_w, mask_h, ox as f32, oy as f32, anchor_x,
-                        anchor_y, theta, hr, hg, hb, ha,
+                        anchor_y, theta, hr, hg, hb, ha, target,
                     );
                 }
                 blit_rotated_mask(
@@ -1393,6 +1482,7 @@ fn composite_labels_with_order(
                     g8,
                     b8,
                     label_alpha,
+                    target,
                 );
             }
         }
@@ -1565,6 +1655,7 @@ fn blit_mask_rot_neg90(
     g8: u8,
     b8: u8,
     label_alpha: f32,
+    target: BlendTarget<'_>,
 ) {
     for my in 0..mask_h {
         let ly = oy + my as i32;
@@ -1591,6 +1682,7 @@ fn blit_mask_rot_neg90(
                 g8,
                 b8,
                 (cov as f32 / 255.0) * label_alpha,
+                target,
             );
         }
     }
@@ -1649,6 +1741,7 @@ fn blit_glyph_unrotated(
     g: u8,
     b: u8,
     label_alpha: f32,
+    target: BlendTarget<'_>,
 ) {
     let x_start = (-dst_x).max(0) as usize;
     let y_start = (-dst_y).max(0) as usize;
@@ -1675,6 +1768,7 @@ fn blit_glyph_unrotated(
                 g,
                 b,
                 (cov as f32 / 255.0) * label_alpha,
+                target,
             );
         }
     }
@@ -1697,6 +1791,7 @@ fn blit_rotated_mask(
     g: u8,
     b: u8,
     label_alpha: f32,
+    target: BlendTarget<'_>,
 ) {
     let (sin_t, cos_t) = theta.sin_cos();
     let corners = [
@@ -1746,6 +1841,7 @@ fn blit_rotated_mask(
                     g,
                     b,
                     cov * label_alpha,
+                    target,
                 );
             }
         }
@@ -1791,6 +1887,7 @@ fn blit_rounded_bbox(
     facecolor: Color,
     edgecolor: Color,
     bgra: bool,
+    target: BlendTarget<'_>,
 ) {
     let w = x1 - x0;
     let h = y1 - y0;
@@ -1844,14 +1941,14 @@ fn blit_rounded_bbox(
             if fa > 0.0 {
                 let fill_cov = (0.5 - sd).clamp(0.0, 1.0);
                 if fill_cov > 0.0 {
-                    blend_pixel(pixels, buf_w, px, py, fr8, fg8, fb8, fill_cov * fa);
+                    blend_pixel(pixels, buf_w, px, py, fr8, fg8, fb8, fill_cov * fa, target);
                 }
             }
             if ea > 0.0 {
                 let edge_dist = sd.abs() - half_lw;
                 let edge_cov = (0.5 - edge_dist).clamp(0.0, 1.0);
                 if edge_cov > 0.0 {
-                    blend_pixel(pixels, buf_w, px, py, er8, eg8, eb8, edge_cov * ea);
+                    blend_pixel(pixels, buf_w, px, py, er8, eg8, eb8, edge_cov * ea, target);
                 }
             }
         }
@@ -1860,12 +1957,44 @@ fn blit_rounded_bbox(
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
-fn blend_pixel(pixels: &mut [u8], buf_w: u32, px: u32, py: u32, sr: u8, sg: u8, sb: u8, sa: f32) {
-    let sa = sa.clamp(0.0, 1.0);
+fn blend_pixel(
+    pixels: &mut [u8],
+    buf_w: u32,
+    px: u32,
+    py: u32,
+    sr: u8,
+    sg: u8,
+    sb: u8,
+    sa: f32,
+    target: BlendTarget<'_>,
+) {
+    let mut sa = sa.clamp(0.0, 1.0);
     if sa <= 0.0 {
         return;
     }
+    if let Some(cm) = target.clip_mask {
+        let m = cm[(py * buf_w + px) as usize];
+        if m == 0 {
+            return;
+        }
+        if m < 255 {
+            sa *= m as f32 / 255.0;
+        }
+    }
     let idx = ((py * buf_w + px) * 4) as usize;
+    if target.premul {
+        let inv = 1.0 - sa;
+        let out_r = (sr as f32 * sa) + (pixels[idx] as f32 * inv);
+        let out_g = (sg as f32 * sa) + (pixels[idx + 1] as f32 * inv);
+        let out_b = (sb as f32 * sa) + (pixels[idx + 2] as f32 * inv);
+        let out_a = 255.0 * sa + (pixels[idx + 3] as f32 * inv);
+        let a_u8 = out_a.round().clamp(0.0, 255.0) as u8;
+        pixels[idx] = (out_r.round().clamp(0.0, 255.0) as u8).min(a_u8);
+        pixels[idx + 1] = (out_g.round().clamp(0.0, 255.0) as u8).min(a_u8);
+        pixels[idx + 2] = (out_b.round().clamp(0.0, 255.0) as u8).min(a_u8);
+        pixels[idx + 3] = a_u8;
+        return;
+    }
     let dr = pixels[idx] as f32;
     let dg = pixels[idx + 1] as f32;
     let db = pixels[idx + 2] as f32;

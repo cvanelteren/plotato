@@ -17,3 +17,6 @@ fontdb.workspace = true
 png.workspace = true
 glam.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2.workspace = true
