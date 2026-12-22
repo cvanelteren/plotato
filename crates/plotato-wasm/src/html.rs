@@ -14,7 +14,7 @@
 use crate::WasmError;
 use plotato_core::{
     AxesProjection, AxesSpec, Camera3D, FigureSpec, FormatterSpec, GuideSpec, GuideTarget,
-    ScaleKind, SeriesSpec, Side, compute_box_stats, compute_hexbin, compute_histogram,
+    ScaleKind, SeriesSpec, Side, TickLoc, compute_box_stats, compute_hexbin, compute_histogram,
     compute_streamlines, compute_violin_stats, delaunay_triangulate, is_dark_theme,
     scale_normalize,
 };
@@ -26,8 +26,50 @@ use plotato_geo::{
 use plotato_layout::{AxesLayout, LayoutResult, Rect, resolve_spine_coord, solve_layout};
 use plotato_style::{Color, LineStyle, Theme, TickDirection};
 use serde::Serialize;
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Options controlling embeddable HTML fragment generation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EmbedHtmlOptions {
+    /// When `true` (default), inline the interactive JS runtime (idempotently defining
+    /// `window.__plotatoInitEmbed`) and invoke it for this figure. When `false`, omit the
+    /// shared runtime JS and emit only a lightweight `window.__plotatoInitEmbed(...)` call
+    /// (for pages that include [`embed_runtime_js()`] once in `<head>` or a shared `<script>`).
+    pub include_js: bool,
+    /// Optional stage/container background color override. When `None`, uses
+    /// `layout.theme.figure_facecolor`. Transparent colors (`alpha <= 0.0`) emit
+    /// CSS `transparent` instead of `#000000`.
+    pub facecolor: Option<Color>,
+}
+
+impl Default for EmbedHtmlOptions {
+    fn default() -> Self {
+        Self {
+            include_js: true,
+            facecolor: None,
+        }
+    }
+}
+
+/// Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitEmbed`.
+pub fn embed_runtime_js() -> &'static str {
+    INTERACTIVE_JS
+}
+
+fn color_to_css(c: Color) -> String {
+    if c.a <= 0.0 {
+        "transparent".to_string()
+    } else if c.a < 1.0 {
+        let r = (c.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let g = (c.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let b = (c.b.clamp(0.0, 1.0) * 255.0).round() as u8;
+        format!("rgba({r}, {g}, {b}, {:.3})", c.a.clamp(0.0, 1.0))
+    } else {
+        c.to_svg_rgb()
+    }
+}
 
 const MAX_HOVER_POINTS: usize = 2000;
 const MAX_SURFACE_CELLS: usize = 10_000;
@@ -449,8 +491,16 @@ struct LegendMeta {
 /// Render a `FigureSpec` into a self-contained, collision-free embeddable HTML fragment
 /// (`<div class="plotato-embed" ...>...</div>`) with no `<!doctype html>`/`<html>`/`<body>`.
 pub fn render_embed_html_impl(spec: &FigureSpec) -> Result<String, WasmError> {
+    render_embed_html_with_options_impl(spec, &EmbedHtmlOptions::default())
+}
+
+/// Render a `FigureSpec` into an embeddable HTML fragment with explicit [`EmbedHtmlOptions`].
+pub fn render_embed_html_with_options_impl(
+    spec: &FigureSpec,
+    options: &EmbedHtmlOptions,
+) -> Result<String, WasmError> {
     let layout = solve_layout(spec)?;
-    render_embed_html_with_layout_impl(spec, &layout)
+    render_embed_html_with_options_and_layout_impl(spec, &layout, options)
 }
 
 /// Render a `FigureSpec` with a pre-solved `LayoutResult` into a self-contained, collision-free
@@ -459,11 +509,27 @@ pub fn render_embed_html_with_layout_impl(
     spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Result<String, WasmError> {
-    let raw_svg = render_svg_with_layout(spec, layout)?;
-    let uid = make_unique_container_id(spec, layout);
+    render_embed_html_with_options_and_layout_impl(spec, layout, &EmbedHtmlOptions::default())
+}
 
-    let payload = extract_metadata(spec, layout, &uid)?;
-    let annotated_svg = annotate_and_scope_svg(spec, layout, &raw_svg, &uid)?;
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` and explicit [`EmbedHtmlOptions`].
+pub fn render_embed_html_with_options_and_layout_impl(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &EmbedHtmlOptions,
+) -> Result<String, WasmError> {
+    let eff_layout: Cow<'_, LayoutResult> = if let Some(fc) = options.facecolor {
+        let mut cloned = layout.clone();
+        cloned.theme.figure_facecolor = fc;
+        Cow::Owned(cloned)
+    } else {
+        Cow::Borrowed(layout)
+    };
+    let raw_svg = render_svg_with_layout(spec, &eff_layout)?;
+    let uid = make_unique_container_id(spec, &eff_layout);
+
+    let payload = extract_metadata(spec, &eff_layout, &uid)?;
+    let annotated_svg = annotate_and_scope_svg(spec, &eff_layout, &raw_svg, &uid)?;
 
     let raw_json = serde_json::to_string(&payload)?;
     let safe_json = escape_json_for_html_script(&raw_json);
@@ -474,11 +540,12 @@ pub fn render_embed_html_with_layout_impl(
     Ok(build_embed_fragment(
         &uid,
         spec,
-        layout,
+        &eff_layout,
         &annotated_svg,
         &safe_json,
         has_2d,
         has_3d,
+        options,
     ))
 }
 
@@ -2953,14 +3020,22 @@ fn annotate_cartesian_static_ticks(
     let theme = &layout.theme;
     let x_tick_col = ax.config.x_color.unwrap_or(theme.tick_color);
     let y_tick_col = ax.config.y_color.unwrap_or(theme.tick_color);
-    let major_len_x = al
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_len_y = al
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
+    let hide_x_ticks = al.xtick_loc == Some(TickLoc::Neither);
+    let hide_y_ticks = al.ytick_loc == Some(TickLoc::Neither);
+    let major_len_x = if hide_x_ticks {
+        0.0
+    } else {
+        al.xtick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
+    let major_len_y = if hide_y_ticks {
+        0.0
+    } else {
+        al.ytick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
     let raw_major_w_x = al
         .xtick_width_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -2972,15 +3047,19 @@ fn annotate_cartesian_static_ticks(
     let has_x_major_line = major_len_x > 0.0 && raw_major_w_x > 0.0 && x_tick_col.a > 0.0;
     let has_y_major_line = major_len_y > 0.0 && raw_major_w_y > 0.0 && y_tick_col.a > 0.0;
 
-    let minor_len_x = if raw_major_w_x <= 0.0 {
+    let minor_len_x = if hide_x_ticks || raw_major_w_x <= 0.0 {
         0.0
+    } else if let Some(v) = al.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if al.xtick_len_pt.is_some() {
         major_len_x * 0.6
     } else {
         theme.tick_minor_size
     };
-    let minor_len_y = if raw_major_w_y <= 0.0 {
+    let minor_len_y = if hide_y_ticks || raw_major_w_y <= 0.0 {
         0.0
+    } else if let Some(v) = al.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if al.ytick_len_pt.is_some() {
         major_len_y * 0.6
     } else {
@@ -3755,12 +3834,12 @@ fn wrap_html_document(spec: &FigureSpec, layout: &LayoutResult, fragment: &str) 
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("Plotato Interactive Figure");
     let escaped_title = escape_html_text(title);
-    let bg_hex = layout.theme.figure_facecolor.to_svg_rgb();
+    let bg_css = color_to_css(layout.theme.figure_facecolor);
 
     let mut out = String::with_capacity(fragment.len() + 256);
     let _ = writeln!(
         out,
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_hex};\">"
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_css};\">"
     );
     out.push_str(fragment);
     if !fragment.ends_with('\n') {
@@ -3770,6 +3849,7 @@ fn wrap_html_document(spec: &FigureSpec, layout: &LayoutResult, fragment: &str) 
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_embed_fragment(
     uid: &str,
     spec: &FigureSpec,
@@ -3778,12 +3858,19 @@ fn build_embed_fragment(
     safe_json: &str,
     has_2d: bool,
     has_3d: bool,
+    options: &EmbedHtmlOptions,
 ) -> String {
     let embed_id = format!("plotato-embed-{uid}");
     let fig_w = layout.figure_width_pt;
     let fig_h = layout.figure_height_pt;
     let max_w_px = (fig_w * 96.0 / 72.0).max(320.0);
-    let bg_hex = layout.theme.figure_facecolor.to_svg_rgb();
+    let bg_color = options.facecolor.unwrap_or(layout.theme.figure_facecolor);
+    let bg_css = color_to_css(bg_color);
+    let wrapper_bg_rule = if options.facecolor.is_some() {
+        format!("\n  background: {bg_css};")
+    } else {
+        String::new()
+    };
     let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
     let dark = is_dark_theme(&spec.effective_theme());
     let theme_mode = if dark { "dark" } else { "light" };
@@ -3824,7 +3911,7 @@ fn build_embed_fragment(
         r#"<style>
 #{embed_id} {{
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "DejaVu Sans", sans-serif;
-  color: {ui_text};
+  color: {ui_text};{wrapper_bg_rule}
   position: relative;
   margin: 0 auto;
   box-sizing: border-box;
@@ -3921,7 +4008,7 @@ fn build_embed_fragment(
   position: relative;
   width: 100%;
   aspect-ratio: {fig_w:.4} / {fig_h:.4};
-  background: {bg_hex};
+  background: {bg_css};
   overflow: hidden;
   border-radius: 3px;
   touch-action: none;
@@ -3963,7 +4050,7 @@ fn build_embed_fragment(
   margin-top: -4.5px;
   border-radius: 50%;
   border: 2px solid {ui_accent};
-  background: {bg_hex};
+  background: {bg_css};
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
 }}
 #{embed_id} .mp-zoom-box {{
@@ -4075,9 +4162,19 @@ fn build_embed_fragment(
     let embed_id_json = escape_json_for_html_script(
         &serde_json::to_string(&embed_id).unwrap_or_else(|_| format!("\"{embed_id}\"")),
     );
-    out.push_str("<script>\n");
-    let _ = writeln!(out, "{}({embed_id_json});", INTERACTIVE_JS.trim_end());
-    out.push_str("</script>\n");
+    if options.include_js {
+        out.push_str("<script>\n(function(){if(!window.__plotatoInitEmbed){\n");
+        out.push_str(INTERACTIVE_JS.trim_end());
+        let _ = writeln!(
+            out,
+            "\n}}window.__plotatoInitEmbed({embed_id_json});}})();\n</script>"
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "<script>(function(id){{if(window.__plotatoInitEmbed){{window.__plotatoInitEmbed(id);}}else{{(window.__plotatoEmbedQueue=window.__plotatoEmbedQueue||[]).push(id);}}}})({embed_id_json});</script>"
+        );
+    }
 
     out.push_str("</div>\n");
     out
@@ -4347,7 +4444,7 @@ mod unit_tests {
             );
         }
 
-        // Verify each embed invokes the standalone IIFE with its own unique quoted embed ID
+        // Verify each embed invokes window.__plotatoInitEmbed with its own unique quoted embed ID
         let uid1 = extract_embedded_json(&embed1)["container_id"]
             .as_str()
             .expect("uid1")
@@ -4357,8 +4454,12 @@ mod unit_tests {
             .expect("uid2")
             .to_string();
         assert_ne!(uid1, uid2, "dual embeds must get distinct container IDs");
-        assert!(embed1.contains(&format!("}})(\"plotato-embed-{uid1}\");\n</script>")));
-        assert!(embed2.contains(&format!("}})(\"plotato-embed-{uid2}\");\n</script>")));
+        assert!(embed1.contains(&format!(
+            "window.__plotatoInitEmbed(\"plotato-embed-{uid1}\");"
+        )));
+        assert!(embed2.contains(&format!(
+            "window.__plotatoInitEmbed(\"plotato-embed-{uid2}\");"
+        )));
     }
 
     #[test]
@@ -4374,14 +4475,18 @@ mod unit_tests {
         let embed3d = render_embed_html_impl(&fig3d).expect("3D embed html");
 
         assert!(
-            INTERACTIVE_JS
-                .trim_start()
-                .starts_with("(function (rootId) {"),
-            "embed.js must start as a standalone IIFE expression"
+            INTERACTIVE_JS.trim_start().starts_with(
+                "window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {"
+            ),
+            "embed.js must define idempotent window.__plotatoInitEmbed"
         );
         assert!(
-            INTERACTIVE_JS.trim_end().ends_with("})"),
-            "embed.js must end with closing `}})` for direct invocation"
+            INTERACTIVE_JS.contains("window.__plotatoEmbedQueue"),
+            "embed.js must drain window.__plotatoEmbedQueue for runtime-last embeds"
+        );
+        assert!(
+            INTERACTIVE_JS.contains("plotatoEmbedInit"),
+            "embed.js must guard against duplicate initialization listeners"
         );
 
         for (label, html) in [("2D", &embed2d), ("3D", &embed3d)] {
@@ -4390,12 +4495,14 @@ mod unit_tests {
                 .expect("container_id")
                 .to_string();
             assert!(
-                html.contains("<script>\n(function (rootId) {"),
-                "{label} embed HTML missing IIFE script header"
+                html.contains("<script>\n(function(){if(!window.__plotatoInitEmbed){\n"),
+                "{label} embed HTML missing guarded runtime script header"
             );
             assert!(
-                html.contains(&format!("}})(\"plotato-embed-{uid}\");\n</script>")),
-                "{label} embed HTML missing IIFE invocation with scoped embed ID"
+                html.contains(&format!(
+                    "window.__plotatoInitEmbed(\"plotato-embed-{uid}\");"
+                )),
+                "{label} embed HTML missing __plotatoInitEmbed invocation with scoped embed ID"
             );
             for needle in [
                 "data-mp-action=\"zoom-in\"",
@@ -4417,5 +4524,57 @@ mod unit_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn embed_html_options_include_js_false_and_facecolor_overrides() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("Line"))
+            .unwrap();
+
+        let full = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default())
+            .expect("default embed html");
+        let slim = render_embed_html_with_options_impl(
+            &fig,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+            },
+        )
+        .expect("slim embed html");
+
+        assert!(
+            full.len() > slim.len() + 40_000,
+            "expected include_js=false to save >40KB (full={}, slim={})",
+            full.len(),
+            slim.len()
+        );
+        assert!(slim.contains("window.__plotatoInitEmbed(id)"));
+        assert!(slim.contains("window.__plotatoEmbedQueue"));
+        assert!(!slim.contains("function computeNiceTicks("));
+        assert!(embed_runtime_js().contains("window.__plotatoInitEmbed"));
+
+        // facecolor = TRANSPARENT -> CSS `transparent`, never `#000000`
+        let transparent = render_embed_html_with_options_impl(
+            &fig,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: Some(Color::TRANSPARENT),
+            },
+        )
+        .expect("transparent embed html");
+        assert!(transparent.contains("background: transparent;"));
+        assert!(!transparent.contains("background: #000000;"));
+
+        // custom hex facecolor -> appears in CSS
+        let custom = render_embed_html_with_options_impl(
+            &fig,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: Some(Color::from_hex("#123456").unwrap()),
+            },
+        )
+        .expect("custom facecolor embed html");
+        assert!(custom.contains("background: #123456;"));
     }
 }

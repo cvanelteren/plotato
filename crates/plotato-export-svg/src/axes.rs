@@ -9,14 +9,17 @@ use crate::util::{
     push_positioned_text_halo, push_text, text_anchor_str, write_svg_text_body_with_linespacing,
 };
 use plotato_core::{
-    AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TwinKind,
-    compute_ticks,
+    AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TickLoc,
+    TwinKind, compute_ticks,
 };
 use plotato_geo::{GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted};
-use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
+use plotato_layout::{
+    AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord, resolve_x_tick_label_sides,
+    resolve_x_tick_sides, resolve_y_tick_label_sides, resolve_y_tick_sides,
+};
 use plotato_style::{
-    Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, Theme, TickDirection,
-    estimate_text_size,
+    Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, TextVAlign, Theme,
+    TickDirection, clip_arrow_tail_to_text_bbox, estimate_text_size,
 };
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::fmt::Write as _;
@@ -1107,14 +1110,22 @@ fn render_axes_2d(
     // 5. Major & minor ticks + tick labels (honoring tick_dir_x/y, tick_label_size_x/y, x/y_tick_loc, tick_rotation_y, x/y_spine_loc, xtick/ytick len & width)
     let dir_x = al.tick_dir_x.unwrap_or(theme.tick_direction);
     let dir_y = al.tick_dir_y.unwrap_or(theme.tick_direction);
-    let major_len_x = al
-        .xtick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
-    let major_len_y = al
-        .ytick_len_pt
-        .filter(|v| v.is_finite() && *v >= 0.0)
-        .unwrap_or(theme.tick_major_size);
+    let hide_x_ticks = al.xtick_loc == Some(TickLoc::Neither);
+    let hide_y_ticks = al.ytick_loc == Some(TickLoc::Neither);
+    let major_len_x = if hide_x_ticks {
+        0.0
+    } else {
+        al.xtick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
+    let major_len_y = if hide_y_ticks {
+        0.0
+    } else {
+        al.ytick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size)
+    };
     let raw_major_w_x = al
         .xtick_width_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -1139,15 +1150,19 @@ fn render_axes_2d(
         .collect();
     let major_w_x = clamp_tick_width_pt(raw_major_w_x, &x_major_px, pb.width);
     let major_w_y = clamp_tick_width_pt(raw_major_w_y, &y_major_py, pb.height);
-    let minor_len_x = if major_w_x <= 0.0 {
+    let minor_len_x = if hide_x_ticks || major_w_x <= 0.0 {
         0.0
+    } else if let Some(v) = al.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if al.xtick_len_pt.is_some() {
         major_len_x * 0.6
     } else {
         theme.tick_minor_size
     };
-    let minor_len_y = if major_w_y <= 0.0 {
+    let minor_len_y = if hide_y_ticks || major_w_y <= 0.0 {
         0.0
+    } else if let Some(v) = al.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
     } else if al.ytick_len_pt.is_some() {
         major_len_y * 0.6
     } else {
@@ -1207,15 +1222,23 @@ fn render_axes_2d(
         .tick_label_size_y
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
+    let tick_w_x_font = al.tick_label_weight_x.unwrap_or(FontWeight::Normal);
+    let tick_w_y_font = al.tick_label_weight_y.unwrap_or(FontWeight::Normal);
+    let tick_bold_x = tick_w_x_font == FontWeight::Bold;
 
-    let x_tick_y = if al.x_tick_loc.is_none() && x_spine_centered && !has_bottom_offset {
+    let (x_ticks_bot, x_ticks_top) = resolve_x_tick_sides(al.x_tick_loc, al.xtick_loc);
+    let (x_lbls_bot, x_lbls_top) = resolve_x_tick_label_sides(
+        al.show_x_ticklabels,
+        al.x_tick_loc,
+        al.xtick_loc,
+        al.xtick_label_loc,
+    );
+    let x_bot_y = if al.x_tick_loc.is_none() && x_spine_centered && !has_bottom_offset {
         x_spine_y
-    } else if x_on_top {
-        top_spine_y
     } else {
         bottom_spine_y
     };
-    let x_tick_pos_outward = !x_on_top;
+    let x_top_y = top_spine_y;
 
     // X major ticks
     for t in &al.x_ticks.major {
@@ -1224,26 +1247,23 @@ fn render_axes_2d(
             continue;
         }
         if major_len_x > 0.0 && major_w_x > 0.0 {
-            let (y1, y2) = tick_endpoints(x_tick_y, major_len_x, dir_x, x_tick_pos_outward);
-            push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+            if x_ticks_bot {
+                let (y1, y2) = tick_endpoints(x_bot_y, major_len_x, dir_x, true);
+                push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+            }
+            if x_ticks_top {
+                let (y1, y2) = tick_endpoints(x_top_y, major_len_x, dir_x, false);
+                push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+            }
         }
 
-        if al.show_x_ticklabels && !t.label.is_empty() {
-            let (_, th) = estimate_text_size(&t.label, tick_fs_x, false);
+        if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
+            let (_, th) = estimate_text_size(&t.label, tick_fs_x, tick_bold_x);
             let rot = al.tick_rotation_x;
             let cos_t = rot.to_radians().cos().abs();
-            let (anchor_y, align) = if x_on_top {
-                let ay = x_tick_y - tick_out_x - theme.tick_major_pad - 0.5 * th * cos_t;
-                let aln = if rot > 1e-6 {
-                    TextAlign::Right
-                } else if rot < -1e-6 {
-                    TextAlign::Left
-                } else {
-                    TextAlign::Center
-                };
-                (ay, aln)
-            } else {
-                let ay = x_tick_y + tick_out_x + theme.tick_major_pad + 0.5 * th * cos_t;
+            if x_lbls_bot {
+                let out_off = if x_ticks_bot { tick_out_x } else { 0.0 };
+                let ay = x_bot_y + out_off + theme.tick_major_pad + 0.5 * th * cos_t;
                 let aln = if rot > 1e-6 {
                     TextAlign::Left
                 } else if rot < -1e-6 {
@@ -1251,19 +1271,40 @@ fn render_axes_2d(
                 } else {
                     TextAlign::Center
                 };
-                (ay, aln)
-            };
-            push_text(
-                out,
-                &t.label,
-                px,
-                anchor_y,
-                tick_fs_x,
-                FontWeight::Normal,
-                x_tick_col,
-                align,
-                rot,
-            );
+                push_text(
+                    out,
+                    &t.label,
+                    px,
+                    ay,
+                    tick_fs_x,
+                    tick_w_x_font,
+                    x_tick_col,
+                    aln,
+                    rot,
+                );
+            }
+            if x_lbls_top {
+                let out_off = if x_ticks_top { tick_out_x } else { 0.0 };
+                let ay = x_top_y - out_off - theme.tick_major_pad - 0.5 * th * cos_t;
+                let aln = if rot > 1e-6 {
+                    TextAlign::Right
+                } else if rot < -1e-6 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
+                push_text(
+                    out,
+                    &t.label,
+                    px,
+                    ay,
+                    tick_fs_x,
+                    tick_w_x_font,
+                    x_tick_col,
+                    aln,
+                    rot,
+                );
+            }
         }
     }
 
@@ -1271,25 +1312,37 @@ fn render_axes_2d(
     if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
         && minor_len_x > 0.0
         && minor_w_x > 0.0
+        && (x_ticks_bot || x_ticks_top)
     {
         for &mv in &al.x_ticks.minor {
             let px = mapper.map_x(mv);
             if !px.is_finite() || px < sx0 - 0.5 || px > sx1 + 0.5 {
                 continue;
             }
-            let (y1, y2) = tick_endpoints(x_tick_y, minor_len_x, dir_x, x_tick_pos_outward);
-            push_tick_line(out, px, y1, px, y2, x_tick_col, minor_w_x);
+            if x_ticks_bot {
+                let (y1, y2) = tick_endpoints(x_bot_y, minor_len_x, dir_x, true);
+                push_tick_line(out, px, y1, px, y2, x_tick_col, minor_w_x);
+            }
+            if x_ticks_top {
+                let (y1, y2) = tick_endpoints(x_top_y, minor_len_x, dir_x, false);
+                push_tick_line(out, px, y1, px, y2, x_tick_col, minor_w_x);
+            }
         }
     }
 
-    let y_tick_x = if al.y_tick_loc.is_none() && y_spine_centered && !has_left_offset {
+    let (y_ticks_left, y_ticks_right) = resolve_y_tick_sides(al.y_tick_loc, al.ytick_loc);
+    let (y_lbls_left, y_lbls_right) = resolve_y_tick_label_sides(
+        al.show_y_ticklabels,
+        al.y_tick_loc,
+        al.ytick_loc,
+        al.ytick_label_loc,
+    );
+    let y_left_x = if al.y_tick_loc.is_none() && y_spine_centered && !has_left_offset {
         y_spine_x
-    } else if y_on_right {
-        right_spine_x
     } else {
         left_spine_x
     };
-    let y_tick_pos_outward = y_on_right;
+    let y_right_x = right_spine_x;
 
     // Y major ticks
     for t in &al.y_ticks.major {
@@ -1298,33 +1351,45 @@ fn render_axes_2d(
             continue;
         }
         if major_len_y > 0.0 && major_w_y > 0.0 {
-            let (x1, x2) = tick_endpoints(y_tick_x, major_len_y, dir_y, y_tick_pos_outward);
-            push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+            if y_ticks_left {
+                let (x1, x2) = tick_endpoints(y_left_x, major_len_y, dir_y, false);
+                push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+            }
+            if y_ticks_right {
+                let (x1, x2) = tick_endpoints(y_right_x, major_len_y, dir_y, true);
+                push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+            }
         }
 
-        if al.show_y_ticklabels && !t.label.is_empty() {
-            let (label_x, align) = if y_on_right {
-                (
-                    y_tick_x + tick_out_y + theme.tick_major_pad,
-                    TextAlign::Left,
-                )
-            } else {
-                (
-                    y_tick_x - tick_out_y - theme.tick_major_pad,
+        if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
+            if y_lbls_left {
+                let out_off = if y_ticks_left { tick_out_y } else { 0.0 };
+                push_text(
+                    out,
+                    &t.label,
+                    y_left_x - out_off - theme.tick_major_pad,
+                    py,
+                    tick_fs_y,
+                    tick_w_y_font,
+                    y_tick_col,
                     TextAlign::Right,
-                )
-            };
-            push_text(
-                out,
-                &t.label,
-                label_x,
-                py,
-                tick_fs_y,
-                FontWeight::Normal,
-                y_tick_col,
-                align,
-                al.tick_rotation_y,
-            );
+                    al.tick_rotation_y,
+                );
+            }
+            if y_lbls_right {
+                let out_off = if y_ticks_right { tick_out_y } else { 0.0 };
+                push_text(
+                    out,
+                    &t.label,
+                    y_right_x + out_off + theme.tick_major_pad,
+                    py,
+                    tick_fs_y,
+                    tick_w_y_font,
+                    y_tick_col,
+                    TextAlign::Left,
+                    al.tick_rotation_y,
+                );
+            }
         }
     }
 
@@ -1332,14 +1397,21 @@ fn render_axes_2d(
     if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
         && minor_len_y > 0.0
         && minor_w_y > 0.0
+        && (y_ticks_left || y_ticks_right)
     {
         for &mv in &al.y_ticks.minor {
             let py = mapper.map_y(mv);
             if !py.is_finite() || py < sy0 - 0.5 || py > sy1 + 0.5 {
                 continue;
             }
-            let (x1, x2) = tick_endpoints(y_tick_x, minor_len_y, dir_y, y_tick_pos_outward);
-            push_tick_line(out, x1, py, x2, py, y_tick_col, minor_w_y);
+            if y_ticks_left {
+                let (x1, x2) = tick_endpoints(y_left_x, minor_len_y, dir_y, false);
+                push_tick_line(out, x1, py, x2, py, y_tick_col, minor_w_y);
+            }
+            if y_ticks_right {
+                let (x1, x2) = tick_endpoints(y_right_x, minor_len_y, dir_y, true);
+                push_tick_line(out, x1, py, x2, py, y_tick_col, minor_w_y);
+            }
         }
     }
 
@@ -1483,11 +1555,14 @@ fn render_twin_chrome(
                 .ytick_width_pt
                 .filter(|v| v.is_finite() && *v >= 0.0)
                 .unwrap_or(theme.tick_major_width);
-            let minor_len = if twin.config.ytick_len_pt.is_some() {
-                major_len * 0.6
-            } else {
-                theme.tick_minor_size
-            };
+            let minor_len =
+                if let Some(v) = twin.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+                    v.max(0.0)
+                } else if twin.config.ytick_len_pt.is_some() {
+                    major_len * 0.6
+                } else {
+                    theme.tick_minor_size
+                };
             let minor_w = if twin.config.ytick_width_pt.is_some() {
                 (major_w * 0.75).max(0.25)
             } else {
@@ -1607,11 +1682,14 @@ fn render_twin_chrome(
                 .xtick_width_pt
                 .filter(|v| v.is_finite() && *v >= 0.0)
                 .unwrap_or(theme.tick_major_width);
-            let minor_len = if twin.config.xtick_len_pt.is_some() {
-                major_len * 0.6
-            } else {
-                theme.tick_minor_size
-            };
+            let minor_len =
+                if let Some(v) = twin.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+                    v.max(0.0)
+                } else if twin.config.xtick_len_pt.is_some() {
+                    major_len * 0.6
+                } else {
+                    theme.tick_minor_size
+                };
             let minor_w = if twin.config.xtick_width_pt.is_some() {
                 (major_w * 0.75).max(0.25)
             } else {
@@ -2395,6 +2473,10 @@ fn render_shape_patches(
                 head_length,
                 head_width,
                 font_size,
+                clip_text,
+                clip_ha,
+                clip_va,
+                clip_pad_pt,
             } => {
                 if let (Some((tx, ty)), Some((sx, sy))) = (
                     mapper.map_point(*x, *y),
@@ -2419,10 +2501,54 @@ fn render_shape_patches(
                         let shaft_x = tx - ux * hl;
                         let shaft_y = ty - uy * hl;
 
-                        if has_shaft && len > hl {
+                        let (mut csx, mut csy) = (sx, sy);
+                        if has_shaft
+                            && let Some(ctext) = clip_text
+                                .as_deref()
+                                .or(text.as_deref())
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                        {
+                            let eff_ha = clip_ha.unwrap_or_else(|| {
+                                if clip_text.is_none() {
+                                    if dx > 2.0 {
+                                        TextAlign::Right
+                                    } else if dx < -2.0 {
+                                        TextAlign::Left
+                                    } else {
+                                        TextAlign::Center
+                                    }
+                                } else {
+                                    TextAlign::Left
+                                }
+                            });
+                            let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                            let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                            let (nx, ny) = clip_arrow_tail_to_text_bbox(
+                                sx,
+                                sy,
+                                tx,
+                                ty,
+                                ctext,
+                                font_size.unwrap_or(theme.font_size),
+                                eff_ha,
+                                eff_va,
+                                eff_pad,
+                            );
+                            let max_move = (len - hl).max(0.0);
+                            if (nx - sx).hypot(ny - sy) < max_move {
+                                csx = nx;
+                                csy = ny;
+                            } else {
+                                csx = shaft_x;
+                                csy = shaft_y;
+                            }
+                        }
+
+                        if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
                             let _ = write!(
                                 out,
-                                "<line x1=\"{sx:.2}\" y1=\"{sy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",
+                                "<line x1=\"{csx:.2}\" y1=\"{csy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",
                                 color.to_svg_rgb()
                             );
                             push_opacity_attr(out, "stroke-opacity", color.a);

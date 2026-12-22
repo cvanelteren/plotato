@@ -40,6 +40,8 @@ pub struct MeasuredColorbar {
     pub label_rotation: Option<f64>,
     pub extend_size_pt: Option<f64>,
     pub extend_rect: bool,
+    pub label_size: Option<f64>,
+    pub tick_label_size: Option<f64>,
     pub ticks: TickResult,
     pub label: Option<String>,
     pub bar_thickness_pt: f64,
@@ -74,6 +76,8 @@ pub fn measure_colorbar(
     label_rotation: Option<f64>,
     extend_size_pt: Option<f64>,
     extend_rect: bool,
+    label_size: Option<f64>,
+    tick_label_size: Option<f64>,
     label: Option<&str>,
     custom_ticks: Option<&[f64]>,
     locator: Option<&LocatorSpec>,
@@ -190,10 +194,17 @@ pub fn measure_colorbar(
         ticks.minor = minor_vals;
     }
 
+    let eff_tick_label_size = tick_label_size
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.tick_label_size);
+    let eff_label_size = label_size
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.label_size);
+
     let mut tick_max_w = 0.0_f64;
     let mut tick_max_h = 0.0_f64;
     for t in &ticks.major {
-        let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+        let (tw, th) = estimate_text_size(&t.label, eff_tick_label_size, false);
         tick_max_w = tick_max_w.max(tw);
         tick_max_h = tick_max_h.max(th);
     }
@@ -205,7 +216,7 @@ pub fn measure_colorbar(
     let label_is_bold = label_weight == Some(FontWeight::Bold);
     let (label_w, label_h) = clean_label
         .as_deref()
-        .map(|s| estimate_text_size(s, theme.label_size, label_is_bold))
+        .map(|s| estimate_text_size(s, eff_label_size, label_is_bold))
         .unwrap_or((0.0, 0.0));
 
     let eff_tick_len = tick_len_pt
@@ -291,6 +302,8 @@ pub fn measure_colorbar(
         label_rotation,
         extend_size_pt,
         extend_rect,
+        label_size: label_size.filter(|v| v.is_finite() && *v > 0.0),
+        tick_label_size: tick_label_size.filter(|v| v.is_finite() && *v > 0.0),
         ticks,
         label: clean_label,
         bar_thickness_pt,
@@ -376,7 +389,7 @@ pub fn layout_colorbar(
                     + label_gap
                     + 0.5 * measured.label_h
             },
-            font_size: theme.label_size,
+            font_size: measured.label_size.unwrap_or(theme.label_size),
             weight: measured.label_weight.unwrap_or(FontWeight::Normal),
             color: theme.label_color,
             align: TextAlign::Center,
@@ -401,6 +414,8 @@ pub fn layout_colorbar(
             minor_ticks: measured.minor_ticks,
             extend_size_pt: measured.extend_size_pt,
             extend_rect: measured.extend_rect,
+            label_size: measured.label_size,
+            tick_label_size: measured.tick_label_size,
             ticks: measured.ticks.clone(),
             label,
         };
@@ -536,7 +551,7 @@ pub fn layout_colorbar(
             text: text.clone(),
             x,
             y,
-            font_size: theme.label_size,
+            font_size: measured.label_size.unwrap_or(theme.label_size),
             weight: measured.label_weight.unwrap_or(FontWeight::Normal),
             color: theme.label_color,
             align: TextAlign::Center,
@@ -563,6 +578,8 @@ pub fn layout_colorbar(
         minor_ticks: measured.minor_ticks,
         extend_size_pt: measured.extend_size_pt,
         extend_rect: measured.extend_rect,
+        label_size: measured.label_size,
+        tick_label_size: measured.tick_label_size,
         ticks: measured.ticks.clone(),
         label,
     }

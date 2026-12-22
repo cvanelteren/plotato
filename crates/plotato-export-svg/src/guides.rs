@@ -747,7 +747,11 @@ pub fn render_colorbar(
     let mut last_horiz_right = f64::NEG_INFINITY;
     let mut last_vert_top = f64::INFINITY;
     for (u, lbl_text) in mapped_ticks {
-        let (tw, th) = estimate_text_size(lbl_text, theme.tick_label_size, false);
+        let tick_fs = cb
+            .tick_label_size
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(theme.tick_label_size);
+        let (tw, th) = estimate_text_size(lbl_text, tick_fs, false);
 
         match tick_side {
             Side::Right => {
@@ -767,7 +771,7 @@ pub fn render_colorbar(
                         lbl_text,
                         body.right() + outward_len + tick_pad,
                         ty,
-                        theme.tick_label_size,
+                        tick_fs,
                         FontWeight::Normal,
                         tick_col,
                         TextAlign::Left,
@@ -792,7 +796,7 @@ pub fn render_colorbar(
                         lbl_text,
                         body.x - outward_len - tick_pad,
                         ty,
-                        theme.tick_label_size,
+                        tick_fs,
                         FontWeight::Normal,
                         tick_col,
                         TextAlign::Right,
@@ -817,7 +821,7 @@ pub fn render_colorbar(
                         lbl_text,
                         tx,
                         body.bottom() + outward_len + tick_pad + 0.5 * th,
-                        theme.tick_label_size,
+                        tick_fs,
                         FontWeight::Normal,
                         tick_col,
                         TextAlign::Center,
@@ -842,7 +846,7 @@ pub fn render_colorbar(
                         lbl_text,
                         tx,
                         body.y - outward_len - tick_pad - 0.5 * th,
-                        theme.tick_label_size,
+                        tick_fs,
                         FontWeight::Normal,
                         tick_col,
                         TextAlign::Center,

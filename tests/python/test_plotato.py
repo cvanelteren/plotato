@@ -381,7 +381,7 @@ def test_outer_spanning_colorbar_and_legend() -> None:
     m1 = axs[1, 0].imshow(z, cmap="Fire", vmin=0.0, vmax=1.0)
     axs[1, 1].imshow(1.0 - z, cmap="Fire", vmin=0.0, vmax=1.0)
 
-    fig.colorbar(m1, loc="r", row=1, label="Normalized Value")
+    fig.colorbar(m1, loc="r", row=2, label="Normalized Value")
     fig.legend(loc="b", title="Models", ncols=2)
 
     svg = fig.to_svg()

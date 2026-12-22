@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import math
+import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -13,7 +14,7 @@ import numpy as np
 from .colors import parse_color_rgba, rgba_to_hex
 from .data import coerce_coord_scalar
 
-__all__ = ["draw_styled_arrow", "resolve_coord"]
+__all__ = ["draw_styled_arrow", "resolve_coord", "sync_custom_arrows_in_spec"]
 
 _DEFAULT_FIGSIZE_IN = (6.4, 4.8)
 _DEFAULT_DPI = 150.0
@@ -561,6 +562,446 @@ def _default_text_align(dx_pt: float) -> str:
     return "center"
 
 
+def _is_bold_font_weight(weight: Any) -> bool:
+    if weight is None:
+        return False
+    s = str(weight).strip().lower()
+    if s in ("bold", "semibold", "demibold", "heavy", "black", "ultrabold"):
+        return True
+    try:
+        return float(s) >= 600.0
+    except ValueError:
+        return False
+
+
+def _estimate_rust_text_size_pt(
+    text_str: str,
+    fs_pt: float,
+    *,
+    bold: bool = False,
+    linespacing: float | None = None,
+) -> tuple[float, float]:
+    """Match `crates/plotato-style/src/lib.rs` `estimate_text_size_with_linespacing`."""
+    lines = text_str.splitlines()
+    if not lines:
+        return (0.0, fs_pt)
+    bold_factor = 1.06 if bold else 1.0
+    ls = (
+        float(linespacing)
+        if (linespacing is not None and float(linespacing) > 0.0)
+        else 1.25
+    )
+    narrow = frozenset("ilI!|.,:;' ")
+    med_narrow = frozenset("fjrt()[]-")
+    wide = frozenset("mwMW")
+    max_line_w = 0.0
+    for line in lines:
+        w = 0.0
+        for ch in line:
+            if unicodedata.combining(ch) != 0:
+                continue
+            if ch in narrow:
+                adv = 0.28
+            elif ch in med_narrow:
+                adv = 0.36
+            elif ch in wide:
+                adv = 0.84
+            elif "A" <= ch <= "Z":
+                adv = 0.68
+            elif "0" <= ch <= "9":
+                adv = 0.56
+            elif ch in "°¹²³":
+                adv = 0.38
+            else:
+                adv = 0.55
+            w += adv * fs_pt * bold_factor
+        if w > max_line_w:
+            max_line_w = w
+    height = max(1, len(lines)) * fs_pt * ls
+    return (max_line_w, height)
+
+
+def _clip_polyline_start_to_text_bbox(
+    pts_pt: np.ndarray,
+    text_str: str,
+    *,
+    fs_pt: float,
+    ha: str,
+    va: str,
+    sy_sign: float,
+    bold: bool = False,
+    linespacing: float | None = None,
+    pad_pt: float = 2.5,
+) -> float:
+    """Return arc-length to trim from the start of `pts_pt` so the shaft starts outside the text box."""
+    if pts_pt.shape[0] < 2:
+        return 0.0
+    text_w, text_h = _estimate_rust_text_size_pt(
+        text_str, fs_pt, bold=bold, linespacing=linespacing
+    )
+    if text_w <= 0.0:
+        return 0.0
+
+    p0 = pts_pt[0]
+    ha_k = ha.strip().lower()
+    if ha_k in ("center", "c"):
+        bx0 = float(p0[0]) - 0.5 * text_w - pad_pt
+        bx1 = float(p0[0]) + 0.5 * text_w + pad_pt
+    elif ha_k in ("right", "r"):
+        bx0 = float(p0[0]) - text_w - pad_pt
+        bx1 = float(p0[0]) + pad_pt
+    else:  # left
+        bx0 = float(p0[0]) - pad_pt
+        bx1 = float(p0[0]) + text_w + pad_pt
+
+    up = 1.0 if sy_sign >= 0.0 else -1.0
+    va_k = va.strip().lower()
+    if va_k in ("center", "c", "center_baseline"):
+        by0 = float(p0[1]) - 0.5 * text_h - pad_pt
+        by1 = float(p0[1]) + 0.5 * text_h + pad_pt
+    elif va_k in ("top", "t"):
+        y_a = float(p0[1]) + up * pad_pt
+        y_b = float(p0[1]) - up * (text_h + pad_pt)
+        by0, by1 = (min(y_a, y_b), max(y_a, y_b))
+    else:  # bottom / baseline
+        y_a = float(p0[1]) - up * pad_pt
+        y_b = float(p0[1]) + up * (text_h + pad_pt)
+        by0, by1 = (min(y_a, y_b), max(y_a, y_b))
+
+    def _inside(pt: np.ndarray) -> bool:
+        return bx0 <= float(pt[0]) <= bx1 and by0 <= float(pt[1]) <= by1
+
+    if not _inside(pts_pt[0]):
+        return 0.0
+
+    cum = _polyline_arclengths(pts_pt)
+    total = float(cum[-1])
+    if total <= 1e-9:
+        return 0.0
+
+    for i in range(pts_pt.shape[0] - 1):
+        a = pts_pt[i]
+        b = pts_pt[i + 1]
+        if not _inside(b):
+            # Binary search exact exit parameter along segment [a, b]
+            lo_t = 0.0
+            hi_t = 1.0
+            for _ in range(18):
+                mid_t = 0.5 * (lo_t + hi_t)
+                probe = a + mid_t * (b - a)
+                if _inside(probe):
+                    lo_t = mid_t
+                else:
+                    hi_t = mid_t
+            seg_len = float(cum[i + 1] - cum[i])
+            return min(total * 0.85, float(cum[i]) + hi_t * seg_len)
+
+    return total * 0.85
+
+
+def _compute_custom_arrow_geometry(
+    *,
+    tx_start: float,
+    ty_start: float,
+    tx_end: float,
+    ty_end: float,
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    width_pt: float,
+    height_pt: float,
+    conn_name: str,
+    conn_params: Mapping[str, float],
+    rad: float,
+    head_at_start: bool,
+    head_at_end: bool,
+    hl: float,
+    hw: float,
+    shrink_a: float,
+    shrink_b: float,
+    shrink_frac: float,
+    text_str: str | None,
+    eff_fs: float | None,
+    ha: str | None,
+    va: str | None,
+    font_weight: str | None,
+    linespacing: float | None,
+    norm_bbox: Mapping[str, Any],
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, str, str]:
+    """Compute custom styled-arrow shaft and arrowhead coordinates in data space for a live layout."""
+    sx = width_pt / (x1 - x0)
+    sy = height_pt / (y1 - y0)
+
+    def _to_pt(xd: float, yd: float) -> np.ndarray:
+        return np.array([(xd - x0) * sx, (yd - y0) * sy], dtype=np.float64)
+
+    def _to_data_pts(pts_pt: np.ndarray) -> np.ndarray:
+        return np.column_stack((x0 + pts_pt[:, 0] / sx, y0 + pts_pt[:, 1] / sy))
+
+    p_start = _to_pt(tx_start, ty_start)
+    p_end = _to_pt(tx_end, ty_end)
+    dx_pt = float(p_end[0] - p_start[0])
+    dy_pt = float(p_end[1] - p_start[1])
+    chord = math.hypot(dx_pt, dy_pt)
+
+    eff_custom_align = ha if ha is not None else _default_text_align(dx_pt)
+    eff_custom_va = va if va is not None else "bottom"
+    eff_custom_fs = eff_fs if eff_fs is not None else 9.0
+    eff_custom_bold = _is_bold_font_weight(font_weight)
+    eff_custom_pad = float(norm_bbox.get("bbox_pad", 3.0)) + 1.5 if norm_bbox else 2.5
+
+    shaft_data: np.ndarray | None = None
+    end_head_data: np.ndarray | None = None
+    start_head_data: np.ndarray | None = None
+
+    if chord > 1e-6:
+        if conn_name == "bar":
+            raw_poly = _build_bar_polyline(p_start, p_end, conn_params)
+            total_len = float(_polyline_arclengths(raw_poly)[-1])
+            text_clip_a = (
+                _clip_polyline_start_to_text_bbox(
+                    raw_poly,
+                    text_str,
+                    fs_pt=eff_custom_fs,
+                    ha=eff_custom_align,
+                    va=eff_custom_va,
+                    sy_sign=sy,
+                    bold=eff_custom_bold,
+                    linespacing=linespacing,
+                    pad_pt=eff_custom_pad,
+                )
+                if text_str is not None
+                else 0.0
+            )
+            s_a = max(shrink_a + shrink_frac * total_len, text_clip_a)
+            s_b = shrink_b + shrink_frac * total_len
+            trimmed = _trim_polyline(raw_poly, s_a, s_b)
+            trimmed_len = float(_polyline_arclengths(trimmed)[-1])
+
+            max_hl = trimmed_len * (0.45 if (head_at_start and head_at_end) else 0.7)
+            eff_hl = (
+                max(2.0, min(hl, max_hl)) if trimmed_len > 2.0 else trimmed_len * 0.5
+            )
+            eff_hw = max(1.5, hw)
+
+            tip_end = trimmed[-1]
+            tip_start = trimmed[0]
+            dir_end = _normalize_vec(trimmed[-1] - trimmed[-2])
+            dir_start = _normalize_vec(trimmed[0] - trimmed[1])
+
+            shaft_trim_a = eff_hl * 0.85 if head_at_start else 0.0
+            shaft_trim_b = eff_hl * 0.85 if head_at_end else 0.0
+            shaft_pt = _trim_polyline(trimmed, shaft_trim_a, shaft_trim_b)
+        else:
+            # Quadratic Bezier ("arc3", straight or curved)
+            mid = 0.5 * (p_start + p_end)
+            ctrl = np.array(
+                [mid[0] + rad * dy_pt, mid[1] - rad * dx_pt], dtype=np.float64
+            )
+            t_dense = np.linspace(0.0, 1.0, 129)
+            dense_pts = _sample_quadratic_bezier(p_start, ctrl, p_end, t_dense)
+            cum = _polyline_arclengths(dense_pts)
+            total_len = float(cum[-1])
+
+            text_clip_a = (
+                _clip_polyline_start_to_text_bbox(
+                    dense_pts,
+                    text_str,
+                    fs_pt=eff_custom_fs,
+                    ha=eff_custom_align,
+                    va=eff_custom_va,
+                    sy_sign=sy,
+                    bold=eff_custom_bold,
+                    linespacing=linespacing,
+                    pad_pt=eff_custom_pad,
+                )
+                if text_str is not None
+                else 0.0
+            )
+            s_a = min(
+                max(shrink_a + shrink_frac * total_len, text_clip_a),
+                total_len * 0.85,
+            )
+            s_b = min(shrink_b + shrink_frac * total_len, total_len * 0.45)
+            s_start = max(0.0, s_a)
+            s_end = max(s_start, total_len - s_b)
+            trimmed_len = s_end - s_start
+
+            t_start = float(np.interp(s_start, cum, t_dense))
+            t_end = float(np.interp(s_end, cum, t_dense))
+
+            max_hl = trimmed_len * (0.45 if (head_at_start and head_at_end) else 0.7)
+            eff_hl = (
+                max(2.0, min(hl, max_hl)) if trimmed_len > 2.0 else trimmed_len * 0.5
+            )
+            eff_hw = max(1.5, hw)
+
+            tip_start = _sample_quadratic_bezier(
+                p_start, ctrl, p_end, np.array([t_start])
+            )[0]
+            tip_end = _sample_quadratic_bezier(p_start, ctrl, p_end, np.array([t_end]))[
+                0
+            ]
+            dir_end = _normalize_vec(_bezier_tangent(p_start, ctrl, p_end, t_end))
+            dir_start = _normalize_vec(-_bezier_tangent(p_start, ctrl, p_end, t_start))
+
+            s_shaft_start = s_start + (eff_hl * 0.85 if head_at_start else 0.0)
+            s_shaft_end = s_end - (eff_hl * 0.85 if head_at_end else 0.0)
+            if s_shaft_end > s_shaft_start + 1e-6:
+                ts0 = float(np.interp(s_shaft_start, cum, t_dense))
+                ts1 = float(np.interp(s_shaft_end, cum, t_dense))
+                t_samples = np.linspace(ts0, ts1, _BEZIER_SAMPLES)
+                shaft_pt = _sample_quadratic_bezier(p_start, ctrl, p_end, t_samples)
+            else:
+                shaft_pt = np.empty((0, 2), dtype=np.float64)
+
+        if shaft_pt.shape[0] >= 2:
+            shaft_data = _to_data_pts(shaft_pt)
+        if head_at_end and dir_end is not None and eff_hl > 1e-6:
+            tri_pt = _make_arrowhead_triangle(tip_end, dir_end, eff_hl, eff_hw)
+            end_head_data = _to_data_pts(tri_pt)
+        if head_at_start and dir_start is not None and eff_hl > 1e-6:
+            tri_pt = _make_arrowhead_triangle(tip_start, dir_start, eff_hl, eff_hw)
+            start_head_data = _to_data_pts(tri_pt)
+
+    return (shaft_data, end_head_data, start_head_data, eff_custom_align, eff_custom_va)
+
+
+def _find_axes_spec_entry(
+    spec_doc: dict[str, Any], axes_id: int
+) -> dict[str, Any] | None:
+    def _search(entry: Any) -> dict[str, Any] | None:
+        if not isinstance(entry, dict):
+            return None
+        if int(entry.get("id", -1)) == axes_id:
+            return entry
+        for k in ("twin_x", "twin_y"):
+            found = _search(entry.get(k))
+            if found is not None:
+                return found
+        for k in ("extra_twins", "secondary_axes"):
+            for child in entry.get(k) or ():
+                found = _search(child)
+                if found is not None:
+                    return found
+        for k in ("panels", "insets"):
+            for wrapper in entry.get(k) or ():
+                if isinstance(wrapper, dict):
+                    found = _search(wrapper.get("axes"))
+                    if found is not None:
+                        return found
+        return None
+
+    for ax_item in spec_doc.get("axes") or ():
+        found = _search(ax_item)
+        if found is not None:
+            return found
+    return None
+
+
+def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+    """Recompute custom styled-arrow shaft/head geometry in `spec_doc` when layout size or limits change."""
+    axes_list = getattr(fig, "_axes", ())
+    tracked_axes = [a for a in axes_list if getattr(a, "_custom_arrows", None)]
+    if not tracked_axes:
+        return False
+
+    try:
+        layout = json.loads(fig._handle.layout_json())
+    except Exception:
+        return False
+
+    dirty = False
+    for ax in tracked_axes:
+        records = getattr(ax, "_custom_arrows", None)
+        if not records:
+            continue
+        ax_lay = _find_axes_layout(layout, int(ax._id))
+        if ax_lay is None or not isinstance(ax_lay.get("plot_box"), Mapping):
+            continue
+        pb = ax_lay["plot_box"]
+        width_pt = float(pb.get("width", 0.0))
+        height_pt = float(pb.get("height", 0.0))
+        if not (
+            math.isfinite(width_pt)
+            and width_pt > 0.0
+            and math.isfinite(height_pt)
+            and height_pt > 0.0
+        ):
+            continue
+        (x0, x1), (y0, y1) = _get_axes_bounds(ax)
+        cur_key = (
+            round(width_pt, 4),
+            round(height_pt, 4),
+            round(x0, 9),
+            round(x1, 9),
+            round(y0, 9),
+            round(y1, 9),
+        )
+        ax_spec = _find_axes_spec_entry(spec_doc, int(ax._id))
+        if ax_spec is None:
+            continue
+        series_list = ax_spec.get("series")
+        patches_list = ax_spec.get("patches")
+
+        for rec in records:
+            if rec.get("layout_key") == cur_key:
+                continue
+            shaft_data, end_head_data, start_head_data, _, _ = (
+                _compute_custom_arrow_geometry(
+                    x0=x0,
+                    x1=x1,
+                    y0=y0,
+                    y1=y1,
+                    width_pt=width_pt,
+                    height_pt=height_pt,
+                    **rec["geom_args"],
+                )
+            )
+            s_idx = rec.get("series_idx")
+            if (
+                s_idx is not None
+                and isinstance(series_list, list)
+                and 0 <= s_idx < len(series_list)
+                and isinstance(series_list[s_idx], dict)
+                and isinstance(series_list[s_idx].get("Line"), dict)
+            ):
+                line_body = series_list[s_idx]["Line"]
+                if shaft_data is not None and shaft_data.shape[0] >= 2:
+                    line_body["x"] = [float(v) for v in shaft_data[:, 0]]
+                    line_body["y"] = [float(v) for v in shaft_data[:, 1]]
+                else:
+                    line_body["x"] = []
+                    line_body["y"] = []
+                dirty = True
+
+            for p_key, head_pts in (
+                ("end_patch_idx", end_head_data),
+                ("start_patch_idx", start_head_data),
+            ):
+                p_idx = rec.get(p_key)
+                if (
+                    p_idx is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_idx < len(patches_list)
+                    and isinstance(patches_list[p_idx], dict)
+                    and isinstance(patches_list[p_idx].get("Polygon"), dict)
+                ):
+                    poly_body = patches_list[p_idx]["Polygon"]
+                    if head_pts is not None and head_pts.shape[0] >= 3:
+                        poly_body["points"] = [
+                            [float(pt[0]), float(pt[1])] for pt in head_pts
+                        ]
+                    else:
+                        poly_body["points"] = []
+                    dirty = True
+
+            rec["layout_key"] = cur_key
+
+    return dirty
+
+
 def draw_styled_arrow(
     ax: Any,
     xy: Sequence[float],
@@ -713,38 +1154,58 @@ def draw_styled_arrow(
         and shrink_a == 0.0
         and shrink_b == 0.0
         and shrink_frac == 0.0
-        and eff_alpha >= 1.0
         and not has_distinct_head_colors
     )
 
     text_str = str(text) if text is not None and str(text).strip() != "" else None
 
     if use_native_arrow:
+        native_color = shaft_color
+        if eff_alpha < 1.0:
+            with contextlib.suppress(TypeError, ValueError):
+                r, g, b, a = parse_color_rgba(
+                    shaft_color if shaft_color is not None else "#000000"
+                )
+                native_color = rgba_to_hex(
+                    (r, g, b, max(0.0, min(1.0, a * eff_alpha))),
+                    include_alpha=True,
+                )
         needs_separate_text = text_str is not None and (
             bool(norm_bbox)
             or ha is not None
             or va is not None
             or font_weight is not None
             or linespacing is not None
+            or eff_alpha < 1.0
             or (
                 explicit_text_color is not None
                 and shaft_color is not None
                 and explicit_text_color != shaft_color
             )
         )
-        ax._handle.add_arrow(
-            ax._id,
-            tx_end,
-            ty_end,
-            [tx_start, ty_start],
-            text=None if needs_separate_text else text_str,
-            color=shaft_color,
-            linewidth=eff_lw,
-            head_length=max(2.0, hl),
-            head_width=max(1.5, hw),
-            font_size=eff_fs,
-        )
         if needs_separate_text and text_str is not None:
+            eff_clip_ha = ha if ha is not None else "left"
+            eff_clip_va = va if va is not None else "bottom"
+            if norm_bbox:
+                clip_pad: float | None = float(norm_bbox.get("bbox_pad", 3.0)) + 1.5
+            else:
+                clip_pad = None
+            ax._handle.add_arrow(
+                ax._id,
+                tx_end,
+                ty_end,
+                [tx_start, ty_start],
+                text=None,
+                color=native_color,
+                linewidth=eff_lw,
+                head_length=max(2.0, hl),
+                head_width=max(1.5, hw),
+                font_size=eff_fs,
+                clip_text=text_str,
+                clip_ha=eff_clip_ha,
+                clip_va=eff_clip_va,
+                clip_pad_pt=clip_pad,
+            )
             ax._handle.add_annotation(
                 ax._id,
                 text_str,
@@ -752,32 +1213,35 @@ def draw_styled_arrow(
                 ty_start,
                 color=text_color,
                 font_size=eff_fs,
-                align=ha,
-                valign=va,
+                align=eff_clip_ha,
+                valign=eff_clip_va,
                 font_weight=font_weight,
                 linespacing=linespacing,
                 in_axes_fraction=False,
                 **norm_bbox,
+            )
+        else:
+            ax._handle.add_arrow(
+                ax._id,
+                tx_end,
+                ty_end,
+                [tx_start, ty_start],
+                text=text_str,
+                color=native_color,
+                linewidth=eff_lw,
+                head_length=max(2.0, hl),
+                head_width=max(1.5, hw),
+                font_size=eff_fs,
+                clip_text=None,
+                clip_ha=None,
+                clip_va=None,
+                clip_pad_pt=None,
             )
         return ax
 
     # Custom path: geometry in isotropic point space -> map back to data space
     (x0, x1), (y0, y1) = _get_axes_bounds(ax)
     width_pt, height_pt, _dpi = _get_axes_metrics_pt(ax)
-    sx = width_pt / (x1 - x0)
-    sy = height_pt / (y1 - y0)
-
-    def _to_pt(xd: float, yd: float) -> np.ndarray:
-        return np.array([(xd - x0) * sx, (yd - y0) * sy], dtype=np.float64)
-
-    def _to_data_pts(pts_pt: np.ndarray) -> np.ndarray:
-        return np.column_stack((x0 + pts_pt[:, 0] / sx, y0 + pts_pt[:, 1] / sy))
-
-    p_start = _to_pt(tx_start, ty_start)
-    p_end = _to_pt(tx_end, ty_end)
-    dx_pt = float(p_end[0] - p_start[0])
-    dy_pt = float(p_end[1] - p_start[1])
-    chord = math.hypot(dx_pt, dy_pt)
 
     eff_shaft_color = shaft_color if shaft_color is not None else "#000000"
     eff_head_fc = head_fc if head_fc is not None else eff_shaft_color
@@ -788,111 +1252,115 @@ def draw_styled_arrow(
         else 0.0
     )
 
-    if chord > 1e-6:
-        if conn_name == "bar":
-            raw_poly = _build_bar_polyline(p_start, p_end, conn_params)
-            total_len = float(_polyline_arclengths(raw_poly)[-1])
-            s_a = shrink_a + shrink_frac * total_len
-            s_b = shrink_b + shrink_frac * total_len
-            trimmed = _trim_polyline(raw_poly, s_a, s_b)
-            trimmed_len = float(_polyline_arclengths(trimmed)[-1])
+    geom_args: dict[str, Any] = {
+        "tx_start": tx_start,
+        "ty_start": ty_start,
+        "tx_end": tx_end,
+        "ty_end": ty_end,
+        "conn_name": conn_name,
+        "conn_params": dict(conn_params),
+        "rad": rad,
+        "head_at_start": head_at_start,
+        "head_at_end": head_at_end,
+        "hl": hl,
+        "hw": hw,
+        "shrink_a": shrink_a,
+        "shrink_b": shrink_b,
+        "shrink_frac": shrink_frac,
+        "text_str": text_str,
+        "eff_fs": eff_fs,
+        "ha": ha,
+        "va": va,
+        "font_weight": font_weight,
+        "linespacing": linespacing,
+        "norm_bbox": dict(norm_bbox),
+    }
 
-            max_hl = trimmed_len * (0.45 if (head_at_start and head_at_end) else 0.7)
-            eff_hl = (
-                max(2.0, min(hl, max_hl)) if trimmed_len > 2.0 else trimmed_len * 0.5
-            )
-            eff_hw = max(1.5, hw)
+    shaft_data, end_head_data, start_head_data, eff_custom_align, eff_custom_va = (
+        _compute_custom_arrow_geometry(
+            x0=x0,
+            x1=x1,
+            y0=y0,
+            y1=y1,
+            width_pt=width_pt,
+            height_pt=height_pt,
+            **geom_args,
+        )
+    )
 
-            tip_end = trimmed[-1]
-            tip_start = trimmed[0]
-            dir_end = _normalize_vec(trimmed[-1] - trimmed[-2])
-            dir_start = _normalize_vec(trimmed[0] - trimmed[1])
+    shaft_series_idx: int | None = None
+    end_patch_idx: int | None = None
+    start_patch_idx: int | None = None
 
-            shaft_trim_a = eff_hl * 0.85 if head_at_start else 0.0
-            shaft_trim_b = eff_hl * 0.85 if head_at_end else 0.0
-            shaft_pt = _trim_polyline(trimmed, shaft_trim_a, shaft_trim_b)
-        else:
-            # Quadratic Bezier ("arc3", straight or curved)
-            mid = 0.5 * (p_start + p_end)
-            ctrl = np.array(
-                [mid[0] + rad * dy_pt, mid[1] - rad * dx_pt], dtype=np.float64
-            )
-            t_dense = np.linspace(0.0, 1.0, 129)
-            dense_pts = _sample_quadratic_bezier(p_start, ctrl, p_end, t_dense)
-            cum = _polyline_arclengths(dense_pts)
-            total_len = float(cum[-1])
+    if shaft_data is not None:
+        shaft_series_idx = ax._handle.add_line(
+            ax._id,
+            shaft_data[:, 0],
+            shaft_data[:, 1],
+            label=None,
+            color=eff_shaft_color,
+            linewidth=eff_lw,
+            linestyle=eff_ls,
+            alpha=eff_alpha,
+        )
 
-            s_a = min(shrink_a + shrink_frac * total_len, total_len * 0.45)
-            s_b = min(shrink_b + shrink_frac * total_len, total_len * 0.45)
-            s_start = max(0.0, s_a)
-            s_end = max(s_start, total_len - s_b)
-            trimmed_len = s_end - s_start
+    patch_count_before: int | None = None
+    if end_head_data is not None or start_head_data is not None:
+        with contextlib.suppress(Exception):
+            cur_spec = json.loads(ax._handle.to_json())
+            ax_entry = _find_axes_spec_entry(cur_spec, int(ax._id))
+            if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
+                patch_count_before = len(ax_entry["patches"])
 
-            t_start = float(np.interp(s_start, cum, t_dense))
-            t_end = float(np.interp(s_end, cum, t_dense))
+    if end_head_data is not None:
+        ax._handle.add_polygon(
+            ax._id,
+            end_head_data,
+            facecolor=eff_head_fc,
+            edgecolor=eff_head_ec,
+            edgewidth=head_edgewidth,
+            alpha=eff_alpha,
+        )
+        if patch_count_before is not None:
+            end_patch_idx = patch_count_before
+            patch_count_before += 1
 
-            max_hl = trimmed_len * (0.45 if (head_at_start and head_at_end) else 0.7)
-            eff_hl = (
-                max(2.0, min(hl, max_hl)) if trimmed_len > 2.0 else trimmed_len * 0.5
-            )
-            eff_hw = max(1.5, hw)
+    if start_head_data is not None:
+        ax._handle.add_polygon(
+            ax._id,
+            start_head_data,
+            facecolor=eff_head_fc,
+            edgecolor=eff_head_ec,
+            edgewidth=head_edgewidth,
+            alpha=eff_alpha,
+        )
+        if patch_count_before is not None:
+            start_patch_idx = patch_count_before
+            patch_count_before += 1
 
-            tip_start = _sample_quadratic_bezier(
-                p_start, ctrl, p_end, np.array([t_start])
-            )[0]
-            tip_end = _sample_quadratic_bezier(p_start, ctrl, p_end, np.array([t_end]))[
-                0
-            ]
-            dir_end = _normalize_vec(_bezier_tangent(p_start, ctrl, p_end, t_end))
-            dir_start = _normalize_vec(-_bezier_tangent(p_start, ctrl, p_end, t_start))
-
-            s_shaft_start = s_start + (eff_hl * 0.85 if head_at_start else 0.0)
-            s_shaft_end = s_end - (eff_hl * 0.85 if head_at_end else 0.0)
-            if s_shaft_end > s_shaft_start + 1e-6:
-                ts0 = float(np.interp(s_shaft_start, cum, t_dense))
-                ts1 = float(np.interp(s_shaft_end, cum, t_dense))
-                t_samples = np.linspace(ts0, ts1, _BEZIER_SAMPLES)
-                shaft_pt = _sample_quadratic_bezier(p_start, ctrl, p_end, t_samples)
-            else:
-                shaft_pt = np.empty((0, 2), dtype=np.float64)
-
-        if shaft_pt.shape[0] >= 2:
-            shaft_data = _to_data_pts(shaft_pt)
-            ax._handle.add_line(
-                ax._id,
-                shaft_data[:, 0],
-                shaft_data[:, 1],
-                label=None,
-                color=eff_shaft_color,
-                linewidth=eff_lw,
-                linestyle=eff_ls,
-                alpha=eff_alpha,
-            )
-
-        if head_at_end and dir_end is not None and eff_hl > 1e-6:
-            tri_pt = _make_arrowhead_triangle(tip_end, dir_end, eff_hl, eff_hw)
-            ax._handle.add_polygon(
-                ax._id,
-                _to_data_pts(tri_pt),
-                facecolor=eff_head_fc,
-                edgecolor=eff_head_ec,
-                edgewidth=head_edgewidth,
-                alpha=eff_alpha,
-            )
-
-        if head_at_start and dir_start is not None and eff_hl > 1e-6:
-            tri_pt = _make_arrowhead_triangle(tip_start, dir_start, eff_hl, eff_hw)
-            ax._handle.add_polygon(
-                ax._id,
-                _to_data_pts(tri_pt),
-                facecolor=eff_head_fc,
-                edgecolor=eff_head_ec,
-                edgewidth=head_edgewidth,
-                alpha=eff_alpha,
-            )
+    if hasattr(ax, "_custom_arrows") and (
+        shaft_series_idx is not None
+        or end_patch_idx is not None
+        or start_patch_idx is not None
+    ):
+        ax._custom_arrows.append(
+            {
+                "layout_key": (
+                    round(width_pt, 4),
+                    round(height_pt, 4),
+                    round(x0, 9),
+                    round(x1, 9),
+                    round(y0, 9),
+                    round(y1, 9),
+                ),
+                "series_idx": shaft_series_idx,
+                "end_patch_idx": end_patch_idx,
+                "start_patch_idx": start_patch_idx,
+                "geom_args": geom_args,
+            }
+        )
 
     if text_str is not None:
-        eff_align = ha if ha is not None else _default_text_align(dx_pt)
         ax._handle.add_annotation(
             ax._id,
             text_str,
@@ -900,8 +1368,8 @@ def draw_styled_arrow(
             ty_start,
             color=text_color,
             font_size=eff_fs,
-            align=eff_align,
-            valign=va,
+            align=eff_custom_align,
+            valign=eff_custom_va,
             font_weight=font_weight,
             linespacing=linespacing,
             in_axes_fraction=False,

@@ -18,8 +18,8 @@ use plotato_geo::{
 };
 use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{
-    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
-    estimate_text_size,
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign, Theme,
+    TickDirection, clip_arrow_tail_to_text_bbox, estimate_text_size,
 };
 
 use crate::WgpuError;
@@ -257,6 +257,23 @@ fn push_arrow_2d(
     head_width: f64,
     col: [f32; 4],
 ) {
+    push_arrow_2d_with_clipped_tail(b2, sx, sy, sx, sy, tx, ty, lw, head_length, head_width, col);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_arrow_2d_with_clipped_tail(
+    b2: &mut MeshBuilder2D,
+    sx: f64,
+    sy: f64,
+    csx: f64,
+    csy: f64,
+    tx: f64,
+    ty: f64,
+    lw: f64,
+    head_length: f64,
+    head_width: f64,
+    col: [f32; 4],
+) {
     if col[3] <= 0.0 || !sx.is_finite() || !sy.is_finite() || !tx.is_finite() || !ty.is_finite() {
         return;
     }
@@ -289,7 +306,16 @@ fn push_arrow_2d(
     let ey = ty - uy * eff_hl;
 
     if lw > 0.0 {
-        b2.push_line_segment(sx, sy, ex, ey, lw, col);
+        let max_move = (len - eff_hl).max(0.0);
+        let moved = (csx - sx).hypot(csy - sy);
+        let (tail_x, tail_y) = if moved < max_move {
+            (csx, csy)
+        } else {
+            (ex, ey)
+        };
+        if (ex - tail_x).hypot(ey - tail_y) > 0.25 {
+            b2.push_line_segment(tail_x, tail_y, ex, ey, lw, col);
+        }
     }
     let head = [
         (tx, ty),
@@ -659,15 +685,57 @@ pub(crate) fn tessellate_patches_2d(
                 head_length,
                 head_width,
                 font_size,
+                clip_text,
+                clip_ha,
+                clip_va,
+                clip_pad_pt,
             } => {
                 if let (Some((tx, ty)), Some((sx, sy))) = (
                     mapper.map_point(*x, *y),
                     mapper.map_point(xytext[0], xytext[1]),
                 ) {
-                    push_arrow_2d(
+                    let (mut csx, mut csy) = (sx, sy);
+                    if *linewidth > 0.0
+                        && let Some(ctext) = clip_text
+                            .as_deref()
+                            .or(text.as_deref())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    {
+                        let dx = tx - sx;
+                        let eff_ha = clip_ha.unwrap_or_else(|| {
+                            if clip_text.is_none() {
+                                if dx > 2.0 {
+                                    TextAlign::Right
+                                } else if dx < -2.0 {
+                                    TextAlign::Left
+                                } else {
+                                    TextAlign::Center
+                                }
+                            } else {
+                                TextAlign::Left
+                            }
+                        });
+                        let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                        let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                        (csx, csy) = clip_arrow_tail_to_text_bbox(
+                            sx,
+                            sy,
+                            tx,
+                            ty,
+                            ctext,
+                            font_size.unwrap_or(theme.font_size),
+                            eff_ha,
+                            eff_va,
+                            eff_pad,
+                        );
+                    }
+                    push_arrow_2d_with_clipped_tail(
                         &mut sb.b2,
                         sx,
                         sy,
+                        csx,
+                        csy,
                         tx,
                         ty,
                         *linewidth,
@@ -754,7 +822,9 @@ pub(crate) fn tessellate_twin_x_chrome(
         .ytick_width_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_width);
-    let minor_len = if tx.config.ytick_len_pt.is_some() {
+    let minor_len = if let Some(v) = tx.config.ytick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
+    } else if tx.config.ytick_len_pt.is_some() {
         major_len * 0.6
     } else {
         theme.tick_minor_size
@@ -873,7 +943,9 @@ pub(crate) fn tessellate_twin_y_chrome(
         .xtick_width_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_width);
-    let minor_len = if ty.config.xtick_len_pt.is_some() {
+    let minor_len = if let Some(v) = ty.config.xtick_minor_len_pt.filter(|v| v.is_finite()) {
+        v.max(0.0)
+    } else if ty.config.xtick_len_pt.is_some() {
         major_len * 0.6
     } else {
         theme.tick_minor_size

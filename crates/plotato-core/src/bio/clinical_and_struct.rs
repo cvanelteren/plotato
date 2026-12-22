@@ -1198,6 +1198,10 @@ pub fn apply_swimmer(
                 head_length: cfg.arrow_head_length.max(2.0),
                 head_width: cfg.arrow_head_width.max(2.0),
                 font_size: None,
+                clip_text: None,
+                clip_ha: None,
+                clip_va: None,
+                clip_pad_pt: None,
             });
         }
 

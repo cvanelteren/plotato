@@ -330,7 +330,6 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     tickpad: float | str | None
     xtickpad: float | str | None
     ytickpad: float | str | None
-    tickminor: bool | None
     edgecolor: str | None
     lw: float | str | None
     alpha: float | None

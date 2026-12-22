@@ -1122,6 +1122,10 @@ pub fn apply_adjust_text_with_bounds(
                         head_length: 3.2,
                         head_width: 2.2,
                         font_size: None,
+                        clip_text: None,
+                        clip_ha: None,
+                        clip_va: None,
+                        clip_pad_pt: None,
                     });
                 }
             }
