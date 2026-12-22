@@ -21,5 +21,8 @@ plotato-export-typst.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
 chrono.workspace = true
+png.workspace = true
+gif.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 polars-core = { version = "0.46", optional = true, default-features = false, features = ["dtype-date", "dtype-datetime", "dtype-i8", "dtype-i16", "dtype-u8", "dtype-u16"] }

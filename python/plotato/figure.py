@@ -5551,6 +5551,30 @@ class Figure:
             )
         return html
 
+    def to_widget(
+        self,
+        *,
+        width: int | float | str | None = None,
+        height: int | float | str | None = None,
+        dpi: float = 144,
+        interactive: bool = True,
+    ) -> Any:
+        """Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).
+
+        Requires `anywidget` and `traitlets` (`pip install anywidget`). Supports
+        live callbacks (`on_select`, `on_zoom`, `on_click`, `on_camera_change`)
+        and in-place re-rendering via `widget.update(fig)`.
+        """
+        from .widget import PlotatoWidget
+
+        return PlotatoWidget(
+            self,
+            width=width,
+            height=height,
+            dpi=dpi,
+            interactive=interactive,
+        )
+
     def to_json(self) -> str:
         """Serialize the figure specification to JSON."""
         self._flush_guide_queue()

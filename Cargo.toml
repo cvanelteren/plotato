@@ -48,6 +48,7 @@ plotato-export-typst = { version = "0.5.0", path = "crates/plotato-export-typst"
 plotato-render-wgpu = { version = "0.5.0", path = "crates/plotato-render-wgpu" }
 plotato-wasm = { version = "0.5.0", path = "crates/plotato-wasm" }
 plotato-window = { version = "0.5.0", path = "crates/plotato-window" }
+plotato = { version = "0.5.0", path = "crates/plotato" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -55,6 +56,8 @@ thiserror = "2.0"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 base64 = "0.23"
 png = "0.18"
+gif = "0.14"
+rayon = "1.12"
 resvg = "0.49"
 krilla = "0.8"
 fontdb = "0.24"

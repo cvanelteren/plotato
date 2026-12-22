@@ -35,6 +35,8 @@ pub enum PlotatoError {
     InvalidAxesCell { row: usize, col: usize },
     #[error("unsupported output format: {0}")]
     UnsupportedFormat(String),
+    #[error("animation error: {0}")]
+    Animation(String),
     #[cfg(feature = "polars")]
     #[error("polars error: {0}")]
     Polars(#[from] polars_core::error::PolarsError),

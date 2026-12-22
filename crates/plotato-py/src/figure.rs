@@ -9504,6 +9504,10 @@ impl FigureHandle {
             .map_err(PyRuntimeError::new_err)
     }
 
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
+    }
+
     pub fn dpi(&self) -> f64 {
         self.spec.dpi
     }
