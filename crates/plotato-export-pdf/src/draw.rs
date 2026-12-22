@@ -30,7 +30,7 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign,
-    Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
+    Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled_for_mode, estimate_text_size,
 };
 
 use crate::PdfError;
@@ -3411,8 +3411,15 @@ fn draw_styled_positioned_text(
     bbox: bool,
 ) {
     if bbox {
-        let tw = fonts.measure_line_width(&t.text, t.font_size, t.weight);
-        let th = t.font_size * 1.22;
+        let (tw, th) = plotato_style::measure_text_size_for_mode_styled(
+            &t.text,
+            t.font_size,
+            t.weight == FontWeight::Bold,
+            false,
+            plotato_style::DEFAULT_LINESPACING,
+            &fonts.family_spec,
+            crate::font::active_pdf_text_mode().into(),
+        );
         let pad_x = 2.5;
         let pad_y = 1.5;
         let bx = match t.align {
@@ -4081,7 +4088,7 @@ fn render_patches_2d(
                                 let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                                 let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                                 let font_stack = theme.font_family_stack();
-                                let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
+                                let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
                                     p_tail[0],
                                     p_tail[1],
                                     p_tip[0],
@@ -4096,6 +4103,7 @@ fn render_patches_2d(
                                     eff_va,
                                     eff_pad,
                                     font_stack.as_ref(),
+                                    crate::font::active_pdf_text_mode().into(),
                                 );
                                 let max_move = (base[0] - p_tail[0]).hypot(base[1] - p_tail[1]);
                                 if (nx - p_tail[0]).hypot(ny - p_tail[1]) < max_move {

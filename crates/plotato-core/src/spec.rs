@@ -104,6 +104,66 @@ pub struct ThemeOverride {
     pub cmap_diverging: Option<String>,
 }
 
+/// Controls how text labels, titles, and annotations are interpreted and rendered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextMode {
+    /// Default Plotato LaTeX-style `$...$` mathtext parsing.
+    #[default]
+    MathText,
+    /// Verbatim valid Typst markup for labels, titles, annotations, etc.
+    Typst,
+    /// Literal text without `$...$` math parsing.
+    Plain,
+}
+
+fn is_default_text_mode(mode: &TextMode) -> bool {
+    *mode == TextMode::MathText
+}
+
+impl TextMode {
+    /// Canonical lowercase name (`"mathtext"`, `"typst"`, or `"plain"`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MathText => "mathtext",
+            Self::Typst => "typst",
+            Self::Plain => "plain",
+        }
+    }
+}
+
+impl std::fmt::Display for TextMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<TextMode> for plotato_style::TextMetricsMode {
+    #[inline]
+    fn from(mode: TextMode) -> Self {
+        match mode {
+            TextMode::MathText => Self::MathText,
+            TextMode::Typst => Self::Typst,
+            TextMode::Plain => Self::Plain,
+        }
+    }
+}
+
+impl std::str::FromStr for TextMode {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mathtext" | "math" | "latex" | "default" => Ok(Self::MathText),
+            "typst" | "typ" => Ok(Self::Typst),
+            "plain" | "raw" | "literal" | "none" => Ok(Self::Plain),
+            other => Err(CoreError::InvalidSpec(format!(
+                "unknown text_mode '{other}'; expected 'mathtext', 'typst', or 'plain'"
+            ))),
+        }
+    }
+}
+
 /// Top-level serializable figure specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FigureSpec {
@@ -123,6 +183,10 @@ pub struct FigureSpec {
     pub custom_colormaps: HashMap<String, Vec<[u8; 4]>>,
     #[serde(default)]
     pub theme_override: Option<ThemeOverride>,
+    #[serde(default, skip_serializing_if = "is_default_text_mode")]
+    pub text_mode: TextMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typst_preamble: Option<String>,
 }
 
 impl Default for FigureSpec {
@@ -368,7 +432,23 @@ impl FigureSpec {
             annotations: Vec::new(),
             custom_colormaps: HashMap::new(),
             theme_override: None,
+            text_mode: TextMode::default(),
+            typst_preamble: None,
         }
+    }
+
+    /// Set the figure text interpretation mode (`MathText`, `Typst`, or `Plain`).
+    pub fn with_text_mode(mut self, mode: TextMode) -> Self {
+        self.text_mode = mode;
+        self
+    }
+
+    /// Set an optional Typst preamble emitted in `plotato-export-typst` right after
+    /// `#set page(...)` and `#set text(...)`.
+    pub fn with_typst_preamble(mut self, preamble: impl Into<String>) -> Self {
+        let s = preamble.into();
+        self.typst_preamble = if s.trim().is_empty() { None } else { Some(s) };
+        self
     }
 
     /// Borrow or construct the effective theme with all `Some(...)` fields from

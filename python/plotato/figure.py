@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import weakref
 from collections.abc import Iterator, Mapping, Sequence
@@ -1823,6 +1825,8 @@ class AxesGrid:
             "dpi",
             "size_in",
             "figsize",
+            "text_mode",
+            "typst_preamble",
         )
         fig_kw: dict[str, Any] = {}
         for fk in fig_keys:
@@ -1836,6 +1840,10 @@ class AxesGrid:
                 handle = self._axes[0]._handle
                 if fig_kw.get("suptitle") is not None:
                     handle.set_suptitle(str(fig_kw["suptitle"]))
+                if fig_kw.get("text_mode") is not None:
+                    handle.set_text_mode(str(fig_kw["text_mode"]))
+                if fig_kw.get("typst_preamble") is not None:
+                    handle.set_typst_preamble(str(fig_kw["typst_preamble"]))
                 abc = fig_kw.get("abc")
                 abcloc = fig_kw.get("abcloc", fig_kw.get("abc_loc"))
                 if abc is not None:
@@ -2017,6 +2025,8 @@ class Figure:
         axes_list: list[Axes] | None = None,
         backend: str | None = None,
         cells: Sequence[tuple[int, int, int, int]] | None = None,
+        text_mode: str | None = None,
+        typst_preamble: str | None = None,
     ) -> None:
         global _CURRENT_FIGURE
         self._handle = handle
@@ -2025,6 +2035,13 @@ class Figure:
         self._backend: str | None = (
             _normalize_backend(backend) if backend is not None else None
         )
+        self._text_mode_explicit: bool = False
+        self._typst_preamble_explicit: bool = False
+        self._figure_defaults: dict[str, Any] = {}
+        if text_mode is not None:
+            self.set_text_mode(text_mode)
+        if typst_preamble is not None:
+            self.set_typst_preamble(typst_preamble)
         if axes_list is not None:
             self._axes = list(axes_list)
         else:
@@ -2043,7 +2060,6 @@ class Figure:
             tuple[tuple[Any, ...], str], dict[str, Any]
         ] = {}
         self._layout_options: dict[str, Any] = {}
-        self._figure_defaults: dict[str, Any] = {}
         self._is_fresh_figure: bool = False
         self._refnum: int = 1
         self._refwidth_target: float | None = None
@@ -2067,6 +2083,50 @@ class Figure:
     def dpi(self, value: float) -> None:
         self._dpi = float(value)
         self._handle.set_dpi(self._dpi)
+
+    @property
+    def text_mode(self) -> str:
+        """Active text interpretation mode (``"mathtext"``, ``"typst"``, or ``"plain"``)."""
+        return str(self._handle.get_text_mode())
+
+    @text_mode.setter
+    def text_mode(self, mode: str) -> None:
+        self.set_text_mode(mode)
+
+    def set_text_mode(self, mode: str) -> Figure:
+        """Set text interpretation mode (``"mathtext"``, ``"typst"``, or ``"plain"``)."""
+        if not isinstance(mode, str):
+            raise ValueError(
+                f"Invalid text_mode {mode!r}; expected 'mathtext', 'typst', or 'plain'"
+            )
+        self._handle.set_text_mode(mode)
+        self._text_mode_explicit = True
+        self._figure_defaults["text_mode"] = self._handle.get_text_mode()
+        return self
+
+    @property
+    def typst_preamble(self) -> str | None:
+        """Optional Typst preamble emitted after ``#set page(...)`` and ``#set text(...)``."""
+        return self._handle.get_typst_preamble()
+
+    @typst_preamble.setter
+    def typst_preamble(self, preamble: str | None) -> None:
+        self.set_typst_preamble(preamble)
+
+    def set_typst_preamble(self, preamble: str | None) -> Figure:
+        """Set or clear the Typst preamble injected into Typst exports."""
+        if preamble is not None and not isinstance(preamble, str):
+            raise ValueError(
+                f"Invalid typst_preamble {preamble!r}; expected str or None"
+            )
+        self._handle.set_typst_preamble(preamble)
+        self._typst_preamble_explicit = True
+        cur_pre = self._handle.get_typst_preamble()
+        if cur_pre is None:
+            self._figure_defaults.pop("typst_preamble", None)
+        else:
+            self._figure_defaults["typst_preamble"] = cur_pre
+        return self
 
     @property
     def dpi_scale_trans(self) -> _Affine2D:
@@ -2473,13 +2533,37 @@ class Figure:
             and spec_doc.get("suptitle")
         ):
             sp_kw["suptitle"] = spec_doc["suptitle"]
+        if "text_mode" not in kwargs:
+            if self._text_mode_explicit:
+                sp_kw["text_mode"] = self._handle.get_text_mode()
+            else:
+                sp_kw.pop("text_mode", None)
+        clear_preamble_after = False
+        if "typst_preamble" not in kwargs:
+            if self._typst_preamble_explicit:
+                cur_pre = self._handle.get_typst_preamble()
+                if cur_pre is None:
+                    sp_kw.pop("typst_preamble", None)
+                    clear_preamble_after = True
+                else:
+                    sp_kw["typst_preamble"] = cur_pre
+            else:
+                cur_pre = self._handle.get_typst_preamble()
+                if cur_pre:
+                    sp_kw["typst_preamble"] = cur_pre
+                else:
+                    sp_kw.pop("typst_preamble", None)
 
         new_fig, _ = subplots(*args, **sp_kw)
+        if clear_preamble_after:
+            new_fig.set_typst_preamble(None)
         self._handle = new_fig._handle
         self._nrows = new_fig._nrows
         self._ncols = new_fig._ncols
         self._axes = new_fig._axes
         self._grid = new_fig._grid
+        self._text_mode_explicit = new_fig._text_mode_explicit
+        self._typst_preamble_explicit = new_fig._typst_preamble_explicit
         self._layout_options = dict(new_fig._layout_options)
         self._refnum = new_fig._refnum
         self._refwidth_target = new_fig._refwidth_target
@@ -2773,6 +2857,8 @@ class Figure:
         innerpad: Any = None,
         panelpad: Any = None,
         includepanels: Any = None,
+        text_mode: str | None = None,
+        typst_preamble: str | None = None,
         **axes_kwargs: Unpack[_FigureAxesBroadcastKwargs],
     ) -> Figure:
         """Configure figure-level styling and broadcast axes-level options to subplots.
@@ -2894,6 +2980,10 @@ class Figure:
             self._handle.set_align_row_titles(bool(align_row_titles))
         if theme is not None:
             self._handle.set_theme(theme)
+        if text_mode is not None:
+            self.set_text_mode(text_mode)
+        if typst_preamble is not None:
+            self.set_typst_preamble(typst_preamble)
         if dpi is not None:
             self._handle.set_dpi(float(dpi))
         sz = size_in if size_in is not None else figsize
@@ -5332,17 +5422,106 @@ class Figure:
     # Serialization & Export
     # ------------------------------------------------------------------
 
+    def _should_route_typst(self) -> bool:
+        if self._handle.get_text_mode() == "typst":
+            return True
+        if not self._text_mode_explicit and bool(rc.get("text.usetypst", False)):
+            return True
+        return False
+
+    @contextlib.contextmanager
+    def _export_text_mode_context(self, backend: str | None = None) -> Iterator[str]:
+        """Resolve the effective export backend and temporarily synchronize `text_mode` /
+        `typst_preamble` for the duration of the export, restoring the original spec state
+        even on error.
+
+        - When routing to Typst (`eff_b == "typst"`), syncs late `rc["text.usetypst"]` and
+          (if non-empty and the figure has no captured/explicit preamble) `rc["text.typst.preamble"]`.
+        - When explicitly exporting a `text_mode="typst"` figure through a non-Typst native
+          backend (`cpu`, `wgpu`, `svg`, `pdf`, `html`), temporarily aligns `text_mode` to
+          `"plain"` so layout, boxes, curved arrows, and glyphs all match the literal string.
+        """
+        eff_b = self._effective_backend(backend)
+        orig_mode: str | None = None
+        orig_preamble: str | None = None
+        changed_mode = False
+        changed_preamble = False
+        cur_mode = self._handle.get_text_mode()
+        if eff_b == "typst":
+            if not self._text_mode_explicit and bool(rc.get("text.usetypst", False)):
+                if cur_mode != "typst":
+                    orig_mode = cur_mode
+                    self._handle.set_text_mode("typst")
+                    changed_mode = True
+                if not self._typst_preamble_explicit:
+                    rc_pre = rc.get("text.typst.preamble", "")
+                    rc_pre_clean = (
+                        rc_pre if (isinstance(rc_pre, str) and rc_pre.strip()) else None
+                    )
+                    cur_pre = self._handle.get_typst_preamble()
+                    if rc_pre_clean is not None and not cur_pre:
+                        orig_preamble = cur_pre
+                        self._handle.set_typst_preamble(rc_pre_clean)
+                        changed_preamble = True
+        elif cur_mode == "typst":
+            orig_mode = cur_mode
+            self._handle.set_text_mode("plain")
+            changed_mode = True
+        try:
+            yield eff_b
+        finally:
+            if changed_mode and orig_mode is not None:
+                self._handle.set_text_mode(orig_mode)
+            if changed_preamble:
+                self._handle.set_typst_preamble(orig_preamble)
+
+    @staticmethod
+    def _decode_png_bytes_to_rgba(png_bytes: bytes) -> np.ndarray:
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(png_bytes)) as img:
+                return np.asarray(img.convert("RGBA"), dtype=np.uint8)
+        except ImportError:
+            from matplotlib import image as _mpimg
+
+            arr = _mpimg.imread(io.BytesIO(png_bytes), format="png")
+            if arr.dtype != np.uint8:
+                arr = np.clip(np.rint(arr * 255.0), 0, 255).astype(np.uint8)
+            if arr.ndim == 2:
+                rgb = np.repeat(arr[:, :, None], 3, axis=2)
+                alpha = np.full(arr.shape + (1,), 255, dtype=np.uint8)
+                return np.concatenate([rgb, alpha], axis=2)
+            if arr.shape[2] == 3:
+                alpha = np.full(arr.shape[:2] + (1,), 255, dtype=np.uint8)
+                return np.concatenate([arr, alpha], axis=2)
+            return np.ascontiguousarray(arr[:, :, :4], dtype=np.uint8)
+
+    @staticmethod
+    def _ensure_typst_cli() -> None:
+        explicit_bin = os.environ.get("PLOTATO_TYPST_BIN", "").strip()
+        found = shutil.which(explicit_bin) if explicit_bin else shutil.which("typst")
+        if found is None:
+            raise RuntimeError(
+                "Typst CLI (`typst`) not found on PATH. Install Typst from "
+                "https://typst.app or via `cargo install typst-cli`. "
+                "Note: `fig.to_typst()` works without the `typst` CLI."
+            )
+
     def _effective_backend(self, backend: str | None) -> str:
         if backend is not None:
             return _normalize_backend(backend)
         if self._backend is not None:
             return self._backend
+        if self._should_route_typst():
+            return "typst"
         return get_backend()
 
     def to_typst(self) -> str:
         """Render the figure to a self-contained Typst source string."""
-        self._flush_guide_queue()
-        return self._handle.to_typst()
+        with self._export_text_mode_context(backend="typst"):
+            self._flush_guide_queue()
+            return self._handle.to_typst()
 
     def to_svg(self, backend: BackendName | str | None = None) -> str:
         """Render the figure to a vector SVG markup string.
@@ -5362,17 +5541,20 @@ class Figure:
         >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
         >>> svg_text = fig.to_svg()
         """
-        self._flush_guide_queue()
-        eff_b = self._effective_backend(backend)
-        if eff_b == "typst":
-            svg = self._handle.to_svg_with_backend(backend=eff_b)
-        else:
-            svg = self._handle.to_svg()
-        if self._external_slots:
-            from .external import composite_svg
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                svg = self._handle.to_svg_with_backend(backend=eff_b)
+            else:
+                svg = self._handle.to_svg()
+            if self._external_slots:
+                from .external import composite_svg
 
-            return composite_svg(svg, self._external_slots, self._handle.layout_json())
-        return svg
+                return composite_svg(
+                    svg, self._external_slots, self._handle.layout_json()
+                )
+            return svg
 
     def to_pdf(
         self,
@@ -5399,20 +5581,21 @@ class Figure:
         >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
         >>> pdf_bytes = fig.to_pdf()
         """
-        self._flush_guide_queue()
-        eff_b = self._effective_backend(backend)
-        if self._external_slots:
-            from .external import encode_rgba_to_pdf
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if self._external_slots:
+                from .external import encode_rgba_to_pdf
 
-            pdf_dpi = 300.0
-            return encode_rgba_to_pdf(
-                self.to_rgba(dpi=pdf_dpi, fast=False), dpi=pdf_dpi
-            )
-        if eff_b == "typst":
-            return self._handle.to_pdf_with_backend(
-                backend=eff_b, compress=bool(compress)
-            )
-        return self._handle.to_pdf(compress=bool(compress))
+                pdf_dpi = 300.0
+                return encode_rgba_to_pdf(
+                    self.to_rgba(dpi=pdf_dpi, fast=False, backend=eff_b), dpi=pdf_dpi
+                )
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                return self._handle.to_pdf_with_backend(
+                    backend=eff_b, compress=bool(compress)
+                )
+            return self._handle.to_pdf(compress=bool(compress))
 
     def to_rgba(
         self,
@@ -5421,29 +5604,33 @@ class Figure:
         backend: str | None = None,
     ) -> np.ndarray:
         """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
-        self._flush_guide_queue()
-        eff_b = self._effective_backend(backend)
-        eff_fast = fast
-        if eff_fast is None:
-            if eff_b == "wgpu-quality":
-                eff_fast = False
-            elif eff_b == "wgpu-fast":
-                eff_fast = True
-        if eff_b == "cpu":
-            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
-        else:
-            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
-        if self._external_slots:
-            from .external import composite_rgba
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            eff_fast = fast
+            if eff_fast is None:
+                if eff_b == "wgpu-quality":
+                    eff_fast = False
+                elif eff_b == "wgpu-fast":
+                    eff_fast = True
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                png_bytes = self._handle.to_png_with_backend(dpi=dpi, backend="typst")
+                rgba = self._decode_png_bytes_to_rgba(png_bytes)
+            elif eff_b == "cpu":
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
+            else:
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
+            if self._external_slots:
+                from .external import composite_rgba
 
-            eff_dpi = float(dpi) if dpi is not None else float(self._handle.dpi())
-            return composite_rgba(
-                rgba,
-                self._external_slots,
-                self._handle.layout_json(),
-                dpi=eff_dpi,
-            )
-        return rgba
+                eff_dpi = float(dpi) if dpi is not None else float(self._handle.dpi())
+                return composite_rgba(
+                    rgba,
+                    self._external_slots,
+                    self._handle.layout_json(),
+                    dpi=eff_dpi,
+                )
+            return rgba
 
     def to_png(
         self, dpi: float | None = None, backend: BackendName | str | None = None
@@ -5467,18 +5654,20 @@ class Figure:
         >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
         >>> png_bytes = fig.to_png(dpi=300)
         """
-        self._flush_guide_queue()
-        eff_b = self._effective_backend(backend)
-        if eff_b in ("svg", "pdf", "html"):
-            eff_b = "wgpu-quality"
-        if self._external_slots:
-            from .external import encode_rgba_to_png
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if eff_b in ("svg", "pdf", "html"):
+                eff_b = "wgpu-quality"
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+            if self._external_slots:
+                from .external import encode_rgba_to_png
 
-            fast_flag = eff_b == "wgpu-fast"
-            return encode_rgba_to_png(
-                self.to_rgba(dpi=dpi, fast=fast_flag, backend=eff_b)
-            )
-        return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
+                fast_flag = eff_b == "wgpu-fast"
+                return encode_rgba_to_png(
+                    self.to_rgba(dpi=dpi, fast=fast_flag, backend=eff_b)
+                )
+            return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
 
     def render(
         self, backend: BackendName | str | None = None, dpi: float | None = None
@@ -5497,15 +5686,16 @@ class Figure:
 
     def to_html(self) -> str:
         """Render the figure to a standalone interactive HTML document."""
-        self._flush_guide_queue()
-        html = self._handle.to_html()
-        if self._external_slots:
-            from .external import composite_html
+        with self._export_text_mode_context(backend="html"):
+            self._flush_guide_queue()
+            html = self._handle.to_html()
+            if self._external_slots:
+                from .external import composite_html
 
-            return composite_html(
-                html, self._external_slots, self._handle.layout_json()
-            )
-        return html
+                return composite_html(
+                    html, self._external_slots, self._handle.layout_json()
+                )
+            return html
 
     def to_embed_html(
         self,
@@ -5537,19 +5727,20 @@ class Figure:
         >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
         >>> html_fragment = fig.to_embed_html()
         """
-        self._flush_guide_queue()
-        eff_fc = _coerce_color_arg(facecolor) if facecolor is not None else None
-        html = self._handle.to_embed_html(
-            include_js=bool(include_js),
-            facecolor=eff_fc,
-        )
-        if self._external_slots:
-            from .external import composite_html
-
-            return composite_html(
-                html, self._external_slots, self._handle.layout_json()
+        with self._export_text_mode_context(backend="html"):
+            self._flush_guide_queue()
+            eff_fc = _coerce_color_arg(facecolor) if facecolor is not None else None
+            html = self._handle.to_embed_html(
+                include_js=bool(include_js),
+                facecolor=eff_fc,
             )
-        return html
+            if self._external_slots:
+                from .external import composite_html
+
+                return composite_html(
+                    html, self._external_slots, self._handle.layout_json()
+                )
+            return html
 
     def to_widget(
         self,
@@ -5601,6 +5792,10 @@ class Figure:
             is_3d = isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
             axes_list.append(Axes(None, handle, ax_id, is_3d=is_3d))
         fig = cls(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
+        if "text_mode" in parsed:
+            fig._text_mode_explicit = True
+        if "typst_preamble" in parsed:
+            fig._typst_preamble_explicit = True
         for ax in fig._axes:
             ax._figure = fig
         return fig
@@ -7022,6 +7217,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, Axes]: ...
 
@@ -7116,6 +7313,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7210,6 +7409,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7304,6 +7505,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7398,6 +7601,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7492,6 +7697,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7586,6 +7793,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, SubplotGrid]: ...
 
@@ -7680,6 +7889,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, Axes | SubplotGrid]: ...
 
@@ -7773,6 +7984,8 @@ def subplots(
     aligny: bool | int | None = None,
     includepanels: bool | None = None,
     order: str | None = None,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, Axes | SubplotGrid]:
     """Create a figure and a grid (or mosaic array) of subplots with UltraPlot defaults.
@@ -8129,6 +8342,23 @@ def subplots(
         if theme is not None:
             handle.set_theme(eff_theme)
 
+    # Resolve text_mode precedence: explicit kwarg > rc["text.usetypst"] > rc["text.mode"]
+    if text_mode is not None:
+        fig.set_text_mode(text_mode)
+    elif bool(rc.get("text.usetypst", False)):
+        handle.set_text_mode("typst")
+    else:
+        rc_tm = str(rc.get("text.mode", "mathtext")).strip().lower()
+        if rc_tm != "mathtext":
+            handle.set_text_mode(rc_tm)
+
+    if typst_preamble is not None:
+        fig.set_typst_preamble(typst_preamble)
+    else:
+        rc_pre = rc.get("text.typst.preamble", "")
+        if isinstance(rc_pre, str) and rc_pre.strip():
+            handle.set_typst_preamble(rc_pre)
+
     fig._refnum = ref_num_val
     fig._dpi = float(eff_dpi)
     fig._refaspect_target = float(target_ref_aspect)
@@ -8450,6 +8680,8 @@ def figure(
     abcloc: str | None = None,
     abc_loc: str | None = None,
     align_row_titles: bool = False,
+    text_mode: str | None = None,
+    typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> Figure:
     """Create a standalone ``Figure`` storing UltraPlot layout defaults for later subplots.
@@ -8542,6 +8774,8 @@ def figure(
         "abcloc": abcloc,
         "abc_loc": abc_loc,
         "align_row_titles": align_row_titles if align_row_titles else None,
+        "text_mode": text_mode,
+        "typst_preamble": typst_preamble,
     }
     for k, v in candidate_defaults.items():
         if v is not None:
@@ -8605,6 +8839,8 @@ def figure(
         abcloc=abcloc,
         abc_loc=abc_loc,
         align_row_titles=align_row_titles,
+        text_mode=text_mode,
+        typst_preamble=typst_preamble,
     )
     fig._figure_defaults = stored_defaults
     fig._is_fresh_figure = True

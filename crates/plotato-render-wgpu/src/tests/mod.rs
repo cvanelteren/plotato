@@ -1,4 +1,5 @@
 use super::*;
+use plotato_layout::solve_layout;
 use std::time::Instant;
 
 use plotato_core::{
@@ -5890,6 +5891,42 @@ fn projected_utm_and_rotated_georaster_wgpu_cpu_pdf_parity_and_cache_invalidatio
         assert_ne!(
             k_base, k_aff,
             "cache key must change with affine (rgba={is_rgba})"
+        );
+    }
+}
+
+#[test]
+fn text_mode_plain_renders_dollars_literally_in_cpu_and_wgpu() {
+    let mut fig_plain = FigureSpec::subplots(1, 1)
+        .with_text_mode(plotato_core::TextMode::Plain)
+        .with_suptitle("Cost: $5 to $10");
+    fig_plain.size_in = Some((3.5, 2.5));
+    fig_plain
+        .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+        .unwrap();
+    fig_plain
+        .axes_mut(0)
+        .unwrap()
+        .set_xlabel(r"Literal $\frac{a}{b}$");
+
+    let mut fig_math = fig_plain.clone();
+    fig_math.text_mode = plotato_core::TextMode::MathText;
+
+    let cpu_plain = render_rgba_cpu(&fig_plain, 96.0).unwrap();
+    let cpu_math = render_rgba_cpu(&fig_math, 96.0).unwrap();
+    assert_eq!(cpu_plain.width, cpu_math.width);
+    assert_eq!(cpu_plain.height, cpu_math.height);
+    assert_ne!(
+        cpu_plain.pixels, cpu_math.pixels,
+        "CPU raster Plain mode must render `$` literally rather than parsing mathtext"
+    );
+
+    if let (Ok(gpu_plain), Ok(gpu_math)) =
+        (render_rgba(&fig_plain, 96.0), render_rgba(&fig_math, 96.0))
+    {
+        assert_ne!(
+            gpu_plain.pixels, gpu_math.pixels,
+            "WGPU raster Plain mode must render `$` literally rather than parsing mathtext"
         );
     }
 }

@@ -739,8 +739,11 @@ _DEFAULT_RC: dict[str, Any] = {
     "text.language": None,
     "text.latex.engine": "latex",
     "text.latex.preamble": "",
+    "text.mode": "mathtext",
     "text.parse_math": True,
+    "text.typst.preamble": "",
     "text.usetex": False,
+    "text.usetypst": False,
     "timezone": "UTC",
     "tk.window_focus": False,
     "toolbar": "toolbar2",
@@ -1110,6 +1113,9 @@ _ULTRAPLOT_RC_KEYS: tuple[str, ...] = (
     "text.curved.min_advance",
     "text.curved.overlap_tol",
     "text.curved.upright",
+    "text.mode",
+    "text.typst.preamble",
+    "text.usetypst",
     "theme",
     "tick.color",
     "tick.dir",
@@ -1510,6 +1516,10 @@ _RC_ALIASES: dict[str, str] = {
     "fontsize": "font.size",
     "font_size": "font.size",
     "text.fontsize": "font.size",
+    "usetypst": "text.usetypst",
+    "text_mode": "text.mode",
+    "typst.preamble": "text.typst.preamble",
+    "typst_preamble": "text.typst.preamble",
     "fontname": "font.family",
     "font.name": "font.family",
     "abc.loc": "abcloc",
@@ -1879,6 +1889,29 @@ class RcConfigurator(dict[str, Any]):
 
     def __setitem__(self, key: str, value: Any) -> None:
         canon = _canonical_key(key)
+        if canon == "text.mode":
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"Invalid text.mode {value!r}; expected 'mathtext', 'typst', or 'plain'"
+                )
+            norm_mode = value.strip().lower()
+            if norm_mode not in ("mathtext", "typst", "plain"):
+                raise ValueError(
+                    f"Invalid text.mode {value!r}; expected 'mathtext', 'typst', or 'plain'"
+                )
+            value = norm_mode
+        elif canon == "text.usetypst":
+            if not isinstance(value, bool):
+                raise ValueError(
+                    f"Invalid text.usetypst {value!r}; expected a bool (True or False)"
+                )
+        elif canon == "text.typst.preamble":
+            if value is None:
+                value = ""
+            elif not isinstance(value, str):
+                raise ValueError(
+                    f"Invalid text.typst.preamble {value!r}; expected a str"
+                )
         if canon == "cycle" and value is not None:
             if isinstance(value, (int, float, bool)):
                 raise ValueError(f"Invalid cycle specification: {value!r}")

@@ -888,6 +888,8 @@ impl FigureHandle {
             annotations: Vec::new(),
             custom_colormaps: Default::default(),
             theme_override: None,
+            text_mode: plotato_core::TextMode::default(),
+            typst_preamble: None,
         };
         let spec = configure_figure_grid(
             base_spec,
@@ -941,6 +943,27 @@ impl FigureHandle {
     #[pyo3(signature = (title = None))]
     pub fn set_suptitle(&mut self, title: Option<String>) {
         self.spec.suptitle = title;
+    }
+
+    pub fn set_text_mode(&mut self, mode: &str) -> PyResult<()> {
+        let parsed: plotato_core::TextMode = mode
+            .parse()
+            .map_err(|e: plotato_core::CoreError| PyValueError::new_err(e.to_string()))?;
+        self.spec.text_mode = parsed;
+        Ok(())
+    }
+
+    pub fn get_text_mode(&self) -> String {
+        self.spec.text_mode.as_str().to_string()
+    }
+
+    #[pyo3(signature = (preamble = None))]
+    pub fn set_typst_preamble(&mut self, preamble: Option<String>) {
+        self.spec.typst_preamble = preamble.filter(|s| !s.trim().is_empty());
+    }
+
+    pub fn get_typst_preamble(&self) -> Option<String> {
+        self.spec.typst_preamble.clone()
     }
 
     pub fn set_align_row_titles(&mut self, align: bool) {

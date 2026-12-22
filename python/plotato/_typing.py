@@ -340,6 +340,8 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     latmin: float | None
     lonmax: float | None
     lonmin: float | None
+    text_mode: Literal["mathtext", "typst", "plain"] | str | None
+    typst_preamble: str | None
 
 
 class _FigureAxesBroadcastKwargs(TypedDict, total=False):
@@ -608,6 +610,8 @@ class FigureFormatKwargs(AxesFormatKwargs, total=False):
     innerpad: float | str | None
     panelpad: float | str | None
     includepanels: bool | None
+    text_mode: Literal["mathtext", "typst", "plain"] | str | None
+    typst_preamble: str | None
 
 
 class ViolinPlotExtraKwargs(TypedDict, total=False):

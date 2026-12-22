@@ -988,6 +988,7 @@ impl RetainedGpuScene {
         drop(rt_guard);
 
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
+        let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.scene.text_mode);
         if moved_2d_axes.is_empty() {
             if bgra {
                 text::composite_labels_bgra_with_family(
