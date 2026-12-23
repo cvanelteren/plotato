@@ -1,0 +1,265 @@
+use super::*;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum PatchSpec {
+    HLine {
+        y: f64,
+        xmin_frac: f64,
+        xmax_frac: f64,
+        color: Color,
+        linewidth: f64,
+        linestyle: LineStyle,
+        alpha: f32,
+        label: Option<String>,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    VLine {
+        x: f64,
+        ymin_frac: f64,
+        ymax_frac: f64,
+        color: Color,
+        linewidth: f64,
+        linestyle: LineStyle,
+        alpha: f32,
+        label: Option<String>,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    HSpan {
+        ymin: f64,
+        ymax: f64,
+        xmin_frac: f64,
+        xmax_frac: f64,
+        color: Color,
+        alpha: f32,
+        edgecolor: Option<Color>,
+        label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
+        #[serde(default)]
+        linewidth: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    VSpan {
+        xmin: f64,
+        xmax: f64,
+        ymin_frac: f64,
+        ymax_frac: f64,
+        color: Color,
+        alpha: f32,
+        edgecolor: Option<Color>,
+        label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
+        #[serde(default)]
+        linewidth: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    Circle {
+        cx: f64,
+        cy: f64,
+        radius: f64,
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+    Polygon {
+        points: Vec<[f64; 2]>,
+        facecolor: Color,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        exclude_from_bounds: bool,
+    },
+    Arrow {
+        x: f64,
+        y: f64,
+        xytext: [f64; 2],
+        text: Option<String>,
+        color: Color,
+        linewidth: f64,
+        head_length: f64,
+        head_width: f64,
+        font_size: Option<f64>,
+        #[serde(default)]
+        clip_text: Option<String>,
+        #[serde(default)]
+        clip_ha: Option<TextAlign>,
+        #[serde(default)]
+        clip_va: Option<TextVAlign>,
+        #[serde(default)]
+        clip_pad_pt: Option<f64>,
+        #[serde(default)]
+        clip_rotation_deg: Option<f64>,
+        #[serde(default)]
+        clip_bold: bool,
+        #[serde(default)]
+        clip_italic: bool,
+        #[serde(default)]
+        clip_linespacing: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
+    },
+}
+
+impl PatchSpec {
+    /// Return the explicit `zorder` of this patch, if specified.
+    #[inline]
+    pub fn zorder(&self) -> Option<i32> {
+        match self {
+            Self::HLine { zorder, .. }
+            | Self::VLine { zorder, .. }
+            | Self::HSpan { zorder, .. }
+            | Self::VSpan { zorder, .. }
+            | Self::Rect { zorder, .. }
+            | Self::Circle { zorder, .. }
+            | Self::Polygon { zorder, .. }
+            | Self::Arrow { zorder, .. } => *zorder,
+        }
+    }
+
+    /// Return `true` for reference-line/span patches (`HLine`, `VLine`, `HSpan`, `VSpan`).
+    #[inline]
+    pub fn is_reference(&self) -> bool {
+        matches!(
+            self,
+            Self::HLine { .. } | Self::VLine { .. } | Self::HSpan { .. } | Self::VSpan { .. }
+        )
+    }
+
+    pub fn legend_entry(&self) -> Option<LegendEntry> {
+        match self {
+            Self::HLine {
+                color,
+                linewidth,
+                linestyle,
+                label: Some(label),
+                ..
+            }
+            | Self::VLine {
+                color,
+                linewidth,
+                linestyle,
+                label: Some(label),
+                ..
+            } => Some(LegendEntry {
+                label: label.clone(),
+                color: *color,
+                kind: LegendSwatchKind::Line {
+                    linewidth: *linewidth,
+                    linestyle: *linestyle,
+                    marker: MarkerShape::None,
+                },
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
+            }),
+            Self::HSpan {
+                color,
+                edgecolor,
+                hatch,
+                label: Some(label),
+                ..
+            }
+            | Self::VSpan {
+                color,
+                edgecolor,
+                hatch,
+                label: Some(label),
+                ..
+            } => Some(LegendEntry {
+                label: label.clone(),
+                color: *color,
+                kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: *edgecolor,
+                hatch: if hatch.is_none() { None } else { Some(*hatch) },
+                markerfacecolor: None,
+                markeredgewidth: None,
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PanelSpec {
+    pub side: Side,
+    pub width_pt: f64,
+    pub pad_pt: f64,
+    pub axes: Box<AxesSpec>,
+    #[serde(default = "default_true_flag")]
+    pub share: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnotationSpec {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub color: Option<Color>,
+    pub font_size: Option<f64>,
+    pub align: TextAlign,
+    #[serde(default)]
+    pub valign: plotato_style::TextVAlign,
+    #[serde(default)]
+    pub font_weight: FontWeight,
+    #[serde(default)]
+    pub italic: bool,
+    #[serde(default)]
+    pub linespacing: Option<f64>,
+    pub in_axes_fraction: bool,
+    #[serde(default)]
+    pub rotation_deg: f64,
+    #[serde(default)]
+    pub border_color: Option<Color>,
+    #[serde(default)]
+    pub border_width: f64,
+    #[serde(default)]
+    pub bbox_facecolor: Option<Color>,
+    #[serde(default)]
+    pub bbox_edgecolor: Option<Color>,
+    #[serde(default)]
+    pub bbox_pad: f64,
+    #[serde(default)]
+    pub bbox_radius_pt: Option<f64>,
+    #[serde(default)]
+    pub bbox_linewidth: Option<f64>,
+}
