@@ -1170,7 +1170,7 @@ fn lint_twin_axes(
         }
     }
 
-    // Recurse if a twin somehow hosts nested panels/insets/twins
+    // Recurse if a twin hosts nested twins, panels, or insets
     if let Some(ref tx) = twin_spec.twin_x {
         lint_twin_axes(
             spec,
@@ -1206,6 +1206,66 @@ fn lint_twin_axes(
             opts,
             theme,
             &format!("{prefix}.twin_y"),
+            flagged_cmaps,
+            total_series,
+            findings,
+        );
+    }
+    for (ti, et) in twin_spec.extra_twins.iter().enumerate() {
+        lint_twin_axes(
+            spec,
+            et,
+            None,
+            host_ax_idx,
+            ax_bg,
+            fig_bg,
+            fig_w,
+            fig_h,
+            min_font_pt,
+            font_stack,
+            opts,
+            theme,
+            &format!("{prefix}.extra_twin[{ti}]"),
+            flagged_cmaps,
+            total_series,
+            findings,
+        );
+    }
+    for (pi, panel) in twin_spec.panels.iter().enumerate() {
+        lint_twin_axes(
+            spec,
+            &panel.axes,
+            None,
+            host_ax_idx,
+            ax_bg,
+            fig_bg,
+            fig_w,
+            fig_h,
+            min_font_pt,
+            font_stack,
+            opts,
+            theme,
+            &format!("{prefix}.panel[{pi}]"),
+            flagged_cmaps,
+            total_series,
+            findings,
+        );
+    }
+    for (ii, inset) in twin_spec.insets.iter().enumerate() {
+        lint_twin_axes(
+            spec,
+            &inset.axes,
+            None,
+            host_ax_idx,
+            ax_bg,
+            fig_bg,
+            fig_w,
+            fig_h,
+            min_font_pt,
+            font_stack,
+            opts,
+            theme,
+            &format!("{prefix}.inset[{ii}]"),
             flagged_cmaps,
             total_series,
             findings,
@@ -1872,6 +1932,25 @@ fn lint_axes_node(
                 total_series,
                 findings,
             );
+        } else {
+            lint_twin_axes(
+                spec,
+                &panel.axes,
+                None,
+                ax_idx,
+                ax_bg,
+                fig_bg,
+                fig_w,
+                fig_h,
+                min_font_pt,
+                font_stack,
+                opts,
+                theme,
+                &format!("{prefix}.panel[{pi}]"),
+                flagged_cmaps,
+                total_series,
+                findings,
+            );
         }
     }
     for (ii, inset) in ax_spec.insets.iter().enumerate() {
@@ -1894,6 +1973,25 @@ fn lint_axes_node(
                 has_span_y,
                 cols_with_xlabel,
                 rows_with_ylabel,
+                flagged_cmaps,
+                total_series,
+                findings,
+            );
+        } else {
+            lint_twin_axes(
+                spec,
+                &inset.axes,
+                None,
+                ax_idx,
+                ax_bg,
+                fig_bg,
+                fig_w,
+                fig_h,
+                min_font_pt,
+                font_stack,
+                opts,
+                theme,
+                &format!("{prefix}.inset[{ii}]"),
                 flagged_cmaps,
                 total_series,
                 findings,
