@@ -13606,18 +13606,18 @@ fn render_colorbar(
                 let lo = clean[0];
                 let hi = clean[n_bins];
                 for b in 0..n_bins {
-                    let raw_t = if let Some(inner) = inner_opt {
+                    let col = if let Some(inner) = inner_opt {
                         let center = 0.5 * (clean[b] + clean[b + 1]);
-                        if (hi - lo).abs() < 1e-30 {
+                        let raw_t = if (hi - lo).abs() < 1e-30 {
                             inner.normalize(center, cb.vmin, cb.vmax)
                         } else {
                             inner.normalize(center, lo, hi)
-                        }
+                        };
+                        let t = if cb.reverse { 1.0 - raw_t } else { raw_t };
+                        cmap.sample(t)
                     } else {
-                        (b as f64 + 0.5) / n_bins as f64
+                        cmap.sample_discrete_bin(b, n_bins, cb.reverse)
                     };
-                    let t = if cb.reverse { 1.0 - raw_t } else { raw_t };
-                    let col = cmap.sample(t);
                     let (f0, f1) = if valid_span
                         && let (Some(a), Some(c)) =
                             (pos_of_value(clean[b]), pos_of_value(clean[b + 1]))
@@ -13864,11 +13864,20 @@ fn render_colorbar(
     };
 
     for tick in &cb.ticks.major {
-        if !tick.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
+        if !tick.value.is_finite() || !span.is_finite() {
             continue;
         }
-        let Some(raw_frac) = pos_of_value(tick.value) else {
-            continue;
+        let raw_frac = if span.abs() < 1e-30 {
+            if (tick.value - cb.vmin).abs() <= 1e-12 * cb.vmin.abs().max(1.0) {
+                0.5
+            } else {
+                continue;
+            }
+        } else {
+            let Some(f) = pos_of_value(tick.value) else {
+                continue;
+            };
+            f
         };
         if !(-1e-6..=1.0 + 1e-6).contains(&raw_frac) {
             continue;

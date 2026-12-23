@@ -1,8 +1,8 @@
 //! PyO3 `FigureHandle` class wrapping `plotato_core::FigureSpec`.
 
 use crate::numpy_extract::{
-    extract_1d_f64, extract_1d_or_2d_flat_f64, extract_2d_f64, extract_mesh_indices,
-    extract_mesh_vertices, extract_points_2d, extract_scalar_or_1d_f64,
+    borrow_1d_f64, borrow_1d_u32, extract_1d_f64, extract_1d_or_2d_flat_f64, extract_2d_f64,
+    extract_mesh_indices, extract_mesh_vertices, extract_points_2d, extract_scalar_or_1d_f64,
 };
 use crate::parse::{
     GeoProjectionExtra, parse_abc_location, parse_aspect, parse_backend_kind, parse_color_norm,
@@ -18,23 +18,25 @@ use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
     BasemapPreset, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D,
     CardSpec, CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend,
-    ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions, CurvedQuiverConfig, FigureSpec,
-    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoProjection,
-    GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec,
-    GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec,
-    IntegratorKind, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig,
-    RadarConfig, RaincloudConfig, RasterInterp, RenderOptions, RidgelineConfig, SankeyAlign,
-    SankeyConfig, SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    SpineOffset, StabilityKind, StepMode, TernaryConfig, TickLoc, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec,
-    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
-    apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth,
-    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
+    ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions, CurvedQuiverConfig, DatashadeAgg,
+    DatashadeConfig, DatashadeHow, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
+    ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
+    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign,
+    GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind, NorthArrowConfig, PanelSpec,
+    ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
+    RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig, SankeyFlow, ScalebarUnit,
+    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode,
+    TernaryConfig, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig, TwinKind,
+    ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec,
+    WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
+    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
+    apply_curved_quiver, apply_datashade_categorical_at_protected,
+    apply_datashade_lines_at_protected, apply_datashade_points_at_protected, apply_fixed_points,
+    apply_forest, apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar,
+    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
+    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
+    apply_treemap, apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compose_grid as core_compose_grid,
     compose_specs as core_compose_specs, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
@@ -43,7 +45,7 @@ use plotato_core::{
     compute_dodged_offsets as core_compute_dodged_offsets,
     compute_dodged_positions as core_compute_dodged_positions, compute_hexbin,
     compute_sankey_layout as core_compute_sankey_layout, is_dark_theme,
-    squarify_treemap as core_squarify_treemap,
+    prune_unused_datashade_colormaps_with_protected, squarify_treemap as core_squarify_treemap,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyIndexError, PyRuntimeError, PyValueError};
@@ -2857,7 +2859,34 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub fn clear_axes(&mut self, axes_id: usize) -> PyResult<()> {
+    pub fn inset_descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
+        fn collect_subtree_ids(ax: &AxesSpec, out: &mut Vec<usize>) {
+            out.push(ax.id);
+            if let Some(tx) = &ax.twin_x {
+                collect_subtree_ids(tx, out);
+            }
+            if let Some(ty) = &ax.twin_y {
+                collect_subtree_ids(ty, out);
+            }
+            for twin in &ax.extra_twins {
+                collect_subtree_ids(twin, out);
+            }
+            for panel in &ax.panels {
+                collect_subtree_ids(&panel.axes, out);
+            }
+            for inset in &ax.insets {
+                collect_subtree_ids(&inset.axes, out);
+            }
+        }
+        let ax = self.axes_ref(axes_id)?;
+        let mut out = Vec::new();
+        for inset in &ax.insets {
+            collect_subtree_ids(&inset.axes, &mut out);
+        }
+        Ok(out)
+    }
+
+    pub fn descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
         fn collect_descendant_ids(ax: &AxesSpec, out: &mut Vec<usize>) {
             if let Some(tx) = &ax.twin_x {
                 out.push(tx.id);
@@ -2880,11 +2909,22 @@ impl FigureHandle {
                 collect_descendant_ids(&inset.axes, out);
             }
         }
+        let ax = self.axes_ref(axes_id)?;
+        let mut out = Vec::new();
+        collect_descendant_ids(ax, &mut out);
+        Ok(out)
+    }
 
-        let mut cleared_ids = vec![axes_id];
+    #[pyo3(signature = (axes_id, keep_colormaps = None))]
+    pub fn clear_axes(
+        &mut self,
+        axes_id: usize,
+        keep_colormaps: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let mut cleared_ids = self.descendant_ids(axes_id)?;
+        cleared_ids.push(axes_id);
         {
             let ax = self.axes_mut(axes_id)?;
-            collect_descendant_ids(ax, &mut cleared_ids);
             ax.series.clear();
             ax.annotations.clear();
             ax.patches.clear();
@@ -2908,7 +2948,19 @@ impl FigureHandle {
                 } if cleared_ids.contains(id)
             )
         });
+        prune_unused_datashade_colormaps_with_protected(
+            &mut self.spec,
+            keep_colormaps.as_deref().unwrap_or(&[]),
+        );
         Ok(())
+    }
+
+    #[pyo3(signature = (keep_colormaps = None))]
+    pub fn prune_datashade_colormaps(&mut self, keep_colormaps: Option<Vec<String>>) {
+        prune_unused_datashade_colormaps_with_protected(
+            &mut self.spec,
+            keep_colormaps.as_deref().unwrap_or(&[]),
+        );
     }
 
     pub fn axes_count(&self) -> usize {
@@ -6485,7 +6537,11 @@ impl FigureHandle {
         ticklabels = None,
         label_size = None,
         tick_label_size = None,
-        minor_ticks = None
+        minor_ticks = None,
+        vmin = None,
+        vmax = None,
+        colormap = None,
+        norm = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn update_colorbar_by_id(
@@ -6497,6 +6553,10 @@ impl FigureHandle {
         label_size: Option<f64>,
         tick_label_size: Option<f64>,
         minor_ticks: Option<bool>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        colormap: Option<String>,
+        norm: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
         if let Some(v) = label_size {
             ensure_positive_finite(v, "label_size")?;
@@ -6504,10 +6564,32 @@ impl FigureHandle {
         if let Some(v) = tick_label_size {
             ensure_positive_finite(v, "tick_label_size")?;
         }
+        if let Some(v) = vmin
+            && !v.is_finite()
+        {
+            return Err(PyValueError::new_err(format!(
+                "vmin must be finite, got {v}"
+            )));
+        }
+        if let Some(v) = vmax
+            && !v.is_finite()
+        {
+            return Err(PyValueError::new_err(format!(
+                "vmax must be finite, got {v}"
+            )));
+        }
         let ticks_vec = ticks.map(extract_1d_f64).transpose()?;
+        let parsed_norm = match norm {
+            Some(n) => Some(parse_color_norm(n)?),
+            None => None,
+        };
         for guide in &mut self.spec.guides {
             if let GuideSpec::Colorbar {
                 id,
+                colormap: cb_colormap,
+                vmin: cb_vmin,
+                vmax: cb_vmax,
+                norm: cb_norm,
                 label: cb_label,
                 ticks: cb_ticks,
                 formatter: cb_formatter,
@@ -6518,6 +6600,18 @@ impl FigureHandle {
             } = guide
                 && *id == Some(cb_id)
             {
+                if let Some(cm) = colormap {
+                    *cb_colormap = cm;
+                }
+                if let Some(lo) = vmin {
+                    *cb_vmin = lo;
+                }
+                if let Some(hi) = vmax {
+                    *cb_vmax = hi;
+                }
+                if let Some(n) = parsed_norm {
+                    *cb_norm = Some(n);
+                }
                 if let Some(lbl) = label {
                     *cb_label = Some(lbl);
                 }
@@ -9289,6 +9383,312 @@ impl FigureHandle {
         let ax = self.axes_mut(axes_id)?;
         apply_geo_rgba_raster(ax, rgba, nrows, ncols, extent, &cfg)
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        values = None,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        vmin = None,
+        vmax = None,
+        agg = "count",
+        how = "eq_hist",
+        cmap = "viridis",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_datashade_points(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        values: Option<&Bound<'_, PyAny>>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        agg: &str,
+        how: &str,
+        cmap: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let v_buf = match values {
+            Some(v) => Some(borrow_1d_f64(v)?),
+            None => None,
+        };
+        let agg_parsed = agg
+            .parse::<DatashadeAgg>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            vmin,
+            vmax,
+            agg: agg_parsed,
+            how: how_parsed,
+            cmap: cmap.to_string(),
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_points_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            v_buf.as_ref().map(|b| b.as_slice()),
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        values = None,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        vmin = None,
+        vmax = None,
+        agg = "count",
+        how = "eq_hist",
+        cmap = "viridis",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_datashade_lines(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        values: Option<&Bound<'_, PyAny>>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        agg: &str,
+        how: &str,
+        cmap: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let v_buf = match values {
+            Some(v) => Some(borrow_1d_f64(v)?),
+            None => None,
+        };
+        let agg_parsed = agg
+            .parse::<DatashadeAgg>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            vmin,
+            vmax,
+            agg: agg_parsed,
+            how: how_parsed,
+            cmap: cmap.to_string(),
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_lines_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            v_buf.as_ref().map(|b| b.as_slice()),
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        categories,
+        colors,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        how = "eq_hist",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_datashade_categorical(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        categories: &Bound<'_, PyAny>,
+        colors: Vec<[u8; 4]>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        how: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let cat_buf = borrow_1d_u32(categories)?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            how: how_parsed,
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_categorical_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            cat_buf.as_slice(),
+            &colors,
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
     }
 
     #[pyo3(signature = (

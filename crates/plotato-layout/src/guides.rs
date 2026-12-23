@@ -176,6 +176,20 @@ pub fn measure_colorbar(
         } else {
             compute_ticks_with_spec(v0, v1, &tick_scale, target_ticks, None, formatter)
         }
+    } else if (v1 - v0).abs() < 1e-30 && v0.is_finite() {
+        let label = match formatter {
+            Some(fmt) => format_tick_with_spec(v0, &tick_scale, 1.0, fmt, 0),
+            None => format_tick(v0, &tick_scale, 1.0),
+        };
+        TickResult {
+            major: vec![Tick {
+                value: v0,
+                label,
+                is_major: true,
+            }],
+            minor: Vec::new(),
+            step: 1.0,
+        }
     } else {
         compute_ticks_with_spec(v0, v1, &tick_scale, target_ticks, None, formatter)
     };

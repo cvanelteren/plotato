@@ -70,6 +70,7 @@ pub struct DrawBatchImage {
     pub rect_pt: Rect,
     pub uv_rect: [f32; 4],
     pub nearest: bool,
+    pub preserve_coverage: bool,
     pub texture_key: u64,
     pub width: u32,
     pub height: u32,
@@ -264,15 +265,48 @@ impl SceneCache {
             Vec::with_capacity(self.items.len());
         let mut bg_3d_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(self.items.len());
         let mut bg_globe_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(self.items.len());
+        let sx_px = (width_px as f64) / self.fig_width_pt.max(1e-6);
+        let sy_px = (height_px as f64) / self.fig_height_pt.max(1e-6);
         for item in &self.items {
             match item {
                 SceneItem::BatchImage(bi) => {
-                    let cached = ctx.get_or_upload_image(
-                        bi.texture_key,
-                        bi.width,
-                        bi.height,
-                        bi.rgba_pixels.as_deref().map(Vec::as_slice),
-                    );
+                    let dest_w_px = (bi.rect_pt.width * sx_px).ceil().max(1.0) as u32;
+                    let dest_h_px = (bi.rect_pt.height * sy_px).ceil().max(1.0) as u32;
+                    let downsampled_storage: Vec<u8>;
+                    let (upload_key, upload_w, upload_h, upload_pixels): (
+                        u64,
+                        u32,
+                        u32,
+                        Option<&[u8]>,
+                    ) = if bi.preserve_coverage
+                        && bi.nearest
+                        && (bi.width > dest_w_px || bi.height > dest_h_px)
+                        && let Some(src_px) = bi.rgba_pixels.as_deref()
+                    {
+                        let dw = bi.width.min(dest_w_px).max(1);
+                        let dh = bi.height.min(dest_h_px).max(1);
+                        let k = bi.texture_key.rotate_left(17)
+                            ^ ((dw as u64) << 32)
+                            ^ (dh as u64)
+                            ^ 0x9e37_79b9_7f4a_7c15;
+                        downsampled_storage = crate::cpu_direct::downsample_rgba_coverage(
+                            src_px,
+                            bi.width as usize,
+                            bi.height as usize,
+                            dw as usize,
+                            dh as usize,
+                        );
+                        (k, dw, dh, Some(downsampled_storage.as_slice()))
+                    } else {
+                        (
+                            bi.texture_key,
+                            bi.width,
+                            bi.height,
+                            bi.rgba_pixels.as_deref().map(Vec::as_slice),
+                        )
+                    };
+                    let cached =
+                        ctx.get_or_upload_image(upload_key, upload_w, upload_h, upload_pixels);
                     if let Some(tex) = cached {
                         let ui = UniformsImage {
                             fig_size: [self.fig_width_pt as f32, self.fig_height_pt as f32],
@@ -727,6 +761,22 @@ impl SceneCache {
         }
         drop(unmap_guard);
         drop(rt_guard);
+
+        // WGPU `ALPHA_BLENDING` over a transparent clear target produces premultiplied
+        // RGB channels (`c * a`); convert back to straight RGBA/BGRA before text compositing
+        // and PNG encoding so transparent exports match CPU pixel-for-pixel.
+        if self.clear_color.a < 0.999 {
+            for px in pixels.chunks_exact_mut(4) {
+                let a = px[3];
+                if a > 0 && a < 255 {
+                    let a_u32 = a as u32;
+                    let half = a_u32 / 2;
+                    px[0] = ((px[0] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[1] = ((px[1] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[2] = ((px[2] as u32 * 255 + half) / a_u32).min(255) as u8;
+                }
+            }
+        }
 
         let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.text_mode);
         if bgra {

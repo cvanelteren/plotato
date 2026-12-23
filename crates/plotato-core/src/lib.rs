@@ -9,6 +9,7 @@ pub mod categorical;
 pub mod chem;
 pub mod circular;
 pub mod compose;
+pub mod datashade;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;
@@ -42,6 +43,16 @@ pub use circular::{
 pub use compose::{
     ComposeNode, ComposeOptions, MAX_COMPOSED_GRID_DIM, compose_grid, compose_h, compose_specs,
     compose_v,
+};
+pub use datashade::{
+    DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba,
+    MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, aggregate_categorical_points, aggregate_lines,
+    aggregate_points, apply_datashade_categorical, apply_datashade_categorical_at,
+    apply_datashade_categorical_at_protected, apply_datashade_lines, apply_datashade_lines_at,
+    apply_datashade_lines_at_protected, apply_datashade_points, apply_datashade_points_at,
+    apply_datashade_points_at_protected, prune_unused_datashade_colormaps,
+    prune_unused_datashade_colormaps_with_protected, shade_grid, shade_grid_with_options,
+    try_shade_grid,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use dynamical::{

@@ -20,6 +20,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -1916,6 +1919,75 @@ int32_t plotato_figure_axes_at_cell(
     const PlotatoFigure *fig,
     uint32_t row,
     uint32_t col
+);
+
+/**
+ * Aggregate and shade a 2D point cloud `(x, y)` (with optional `values`) onto subplot `axes_id`.
+ *
+ * Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
+ * Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+ */
+int32_t plotato_add_datashade_points(
+    PlotatoFigure *fig,
+    size_t axes_id,
+    const double *x,
+    const double *y,
+    const double *values,
+    size_t n,
+    size_t nx,
+    size_t ny,
+    const char *agg,
+    const char *how,
+    const char *cmap,
+    size_t spread_px,
+    bool dynspread,
+    double alpha
+);
+
+/**
+ * Aggregate and shade 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`) onto subplot `axes_id`.
+ *
+ * Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
+ * Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+ */
+int32_t plotato_add_datashade_lines(
+    PlotatoFigure *fig,
+    size_t axes_id,
+    const double *x,
+    const double *y,
+    const double *values,
+    size_t n,
+    size_t nx,
+    size_t ny,
+    const char *agg,
+    const char *how,
+    const char *cmap,
+    size_t spread_px,
+    bool dynspread,
+    double alpha
+);
+
+/**
+ * Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
+ * color strings (`colors[0..n_colors]`, e.g. `"red"`, `"#0082c8"`, `"C0"`) onto subplot `axes_id`.
+ *
+ * Pass `NULL` for `how` to use default `"eq_hist"`. Pass `0` for `nx` or `ny` to use `600 x 400`.
+ */
+int32_t plotato_add_datashade_categorical(
+    PlotatoFigure *fig,
+    size_t axes_id,
+    const double *x,
+    const double *y,
+    const uint32_t *categories,
+    size_t n,
+    const char *const *colors,
+    size_t n_colors,
+    size_t nx,
+    size_t ny,
+    const char *how,
+    size_t spread_px,
+    bool dynspread,
+    double alpha
 );
 
 /** Render `fig` to publication vector SVG (UTF-8). */

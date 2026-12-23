@@ -294,6 +294,7 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
             ("Axes.barbs", "Axes:barbs"),
             ("Axes.hexbin", "Axes:hexbin"),
             ("Axes.hist2d", "Axes:hist2d"),
+            ("Axes.datashade", "Axes:datashade"),
         ),
     ),
     "stats": (

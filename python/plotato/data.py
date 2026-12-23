@@ -548,6 +548,8 @@ def extract_grouped_hue(
     y: Any = None,
     hue: Any = None,
     by: Any = None,
+    include_indices: bool = False,
+    values: Any = None,
 ) -> list[tuple[Any, dict[str, np.ndarray | None]]]:
     """Split `(x, y)` into ordered `(hue_label, group_data)` slices grouped by `hue` or `by`.
 
@@ -568,10 +570,45 @@ def extract_grouped_hue(
         ):
             xr_target = data[y]
         if xr_target is not None:
-            if hue_key in xr_target.coords:
+            xr_values: Any = None
+            np_values_aligned: np.ndarray | None = None
+            hue_axis: int | None = None
+            if values is not None:
+                if isinstance(values, str):
+                    if _is_xarray_dataset(data) and (
+                        values in data.data_vars or values in data.coords
+                    ):
+                        xr_values = data[values]
+                    elif _is_xarray_dataarray(data) and values in getattr(
+                        data, "coords", ()
+                    ):
+                        xr_values = data.coords[values]
+                elif _is_xarray_dataarray(values):
+                    xr_values = values
+                else:
+                    val_np = np.asarray(values)
+                    if val_np.shape == xr_target.shape:
+                        np_values_aligned = val_np
+                        hue_axis = list(xr_target.dims).index(hue_key)
+            has_hue_coord = hue_key in xr_target.coords
+            hue_index = (
+                xr_target.get_index(hue_key)
+                if has_hue_coord and hasattr(xr_target, "get_index")
+                else None
+            )
+            if has_hue_coord:
                 coord_vals = xr_target.coords[hue_key].values.tolist()
             else:
                 coord_vals = list(range(int(xr_target.sizes[hue_key])))
+            if (
+                xr_values is not None
+                and has_hue_coord
+                and hue_key in getattr(xr_values, "indexes", ())
+                and not xr_values.indexes[hue_key].is_unique
+            ):
+                raise ValueError(
+                    f"values has duplicate coordinate labels along dimension {hue_key!r}"
+                )
             xr_groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
             for idx, lvl in enumerate(coord_vals):
                 sub = xr_target.isel({hue_key: idx})
@@ -584,13 +621,81 @@ def extract_grouped_hue(
                     sub_x = _to_numpy_1d(sub.coords[sub.dims[0]].values)
                 else:
                     sub_x = np.arange(len(sub_y), dtype=np.float64)
-                xr_groups.append((lvl, {"x": sub_x, "y": sub_y}))
+                entry: dict[str, np.ndarray | None] = {"x": sub_x, "y": sub_y}
+                if xr_values is not None:
+                    if hue_key in getattr(xr_values, "dims", ()):
+                        if has_hue_coord and hue_key in getattr(
+                            xr_values, "coords", ()
+                        ):
+                            sel_label = (
+                                hue_index[idx]
+                                if hue_index is not None
+                                else xr_target.coords[hue_key].values[idx]
+                            )
+                            try:
+                                sub_v_da = xr_values.sel({hue_key: sel_label})
+                            except KeyError as exc:
+                                raise ValueError(
+                                    f"values is missing coordinate label {sel_label!r} along dimension {hue_key!r}"
+                                ) from exc
+                            if hue_key in getattr(sub_v_da, "dims", ()):
+                                raise ValueError(
+                                    f"values has non-unique coordinate label {sel_label!r} along dimension {hue_key!r}"
+                                )
+                        else:
+                            if xr_values.sizes[hue_key] != xr_target.sizes[hue_key]:
+                                raise ValueError(
+                                    f"values size ({xr_values.sizes[hue_key]}) along dimension {hue_key!r} "
+                                    f"does not match target size ({xr_target.sizes[hue_key]})"
+                                )
+                            sub_v_da = xr_values.isel({hue_key: idx})
+                    else:
+                        sub_v_da = xr_values
+                    for dim in sub.dims:
+                        if (
+                            dim in getattr(sub, "coords", ())
+                            and dim in getattr(sub_v_da, "dims", ())
+                            and dim in getattr(sub_v_da, "coords", ())
+                        ):
+                            if (
+                                dim in getattr(sub_v_da, "indexes", ())
+                                and not sub_v_da.indexes[dim].is_unique
+                            ):
+                                raise ValueError(
+                                    f"values has duplicate coordinate labels along dimension {dim!r}"
+                                )
+                            try:
+                                sub_v_da = sub_v_da.sel({dim: sub.coords[dim]})
+                            except KeyError as exc:
+                                raise ValueError(
+                                    f"values coordinate mismatch along dimension {dim!r}"
+                                ) from exc
+                    if (
+                        sub.dims
+                        and tuple(getattr(sub_v_da, "dims", ())) != tuple(sub.dims)
+                        and set(getattr(sub_v_da, "dims", ())) == set(sub.dims)
+                    ):
+                        sub_v_da = sub_v_da.transpose(*sub.dims)
+                    entry["values"] = _to_numpy_1d(sub_v_da.values)
+                elif np_values_aligned is not None and hue_axis is not None:
+                    entry["values"] = _to_numpy_1d(
+                        np.take(np_values_aligned, idx, axis=hue_axis)
+                    )
+                xr_groups.append((lvl, entry))
             return xr_groups
 
     x_arr, y_arr = extract_xy(data=data, x=x, y=y)
 
     if hue_key is None:
-        return [(None, {"x": x_arr, "y": y_arr})]
+        entry: dict[str, np.ndarray | None] = {"x": x_arr, "y": y_arr}
+        if include_indices:
+            n_pts = (
+                len(y_arr)
+                if y_arr is not None
+                else (len(x_arr) if x_arr is not None else 0)
+            )
+            entry["indices"] = np.arange(n_pts, dtype=np.intp)
+        return [(None, entry)]
 
     if data is not None and isinstance(hue_key, str):
         hue_raw = _get_column(data, hue_key)
@@ -627,7 +732,10 @@ def extract_grouped_hue(
         idx_arr = np.asarray(indices, dtype=np.intp)
         grp_x = x_arr[idx_arr] if x_arr is not None else None
         grp_y = y_arr[idx_arr] if y_arr is not None else None
-        groups.append((level, {"x": grp_x, "y": grp_y}))
+        gdict: dict[str, np.ndarray | None] = {"x": grp_x, "y": grp_y}
+        if include_indices:
+            gdict["indices"] = idx_arr
+        groups.append((level, gdict))
     return groups
 
 

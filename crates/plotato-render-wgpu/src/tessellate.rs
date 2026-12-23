@@ -5099,6 +5099,7 @@ fn emit_external_png_overlay(
         rect_pt: target_rect,
         uv_rect: [0.0, 0.0, 1.0, 1.0],
         nearest: false,
+        preserve_coverage: false,
         texture_key: key,
         width,
         height,
@@ -5188,6 +5189,7 @@ fn emit_gpu_image_quad(
         rect_pt: Rect::new(rx, ry, rw, rh),
         uv_rect: [u0, v0, u1, v1],
         nearest,
+        preserve_coverage: false,
         texture_key: key,
         width: tex_w,
         height: tex_h,
@@ -5327,44 +5329,26 @@ pub(crate) fn tessellate_geo_raster(
         let tex_h = nrows.min(max_tex_dim).max(1) as u32;
 
         let mut h = DefaultHasher::new();
-        "geo-rgba-v2".hash(&mut h);
+        "geo-rgba-v3".hash(&mut h);
         nrows.hash(&mut h);
         ncols.hash(&mut h);
         eff_alpha.to_bits().hash(&mut h);
         meta_salt.hash(&mut h);
         buf.hash(&mut h);
         let key = h.finish();
-        let is_cached = GpuContext::shared()
-            .map(|ctx| ctx.has_cached_image(key, tex_w, tex_h))
-            .unwrap_or(false);
-        let rgba_pixels = if is_cached {
-            None
+        let tw = tex_w as usize;
+        let th = tex_h as usize;
+        let mut out = if tw == ncols && th == nrows {
+            buf.to_vec()
         } else {
-            let tw = tex_w as usize;
-            let th = tex_h as usize;
-            let mut out = vec![0u8; tw * th * 4];
-            for r in 0..th {
-                let src_r = if th == nrows {
-                    r
-                } else {
-                    ((r * nrows) / th).min(nrows - 1)
-                };
-                for c in 0..tw {
-                    let src_c = if tw == ncols {
-                        c
-                    } else {
-                        ((c * ncols) / tw).min(ncols - 1)
-                    };
-                    let in_idx = (src_r * ncols + src_c) * 4;
-                    let out_idx = (r * tw + c) * 4;
-                    out[out_idx] = buf[in_idx];
-                    out[out_idx + 1] = buf[in_idx + 1];
-                    out[out_idx + 2] = buf[in_idx + 2];
-                    out[out_idx + 3] = ((buf[in_idx + 3] as f32) * eff_alpha).round() as u8;
-                }
-            }
-            Some(Arc::new(out))
+            crate::cpu_direct::downsample_rgba_coverage(buf, ncols, nrows, tw, th)
         };
+        if eff_alpha < 0.9999 {
+            for px in out.chunks_exact_mut(4) {
+                px[3] = ((px[3] as f32) * eff_alpha).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+        let rgba_pixels = Some(Arc::new(out));
         let (u0, u1) = if flip_x {
             (1.0_f32, 0.0_f32)
         } else {
@@ -5381,6 +5365,7 @@ pub(crate) fn tessellate_geo_raster(
             rect_pt: Rect::new(rx, ry, rw, rh),
             uv_rect: [u0, v0, u1, v1],
             nearest,
+            preserve_coverage: true,
             texture_key: key,
             width: tex_w,
             height: tex_h,
@@ -6934,7 +6919,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
     };
     let span = hi - lo;
     if span.abs() < 1e-30 {
-        return None;
+        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
     }
     let raw_u = (v - lo) / span;
     if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
@@ -7110,17 +7095,17 @@ fn tessellate_colorbar(
         let hi_b = clean[n_bins];
 
         for b in 0..n_bins {
-            let t = if let Some(inner) = inner_norm {
+            let col = if let Some(inner) = inner_norm {
                 let center = 0.5 * (clean[b] + clean[b + 1]);
-                if (hi_b - lo_b).abs() < 1e-30 {
+                let t = if (hi_b - lo_b).abs() < 1e-30 {
                     inner.normalize(center, lo_v, hi_v)
                 } else {
                     inner.normalize(center, lo_b, hi_b)
-                }
+                };
+                sample_col(t)
             } else {
-                (b as f64 + 0.5) / n_bins as f64
+                color_to_arr(cmap.sample_discrete_bin(b, n_bins, cb.reverse), 1.0)
             };
-            let col = sample_col(t);
             let f0 = b as f64 / n_bins as f64;
             let f1 = (b + 1) as f64 / n_bins as f64;
             if cb.horizontal {
