@@ -1,0 +1,293 @@
+use super::*;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum GuideTarget {
+    Axes(usize),
+    Figure,
+    GridSpan {
+        row_start: usize,
+        row_end: usize,
+        col_start: usize,
+        col_end: usize,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LegendLocation {
+    UpperRight,
+    UpperLeft,
+    LowerLeft,
+    LowerRight,
+    UpperCenter,
+    LowerCenter,
+    CenterLeft,
+    CenterRight,
+    Center,
+    OuterTop,
+    OuterBottom,
+    OuterLeft,
+    OuterRight,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum LegendSwatchKind {
+    Line {
+        linewidth: f64,
+        linestyle: LineStyle,
+        marker: MarkerShape,
+    },
+    Marker {
+        marker: MarkerShape,
+    },
+    Patch,
+    Tuple(Vec<LegendEntry>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegendEntry {
+    pub label: String,
+    pub color: Color,
+    pub kind: LegendSwatchKind,
+    #[serde(default)]
+    pub markersize: Option<f64>,
+    #[serde(default)]
+    pub edgecolor: Option<Color>,
+    #[serde(default)]
+    pub markerfacecolor: Option<Color>,
+    #[serde(default)]
+    pub markeredgewidth: Option<f64>,
+    #[serde(default)]
+    pub hatch: Option<HatchPattern>,
+}
+
+/// Triangular extension caps on colorbars (UltraPlot / Matplotlib `extend=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ColorbarExtend {
+    #[default]
+    Neither,
+    Min,
+    Max,
+    Both,
+}
+
+impl ColorbarExtend {
+    pub fn from_name(name: &str) -> Self {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "min" => Self::Min,
+            "max" => Self::Max,
+            "both" => Self::Both,
+            _ => Self::Neither,
+        }
+    }
+}
+
+/// Corner location for an inset colorbar inside an axes plot box (`loc="ul"|"ur"|"ll"|"lr"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ColorbarInsetLoc {
+    UpperLeft,
+    UpperRight,
+    LowerLeft,
+    LowerRight,
+}
+
+impl ColorbarInsetLoc {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "ul" | "upper left" | "upper_left" | "upper-left" | "top left" | "tl" => {
+                Some(Self::UpperLeft)
+            }
+            "ur" | "upper right" | "upper_right" | "upper-right" | "top right" | "tr" => {
+                Some(Self::UpperRight)
+            }
+            "ll" | "lower left" | "lower_left" | "lower-left" | "bottom left" | "bl" => {
+                Some(Self::LowerLeft)
+            }
+            "lr" | "lower right" | "lower_right" | "lower-right" | "bottom right" | "br" => {
+                Some(Self::LowerRight)
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn default_inset_frameon() -> bool {
+    true
+}
+
+pub(super) fn default_inset_cb_alpha() -> f32 {
+    0.85
+}
+
+/// Configuration for an UltraPlot-style inset colorbar rendered inside a target axes corner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ColorbarInset {
+    pub loc: ColorbarInsetLoc,
+    /// Fraction of the target axes width for the bar length (defaults to ~0.38).
+    #[serde(default)]
+    pub length_frac: Option<f64>,
+    /// Whether to draw a translucent backing frame behind the inset colorbar (default true).
+    #[serde(default = "default_inset_frameon")]
+    pub frameon: bool,
+    /// Opacity of the backing frame fill (default 0.85).
+    #[serde(default = "default_inset_cb_alpha")]
+    pub framealpha: f32,
+}
+
+/// Parallel alignment of an outer colorbar or legend along its anchor edge.
+///
+/// - On horizontal sides (`Top` / `Bottom`): `Start` = left, `Center` = centered, `End` = right.
+/// - On vertical sides (`Left` / `Right`): `Start` = top, `Center` = centered, `End` = bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GuideAlign {
+    #[default]
+    Center,
+    Start,
+    End,
+}
+
+impl GuideAlign {
+    /// Parse an UltraPlot-style alignment string (`"center"`, `"top"`/`"t"`, `"bottom"`/`"b"`,
+    /// `"left"`/`"l"`, `"right"`/`"r"`, `"start"`, `"end"`) given whether the guide lies along a
+    /// horizontal side (`Top`/`Bottom`) or vertical side (`Left`/`Right`).
+    pub fn from_name(name: &str, horizontal: bool) -> Result<Self, String> {
+        let key = name.trim().to_ascii_lowercase();
+        match key.as_str() {
+            "center" | "c" | "middle" | "m" => Ok(Self::Center),
+            "start" => Ok(Self::Start),
+            "end" => Ok(Self::End),
+            "left" | "l" => {
+                if horizontal {
+                    Ok(Self::Start)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for horizontal ('top'/'bottom') guides; use 'top', 'center', or 'bottom'"
+                    ))
+                }
+            }
+            "right" | "r" => {
+                if horizontal {
+                    Ok(Self::End)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for horizontal ('top'/'bottom') guides; use 'top', 'center', or 'bottom'"
+                    ))
+                }
+            }
+            "top" | "t" | "upper" | "u" => {
+                if !horizontal {
+                    Ok(Self::Start)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for vertical ('left'/'right') guides; use 'left', 'center', or 'right'"
+                    ))
+                }
+            }
+            "bottom" | "b" | "lower" => {
+                if !horizontal {
+                    Ok(Self::End)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for vertical ('left'/'right') guides; use 'left', 'center', or 'right'"
+                    ))
+                }
+            }
+            _ => Err(format!(
+                "unknown guide align={name:?}; expected 'center', 'left'/'right' (horizontal), or 'top'/'bottom' (vertical)"
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum GuideSpec {
+    Colorbar {
+        target: GuideTarget,
+        side: Side,
+        colormap: String,
+        vmin: f64,
+        vmax: f64,
+        label: Option<String>,
+        ticks: Option<Vec<f64>>,
+        width_pt: Option<f64>,
+        pad_pt: Option<f64>,
+        #[serde(default)]
+        extend: ColorbarExtend,
+        #[serde(default)]
+        inset: Option<ColorbarInset>,
+        #[serde(default)]
+        norm: Option<ColorNorm>,
+        #[serde(default)]
+        length_frac: Option<f64>,
+        #[serde(default)]
+        draw_edges: bool,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        tick_loc: Option<Side>,
+        #[serde(default)]
+        locator: Option<LocatorSpec>,
+        #[serde(default)]
+        formatter: Option<FormatterSpec>,
+        #[serde(default)]
+        align: GuideAlign,
+        #[serde(default)]
+        tick_len_pt: Option<f64>,
+        #[serde(default)]
+        tick_dir: Option<TickDirection>,
+        #[serde(default)]
+        minor_ticks: bool,
+        #[serde(default)]
+        label_loc: Option<Side>,
+        #[serde(default)]
+        label_weight: Option<FontWeight>,
+        #[serde(default)]
+        label_rotation: Option<f64>,
+        #[serde(default)]
+        extend_size_pt: Option<f64>,
+        #[serde(default)]
+        extend_rect: bool,
+        #[serde(default)]
+        label_size: Option<f64>,
+        #[serde(default)]
+        tick_label_size: Option<f64>,
+        #[serde(default)]
+        id: Option<u64>,
+    },
+    Legend {
+        target: GuideTarget,
+        loc: LegendLocation,
+        entries: Vec<LegendEntry>,
+        title: Option<String>,
+        ncols: Option<usize>,
+        frameon: Option<bool>,
+        fontsize: Option<f64>,
+        #[serde(default)]
+        order: Option<String>,
+        #[serde(default)]
+        center: bool,
+        #[serde(default)]
+        alphabetize: bool,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        facecolor: Option<Color>,
+        #[serde(default)]
+        edgecolor: Option<Color>,
+        #[serde(default)]
+        frame_alpha: Option<f32>,
+        #[serde(default)]
+        align: GuideAlign,
+        #[serde(default)]
+        fancybox: Option<bool>,
+        #[serde(default)]
+        shadow: bool,
+        #[serde(default)]
+        columnspacing_pt: Option<f64>,
+        #[serde(default)]
+        pad_pt: Option<f64>,
+        #[serde(default)]
+        bbox_to_anchor: Option<[f64; 2]>,
+        #[serde(default)]
+        bbox_to_anchor_size: Option<[f64; 2]>,
+    },
+}
