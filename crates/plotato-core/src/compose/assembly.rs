@@ -820,7 +820,21 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
         abc: opts.abc.clone(),
         annotations: state.annotations,
         custom_colormaps: state.custom_colormaps,
-        theme_override: None,
+        // The first figure owns the shared canvas: keep its *explicit* figure facecolor
+        // (e.g. `facecolor="white"`) marked explicit so adaptive embeds respect it. An
+        // explicit composition theme (`opts.theme`) takes precedence.
+        theme_override: if opts.theme.is_none() {
+            first
+                .theme_override
+                .as_ref()
+                .and_then(|ov| ov.figure_facecolor)
+                .map(|fc| crate::spec::ThemeOverride {
+                    figure_facecolor: Some(fc),
+                    ..crate::spec::ThemeOverride::default()
+                })
+        } else {
+            None
+        },
         text_mode,
         typst_preamble,
     };

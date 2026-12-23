@@ -1,7 +1,7 @@
 use super::payload::{
     AxesMeta, CameraMeta, InteractionPayload, LegendItemMeta, LegendMeta, MAX_HOVER_POINTS,
     ProjectionKindMeta, ScaleMeta, SecondaryAxisMeta, SeriesHoverMeta, SeriesTargetMeta,
-    TickGeomMeta, Ticks3DMeta, TwinAxisMeta,
+    TickGeomMeta, TickInkMeta, Ticks3DMeta, TwinAxisMeta,
 };
 use super::scene3d::{
     extract_3d_series, extract_globe_3d_scene, extract_ticks_3d, sampled_indices,
@@ -12,6 +12,8 @@ use plotato_core::{
     SeriesSpec, Side, compute_box_stats, compute_hexbin, compute_histogram, compute_streamlines,
     compute_violin_stats, scale_normalize,
 };
+use plotato_export_svg::AdaptiveChromeCtx;
+use plotato_export_svg::chrome::cartesian_chrome_flags;
 use plotato_geo::{GeoProjection, project_lonlat_shifted};
 use plotato_layout::{AxesLayout, LayoutResult, Rect, resolve_spine_coord};
 use plotato_style::{Color, LineStyle, Theme, TickDirection};
@@ -26,6 +28,7 @@ pub(super) fn extract_metadata(
     layout: &LayoutResult,
     uid: &str,
     linked_brush: bool,
+    chrome_ctx: Option<AdaptiveChromeCtx>,
 ) -> Result<InteractionPayload, WasmError> {
     let mut axes_meta = Vec::with_capacity(layout.axes.len());
 
@@ -33,7 +36,14 @@ pub(super) fn extract_metadata(
         let Some(ax) = spec.axes_ref(al.axes_id) else {
             continue;
         };
-        axes_meta.push(extract_axes_meta(spec, ax, al, &layout.theme)?);
+        axes_meta.push(extract_axes_meta(
+            spec,
+            ax,
+            al,
+            &layout.theme,
+            chrome_ctx,
+            false,
+        )?);
     }
 
     let legends = extract_legend_bindings(spec, layout);
@@ -42,8 +52,9 @@ pub(super) fn extract_metadata(
         container_id: uid.to_string(),
         figure_width_pt: layout.figure_width_pt,
         figure_height_pt: layout.figure_height_pt,
-        figure_facecolor: layout.theme.figure_facecolor.to_svg_rgb(),
+        figure_facecolor: png_download_background(layout.theme.figure_facecolor),
         linked_brush,
+        adaptive_theme: chrome_ctx.is_some(),
         axes: axes_meta,
         legends,
     })
@@ -259,16 +270,86 @@ fn extract_tick_geom(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -> TickGeomM
     }
 }
 
+/// PNG download canvas fill: the figure facecolor, but white (never opaque black) when the
+/// figure background is transparent so exported PNGs stay readable.
+fn png_download_background(fc: Color) -> String {
+    if fc.a <= 0.0 {
+        "#ffffff".to_string()
+    } else {
+        fc.to_svg_rgb()
+    }
+}
+
+fn tick_ink_meta(
+    ax: &AxesSpec,
+    al: &AxesLayout,
+    theme: &Theme,
+    chrome_ctx: Option<AdaptiveChromeCtx>,
+    is_inset: bool,
+) -> TickInkMeta {
+    let c = &ax.config;
+    let flags = chrome_ctx
+        .map(|ctx| cartesian_chrome_flags(&ctx, theme, ax, al, is_inset))
+        .unwrap_or_default();
+    let x_top = al.x_tick_loc == Some(Side::Top);
+    let y_right = al.y_tick_loc == Some(Side::Right);
+    TickInkMeta {
+        x_tick_color: c
+            .tick_color_x
+            .or(c.x_color)
+            .unwrap_or(theme.tick_color)
+            .to_svg_rgb(),
+        y_tick_color: c
+            .tick_color_y
+            .or(c.y_color)
+            .unwrap_or(theme.tick_color)
+            .to_svg_rgb(),
+        x_tick_label_color: c
+            .tick_label_color_x
+            .or(c.x_color)
+            .unwrap_or(theme.tick_color)
+            .to_svg_rgb(),
+        y_tick_label_color: c
+            .tick_label_color_y
+            .or(c.y_color)
+            .unwrap_or(theme.tick_color)
+            .to_svg_rgb(),
+        // The runtime regenerates ticks on one side per axis (`x_tick_side` / `y_tick_side`),
+        // so report that side's independent decision.
+        adaptive_x_ticks: if x_top {
+            flags.x_ticks_top
+        } else {
+            flags.x_ticks
+        },
+        adaptive_x_labels: if x_top {
+            flags.x_labels_top
+        } else {
+            flags.x_labels
+        },
+        adaptive_y_ticks: if y_right {
+            flags.y_ticks_right
+        } else {
+            flags.y_ticks
+        },
+        adaptive_y_labels: if y_right {
+            flags.y_labels_right
+        } else {
+            flags.y_labels
+        },
+    }
+}
+
 fn extract_axes_meta(
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
+    chrome_ctx: Option<AdaptiveChromeCtx>,
+    is_inset: bool,
 ) -> Result<AxesMeta, WasmError> {
     let (x_date_fmt, x_tz_offset) = extract_datetime_fmt(ax.config.x_formatter.as_ref());
     let (y_date_fmt, y_tz_offset) = extract_datetime_fmt(ax.config.y_formatter.as_ref());
-    let x_tick_color = ax.config.x_color.unwrap_or(theme.tick_color).to_svg_rgb();
-    let y_tick_color = ax.config.y_color.unwrap_or(theme.tick_color).to_svg_rgb();
+    let tick_ink = tick_ink_meta(ax, al, theme, chrome_ctx, is_inset);
     let x_tick_font_size = al
         .tick_label_size_x
         .filter(|s| s.is_finite() && *s > 0.0)
@@ -332,12 +413,21 @@ fn extract_axes_meta(
 
     let mut panels = Vec::with_capacity(al.panels.len());
     for (p_ax, p_al) in ax.panels.iter().zip(al.panels.iter()) {
-        panels.push(extract_axes_meta(spec, &p_ax.axes, &p_al.axes, theme)?);
+        panels.push(extract_axes_meta(
+            spec, &p_ax.axes, &p_al.axes, theme, chrome_ctx, is_inset,
+        )?);
     }
 
     let mut insets = Vec::with_capacity(al.insets.len());
     for (i_spec, i_al) in ax.insets.iter().zip(al.insets.iter()) {
-        insets.push(extract_axes_meta(spec, &i_spec.axes, &i_al.axes, theme)?);
+        insets.push(extract_axes_meta(
+            spec,
+            &i_spec.axes,
+            &i_al.axes,
+            theme,
+            chrome_ctx,
+            true,
+        )?);
     }
 
     let secondary_axes: Vec<SecondaryAxisMeta> = al
@@ -374,8 +464,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,
@@ -420,8 +509,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,
@@ -478,8 +566,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,
@@ -529,8 +616,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,
@@ -578,8 +664,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,
@@ -653,8 +738,7 @@ fn extract_axes_meta(
                 y_date_fmt,
                 x_tz_offset,
                 y_tz_offset,
-                x_tick_color,
-                y_tick_color,
+                tick_ink: tick_ink.clone(),
                 x_tick_font_size,
                 y_tick_font_size,
                 x_tick_font_family,

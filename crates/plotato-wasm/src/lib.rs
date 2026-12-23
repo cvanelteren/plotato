@@ -1562,7 +1562,7 @@ mod tests {
         let embed2 = render_embed_html_with_layout(&fig_dark, &layout_dark)
             .expect("dark embed html with layout");
 
-        for (embed, expected_theme) in [(&embed1, "light"), (&embed2, "dark")] {
+        for (embed, expected_theme) in [(&embed1, "auto"), (&embed2, "dark")] {
             let trimmed = embed.trim();
             let lower = embed.to_ascii_lowercase();
 
