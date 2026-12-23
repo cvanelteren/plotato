@@ -4060,6 +4060,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "plotato-mcp"
+version = "0.5.0"
+dependencies = [
+ "base64 0.23.1",
+ "plotato",
+ "plotato-core",
+ "plotato-layout",
+ "plotato-style",
+ "plotato-wasm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "plotato-py"
 version = "0.5.0"
 dependencies = [

@@ -1,0 +1,26 @@
+[package]
+name = "plotato-mcp"
+description = "Standalone zero-Python native Rust MCP (Model Context Protocol) JSON-RPC 2.0 stdio server for Plotato"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[lib]
+name = "plotato_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "plotato-mcp"
+path = "src/main.rs"
+
+[dependencies]
+plotato = { workspace = true }
+plotato-core = { workspace = true }
+plotato-layout = { workspace = true }
+plotato-style = { workspace = true }
+plotato-wasm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
