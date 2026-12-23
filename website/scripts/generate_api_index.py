@@ -790,6 +790,70 @@ g = plt.FacetGrid(data, col="panel", hue="group").map("scatter", "x", "y").add_l
 svg = g.to_svg()""",
         "returns": "A FacetGrid instance supporting .map(), .map_dataframe(), .format(), and .add_legend().",
     },
+    "plt.quarto": {
+        "notes": "Submodule containing Plotato's native Quarto helpers: enable_quarto, disable_quarto, is_quarto_enabled, quarto_embed, QuartoEmbed, quarto_figure_options, and reset_quarto_runtime.",
+        "example": """import plotato as plt
+
+opts = plt.quarto.quarto_figure_options()""",
+        "returns": "The plotato.quarto module.",
+    },
+    "plt.QuartoEmbed": {
+        "notes": "IPython/Quarto rich display wrapper returned by plt.quarto_embed(), emitting the shared interactive JS runtime once per HTML document while preserving SVG, PDF, and PNG fallbacks.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [0.4, 1.2, 0.9])
+embed = plt.QuartoEmbed(fig, width="100%")""",
+        "returns": "A QuartoEmbed display wrapper.",
+    },
+    "plt.enable_quarto": {
+        "notes": "Configure Plotato display format, DPI, sizing, and optional journal presets for Quarto documents, automatically honoring QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT.",
+        "example": """import plotato as plt
+
+plt.enable_quarto(interactive=True, journal="nature")
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [0.2, 1.1, 0.8])
+plt.disable_quarto()""",
+        "returns": "Summary dict of resolved Quarto configuration values.",
+    },
+    "plt.disable_quarto": {
+        "notes": "Disable Quarto display mode and restore the prior plotato.rc, notebook format, and show mode snapshot saved by enable_quarto().",
+        "example": """import plotato as plt
+
+plt.enable_quarto(format="svg")
+plt.disable_quarto()""",
+        "returns": "None.",
+    },
+    "plt.is_quarto_enabled": {
+        "notes": "Return True while enable_quarto() is active in the current Python session.",
+        "example": """import plotato as plt
+
+active = plt.is_quarto_enabled()""",
+        "returns": "bool indicating whether Quarto mode is enabled.",
+    },
+    "plt.quarto_figure_options": {
+        "notes": "Read and strictly validate QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT environment variables.",
+        "example": """import plotato as plt
+
+opts = plt.quarto_figure_options()""",
+        "returns": "Dict with width, height, dpi, format, and figsize keys.",
+    },
+    "plt.reset_quarto_runtime": {
+        "notes": "Reset the per-document shared JS runtime emission flag so the next interactive Quarto figure emits the runtime script tag once again.",
+        "example": """import plotato as plt
+
+plt.reset_quarto_runtime()""",
+        "returns": "None.",
+    },
+    "plt.quarto_embed": {
+        "notes": "Wrap a Figure or FacetGrid for Quarto rich display, emitting the shared interactive JS runtime once per HTML document while keeping SVG, PDF, and PNG fallbacks for print outputs.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [0.4, 1.2, 0.9])
+embed = plt.quarto_embed(fig, width="100%")""",
+        "returns": "A QuartoEmbed wrapper exposing _repr_mimebundle_, _repr_html_, _repr_svg_, _repr_png_, and _repr_pdf_.",
+    },
     "plt.load_plotatorc": {
         "notes": "Plotato auto-loads ~/.ultraplotrc, ~/.config/plotato/plotatorc, ~/.plotatorc, ./plotatorc, and $PLOTATORC on import (skip with PLOTATO_NO_RC=1). Call load_plotatorc(path) to load a specific file at runtime.",
         "example": """import plotato as plt
@@ -2803,7 +2867,20 @@ def classify_python_top(name: str, obj: Any) -> str:
     low = name.lower()
     if name in ("subplots", "figure", "facet", "FacetGrid", "Figure", "Axes", "SubplotGrid", "Mappable", "Proj", "show", "close"):
         return "Figure & layout"
-    if "backend" in low or name in ("render_figure", "available_backends", "set_notebook_format", "get_notebook_format", "set_show_mode", "get_show_mode", "load_ipython_extension"):
+    if (
+        "backend" in low
+        or "quarto" in low
+        or name
+        in (
+            "render_figure",
+            "available_backends",
+            "set_notebook_format",
+            "get_notebook_format",
+            "set_show_mode",
+            "get_show_mode",
+            "load_ipython_extension",
+        )
+    ):
         return "Backends & runtime"
     if "rc" in low or name in ("rc", "rc_ultraplot", "rc_matplotlib", "load_plotatorc", "load_ultraplotrc", "load_user_rc", "available_themes"):
         return "Config & rc"
