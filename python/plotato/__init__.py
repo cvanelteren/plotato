@@ -77,6 +77,8 @@ if TYPE_CHECKING:
         Animation as Animation,
         ArtistAnimation as ArtistAnimation,
         FuncAnimation as FuncAnimation,
+        animation_runtime_js as animation_runtime_js,
+        animation_script_tag as animation_script_tag,
         save_animation as save_animation,
         save_gif as save_gif,
     )
@@ -462,6 +464,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "Animation": (".animation", "Animation"),
     "ArtistAnimation": (".animation", "ArtistAnimation"),
     "FuncAnimation": (".animation", "FuncAnimation"),
+    "animation_runtime_js": (".animation", "animation_runtime_js"),
+    "animation_script_tag": (".animation", "animation_script_tag"),
     "save_animation": (".animation", "save_animation"),
     "save_gif": (".animation", "save_gif"),
     # Interactive Jupyter widget
@@ -871,6 +875,8 @@ __all__ = [
     "Animation",
     "FuncAnimation",
     "ArtistAnimation",
+    "animation_runtime_js",
+    "animation_script_tag",
     "save_animation",
     "save_gif",
     "PlotatoWidget",

@@ -1621,21 +1621,110 @@ fig.save("parallel_coords.svg")""",
         "returns": "Axes with normalized parallel trajectories and vertical feature axes.",
     },
     "fig.to_embed_html": {
-        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Drop multiple embeds onto one page, Jupyter/Marimo notebook, or static site without external CDN scripts or ID conflicts.",
+        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True.",
         "example": """import numpy as np
 import plotato as plt
 
 x = np.linspace(0, 6, 120)
-fig, ax = plt.subplots(refwidth=4.0)
-ax.plot(x, np.sin(x), color="#e87d4b", label="sin(x)")
-ax.plot(x, np.cos(x), color="#5ec2b0", label="cos(x)")
-ax.legend(loc="ur")
-ax.format(title="Interactive embed", xlabel="x", ylabel="y")
+fig, axs = plt.subplots(1, 2, refwidth=3.2)
+axs[0].scatter(x, np.sin(x), color="#e87d4b", label="sin(x)")
+axs[1].scatter(x, np.cos(x), color="#5ec2b0", label="cos(x)")
+axs[0].format(title="Panel A", xlabel="Time ($t$)", ylabel="Amplitude ($y$)")
+axs[1].format(title="Panel B", xlabel="Time ($t$)", ylabel="Phase ($z$)")
 
-fragment = fig.to_embed_html()
+fragment = fig.to_embed_html(linked_brush=True)
 with open("embed.html", "w", encoding="utf-8") as f:
     f.write(fragment)""",
-        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, tooltips, legend toggles, and SVG/PNG download.",
+        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, lasso/box selection, linked brushing, tooltips, legend toggles, and SVG/PNG download.",
+    },
+    "fig.apply_patch": {
+        "notes": "Atomically applies an RFC 6902 JSON Patch (add, remove, replace, move, copy, test) to the figure in place. Validates schema_version and all FigureSpec invariants before committing, rolling back completely on any error while keeping live Axes handles attached.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=4.0)
+ax.plot([0, 1, 2], [1, 2, 1.5], label="Signal")
+ax.format(title="Initial")
+
+fig.apply_patch([
+    {"op": "test", "path": "/schema_version", "value": 1},
+    {"op": "replace", "path": "/axes/0/config/title", "value": "Patched Live"},
+    {"op": "add", "path": "/axes/0/series/0/Line/x/-", "value": 3.0},
+    {"op": "add", "path": "/axes/0/series/0/Line/y/-", "value": 2.4},
+])""",
+        "returns": "The mutated Figure instance for chaining.",
+    },
+    "fig.update_series": {
+        "notes": "Mutates series x/y/z arrays directly in Rust with zero JSON serialization round-trips for 60 FPS interactive slider callbacks and streaming widgets.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(0, 2 * np.pi, 100)
+fig, ax = plt.subplots(refwidth=4.0)
+ax.plot(x, np.sin(x), color="#2b5b84")
+
+# Ultra-fast in-place update for live sliders
+fig.update_series(0, 0, y=np.sin(x + 0.5))""",
+        "returns": "The mutated Figure instance for chaining.",
+    },
+    "Figure::apply_patch": {
+        "notes": "Atomically applies an RFC 6902 JSON Patch string to the underlying FigureSpec in place, validating schema_version and invariants before committing.",
+        "example": """use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0).plot(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some("signal"));
+    fig.apply_patch(r#"[{"op":"replace","path":"/suptitle","value":"Live Update"}]"#)?;
+    Ok(())
+}""",
+        "returns": "Result<(), PlotatoError>; original Figure is untouched on any error.",
+    },
+    "Plotato.apply_patch!": {
+        "notes": "Atomically applies an RFC 6902 JSON Patch string to a Figure in place via libplotato_ffi, rolling back completely if any operation or validation fails.",
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1)
+plot!(ax, [0.0, 1.0, 2.0], [1.0, 2.0, 1.5])
+apply_patch!(fig, \"\"\"[{"op":"replace","path":"/suptitle","value":"Patched"}]\"\"\")""",
+        "returns": "The mutated Figure.",
+    },
+    "Figure::to_embed_html_configured": {
+        "notes": "Renders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, and linked_brush cross-panel selection).",
+        "example": """use plotato::{EmbedHtmlOptions, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 2);
+    fig.axes(0).scatter(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some("A"));
+    fig.axes(1).scatter(&[2.0, 1.0, 0.0], &[0.5, 1.5, 2.5], Some("B"));
+    let opts = EmbedHtmlOptions {
+        linked_brush: true,
+        ..EmbedHtmlOptions::default()
+    };
+    let fragment = fig.to_embed_html_configured(&opts)?;
+    assert!(fragment.contains("plotato-embed"));
+    Ok(())
+}""",
+        "returns": "Result<String, PlotatoError> with scoped interactive HTML fragment.",
+    },
+    "plotato_figure_apply_patch": {
+        "notes": "Atomically applies an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to a PlotatoFigure in place. Returns 0 on success or -1 on error without mutating the figure.",
+        "example": """#include "plotato.h"
+
+int main(void) {
+    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.5, 3.2, 150.0);
+    const char *patch = "[{\\"op\\":\\"replace\\",\\"path\\":\\"/suptitle\\",\\"value\\":\\"Patched\\"}]";
+    int32_t rc = plotato_figure_apply_patch(fig, patch);
+    plotato_figure_free(fig);
+    return rc;
+}""",
+        "returns": "int32_t status code (0 on success, -1 on error).",
+    },
+    "plt.animation_runtime_js": {
+        "notes": "Returns the shared zero-dependency JavaScript runtime defining window.__plotatoInitAnimation for multi-animation pages using Animation.to_embed_html(include_js=False).",
+        "example": """import plotato as plt
+
+runtime_js = plt.animation_runtime_js()
+script_tag = plt.animation_script_tag()""",
+        "returns": "String containing the shared interactive frame-scrubber JS runtime.",
     },
     "fig.to_png": {
         "notes": "Exports PNG bytes using the active backend or an explicit backend override. Pass backend='cpu' to use the pure-Rust tiny-skia + resvg CPU rasterizer (14.0 ms cold 1x1 PNG with zero GPU setup) for short-lived CLI scripts, CI jobs, or headless containers.",

@@ -1095,6 +1095,8 @@ pub fn apply_stereonet_poles(
         alpha,
         label: cfg.label.clone(),
         zorder: cfg.zorder,
+        source_len: None,
+        source_indices: None,
     });
 
     let txt_col = theme_primitive_color(theme);

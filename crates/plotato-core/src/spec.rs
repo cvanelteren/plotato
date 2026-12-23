@@ -1715,6 +1715,8 @@ impl AxesSpec {
             alpha: 1.0,
             label: label.map(ToString::to_string),
             zorder,
+            source_len: None,
+            source_indices: None,
         });
         self
     }
@@ -1899,6 +1901,64 @@ impl AxesSpec {
                 )));
             }
         }
+        for (axis_name, scale, lim) in [
+            ("x", &self.config.xscale, self.config.xlim),
+            ("y", &self.config.yscale, self.config.ylim),
+        ] {
+            match scale {
+                ScaleKind::Log { base } => {
+                    if !base.is_finite() || *base <= 0.0 || (*base - 1.0).abs() <= 1e-12 {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "axes {} {axis_name}scale Log base must be finite, positive, and != 1, got {base}",
+                            self.id
+                        )));
+                    }
+                    if let Some((lo, hi)) = lim
+                        && (lo <= 0.0 || hi <= 0.0)
+                    {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "axes {} Log {axis_name}lim must be strictly positive, got ({lo}, {hi})",
+                            self.id
+                        )));
+                    }
+                }
+                ScaleKind::Symlog {
+                    linthresh,
+                    linscale,
+                    base,
+                } => {
+                    if !linthresh.is_finite()
+                        || *linthresh <= 0.0
+                        || !linscale.is_finite()
+                        || *linscale <= 0.0
+                        || !base.is_finite()
+                        || *base <= 1.0
+                    {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "axes {} invalid Symlog {axis_name}scale parameters (linthresh={linthresh}, linscale={linscale}, base={base})",
+                            self.id
+                        )));
+                    }
+                }
+                ScaleKind::Power { gamma, .. } => {
+                    if !gamma.is_finite() || *gamma <= 0.0 {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "axes {} Power {axis_name}scale gamma must be finite and positive, got {gamma}",
+                            self.id
+                        )));
+                    }
+                }
+                ScaleKind::Asinh { linear_width } => {
+                    if !linear_width.is_finite() || *linear_width <= 0.0 {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "axes {} Asinh {axis_name}scale linear_width must be finite and positive, got {linear_width}",
+                            self.id
+                        )));
+                    }
+                }
+                _ => {}
+            }
+        }
         for series in &self.series {
             validate_series(series)?;
         }
@@ -1974,6 +2034,8 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             y,
             sizes,
             c_values,
+            source_len,
+            source_indices,
             ..
         } => {
             if x.len() != y.len() {
@@ -1998,6 +2060,30 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                     cv.len(),
                     x.len()
                 )));
+            }
+            if let Some(slen) = source_len
+                && *slen < x.len()
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "Scatter: source_len ({slen}) < x.len() ({})",
+                    x.len()
+                )));
+            }
+            if let Some(idxs) = source_indices {
+                if idxs.len() != x.len() {
+                    return Err(CoreError::DataLengthMismatch(format!(
+                        "Scatter: source_indices.len() ({}) != x.len() ({})",
+                        idxs.len(),
+                        x.len()
+                    )));
+                }
+                if let Some(slen) = source_len
+                    && idxs.iter().any(|&i| i >= *slen)
+                {
+                    return Err(CoreError::InvalidSpec(format!(
+                        "Scatter: source_indices contains index >= source_len ({slen})"
+                    )));
+                }
             }
         }
         SeriesSpec::Bar {
@@ -3256,6 +3342,10 @@ pub enum SeriesSpec {
         alpha: f32,
         label: Option<String>,
         zorder: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_len: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_indices: Option<Vec<usize>>,
     },
     Bar {
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
@@ -5541,6 +5631,8 @@ mod tests {
             alpha: 1.0,
             label: Some("Pts".into()),
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
         fig.axes[0].add_series(SeriesSpec::Scatter {
             x: vec![0.0, 1.0],
@@ -5557,6 +5649,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         let theme = fig.theme.clone();
         fig.axes[0].add_fill_between(

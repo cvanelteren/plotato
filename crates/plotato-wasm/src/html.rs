@@ -42,6 +42,10 @@ pub struct EmbedHtmlOptions {
     /// `layout.theme.figure_facecolor`. Transparent colors (`alpha <= 0.0`) emit
     /// CSS `transparent` instead of `#000000`.
     pub facecolor: Option<Color>,
+    /// When `true`, enable interactive linked cross-panel brushing by default so
+    /// box/lasso selections in one subplot highlight matching point indices across
+    /// all matching-length series in other subplots.
+    pub linked_brush: bool,
 }
 
 impl Default for EmbedHtmlOptions {
@@ -49,6 +53,7 @@ impl Default for EmbedHtmlOptions {
         Self {
             include_js: true,
             facecolor: None,
+            linked_brush: false,
         }
     }
 }
@@ -85,6 +90,7 @@ struct InteractionPayload {
     figure_width_pt: f64,
     figure_height_pt: f64,
     figure_facecolor: String,
+    linked_brush: bool,
     axes: Vec<AxesMeta>,
     legends: Vec<LegendMeta>,
 }
@@ -297,6 +303,8 @@ struct SeriesHoverMeta {
     point_indices: Option<Vec<usize>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     total_points: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    orig_len: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -538,13 +546,14 @@ pub fn render_embed_html_with_options_and_layout_impl(
     let raw_svg = render_svg_with_layout(spec, &eff_layout)?;
     let uid = make_unique_container_id(spec, &eff_layout);
 
-    let payload = extract_metadata(spec, &eff_layout, &uid)?;
+    let payload = extract_metadata(spec, &eff_layout, &uid, options.linked_brush)?;
     let annotated_svg = annotate_and_scope_svg(spec, &eff_layout, &raw_svg, &uid)?;
 
     let raw_json = serde_json::to_string(&payload)?;
     let safe_json = escape_json_for_html_script(&raw_json);
 
-    let has_2d = payload.axes.iter().any(|a| !a.is_3d);
+    let count_2d = payload.axes.iter().filter(|a| !a.is_3d).count();
+    let has_2d = count_2d > 0;
     let has_3d = payload.axes.iter().any(|a| a.is_3d);
 
     Ok(build_embed_fragment(
@@ -555,6 +564,7 @@ pub fn render_embed_html_with_options_and_layout_impl(
         &safe_json,
         has_2d,
         has_3d,
+        count_2d > 1,
         options,
     ))
 }
@@ -652,6 +662,7 @@ fn extract_metadata(
     spec: &FigureSpec,
     layout: &LayoutResult,
     uid: &str,
+    linked_brush: bool,
 ) -> Result<InteractionPayload, WasmError> {
     let mut axes_meta = Vec::with_capacity(layout.axes.len());
 
@@ -669,6 +680,7 @@ fn extract_metadata(
         figure_width_pt: layout.figure_width_pt,
         figure_height_pt: layout.figure_height_pt,
         figure_facecolor: layout.theme.figure_facecolor.to_svg_rgb(),
+        linked_brush,
         axes: axes_meta,
         legends,
     })
@@ -1367,8 +1379,10 @@ fn make_hover_meta_xy(
     x: &[f64],
     y: &[f64],
 ) -> SeriesHoverMeta {
+    let n = x.len().min(y.len());
     let (points, point_indices, total_points) =
         sample_xy_pairs_with_indices(x, y, MAX_HOVER_POINTS);
+    let orig_len = (n != points.len()).then_some(n);
     SeriesHoverMeta {
         series_idx,
         label: label.clone(),
@@ -1376,6 +1390,7 @@ fn make_hover_meta_xy(
         points,
         point_indices,
         total_points,
+        orig_len,
     }
 }
 
@@ -1396,14 +1411,31 @@ fn extract_2d_hover_series(
             y,
         )),
         SeriesSpec::Scatter {
-            x, y, label, color, ..
-        } => Some(make_hover_meta_xy(
-            series_idx,
-            label,
-            color.to_svg_rgb(),
             x,
             y,
-        )),
+            label,
+            color,
+            source_len,
+            source_indices,
+            ..
+        } => {
+            let mut meta = make_hover_meta_xy(series_idx, label, color.to_svg_rgb(), x, y);
+            if let Some(src_idxs) = source_indices {
+                let mapped: Vec<usize> = match meta.point_indices {
+                    Some(local_idxs) => local_idxs
+                        .into_iter()
+                        .map(|i| src_idxs.get(i).copied().unwrap_or(i))
+                        .collect(),
+                    None => (0..meta.points.len())
+                        .map(|i| src_idxs.get(i).copied().unwrap_or(i))
+                        .collect(),
+                };
+                meta.point_indices = Some(mapped);
+            }
+            let eff_orig_len = source_len.unwrap_or_else(|| x.len().min(y.len()));
+            meta.orig_len = (eff_orig_len != meta.points.len()).then_some(eff_orig_len);
+            Some(meta)
+        }
         SeriesSpec::Bar {
             positions,
             heights,
@@ -1432,6 +1464,7 @@ fn extract_2d_hover_series(
                     skipped = true;
                 }
             }
+            let orig_len = (n != pts.len()).then_some(n);
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
@@ -1439,6 +1472,7 @@ fn extract_2d_hover_series(
                 points: pts,
                 point_indices: skipped.then_some(idxs),
                 total_points: skipped.then_some(n),
+                orig_len,
             })
         }
         SeriesSpec::Histogram {
@@ -1467,6 +1501,7 @@ fn extract_2d_hover_series(
                 points: pts,
                 point_indices: None,
                 total_points: None,
+                orig_len: None,
             })
         }
         SeriesSpec::BoxPlot {
@@ -1499,6 +1534,7 @@ fn extract_2d_hover_series(
                 points: pts,
                 point_indices: None,
                 total_points: None,
+                orig_len: None,
             })
         }
         SeriesSpec::ViolinPlot {
@@ -1531,6 +1567,7 @@ fn extract_2d_hover_series(
                 points: pts,
                 point_indices: None,
                 total_points: None,
+                orig_len: None,
             })
         }
         SeriesSpec::FillBetween {
@@ -1616,6 +1653,7 @@ fn extract_2d_hover_series(
                 }
             }
             let col = spec.resolve_colormap(colormap)?.sample(0.6);
+            let orig_len = (total_cells != pts.len()).then_some(total_cells);
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
@@ -1623,6 +1661,7 @@ fn extract_2d_hover_series(
                 points: pts,
                 point_indices: skipped.then_some(idxs),
                 total_points: skipped.then_some(total_cells),
+                orig_len,
             })
         }
         SeriesSpec::Stem {
@@ -1692,6 +1731,7 @@ fn extract_2d_hover_series(
             } else {
                 theme.cycle.color_at(0)
             };
+            let orig_len = (total_pts != all_pts.len()).then_some(total_pts);
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
@@ -1699,6 +1739,7 @@ fn extract_2d_hover_series(
                 points: all_pts,
                 point_indices: sampled.then_some(idxs),
                 total_points: sampled.then_some(total_pts),
+                orig_len,
             })
         }
         SeriesSpec::Pie { .. }
@@ -4261,6 +4302,7 @@ fn build_embed_fragment(
     safe_json: &str,
     has_2d: bool,
     has_3d: bool,
+    has_multi_2d: bool,
     options: &EmbedHtmlOptions,
 ) -> String {
     let embed_id = format!("plotato-embed-{uid}");
@@ -4554,6 +4596,22 @@ fn build_embed_fragment(
 #{embed_id} .mp-dyn-grid {{
   pointer-events: none;
 }}
+#{embed_id} svg .plotato-lasso {{
+  fill: {zoom_fill};
+  stroke: {ui_accent};
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}}
+#{embed_id} svg .plotato-brush-highlights {{
+  pointer-events: none;
+}}
+#{embed_id} svg .plotato-brush-point {{
+  vector-effect: non-scaling-stroke;
+}}
+#{embed_id} svg [data-mp-brush-dimmed="1"] {{
+  opacity: 0.2;
+}}
 {css_3d}</style>
 "#
     );
@@ -4571,9 +4629,27 @@ fn build_embed_fragment(
         ""
     };
     let zoom_btn = if has_2d {
-        "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-zoom\" aria-pressed=\"false\" title=\"Box zoom (or Shift+drag)\">Box Zoom</button>"
+        let link_btn = if has_multi_2d || options.linked_brush {
+            let pressed = if options.linked_brush {
+                "true"
+            } else {
+                "false"
+            };
+            format!(
+                "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"linked-brush\" aria-pressed=\"{pressed}\" title=\"Toggle linked cross-panel brushing\">Link</button>"
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-zoom\" aria-pressed=\"false\" title=\"Box zoom (or Shift+drag)\">Box Zoom</button>\
+             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-select\" aria-pressed=\"false\" title=\"Box select points\">Box Select</button>\
+             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"lasso\" aria-pressed=\"false\" title=\"Freehand lasso selection\">Lasso</button>\
+             {link_btn}\
+             <button type=\"button\" class=\"mp-btn\" data-mp-action=\"clear-selection\" style=\"display:none;\" title=\"Clear active selection (Esc)\">Clear</button>"
+        )
     } else {
-        ""
+        String::new()
     };
     let _ = writeln!(
         out,
@@ -4987,6 +5063,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: None,
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("slim embed html");
@@ -5008,6 +5085,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: Some(Color::TRANSPARENT),
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("transparent embed html");
@@ -5020,10 +5098,34 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: Some(Color::from_hex("#123456").unwrap()),
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("custom facecolor embed html");
         assert!(custom.contains("background: #123456;"));
+
+        // linked_brush = true emits linked_brush metadata and toolbar controls
+        let mut fig_multi = FigureSpec::subplots(1, 2);
+        fig_multi
+            .add_scatter(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], Some("A"))
+            .unwrap();
+        fig_multi
+            .add_scatter(1, vec![3.0, 2.0, 1.0], vec![0.5, 1.5, 2.5], Some("B"))
+            .unwrap();
+        let linked = render_embed_html_with_options_impl(
+            &fig_multi,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+                linked_brush: true,
+            },
+        )
+        .expect("linked brush embed html");
+        let linked_payload = extract_embedded_json(&linked);
+        assert_eq!(linked_payload["linked_brush"], true);
+        assert!(linked.contains("data-mp-action=\"lasso\""));
+        assert!(linked.contains("data-mp-action=\"box-select\""));
+        assert!(linked.contains("data-mp-action=\"linked-brush\" aria-pressed=\"true\""));
     }
 
     #[test]
@@ -5038,6 +5140,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: None,
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("2d embed");
@@ -5165,6 +5268,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: None,
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("dense mesh3d embed");
@@ -5238,6 +5342,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: None,
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("dense line3d embed");
@@ -5269,6 +5374,7 @@ mod unit_tests {
             &EmbedHtmlOptions {
                 include_js: false,
                 facecolor: None,
+                ..EmbedHtmlOptions::default()
             },
         )
         .expect("20k 2d embed");
@@ -5280,5 +5386,70 @@ mod unit_tests {
         assert_eq!(p_idxs.first().unwrap().as_u64().unwrap(), 0);
         assert_eq!(p_idxs.last().unwrap().as_u64().unwrap(), 19_999);
         assert_eq!(s2d["total_points"].as_u64().unwrap(), 20_000);
+    }
+
+    #[test]
+    fn scatter_source_len_and_indices_preserved_for_linked_brushing() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: vec![3.0, 7.0, 7.0],
+            y: vec![3.0, 3.0, 7.0],
+            sizes: vec![25.0],
+            color: Color::rgb(0.2, 0.4, 0.8),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: plotato_style::MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: Some("filtered".into()),
+            zorder: 0,
+            source_len: Some(4),
+            source_indices: Some(vec![0, 2, 3]),
+        });
+        fig.axes[1].add_series(SeriesSpec::Scatter {
+            x: vec![1.0, 2.0, 3.0, 4.0],
+            y: vec![2.0, 3.0, 4.0, 5.0],
+            sizes: vec![25.0],
+            color: Color::rgb(0.8, 0.2, 0.2),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: plotato_style::MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: Some("plain".into()),
+            zorder: 0,
+            source_len: None,
+            source_indices: None,
+        });
+
+        let html = render_embed_html_with_options_impl(
+            &fig,
+            &EmbedHtmlOptions {
+                include_js: false,
+                linked_brush: true,
+                ..EmbedHtmlOptions::default()
+            },
+        )
+        .expect("scatter embed");
+        let payload = extract_embedded_json(&html);
+        let s0 = &payload["axes"][0]["series_2d"][0];
+        assert_eq!(s0["orig_len"].as_u64(), Some(4));
+        let idxs0: Vec<u64> = s0["point_indices"]
+            .as_array()
+            .expect("point_indices present")
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect();
+        assert_eq!(idxs0, vec![0, 2, 3]);
+
+        let s1 = &payload["axes"][1]["series_2d"][0];
+        assert!(s1.get("orig_len").is_none());
+        assert!(s1.get("point_indices").is_none());
     }
 }

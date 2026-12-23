@@ -516,6 +516,8 @@ pub fn apply_raincloud(
                 alpha: rain_alpha,
                 label: series_label,
                 zorder: z,
+                source_len: None,
+                source_indices: None,
             });
         }
     }

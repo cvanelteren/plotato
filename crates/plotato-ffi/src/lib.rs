@@ -982,6 +982,29 @@ pub unsafe extern "C" fn plotato_figure_to_json(fig: *const PlotatoFigure) -> Pl
     })
 }
 
+/// Atomically apply an RFC 6902 JSON Patch string to a figure in place.
+///
+/// If any operation fails or the resulting `FigureSpec` fails schema/invariant
+/// validation, `fig` is left completely untouched and `-1` is returned with an
+/// error diagnostic stored in [`plotato_last_error`].
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_apply_patch(
+    fig: *mut PlotatoFigure,
+    patch_json: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if patch_json.is_null() {
+            return Err("patch_json pointer is null".to_string());
+        }
+        let patch_str = unsafe { CStr::from_ptr(patch_json) }
+            .to_str()
+            .map_err(|e| format!("invalid UTF-8 in patch_json: {e}"))?;
+        fig.spec.apply_patch(patch_str).map_err(|e| e.to_string())
+    })
+}
+
 /// Free a [`PlotatoFigure`] previously created by [`plotato_figure_new`] or
 /// [`plotato_figure_from_json`]. Passing `NULL` is a safe no-op.
 #[unsafe(no_mangle)]
@@ -1542,6 +1565,8 @@ pub unsafe extern "C" fn plotato_add_scatter(
             alpha: 1.0,
             label: lbl,
             zorder,
+            source_len: None,
+            source_indices: None,
         });
         Ok(())
     })
@@ -1632,6 +1657,8 @@ pub unsafe extern "C" fn plotato_add_scatter_styled(
             alpha,
             label: lbl,
             zorder,
+            source_len: None,
+            source_indices: None,
         });
         Ok(())
     })
@@ -2535,6 +2562,8 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
             alpha: 1.0,
             label: None,
             zorder,
+            source_len: None,
+            source_indices: None,
         });
         Ok(())
     })
@@ -12241,5 +12270,92 @@ mod tests {
         unsafe {
             plotato_figure_free(fig);
         }
+    }
+
+    #[test]
+    fn ffi_apply_patch_atomic_success_rollback_and_null_safety() {
+        let fig = plotato_figure_new(1, 1, 5.0, 3.5, 120.0);
+        assert!(!fig.is_null());
+        let x = [0.0, 1.0, 2.0];
+        let y = [1.0, 2.0, 1.5];
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    0,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    x.len(),
+                    cstr("Wave").as_ptr(),
+                    ptr::null(),
+                    1.5,
+                )
+            },
+            0
+        );
+
+        let ok_patch = cstr(
+            r#"[
+                {"op": "test", "path": "/schema_version", "value": 1},
+                {"op": "replace", "path": "/suptitle", "value": "Patched C99"},
+                {"op": "replace", "path": "/axes/0/config/title", "value": "Axis Patched"},
+                {"op": "add", "path": "/axes/0/series/0/Line/x/-", "value": 3.0},
+                {"op": "add", "path": "/axes/0/series/0/Line/y/-", "value": 2.5}
+            ]"#,
+        );
+        assert_eq!(
+            unsafe { plotato_figure_apply_patch(fig, ok_patch.as_ptr()) },
+            0
+        );
+        let after_ok = take_buffer_string(unsafe { plotato_figure_to_json(fig) });
+        assert!(after_ok.contains("Patched C99"));
+        assert!(after_ok.contains("Axis Patched"));
+
+        // Invalid patch (mid-patch test failure) must leave figure 100% untouched
+        let bad_test = cstr(
+            r#"[
+                {"op": "replace", "path": "/suptitle", "value": "Should Not Commit"},
+                {"op": "test", "path": "/axes/0/config/title", "value": "Nope"}
+            ]"#,
+        );
+        assert_eq!(
+            unsafe { plotato_figure_apply_patch(fig, bad_test.as_ptr()) },
+            -1
+        );
+        assert!(last_error_string().unwrap().contains("test"));
+        assert_eq!(
+            take_buffer_string(unsafe { plotato_figure_to_json(fig) }),
+            after_ok
+        );
+
+        // Invalid schema_version must roll back atomically
+        let bad_schema = cstr(
+            r#"[
+                {"op": "replace", "path": "/suptitle", "value": "Should Not Commit"},
+                {"op": "replace", "path": "/schema_version", "value": 99}
+            ]"#,
+        );
+        assert_eq!(
+            unsafe { plotato_figure_apply_patch(fig, bad_schema.as_ptr()) },
+            -1
+        );
+        assert_eq!(
+            take_buffer_string(unsafe { plotato_figure_to_json(fig) }),
+            after_ok
+        );
+
+        // Null pointer and invalid UTF-8 guards
+        assert_eq!(
+            unsafe { plotato_figure_apply_patch(ptr::null_mut(), ok_patch.as_ptr()) },
+            -1
+        );
+        assert_eq!(unsafe { plotato_figure_apply_patch(fig, ptr::null()) }, -1);
+        let bad_utf8: [u8; 3] = [0xff, 0xfe, 0x00];
+        assert_eq!(
+            unsafe { plotato_figure_apply_patch(fig, bad_utf8.as_ptr().cast()) },
+            -1
+        );
+
+        unsafe { plotato_figure_free(fig) };
     }
 }
