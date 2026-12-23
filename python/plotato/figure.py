@@ -2136,6 +2136,34 @@ class Figure:
     def __repr__(self) -> str:
         return f"Figure(grid=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
 
+    def __or__(self, other: Any) -> Figure:
+        from .compose import ComposeGroup, Spacer, _compose_pair
+
+        if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
+            return _compose_pair("h", self, other)
+        return NotImplemented
+
+    def __ror__(self, other: Any) -> Figure:
+        from .compose import ComposeGroup, Spacer, _compose_pair
+
+        if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
+            return _compose_pair("h", other, self)
+        return NotImplemented
+
+    def __truediv__(self, other: Any) -> Figure:
+        from .compose import ComposeGroup, Spacer, _compose_pair
+
+        if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
+            return _compose_pair("v", self, other)
+        return NotImplemented
+
+    def __rtruediv__(self, other: Any) -> Figure:
+        from .compose import ComposeGroup, Spacer, _compose_pair
+
+        if isinstance(other, (Figure, Spacer, ComposeGroup)) or other is None:
+            return _compose_pair("v", other, self)
+        return NotImplemented
+
     @property
     def axes(self) -> list[Axes]:
         return list(self._axes)
@@ -2568,6 +2596,10 @@ class Figure:
             if hasattr(old_a, "_fancy_arrows"):
                 old_a._fancy_arrows.clear()
         self._fancy_arrow_axes = []
+        for old_a in getattr(self, "_custom_arrow_axes", None) or ():
+            if hasattr(old_a, "_custom_arrows"):
+                old_a._custom_arrows.clear()
+        self._custom_arrow_axes = []
         if hasattr(self, "_custom_arrow_axes"):
             self._custom_arrow_axes = []
         self._handle = new_fig._handle
@@ -3676,7 +3708,10 @@ class Figure:
 
         # Fast path: apply cheap in-place Rust fixups and check whether any Python-side
         # metadata or complex layout rule actually requires a full JSON spec roundtrip.
-        py_needs_json = bool(getattr(self, "_fancy_arrow_axes", None))
+        py_needs_json = bool(
+            getattr(self, "_fancy_arrow_axes", None)
+            or getattr(self, "_custom_arrow_axes", None)
+        )
         has_suptitle = bool(self._handle.has_suptitle())
         for a in self._axes:
             if py_needs_json:
@@ -4399,7 +4434,9 @@ class Figure:
             self._handle.restore_from_json(json.dumps(spec_doc))
 
         # 7. Refresh custom styled arrows in place without rebuilding the native handle
-        if any(getattr(a, "_custom_arrows", None) for a in self._axes):
+        if getattr(self, "_custom_arrow_axes", None) or any(
+            getattr(a, "_custom_arrows", None) for a in self._axes
+        ):
             from .annotate_helpers import sync_custom_arrows_in_spec
 
             arrow_spec_doc = json.loads(self._handle.to_json())
@@ -5252,6 +5289,16 @@ class Figure:
         """Clear all axes contents, external overlays, guide queues, and suptitle on this figure."""
         for ax in self._axes:
             ax.cla()
+        for attr, rec_attr in (
+            ("_custom_arrow_axes", "_custom_arrows"),
+            ("_fancy_arrow_axes", "_fancy_arrows"),
+        ):
+            tracked = getattr(self, attr, None)
+            if isinstance(tracked, list):
+                for a in tracked:
+                    if hasattr(a, rec_attr):
+                        getattr(a, rec_attr).clear()
+                tracked.clear()
         self._external_slots.clear()
         self._guide_queue.clear()
         self._pending_1d_colorbars.clear()

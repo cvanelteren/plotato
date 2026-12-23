@@ -14,7 +14,12 @@ import numpy as np
 from .colors import parse_color_rgba, rgba_to_hex
 from .data import coerce_coord_scalar
 
-__all__ = ["draw_styled_arrow", "resolve_coord", "sync_custom_arrows_in_spec"]
+__all__ = [
+    "_register_custom_arrow_record",
+    "draw_styled_arrow",
+    "resolve_coord",
+    "sync_custom_arrows_in_spec",
+]
 
 _DEFAULT_FIGSIZE_IN = (6.4, 4.8)
 _DEFAULT_DPI = 150.0
@@ -55,26 +60,34 @@ _ARROWSTYLE_HEADS: dict[str, tuple[bool, bool]] = {
 def _find_axes_layout(
     layout: Mapping[str, Any], axes_id: int
 ) -> Mapping[str, Any] | None:
-    """Recursively locate the layout dictionary for ``axes_id``."""
+    """Recursively locate the layout dictionary for ``axes_id``, inheriting host ``plot_box`` for twins."""
 
-    def _search(entry: Any) -> Mapping[str, Any] | None:
+    def _search(
+        entry: Any, parent_plot_box: Mapping[str, Any] | None = None
+    ) -> Mapping[str, Any] | None:
         if not isinstance(entry, Mapping):
             return None
+        own_pb = entry.get("plot_box")
+        eff_pb = own_pb if isinstance(own_pb, Mapping) else parent_plot_box
         if int(entry.get("axes_id", -1)) == axes_id:
+            if not isinstance(own_pb, Mapping) and eff_pb is not None:
+                merged = dict(entry)
+                merged["plot_box"] = eff_pb
+                return merged
             return entry
         for key in ("twin_x", "twin_y"):
-            found = _search(entry.get(key))
+            found = _search(entry.get(key), eff_pb)
             if found is not None:
                 return found
         for key in ("extra_twins", "secondary_axes"):
             for child in entry.get(key) or ():
-                found = _search(child)
+                found = _search(child, eff_pb)
                 if found is not None:
                     return found
         for key in ("panels", "insets"):
             for container in entry.get(key) or ():
                 if isinstance(container, Mapping):
-                    found = _search(container.get("axes"))
+                    found = _search(container.get("axes"), None)
                     if found is not None:
                         return found
         return None
@@ -1086,10 +1099,73 @@ def _find_axes_spec_entry(
     return None
 
 
+def _register_custom_arrow_record(ax: Any, record: dict[str, Any]) -> None:
+    """Attach a live custom styled-arrow record on ``ax`` and register ``ax`` on its figure."""
+    if not hasattr(ax, "_custom_arrows"):
+        ax._custom_arrows = []
+    ax._custom_arrows.append(record)
+    fig = getattr(ax, "_figure", None)
+    if fig is not None:
+        tracked = getattr(fig, "_custom_arrow_axes", None)
+        if tracked is None:
+            tracked = []
+            fig._custom_arrow_axes = tracked
+        if not any(existing is ax for existing in tracked):
+            tracked.append(ax)
+
+
+def _collect_custom_arrow_axes(fig: Any) -> list[Any]:
+    """Return all live Axes (main, panels, twins, insets) attached to ``fig`` with custom arrows."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return []
+    live: list[Any] = []
+    seen: set[int] = set()
+
+    def _visit(ax_obj: Any) -> None:
+        if ax_obj is None or id(ax_obj) in seen:
+            return
+        if getattr(ax_obj, "_handle", None) is not fig_handle:
+            return
+        seen.add(id(ax_obj))
+        live.append(ax_obj)
+        pdict = getattr(ax_obj, "_panel_dict", None)
+        if isinstance(pdict, dict):
+            for plist in pdict.values():
+                for pax in plist:
+                    _visit(pax)
+        for child_attr in (
+            "_insets",
+            "_panels",
+            "_twins",
+            "_twin_axes",
+            "_extra_twins",
+        ):
+            children = getattr(ax_obj, child_attr, None)
+            if isinstance(children, (list, tuple)):
+                for ch in children:
+                    _visit(ch)
+
+    for a in getattr(fig, "_axes", ()) or ():
+        _visit(a)
+    tracked = getattr(fig, "_custom_arrow_axes", None)
+    if isinstance(tracked, list):
+        kept: list[Any] = []
+        for a in tracked:
+            if (
+                getattr(a, "_handle", None) is fig_handle
+                and getattr(a, "_figure", None) is fig
+                and getattr(a, "_custom_arrows", None)
+            ):
+                kept.append(a)
+                _visit(a)
+        fig._custom_arrow_axes = kept
+    return [a for a in live if getattr(a, "_custom_arrows", None)]
+
+
 def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
     """Recompute custom styled-arrow shaft/head geometry in `spec_doc` when layout size or limits change."""
-    axes_list = getattr(fig, "_axes", ())
-    tracked_axes = [a for a in axes_list if getattr(a, "_custom_arrows", None)]
+    tracked_axes = _collect_custom_arrow_axes(fig)
     if not tracked_axes:
         return False
 
@@ -1545,7 +1621,8 @@ def draw_styled_arrow(
         or end_patch_idx is not None
         or start_patch_idx is not None
     ):
-        ax._custom_arrows.append(
+        _register_custom_arrow_record(
+            ax,
             {
                 "layout_key": (
                     round(width_pt, 4),
@@ -1561,7 +1638,7 @@ def draw_styled_arrow(
                 "end_patch_idx": end_patch_idx,
                 "start_patch_idx": start_patch_idx,
                 "geom_args": geom_args,
-            }
+            },
         )
 
     if text_str is not None:
