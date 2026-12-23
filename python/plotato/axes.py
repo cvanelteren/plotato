@@ -28,12 +28,14 @@ from ._axes_helpers import (  # noqa: F401
     _ArtistBaseMixin,
     _ArtistHandleMixin,
     _attach_mixin_members,
+    _AxesTransformProxyMixin,
     _AxisLabelProxyMixin,
     _AxisProxyMixin,
     _BboxMixin,
     _bilinear_sample_lonlat_grid,
     _build_legend_entries,
     _centers_to_edges,
+    _classify_transform,
     _coerce_colorbar_length,
     _coerce_colorbar_width_pt,
     _coerce_fontsize_pt,
@@ -53,6 +55,7 @@ from ._axes_helpers import (  # noqa: F401
     _extract_axes_last_series_entry,
     _extract_formatter_spec,
     _extract_locator_spec,
+    _find_axes_layout_and_bounds,
     _find_axes_layout_entry,
     _finite_minmax,
     _format_nice_tick,
@@ -93,6 +96,8 @@ from ._axes_helpers import (  # noqa: F401
     _TickLabelProxyMixin,
     _to_float_array,
     _unwrap_plotato_spec,
+    _validate_transform_object,
+    _validate_transform_owner,
     _wrap_globe_grid,
 )
 from ._axes_stats import _AxesStatsMixin
@@ -154,6 +159,7 @@ if TYPE_CHECKING:
     _BboxBase = _BboxMixin
     _CompositeTransformBase = _CompositeTransformMixin
     _Affine2DBase = _Affine2DMixin
+    _AxesTransformProxyBase = _AxesTransformProxyMixin
     _StickyEdgesBase = _StickyEdgesMixin
     _ArtistBaseBase = _ArtistBaseMixin
     _SpineProxyBase = _SpineProxyMixin
@@ -181,6 +187,7 @@ else:
     _BboxBase = object
     _CompositeTransformBase = object
     _Affine2DBase = object
+    _AxesTransformProxyBase = object
     _StickyEdgesBase = object
     _ArtistBaseBase = object
     _SpineProxyBase = object
@@ -212,6 +219,12 @@ class _Affine2D(_Affine2DBase):
     """Lightweight pure-Python Matplotlib-compatible 2D affine transform shim."""
 
     __slots__ = ("_mtx",)
+
+
+class _AxesTransformProxy(_AxesTransformProxyBase):
+    """Live display-pixel transform proxy for ``ax.transData``, ``ax.transAxes``, and blended axis transforms."""
+
+    __slots__ = ("_ax", "_coord_system", "_inverse")
 
 
 class _StickyEdges(_StickyEdgesBase):
@@ -327,6 +340,12 @@ class Axes(_AxesMixinBase):
         self._datashade_layers: list[dict[str, Any]] = []
         self._custom_arrows: list[dict[str, Any]] = []
         self._fancy_arrows: list[dict[str, Any]] = []
+        self._blended_annotations: list[dict[str, Any]] = []
+        self._transformed_patches: list[dict[str, Any]] = []
+        self._trans_data_proxy: _AxesTransformProxy | None = None
+        self._trans_axes_proxy: _AxesTransformProxy | None = None
+        self._xaxis_transform_proxy: _AxesTransformProxy | None = None
+        self._yaxis_transform_proxy: _AxesTransformProxy | None = None
         self._insets: list[Axes] = []
         self._is_inset: bool = False
         self._call_cycle_state: tuple[Any, int] | None = None
@@ -579,79 +598,137 @@ class Axes(_AxesMixinBase):
         return self._sticky_edges
 
     @property
-    def transData(self) -> Any:
-        """Affine data-to-pixel transform proxy for Matplotlib/Seaborn compatibility."""
-        ax = self
+    def transData(self) -> _AxesTransformProxy:
+        """Cached affine data-to-pixel transform proxy (``ax.transData``).
 
-        class _DataTransformProxy:
-            def __init__(self, target_ax: Axes, inverse: bool = False) -> None:
-                self._ax = target_ax
-                self._inverse = inverse
+        Maps axes data coordinates ``(x, y)`` to display pixels using the live
+        plot box from ``layout_json()``, and supports ``.transform(pts)``,
+        ``.inverted()``, and ``+`` transform composition.
 
-            def _bounds_and_box(
-                self,
-            ) -> tuple[float, float, float, float, float, float, float, float]:
-                dpi = float(getattr(self._ax._figure, "dpi", 150.0))
-                scale = dpi / 72.0
-                try:
-                    layout = json.loads(self._ax._figure._handle.layout_json())
-                    for item in layout.get("axes", ()):
-                        if item.get("axes_id") == self._ax._id:
-                            pb = item.get("plot_box", {})
-                            xb = item.get("x_bounds", [0.0, 1.0])
-                            yb = item.get("y_bounds", [0.0, 1.0])
-                            return (
-                                float(xb[0]),
-                                float(xb[1]),
-                                float(yb[0]),
-                                float(yb[1]),
-                                float(pb.get("x", 0.0)) * scale,
-                                float(pb.get("y", 0.0)) * scale,
-                                max(1.0, float(pb.get("width", 200.0)) * scale),
-                                max(1.0, float(pb.get("height", 150.0)) * scale),
-                            )
-                except Exception:
-                    pass
-                x0, x1 = self._ax.get_xlim()
-                y0, y1 = self._ax.get_ylim()
-                return (x0, x1, y0, y1, 0.0, 0.0, 300.0, 200.0)
+        Returns
+        -------
+        _AxesTransformProxy
+            Cached transform proxy bound to this axes with
+            ``_plotato_coord_system == "data"``.
 
-            def transform(self, values: Any) -> np.ndarray:
-                arr = np.asarray(values, dtype=float)
-                x0, x1, y0, y1, bx, by, bw, bh = self._bounds_and_box()
-                dx = (x1 - x0) if abs(x1 - x0) > 1e-12 else 1.0
-                dy = (y1 - y0) if abs(y1 - y0) > 1e-12 else 1.0
-                is_1d = arr.ndim == 1
-                pts = arr.reshape(-1, 2) if not is_1d else arr.reshape(1, 2)
-                out = np.empty_like(pts, dtype=float)
-                if not self._inverse:
-                    out[:, 0] = bx + ((pts[:, 0] - x0) / dx) * bw
-                    out[:, 1] = by + ((pts[:, 1] - y0) / dy) * bh
-                else:
-                    out[:, 0] = x0 + ((pts[:, 0] - bx) / bw) * dx
-                    out[:, 1] = y0 + ((pts[:, 1] - by) / bh) * dy
-                return out[0] if is_1d else out
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
+        >>> px = ax.transData.transform((5.0, 50.0))
+        """
+        if self._trans_data_proxy is None:
+            self._trans_data_proxy = _AxesTransformProxy(self, coord_system="data")
+        return self._trans_data_proxy
 
-            def inverted(self) -> Any:
-                return _DataTransformProxy(self._ax, inverse=not self._inverse)
+    @property
+    def transAxes(self) -> _AxesTransformProxy:
+        """Cached normalized axes-fraction-to-pixel transform proxy (``ax.transAxes``).
 
-        return _DataTransformProxy(ax)
+        Maps normalized axes coordinates ``(u, v) in [0, 1]^2`` (where ``(0, 0)``
+        is the bottom-left corner and ``(1, 1)`` is the top-right corner of the
+        axes plot box) to display pixels. Accepted by ``ax.text(..., transform=ax.transAxes)``,
+        ``ax.annotate(..., xycoords=ax.transAxes)``, ``ax.add_patch(...)``, and
+        ``ax.inset_axes(..., transform=ax.transAxes)``.
+
+        Returns
+        -------
+        _AxesTransformProxy
+            Cached transform proxy bound to this axes with
+            ``_plotato_coord_system == "axes"``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 1])
+        >>> ax.text(0.05, 0.92, "(a)", transform=ax.transAxes)
+        """
+        if self._trans_axes_proxy is None:
+            self._trans_axes_proxy = _AxesTransformProxy(self, coord_system="axes")
+        return self._trans_axes_proxy
+
+    def get_xaxis_transform(self, which: str = "grid") -> _AxesTransformProxy:
+        """Return the blended X-axis transform (X in data coords, Y in axes fraction ``[0, 1]``).
+
+        Parameters
+        ----------
+        which : {"grid", "tick1", "tick2"}, default "grid"
+            Matplotlib-compatible axis transform selector.
+
+        Returns
+        -------
+        _AxesTransformProxy
+            Blended transform proxy with ``_plotato_coord_system == "xaxis"``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
+        >>> ax.text(5.0, 0.95, "Threshold", transform=ax.get_xaxis_transform(), ha="center")
+        """
+        if str(which).strip().lower() not in ("grid", "tick1", "tick2"):
+            raise ValueError(
+                f"which must be 'grid', 'tick1', or 'tick2', got {which!r}"
+            )
+        if self._xaxis_transform_proxy is None:
+            self._xaxis_transform_proxy = _AxesTransformProxy(
+                self, coord_system="xaxis"
+            )
+        return self._xaxis_transform_proxy
+
+    def get_yaxis_transform(self, which: str = "grid") -> _AxesTransformProxy:
+        """Return the blended Y-axis transform (X in axes fraction ``[0, 1]``, Y in data coords).
+
+        Parameters
+        ----------
+        which : {"grid", "tick1", "tick2"}, default "grid"
+            Matplotlib-compatible axis transform selector.
+
+        Returns
+        -------
+        _AxesTransformProxy
+            Blended transform proxy with ``_plotato_coord_system == "yaxis"``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
+        >>> ax.text(0.02, 50.0, "Midpoint", transform=ax.get_yaxis_transform(), va="center")
+        """
+        if str(which).strip().lower() not in ("grid", "tick1", "tick2"):
+            raise ValueError(
+                f"which must be 'grid', 'tick1', or 'tick2', got {which!r}"
+            )
+        if self._yaxis_transform_proxy is None:
+            self._yaxis_transform_proxy = _AxesTransformProxy(
+                self, coord_system="yaxis"
+            )
+        return self._yaxis_transform_proxy
 
     def get_window_extent(self, renderer: Any = None) -> _Bbox:
-        """Return this axes' plot box in display pixels as a `_Bbox`."""
+        """Return this axes' plot box in bottom-origin display pixels as a `_Bbox`."""
         dpi = float(getattr(self._figure, "dpi", 150.0))
-        scale = dpi / 72.0
         try:
-            layout = json.loads(self._figure._handle.layout_json())
-            for item in layout.get("axes", ()):
-                if item.get("axes_id") == self._id:
-                    pb = item.get("plot_box", {})
-                    return _Bbox.from_bounds(
-                        float(pb.get("x", 0.0)) * scale,
-                        float(pb.get("y", 0.0)) * scale,
-                        max(1.0, float(pb.get("width", 200.0)) * scale),
-                        max(1.0, float(pb.get("height", 150.0)) * scale),
-                    )
+            layout = json.loads(self._handle.layout_json())
+            raw_dpi = layout.get("dpi")
+            if raw_dpi is not None and float(raw_dpi) > 0.0:
+                dpi = float(raw_dpi)
+            scale = dpi / 72.0
+            fig_h_pt = float(layout.get("figure_height_pt") or 0.0)
+            found = _find_axes_layout_and_bounds(layout, int(self._id))
+            if found is not None:
+                pb, _, _ = found
+                pb_x = float(pb.get("x", 0.0))
+                pb_y = float(pb.get("y", 0.0))
+                pb_w = float(pb.get("width", 200.0))
+                pb_h = float(pb.get("height", 150.0))
+                by_pt = (
+                    fig_h_pt - (pb_y + pb_h)
+                    if math.isfinite(fig_h_pt) and fig_h_pt > 0.0
+                    else pb_y
+                )
+                return _Bbox.from_bounds(
+                    pb_x * scale,
+                    by_pt * scale,
+                    max(1.0, pb_w * scale),
+                    max(1.0, pb_h * scale),
+                )
         except Exception:
             pass
         return _Bbox.from_bounds(0.0, 0.0, 300.0, 200.0)
@@ -1764,6 +1841,7 @@ if not TYPE_CHECKING:
         (_Bbox, _BboxMixin),
         (_CompositeTransform, _CompositeTransformMixin),
         (_Affine2D, _Affine2DMixin),
+        (_AxesTransformProxy, _AxesTransformProxyMixin),
         (_StickyEdges, _StickyEdgesMixin),
         (_ArtistBase, _ArtistBaseMixin),
         (_ArtistHandle, _ArtistHandleMixin),
@@ -1809,6 +1887,8 @@ if not TYPE_CHECKING:
         _AxesGuidesMixin,
         _AxesMixinBase,
         _AxesStatsMixin,
+        _AxesTransformProxyBase,
+        _AxesTransformProxyMixin,
         _AxisLabelProxyBase,
         _AxisLabelProxyMixin,
         _AxisProxyBase,
@@ -1850,6 +1930,7 @@ if not TYPE_CHECKING:
             "_ArtistBase": _ArtistBase,
             "_ArtistHandle": _ArtistHandle,
             "_ArtistList": _ArtistList,
+            "_AxesTransformProxy": _AxesTransformProxy,
             "_AxisLabelProxy": _AxisLabelProxy,
             "_AxisProxy": _AxisProxy,
             "_Bbox": _Bbox,

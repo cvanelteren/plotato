@@ -856,6 +856,8 @@ class _FigureGuidesMixin:
         py_needs_json = bool(
             getattr(self, "_fancy_arrow_axes", None)
             or getattr(self, "_custom_arrow_axes", None)
+            or getattr(self, "_blended_annotation_axes", None)
+            or getattr(self, "_transformed_patch_axes", None)
         )
         has_suptitle = bool(self._handle.has_suptitle())
         for a in self._axes:
@@ -877,7 +879,12 @@ class _FigureGuidesMixin:
                 ):
                     py_needs_json = True
                     break
-            if getattr(a, "_custom_arrows", None) or getattr(a, "_fancy_arrows", None):
+            if (
+                getattr(a, "_custom_arrows", None)
+                or getattr(a, "_fancy_arrows", None)
+                or getattr(a, "_blended_annotations", None)
+                or getattr(a, "_transformed_patches", None)
+            ):
                 py_needs_json = True
                 break
             gl = getattr(a, "_gridlines_major", None)
@@ -1598,6 +1605,26 @@ class _FigureGuidesMixin:
             fa_spec_doc = json.loads(self._handle.to_json())
             if sync_fancy_arrows_in_spec(self, fa_spec_doc):
                 self._handle.restore_from_json(json.dumps(fa_spec_doc))
+
+        # 9. Refresh blended-transform annotations (get_xaxis_transform / get_yaxis_transform)
+        if getattr(self, "_blended_annotation_axes", None) or any(
+            getattr(a, "_blended_annotations", None) for a in self._axes
+        ):
+            from .annotate_helpers import sync_blended_annotations_in_spec
+
+            ba_spec_doc = json.loads(self._handle.to_json())
+            if sync_blended_annotations_in_spec(self, ba_spec_doc):
+                self._handle.restore_from_json(json.dumps(ba_spec_doc))
+
+        # 10. Refresh non-data-transform patches & lines (transAxes / transFigure / blended)
+        if getattr(self, "_transformed_patch_axes", None) or any(
+            getattr(a, "_transformed_patches", None) for a in self._axes
+        ):
+            from .patches import sync_transformed_patches_in_spec
+
+            tp_spec_doc = json.loads(self._handle.to_json())
+            if sync_transformed_patches_in_spec(self, tp_spec_doc):
+                self._handle.restore_from_json(json.dumps(tp_spec_doc))
 
     def _collect_live_datashade_colormaps(self) -> list[str]:
         """Return `__datashade_*` colormap names referenced by queued guides and live datashade layer inputs."""

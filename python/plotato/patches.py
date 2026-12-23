@@ -188,9 +188,185 @@ def _is_axes_transform(ax: Any, transform: Any) -> bool:
     if transform is None:
         return False
     if isinstance(transform, str):
-        return transform.strip().lower() in ("axes", "ax", "axes_fraction")
+        return transform.strip().lower() in (
+            "axes",
+            "ax",
+            "axes_fraction",
+            "axes fraction",
+        )
+    cs = getattr(transform, "_plotato_coord_system", None)
+    if (
+        isinstance(cs, str)
+        and cs.strip().lower() == "axes"
+        and not getattr(transform, "_inverse", False)
+    ):
+        owner = getattr(transform, "_ax", None)
+        return owner is None or owner is ax
     trans_axes = getattr(ax, "transAxes", None)
     return trans_axes is not None and transform is trans_axes
+
+
+def _is_geo_or_wcs_transform(transform: Any) -> bool:
+    if transform is None:
+        return False
+    if hasattr(transform, "proj4_init") or hasattr(transform, "to_proj4"):
+        return True
+    cls_name = type(transform).__name__
+    if cls_name in ("WcsTransform", "Proj"):
+        return True
+    return False
+
+
+def _needs_point_transform(ax: Any, transform: Any) -> bool:
+    """Return True when ``transform`` maps non-data coordinates onto ``ax``."""
+    if transform is None or _is_geo_or_wcs_transform(transform):
+        return False
+    from ._axes_helpers import _classify_transform
+
+    kind, owner = _classify_transform(transform, target_ax=ax)
+    if kind == "data":
+        return owner is not None and owner is not ax
+    if kind in ("axes", "figure", "xaxis", "yaxis"):
+        return True
+    return callable(getattr(transform, "transform", None))
+
+
+def _transform_points_with_state(
+    ax: Any,
+    points: Sequence[tuple[float, float]],
+    transform: Any,
+    *,
+    state: dict[str, Any] | None = None,
+    layout_doc: dict[str, Any] | None = None,
+) -> list[tuple[float, float]]:
+    if not _needs_point_transform(ax, transform):
+        return [(float(px), float(py)) for px, py in points]
+
+    from ._axes_helpers import (
+        _classify_transform,
+        _validate_transform_object,
+        _validate_transform_owner,
+    )
+    from .annotate_helpers import (
+        _data_to_axes_frac,
+        _frac_to_data_coord,
+        _get_axes_bounds,
+        _get_axes_scale_and_inversion,
+        _get_layout_metrics_pt,
+    )
+
+    _validate_transform_object(transform, target_ax=ax)
+    kind, owner = _classify_transform(transform, target_ax=ax)
+    _validate_transform_owner(kind, owner, target_ax=ax)
+
+    if state is not None:
+        x0, x1 = state["x0"], state["x1"]
+        y0, y1 = state["y0"], state["y1"]
+        xscale, yscale = state["xscale"], state["yscale"]
+        inv_x, inv_y = state["invert_x"], state["invert_y"]
+        lx0, lx1 = (x1, x0) if inv_x else (x0, x1)
+        ly0, ly1 = (y1, y0) if inv_y else (y0, y1)
+    else:
+        lx0, lx1 = _axes_limits(ax, "x")
+        ly0, ly1 = _axes_limits(ax, "y")
+        xscale, yscale, inv_x, inv_y = _get_axes_scale_and_inversion(ax)
+
+    if kind == "axes" and (owner is None or owner is ax):
+        return [
+            (
+                _frac_to_data_coord(
+                    float(u), lx0, lx1, scale_spec=xscale, inverted=inv_x
+                ),
+                _frac_to_data_coord(
+                    float(v), ly0, ly1, scale_spec=yscale, inverted=inv_y
+                ),
+            )
+            for u, v in points
+        ]
+
+    if kind == "xaxis" and (owner is None or owner is ax):
+        return [
+            (
+                float(x_val),
+                _frac_to_data_coord(
+                    float(v), ly0, ly1, scale_spec=yscale, inverted=inv_y
+                ),
+            )
+            for x_val, v in points
+        ]
+
+    if kind == "yaxis" and (owner is None or owner is ax):
+        return [
+            (
+                _frac_to_data_coord(
+                    float(u), lx0, lx1, scale_spec=xscale, inverted=inv_x
+                ),
+                float(y_val),
+            )
+            for u, y_val in points
+        ]
+
+    if kind == "figure":
+        box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, _ = (
+            _get_layout_metrics_pt(ax)
+        )
+        out_fig: list[tuple[float, float]] = []
+        for fx, fy in points:
+            u = (float(fx) * fig_w_pt - box_left_pt) / width_pt
+            v = (float(fy) * fig_h_pt - box_bottom_pt) / height_pt
+            out_fig.append(
+                (
+                    _frac_to_data_coord(u, lx0, lx1, scale_spec=xscale, inverted=inv_x),
+                    _frac_to_data_coord(v, ly0, ly1, scale_spec=yscale, inverted=inv_y),
+                )
+            )
+        return out_fig
+
+    if (
+        kind in ("data", "axes", "xaxis", "yaxis")
+        and owner is not None
+        and owner is not ax
+    ):
+        o_left, o_bot, o_w, o_h, _, _, _ = _get_layout_metrics_pt(owner)
+        s_left, s_bot, s_w, s_h, _, _, _ = _get_layout_metrics_pt(ax)
+        (ox0, ox1), (oy0, oy1) = _get_axes_bounds(owner)
+        o_xs, o_ys, o_ix, o_iy = _get_axes_scale_and_inversion(owner)
+        out_cross: list[tuple[float, float]] = []
+        for rx, ry in points:
+            u_o = (
+                _data_to_axes_frac(float(rx), ox0, ox1, o_xs, o_ix)
+                if kind in ("data", "xaxis")
+                else float(rx)
+            )
+            v_o = (
+                _data_to_axes_frac(float(ry), oy0, oy1, o_ys, o_iy)
+                if kind in ("data", "yaxis")
+                else float(ry)
+            )
+            u_s = ((o_left + u_o * o_w) - s_left) / s_w
+            v_s = ((o_bot + v_o * o_h) - s_bot) / s_h
+            out_cross.append(
+                (
+                    _frac_to_data_coord(
+                        u_s, lx0, lx1, scale_spec=xscale, inverted=inv_x
+                    ),
+                    _frac_to_data_coord(
+                        v_s, ly0, ly1, scale_spec=yscale, inverted=inv_y
+                    ),
+                )
+            )
+        return out_cross
+
+    tf_fn = getattr(transform, "transform", None)
+    if callable(tf_fn):
+        arr = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+        px = np.asarray(tf_fn(arr), dtype=np.float64).reshape(-1, 2)
+        inv = np.asarray(
+            ax.transData.inverted().transform(px), dtype=np.float64
+        ).reshape(-1, 2)
+        return [(float(r[0]), float(r[1])) for r in inv]
+
+    return [(float(px), float(py)) for px, py in points]
 
 
 def _transform_points(
@@ -198,13 +374,7 @@ def _transform_points(
     points: Sequence[tuple[float, float]],
     transform: Any,
 ) -> list[tuple[float, float]]:
-    if not _is_axes_transform(ax, transform):
-        return [(float(px), float(py)) for px, py in points]
-    x0, x1 = _axes_limits(ax, "x")
-    y0, y1 = _axes_limits(ax, "y")
-    dx = x1 - x0
-    dy = y1 - y0
-    return [(x0 + float(u) * dx, y0 + float(v) * dy) for u, v in points]
+    return _transform_points_with_state(ax, points, transform)
 
 
 def _axes_limits(ax: Any, axis: str) -> tuple[float, float]:
@@ -1540,10 +1710,60 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     }
 
 
+def _next_patch_idx(ax: Any) -> int | None:
+    handle = getattr(ax, "_handle", None)
+    if handle is None or not hasattr(handle, "to_json"):
+        return None
+    try:
+        import json as _json
+
+        cur_spec = _json.loads(handle.to_json())
+        ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
+        if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
+            return len(ax_entry["patches"])
+    except Exception:
+        return None
+    return None
+
+
+def _next_series_idx(ax: Any) -> int | None:
+    handle = getattr(ax, "_handle", None)
+    if handle is None or not hasattr(handle, "to_json"):
+        return None
+    try:
+        import json as _json
+
+        cur_spec = _json.loads(handle.to_json())
+        ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
+        if ax_entry is not None and isinstance(ax_entry.get("series"), list):
+            return len(ax_entry["series"])
+    except Exception:
+        return None
+    return None
+
+
+def _register_transformed_patch_record(ax: Any, record: dict[str, Any]) -> None:
+    """Attach a live non-data-transform patch/line record on ``ax`` for post-layout sync."""
+    if not hasattr(ax, "_transformed_patches"):
+        ax._transformed_patches = []
+    ax._transformed_patches.append(record)
+    fig = getattr(ax, "_figure", None)
+    if fig is not None:
+        tracked = getattr(fig, "_transformed_patch_axes", None)
+        if tracked is None:
+            tracked = []
+            fig._transformed_patch_axes = tracked
+        if not any(existing is ax for existing in tracked):
+            tracked.append(ax)
+
+
 def _emit_closed_polygon(
     ax: Any,
     pts: Sequence[tuple[float, float]],
     style: dict[str, Any],
+    *,
+    raw_pts: Sequence[tuple[float, float]] | None = None,
+    exclude_from_bounds: bool = False,
 ) -> None:
     if len(pts) < 3:
         return
@@ -1560,7 +1780,11 @@ def _emit_closed_polygon(
         and not _is_none_color(ec)
         and (lw is None or lw > 0.0)
     )
+    patch_idx: int | None = None
+    line_idx: int | None = None
     if not dashed:
+        if exclude_from_bounds and raw_pts is not None:
+            patch_idx = _next_patch_idx(ax)
         ax._handle.add_polygon(
             ax._id,
             arr,
@@ -1570,11 +1794,27 @@ def _emit_closed_polygon(
             alpha=alpha,
             hatch=hatch,
             zorder=style["zorder"],
+            exclude_from_bounds=exclude_from_bounds,
         )
+        if exclude_from_bounds and raw_pts is not None and patch_idx is not None:
+            _register_transformed_patch_record(
+                ax,
+                {
+                    "owner_handle": getattr(ax, "_handle", None),
+                    "layout_key": None,
+                    "raw_pts": [(float(p[0]), float(p[1])) for p in raw_pts],
+                    "transform": style["transform"],
+                    "patch_idx": patch_idx,
+                    "line_idx": None,
+                    "closed_line": False,
+                },
+            )
         return
 
     # Non-solid edge: draw fill-only polygon (if filled/hatched) + dashed closed border.
     if not _is_none_color(fc) or hatch is not None:
+        if exclude_from_bounds and raw_pts is not None:
+            patch_idx = _next_patch_idx(ax)
         ax._handle.add_polygon(
             ax._id,
             arr,
@@ -1584,10 +1824,11 @@ def _emit_closed_polygon(
             alpha=alpha,
             hatch=hatch,
             zorder=style["zorder"],
+            exclude_from_bounds=exclude_from_bounds,
         )
     closed_x = np.append(arr[:, 0], arr[0, 0])
     closed_y = np.append(arr[:, 1], arr[0, 1])
-    ax._handle.add_line(
+    line_idx = ax._handle.add_line(
         ax._id,
         closed_x,
         closed_y,
@@ -1597,7 +1838,25 @@ def _emit_closed_polygon(
         linestyle=ls,
         alpha=alpha,
         zorder=style["zorder"] if style["zorder"] is not None else 1,
+        exclude_from_bounds=exclude_from_bounds,
     )
+    if (
+        exclude_from_bounds
+        and raw_pts is not None
+        and (patch_idx is not None or line_idx is not None)
+    ):
+        _register_transformed_patch_record(
+            ax,
+            {
+                "owner_handle": getattr(ax, "_handle", None),
+                "layout_key": None,
+                "raw_pts": [(float(p[0]), float(p[1])) for p in raw_pts],
+                "transform": style["transform"],
+                "patch_idx": patch_idx,
+                "line_idx": line_idx,
+                "closed_line": True,
+            },
+        )
 
 
 def _record_label(ax: Any, artist: Any) -> None:
@@ -1665,7 +1924,8 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
         and (lw is None or lw > 0.0)
     )
 
-    if abs(angle % 360.0) <= 1e-12 and not dashed:
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    if abs(angle % 360.0) <= 1e-12 and not dashed and not needs_tf:
         p0, p1 = _transform_points(
             ax,
             [(float(rx), float(ry)), (float(rx) + w, float(ry) + h)],
@@ -1687,14 +1947,14 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
         return
 
     if isinstance(patch, Rectangle):
-        corners = patch.get_corners()
+        raw_corners = patch.get_corners()
     else:
         x0, y0 = float(rx), float(ry)
         raw_pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
         if abs(angle % 360.0) > 1e-12:
             rad = math.radians(angle)
             ca, sa = math.cos(rad), math.sin(rad)
-            corners = [
+            raw_corners = [
                 (
                     x0 + (px - x0) * ca - (py - y0) * sa,
                     y0 + (px - x0) * sa + (py - y0) * ca,
@@ -1702,9 +1962,15 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
                 for px, py in raw_pts
             ]
         else:
-            corners = raw_pts
-    corners = _transform_points(ax, corners, style["transform"])
-    _emit_closed_polygon(ax, corners, style)
+            raw_corners = raw_pts
+    corners = _transform_points(ax, raw_corners, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        corners,
+        style,
+        raw_pts=raw_corners if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _draw_circle(ax: Any, patch: Any) -> None:
@@ -1728,8 +1994,9 @@ def _draw_circle(ax: Any, patch: Any) -> None:
         and not _is_none_color(ec)
         and (lw is None or lw > 0.0)
     )
+    needs_tf = _needs_point_transform(ax, style["transform"])
 
-    if not dashed and not _is_axes_transform(ax, style["transform"]):
+    if not dashed and not needs_tf:
         ax._handle.add_circle(
             ax._id,
             cx,
@@ -1744,9 +2011,15 @@ def _draw_circle(ax: Any, patch: Any) -> None:
         )
         return
 
-    pts = _ellipse_points(cx, cy, 2.0 * radius, 2.0 * radius, closed_full=True)
-    pts = _transform_points(ax, pts, style["transform"])
-    _emit_closed_polygon(ax, pts, style)
+    raw_pts = _ellipse_points(cx, cy, 2.0 * radius, 2.0 * radius, closed_full=True)
+    pts = _transform_points(ax, raw_pts, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        pts,
+        style,
+        raw_pts=raw_pts if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _draw_ellipse(ax: Any, patch: Any) -> None:
@@ -1771,7 +2044,7 @@ def _draw_ellipse(ax: Any, patch: Any) -> None:
         if callable(getattr(patch, "get_angle", None))
         else getattr(patch, "angle", 0.0)
     )
-    pts = _ellipse_points(
+    raw_pts = _ellipse_points(
         float(center[0]),
         float(center[1]),
         width,
@@ -1779,8 +2052,15 @@ def _draw_ellipse(ax: Any, patch: Any) -> None:
         angle=angle,
         closed_full=True,
     )
-    pts = _transform_points(ax, pts, style["transform"])
-    _emit_closed_polygon(ax, pts, style)
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        pts,
+        style,
+        raw_pts=raw_pts if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _draw_polygon(ax: Any, patch: Any) -> None:
@@ -1799,18 +2079,26 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
         else getattr(patch, "closed", True)
     )
 
-    pts = [(float(row[0]), float(row[1])) for row in arr]
+    raw_pts = [(float(row[0]), float(row[1])) for row in arr]
     # Matplotlib Polygon.get_xy() appends the closing vertex when closed=True.
     if (
         closed
-        and len(pts) > 3
-        and math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]) <= 1e-12
+        and len(raw_pts) > 3
+        and math.hypot(raw_pts[-1][0] - raw_pts[0][0], raw_pts[-1][1] - raw_pts[0][1])
+        <= 1e-12
     ):
-        pts.pop()
-    pts = _transform_points(ax, pts, style["transform"])
+        raw_pts.pop()
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
 
     if closed:
-        _emit_closed_polygon(ax, pts, style)
+        _emit_closed_polygon(
+            ax,
+            pts,
+            style,
+            raw_pts=raw_pts if needs_tf else None,
+            exclude_from_bounds=needs_tf,
+        )
         return
 
     # Open polygon: optionally fill interior (if fill=True) and stroke open polyline.
@@ -1819,7 +2107,11 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
     lw = style["linewidth"]
     ls = style["linestyle"]
     alpha = style["alpha"]
+    patch_idx: int | None = None
+    line_idx: int | None = None
     if len(pts) >= 3 and (not _is_none_color(fc) or style["hatch"] is not None):
+        if needs_tf:
+            patch_idx = _next_patch_idx(ax)
         ax._handle.add_polygon(
             ax._id,
             np.asarray(pts, dtype=np.float64),
@@ -1829,11 +2121,12 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
             alpha=alpha,
             hatch=style["hatch"],
             zorder=style["zorder"],
+            exclude_from_bounds=needs_tf,
         )
     if not _is_none_color(ec) and ls != "none" and (lw is None or lw > 0.0):
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        ax._handle.add_line(
+        line_idx = ax._handle.add_line(
             ax._id,
             xs,
             ys,
@@ -1843,13 +2136,27 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
             linestyle=ls,
             alpha=alpha,
             zorder=style["zorder"] if style["zorder"] is not None else 1,
+            exclude_from_bounds=needs_tf,
+        )
+    if needs_tf and (patch_idx is not None or line_idx is not None):
+        _register_transformed_patch_record(
+            ax,
+            {
+                "owner_handle": getattr(ax, "_handle", None),
+                "layout_key": None,
+                "raw_pts": raw_pts,
+                "transform": style["transform"],
+                "patch_idx": patch_idx,
+                "line_idx": line_idx,
+                "closed_line": False,
+            },
         )
 
 
 def _draw_regular_polygon(ax: Any, patch: Any) -> None:
     style = _extract_patch_style(patch)
     if isinstance(patch, RegularPolygon):
-        pts = patch.get_verts()
+        raw_pts = patch.get_verts()
     else:
         xy = getattr(patch, "xy", (0.0, 0.0))
         n = max(3, int(getattr(patch, "numVertices", 5)))
@@ -1857,15 +2164,22 @@ def _draw_regular_polygon(ax: Any, patch: Any) -> None:
         orient = float(getattr(patch, "orientation", 0.0))
         base = 0.5 * math.pi + orient
         step = 2.0 * math.pi / n
-        pts = [
+        raw_pts = [
             (
                 float(xy[0]) + r * math.cos(base + k * step),
                 float(xy[1]) + r * math.sin(base + k * step),
             )
             for k in range(n)
         ]
-    pts = _transform_points(ax, pts, style["transform"])
-    _emit_closed_polygon(ax, pts, style)
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        pts,
+        style,
+        raw_pts=raw_pts if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _draw_wedge(ax: Any, patch: Any) -> None:
@@ -1875,7 +2189,7 @@ def _draw_wedge(ax: Any, patch: Any) -> None:
     theta1 = float(getattr(patch, "theta1", 0.0))
     theta2 = float(getattr(patch, "theta2", 360.0))
     width = getattr(patch, "width", None)
-    pts = _wedge_vertices(
+    raw_pts = _wedge_vertices(
         float(center[0]),
         float(center[1]),
         r,
@@ -1883,8 +2197,15 @@ def _draw_wedge(ax: Any, patch: Any) -> None:
         theta2,
         width=None if width is None else float(width),
     )
-    pts = _transform_points(ax, pts, style["transform"])
-    _emit_closed_polygon(ax, pts, style)
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        pts,
+        style,
+        raw_pts=raw_pts if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _draw_arc(ax: Any, patch: Any) -> None:
@@ -1912,7 +2233,7 @@ def _draw_arc(ax: Any, patch: Any) -> None:
     theta1 = float(getattr(patch, "theta1", 0.0))
     theta2 = float(getattr(patch, "theta2", 360.0))
 
-    pts = _ellipse_points(
+    raw_pts = _ellipse_points(
         float(center[0]),
         float(center[1]),
         width,
@@ -1922,7 +2243,8 @@ def _draw_arc(ax: Any, patch: Any) -> None:
         theta2=theta2,
         closed_full=False,
     )
-    pts = _transform_points(ax, pts, style["transform"])
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
     if len(pts) < 2:
         return
 
@@ -1934,7 +2256,7 @@ def _draw_arc(ax: Any, patch: Any) -> None:
     if ls == "none" or (lw is not None and lw <= 0.0):
         return
 
-    ax._handle.add_line(
+    line_idx = ax._handle.add_line(
         ax._id,
         [p[0] for p in pts],
         [p[1] for p in pts],
@@ -1944,7 +2266,21 @@ def _draw_arc(ax: Any, patch: Any) -> None:
         linestyle=ls,
         alpha=style["alpha"],
         zorder=style["zorder"],
+        exclude_from_bounds=needs_tf,
     )
+    if needs_tf and line_idx is not None:
+        _register_transformed_patch_record(
+            ax,
+            {
+                "owner_handle": getattr(ax, "_handle", None),
+                "layout_key": None,
+                "raw_pts": raw_pts,
+                "transform": style["transform"],
+                "patch_idx": None,
+                "line_idx": line_idx,
+                "closed_line": False,
+            },
+        )
 
 
 def _draw_fancy_bbox(ax: Any, patch: Any) -> None:
@@ -1984,7 +2320,7 @@ def _draw_fancy_bbox(ax: Any, patch: Any) -> None:
         if callable(getattr(patch, "get_mutation_aspect", None))
         else getattr(patch, "_mutation_aspect", 1.0)
     )
-    pts = _fancy_bbox_vertices(
+    raw_pts = _fancy_bbox_vertices(
         x,
         y,
         w,
@@ -1993,8 +2329,15 @@ def _draw_fancy_bbox(ax: Any, patch: Any) -> None:
         mutation_scale=mscale,
         mutation_aspect=maspect,
     )
-    pts = _transform_points(ax, pts, style["transform"])
-    _emit_closed_polygon(ax, pts, style)
+    needs_tf = _needs_point_transform(ax, style["transform"])
+    pts = _transform_points(ax, raw_pts, style["transform"])
+    _emit_closed_polygon(
+        ax,
+        pts,
+        style,
+        raw_pts=raw_pts if needs_tf else None,
+        exclude_from_bounds=needs_tf,
+    )
 
 
 def _scale_forward_scalar(v: float, scale_spec: Any) -> float:
@@ -2032,9 +2375,26 @@ def _scale_forward_scalar(v: float, scale_spec: Any) -> float:
             if v == 0.0:
                 return 0.0
             return math.copysign(abs(v) ** g, v)
+        if "Asinh" in scale_spec:
+            lw = max(abs(float(scale_spec["Asinh"].get("linear_width", 1.0))), 1e-12)
+            return math.asinh(v / lw)
+        if "MercatorLat" in scale_spec:
+            th = max(
+                1.0,
+                min(89.9, abs(float(scale_spec["MercatorLat"].get("thresh", 85.0)))),
+            )
+            clamped = min(max(v, -th), th)
+            return math.log(math.tan(0.25 * math.pi + 0.5 * math.radians(clamped)))
     if scale_spec == "Logit":
         p = min(max(v, 1e-12), 1.0 - 1e-12)
         return math.log(p / (1.0 - p))
+    if scale_spec == "Inverse":
+        if v <= 0.0:
+            return math.nan
+        return -1.0 / v
+    if scale_spec == "SineLat":
+        clamped = min(max(v, -90.0), 90.0)
+        return math.sin(math.radians(clamped))
     return v
 
 
@@ -2076,9 +2436,22 @@ def _scale_inverse_scalar(t: float, scale_spec: Any) -> float:
             if t == 0.0:
                 return 0.0
             return math.copysign(abs(t) ** g, t)
+        if "Asinh" in scale_spec:
+            lw = max(abs(float(scale_spec["Asinh"].get("linear_width", 1.0))), 1e-12)
+            tc = min(max(t, -50.0), 50.0)
+            return lw * math.sinh(tc)
+        if "MercatorLat" in scale_spec:
+            tc = min(max(t, -50.0), 50.0)
+            return math.degrees(2.0 * math.atan(math.exp(tc)) - 0.5 * math.pi)
     if scale_spec == "Logit":
         tc = min(max(t, -50.0), 50.0)
         return 1.0 / (1.0 + math.exp(-tc))
+    if scale_spec == "Inverse":
+        if t >= 0.0:
+            return math.nan
+        return -1.0 / t
+    if scale_spec == "SineLat":
+        return math.degrees(math.asin(min(max(t, -1.0), 1.0)))
     return t
 
 
@@ -2281,9 +2654,18 @@ def _display_to_data_pt(
 
 
 def _data_to_display_pt(
-    xd: float, yd: float, state: dict[str, Any], *, is_axes_transform: bool = False
+    xd: float,
+    yd: float,
+    state: dict[str, Any],
+    *,
+    is_axes_transform: bool = False,
+    transform: Any = None,
+    ax: Any = None,
 ) -> tuple[float, float]:
-    """Map data `(xd, yd)` (or axes-fraction `(u, v)`) to display Y-up point `(px, py)`."""
+    """Map data ``(xd, yd)`` (or axes/figure/blended transform coords) to display Y-up point ``(px, py)``."""
+    if transform is not None and ax is not None and not is_axes_transform:
+        conv = _transform_points_with_state(ax, [(xd, yd)], transform, state=state)
+        xd, yd = conv[0]
     if is_axes_transform:
         return (xd * state["width_pt"], yd * state["height_pt"])
     fx = _scale_forward_scalar(xd, state["xscale"])
@@ -2311,13 +2693,25 @@ def _compute_fancy_arrow_display_geometry(
     shrink_a: float,
     shrink_b: float,
     state: dict[str, Any],
+    transform: Any = None,
+    ax: Any = None,
 ) -> dict[str, Any] | None:
     """Compute signed display-point Bezier shaft, exact arc-length shrink, and arrowheads."""
     pa = _data_to_display_pt(
-        pos_a[0], pos_a[1], state, is_axes_transform=is_axes_transform
+        pos_a[0],
+        pos_a[1],
+        state,
+        is_axes_transform=is_axes_transform,
+        transform=transform,
+        ax=ax,
     )
     pb = _data_to_display_pt(
-        pos_b[0], pos_b[1], state, is_axes_transform=is_axes_transform
+        pos_b[0],
+        pos_b[1],
+        state,
+        is_axes_transform=is_axes_transform,
+        transform=transform,
+        ax=ax,
     )
     if not (
         math.isfinite(pa[0])
@@ -2513,19 +2907,235 @@ def _collect_live_figure_axes(fig: Any) -> list[Any]:
 
     for a in getattr(fig, "_axes", ()) or ():
         _visit(a)
-    tracked = getattr(fig, "_fancy_arrow_axes", None)
-    if isinstance(tracked, list):
-        kept: list[Any] = []
-        for a in tracked:
-            if (
-                getattr(a, "_handle", None) is fig_handle
-                and getattr(a, "_figure", None) is fig
-                and getattr(a, "_fancy_arrows", None)
-            ):
-                kept.append(a)
-                _visit(a)
-        fig._fancy_arrow_axes = kept
+    for attr, rec_attr in (
+        ("_fancy_arrow_axes", "_fancy_arrows"),
+        ("_transformed_patch_axes", "_transformed_patches"),
+    ):
+        tracked = getattr(fig, attr, None)
+        if isinstance(tracked, list):
+            kept: list[Any] = []
+            for a in tracked:
+                if (
+                    getattr(a, "_handle", None) is fig_handle
+                    and getattr(a, "_figure", None) is fig
+                    and getattr(a, rec_attr, None)
+                ):
+                    kept.append(a)
+                    _visit(a)
+            setattr(fig, attr, kept)
     return live
+
+
+def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+    """Recompute non-data-transform patch/line/scatter vertices against final solved limits and scales."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    candidates = [
+        a
+        for a in _collect_live_figure_axes(fig)
+        if getattr(a, "_transformed_patches", None)
+    ]
+    if not candidates:
+        return False
+
+    import copy as _copy
+    import json as _json
+
+    # If any axes has transformed Scatter series (which lack a native exclude_from_bounds
+    # flag in Rust), solve layout on a clean clone with those scatter coords blanked and
+    # any temporary scatter-bounds pin lifted so transformed scatter markers NEVER pollute
+    # autoscale even across repeated renders or late plot() calls.
+    has_scatter_recs = any(
+        any(
+            rec.get("owner_handle") is fig_handle and rec.get("scatter_idx") is not None
+            for rec in (getattr(ax, "_transformed_patches", None) or ())
+        )
+        for ax in candidates
+    )
+
+    clean_spec_for_layout: dict[str, Any] | None = None
+    if has_scatter_recs and hasattr(fig_handle, "clone_handle"):
+        clean_spec_for_layout = _copy.deepcopy(spec_doc)
+        for ax in candidates:
+            if getattr(ax, "_handle", None) is not fig_handle:
+                continue
+            records = getattr(ax, "_transformed_patches", None) or ()
+            s_recs = [
+                r
+                for r in records
+                if r.get("owner_handle") is fig_handle
+                and r.get("scatter_idx") is not None
+            ]
+            if not s_recs:
+                continue
+            c_ax_spec, _, _ = _find_axes_spec_and_host(
+                clean_spec_for_layout, int(ax._id)
+            )
+            if c_ax_spec is None:
+                continue
+            c_series = c_ax_spec.get("series")
+            if isinstance(c_series, list):
+                for rec in s_recs:
+                    s_idx = rec.get("scatter_idx")
+                    if (
+                        isinstance(s_idx, int)
+                        and 0 <= s_idx < len(c_series)
+                        and isinstance(c_series[s_idx], dict)
+                        and isinstance(c_series[s_idx].get("Scatter"), dict)
+                    ):
+                        sc_body = c_series[s_idx]["Scatter"]
+                        n_sc = len(rec.get("raw_pts") or ())
+                        sc_body["x"] = [None] * n_sc
+                        sc_body["y"] = [None] * n_sc
+            c_cfg = c_ax_spec.get("config")
+            if isinstance(c_cfg, dict):
+                pin_x = getattr(ax, "_scatter_pinned_xlim", None)
+                if (
+                    not getattr(ax, "_user_xlim", False)
+                    and pin_x is not None
+                    and c_cfg.get("xlim") == pin_x
+                ):
+                    c_cfg["xlim"] = None
+                pin_y = getattr(ax, "_scatter_pinned_ylim", None)
+                if (
+                    not getattr(ax, "_user_ylim", False)
+                    and pin_y is not None
+                    and c_cfg.get("ylim") == pin_y
+                ):
+                    c_cfg["ylim"] = None
+
+    try:
+        if clean_spec_for_layout is not None:
+            tmp_h = fig_handle.clone_handle()
+            tmp_h.restore_from_json(_json.dumps(clean_spec_for_layout))
+            layout_doc = _json.loads(tmp_h.layout_json())
+        else:
+            layout_doc = _json.loads(fig_handle.layout_json())
+    except Exception:
+        return False
+
+    dirty = False
+    for ax in candidates:
+        if getattr(ax, "_handle", None) is not fig_handle:
+            continue
+        records = getattr(ax, "_transformed_patches", None)
+        if not records:
+            continue
+        ax_id = int(ax._id)
+        spec_for_state = (
+            clean_spec_for_layout if clean_spec_for_layout is not None else spec_doc
+        )
+        state = _extract_cartesian_transform_state(spec_for_state, layout_doc, ax_id)
+        if state is None:
+            continue
+        ax_spec, _, _ = _find_axes_spec_and_host(spec_doc, ax_id)
+        if ax_spec is None:
+            continue
+        series_list = ax_spec.get("series")
+        patches_list = ax_spec.get("patches")
+        ax_lay, host_lay, _ = _find_axes_layout_with_host(layout_doc, ax_id)
+        pb_ref = (
+            (host_lay.get("plot_box") if host_lay is not None else None)
+            or (ax_lay.get("plot_box") if ax_lay is not None else None)
+            or {}
+        )
+        cur_key = (
+            state["layout_key"],
+            round(float(layout_doc.get("figure_width_pt", 0.0)), 4),
+            round(float(layout_doc.get("figure_height_pt", 0.0)), 4),
+            round(float(pb_ref.get("x", 0.0)), 4),
+            round(float(pb_ref.get("y", 0.0)), 4),
+        )
+
+        ax_has_scatter = False
+        for rec in records:
+            if rec.get("owner_handle") is not fig_handle:
+                continue
+            if rec.get("scatter_idx") is not None:
+                ax_has_scatter = True
+            if rec.get("layout_key") == cur_key:
+                continue
+            raw_pts = rec.get("raw_pts")
+            tf = rec.get("transform")
+            if not raw_pts:
+                continue
+            pts = _transform_points_with_state(
+                ax, raw_pts, tf, state=state, layout_doc=layout_doc
+            )
+            if not all(math.isfinite(p[0]) and math.isfinite(p[1]) for p in pts):
+                continue
+
+            p_idx = rec.get("patch_idx")
+            if (
+                p_idx is not None
+                and isinstance(patches_list, list)
+                and 0 <= p_idx < len(patches_list)
+                and isinstance(patches_list[p_idx], dict)
+                and isinstance(patches_list[p_idx].get("Polygon"), dict)
+            ):
+                poly_body = patches_list[p_idx]["Polygon"]
+                poly_body["points"] = [[float(p[0]), float(p[1])] for p in pts]
+                dirty = True
+
+            l_idx = rec.get("line_idx")
+            if (
+                l_idx is not None
+                and isinstance(series_list, list)
+                and 0 <= l_idx < len(series_list)
+                and isinstance(series_list[l_idx], dict)
+                and isinstance(series_list[l_idx].get("Line"), dict)
+            ):
+                line_body = series_list[l_idx]["Line"]
+                xs = [float(p[0]) for p in pts]
+                ys = [float(p[1]) for p in pts]
+                if rec.get("closed_line") and pts:
+                    xs.append(float(pts[0][0]))
+                    ys.append(float(pts[0][1]))
+                line_body["x"] = xs
+                line_body["y"] = ys
+                dirty = True
+
+            s_idx = rec.get("scatter_idx")
+            if (
+                s_idx is not None
+                and isinstance(series_list, list)
+                and 0 <= s_idx < len(series_list)
+                and isinstance(series_list[s_idx], dict)
+                and isinstance(series_list[s_idx].get("Scatter"), dict)
+            ):
+                sc_body = series_list[s_idx]["Scatter"]
+                sc_body["x"] = [float(p[0]) for p in pts]
+                sc_body["y"] = [float(p[1]) for p in pts]
+                dirty = True
+
+            rec["layout_key"] = cur_key
+
+        if ax_has_scatter:
+            cfg = ax_spec.get("config")
+            if isinstance(cfg, dict):
+                cur_xlim = cfg.get("xlim")
+                pin_x = getattr(ax, "_scatter_pinned_xlim", None)
+                if not getattr(ax, "_user_xlim", False) and (
+                    cur_xlim is None or (pin_x is not None and cur_xlim == pin_x)
+                ):
+                    clean_xlim = [float(state["x0"]), float(state["x1"])]
+                    if cur_xlim != clean_xlim:
+                        cfg["xlim"] = clean_xlim
+                        dirty = True
+                    ax._scatter_pinned_xlim = clean_xlim
+                cur_ylim = cfg.get("ylim")
+                pin_y = getattr(ax, "_scatter_pinned_ylim", None)
+                if not getattr(ax, "_user_ylim", False) and (
+                    cur_ylim is None or (pin_y is not None and cur_ylim == pin_y)
+                ):
+                    clean_ylim = [float(state["y0"]), float(state["y1"])]
+                    if cur_ylim != clean_ylim:
+                        cfg["ylim"] = clean_ylim
+                        dirty = True
+                    ax._scatter_pinned_ylim = clean_ylim
+
+    return dirty
 
 
 def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
@@ -2562,7 +3172,19 @@ def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
             continue
         series_list = ax_spec.get("series")
         patches_list = ax_spec.get("patches")
-        cur_key = state["layout_key"]
+        ax_lay, host_lay, _ = _find_axes_layout_with_host(layout_doc, ax_id)
+        pb_ref = (
+            (host_lay.get("plot_box") if host_lay is not None else None)
+            or (ax_lay.get("plot_box") if ax_lay is not None else None)
+            or {}
+        )
+        cur_key = (
+            state["layout_key"],
+            round(float(layout_doc.get("figure_width_pt", 0.0)), 4),
+            round(float(layout_doc.get("figure_height_pt", 0.0)), 4),
+            round(float(pb_ref.get("x", 0.0)), 4),
+            round(float(pb_ref.get("y", 0.0)), 4),
+        )
 
         for rec in records:
             if rec.get("owner_handle") is not fig_handle:
@@ -2582,6 +3204,8 @@ def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
                 shrink_a=rec["shrink_a"],
                 shrink_b=rec["shrink_b"],
                 state=state,
+                transform=rec.get("transform"),
+                ax=ax,
             )
             if geom is None:
                 continue
@@ -2736,10 +3360,11 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     raw_a = (float(pair[0][0]), float(pair[0][1]))
     raw_b = (float(pair[1][0]), float(pair[1][1]))
     is_axes_tf = _is_axes_transform(ax, style["transform"])
+    needs_tf = is_axes_tf or _needs_point_transform(ax, style["transform"])
 
-    if not is_axes_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
+    if not needs_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
         return
-    if is_axes_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
+    if needs_tf and math.hypot(raw_b[0] - raw_a[0], raw_b[1] - raw_a[1]) <= 1e-12:
         return
 
     arrowstyle = (
@@ -2794,7 +3419,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         and (head_a or head_b)
         and shrink_a <= 0.0
         and shrink_b <= 0.0
-        and not is_axes_tf
+        and not needs_tf
     ):
         col_alpha = _apply_alpha_to_color(col, alpha)
         if head_b and not head_a:
@@ -2894,6 +3519,8 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
         shrink_a=shrink_a,
         shrink_b=shrink_b,
         state=state,
+        transform=style["transform"] if needs_tf and not is_axes_tf else None,
+        ax=ax,
     )
     if geom is None:
         # Placeholder geometry when coordinates are outside current default limits (e.g. log
@@ -2986,6 +3613,9 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                     "pos_a": raw_a,
                     "pos_b": raw_b,
                     "is_axes_transform": is_axes_tf,
+                    "transform": style["transform"]
+                    if needs_tf and not is_axes_tf
+                    else None,
                     "rad": rad,
                     "head_a": head_a,
                     "head_b": head_b,
@@ -3004,8 +3634,8 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     # Decouple autolimits from curved Bezier bulge and arrowhead polygons so repeated renders
     # converge in 1 pass to an exact fixed point (using only fixed user endpoints posA/posB).
     shaft_bounds_override: tuple[list[float], list[float]] | None = None
-    shaft_exclude_bounds = is_axes_tf
-    if not is_axes_tf:
+    shaft_exclude_bounds = needs_tf
+    if not needs_tf:
         shaft_bounds_override = (
             [min(raw_a[0], raw_b[0]), max(raw_a[0], raw_b[0])],
             [min(raw_a[1], raw_b[1]), max(raw_a[1], raw_b[1])],
@@ -3101,6 +3731,9 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 "pos_a": raw_a,
                 "pos_b": raw_b,
                 "is_axes_transform": is_axes_tf,
+                "transform": style["transform"]
+                if needs_tf and not is_axes_tf
+                else None,
                 "rad": rad,
                 "head_a": head_a,
                 "head_b": head_b,
@@ -3139,12 +3772,10 @@ def _draw_line2d(ax: Any, line: Any) -> None:
 
     get_tf = getattr(line, "get_transform", None)
     transform = get_tf() if callable(get_tf) else getattr(line, "transform", None)
-    if _is_axes_transform(ax, transform):
-        pts = _transform_points(
-            ax,
-            [(float(xv), float(yv)) for xv, yv in zip(x_arr, y_arr)],
-            transform,
-        )
+    needs_tf = _needs_point_transform(ax, transform)
+    raw_pts = [(float(xv), float(yv)) for xv, yv in zip(x_arr, y_arr)]
+    if needs_tf:
+        pts = _transform_points(ax, raw_pts, transform)
         x_arr = np.asarray([p[0] for p in pts], dtype=np.float64)
         y_arr = np.asarray([p[1] for p in pts], dtype=np.float64)
 
@@ -3205,7 +3836,7 @@ def _draw_line2d(ax: Any, line: Any) -> None:
         else None
     )
 
-    ax._handle.add_line(
+    line_idx = ax._handle.add_line(
         ax._id,
         x_arr,
         y_arr,
@@ -3221,7 +3852,21 @@ def _draw_line2d(ax: Any, line: Any) -> None:
         alpha=alpha,
         step=step,
         zorder=zorder,
+        exclude_from_bounds=needs_tf,
     )
+    if needs_tf and line_idx is not None:
+        _register_transformed_patch_record(
+            ax,
+            {
+                "owner_handle": getattr(ax, "_handle", None),
+                "layout_key": None,
+                "raw_pts": raw_pts,
+                "transform": transform,
+                "patch_idx": None,
+                "line_idx": line_idx,
+                "closed_line": False,
+            },
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -3319,12 +3964,16 @@ def draw_patch(ax: Any, patch: Any) -> Any:
     if callable(get_verts):
         style = _extract_patch_style(patch)
         raw_verts = np.asarray(get_verts(), dtype=np.float64).reshape(-1, 2)
-        pts = _transform_points(
+        raw_pts = [(float(r[0]), float(r[1])) for r in raw_verts]
+        needs_tf = _needs_point_transform(ax, style["transform"])
+        pts = _transform_points(ax, raw_pts, style["transform"])
+        _emit_closed_polygon(
             ax,
-            [(float(r[0]), float(r[1])) for r in raw_verts],
-            style["transform"],
+            pts,
+            style,
+            raw_pts=raw_pts if needs_tf else None,
+            exclude_from_bounds=needs_tf,
         )
-        _emit_closed_polygon(ax, pts, style)
     return patch
 
 
