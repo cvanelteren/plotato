@@ -145,6 +145,11 @@ export Figure,
     cytometry_gate!,
     journal_preset!,
     adjust_text!,
+    Spacer,
+    spacer,
+    compose,
+    compose_h,
+    compose_v,
     to_svg,
     to_png,
     to_png_cpu,
@@ -165,6 +170,7 @@ const _LIB_HANDLE = Ref{Ptr{Cvoid}}(C_NULL)
 const _RETIRED_LIB_HANDLES = Ptr{Cvoid}[]
 const _HANDLES_CREATED = Ref{Bool}(false)
 const _SYM_CACHE = Dict{Symbol, Ptr{Cvoid}}()
+const _OPT_SYM_CACHE = Dict{Symbol, Ptr{Cvoid}}()
 
 function _jll_lib_path()::Union{String, Nothing}
     try
@@ -240,6 +246,7 @@ function set_library!(path::AbstractString)
             _LIB_HANDLE[] = C_NULL
         end
         empty!(_SYM_CACHE)
+        empty!(_OPT_SYM_CACHE)
         _LIB_PATH[] = String(path)
     end
     return path
@@ -267,6 +274,14 @@ function _sym(name::Symbol)::Ptr{Cvoid}
     lock(_LIB_LOCK) do
         return get!(_SYM_CACHE, name) do
             Libdl.dlsym(_ensure_loaded(), name)
+        end
+    end
+end
+
+function _opt_sym(name::Symbol)::Ptr{Cvoid}
+    lock(_LIB_LOCK) do
+        return get!(_OPT_SYM_CACHE, name) do
+            Libdl.dlsym_e(_ensure_loaded(), name)
         end
     end
 end
@@ -626,12 +641,29 @@ end
 function Base.getindex(fig::Figure, idx::Integer)::Axes
     total = fig.nrows * fig.ncols
     (1 <= idx <= total) || throw(BoundsError(fig, idx))
-    return Axes(fig, UInt32(idx - 1))
+    row = div(Int(idx) - 1, fig.ncols) + 1
+    col = mod(Int(idx) - 1, fig.ncols) + 1
+    return fig[row, col]
 end
 
 function Base.getindex(fig::Figure, row::Integer, col::Integer)::Axes
     (1 <= row <= fig.nrows && 1 <= col <= fig.ncols) ||
         throw(BoundsError(fig, (row, col)))
+    fn = _opt_sym(:plotato_figure_axes_at_cell)
+    if fn != C_NULL
+        ax_id = GC.@preserve fig ccall(
+            fn,
+            Int32,
+            (Ptr{Cvoid}, UInt32, UInt32),
+            fig,
+            UInt32(row - 1),
+            UInt32(col - 1),
+        )
+        if ax_id < 0
+            error("Plotato error: $(_last_error())")
+        end
+        return Axes(fig, UInt32(ax_id))
+    end
     linear = (row - 1) * fig.ncols + (col - 1)
     return Axes(fig, UInt32(linear))
 end
@@ -6634,5 +6666,349 @@ function savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)::String
     end
     return String(path)
 end
+
+# ---------------------------------------------------------------------------
+# Patchwork figure composition (`compose`, `compose_h`, `compose_v`, `|`, `/`)
+# ---------------------------------------------------------------------------
+
+"""
+    Spacer
+
+Empty placeholder cell for patchwork figure composition. Construct with [`spacer()`](@ref).
+"""
+struct Spacer end
+
+"""
+    spacer() -> Spacer
+
+Create an empty spacer cell for patchwork figure composition (`spacer() | fig`,
+`fig / spacer()`, or inside `compose(...)`).
+"""
+spacer() = Spacer()
+
+function _compose_item_ptr(item)::Ptr{Cvoid}
+    if item isa Figure
+        return _check_handle(item)
+    elseif item isa Spacer || item === nothing
+        return C_NULL
+    else
+        throw(
+            ArgumentError(
+                "compose elements must be Figure, Spacer, or nothing, got $(typeof(item))",
+            ),
+        )
+    end
+end
+
+function _wrap_composed_figure(ptr::Ptr{Cvoid}, default_dpi::Float64)::Figure
+    fig = Figure(ptr, 1, 1, default_dpi)
+    spec_json = to_json(fig)
+    m_grid = match(r"\"grid\"\s*:\s*\{[^}]*\"nrows\"\s*:\s*(\d+)\s*,\s*\"ncols\"\s*:\s*(\d+)", spec_json)
+    if m_grid !== nothing
+        fig.nrows = parse(Int, m_grid.captures[1])
+        fig.ncols = parse(Int, m_grid.captures[2])
+    end
+    m_dpi = match(r"\"dpi\"\s*:\s*([0-9]+(?:\.[0-9]+)?)", spec_json)
+    if m_dpi !== nothing
+        fig.dpi = parse(Float64, m_dpi.captures[1])
+    end
+    return fig
+end
+
+function _first_dpi(items)::Float64
+    for item in items
+        if item isa Figure
+            return item.dpi
+        end
+    end
+    return 150.0
+end
+
+function _validate_ratios(ratios, name::AbstractString)::Vector{Float64}
+    vec = collect(Float64, ratios)
+    for (i, r) in enumerate(vec)
+        if !isfinite(r) || r <= 0.0
+            throw(ArgumentError("$name[$i] must be finite and > 0, got $r"))
+        end
+    end
+    return vec
+end
+
+"""
+    compose_h(figs; width_ratios=nothing) -> Figure
+
+Compose figures horizontally (`figs[1] | figs[2] | ...`), non-destructively.
+Elements may be [`Figure`](@ref), [`Spacer`](@ref), or `nothing`.
+"""
+function compose_h(figs::AbstractVector; width_ratios = nothing)::Figure
+    isempty(figs) && throw(ArgumentError("compose_h requires at least one figure"))
+    kept = Any[f for f in figs]
+    ptrs = Ptr{Cvoid}[_compose_item_ptr(f) for f in kept]
+    wr_vec = width_ratios === nothing ? Float64[] : _validate_ratios(width_ratios, "width_ratios")
+    if width_ratios !== nothing && length(wr_vec) != length(ptrs)
+        throw(
+            ArgumentError(
+                "width_ratios length ($(length(wr_vec))) must match figs length ($(length(ptrs)))",
+            ),
+        )
+    end
+    wr_ptr = width_ratios === nothing ? Ptr{Cdouble}(C_NULL) : pointer(wr_vec)
+    out_ptr = GC.@preserve kept ptrs wr_vec ccall(
+        _sym(:plotato_compose_h),
+        Ptr{Cvoid},
+        (Ptr{Ptr{Cvoid}}, Csize_t, Ptr{Cdouble}),
+        ptrs,
+        Csize_t(length(ptrs)),
+        wr_ptr,
+    )
+    return _wrap_composed_figure(out_ptr, _first_dpi(kept))
+end
+
+"""
+    compose_v(figs; height_ratios=nothing) -> Figure
+
+Compose figures vertically (`figs[1] / figs[2] / ...`), non-destructively.
+Elements may be [`Figure`](@ref), [`Spacer`](@ref), or `nothing`.
+"""
+function compose_v(figs::AbstractVector; height_ratios = nothing)::Figure
+    isempty(figs) && throw(ArgumentError("compose_v requires at least one figure"))
+    kept = Any[f for f in figs]
+    ptrs = Ptr{Cvoid}[_compose_item_ptr(f) for f in kept]
+    hr_vec = height_ratios === nothing ? Float64[] : _validate_ratios(height_ratios, "height_ratios")
+    if height_ratios !== nothing && length(hr_vec) != length(ptrs)
+        throw(
+            ArgumentError(
+                "height_ratios length ($(length(hr_vec))) must match figs length ($(length(ptrs)))",
+            ),
+        )
+    end
+    hr_ptr = height_ratios === nothing ? Ptr{Cdouble}(C_NULL) : pointer(hr_vec)
+    out_ptr = GC.@preserve kept ptrs hr_vec ccall(
+        _sym(:plotato_compose_v),
+        Ptr{Cvoid},
+        (Ptr{Ptr{Cvoid}}, Csize_t, Ptr{Cdouble}),
+        ptrs,
+        Csize_t(length(ptrs)),
+        hr_ptr,
+    )
+    return _wrap_composed_figure(out_ptr, _first_dpi(kept))
+end
+
+function _compose_grid_flat(
+    kept::Vector{Any},
+    nrows::Int,
+    ncols::Int;
+    width_ratios = nothing,
+    height_ratios = nothing,
+    abc = nothing,
+    suptitle = nothing,
+    collect_legends = nothing,
+)::Figure
+    ptrs = Ptr{Cvoid}[_compose_item_ptr(f) for f in kept]
+    wr_vec = width_ratios === nothing ? Float64[] : _validate_ratios(width_ratios, "width_ratios")
+    if width_ratios !== nothing && length(wr_vec) != ncols
+        throw(
+            ArgumentError(
+                "width_ratios length ($(length(wr_vec))) must match ncols ($ncols)",
+            ),
+        )
+    end
+    hr_vec = height_ratios === nothing ? Float64[] : _validate_ratios(height_ratios, "height_ratios")
+    if height_ratios !== nothing && length(hr_vec) != nrows
+        throw(
+            ArgumentError(
+                "height_ratios length ($(length(hr_vec))) must match nrows ($nrows)",
+            ),
+        )
+    end
+    abc_str = if abc === nothing || abc === false
+        nothing
+    elseif abc === true
+        "a"
+    else
+        String(abc)
+    end
+    sup_str = suptitle === nothing ? nothing : String(suptitle)
+    leg_str = if collect_legends === nothing || collect_legends === false
+        nothing
+    elseif collect_legends === true
+        "bottom"
+    else
+        String(collect_legends)
+    end
+
+    wr_ptr = width_ratios === nothing ? Ptr{Cdouble}(C_NULL) : pointer(wr_vec)
+    hr_ptr = height_ratios === nothing ? Ptr{Cdouble}(C_NULL) : pointer(hr_vec)
+    out_ptr = GC.@preserve kept ptrs wr_vec hr_vec abc_str sup_str leg_str ccall(
+        _sym(:plotato_compose_grid),
+        Ptr{Cvoid},
+        (
+            Ptr{Ptr{Cvoid}},
+            Csize_t,
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cchar},
+            Ptr{Cchar},
+            Ptr{Cchar},
+        ),
+        ptrs,
+        Csize_t(nrows),
+        Csize_t(ncols),
+        wr_ptr,
+        hr_ptr,
+        _cchar_ptr(abc_str),
+        _cchar_ptr(sup_str),
+        _cchar_ptr(leg_str),
+    )
+    return _wrap_composed_figure(out_ptr, _first_dpi(kept))
+end
+
+"""
+    compose(grid; width_ratios=nothing, height_ratios=nothing, abc=nothing, suptitle=nothing, collect_legends=nothing) -> Figure
+
+Compose a 2D `Matrix` of figures/spacers, a `Vector` of row vectors (including jagged rows),
+or a 1D `Vector` of figures into a unified publication plate.
+"""
+function compose(
+    grid::AbstractMatrix;
+    width_ratios = nothing,
+    height_ratios = nothing,
+    abc = nothing,
+    suptitle = nothing,
+    collect_legends = nothing,
+)::Figure
+    nrows, ncols = size(grid)
+    (nrows >= 1 && ncols >= 1) || throw(ArgumentError("compose grid must be non-empty"))
+    # Flatten column-major Julia matrix into row-major C ABI order.
+    flat = Vector{Any}(undef, nrows * ncols)
+    idx = 1
+    for r in 1:nrows
+        for c in 1:ncols
+            flat[idx] = grid[r, c]
+            idx += 1
+        end
+    end
+    return _compose_grid_flat(
+        flat,
+        nrows,
+        ncols;
+        width_ratios = width_ratios,
+        height_ratios = height_ratios,
+        abc = abc,
+        suptitle = suptitle,
+        collect_legends = collect_legends,
+    )
+end
+
+function compose(
+    grid::AbstractVector;
+    width_ratios = nothing,
+    height_ratios = nothing,
+    abc = nothing,
+    suptitle = nothing,
+    collect_legends = nothing,
+)::Figure
+    isempty(grid) && throw(ArgumentError("compose layout must be non-empty"))
+    if width_ratios !== nothing
+        _validate_ratios(width_ratios, "width_ratios")
+    end
+    if height_ratios !== nothing
+        _validate_ratios(height_ratios, "height_ratios")
+    end
+    if all(x -> x isa AbstractVector, grid)
+        nrows = length(grid)
+        row_lens = [length(row) for row in grid]
+        any(==(0), row_lens) && throw(ArgumentError("compose grid rows must be non-empty"))
+        if all(==(row_lens[1]), row_lens)
+            ncols = row_lens[1]
+            flat = Vector{Any}(undef, nrows * ncols)
+            idx = 1
+            for r in 1:nrows
+                row = grid[r]
+                for c in 1:ncols
+                    flat[idx] = row[c]
+                    idx += 1
+                end
+            end
+            return _compose_grid_flat(
+                flat,
+                nrows,
+                ncols;
+                width_ratios = width_ratios,
+                height_ratios = height_ratios,
+                abc = abc,
+                suptitle = suptitle,
+                collect_legends = collect_legends,
+            )
+        else
+            # Jagged rows: compose each non-empty multi-element row horizontally,
+            # collapse all-spacer rows cleanly to a single Spacer, then stack vertically.
+            row_figs = Vector{Any}(undef, nrows)
+            temps = Figure[]
+            try
+                for (r_idx, row) in enumerate(grid)
+                    if length(row) == 1
+                        row_figs[r_idx] = row[1]
+                    elseif all(x -> x isa Spacer || x === nothing, row)
+                        if width_ratios !== nothing && length(width_ratios) != length(row)
+                            throw(
+                                ArgumentError(
+                                    "width_ratios length ($(length(width_ratios))) does not match row $r_idx length ($(length(row)))",
+                                ),
+                            )
+                        end
+                        row_figs[r_idx] = Spacer()
+                    else
+                        row_wr = if width_ratios === nothing
+                            nothing
+                        elseif length(width_ratios) == length(row)
+                            width_ratios
+                        else
+                            throw(
+                                ArgumentError(
+                                    "width_ratios length ($(length(width_ratios))) does not match row $r_idx length ($(length(row)))",
+                                ),
+                            )
+                        end
+                        rf = compose_h(row; width_ratios = row_wr)
+                        push!(temps, rf)
+                        row_figs[r_idx] = rf
+                    end
+                end
+                return _compose_grid_flat(
+                    row_figs,
+                    nrows,
+                    1;
+                    width_ratios = nothing,
+                    height_ratios = height_ratios,
+                    abc = abc,
+                    suptitle = suptitle,
+                    collect_legends = collect_legends,
+                )
+            finally
+                for tf in temps
+                    free!(tf)
+                end
+            end
+        end
+    else
+        # 1D horizontal row
+        flat = Any[x for x in grid]
+        return _compose_grid_flat(
+            flat,
+            1,
+            length(flat);
+            width_ratios = width_ratios,
+            height_ratios = height_ratios,
+            abc = abc,
+            suptitle = suptitle,
+            collect_legends = collect_legends,
+        )
+    end
+end
+
+Base.:|(a::Union{Figure, Spacer}, b::Union{Figure, Spacer})::Figure = compose_h(Any[a, b])
+Base.:/(a::Union{Figure, Spacer}, b::Union{Figure, Spacer})::Figure = compose_v(Any[a, b])
 
 end # module Plotato

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 380,
+    "python_top": 384,
     "python_figure": 53,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 735,
-    "rust": 281,
-    "julia": 131,
-    "c_abi": 125,
-    "all": 1272
+    "python_total": 739,
+    "rust": 289,
+    "julia": 136,
+    "c_abi": 129,
+    "all": 1293
   },
   "python": {
     "top_level": [
@@ -859,6 +859,42 @@
         ],
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\n\ndata = np.outer(np.linspace(0, 1, 20), np.linspace(0, 1, 20))\ncmap = plt.Colormap(\"Viridis\", left=0.1, right=0.9, discrete=8)\nfig, ax = plt.subplots()\nm = ax.imshow(data, cmap=cmap)\nfig.colorbar(m, ax=ax)\nfig.savefig(\"colormap.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-composegroup",
+        "symbol": "plt.ComposeGroup",
+        "name": "ComposeGroup",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.ComposeGroup(kind, children, ratios=None)",
+        "full_signature": "plt.ComposeGroup(kind, children, ratios=None)",
+        "desc": "Explicit horizontal (`\"h\"`) or vertical (`\"v\"`) composition node with optional ratios.",
+        "full_desc": "Explicit horizontal (`\"h\"`) or vertical (`\"v\"`) composition node with optional ratios.",
+        "params": [
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "children",
+            "type": "Sequence[Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "ratios",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.ComposeGroup(kind, children)",
         "icon": ""
       },
       {
@@ -4538,6 +4574,23 @@
         "icon": "/generated/plot_types/proj_ortho.svg"
       },
       {
+        "slug": "plt-spacer",
+        "symbol": "plt.Spacer",
+        "name": "Spacer",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.Spacer()",
+        "full_signature": "plt.Spacer()",
+        "desc": "Empty spacer cell for patchwork figure composition.",
+        "full_desc": "Empty spacer cell for patchwork figure composition.\n\nUse :func:`spacer` (or `None`) inside :func:`compose` or with `|` / `/`\noperators to reserve an empty grid cell without creating axes.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.Spacer()",
+        "icon": ""
+      },
+      {
         "slug": "plt-stereographic",
         "symbol": "plt.Stereographic",
         "name": "Stereographic",
@@ -6935,6 +6988,108 @@
         "params": [],
         "returns": "Mapping-like colormap registry object.",
         "example": "import numpy as np\nimport plotato as plt\n\ncmap = plt.colormaps[\"Viridis\"]\nx = np.linspace(-2, 2, 50)\nX, Y = np.meshgrid(x, x)\nfig, ax = plt.subplots()\nax.imshow(np.sin(X) * np.cos(Y), cmap=cmap, colorbar=\"r\")\nfig.save(\"colormaps_lookup.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-compose",
+        "symbol": "plt.compose",
+        "name": "compose",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.compose(layout, width_ratios=None, height_ratios=None, abc=None, abcloc=None, suptitle=None, coll, ...)",
+        "full_signature": "plt.compose(layout, width_ratios=None, height_ratios=None, abc=None, abcloc=None, suptitle=None, collect_legends=None, wspace=None, hspace=None, figsize=None, align_labels=None, align_row_titles=None, share_x=None, share_y=None)",
+        "desc": "Compose multiple :class:`~plotato.Figure` objects into a unified publication plate.",
+        "full_desc": "Compose multiple :class:`~plotato.Figure` objects into a unified publication plate.\n\nComposition is strictly non-destructive: all input figures (including pending queued\nguides and live arrows) remain intact and reusable.",
+        "params": [
+          {
+            "name": "layout",
+            "type": "Any",
+            "default": "",
+            "desc": "Layout specification: - A 2D list of rows ``[[fig_a, fig_b], [fig_c]]`` (supports jagged rows, :func:`spacer`, ``None``, and nested :class:`ComposeGroup` nodes), - A 1D list ``[fig_a, fig_b]`` (horizontal stack), - A single :class:`~plotato.Figure` or :class:`ComposeGroup`."
+          },
+          {
+            "name": "width_ratios",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Relative horizontal weights for columns (all values must be finite and ``> 0``)."
+          },
+          {
+            "name": "height_ratios",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Relative vertical weights for rows (all values must be finite and ``> 0``)."
+          },
+          {
+            "name": "abc",
+            "type": "bool | str | None",
+            "default": "None",
+            "desc": "Automatic panel lettering style (e.g. ``True`` -> ``\"a\"``, ``\"(a)\"``, ``\"A.\"``)."
+          },
+          {
+            "name": "abcloc",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Panel label location (e.g. ``\"ul\"``, ``\"l\"``, ``\"ur\"``)."
+          },
+          {
+            "name": "suptitle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Super-title placed above the composed plate."
+          },
+          {
+            "name": "collect_legends",
+            "type": "bool | str | None",
+            "default": "None",
+            "desc": "When ``True`` (defaults to ``\"bottom\"``) or a side string (``\"b\"``, ``\"r\"``, ``\"t\"``, ``\"l\"``), collects explicit legends and labeled series across child figures, deduplicates matching swatches, removes collected per-axes legends, and emits one unified figure legend."
+          },
+          {
+            "name": "wspace",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hspace",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "figsize",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Explicit composed figure size ``(width_in, height_in)`` in inches."
+          },
+          {
+            "name": "align_labels",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Align axis labels across columns/rows."
+          },
+          {
+            "name": "align_row_titles",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Align subplot titles horizontally across each row."
+          },
+          {
+            "name": "share_x",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "share_y",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Figure A new unified :class:`~plotato.Figure` ready for rendering, styling, or :meth:`~plotato.Figure.apply_journal`.",
+        "example": "import plotato as plt\n\nresult = plt.compose(layout)",
         "icon": ""
       },
       {
@@ -11247,6 +11402,23 @@
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nx = [1, 2, 3, 4]\ny = [2, 3, 1, 4]\nvals = np.array([10.0, 30.0, 60.0, 100.0])\nfig, ax = plt.subplots()\nax.scatter(x, y, s=vals * 2)\nplt.sizelegend(ax, values=vals, smin=20, smax=200, title=\"Magnitude\")\nplt.show()",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "plt-spacer-2",
+        "symbol": "plt.spacer",
+        "name": "spacer",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.spacer()",
+        "full_signature": "plt.spacer()",
+        "desc": "Return an empty :class:`Spacer` cell for patchwork figure composition.",
+        "full_desc": "Return an empty :class:`Spacer` cell for patchwork figure composition.",
+        "params": [],
+        "returns": "Spacer",
+        "example": "import plotato as plt\n\nresult = plt.spacer()",
+        "icon": ""
       },
       {
         "slug": "plt-specgram",
@@ -30673,7 +30845,7 @@
         "kind": "method",
         "signature": "ax.cla()",
         "full_signature": "ax.cla()",
-        "desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.",
+        "desc": "Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes.",
         "full_desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.\n\nRemoves all plotted series, patches, annotations, insets, and guide lines from the axes. Preserves the figure layout while resetting the axes contents for reuse.",
         "params": [],
         "returns": "Axes",
@@ -30720,7 +30892,7 @@
         "kind": "method",
         "signature": "ax.clear()",
         "full_signature": "ax.clear()",
-        "desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.",
+        "desc": "Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes.",
         "full_desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.\n\nRemoves all plotted series, patches, annotations, insets, and axes-level guides from the axes. The axes object remains attached to its figure so you can plot new data into it.",
         "params": [],
         "returns": "Axes",
@@ -50344,6 +50516,142 @@
       "icon": ""
     },
     {
+      "slug": "rust-figure-to_compose_node",
+      "symbol": "Figure::to_compose_node",
+      "name": "to_compose_node",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_compose_node(&self) -> ComposeNode",
+      "full_signature": "pub fn to_compose_node(&self) -> ComposeNode",
+      "desc": "Clone this figure non-destructively into a [`ComposeNode`] leaf for patchwork composition.",
+      "full_desc": "Clone this figure non-destructively into a [`ComposeNode`] leaf for patchwork composition.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_compose_node(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-try_compose",
+      "symbol": "Figure::try_compose",
+      "name": "try_compose",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn try_compose(root: &ComposeNode, opts: &ComposeOptions) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn try_compose(root: &ComposeNode, opts: &ComposeOptions) -> Result<Self, PlotatoError>",
+      "desc": "Compose an arbitrary [`ComposeNode`] tree with [`ComposeOptions`] into a new [`Figure`].",
+      "full_desc": "Compose an arbitrary [`ComposeNode`] tree with [`ComposeOptions`] into a new [`Figure`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.try_compose(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-try_compose_h",
+      "symbol": "Figure::try_compose_h",
+      "name": "try_compose_h",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn try_compose_h( figs: &[&Figure], ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn try_compose_h( figs: &[&Figure], ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "desc": "Fallibly compose figures side-by-side (`figs[0] | figs[1] | ...`) with optional ratios and [`ComposeOptions`].",
+      "full_desc": "Fallibly compose figures side-by-side (`figs[0] | figs[1] | ...`) with optional ratios and [`ComposeOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.try_compose_h(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-try_compose_v",
+      "symbol": "Figure::try_compose_v",
+      "name": "try_compose_v",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn try_compose_v( figs: &[&Figure], ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn try_compose_v( figs: &[&Figure], ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "desc": "Fallibly compose figures top-to-bottom (`figs[0] / figs[1] / ...`) with optional ratios and [`ComposeOptions`].",
+      "full_desc": "Fallibly compose figures top-to-bottom (`figs[0] / figs[1] / ...`) with optional ratios and [`ComposeOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.try_compose_v(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-try_compose_grid",
+      "symbol": "Figure::try_compose_grid",
+      "name": "try_compose_grid",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn try_compose_grid( rows: &[Vec<Option<&Figure>>], width_ratios: Option<&[f64]>, height_ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn try_compose_grid( rows: &[Vec<Option<&Figure>>], width_ratios: Option<&[f64]>, height_ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "desc": "Fallibly compose a 2D grid (rectangular or jagged rows) of optional figures where `None` acts as an empty spacer cell.",
+      "full_desc": "Fallibly compose a 2D grid (rectangular or jagged rows) of optional figures where `None` acts as an empty spacer cell.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.try_compose_grid(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-compose_h",
+      "symbol": "Figure::compose_h",
+      "name": "compose_h",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn compose_h(figs: &[&Figure]) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn compose_h(figs: &[&Figure]) -> Result<Self, PlotatoError>",
+      "desc": "Compose figures horizontally with default [`ComposeOptions`].",
+      "full_desc": "Compose figures horizontally with default [`ComposeOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.compose_h(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-compose_v",
+      "symbol": "Figure::compose_v",
+      "name": "compose_v",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn compose_v(figs: &[&Figure]) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn compose_v(figs: &[&Figure]) -> Result<Self, PlotatoError>",
+      "desc": "Compose figures vertically with default [`ComposeOptions`].",
+      "full_desc": "Compose figures vertically with default [`ComposeOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.compose_v(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-compose_grid",
+      "symbol": "Figure::compose_grid",
+      "name": "compose_grid",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn compose_grid( rows: &[Vec<Option<&Figure>>], width_ratios: Option<&[f64]>, height_ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn compose_grid( rows: &[Vec<Option<&Figure>>], width_ratios: Option<&[f64]>, height_ratios: Option<&[f64]>, opts: &ComposeOptions, ) -> Result<Self, PlotatoError>",
+      "desc": "Compose a 2D grid of optional figures with ratios and [`ComposeOptions`].",
+      "full_desc": "Compose a 2D grid of optional figures with ratios and [`ComposeOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.compose_grid(/* ... */);",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-theme",
       "symbol": "Figure::theme",
       "name": "theme",
@@ -58422,6 +58730,91 @@
       "icon": ""
     },
     {
+      "slug": "julia-spacer",
+      "symbol": "Plotato.Spacer",
+      "name": "Spacer",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "type",
+      "signature": "Spacer",
+      "full_signature": "Spacer",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nSpacer(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-spacer-2",
+      "symbol": "Plotato.spacer",
+      "name": "spacer",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "type",
+      "signature": "spacer",
+      "full_signature": "spacer",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nspacer(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-compose",
+      "symbol": "Plotato.compose",
+      "name": "compose",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "compose(grid::AbstractMatrix; width_ratios = nothing, height_ratios = nothing, abc = nothing, suptitle = nothing, collect_legends = nothing,)",
+      "full_signature": "compose(grid::AbstractMatrix; width_ratios = nothing, height_ratios = nothing, abc = nothing, suptitle = nothing, collect_legends = nothing,)",
+      "desc": "Compose a 2D `Matrix` of figures/spacers, a `Vector` of row vectors (including jagged rows),",
+      "full_desc": "Compose a 2D `Matrix` of figures/spacers, a `Vector` of row vectors (including jagged rows),",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ncompose(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-compose_h",
+      "symbol": "Plotato.compose_h",
+      "name": "compose_h",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "compose_h(figs::AbstractVector; width_ratios = nothing)",
+      "full_signature": "compose_h(figs::AbstractVector; width_ratios = nothing)",
+      "desc": "Compose figures horizontally (`figs[1] | figs[2] | ...`), non-destructively.",
+      "full_desc": "Compose figures horizontally (`figs[1] | figs[2] | ...`), non-destructively.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ncompose_h(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-compose_v",
+      "symbol": "Plotato.compose_v",
+      "name": "compose_v",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "compose_v(figs::AbstractVector; height_ratios = nothing)",
+      "full_signature": "compose_v(figs::AbstractVector; height_ratios = nothing)",
+      "desc": "Compose figures vertically (`figs[1] / figs[2] / ...`), non-destructively.",
+      "full_desc": "Compose figures vertically (`figs[1] / figs[2] / ...`), non-destructively.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ncompose_v(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
       "slug": "julia-to_svg",
       "symbol": "Plotato.to_svg",
       "name": "to_svg",
@@ -61544,6 +61937,74 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_add_adjusted_labels(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_compose_h",
+      "symbol": "plotato_compose_h",
+      "name": "plotato_compose_h",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "PlotatoFigure * plotato_compose_h(const PlotatoFigure *const *figs, size_t n, const double *width_ratios)",
+      "full_signature": "PlotatoFigure * plotato_compose_h(const PlotatoFigure *const *figs, size_t n, const double *width_ratios)",
+      "desc": "Compose `n` figures horizontally (`figs[0] | figs[1] | ...`), non-destructively.",
+      "full_desc": "Compose `n` figures horizontally (`figs[0] | figs[1] | ...`), non-destructively.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_compose_h(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_compose_v",
+      "symbol": "plotato_compose_v",
+      "name": "plotato_compose_v",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "PlotatoFigure * plotato_compose_v(const PlotatoFigure *const *figs, size_t n, const double *height_ratios)",
+      "full_signature": "PlotatoFigure * plotato_compose_v(const PlotatoFigure *const *figs, size_t n, const double *height_ratios)",
+      "desc": "Compose `n` figures vertically (`figs[0] / figs[1] / ...`), non-destructively.",
+      "full_desc": "Compose `n` figures vertically (`figs[0] / figs[1] / ...`), non-destructively.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_compose_v(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_compose_grid",
+      "symbol": "plotato_compose_grid",
+      "name": "plotato_compose_grid",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "PlotatoFigure * plotato_compose_grid(const PlotatoFigure *const *figs, size_t nrows, size_t ncols, const double *width_ratios, const double *height_ratios, const char *abc_style, const char *suptitle, const char *collect_legends_side)",
+      "full_signature": "PlotatoFigure * plotato_compose_grid(const PlotatoFigure *const *figs, size_t nrows, size_t ncols, const double *width_ratios, const double *height_ratios, const char *abc_style, const char *suptitle, const char *collect_legends_side)",
+      "desc": "Compose an `nrows x ncols` row-major grid of figures non-destructively.",
+      "full_desc": "Compose an `nrows x ncols` row-major grid of figures non-destructively.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_compose_grid(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_figure_axes_at_cell",
+      "symbol": "plotato_figure_axes_at_cell",
+      "name": "plotato_figure_axes_at_cell",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_figure_axes_at_cell(const PlotatoFigure *fig, uint32_t row, uint32_t col)",
+      "full_signature": "int32_t plotato_figure_axes_at_cell(const PlotatoFigure *fig, uint32_t row, uint32_t col)",
+      "desc": "Return the 0-based axes ID covering 0-based grid cell `(row, col)` (including",
+      "full_desc": "Return the 0-based axes ID covering 0-based grid cell `(row, col)` (including",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_figure_axes_at_cell(...) against libplotato_ffi */\n",
       "icon": ""
     },
     {

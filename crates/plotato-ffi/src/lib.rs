@@ -4,15 +4,15 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig,
-    BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend, CurvedQuiverConfig,
-    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
-    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
-    GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation,
-    LabelPlacementConfig, LabelPlacementInput, LegendLocation, NorthArrowConfig,
-    ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
-    RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SeriesSpec, Side,
-    StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
+    AbcConfig, AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig,
+    BifurcationConfig, BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend,
+    ComposeNode, ComposeOptions, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
+    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
+    GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideSpec,
+    GuideTarget, Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendLocation,
+    NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
+    RasterInterp, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SeriesSpec,
+    Side, StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
     VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm_with_theme,
     apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
     apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_scalebar,
@@ -45,7 +45,7 @@ use plotato_core::{
         apply_bode_phase, apply_cyclic_voltammetry, apply_energy_diagram, apply_ir_spectrum,
         apply_molecule2d, apply_ms_mirror, apply_nmr_spectrum, apply_nyquist, apply_tie_line,
     },
-    compute_hexbin, is_dark_theme,
+    compose_grid, compose_specs, compute_hexbin, is_dark_theme,
     sci_proj::{
         AxisSegment, DEFAULT_AZIM_DEG, DEFAULT_ELEV_DEG, HyperbolicTiling, IpfTriangleConfig,
         PoincareConfig, PoincareGeodesicConfig, PoincareNodesConfig, QuaternaryConfig,
@@ -7927,6 +7927,227 @@ pub unsafe extern "C" fn plotato_add_adjusted_labels(
     })
 }
 
+/// Compose `n` figures horizontally (`figs[0] | figs[1] | ...`), non-destructively.
+///
+/// Any `NULL` entry in `figs` acts as an empty spacer cell.
+/// Pass `width_ratios = NULL` for default proportional widths, or a pointer to `n`
+/// finite positive `double`s.
+///
+/// # Safety
+/// - `figs` must point to `n` readable `const PlotatoFigure *` elements (`n >= 1`).
+/// - Each non-null element must point to a valid live [`PlotatoFigure`].
+/// - If `width_ratios` is non-null, it must point to `n` readable `f64` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_compose_h(
+    figs: *const *const PlotatoFigure,
+    n: usize,
+    width_ratios: *const f64,
+) -> *mut PlotatoFigure {
+    run_ptr(|| {
+        if n == 0 {
+            return Err("plotato_compose_h requires n >= 1".to_string());
+        }
+        if n > MAX_SUBPLOTS {
+            return Err(format!(
+                "plotato_compose_h count {n} exceeds maximum ({MAX_SUBPLOTS})"
+            ));
+        }
+        if figs.is_null() {
+            return Err("null pointer for `figs` in plotato_compose_h".to_string());
+        }
+        let ratios = if width_ratios.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(width_ratios, n, "width_ratios") }?)
+        };
+        let mut children = Vec::with_capacity(n);
+        for i in 0..n {
+            let elem = unsafe { figs.add(i).read_unaligned() };
+            if elem.is_null() {
+                children.push(ComposeNode::Empty);
+            } else {
+                let fig_ref = unsafe { &*elem };
+                children.push(ComposeNode::Figure(Box::new(fig_ref.spec.clone())));
+            }
+        }
+        let root = ComposeNode::HStack { children, ratios };
+        let spec = compose_specs(&root, &ComposeOptions::default()).map_err(|e| e.to_string())?;
+        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+    })
+}
+
+/// Compose `n` figures vertically (`figs[0] / figs[1] / ...`), non-destructively.
+///
+/// Any `NULL` entry in `figs` acts as an empty spacer cell.
+/// Pass `height_ratios = NULL` for default proportional heights, or a pointer to `n`
+/// finite positive `double`s.
+///
+/// # Safety
+/// - `figs` must point to `n` readable `const PlotatoFigure *` elements (`n >= 1`).
+/// - Each non-null element must point to a valid live [`PlotatoFigure`].
+/// - If `height_ratios` is non-null, it must point to `n` readable `f64` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_compose_v(
+    figs: *const *const PlotatoFigure,
+    n: usize,
+    height_ratios: *const f64,
+) -> *mut PlotatoFigure {
+    run_ptr(|| {
+        if n == 0 {
+            return Err("plotato_compose_v requires n >= 1".to_string());
+        }
+        if n > MAX_SUBPLOTS {
+            return Err(format!(
+                "plotato_compose_v count {n} exceeds maximum ({MAX_SUBPLOTS})"
+            ));
+        }
+        if figs.is_null() {
+            return Err("null pointer for `figs` in plotato_compose_v".to_string());
+        }
+        let ratios = if height_ratios.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(height_ratios, n, "height_ratios") }?)
+        };
+        let mut children = Vec::with_capacity(n);
+        for i in 0..n {
+            let elem = unsafe { figs.add(i).read_unaligned() };
+            if elem.is_null() {
+                children.push(ComposeNode::Empty);
+            } else {
+                let fig_ref = unsafe { &*elem };
+                children.push(ComposeNode::Figure(Box::new(fig_ref.spec.clone())));
+            }
+        }
+        let root = ComposeNode::VStack { children, ratios };
+        let spec = compose_specs(&root, &ComposeOptions::default()).map_err(|e| e.to_string())?;
+        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+    })
+}
+
+/// Compose an `nrows x ncols` row-major grid of figures non-destructively with optional
+/// ratios, automatic panel lettering, super-title, and collected figure-level legend.
+///
+/// Any `NULL` entry in `figs` acts as an empty spacer cell.
+/// Optional string arguments (`abc_style`, `suptitle`, `collect_legends_side`) may be
+/// `NULL` or `""` to omit.
+///
+/// # Safety
+/// - `figs` must point to `nrows * ncols` readable `const PlotatoFigure *` elements.
+/// - Each non-null element must point to a valid live [`PlotatoFigure`].
+/// - If `width_ratios` is non-null, it must point to `ncols` readable `f64` values.
+/// - If `height_ratios` is non-null, it must point to `nrows` readable `f64` values.
+/// - Optional C string pointers must be `NULL` or valid NUL-terminated UTF-8 strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_compose_grid(
+    figs: *const *const PlotatoFigure,
+    nrows: usize,
+    ncols: usize,
+    width_ratios: *const f64,
+    height_ratios: *const f64,
+    abc_style: *const c_char,
+    suptitle: *const c_char,
+    collect_legends_side: *const c_char,
+) -> *mut PlotatoFigure {
+    run_ptr(|| {
+        if nrows == 0 || ncols == 0 {
+            return Err(format!(
+                "plotato_compose_grid requires nrows >= 1 and ncols >= 1, got {nrows}x{ncols}"
+            ));
+        }
+        let total = nrows
+            .checked_mul(ncols)
+            .ok_or_else(|| format!("grid size overflow: {nrows}x{ncols}"))?;
+        if total > MAX_SUBPLOTS {
+            return Err(format!(
+                "plotato_compose_grid cell count {total} exceeds maximum ({MAX_SUBPLOTS})"
+            ));
+        }
+        if figs.is_null() {
+            return Err("null pointer for `figs` in plotato_compose_grid".to_string());
+        }
+        let wr = if width_ratios.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(width_ratios, ncols, "width_ratios") }?)
+        };
+        let hr = if height_ratios.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(height_ratios, nrows, "height_ratios") }?)
+        };
+        let abc = unsafe { cstr_nonempty(abc_style, "abc_style") }?.map(|style| AbcConfig {
+            style,
+            ..AbcConfig::default()
+        });
+        let title = unsafe { cstr_nonempty(suptitle, "suptitle") }?;
+        let collect_side =
+            match unsafe { cstr_nonempty(collect_legends_side, "collect_legends_side") }? {
+                Some(s) => Some(parse_side(&s)?),
+                None => None,
+            };
+
+        let mut rows: Vec<Vec<Option<&FigureSpec>>> = Vec::with_capacity(nrows);
+        for r in 0..nrows {
+            let mut row = Vec::with_capacity(ncols);
+            for c in 0..ncols {
+                let elem = unsafe { figs.add(r * ncols + c).read_unaligned() };
+                if elem.is_null() {
+                    row.push(None);
+                } else {
+                    let fig_ref = unsafe { &*elem };
+                    row.push(Some(&fig_ref.spec));
+                }
+            }
+            rows.push(row);
+        }
+
+        let opts = ComposeOptions {
+            abc,
+            suptitle: title,
+            collect_legends: collect_side,
+            ..ComposeOptions::default()
+        };
+        let spec =
+            compose_grid(&rows, wr.as_deref(), hr.as_deref(), &opts).map_err(|e| e.to_string())?;
+        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+    })
+}
+
+/// Return the 0-based axes ID covering 0-based grid cell `(row, col)` (including
+/// spanning cells), or `-1` if `fig` is `NULL`, `(row, col)` is out of bounds, or
+/// the cell is an empty spacer.
+///
+/// # Safety
+/// `fig` must be `NULL` or a valid pointer to a live [`PlotatoFigure`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_axes_at_cell(
+    fig: *const PlotatoFigure,
+    row: u32,
+    col: u32,
+) -> i32 {
+    run_count(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let r = row as usize;
+        let c = col as usize;
+        if r >= fig.spec.grid.nrows || c >= fig.spec.grid.ncols {
+            return Err(format!(
+                "grid cell ({r}, {c}) is out of bounds for {}x{} grid",
+                fig.spec.grid.nrows, fig.spec.grid.ncols
+            ));
+        }
+        for ax in &fig.spec.axes {
+            let r_end = ax.cell.row.saturating_add(ax.cell.rowspan);
+            let c_end = ax.cell.col.saturating_add(ax.cell.colspan);
+            if r >= ax.cell.row && r < r_end && c >= ax.cell.col && c < c_end {
+                return i32::try_from(ax.id)
+                    .map_err(|_| format!("axes id {} overflows i32", ax.id));
+            }
+        }
+        Err(format!("grid cell ({r}, {c}) is an empty spacer cell"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11104,6 +11325,172 @@ mod tests {
 
         unsafe {
             plotato_figure_free(fig);
+        }
+    }
+
+    #[test]
+    fn patchwork_compose_c_abi_h_v_grid_and_errors() {
+        let f1 = plotato_figure_new(1, 1, 0.0, 0.0, 120.0);
+        let f2 = plotato_figure_new(1, 1, 0.0, 0.0, 120.0);
+        let f3 = plotato_figure_new(1, 1, 0.0, 0.0, 120.0);
+        assert!(!f1.is_null() && !f2.is_null() && !f3.is_null());
+
+        let x = [0.0, 1.0, 2.0];
+        let y1 = [1.0, 2.0, 1.5];
+        let y2 = [2.0, 1.0, 2.5];
+        let lbl_model = cstr("Model");
+        let lbl_ctrl = cstr("Control");
+        let loc_ur = cstr("upper right");
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    f1,
+                    0,
+                    x.as_ptr(),
+                    y1.as_ptr(),
+                    x.len(),
+                    lbl_model.as_ptr(),
+                    cstr("#1f77b4").as_ptr(),
+                    1.5,
+                )
+            },
+            0
+        );
+        assert_eq!(unsafe { plotato_add_legend(f1, 0, loc_ur.as_ptr()) }, 0);
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    f2,
+                    0,
+                    x.as_ptr(),
+                    y2.as_ptr(),
+                    x.len(),
+                    lbl_model.as_ptr(),
+                    cstr("#1f77b4").as_ptr(),
+                    1.5,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    f2,
+                    0,
+                    x.as_ptr(),
+                    y1.as_ptr(),
+                    x.len(),
+                    lbl_ctrl.as_ptr(),
+                    cstr("#d62728").as_ptr(),
+                    1.5,
+                )
+            },
+            0
+        );
+        assert_eq!(unsafe { plotato_add_legend(f2, 0, loc_ur.as_ptr()) }, 0);
+        assert_eq!(
+            unsafe {
+                plotato_add_bar(
+                    f3,
+                    0,
+                    x.as_ptr(),
+                    y1.as_ptr(),
+                    x.len(),
+                    0.6,
+                    ptr::null(),
+                    ptr::null(),
+                )
+            },
+            0
+        );
+
+        let f1_before = take_buffer_string(unsafe { plotato_figure_to_json(f1) });
+
+        // compose_h with spacer NULL and ratios
+        let row_ptrs = [
+            f1 as *const PlotatoFigure,
+            ptr::null(),
+            f2 as *const PlotatoFigure,
+        ];
+        let wr = [2.0, 0.5, 1.0];
+        let h_fig = unsafe { plotato_compose_h(row_ptrs.as_ptr(), 3, wr.as_ptr()) };
+        assert!(!h_fig.is_null());
+        // Verify plotato_figure_axes_at_cell resolves real axes and rejects empty spacer
+        assert_eq!(unsafe { plotato_figure_axes_at_cell(h_fig, 0, 0) }, 0);
+        assert_eq!(unsafe { plotato_figure_axes_at_cell(h_fig, 0, 1) }, -1);
+        assert_eq!(unsafe { plotato_figure_axes_at_cell(h_fig, 0, 2) }, 1);
+        assert_eq!(unsafe { plotato_figure_axes_at_cell(h_fig, 1, 0) }, -1);
+
+        // compose_v stacking h_fig over f3
+        let col_ptrs = [h_fig as *const PlotatoFigure, f3 as *const PlotatoFigure];
+        let v_fig = unsafe { plotato_compose_v(col_ptrs.as_ptr(), 2, ptr::null()) };
+        assert!(!v_fig.is_null());
+
+        // Non-destructive check
+        let f1_after = take_buffer_string(unsafe { plotato_figure_to_json(f1) });
+        assert_eq!(f1_before, f1_after);
+
+        // compose_grid with abc, suptitle, collect_legends
+        let grid_ptrs = [
+            f1 as *const PlotatoFigure,
+            f2 as *const PlotatoFigure,
+            f3 as *const PlotatoFigure,
+            ptr::null(),
+        ];
+        let g_wr = [1.0, 1.5];
+        let g_hr = [1.0, 1.0];
+        let abc = cstr("(a)");
+        let suptitle = cstr("C99 Composed Plate");
+        let side = cstr("bottom");
+        let g_fig = unsafe {
+            plotato_compose_grid(
+                grid_ptrs.as_ptr(),
+                2,
+                2,
+                g_wr.as_ptr(),
+                g_hr.as_ptr(),
+                abc.as_ptr(),
+                suptitle.as_ptr(),
+                side.as_ptr(),
+            )
+        };
+        assert!(!g_fig.is_null());
+        let svg = take_buffer_string(unsafe { plotato_render_svg(g_fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("C99 Composed Plate"));
+        assert!(svg.contains("(a)"));
+
+        // Error cases return NULL and populate plotato_last_error
+        assert!(unsafe { plotato_compose_h(ptr::null(), 2, ptr::null()) }.is_null());
+        assert!(last_error_string().unwrap().contains("null"));
+        assert!(unsafe { plotato_compose_h(row_ptrs.as_ptr(), 0, ptr::null()) }.is_null());
+        let bad_wr = [1.0, -2.0, 1.0];
+        assert!(unsafe { plotato_compose_h(row_ptrs.as_ptr(), 3, bad_wr.as_ptr()) }.is_null());
+        let all_null = [ptr::null::<PlotatoFigure>(), ptr::null::<PlotatoFigure>()];
+        assert!(unsafe { plotato_compose_v(all_null.as_ptr(), 2, ptr::null()) }.is_null());
+        assert!(
+            unsafe {
+                plotato_compose_grid(
+                    grid_ptrs.as_ptr(),
+                    2,
+                    2,
+                    ptr::null(),
+                    ptr::null(),
+                    ptr::null(),
+                    ptr::null(),
+                    cstr("invalid_side").as_ptr(),
+                )
+            }
+            .is_null()
+        );
+
+        unsafe {
+            plotato_figure_free(g_fig);
+            plotato_figure_free(v_fig);
+            plotato_figure_free(h_fig);
+            plotato_figure_free(f1);
+            plotato_figure_free(f2);
+            plotato_figure_free(f3);
         }
     }
 }

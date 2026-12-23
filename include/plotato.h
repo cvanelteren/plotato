@@ -1861,6 +1861,62 @@ int32_t plotato_add_adjusted_labels(
     int32_t clamp_to_box
 );
 
+/**
+ * Compose `n` figures horizontally (`figs[0] | figs[1] | ...`), non-destructively.
+ *
+ * Any `NULL` entry in `figs` acts as an empty spacer cell.
+ * Pass `width_ratios = NULL` for default proportional widths, or `n` finite
+ * positive `double`s. Returns `NULL` on error.
+ */
+PlotatoFigure *plotato_compose_h(
+    const PlotatoFigure *const *figs,
+    size_t n,
+    const double *width_ratios
+);
+
+/**
+ * Compose `n` figures vertically (`figs[0] / figs[1] / ...`), non-destructively.
+ *
+ * Any `NULL` entry in `figs` acts as an empty spacer cell.
+ * Pass `height_ratios = NULL` for default proportional heights, or `n` finite
+ * positive `double`s. Returns `NULL` on error.
+ */
+PlotatoFigure *plotato_compose_v(
+    const PlotatoFigure *const *figs,
+    size_t n,
+    const double *height_ratios
+);
+
+/**
+ * Compose an `nrows x ncols` row-major grid of figures non-destructively.
+ *
+ * Any `NULL` entry in `figs` acts as an empty spacer cell.
+ * Pass `NULL` for optional `width_ratios` (`ncols` elements), `height_ratios`
+ * (`nrows` elements), `abc_style` (e.g. `"(a)"`), `suptitle`, or
+ * `collect_legends_side` (`"top"`, `"bottom"`, `"left"`, `"right"`).
+ * Returns `NULL` on error.
+ */
+PlotatoFigure *plotato_compose_grid(
+    const PlotatoFigure *const *figs,
+    size_t nrows,
+    size_t ncols,
+    const double *width_ratios,
+    const double *height_ratios,
+    const char *abc_style,
+    const char *suptitle,
+    const char *collect_legends_side
+);
+
+/**
+ * Return the 0-based axes ID covering 0-based grid cell `(row, col)` (including
+ * spanning cells), or `-1` if `fig` is `NULL`, out of bounds, or an empty spacer.
+ */
+int32_t plotato_figure_axes_at_cell(
+    const PlotatoFigure *fig,
+    uint32_t row,
+    uint32_t col
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

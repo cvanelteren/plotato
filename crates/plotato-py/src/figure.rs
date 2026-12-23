@@ -18,25 +18,26 @@ use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
     BasemapPreset, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D,
     CardSpec, CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend,
-    ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
-    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind,
-    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig,
-    RaincloudConfig, RasterInterp, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig,
-    SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
-    StabilityKind, StepMode, TernaryConfig, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig,
-    TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
-    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_rgba_raster,
-    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
-    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
-    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
-    apply_trajectory, apply_treemap, apply_volcano,
-    barycentric_to_cartesian as core_barycentric_to_cartesian, barycentric_to_cartesian_slice,
-    cartesian_to_barycentric as core_cartesian_to_barycentric, cartesian_to_barycentric_slice,
-    compute_beeswarm_offsets as core_compute_beeswarm_offsets,
+    ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions, CurvedQuiverConfig, FigureSpec,
+    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoProjection,
+    GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec,
+    GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec,
+    IntegratorKind, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig,
+    RadarConfig, RaincloudConfig, RasterInterp, RenderOptions, RidgelineConfig, SankeyAlign,
+    SankeyConfig, SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
+    SpineOffset, StabilityKind, StepMode, TernaryConfig, TickLoc, TissotConfig, TrajectoryConfig,
+    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec,
+    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
+    apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth,
+    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow,
+    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
+    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
+    apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
+    cartesian_to_barycentric_slice, compose_grid as core_compose_grid,
+    compose_specs as core_compose_specs, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
     compute_beeswarm_offsets_elliptical as core_compute_beeswarm_offsets_elliptical,
     compute_curved_quiver as core_compute_curved_quiver,
     compute_dodged_offsets as core_compute_dodged_offsets,
@@ -2857,18 +2858,56 @@ impl FigureHandle {
     }
 
     pub fn clear_axes(&mut self, axes_id: usize) -> PyResult<()> {
+        fn collect_descendant_ids(ax: &AxesSpec, out: &mut Vec<usize>) {
+            if let Some(tx) = &ax.twin_x {
+                out.push(tx.id);
+                collect_descendant_ids(tx, out);
+            }
+            if let Some(ty) = &ax.twin_y {
+                out.push(ty.id);
+                collect_descendant_ids(ty, out);
+            }
+            for twin in &ax.extra_twins {
+                out.push(twin.id);
+                collect_descendant_ids(twin, out);
+            }
+            for panel in &ax.panels {
+                out.push(panel.axes.id);
+                collect_descendant_ids(&panel.axes, out);
+            }
+            for inset in &ax.insets {
+                out.push(inset.axes.id);
+                collect_descendant_ids(&inset.axes, out);
+            }
+        }
+
+        let mut cleared_ids = vec![axes_id];
         {
             let ax = self.axes_mut(axes_id)?;
+            collect_descendant_ids(ax, &mut cleared_ids);
             ax.series.clear();
             ax.annotations.clear();
             ax.patches.clear();
             ax.insets.clear();
+            ax.panels.clear();
+            ax.twin_x = None;
+            ax.twin_y = None;
+            ax.extra_twins.clear();
             ax.external_image = None;
             ax.config = AxesConfig::default();
         }
-        self.spec
-            .guides
-            .retain(|g| !matches!(g, GuideSpec::Colorbar { target: GuideTarget::Axes(id), .. } | GuideSpec::Legend { target: GuideTarget::Axes(id), .. } if *id == axes_id));
+        self.spec.guides.retain(|g| {
+            !matches!(
+                g,
+                GuideSpec::Colorbar {
+                    target: GuideTarget::Axes(id),
+                    ..
+                } | GuideSpec::Legend {
+                    target: GuideTarget::Axes(id),
+                    ..
+                } if cleared_ids.contains(id)
+            )
+        });
         Ok(())
     }
 
@@ -9916,6 +9955,189 @@ impl FigureHandle {
         Ok(Self::from_spec(spec))
     }
 
+    /// Return all axes IDs recursively (top-level axes, twins, panels, insets) in exact DFS order.
+    pub fn all_axes_ids(&self) -> Vec<usize> {
+        self.spec.all_axes_ids()
+    }
+
+    /// Return `(nrows, ncols, dpi, [(ax_id, (row, col, rowspan, colspan), is_3d, [(panel_side, panel_ax_id), ...]), ...])`
+    /// for zero-JSON Python `Figure` construction after native Rust composition.
+    #[allow(clippy::type_complexity)]
+    pub fn compose_meta(
+        &self,
+    ) -> (
+        usize,
+        usize,
+        f64,
+        Vec<(
+            usize,
+            (usize, usize, usize, usize),
+            bool,
+            Vec<(String, usize)>,
+        )>,
+    ) {
+        let axes_meta = self
+            .spec
+            .axes
+            .iter()
+            .map(|ax| {
+                let is_3d = matches!(
+                    ax.projection,
+                    AxesProjection::ThreeD(_) | AxesProjection::Globe3D { .. }
+                );
+                let panels: Vec<(String, usize)> = ax
+                    .panels
+                    .iter()
+                    .map(|p| {
+                        let side_str = match p.side {
+                            Side::Left => "left",
+                            Side::Right => "right",
+                            Side::Top => "top",
+                            Side::Bottom => "bottom",
+                        };
+                        (side_str.to_string(), p.axes.id)
+                    })
+                    .collect();
+                (
+                    ax.id,
+                    (ax.cell.row, ax.cell.col, ax.cell.rowspan, ax.cell.colspan),
+                    is_3d,
+                    panels,
+                )
+            })
+            .collect();
+        (
+            self.spec.grid.nrows,
+            self.spec.grid.ncols,
+            self.spec.dpi,
+            axes_meta,
+        )
+    }
+
+    /// Compose a recursive Python tree (`FigureHandle`, `None`, or `("h"|"v", children, ratios)`)
+    /// directly in Rust without JSON serialization overhead.
+    #[staticmethod]
+    #[pyo3(signature = (
+        tree,
+        abc = None,
+        abc_loc = None,
+        suptitle = None,
+        collect_legends = None,
+        wspace_pt = None,
+        hspace_pt = None,
+        size_in = None,
+        theme = None,
+        align_labels = None,
+        align_row_titles = None,
+        share_x = None,
+        share_y = None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn compose_tree(
+        tree: &Bound<'_, PyAny>,
+        abc: Option<String>,
+        abc_loc: Option<String>,
+        suptitle: Option<String>,
+        collect_legends: Option<String>,
+        wspace_pt: Option<f64>,
+        hspace_pt: Option<f64>,
+        size_in: Option<(f64, f64)>,
+        theme: Option<String>,
+        align_labels: Option<bool>,
+        align_row_titles: Option<bool>,
+        share_x: Option<&Bound<'_, PyAny>>,
+        share_y: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let root = extract_compose_node(tree)?;
+        let opts = build_compose_options(
+            abc,
+            abc_loc,
+            suptitle,
+            collect_legends,
+            wspace_pt,
+            hspace_pt,
+            size_in,
+            theme,
+            align_labels,
+            align_row_titles,
+            share_x,
+            share_y,
+        )?;
+        let spec =
+            core_compose_specs(&root, &opts).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self::from_spec(spec))
+    }
+
+    /// Compose a 2D list of rows of optional `FigureHandle`s (supports rectangular and jagged
+    /// rows, with `None` as an empty spacer) directly in Rust.
+    #[staticmethod]
+    #[pyo3(signature = (
+        handles_2d,
+        width_ratios = None,
+        height_ratios = None,
+        abc = None,
+        abc_loc = None,
+        suptitle = None,
+        collect_legends = None,
+        wspace_pt = None,
+        hspace_pt = None,
+        size_in = None,
+        theme = None,
+        align_labels = None,
+        align_row_titles = None,
+        share_x = None,
+        share_y = None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn compose_grid(
+        handles_2d: Vec<Vec<Option<PyRef<'_, FigureHandle>>>>,
+        width_ratios: Option<Vec<f64>>,
+        height_ratios: Option<Vec<f64>>,
+        abc: Option<String>,
+        abc_loc: Option<String>,
+        suptitle: Option<String>,
+        collect_legends: Option<String>,
+        wspace_pt: Option<f64>,
+        hspace_pt: Option<f64>,
+        size_in: Option<(f64, f64)>,
+        theme: Option<String>,
+        align_labels: Option<bool>,
+        align_row_titles: Option<bool>,
+        share_x: Option<&Bound<'_, PyAny>>,
+        share_y: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let rows: Vec<Vec<Option<&FigureSpec>>> = handles_2d
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|opt| opt.as_deref().map(|h| &h.spec))
+                    .collect()
+            })
+            .collect();
+        let opts = build_compose_options(
+            abc,
+            abc_loc,
+            suptitle,
+            collect_legends,
+            wspace_pt,
+            hspace_pt,
+            size_in,
+            theme,
+            align_labels,
+            align_row_titles,
+            share_x,
+            share_y,
+        )?;
+        let spec = core_compose_grid(
+            &rows,
+            width_ratios.as_deref(),
+            height_ratios.as_deref(),
+            &opts,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self::from_spec(spec))
+    }
+
     /// Replace this handle's `FigureSpec` in place from JSON, preserving Python handle
     /// identity across all axes, twins, panels, and insets attached to the figure.
     pub fn restore_from_json(&mut self, py: Python<'_>, json: &str) -> PyResult<()> {
@@ -14018,6 +14240,108 @@ pub fn py_compute_curved_quiver(
     out.set_item("ymin", result.ymin)?;
     out.set_item("ymax", result.ymax)?;
     Ok(out.into_any().unbind())
+}
+
+fn extract_compose_node(obj: &Bound<'_, PyAny>) -> PyResult<ComposeNode> {
+    if obj.is_none() {
+        return Ok(ComposeNode::Empty);
+    }
+    if let Ok(handle) = obj.extract::<PyRef<'_, FigureHandle>>() {
+        return Ok(ComposeNode::Figure(Box::new(handle.spec.clone())));
+    }
+    let seq = obj.cast::<PySequence>().map_err(|_| {
+        PyValueError::new_err(
+            "compose tree nodes must be FigureHandle, None, or (kind, children, ratios)",
+        )
+    })?;
+    let len = seq.len()?;
+    if len != 3 {
+        return Err(PyValueError::new_err(format!(
+            "compose group tuple must have 3 elements (kind, children, ratios), got {len}"
+        )));
+    }
+    let kind: String = seq.get_item(0)?.extract()?;
+    let children_any = seq.get_item(1)?;
+    let children_seq = children_any
+        .cast::<PySequence>()
+        .map_err(|_| PyValueError::new_err("compose group children must be a sequence"))?;
+    let n_children = children_seq.len()?;
+    let mut children = Vec::with_capacity(n_children);
+    for i in 0..n_children {
+        children.push(extract_compose_node(&children_seq.get_item(i)?)?);
+    }
+    let ratios_any = seq.get_item(2)?;
+    let ratios: Option<Vec<f64>> = if ratios_any.is_none() {
+        None
+    } else {
+        Some(ratios_any.extract::<Vec<f64>>()?)
+    };
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "h" | "hstack" | "row" | "horizontal" => Ok(ComposeNode::HStack { children, ratios }),
+        "v" | "vstack" | "col" | "vertical" => Ok(ComposeNode::VStack { children, ratios }),
+        other => Err(PyValueError::new_err(format!(
+            "unknown compose group kind {other:?}; expected 'h' or 'v'"
+        ))),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_compose_options(
+    abc: Option<String>,
+    abc_loc: Option<String>,
+    suptitle: Option<String>,
+    collect_legends: Option<String>,
+    wspace_pt: Option<f64>,
+    hspace_pt: Option<f64>,
+    size_in: Option<(f64, f64)>,
+    theme: Option<String>,
+    align_labels: Option<bool>,
+    align_row_titles: Option<bool>,
+    share_x: Option<&Bound<'_, PyAny>>,
+    share_y: Option<&Bound<'_, PyAny>>,
+) -> PyResult<ComposeOptions> {
+    let abc_cfg = match abc {
+        Some(style) if !style.is_empty() => {
+            let loc = match abc_loc {
+                Some(ref l) if !l.trim().is_empty() => parse_abc_location(l)?,
+                _ => AbcLocation::UpperLeftOuter,
+            };
+            Some(AbcConfig { style, loc })
+        }
+        _ => None,
+    };
+    let collect_side = match collect_legends {
+        Some(ref s) if !s.trim().is_empty() => Some(parse_side(s)?),
+        _ => None,
+    };
+    let parsed_theme = match theme {
+        Some(ref name) if !name.trim().is_empty() => Some(
+            Theme::by_name(name)
+                .ok_or_else(|| PyValueError::new_err(format!("unknown theme {name:?}")))?,
+        ),
+        _ => None,
+    };
+    let sx = match share_x {
+        Some(obj) if !obj.is_none() => Some(parse_share_mode(obj)?),
+        _ => None,
+    };
+    let sy = match share_y {
+        Some(obj) if !obj.is_none() => Some(parse_share_mode(obj)?),
+        _ => None,
+    };
+    Ok(ComposeOptions {
+        abc: abc_cfg,
+        suptitle,
+        collect_legends: collect_side,
+        wspace_pt,
+        hspace_pt,
+        size_in,
+        theme: parsed_theme,
+        align_labels,
+        align_row_titles,
+        share_x: sx,
+        share_y: sy,
+    })
 }
 
 #[cfg(test)]

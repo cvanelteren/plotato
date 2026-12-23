@@ -1,9 +1,10 @@
-use std::ops::{Bound, Index, IndexMut, RangeBounds};
+use std::ops::{BitOr, Bound, Div, Index, IndexMut, RangeBounds};
 use std::path::Path;
 
 use plotato_core::{
-    AbcConfig, AxesSpec, CoreError, FigureSpec, GuideTarget, LegendLocation, ShareMode, Side,
-    TextMode, ThemeOverride,
+    AbcConfig, AxesSpec, ComposeNode, ComposeOptions, CoreError, FigureSpec, GuideTarget,
+    LegendLocation, ShareMode, Side, TextMode, ThemeOverride, compose_grid as core_compose_grid,
+    compose_h as core_compose_h, compose_specs as core_compose_specs, compose_v as core_compose_v,
 };
 use plotato_render_wgpu::RgbaImage;
 use plotato_style::{Color, Theme};
@@ -91,6 +92,77 @@ impl Figure {
     /// Consume this wrapper and return the underlying [`FigureSpec`].
     pub fn into_spec(self) -> FigureSpec {
         self.spec
+    }
+
+    /// Clone this figure non-destructively into a [`ComposeNode`] leaf for patchwork composition.
+    pub fn to_compose_node(&self) -> ComposeNode {
+        ComposeNode::Figure(Box::new(self.spec.clone()))
+    }
+
+    /// Compose an arbitrary [`ComposeNode`] tree with [`ComposeOptions`] into a new [`Figure`].
+    pub fn try_compose(root: &ComposeNode, opts: &ComposeOptions) -> Result<Self, PlotatoError> {
+        let spec = core_compose_specs(root, opts)?;
+        Ok(Self { spec })
+    }
+
+    /// Fallibly compose figures side-by-side (`figs[0] | figs[1] | ...`) with optional ratios
+    /// and [`ComposeOptions`].
+    pub fn try_compose_h(
+        figs: &[&Figure],
+        ratios: Option<&[f64]>,
+        opts: &ComposeOptions,
+    ) -> Result<Self, PlotatoError> {
+        let specs: Vec<&FigureSpec> = figs.iter().map(|f| &f.spec).collect();
+        let spec = core_compose_h(&specs, ratios, opts)?;
+        Ok(Self { spec })
+    }
+
+    /// Fallibly compose figures top-to-bottom (`figs[0] / figs[1] / ...`) with optional ratios
+    /// and [`ComposeOptions`].
+    pub fn try_compose_v(
+        figs: &[&Figure],
+        ratios: Option<&[f64]>,
+        opts: &ComposeOptions,
+    ) -> Result<Self, PlotatoError> {
+        let specs: Vec<&FigureSpec> = figs.iter().map(|f| &f.spec).collect();
+        let spec = core_compose_v(&specs, ratios, opts)?;
+        Ok(Self { spec })
+    }
+
+    /// Fallibly compose a 2D grid (rectangular or jagged rows) of optional figures where `None`
+    /// acts as an empty spacer cell.
+    pub fn try_compose_grid(
+        rows: &[Vec<Option<&Figure>>],
+        width_ratios: Option<&[f64]>,
+        height_ratios: Option<&[f64]>,
+        opts: &ComposeOptions,
+    ) -> Result<Self, PlotatoError> {
+        let spec_rows: Vec<Vec<Option<&FigureSpec>>> = rows
+            .iter()
+            .map(|r| r.iter().map(|opt| opt.map(|f| &f.spec)).collect())
+            .collect();
+        let spec = core_compose_grid(&spec_rows, width_ratios, height_ratios, opts)?;
+        Ok(Self { spec })
+    }
+
+    /// Compose figures horizontally with default [`ComposeOptions`].
+    pub fn compose_h(figs: &[&Figure]) -> Result<Self, PlotatoError> {
+        Self::try_compose_h(figs, None, &ComposeOptions::default())
+    }
+
+    /// Compose figures vertically with default [`ComposeOptions`].
+    pub fn compose_v(figs: &[&Figure]) -> Result<Self, PlotatoError> {
+        Self::try_compose_v(figs, None, &ComposeOptions::default())
+    }
+
+    /// Compose a 2D grid of optional figures with ratios and [`ComposeOptions`].
+    pub fn compose_grid(
+        rows: &[Vec<Option<&Figure>>],
+        width_ratios: Option<&[f64]>,
+        height_ratios: Option<&[f64]>,
+        opts: &ComposeOptions,
+    ) -> Result<Self, PlotatoError> {
+        Self::try_compose_grid(rows, width_ratios, height_ratios, opts)
     }
 
     /// Set the figure theme.
@@ -602,6 +674,243 @@ impl IndexMut<(usize, usize)> for Figure {
             )
         });
         self.spec.axes_mut(id).expect("resolved axes id exists")
+    }
+}
+
+/// Extension methods turning a [`ComposeNode`] patchwork tree into a composed [`Figure`].
+pub trait ComposeNodeExt {
+    /// Fallibly compose this patchwork tree using default [`ComposeOptions`].
+    fn try_compose(&self) -> Result<Figure, PlotatoError>;
+
+    /// Fallibly compose this patchwork tree with explicit [`ComposeOptions`].
+    fn try_compose_with(&self, opts: &ComposeOptions) -> Result<Figure, PlotatoError>;
+
+    /// Compose this patchwork tree using default [`ComposeOptions`], panicking on invalid layout.
+    fn compose(&self) -> Figure {
+        self.try_compose()
+            .expect("figure composition failed (use `.try_compose()` for fallible handling)")
+    }
+
+    /// Compose this patchwork tree with explicit [`ComposeOptions`], panicking on invalid layout.
+    fn compose_with(&self, opts: &ComposeOptions) -> Figure {
+        self.try_compose_with(opts)
+            .expect("figure composition failed (use `.try_compose_with()` for fallible handling)")
+    }
+}
+
+impl ComposeNodeExt for ComposeNode {
+    fn try_compose(&self) -> Result<Figure, PlotatoError> {
+        Figure::try_compose(self, &ComposeOptions::default())
+    }
+
+    fn try_compose_with(&self, opts: &ComposeOptions) -> Result<Figure, PlotatoError> {
+        Figure::try_compose(self, opts)
+    }
+}
+
+impl From<Figure> for ComposeNode {
+    fn from(fig: Figure) -> Self {
+        ComposeNode::Figure(Box::new(fig.spec))
+    }
+}
+
+impl From<&Figure> for ComposeNode {
+    fn from(fig: &Figure) -> Self {
+        fig.to_compose_node()
+    }
+}
+
+// Infallible horizontal (`|`) patchwork tree operators returning `ComposeNode`.
+impl BitOr<&Figure> for &Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &Figure) -> ComposeNode {
+        self.to_compose_node() | rhs.to_compose_node()
+    }
+}
+
+impl BitOr<Figure> for Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: Figure) -> ComposeNode {
+        ComposeNode::from(self) | ComposeNode::from(rhs)
+    }
+}
+
+impl BitOr<&Figure> for Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &Figure) -> ComposeNode {
+        ComposeNode::from(self) | rhs.to_compose_node()
+    }
+}
+
+impl BitOr<Figure> for &Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: Figure) -> ComposeNode {
+        self.to_compose_node() | ComposeNode::from(rhs)
+    }
+}
+
+impl BitOr<ComposeNode> for &Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: ComposeNode) -> ComposeNode {
+        self.to_compose_node() | rhs
+    }
+}
+
+impl BitOr<&ComposeNode> for &Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &ComposeNode) -> ComposeNode {
+        self.to_compose_node() | rhs.clone()
+    }
+}
+
+impl BitOr<ComposeNode> for Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: ComposeNode) -> ComposeNode {
+        ComposeNode::from(self) | rhs
+    }
+}
+
+impl BitOr<&ComposeNode> for Figure {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &ComposeNode) -> ComposeNode {
+        ComposeNode::from(self) | rhs.clone()
+    }
+}
+
+impl BitOr<&Figure> for ComposeNode {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &Figure) -> ComposeNode {
+        self | rhs.to_compose_node()
+    }
+}
+
+impl BitOr<Figure> for ComposeNode {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: Figure) -> ComposeNode {
+        self | ComposeNode::from(rhs)
+    }
+}
+
+impl BitOr<&Figure> for &ComposeNode {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: &Figure) -> ComposeNode {
+        self.clone() | rhs.to_compose_node()
+    }
+}
+
+impl BitOr<Figure> for &ComposeNode {
+    type Output = ComposeNode;
+
+    fn bitor(self, rhs: Figure) -> ComposeNode {
+        self.clone() | ComposeNode::from(rhs)
+    }
+}
+
+// Infallible vertical (`/`) patchwork tree operators returning `ComposeNode`.
+impl Div<&Figure> for &Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &Figure) -> ComposeNode {
+        self.to_compose_node() / rhs.to_compose_node()
+    }
+}
+
+impl Div<Figure> for Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: Figure) -> ComposeNode {
+        ComposeNode::from(self) / ComposeNode::from(rhs)
+    }
+}
+
+impl Div<&Figure> for Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &Figure) -> ComposeNode {
+        ComposeNode::from(self) / rhs.to_compose_node()
+    }
+}
+
+impl Div<Figure> for &Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: Figure) -> ComposeNode {
+        self.to_compose_node() / ComposeNode::from(rhs)
+    }
+}
+
+impl Div<ComposeNode> for &Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: ComposeNode) -> ComposeNode {
+        self.to_compose_node() / rhs
+    }
+}
+
+impl Div<&ComposeNode> for &Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &ComposeNode) -> ComposeNode {
+        self.to_compose_node() / rhs.clone()
+    }
+}
+
+impl Div<ComposeNode> for Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: ComposeNode) -> ComposeNode {
+        ComposeNode::from(self) / rhs
+    }
+}
+
+impl Div<&ComposeNode> for Figure {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &ComposeNode) -> ComposeNode {
+        ComposeNode::from(self) / rhs.clone()
+    }
+}
+
+impl Div<&Figure> for ComposeNode {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &Figure) -> ComposeNode {
+        self / rhs.to_compose_node()
+    }
+}
+
+impl Div<Figure> for ComposeNode {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: Figure) -> ComposeNode {
+        self / ComposeNode::from(rhs)
+    }
+}
+
+impl Div<&Figure> for &ComposeNode {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: &Figure) -> ComposeNode {
+        self.clone() / rhs.to_compose_node()
+    }
+}
+
+impl Div<Figure> for &ComposeNode {
+    type Output = ComposeNode;
+
+    fn div(self, rhs: Figure) -> ComposeNode {
+        self.clone() / ComposeNode::from(rhs)
     }
 }
 

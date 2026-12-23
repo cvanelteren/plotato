@@ -5362,4 +5362,40 @@ mod tests {
         assert!(l_mis.axes[0].ylabel.as_ref().unwrap().rotation_deg.abs() < 1e-6);
         assert!((l_mis.axes[2].ylabel.as_ref().unwrap().rotation_deg - (-90.0)).abs() < 1e-6);
     }
+
+    #[test]
+    fn share_group_preserves_exact_shared_bounds_with_twins_and_bars_in_unshared_plate() {
+        let mut shared = FigureSpec::subplots(2, 1);
+        shared.grid.share_x = ShareMode::Auto;
+        shared.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        let mut twin = AxesSpec::new(2, shared.axes[0].cell);
+        twin.series
+            .push(line_series(vec![100.0, 200.0], vec![1.0, 2.0], None));
+        shared.axes[0].twin_x = Some(Box::new(twin));
+        shared.axes[1]
+            .series
+            .push(line_series(vec![4.0, 5.0], vec![0.0, 1.0], None));
+
+        let mut other = FigureSpec::subplots(1, 1);
+        other.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+
+        let src_layout = solve_layout(&shared).unwrap();
+        let composed = plotato_core::compose_h(
+            &[&shared, &other],
+            None,
+            &plotato_core::ComposeOptions::default(),
+        )
+        .unwrap();
+        let comp_layout = solve_layout(&composed).unwrap();
+
+        assert_eq!(comp_layout.axes[0].x_bounds, src_layout.axes[0].x_bounds);
+        assert_eq!(comp_layout.axes[1].x_bounds, src_layout.axes[1].x_bounds);
+        assert_eq!(comp_layout.axes[0].x_bounds, (-10.0, 210.0));
+        // Unrelated sibling keeps independent bounds
+        assert_ne!(comp_layout.axes[2].x_bounds, (-10.0, 210.0));
+    }
 }

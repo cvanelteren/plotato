@@ -1041,3 +1041,79 @@ end
     @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
     free!(fig)
 end
+
+@testset "Plotato.jl patchwork composition (compose, |, /, spacer)" begin
+    fa, axa = subplots(1, 1)
+    plot!(axa, [0.0, 1.0, 2.0], [1.0, 2.0, 1.5]; label="Model", color="#1f77b4")
+    format!(axa; title="Panel A")
+    legend!(axa; loc="upper right")
+
+    fb, axb = subplots(1, 1)
+    plot!(axb, [0.0, 1.0, 2.0], [2.0, 1.0, 2.5]; label="Model", color="#1f77b4")
+    plot!(axb, [0.0, 1.0, 2.0], [0.5, 1.2, 1.8]; label="Control", color="#d62728")
+    format!(axb; title="Panel B")
+    legend!(axb; loc="upper left")
+
+    fc, axc = subplots(1, 1)
+    bar!(axc, [0.0, 1.0, 2.0], [3.0, 4.5, 2.0])
+    format!(axc; title="Panel C")
+
+    fa_before = to_svg(fa)
+    plate_ops = (fa | fb) / fc
+    @test to_svg(fa) == fa_before
+    @test plate_ops.nrows == 2
+    @test plate_ops.ncols == 2
+    svg_ops = to_svg(plate_ops)
+    @test occursin("Panel A", svg_ops)
+    @test occursin("Panel B", svg_ops)
+    @test occursin("Panel C", svg_ops)
+    free!(plate_ops)
+
+    # Spacer indexing resolves the real cell (and rejects empty spacer cell) + all-spacer jagged row
+    plate_sp = spacer() | fa
+    @test plate_sp.ncols == 2
+    @test_throws ErrorException plate_sp[1, 1]
+    format!(plate_sp[1, 2]; title="SpacerRight")
+    @test occursin("SpacerRight", to_svg(plate_sp))
+    free!(plate_sp)
+
+    plate_empty_top = compose(Any[Any[spacer(), spacer()], Any[fa]])
+    @test plate_empty_top.nrows == 2
+    @test_throws ErrorException plate_empty_top[1, 1]
+    format!(plate_empty_top[2, 1]; title="BottomAfterSpacers")
+    @test occursin("BottomAfterSpacers", to_svg(plate_empty_top))
+    free!(plate_empty_top)
+
+    # Invalid ratios must be rejected BEFORE collapsing all-spacer rows
+    @test_throws ArgumentError compose(Any[Any[spacer(), spacer()], Any[fa]]; width_ratios=[0.0, -1.0])
+    @test_throws ArgumentError compose(Any[Any[spacer(), spacer()], Any[fa]]; width_ratios=[1.0, NaN])
+    @test_throws ArgumentError compose(Any[Any[spacer(), spacer()], Any[fa]]; height_ratios=[1.0, 0.0])
+
+    plate_grid = compose(
+        Any[Any[fa, fb], Any[fc]];
+        width_ratios=[1.5, 1.0],
+        height_ratios=[1.0, 1.2],
+        abc="(a)",
+        suptitle="Julia Composed Plate",
+        collect_legends="bottom",
+    )
+    svg_grid = to_svg(plate_grid)
+    @test occursin("<svg", svg_grid)
+    @test occursin("Julia Composed Plate", svg_grid)
+    @test occursin("(a)", svg_grid)
+    free!(plate_grid)
+
+    # Matrix form (row-major order check)
+    mat_grid = Any[fa fb; fc spacer()]
+    plate_mat = compose(mat_grid; abc="A")
+    svg_mat = to_svg(plate_mat)
+    @test occursin("Panel A", svg_mat)
+    @test occursin("Panel C", svg_mat)
+    free!(plate_mat)
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+
+    free!(fa)
+    free!(fb)
+    free!(fc)
+end

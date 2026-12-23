@@ -1055,7 +1055,53 @@ struct ShareGroupKey {
 
 fn build_share_groups(axes: &[AxesSpec], mode: ShareMode, is_x: bool) -> Vec<Vec<usize>> {
     if mode == ShareMode::None {
-        return axes.iter().enumerate().map(|(idx, _)| vec![idx]).collect();
+        let has_explicit_groups = axes.iter().any(|ax| {
+            if is_x {
+                ax.share_group_x.is_some()
+            } else {
+                ax.share_group_y.is_some()
+            }
+        });
+        if !has_explicit_groups {
+            return axes.iter().enumerate().map(|(idx, _)| vec![idx]).collect();
+        }
+        let mut groups: Vec<(ShareGroupKey, Vec<usize>)> = Vec::new();
+        for (idx, ax) in axes.iter().enumerate() {
+            let gid = if is_x {
+                ax.share_group_x
+            } else {
+                ax.share_group_y
+            };
+            let eligible = matches!(
+                ax.projection,
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_)
+            ) && !is_pie_only(ax);
+            if let (Some(g), true) = (gid, eligible) {
+                let scale = if is_x {
+                    ax.config.xscale.clone()
+                } else {
+                    ax.config.yscale.clone()
+                };
+                let key = ShareGroupKey {
+                    bucket: g as usize,
+                    scale,
+                };
+                if let Some((_, members)) = groups.iter_mut().find(|(k, _)| k == &key) {
+                    members.push(idx);
+                } else {
+                    groups.push((key, vec![idx]));
+                }
+            } else {
+                groups.push((
+                    ShareGroupKey {
+                        bucket: usize::MAX - idx,
+                        scale: ScaleKind::Linear,
+                    },
+                    vec![idx],
+                ));
+            }
+        }
+        return groups.into_iter().map(|(_, m)| m).collect();
     }
 
     let mut groups: Vec<(ShareGroupKey, Vec<usize>)> = Vec::new();

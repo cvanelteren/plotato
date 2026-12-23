@@ -126,6 +126,12 @@ if TYPE_CHECKING:
         to_xyz as to_xyz,
         to_xyza as to_xyza,
     )
+    from .compose import (
+        ComposeGroup as ComposeGroup,
+        Spacer as Spacer,
+        compose as compose,
+        spacer as spacer,
+    )
     from .demos import (
         register_fonts as register_fonts,
         show_channels as show_channels,
@@ -443,6 +449,11 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Axes
     "Axes": (".axes", "Axes"),
     "Mappable": (".axes", "Mappable"),
+    # Patchwork composition
+    "compose": (".compose", "compose"),
+    "spacer": (".compose", "spacer"),
+    "Spacer": (".compose", "Spacer"),
+    "ComposeGroup": (".compose", "ComposeGroup"),
     # Backends
     "BackendSpec": (".backends", "BackendSpec"),
     "backend_context": (".backends", "backend_context"),
@@ -721,6 +732,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
 
 # Top-level exports whose names match a submodule filename so submodule loading never shadows them.
 _SHADOWED_SUBMODULES: dict[str, tuple[str, str]] = {
+    "compose": (".compose", "compose"),
     "facet": (".facet", "facet"),
     "figure": (".figure", "figure"),
     "rc": (".rc", "rc"),
@@ -774,6 +786,10 @@ __all__ = [
     "subplots",
     "subplot",
     "figure",
+    "compose",
+    "spacer",
+    "Spacer",
+    "ComposeGroup",
     "facet",
     "FacetGrid",
     "legend",

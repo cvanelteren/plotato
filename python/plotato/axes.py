@@ -17037,11 +17037,75 @@ class Axes:
         return mappable
 
     def cla(self) -> Axes:
-        """Clear all series, patches, annotations, insets, and axes-level guides from this axes."""
+        """Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes."""
+        # Collect live descendant Python Axes wrappers before clearing Rust sub-axes.
+        cleared_axes: list[Any] = []
+        seen: set[int] = set()
+
+        def _collect_descendants(ax_obj: Any) -> None:
+            if ax_obj is None or id(ax_obj) in seen:
+                return
+            seen.add(id(ax_obj))
+            cleared_axes.append(ax_obj)
+            pdict = getattr(ax_obj, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    for pax in plist:
+                        _collect_descendants(pax)
+            for attr in (
+                "_insets",
+                "_data_insets",
+                "_panels",
+                "_twins",
+                "_twin_axes",
+                "_extra_twins",
+            ):
+                children = getattr(ax_obj, attr, None)
+                if isinstance(children, (list, tuple)):
+                    for ch in children:
+                        _collect_descendants(ch)
+
+        _collect_descendants(self)
+        cleared_ids = {int(a._id) for a in cleared_axes}
+
+        before_ids = {int(i) for i in self._handle.all_axes_ids()}
         self._handle.clear_axes(self._id)
+        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
+        removed_ids = (before_ids - valid_ids) | cleared_ids | {int(self._id)}
+
+        for a in cleared_axes:
+            if hasattr(a, "_custom_arrows"):
+                a._custom_arrows.clear()
+            if hasattr(a, "_fancy_arrows"):
+                a._fancy_arrows.clear()
+
+        fig = getattr(self, "_figure", None)
+        if fig is not None:
+            for attr, rec_attr in (
+                ("_custom_arrow_axes", "_custom_arrows"),
+                ("_fancy_arrow_axes", "_fancy_arrows"),
+            ):
+                tracked = getattr(fig, attr, None)
+                if isinstance(tracked, list):
+                    kept: list[Any] = []
+                    for a in tracked:
+                        aid = int(getattr(a, "_id", -1))
+                        if id(a) in seen or aid in cleared_ids or aid not in valid_ids:
+                            if hasattr(a, rec_attr):
+                                getattr(a, rec_attr).clear()
+                        else:
+                            kept.append(a)
+                    setattr(fig, attr, kept)
+
         self._last_mappable = None
         self._insets.clear()
         self._data_insets.clear()
+        for plist in self._panel_dict.values():
+            plist.clear()
+        for attr in ("_panels", "_twins", "_twin_axes", "_extra_twins"):
+            lst = getattr(self, attr, None)
+            if isinstance(lst, list):
+                lst.clear()
         self._custom_arrows.clear()
         self._fancy_arrows.clear()
         self.lines.clear()
@@ -17098,12 +17162,13 @@ class Axes:
         self._broken_axis_converted = False
         if self._figure is not None:
             if hasattr(self._figure, "_external_slots"):
-                self._figure._external_slots.pop(self._id, None)
+                for rid in removed_ids:
+                    self._figure._external_slots.pop(rid, None)
             if hasattr(self._figure, "_pending_1d_colorbars"):
                 for k in [
                     k
                     for k in self._figure._pending_1d_colorbars
-                    if k[0][0] == "axes" and k[0][1] == self._id
+                    if k[0][0] == "axes" and k[0][1] in removed_ids
                 ]:
                     slot = self._figure._pending_1d_colorbars.pop(k, None)
                     if slot is not None:
@@ -17113,12 +17178,28 @@ class Axes:
                 for k in [
                     k
                     for k in self._figure._guide_queue
-                    if k[1][0] == "axes" and k[1][1] == self._id
+                    if k[1][0] == "axes" and k[1][1] in removed_ids
                 ]:
                     slot = self._figure._guide_queue.pop(k, None)
                     if slot is not None:
                         for p in slot.get("proxies", ()):
                             p._bind_id(None)
+                for qkey in list(self._figure._guide_queue.keys()):
+                    slot = self._figure._guide_queue.get(qkey)
+                    if not isinstance(slot, dict) or "auto_axes_ids" not in slot:
+                        continue
+                    old_ids = slot["auto_axes_ids"]
+                    if not old_ids:
+                        continue
+                    kept_ids = [aid for aid in old_ids if aid not in removed_ids]
+                    slot["auto_axes_ids"] = kept_ids
+                    if not kept_ids:
+                        slot["include_auto"] = False
+                        if not slot.get("entries"):
+                            popped = self._figure._guide_queue.pop(qkey, None)
+                            if popped is not None:
+                                for p in popped.get("proxies", ()):
+                                    p._bind_id(None)
         return self
 
     clear = cla

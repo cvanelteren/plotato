@@ -8,6 +8,7 @@ pub mod carto;
 pub mod categorical;
 pub mod chem;
 pub mod circular;
+pub mod compose;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;
@@ -37,6 +38,10 @@ pub use categorical::{
 pub use circular::{
     ChordConfig, ChordLayout, ChordSector, ParallelCoordsConfig, ParallelCoordsLayout, RadarConfig,
     RadarLayout, apply_chord, apply_parallel_coords, apply_radar,
+};
+pub use compose::{
+    ComposeNode, ComposeOptions, MAX_COMPOSED_GRID_DIM, compose_grid, compose_h, compose_specs,
+    compose_v,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use dynamical::{

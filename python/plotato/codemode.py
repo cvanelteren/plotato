@@ -197,6 +197,8 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         (
             ("plt.subplots", "top:subplots"),
             ("plt.figure", "top:figure"),
+            ("plt.compose", "top:compose"),
+            ("plt.spacer", "top:spacer"),
             ("plt.facet", "top:facet"),
             ("plt.FacetGrid", "top:FacetGrid"),
             ("plt.GridSpec", "top:GridSpec"),
