@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from . import axes as _axes_mod
-from ._figure_helpers import _coerce_color_arg
+from ._figure_helpers import _coerce_color_arg, _normalize_figure_facecolor
 from ._plotato import FigureHandle
 from ._plotato import embed_html_runtime_js as _rust_embed_html_runtime_js
 from ._typing import BackendName
@@ -1516,7 +1516,17 @@ class _FigureExportMixin:
             if fmt is None:
                 fmt = out.suffix.lower().lstrip(".")
 
-        # Apply optional per-export facecolor / transparent override and restore afterwards.
+        # Validate export format and overrides up front before touching handles or guide queues.
+        if fmt not in ("svg", "pdf", "png", "html", "htm", "typ", "typst", "json"):
+            label = (
+                f"format {format!r}"
+                if format is not None
+                else f"extension {Path(path).suffix!r}"
+            )
+            raise ValueError(
+                f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
+            )
+
         override_fc: str | None = None
         has_fc_override = False
         if transparent is True:
@@ -1524,29 +1534,29 @@ class _FigureExportMixin:
             has_fc_override = True
         elif facecolor is not None:
             if not (isinstance(facecolor, str) and facecolor.strip().lower() == "auto"):
-                coerced_fc = _axes_mod._coerce_single_color(facecolor)
-                if coerced_fc is not None:
-                    override_fc = str(coerced_fc)
-                    has_fc_override = True
+                override_fc = _normalize_figure_facecolor(facecolor)
+                has_fc_override = True
 
         is_tight_bbox = (
             isinstance(bbox_inches, str) and bbox_inches.strip().lower() == "tight"
         )
-        orig_spec_json: str | None = None
-        prev_fc_override: str | None = None
-        if is_tight_bbox:
-            self._flush_guide_queue()
-            orig_spec_json = self._handle.to_json()
-        if has_fc_override:
-            prev_fc_override = self._handle.get_figure_facecolor_override()
+        pad_pt = (
+            max(0.0, (0.1 if pad_inches is None else float(pad_inches)) * 72.0)
+            if is_tight_bbox
+            else 0.0
+        )
 
-        try:
+        orig_handle: Any = None
+        orig_guide_queue: Any = None
+        orig_pending_1d: Any = None
+        orig_fancy_axes: Any = None
+        orig_custom_axes: Any = None
+        has_fancy_attr = False
+        has_custom_attr = False
+        if is_tight_bbox or has_fc_override:
+            tmp_handle = self._snapshot_flushed_handle()
             if is_tight_bbox:
-                pad_pt = max(
-                    0.0,
-                    (0.1 if pad_inches is None else float(pad_inches)) * 72.0,
-                )
-                self._handle.set_grid_spacing(
+                tmp_handle.set_grid_spacing(
                     left_pad_pt=pad_pt,
                     right_pad_pt=pad_pt,
                     top_pad_pt=pad_pt,
@@ -1554,7 +1564,23 @@ class _FigureExportMixin:
                     outer_pad_pt=pad_pt,
                 )
             if has_fc_override:
-                self._handle.set_figure_facecolor_override(override_fc)
+                tmp_handle.set_figure_facecolor_override(override_fc)
+            orig_handle = self._handle
+            orig_guide_queue = self._guide_queue
+            orig_pending_1d = self._pending_1d_colorbars
+            has_fancy_attr = hasattr(self, "_fancy_arrow_axes")
+            if has_fancy_attr:
+                orig_fancy_axes = self._fancy_arrow_axes
+                self._fancy_arrow_axes = []
+            has_custom_attr = hasattr(self, "_custom_arrow_axes")
+            if has_custom_attr:
+                orig_custom_axes = self._custom_arrow_axes
+                self._custom_arrow_axes = []
+            self._handle = tmp_handle
+            self._guide_queue = {}
+            self._pending_1d_colorbars = {}
+
+        try:
             if fmt == "svg":
                 payload: str | bytes = self.to_svg(backend=backend)
             elif fmt == "pdf":
@@ -1565,22 +1591,17 @@ class _FigureExportMixin:
                 payload = self.to_html()
             elif fmt in ("typ", "typst"):
                 payload = self.to_typst()
-            elif fmt == "json":
-                payload = self.to_json()
             else:
-                label = (
-                    f"format {format!r}"
-                    if format is not None
-                    else f"extension {Path(path).suffix!r}"
-                )
-                raise ValueError(
-                    f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
-                )
+                payload = self.to_json()
         finally:
-            if orig_spec_json is not None:
-                self._handle.restore_from_json(orig_spec_json)
-            if has_fc_override:
-                self._handle.set_figure_facecolor_override(prev_fc_override)
+            if orig_handle is not None:
+                self._handle = orig_handle
+                self._guide_queue = orig_guide_queue
+                self._pending_1d_colorbars = orig_pending_1d
+                if has_fancy_attr:
+                    self._fancy_arrow_axes = orig_fancy_axes
+                if has_custom_attr:
+                    self._custom_arrow_axes = orig_custom_axes
 
         if is_file_like:
             if isinstance(payload, str):

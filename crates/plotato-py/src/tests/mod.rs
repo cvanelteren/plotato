@@ -3502,6 +3502,8 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             None,
             None,
+            false,
+            false,
         )
         .unwrap();
         assert_eq!(h.spec.grid.wspace_pt, Some(12.0));
@@ -3521,7 +3523,9 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
                 None,
                 None,
                 None,
-                None
+                None,
+                false,
+                false,
             )
             .is_err()
         );
