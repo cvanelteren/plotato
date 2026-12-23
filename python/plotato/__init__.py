@@ -163,6 +163,10 @@ if TYPE_CHECKING:
         triplot as triplot,
         xcorr as xcorr,
     )
+    from .facet import (
+        FacetGrid as FacetGrid,
+        facet as facet,
+    )
     from .figure import (
         AlbersEqualArea as AlbersEqualArea,
         AxesGrid as AxesGrid,
@@ -519,6 +523,9 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # GridSpec
     "GridSpec": (".gridspec", "GridSpec"),
     "SubplotSpec": (".gridspec", "SubplotSpec"),
+    # Declarative faceting
+    "FacetGrid": (".facet", "FacetGrid"),
+    "facet": (".facet", "facet"),
     # Figure, projections, & top-level helpers
     "AlbersEqualArea": (".figure", "AlbersEqualArea"),
     "AxesGrid": (".figure", "AxesGrid"),
@@ -714,6 +721,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
 
 # Top-level exports whose names match a submodule filename so submodule loading never shadows them.
 _SHADOWED_SUBMODULES: dict[str, tuple[str, str]] = {
+    "facet": (".facet", "facet"),
     "figure": (".figure", "figure"),
     "rc": (".rc", "rc"),
     "units": (".units", "units"),
@@ -766,6 +774,8 @@ __all__ = [
     "subplots",
     "subplot",
     "figure",
+    "facet",
+    "FacetGrid",
     "legend",
     "close",
     "embed_html_runtime_js",

@@ -3372,7 +3372,18 @@ class Figure:
             kw["entries"] = entries
         elif auto_ids and target_key[0] != "axes":
             kw["auto_entries_from_axes_ids"] = auto_ids
+        callbacks = slot.get("on_flush")
+        emitted_idx = (
+            len(json.loads(self._handle.to_json()).get("guides", []))
+            if callbacks
+            else None
+        )
         self._emit_legend_from_kw(target_key, kw)
+        if callbacks and emitted_idx is not None:
+            after_len = len(json.loads(self._handle.to_json()).get("guides", []))
+            if after_len > emitted_idx:
+                for cb in callbacks:
+                    cb(emitted_idx)
 
     def _handle_legend_queue(
         self,
