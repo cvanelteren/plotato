@@ -5,6 +5,51 @@ from __future__ import annotations
 from typing import Any
 
 CURATED_CORE: dict[str, dict[str, Any]] = {
+    "ax.transAxes": {
+        "notes": "Cached normalized axes-fraction transform mapping `(u, v) in [0, 1]^2` to display pixels. Supported across `ax.text`, `ax.annotate`, `ax.add_patch`, `ax.inset_axes`, `fig.text`, and `ax.plot`.",
+        "example": """import plotato as plt
+from plotato.patches import Rectangle
+
+fig, ax = plt.subplots()
+ax.plot([0, 10], [0, 100])
+ax.text(0.05, 0.92, "(a) Panel label", transform=ax.transAxes, va="top")
+ax.add_patch(Rectangle((0.65, 0.72), 0.3, 0.2, fc="#e8f1fa", ec="#2b5b84", transform=ax.transAxes))
+fig.save("trans_axes.svg")""",
+        "returns": "Cached `_AxesTransformProxy` bound to this axes (`_plotato_coord_system == 'axes'`).",
+    },
+    "ax.get_xaxis_transform": {
+        "notes": "Returns a cached blended transform with X in data coordinates and Y in normalized axes-fraction `[0, 1]` coordinates, automatically staying synchronized across limit and scale changes.",
+        "example": """import plotato as plt
+from plotato.patches import Rectangle
+
+fig, ax = plt.subplots()
+ax.plot([0, 10], [0, 100])
+ax.add_patch(Rectangle((4.0, 0.0), 2.0, 1.0, fc="#dbeafe", alpha=0.5, transform=ax.get_xaxis_transform()))
+ax.text(5.0, 0.94, "Window", transform=ax.get_xaxis_transform(), ha="center")
+fig.save("xaxis_transform.svg")""",
+        "returns": "Cached `_AxesTransformProxy` with `_plotato_coord_system == 'xaxis'`.",
+    },
+    "ax.get_yaxis_transform": {
+        "notes": "Returns a cached blended transform with X in normalized axes-fraction `[0, 1]` coordinates and Y in data coordinates, automatically staying synchronized across limit and scale changes.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 10], [0, 100])
+ax.text(0.03, 50.0, "Threshold = 50", transform=ax.get_yaxis_transform(), va="center")
+fig.save("yaxis_transform.svg")""",
+        "returns": "Cached `_AxesTransformProxy` with `_plotato_coord_system == 'yaxis'`.",
+    },
+    "fig.transFigure": {
+        "notes": "Cached normalized figure-fraction transform mapping `(u, v) in [0, 1]^2` to display pixels. Accepted by `fig.text`, `ax.text`, `ax.annotate`, `ax.add_patch`, and `ax.inset_axes`.",
+        "example": """import plotato as plt
+
+fig, axs = plt.subplots(1, 2)
+axs[0].plot([0, 1], [0, 1])
+axs[1].plot([0, 1], [1, 0])
+fig.text(0.5, 0.97, "Figure-level header", transform=fig.transFigure, ha="center", va="top")
+fig.save("trans_figure.svg")""",
+        "returns": "Cached `_FigureTransformProxy` bound to this figure (`_plotato_coord_system == 'figure'`).",
+    },
     "ax.datashade": {
         "notes": "Aggregates millions of 2D points, polylines, or categorical point clouds onto a pixel grid in a single zero-copy Rust pass with perceptual transfer functions (`eq_hist`, `log`, `cbrt`, `linear`, `power`), optional circular spreading (`spread`, `dynspread`), and transparent-background compositing across SVG, PDF, CPU PNG, WGPU, Typst, and HTML backends.",
         "example": """import numpy as np

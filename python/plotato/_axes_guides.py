@@ -15,6 +15,7 @@ from ._axes_helpers import (
     _VALID_EXTEND,
     Mappable,
     _ArtistHandle,
+    _classify_transform,
     _coerce_colorbar_length,
     _coerce_colorbar_width_pt,
     _coerce_fontsize_pt,
@@ -33,6 +34,8 @@ from ._axes_helpers import (
     _resolve_text_style,
     _TextProxy,
     _unwrap_plotato_spec,
+    _validate_transform_object,
+    _validate_transform_owner,
 )
 from ._typing import LegendLoc, PanelSide
 from .colors import Colormap, parse_color_rgba, rgba_to_hex, set_alpha
@@ -215,11 +218,25 @@ class _AxesGuidesMixin:
         >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
         >>> ax.text(0.5, 0.85, "Peak", transform="axes", ha="center")
         """
+        if not _is_wcs_transform(transform):
+            _validate_transform_object(
+                transform, target_ax=self, target_fig=self._figure
+            )
+        tf_kind, tf_owner = (
+            (None, None)
+            if _is_wcs_transform(transform)
+            else _classify_transform(transform, target_ax=self, target_fig=self._figure)
+        )
+        if tf_kind is not None:
+            _validate_transform_owner(
+                tf_kind, tf_owner, target_ax=self, target_fig=self._figure
+            )
+
         if args:
             if (
                 self._is_ternary
                 and len(args) >= 4
-                and transform != "axes"
+                and tf_kind not in ("axes", "figure")
                 and not in_axes_fraction
             ):
                 tx_arr, ty_arr = self._project_ternary(args[0], args[1], args[2])
@@ -237,21 +254,77 @@ class _AxesGuidesMixin:
                     s = args[2]
         if x is None or y is None or s is None:
             raise TypeError("text() requires (x, y, s) or (t, l, r, s) on ternary axes")
+
+        target_ax_obj = (
+            tf_owner
+            if (
+                tf_owner is not None
+                and tf_kind in ("data", "axes", "xaxis", "yaxis")
+                and getattr(tf_owner, "_handle", None) is self._handle
+            )
+            else self
+        )
+        blended_record: dict[str, Any] | None = None
+        is_figure_tf = (in_axes_fraction is None or not in_axes_fraction) and (
+            tf_kind == "figure"
+        )
         if _is_wcs_transform(transform):
             px_arr, py_arr = transform_xy_for_wcs(self, x, y, transform)
             tx, ty = float(px_arr[0]), float(py_arr[0])
             frac = False
-        else:
-            frac = (
-                bool(in_axes_fraction)
-                if in_axes_fraction is not None
-                else (transform == "axes")
-            )
+        elif is_figure_tf:
+            tx, ty = float(x), float(y)
+            frac = False
+        elif in_axes_fraction is not None:
+            frac = bool(in_axes_fraction)
             if frac:
                 tx, ty = float(x), float(y)
             else:
                 tx = _mp_data.coerce_coord_scalar(x)
                 ty = _mp_data.coerce_coord_scalar(y)
+        elif tf_kind == "axes":
+            frac = True
+            tx, ty = float(x), float(y)
+        elif tf_kind in ("xaxis", "yaxis"):
+            from .annotate_helpers import resolve_coord as _resolve_coord
+
+            frac = False
+            coord_pair = (
+                ("data", "axes fraction")
+                if tf_kind == "xaxis"
+                else ("axes fraction", "data")
+            )
+            tx, ty = _resolve_coord(target_ax_obj, (x, y), coord_pair)
+            raw_x_val = (
+                _mp_data.coerce_coord_scalar(x) if tf_kind == "xaxis" else float(x)
+            )
+            raw_y_val = (
+                float(y) if tf_kind == "xaxis" else _mp_data.coerce_coord_scalar(y)
+            )
+            blended_record = {
+                "owner_handle": self._handle,
+                "kind": tf_kind,
+                "raw_x": raw_x_val,
+                "raw_y": raw_y_val,
+                "layout_key": None,
+            }
+        elif tf_kind == "data":
+            frac = False
+            tx = _mp_data.coerce_coord_scalar(x)
+            ty = _mp_data.coerce_coord_scalar(y)
+        elif transform is not None and callable(getattr(transform, "transform", None)):
+            frac = False
+            px_pt = np.asarray(
+                transform.transform((float(x), float(y))), dtype=np.float64
+            ).ravel()
+            inv_pt = np.asarray(
+                self.transData.inverted().transform(px_pt[:2]), dtype=np.float64
+            ).ravel()
+            tx, ty = float(inv_pt[0]), float(inv_pt[1])
+        else:
+            frac = False
+            tx = _mp_data.coerce_coord_scalar(x)
+            ty = _mp_data.coerce_coord_scalar(y)
         eff_fs_raw = (
             font_size
             if font_size is not None
@@ -279,7 +352,7 @@ class _AxesGuidesMixin:
             bboxpad=bboxpad,
             fontsize=eff_fs,
         )
-        if isinstance(transform, str) and transform.strip().lower() == "figure":
+        if is_figure_tf:
             fig_style_kw = {
                 k: v
                 for k, v in style_kw.items()
@@ -287,8 +360,8 @@ class _AxesGuidesMixin:
             }
             self._handle.add_figure_annotation(
                 str(s),
-                float(x),
-                float(y),
+                float(tx),
+                float(ty),
                 color=color,
                 font_size=eff_fs,
                 align=eff_align,
@@ -298,8 +371,19 @@ class _AxesGuidesMixin:
                 **fig_style_kw,
             )
         else:
+            ann_idx_before: int | None = None
+            if blended_record is not None and hasattr(self._handle, "to_json"):
+                try:
+                    spec_doc = json.loads(self._handle.to_json())
+                    from .annotate_helpers import _find_axes_spec_entry
+
+                    ax_sp = _find_axes_spec_entry(spec_doc, int(target_ax_obj._id))
+                    if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
+                        ann_idx_before = len(ax_sp["annotations"])
+                except Exception:
+                    ann_idx_before = None
             self._handle.add_annotation(
-                self._id,
+                target_ax_obj._id,
                 str(s),
                 tx,
                 ty,
@@ -312,6 +396,11 @@ class _AxesGuidesMixin:
                 in_axes_fraction=frac,
                 **style_kw,
             )
+            if blended_record is not None and ann_idx_before is not None:
+                from .annotate_helpers import _register_blended_annotation_record
+
+                blended_record["ann_idx"] = ann_idx_before
+                _register_blended_annotation_record(target_ax_obj, blended_record)
         txt_proxy = _TextProxy(
             str(s),
             position=(tx, ty),
@@ -469,6 +558,20 @@ class _AxesGuidesMixin:
         eff_weight_raw = fontweight if fontweight is not None else weight
         eff_weight = str(eff_weight_raw) if eff_weight_raw is not None else None
         eff_in_axes_frac = bool(in_axes_fraction)
+        eff_xycoords: Any = xycoords
+        if (
+            transform is not None
+            and not _is_wcs_transform(transform)
+            and xycoords == "data"
+            and not eff_in_axes_frac
+        ):
+            eff_xycoords = transform
+        eff_textcoords: Any = textcoords if textcoords is not None else eff_xycoords
+
+        direct_fig_ann = False
+        direct_target_ax = self
+        blended_record: dict[str, Any] | None = None
+
         if _is_wcs_transform(transform):
             if _is_skycoord(xy):
                 px_arr, py_arr = transform_xy_for_wcs(self, xy, None, transform)
@@ -489,32 +592,113 @@ class _AxesGuidesMixin:
             else:
                 xytext_resolved = None
         else:
-            if xycoords == "data" and not eff_in_axes_frac:
-                xy_resolved = (
-                    _mp_data.coerce_coord_scalar(xy[0]),
-                    _mp_data.coerce_coord_scalar(xy[1]),
+            if arrowprops is None:
+                anchor_pt = xytext if xytext is not None else xy
+                anchor_coords = eff_textcoords if xytext is not None else eff_xycoords
+                _validate_transform_object(
+                    anchor_coords, target_ax=self, target_fig=self._figure
                 )
-            elif xycoords == "data" and eff_in_axes_frac:
-                xy_resolved = (float(xy[0]), float(xy[1]))
-            else:
-                xy_resolved = _resolve_coord(self, xy, xycoords)
-                eff_in_axes_frac = False
-            if xytext is not None:
-                eff_textcoords = textcoords if textcoords is not None else xycoords
-                if eff_textcoords == "data" and not eff_in_axes_frac:
-                    xytext_resolved = (
-                        _mp_data.coerce_coord_scalar(xytext[0]),
-                        _mp_data.coerce_coord_scalar(xytext[1]),
+                akind, aowner = _classify_transform(
+                    anchor_coords, target_ax=self, target_fig=self._figure
+                )
+                if akind is not None:
+                    _validate_transform_owner(
+                        akind, aowner, target_ax=self, target_fig=self._figure
                     )
-                elif eff_textcoords == "data" and eff_in_axes_frac:
-                    xytext_resolved = (float(xytext[0]), float(xytext[1]))
-                else:
-                    xytext_resolved = _resolve_coord(
-                        self, xytext, eff_textcoords, ref_xy=xy_resolved
+                if akind == "figure" and not eff_in_axes_frac:
+                    direct_fig_ann = True
+                    xy_resolved = (float(anchor_pt[0]), float(anchor_pt[1]))
+                    xytext_resolved = xy_resolved
+                elif akind == "axes" and not isinstance(anchor_coords, (tuple, list)):
+                    if (
+                        aowner is not None
+                        and getattr(aowner, "_handle", None) is self._handle
+                    ):
+                        direct_target_ax = aowner
+                    eff_in_axes_frac = True
+                    xy_resolved = (float(anchor_pt[0]), float(anchor_pt[1]))
+                    xytext_resolved = xy_resolved
+                elif akind in ("xaxis", "yaxis"):
+                    if (
+                        aowner is not None
+                        and getattr(aowner, "_handle", None) is self._handle
+                    ):
+                        direct_target_ax = aowner
+                    xy_resolved = _resolve_coord(
+                        direct_target_ax,
+                        anchor_pt,
+                        ("data", "axes fraction")
+                        if akind == "xaxis"
+                        else ("axes fraction", "data"),
                     )
+                    xytext_resolved = xy_resolved
                     eff_in_axes_frac = False
+                    blended_record = {
+                        "owner_handle": self._handle,
+                        "kind": akind,
+                        "raw_x": (
+                            _mp_data.coerce_coord_scalar(anchor_pt[0])
+                            if akind == "xaxis"
+                            else float(anchor_pt[0])
+                        ),
+                        "raw_y": (
+                            float(anchor_pt[1])
+                            if akind == "xaxis"
+                            else _mp_data.coerce_coord_scalar(anchor_pt[1])
+                        ),
+                        "layout_key": None,
+                    }
+                else:
+                    if eff_xycoords == "data" and not eff_in_axes_frac:
+                        xy_resolved = (
+                            _mp_data.coerce_coord_scalar(xy[0]),
+                            _mp_data.coerce_coord_scalar(xy[1]),
+                        )
+                    elif eff_xycoords == "data" and eff_in_axes_frac:
+                        xy_resolved = (float(xy[0]), float(xy[1]))
+                    else:
+                        xy_resolved = _resolve_coord(self, xy, eff_xycoords)
+                        eff_in_axes_frac = False
+                    if xytext is not None:
+                        if eff_textcoords == "data" and not eff_in_axes_frac:
+                            xytext_resolved = (
+                                _mp_data.coerce_coord_scalar(xytext[0]),
+                                _mp_data.coerce_coord_scalar(xytext[1]),
+                            )
+                        elif eff_textcoords == "data" and eff_in_axes_frac:
+                            xytext_resolved = (float(xytext[0]), float(xytext[1]))
+                        else:
+                            xytext_resolved = _resolve_coord(
+                                self, xytext, eff_textcoords, ref_xy=xy_resolved
+                            )
+                            eff_in_axes_frac = False
+                    else:
+                        xytext_resolved = None
             else:
-                xytext_resolved = None
+                if eff_xycoords == "data" and not eff_in_axes_frac:
+                    xy_resolved = (
+                        _mp_data.coerce_coord_scalar(xy[0]),
+                        _mp_data.coerce_coord_scalar(xy[1]),
+                    )
+                elif eff_xycoords == "data" and eff_in_axes_frac:
+                    xy_resolved = _resolve_coord(self, xy, "axes fraction")
+                    eff_in_axes_frac = False
+                else:
+                    xy_resolved = _resolve_coord(self, xy, eff_xycoords)
+                    eff_in_axes_frac = False
+                if xytext is not None:
+                    if eff_textcoords == "data" and not eff_in_axes_frac:
+                        xytext_resolved = (
+                            _mp_data.coerce_coord_scalar(xytext[0]),
+                            _mp_data.coerce_coord_scalar(xytext[1]),
+                        )
+                    else:
+                        xytext_resolved = _resolve_coord(
+                            self, xytext, eff_textcoords, ref_xy=xy_resolved
+                        )
+                        eff_in_axes_frac = False
+                else:
+                    xytext_resolved = None
 
         style_kw = _resolve_text_style(
             rotation=rotation,
@@ -559,8 +743,40 @@ class _AxesGuidesMixin:
             return self
 
         tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
+        if direct_fig_ann:
+            fig_style_kw = {
+                k: v
+                for k, v in style_kw.items()
+                if k not in ("bbox_radius_pt", "bbox_linewidth")
+            }
+            self._handle.add_figure_annotation(
+                str(text),
+                float(tx),
+                float(ty),
+                color=color,
+                font_size=fs,
+                align=eff_ha,
+                valign=eff_va,
+                font_weight=eff_weight,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **fig_style_kw,
+            )
+            return self
+
+        ann_idx_before: int | None = None
+        if blended_record is not None and hasattr(self._handle, "to_json"):
+            try:
+                spec_doc = json.loads(self._handle.to_json())
+                from .annotate_helpers import _find_axes_spec_entry
+
+                ax_sp = _find_axes_spec_entry(spec_doc, int(direct_target_ax._id))
+                if ax_sp is not None and isinstance(ax_sp.get("annotations"), list):
+                    ann_idx_before = len(ax_sp["annotations"])
+            except Exception:
+                ann_idx_before = None
+
         self._handle.add_annotation(
-            self._id,
+            direct_target_ax._id,
             str(text),
             tx,
             ty,
@@ -573,6 +789,11 @@ class _AxesGuidesMixin:
             in_axes_fraction=eff_in_axes_frac,
             **style_kw,
         )
+        if blended_record is not None and ann_idx_before is not None:
+            from .annotate_helpers import _register_blended_annotation_record
+
+            blended_record["ann_idx"] = ann_idx_before
+            _register_blended_annotation_record(direct_target_ax, blended_record)
         return self
 
     def twinx(self, **kwargs: Any) -> Axes:
@@ -942,11 +1163,17 @@ class _AxesGuidesMixin:
 
         raw_bx, raw_by, raw_bw, raw_bh = (float(b) for b in bounds)
         bx, by, bw, bh = raw_bx, raw_by, raw_bw, raw_bh
-        is_data_tx = (
-            transform is not None
-            and isinstance(transform, str)
-            and transform.strip().lower() == "data"
+        _validate_transform_object(transform, target_ax=self, target_fig=self._figure)
+        tf_kind, tf_owner = (
+            ("axes", self)
+            if transform is None
+            else _classify_transform(transform, target_ax=self, target_fig=self._figure)
         )
+        if tf_kind is not None:
+            _validate_transform_owner(
+                tf_kind, tf_owner, target_ax=self, target_fig=self._figure
+            )
+        is_data_tx = tf_kind == "data" and (tf_owner is None or tf_owner is self)
         is_geo_host = self._is_geo_projection()
         if is_data_tx:
             if is_geo_host:
@@ -968,6 +1195,36 @@ class _AxesGuidesMixin:
             by = max(0.0, min(0.98, by))
             bw = max(0.005, min(1.0 - bx, bw))
             bh = max(0.005, min(1.0 - by, bh))
+        elif tf_kind == "figure":
+            from .annotate_helpers import _get_layout_metrics_pt
+
+            box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, _ = (
+                _get_layout_metrics_pt(self)
+            )
+            bx = (raw_bx * fig_w_pt - box_left_pt) / width_pt
+            by = (raw_by * fig_h_pt - box_bottom_pt) / height_pt
+            bw = (raw_bw * fig_w_pt) / width_pt
+            bh = (raw_bh * fig_h_pt) / height_pt
+        elif tf_kind == "axes" and tf_owner is not None and tf_owner is not self:
+            from .annotate_helpers import _get_layout_metrics_pt
+
+            o_left, o_bot, o_w, o_h, _, _, _ = _get_layout_metrics_pt(tf_owner)
+            s_left, s_bot, s_w, s_h, _, _, _ = _get_layout_metrics_pt(self)
+            bx = ((o_left + raw_bx * o_w) - s_left) / s_w
+            by = ((o_bot + raw_by * o_h) - s_bot) / s_h
+            bw = (raw_bw * o_w) / s_w
+            bh = (raw_bh * o_h) / s_h
+        elif tf_kind in ("xaxis", "yaxis"):
+            xlo, xhi = self.get_xlim()
+            ylo, yhi = self.get_ylim()
+            xspan = xhi - xlo if abs(xhi - xlo) > 1e-12 else 1.0
+            yspan = yhi - ylo if abs(yhi - ylo) > 1e-12 else 1.0
+            if tf_kind == "xaxis":
+                bx = (raw_bx - xlo) / xspan
+                bw = raw_bw / abs(xspan)
+            else:
+                by = (raw_by - ylo) / yspan
+                bh = raw_bh / abs(yspan)
 
         eff_zoom = (
             True

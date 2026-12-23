@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 400,
-    "python_figure": 60,
-    "python_axes": 293,
+    "python_figure": 61,
+    "python_axes": 296,
     "projections": 10,
-    "python_total": 763,
+    "python_total": 767,
     "rust": 298,
     "julia": 144,
     "c_abi": 138,
-    "all": 1343
+    "all": 1347
   },
   "python": {
     "top_level": [
@@ -26910,6 +26910,23 @@
         "icon": ""
       },
       {
+        "slug": "fig-transfigure",
+        "symbol": "fig.transFigure",
+        "name": "transFigure",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure property",
+        "kind": "property",
+        "signature": "fig.transFigure",
+        "full_signature": "fig.transFigure -> Cached `_FigureTransformProxy` bound to this figure (`_plotato_coord_system == 'figure'`).",
+        "desc": "Cached normalized figure-fraction-to-pixel transform proxy (`fig.transFigure`).",
+        "full_desc": "Cached normalized figure-fraction-to-pixel transform proxy (`fig.transFigure`).\n\nMaps normalized figure coordinates `(u, v) in [0, 1]^2` to display\npixels using the solved figure size from `layout_json()`. Accepted by\n`fig.text(..., transform=fig.transFigure)`, `ax.text(..., transform=fig.transFigure)`,\n`ax.annotate(..., xycoords=fig.transFigure)`, `ax.add_patch(...)`, and\n`ax.inset_axes(..., transform=fig.transFigure)`.\n\nCached normalized figure-fraction transform mapping `(u, v) in [0, 1]^2` to display pixels. Accepted by `fig.text`, `ax.text`, `ax.annotate`, `ax.add_patch`, and `ax.inset_axes`.",
+        "params": [],
+        "returns": "Cached `_FigureTransformProxy` bound to this figure (`_plotato_coord_system == 'figure'`).",
+        "example": "import plotato as plt\n\nfig, axs = plt.subplots(1, 2)\naxs[0].plot([0, 1], [0, 1])\naxs[1].plot([0, 1], [1, 0])\nfig.text(0.5, 0.97, \"Figure-level header\", transform=fig.transFigure, ha=\"center\", va=\"top\")\nfig.save(\"trans_figure.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "fig-typst_preamble",
         "symbol": "fig.typst_preamble",
         "name": "typst_preamble",
@@ -36719,7 +36736,7 @@
         "kind": "method",
         "signature": "ax.get_window_extent(renderer=None)",
         "full_signature": "ax.get_window_extent(renderer=None)",
-        "desc": "Return this axes' plot box in display pixels as a `_Bbox`.",
+        "desc": "Return this axes' plot box in bottom-origin display pixels as a `_Bbox`.",
         "full_desc": "Return this axes' plot box in display pixels as a Matplotlib `Bbox`.\n\nComputes the bounding box of the axes plot area in display pixel coordinates. Use this for layout alignment or pixel-accurate annotation sizing.",
         "params": [
           {
@@ -36731,6 +36748,30 @@
         ],
         "returns": "_Bbox",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(figsize=(6, 4))\nax.plot([0, 1, 2], [1, 3, 2])\nfig.canvas.draw()\nbbox = ax.get_window_extent()\nprint(bbox.width, bbox.height)",
+        "icon": ""
+      },
+      {
+        "slug": "ax-get_xaxis_transform",
+        "symbol": "ax.get_xaxis_transform",
+        "name": "get_xaxis_transform",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_xaxis_transform(which='grid')",
+        "full_signature": "ax.get_xaxis_transform(which='grid')",
+        "desc": "Return the blended X-axis transform (X in data coords, Y in axes fraction `[0, 1]`).",
+        "full_desc": "Return the blended X-axis transform (X in data coords, Y in axes fraction `[0, 1]`).\n\nReturns a cached blended transform with X in data coordinates and Y in normalized axes-fraction `[0, 1]` coordinates, automatically staying synchronized across limit and scale changes.",
+        "params": [
+          {
+            "name": "which",
+            "type": "str",
+            "default": "'grid'",
+            "desc": "Matplotlib-compatible axis transform selector."
+          }
+        ],
+        "returns": "Cached `_AxesTransformProxy` with `_plotato_coord_system == 'xaxis'`.",
+        "example": "import plotato as plt\nfrom plotato.patches import Rectangle\n\nfig, ax = plt.subplots()\nax.plot([0, 10], [0, 100])\nax.add_patch(Rectangle((4.0, 0.0), 2.0, 1.0, fc=\"#dbeafe\", alpha=0.5, transform=ax.get_xaxis_transform()))\nax.text(5.0, 0.94, \"Window\", transform=ax.get_xaxis_transform(), ha=\"center\")\nfig.save(\"xaxis_transform.svg\")",
         "icon": ""
       },
       {
@@ -36813,6 +36854,30 @@
         ],
         "returns": "np.ndarray",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0.0, 10.0, 50)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x))\nticks = ax.get_xticks()\nprint(ticks)",
+        "icon": ""
+      },
+      {
+        "slug": "ax-get_yaxis_transform",
+        "symbol": "ax.get_yaxis_transform",
+        "name": "get_yaxis_transform",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_yaxis_transform(which='grid')",
+        "full_signature": "ax.get_yaxis_transform(which='grid')",
+        "desc": "Return the blended Y-axis transform (X in axes fraction `[0, 1]`, Y in data coords).",
+        "full_desc": "Return the blended Y-axis transform (X in axes fraction `[0, 1]`, Y in data coords).\n\nReturns a cached blended transform with X in normalized axes-fraction `[0, 1]` coordinates and Y in data coordinates, automatically staying synchronized across limit and scale changes.",
+        "params": [
+          {
+            "name": "which",
+            "type": "str",
+            "default": "'grid'",
+            "desc": "Matplotlib-compatible axis transform selector."
+          }
+        ],
+        "returns": "Cached `_AxesTransformProxy` with `_plotato_coord_system == 'yaxis'`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 10], [0, 100])\nax.text(0.03, 50.0, \"Threshold = 50\", transform=ax.get_yaxis_transform(), va=\"center\")\nfig.save(\"yaxis_transform.svg\")",
         "icon": ""
       },
       {
@@ -48826,6 +48891,23 @@
         "icon": "/generated/plot_types/trajectory.svg"
       },
       {
+        "slug": "ax-transaxes",
+        "symbol": "ax.transAxes",
+        "name": "transAxes",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "signature": "ax.transAxes",
+        "full_signature": "ax.transAxes -> Cached `_AxesTransformProxy` bound to this axes (`_plotato_coord_system == 'axes'`).",
+        "desc": "Cached normalized axes-fraction-to-pixel transform proxy (`ax.transAxes`).",
+        "full_desc": "Cached normalized axes-fraction-to-pixel transform proxy (`ax.transAxes`).\n\nMaps normalized axes coordinates `(u, v) in [0, 1]^2` (where `(0, 0)`\nis the bottom-left corner and `(1, 1)` is the top-right corner of the\naxes plot box) to display pixels. Accepted by `ax.text(..., transform=ax.transAxes)`,\n`ax.annotate(..., xycoords=ax.transAxes)`, `ax.add_patch(...)`, and\n`ax.inset_axes(..., transform=ax.transAxes)`.\n\nCached normalized axes-fraction transform mapping `(u, v) in [0, 1]^2` to display pixels. Supported across `ax.text`, `ax.annotate`, `ax.add_patch`, `ax.inset_axes`, `fig.text`, and `ax.plot`.",
+        "params": [],
+        "returns": "Cached `_AxesTransformProxy` bound to this axes (`_plotato_coord_system == 'axes'`).",
+        "example": "import plotato as plt\nfrom plotato.patches import Rectangle\n\nfig, ax = plt.subplots()\nax.plot([0, 10], [0, 100])\nax.text(0.05, 0.92, \"(a) Panel label\", transform=ax.transAxes, va=\"top\")\nax.add_patch(Rectangle((0.65, 0.72), 0.3, 0.2, fc=\"#e8f1fa\", ec=\"#2b5b84\", transform=ax.transAxes))\nfig.save(\"trans_axes.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-transdata",
         "symbol": "ax.transData",
         "name": "transData",
@@ -48834,11 +48916,11 @@
         "group": "Formatting & axes state",
         "kind": "property",
         "signature": "ax.transData",
-        "full_signature": "ax.transData -> Any",
-        "desc": "Affine data-to-pixel transform proxy for Matplotlib/Seaborn compatibility.",
+        "full_signature": "ax.transData -> _AxesTransformProxy Cached transform proxy bound to this axes with ``_plotato_coord_system == \"data\"``. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
+        "desc": "Cached affine data-to-pixel transform proxy (`ax.transData`).",
         "full_desc": "Affine data-to-pixel transform proxy for Matplotlib/Seaborn compatibility.\n\nProvides an affine transform proxy that maps data coordinates into display pixel coordinates. Intended for Matplotlib and Seaborn code that inspects or transforms data positions.",
         "params": [],
-        "returns": "Any",
+        "returns": "_AxesTransformProxy Cached transform proxy bound to this axes with ``_plotato_coord_system == \"data\"``. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 2, 1])\npx, py = ax.transData.transform((1.0, 2.0))\nax.annotate(\"Peak\", xy=(1.0, 2.0))\nfig.savefig(\"transdata.png\")",
         "icon": ""
       },

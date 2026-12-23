@@ -1076,6 +1076,10 @@ class _FigureExportMixin:
             _visit(ax)
         for ax in getattr(self, "_custom_arrow_axes", None) or ():
             _visit(ax)
+        for ax in getattr(self, "_transformed_patch_axes", None) or ():
+            _visit(ax)
+        for ax in getattr(self, "_blended_annotation_axes", None) or ():
+            _visit(ax)
 
         orig_handle = self._handle
         tmp_handle = orig_handle.clone_handle()
@@ -1091,6 +1095,24 @@ class _FigureExportMixin:
             (a, a._custom_arrows)
             for a in all_axes
             if getattr(a, "_custom_arrows", None)
+        ]
+        orig_tp = [
+            (a, a._transformed_patches)
+            for a in all_axes
+            if getattr(a, "_transformed_patches", None)
+        ]
+        orig_ba = [
+            (a, a._blended_annotations)
+            for a in all_axes
+            if getattr(a, "_blended_annotations", None)
+        ]
+        orig_scatter_pins = [
+            (
+                a,
+                getattr(a, "_scatter_pinned_xlim", None),
+                getattr(a, "_scatter_pinned_ylim", None),
+            )
+            for a in all_axes
         ]
 
         try:
@@ -1117,6 +1139,14 @@ class _FigureExportMixin:
                 a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
             for a, recs in orig_custom:
                 a._custom_arrows = [dict(r) for r in recs]
+            for a, recs in orig_tp:
+                a._transformed_patches = [
+                    {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+                ]
+            for a, recs in orig_ba:
+                a._blended_annotations = [
+                    {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+                ]
 
             self._flush_guide_queue()
             return self._handle
@@ -1132,6 +1162,13 @@ class _FigureExportMixin:
                 a._fancy_arrows = recs
             for a, recs in orig_custom:
                 a._custom_arrows = recs
+            for a, recs in orig_tp:
+                a._transformed_patches = recs
+            for a, recs in orig_ba:
+                a._blended_annotations = recs
+            for a, px, py in orig_scatter_pins:
+                a._scatter_pinned_xlim = px
+                a._scatter_pinned_ylim = py
 
     def check(
         self,
@@ -1426,21 +1463,115 @@ class _FigureExportMixin:
             for k, v in style_kw.items()
             if k not in ("bbox_radius_pt", "bbox_linewidth")
         }
-        self._handle.add_figure_annotation(
-            str(s),
-            float(x),
-            float(y),
-            color=eff_col,
-            font_size=eff_fs,
-            align=eff_align,
-            valign=eff_valign,
-            font_weight=str(eff_weight) if eff_weight is not None else None,
-            linespacing=float(linespacing) if linespacing is not None else None,
-            **fig_style_kw,
+        _axes_mod._validate_transform_object(transform, target_fig=self)
+        tf_kind, tf_owner = (
+            ("figure", self)
+            if transform is None
+            else _axes_mod._classify_transform(transform, target_fig=self)
         )
+        if tf_kind is not None:
+            _axes_mod._validate_transform_owner(tf_kind, tf_owner, target_fig=self)
+
+        pos_x, pos_y = float(x), float(y)
+        if tf_kind == "axes":
+            target_ax = (
+                tf_owner
+                if tf_owner is not None
+                else (self._axes[0] if self._axes else None)
+            )
+            if target_ax is not None:
+                self._handle.add_annotation(
+                    target_ax._id,
+                    str(s),
+                    pos_x,
+                    pos_y,
+                    color=eff_col,
+                    font_size=eff_fs,
+                    align=eff_align,
+                    valign=eff_valign,
+                    font_weight=str(eff_weight) if eff_weight is not None else None,
+                    linespacing=float(linespacing) if linespacing is not None else None,
+                    in_axes_fraction=True,
+                    **style_kw,
+                )
+            else:
+                self._handle.add_figure_annotation(
+                    str(s),
+                    pos_x,
+                    pos_y,
+                    color=eff_col,
+                    font_size=eff_fs,
+                    align=eff_align,
+                    valign=eff_valign,
+                    font_weight=str(eff_weight) if eff_weight is not None else None,
+                    linespacing=float(linespacing) if linespacing is not None else None,
+                    **fig_style_kw,
+                )
+        elif tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
+            tf_owner.text(
+                x,
+                y,
+                s,
+                color=eff_col,
+                fontsize=eff_fs,
+                ha=eff_align,
+                va=eff_valign,
+                weight=eff_weight,
+                fontstyle=fontstyle,
+                style=style,
+                linespacing=linespacing,
+                rotation=rotation,
+                rotation_deg=rotation_deg,
+                border=border,
+                bordercolor=bordercolor,
+                borderwidth=borderwidth,
+                bbox=bbox,
+                bboxcolor=bboxcolor,
+                bboxalpha=bboxalpha,
+                bboxpad=bboxpad,
+                transform=transform,
+                **extra_kwargs,
+            )
+        elif (
+            tf_kind is None
+            and transform is not None
+            and callable(getattr(transform, "transform", None))
+        ):
+            px_pt = np.asarray(
+                transform.transform((pos_x, pos_y)), dtype=np.float64
+            ).ravel()
+            fig_pt = np.asarray(
+                self.transFigure.inverted().transform(px_pt[:2]), dtype=np.float64
+            ).ravel()
+            pos_x, pos_y = float(fig_pt[0]), float(fig_pt[1])
+            self._handle.add_figure_annotation(
+                str(s),
+                pos_x,
+                pos_y,
+                color=eff_col,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **fig_style_kw,
+            )
+        else:
+            self._handle.add_figure_annotation(
+                str(s),
+                pos_x,
+                pos_y,
+                color=eff_col,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **fig_style_kw,
+            )
         txt_proxy = _axes_mod._TextProxy(
             str(s),
-            position=(float(x), float(y)),
+            position=(pos_x, pos_y),
             fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
         )

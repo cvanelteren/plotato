@@ -13,10 +13,16 @@ from collections.abc import Sequence
 from typing import Any
 
 from ._plotato import FigureHandle
-from .annotate_helpers import _register_custom_arrow_record
+from .annotate_helpers import (
+    _register_blended_annotation_record,
+    _register_custom_arrow_record,
+)
 from .axes import Axes
 from .figure import Figure, _coerce_spacing_pt
-from .patches import _register_fancy_arrow_record
+from .patches import (
+    _register_fancy_arrow_record,
+    _register_transformed_patch_record,
+)
 
 __all__ = ["ComposeGroup", "Spacer", "compose", "spacer"]
 
@@ -184,6 +190,10 @@ def _collect_fig_axes_all(fig: Figure) -> list[Axes]:
         _visit(ax)
     for ax in getattr(fig, "_custom_arrow_axes", None) or ():
         _visit(ax)
+    for ax in getattr(fig, "_transformed_patch_axes", None) or ():
+        _visit(ax)
+    for ax in getattr(fig, "_blended_annotation_axes", None) or ():
+        _visit(ax)
     return out
 
 
@@ -203,6 +213,24 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
     ]
     orig_custom = [
         (a, a._custom_arrows) for a in all_axes if getattr(a, "_custom_arrows", None)
+    ]
+    orig_tp = [
+        (a, a._transformed_patches)
+        for a in all_axes
+        if getattr(a, "_transformed_patches", None)
+    ]
+    orig_ba = [
+        (a, a._blended_annotations)
+        for a in all_axes
+        if getattr(a, "_blended_annotations", None)
+    ]
+    orig_scatter_pins = [
+        (
+            a,
+            getattr(a, "_scatter_pinned_xlim", None),
+            getattr(a, "_scatter_pinned_ylim", None),
+        )
+        for a in all_axes
     ]
 
     try:
@@ -232,6 +260,14 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
             a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
         for a, recs in orig_custom:
             a._custom_arrows = [dict(r) for r in recs]
+        for a, recs in orig_tp:
+            a._transformed_patches = [
+                {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+            ]
+        for a, recs in orig_ba:
+            a._blended_annotations = [
+                {**r, "owner_handle": tmp_handle, "layout_key": None} for r in recs
+            ]
 
         fig._flush_guide_queue()
         return fig._handle
@@ -247,6 +283,13 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
             a._fancy_arrows = recs
         for a, recs in orig_custom:
             a._custom_arrows = recs
+        for a, recs in orig_tp:
+            a._transformed_patches = recs
+        for a, recs in orig_ba:
+            a._blended_annotations = recs
+        for a, px, py in orig_scatter_pins:
+            a._scatter_pinned_xlim = px
+            a._scatter_pinned_ylim = py
 
 
 def _node_to_rust_tree(node: Any, source_leaves: list[Figure]) -> Any:
@@ -272,8 +315,33 @@ def _node_to_rust_tree(node: Any, source_leaves: list[Figure]) -> Any:
     )
 
 
+def _rebind_composed_transform(tf: Any, src_ax: Axes, dst_ax: Axes) -> Any:
+    """Remap a transform bound to ``src_ax`` / ``src_ax._figure`` onto ``dst_ax`` / ``dst_ax._figure``."""
+    if tf is None or isinstance(tf, str):
+        return tf
+    cs = getattr(tf, "_plotato_coord_system", None)
+    if isinstance(cs, str) and not getattr(tf, "_inverse", False):
+        owner_ax = getattr(tf, "_ax", None)
+        if owner_ax is src_ax:
+            if cs == "axes":
+                return dst_ax.transAxes
+            if cs == "data":
+                return dst_ax.transData
+            if cs == "xaxis":
+                return dst_ax.get_xaxis_transform()
+            if cs == "yaxis":
+                return dst_ax.get_yaxis_transform()
+        if cs == "figure" and getattr(dst_ax, "_figure", None) is not None:
+            return dst_ax._figure.transFigure
+    return tf
+
+
 def _clone_live_arrows(src_ax: Axes, dst_ax: Axes, dst_handle: FigureHandle) -> None:
-    """Copy live `FancyArrowPatch` and curved-annotate records onto `dst_ax` cleanly."""
+    """Copy live `FancyArrowPatch`, curved-annotate, transformed-patch, and blended-annotation records onto `dst_ax` cleanly."""
+    if getattr(src_ax, "_user_xlim", False):
+        dst_ax._user_xlim = True
+    if getattr(src_ax, "_user_ylim", False):
+        dst_ax._user_ylim = True
     src_fancy = getattr(src_ax, "_fancy_arrows", None)
     if src_fancy:
         for rec in src_fancy:
@@ -283,6 +351,8 @@ def _clone_live_arrows(src_ax: Axes, dst_ax: Axes, dst_handle: FigureHandle) -> 
                     copied[k] = dst_handle
                 elif k == "layout_key":
                     copied[k] = None
+                elif k == "transform":
+                    copied[k] = _rebind_composed_transform(v, src_ax, dst_ax)
                 else:
                     copied[k] = copy.deepcopy(v)
             copied["owner_handle"] = dst_handle
@@ -295,6 +365,33 @@ def _clone_live_arrows(src_ax: Axes, dst_ax: Axes, dst_handle: FigureHandle) -> 
             copied_c = copy.deepcopy(rec)
             copied_c["layout_key"] = None
             _register_custom_arrow_record(dst_ax, copied_c)
+
+    src_tp = getattr(src_ax, "_transformed_patches", None)
+    if src_tp:
+        for rec in src_tp:
+            copied_tp: dict[str, Any] = {}
+            for k, v in rec.items():
+                if k == "owner_handle":
+                    copied_tp[k] = dst_handle
+                elif k == "layout_key":
+                    copied_tp[k] = None
+                elif k == "transform":
+                    copied_tp[k] = _rebind_composed_transform(v, src_ax, dst_ax)
+                else:
+                    copied_tp[k] = copy.deepcopy(v)
+            copied_tp["owner_handle"] = dst_handle
+            copied_tp["layout_key"] = None
+            _register_transformed_patch_record(dst_ax, copied_tp)
+
+    src_ba = getattr(src_ax, "_blended_annotations", None)
+    if src_ba:
+        for rec in src_ba:
+            copied_ba = copy.deepcopy(
+                {k: v for k, v in rec.items() if k != "owner_handle"}
+            )
+            copied_ba["owner_handle"] = dst_handle
+            copied_ba["layout_key"] = None
+            _register_blended_annotation_record(dst_ax, copied_ba)
 
 
 def _wrap_composed_handle(
@@ -353,6 +450,8 @@ def _wrap_composed_handle(
                 if not (
                     getattr(src_ax, "_fancy_arrows", None)
                     or getattr(src_ax, "_custom_arrows", None)
+                    or getattr(src_ax, "_transformed_patches", None)
+                    or getattr(src_ax, "_blended_annotations", None)
                 ):
                     continue
                 new_id = id_map.get(int(src_ax._id))
