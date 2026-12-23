@@ -703,6 +703,23 @@ impl<'a> MathParser<'a> {
                         .next()
                         .is_some_and(|c| c.is_ascii_alphanumeric() || c == '"');
                     push_token(out, sym, pending_space, is_word);
+                    // Swallow TeX control-word terminating whitespace before quoted upright
+                    // `\mathrm{...}` or escaped delimiters (`\{`, `\}`, `\|`) so Typst does
+                    // not emit a visible space before a string literal (`$Delta"x"$` vs `$Delta "x"$`).
+                    let ws = plotato_style::command_terminating_space_len(cmd, self.rest());
+                    if ws > 0 {
+                        let after = &self.rest()[ws..];
+                        if let Some(after_bs) = after.strip_prefix('\\') {
+                            let is_escaped_delim =
+                                matches!(after_bs.chars().next(), Some('{' | '}' | '|'));
+                            let is_mathrm = after_bs.strip_prefix("mathrm").is_some_and(|rem| {
+                                !rem.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                            });
+                            if is_escaped_delim || is_mathrm {
+                                self.pos += ws;
+                            }
+                        }
+                    }
                 } else {
                     let quoted = typst_quoted_text(cmd);
                     push_token(out, &quoted, pending_space, false);
@@ -1732,5 +1749,26 @@ mod tests {
             !all_syms.contains('"'),
             "all arrows/geometric commands must map to Typst math symbols, not fallback quoted text: {all_syms}"
         );
+    }
+
+    #[test]
+    fn swallows_command_space_before_mathrm_and_escaped_braces_in_typst() {
+        assert_eq!(
+            latex_to_typst_content(r"$\Delta \mathrm{x}$"),
+            latex_to_typst_content(r"$\Delta\mathrm{x}$")
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$\Delta \mathrm{x}$"),
+            r#"$Delta"x"$"#
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$\Delta \{x\}$"),
+            latex_to_typst_content(r"$\Delta\{x\}$")
+        );
+        assert_eq!(latex_to_typst_content(r"$\Delta \{x\}$"), r"$Delta\{x\}$");
+        // Must NOT merge digits into an invalid Typst identifier (`Delta2`)
+        assert_eq!(latex_to_typst_content(r"$\Delta 2$"), "$Delta 2$");
+        // Explicit space remains intact
+        assert_eq!(latex_to_typst_content(r"$\Delta\ x$"), "$Delta space x$");
     }
 }

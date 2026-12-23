@@ -14,9 +14,9 @@
 //! - Exact horizontal spacing (`\,`, `\:`, `\;`, `\!`, `\quad`, `\qquad`, `\ `)
 
 use crate::mathtext::{
-    apply_combining_accent, find_closing_dollar, find_closing_double_dollar, is_math_italic_char,
-    is_upright_math_function, lookup_accent_mark, lookup_latex_symbol, to_blackboard_bold,
-    to_calligraphic,
+    apply_combining_accent, command_terminating_space_len, find_closing_dollar,
+    find_closing_double_dollar, is_math_italic_char, is_upright_math_function, lookup_accent_mark,
+    lookup_latex_symbol, to_blackboard_bold, to_calligraphic,
 };
 use crate::theme::DEFAULT_LINESPACING;
 
@@ -991,6 +991,7 @@ impl<'a> RichParser<'a> {
                     push_text_char(nodes, ch, cs);
                 }
             }
+            self.pos += command_terminating_space_len(cmd, self.rest());
         } else {
             push_text_str(nodes, &format!("\\{cmd}"), style);
         }
