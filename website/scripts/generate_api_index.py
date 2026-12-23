@@ -18,6 +18,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from julia_source import read_julia_source
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 try:
     import plotato as plt  # noqa: E402
@@ -4943,7 +4946,7 @@ def extract_rust_api() -> list[dict[str, Any]]:
 
 
 def extract_julia_api() -> list[dict[str, Any]]:
-    src = (REPO_ROOT / "julia" / "src" / "Plotato.jl").read_text(encoding="utf-8")
+    src = read_julia_source(REPO_ROOT / "julia/src/Plotato.jl")
     m_exp = re.search(r"export\s+([\s\S]*?)\n\n", src)
     exported: list[str] = []
     if m_exp:

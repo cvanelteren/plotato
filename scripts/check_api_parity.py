@@ -3,7 +3,7 @@
 
 Ensures every scientific plotting entry point in `crates/plotato/src/sci.rs`
 has matching bindings in Python (`plotato`), C99 FFI (`crates/plotato-ffi/src/**/*.rs`),
-and Julia (`julia/src/Plotato.jl`), outside a small explicit allowlist of
+and Julia (`julia/src/`), outside a small explicit allowlist of
 genuinely language-specific helpers.
 """
 
@@ -13,6 +13,10 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from julia_source import read_julia_source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -560,7 +564,7 @@ def main() -> int:
     sci_rs = (REPO_ROOT / "crates/plotato/src/sci.rs").read_text(encoding="utf-8")
     ffi_src_dir = REPO_ROOT / "crates/plotato-ffi/src"
     plotato_h = (REPO_ROOT / "include/plotato.h").read_text(encoding="utf-8")
-    julia_jl = (REPO_ROOT / "julia/src/Plotato.jl").read_text(encoding="utf-8")
+    julia_jl = read_julia_source(REPO_ROOT / "julia/src/Plotato.jl")
     py_init = (REPO_ROOT / "python/plotato/__init__.py").read_text(encoding="utf-8")
     py_axes = (REPO_ROOT / "python/plotato/axes.py").read_text(encoding="utf-8")
     py_geo = (REPO_ROOT / "python/plotato/figure.py").read_text(encoding="utf-8")
@@ -642,7 +646,7 @@ def main() -> int:
             )
         if jl_fn not in julia_fns:
             errors.append(
-                f"Julia function `{jl_fn}` (for Rust `sci::{fn}`) not found in julia/src/Plotato.jl"
+                f"Julia function `{jl_fn}` (for Rust `sci::{fn}`) not found in julia/src/"
             )
 
     for rust_sym, (py_sym, c_fn, jl_fn) in CORE_PARITY_MAP.items():
@@ -666,10 +670,10 @@ def main() -> int:
             )
         if jl_fn not in julia_fns:
             errors.append(
-                f"Julia function `{jl_fn}` (for Rust `{rust_sym}`) not found in julia/src/Plotato.jl"
+                f"Julia function `{jl_fn}` (for Rust `{rust_sym}`) not found in julia/src/"
             )
 
-    # Ensure every C99 FFI export also has a Julia caller in Plotato.jl.
+    # Ensure every C99 FFI export also has a Julia caller.
     ffi_checked_fns = sorted(
         f
         for f in ffi_fns
@@ -678,7 +682,7 @@ def main() -> int:
     )
     for c_fn in ffi_checked_fns:
         if c_fn not in julia_jl:
-            errors.append(f"C99 FFI `{c_fn}` is never called in julia/src/Plotato.jl")
+            errors.append(f"C99 FFI `{c_fn}` is never called in julia/src/")
 
     if errors:
         print("4-language API parity check FAILED:", file=sys.stderr)
