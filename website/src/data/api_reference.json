@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 400,
-    "python_figure": 58,
+    "python_figure": 60,
     "python_axes": 293,
     "projections": 10,
-    "python_total": 761,
+    "python_total": 763,
     "rust": 298,
     "julia": 144,
     "c_abi": 138,
-    "all": 1341
+    "all": 1343
   },
   "python": {
     "top_level": [
@@ -8541,8 +8541,8 @@
         "section": "Python top-level",
         "group": "Figure & layout",
         "kind": "function",
-        "signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, backend=None, suptitle=None, figtitle=N, ...)",
-        "full_signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, backend=None, suptitle=None, figtitle=None, suptitlesize=None, journal=None, columns=1.0, figwidth=None, figheight=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, ref=None, refnum=None, wratios=None, hratios=None, width_ratios=None, height_ratios=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, span=None, spanx=None, spany=None, span_x=None, span_y=None, align=None, alignx=None, aligny=None, includepanels=None, tight=None, outerpad=None, innerpad=None, ...)",
+        "signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, facecolor=None, backend=None, suptitle=, ...)",
+        "full_signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, facecolor=None, backend=None, suptitle=None, figtitle=None, suptitlesize=None, journal=None, columns=1.0, figwidth=None, figheight=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, ref=None, refnum=None, wratios=None, hratios=None, width_ratios=None, height_ratios=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, span=None, spanx=None, spany=None, span_x=None, span_y=None, align=None, alignx=None, aligny=None, includepanels=None, tight=None, outerpad=Non, ...)",
         "desc": "Create a standalone `Figure` storing UltraPlot layout defaults for later subplots.",
         "full_desc": "Create a standalone `Figure` storing UltraPlot layout defaults for subsequent `fig.subplots(...)` calls.\n\nCreate a Figure container with UltraPlot sizing, theme, and spacing defaults before adding subplots via fig.subplots(). Journal presets and reference panel dimensions keep aspect ratios consistent across outputs.",
         "params": [
@@ -8569,6 +8569,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Named Plotato theme (e.g. ``\"default\"``, ``\"dark\"``, ``\"nature\"``)."
+          },
+          {
+            "name": "facecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Interior fill color."
           },
           {
             "name": "backend",
@@ -12530,6 +12536,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Theme name ('light', 'dark') or Theme override."
+          },
+          {
+            "name": "facecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Interior fill color."
           },
           {
             "name": "backend",
@@ -25010,7 +25022,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlep, ...)",
-        "full_signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlepad=None, suptitlecolor=None, abc=None, abcloc=None, abc_loc=None, abcborder=None, abcbbox=None, abcsize=None, abcweight=None, abccolor=None, abcpad=None, align_row_titles=None, theme=None, dpi=None, size_in=None, figsize=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, toplabelweight=None, leftlabelweight=None, rightlabelweight=None, bottomlabelweight=None, toplabelsize=None, leftlabelsize=None, rightlabelsize=None, bottomlabelsize=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, outerpad=None, innerpad=None, panelpad=None, includepanels=None, text_mode=None, typst_preamble=None, **axes_kwargs)",
+        "full_signature": "fig.format(axs=None, suptitle=None, figtitle=None, suptitlesize=None, suptitleweight=None, suptitlepad=None, suptitlecolor=None, abc=None, abcloc=None, abc_loc=None, abcborder=None, abcbbox=None, abcsize=None, abcweight=None, abccolor=None, abcpad=None, align_row_titles=None, theme=None, dpi=None, size_in=None, figsize=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, toplabelweight=None, leftlabelweight=None, rightlabelweight=None, bottomlabelweight=None, toplabelsize=None, leftlabelsize=None, rightlabelsize=None, bottomlabelsize=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, outerpad=None, innerpad=None, panelpad=None, tight=None, includepanels=None, text_mode=None, typst_preamble=None, **axes_kw, ...)",
         "desc": "Configure figure-level styling and broadcast axes-level options to subplots.",
         "full_desc": "Configure figure-level settings and broadcast any axes-level kwargs to all or targeted subplots.\n\nConfigures figure-wide properties such as suptitles, `abc` panel labels, outer row/column labels, spacing, and themes, and broadcasts remaining keyword arguments to `ax.format`. Pass `axs` to target a specific subset of subplots instead of the entire grid.",
         "params": [
@@ -25285,6 +25297,12 @@
             "desc": "Padding between a subplot and its attached side panels."
           },
           {
+            "name": "tight",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "includepanels",
             "type": "Any",
             "default": "None",
@@ -25388,6 +25406,23 @@
         "params": [],
         "returns": "tuple[int, int]",
         "example": "import plotato as plt\n\nfig, axs = plt.subplots(nrows=2, ncols=2, sharex=True, sharey=False)\nsharex, sharey = fig.get_axis_sharing()\naxs[0, 0].plot([1, 2, 3], [1, 4, 9])\nfig.format(suptitle=f\"sharex={sharex}, sharey={sharey}\")\nfig.save(\"axis_sharing.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "fig-get_facecolor",
+        "symbol": "fig.get_facecolor",
+        "name": "get_facecolor",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.get_facecolor()",
+        "full_signature": "fig.get_facecolor()",
+        "desc": "Return the effective figure background color as a hex string or `\"none\"`.",
+        "full_desc": "Return the effective figure background color as a hex string or `\"none\"`.\n\nReturns the active figure background color override as a lowercase hex string ('#rrggbb' or '#rrggbbaa') or 'none', falling back to the active theme's default figure facecolor when no override is set.",
+        "params": [],
+        "returns": "Effective figure background color string ('#rrggbb', '#rrggbbaa', or 'none').",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nfig.set_facecolor(\"tab:blue\")\nassert fig.get_facecolor() == \"#1f77b4\"",
         "icon": ""
       },
       {
@@ -25947,6 +25982,30 @@
         ],
         "returns": "Figure",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 100)\nfig, axes = plt.subplots(nrows=2, ncols=1)\naxes[0].plot(x, np.sin(x))\naxes[1].plot(x, np.cos(x))\nfig.set_axis_sharing(3, which=\"x\")\nfig.savefig(\"axis_sharing.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "fig-set_facecolor",
+        "symbol": "fig.set_facecolor",
+        "name": "set_facecolor",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.set_facecolor(color)",
+        "full_signature": "fig.set_facecolor(color)",
+        "desc": "Set or reset the figure background color.",
+        "full_desc": "Set or reset the figure background color.\n\nSets or resets the figure background color across all export backends (SVG, CPU/WGPU PNG, PDF, Typst, and HTML). Accepts hex strings, named CSS/Matplotlib/OpenColor colors, grayscale strings (e.g. '0.95'), 'none'/'transparent', RGB/RGBA tuples in [0, 1], or None to reset to the active theme default.",
+        "params": [
+          {
+            "name": "color",
+            "type": "Any",
+            "default": "",
+            "desc": "Background color as a hex string (``\"#rgb\"``, ``\"#rrggbb\"``, ``\"#rrggbbaa\"``), CSS/Matplotlib/OpenColor named color (e.g. ``\"white\"``, ``\"tab:blue\"``), grayscale string (e.g. ``\"0.95\"``), ``\"none\"``/``\"transparent\"`` for a transparent canvas, RGB/RGBA tuple with channels in ``[0, 1]``, or ``None`` to reset to the active theme default."
+          }
+        ],
+        "returns": "The Figure instance for method chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.plot([0, 1, 2], [0.2, 1.1, 0.8])\nfig.set_facecolor(\"#f5f5f5\")\nfig.save(\"tinted.svg\")",
         "icon": ""
       },
       {

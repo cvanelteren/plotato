@@ -609,6 +609,7 @@ class FigureFormatKwargs(AxesFormatKwargs, total=False):
     outerpad: float | str | None
     innerpad: float | str | None
     panelpad: float | str | None
+    tight: bool | None
     includepanels: bool | None
     text_mode: Literal["mathtext", "typst", "plain"] | str | None
     typst_preamble: str | None

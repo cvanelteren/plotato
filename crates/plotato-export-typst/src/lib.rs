@@ -159,7 +159,7 @@ pub fn render_typst_with_layout(
     let mut out = String::with_capacity(svg_vector_only.len() + labels.len() * 96 + 512);
     let _ = writeln!(
         out,
-        "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt)"
+        "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt, fill: none)"
     );
     let _ = writeln!(out, "#set text(font: {font_list}, size: {base_pt:.2}pt)");
     if let Some(preamble) = spec.typst_preamble.as_deref()

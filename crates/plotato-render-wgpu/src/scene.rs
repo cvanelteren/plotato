@@ -504,11 +504,14 @@ impl SceneCache {
         }
         pass_ranges.push(pass_start..self.items.len());
 
+        // Premultiply clear RGB by alpha so ALPHA_BLENDING and the final straight-RGBA
+        // unpremultiplication recover exact straight channels for partial-alpha backgrounds.
+        let clear_a = self.clear_color.a as f64;
         let clear = wgpu::Color {
-            r: self.clear_color.r as f64,
-            g: self.clear_color.g as f64,
-            b: self.clear_color.b as f64,
-            a: self.clear_color.a as f64,
+            r: self.clear_color.r as f64 * clear_a,
+            g: self.clear_color.g as f64 * clear_a,
+            b: self.clear_color.b as f64 * clear_a,
+            a: clear_a,
         };
         let last_pass = pass_ranges.len() - 1;
 

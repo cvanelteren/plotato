@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 
 from .axes import Axes
-from .colors import to_hex
+from .colors import parse_color_rgba, to_hex
 from .rc import rc
 from .units import units
 
@@ -143,6 +144,104 @@ def _coerce_color_arg(color: Any) -> str | None:
     if isinstance(color, str):
         return color
     return to_hex(color, keep_alpha=True)
+
+
+def _format_figure_facecolor_rgba(r: float, g: float, b: float, a: float) -> str:
+    """Format an sRGB ``[0, 1]`` RGBA color identically to Rust ``get_figure_facecolor_override``."""
+    if a <= 0.0:
+        return "none"
+    ri = int(round(max(0.0, min(1.0, r)) * 255.0))
+    gi = int(round(max(0.0, min(1.0, g)) * 255.0))
+    bi = int(round(max(0.0, min(1.0, b)) * 255.0))
+    ai = int(round(max(0.0, min(1.0, a)) * 255.0))
+    if ai == 0:
+        return "none"
+    if a < 0.999 and ai < 255:
+        return f"#{ri:02x}{gi:02x}{bi:02x}{ai:02x}"
+    return f"#{ri:02x}{gi:02x}{bi:02x}"
+
+
+def _normalize_figure_facecolor(color: Any) -> str | None:
+    """Validate and normalize a figure facecolor specification to hex, ``'none'``, or ``None``."""
+
+    def _coerce_unit_float(val: Any, context: Any) -> float:
+        if isinstance(val, (bool, np.bool_)) or not isinstance(
+            val, (int, float, np.integer, np.floating)
+        ):
+            raise ValueError(
+                f"Invalid figure facecolor component {val!r} in {context!r}"
+            )
+        try:
+            fv = float(val)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise ValueError(
+                f"Invalid figure facecolor component {val!r} in {context!r}"
+            ) from exc
+        if not math.isfinite(fv) or fv < 0.0 or fv > 1.0:
+            raise ValueError(
+                f"Figure facecolor RGB(A) components must be finite and in [0, 1], got {context!r}"
+            )
+        return fv
+
+    def _parse_rgba(
+        spec: Any, *, allow_pair: bool = True
+    ) -> tuple[float, float, float, float] | str | None:
+        if spec is None:
+            return None
+        if isinstance(spec, str):
+            raw = spec.strip()
+            if not raw:
+                raise ValueError("Invalid figure facecolor: empty string")
+            low = raw.lower()
+            if low in ("none", "transparent"):
+                return "none"
+            if raw.startswith("#"):
+                body = raw[1:]
+                if len(body) not in (3, 4, 6, 8) or any(
+                    ch not in "0123456789abcdefABCDEF" for ch in body
+                ):
+                    raise ValueError(f"Invalid figure facecolor hex color: {spec!r}")
+            try:
+                r, g, b, a = parse_color_rgba(raw)
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise ValueError(f"Invalid figure facecolor: {spec!r}") from exc
+            return (float(r), float(g), float(b), float(a))
+        if isinstance(spec, (tuple, list, np.ndarray)):
+            if isinstance(spec, np.ndarray) and spec.ndim != 1:
+                raise ValueError(
+                    f"Invalid figure facecolor array with shape {spec.shape}; "
+                    "expected 1D RGB or RGBA sequence"
+                )
+            n = len(spec)
+            if n == 2 and allow_pair:
+                base_color, alpha_raw = spec[0], spec[1]
+                if base_color is None:
+                    raise ValueError(f"Invalid figure facecolor: {spec!r}")
+                alpha_val = _coerce_unit_float(alpha_raw, spec)
+                base_parsed = _parse_rgba(base_color, allow_pair=False)
+                if base_parsed is None:
+                    raise ValueError(f"Invalid figure facecolor: {spec!r}")
+                if base_parsed == "none":
+                    return "none"
+                r, g, b, _ = base_parsed
+                return (r, g, b, alpha_val)
+            if n in (3, 4):
+                comps = [_coerce_unit_float(v, spec) for v in spec]
+                r, g, b = comps[0], comps[1], comps[2]
+                a = comps[3] if n == 4 else 1.0
+                return (r, g, b, a)
+            raise ValueError(
+                f"Invalid figure facecolor sequence of length {n}; expected length 3 or 4"
+            )
+        raise ValueError(f"Invalid figure facecolor: {spec!r}")
+
+    parsed = _parse_rgba(color)
+    if parsed is None:
+        return None
+    if parsed == "none":
+        return "none"
+    r, g, b, a = parsed
+    return _format_figure_facecolor_rgba(r, g, b, a)
 
 
 def _parse_share_arg(val: Any) -> tuple[Any, int | None]:

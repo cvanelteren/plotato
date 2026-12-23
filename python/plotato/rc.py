@@ -2214,7 +2214,16 @@ class RcConfigurator(dict[str, Any]):
         _set_float("axes_linewidth", "axes.linewidth")
         _set_str("axes_edgecolor", "axes.edgecolor")
         _set_str("axes_facecolor", "facecolor")
-        _set_str("figure_facecolor", "figure.facecolor")
+        mod_fig_fc, val_fig_fc = self._is_modified("figure.facecolor")
+        if mod_fig_fc and val_fig_fc is not None:
+            if isinstance(val_fig_fc, str) and val_fig_fc.strip().startswith("#"):
+                out["figure_facecolor"] = val_fig_fc
+            else:
+                from ._figure_helpers import _normalize_figure_facecolor
+
+                norm_fig_fc = _normalize_figure_facecolor(val_fig_fc)
+                if norm_fig_fc is not None:
+                    out["figure_facecolor"] = norm_fig_fc
         _set_str("grid_color", "grid.color")
         _set_float("grid_alpha", "grid.alpha")
         _set_float("grid_linewidth", "grid.linewidth", "grid.width")
