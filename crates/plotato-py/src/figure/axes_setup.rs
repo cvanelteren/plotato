@@ -329,7 +329,15 @@ impl FigureHandle {
         inner_pad_pt: Option<f64>,
         panel_pad_pt: Option<f64>,
         align_labels: Option<bool>,
+        clear_wspace: bool,
+        clear_hspace: bool,
     ) -> PyResult<()> {
+        if clear_wspace {
+            self.spec.grid.wspace_pt = None;
+        }
+        if clear_hspace {
+            self.spec.grid.hspace_pt = None;
+        }
         if let Some(v) = wspace_pt {
             ensure_non_negative_finite(v, "wspace_pt")?;
             self.spec.grid.wspace_pt = Some(v);

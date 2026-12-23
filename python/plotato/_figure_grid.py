@@ -16,6 +16,7 @@ from ._figure_helpers import (
     _coerce_unit_in,
     _format_axes_list,
     _norm_index,
+    _normalize_figure_facecolor,
     _opt_bool,
     _parse_share_arg,
     _slice_indices,
@@ -406,6 +407,7 @@ class _AxesGridMixin:
             "outerpad",
             "innerpad",
             "panelpad",
+            "tight",
             "includepanels",
             "align_row_titles",
             "theme",
@@ -1521,6 +1523,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -1617,6 +1620,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -1713,6 +1717,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -1809,6 +1814,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -1905,6 +1911,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -2001,6 +2008,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -2097,6 +2105,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -2193,6 +2202,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -2288,6 +2298,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
@@ -2357,6 +2368,10 @@ def subplots(
     >>> fig, axs = plt.subplots(1, 2, share=True, abc="a.")
     """
     from .gridspec import GridSpec
+
+    norm_facecolor = (
+        _normalize_figure_facecolor(facecolor) if facecolor is not None else None
+    )
 
     if array is not None:
         nrows = array
@@ -2758,7 +2773,11 @@ def subplots(
             if isinstance(raw_cyc, (list, tuple)):
                 custom_cycle_colors = [str(c) for c in raw_cyc]
     if ov:
+        if "figure_facecolor" in ov and ov["figure_facecolor"] is not None:
+            ov["figure_facecolor"] = _normalize_figure_facecolor(ov["figure_facecolor"])
         handle.set_theme_override(ov)
+    if norm_facecolor is not None:
+        fig.set_facecolor(norm_facecolor)
     if custom_cycle_colors:
         for _ax in fig._axes:
             _ax.set_prop_cycle(custom_cycle_colors)
@@ -2767,40 +2786,65 @@ def subplots(
     if eff_sx_lvl is not None or eff_sy_lvl is not None:
         handle.set_share_levels(eff_sx_lvl, eff_sy_lvl)
 
-    eff_wspace = (
+    eff_tight = bool(rc["subplots.tight"]) if tight is None else bool(tight)
+    fig._tight_effective = eff_tight
+    eff_innerpad = (
+        innerpad
+        if innerpad is not None
+        else (rc["subplots.innerpad"] if rc.is_explicit("subplots.innerpad") else None)
+    )
+    eff_outerpad = (
+        outerpad
+        if outerpad is not None
+        else (rc["subplots.outerpad"] if rc.is_explicit("subplots.outerpad") else None)
+    )
+    explicit_wspace = (
         wspace
         if wspace is not None
         else (
             space
             if space is not None
-            else (
-                innerpad
-                if innerpad is not None
-                else (
-                    rc["subplots.wspace"] if rc.is_explicit("subplots.wspace") else None
-                )
-            )
+            else (rc["subplots.wspace"] if rc.is_explicit("subplots.wspace") else None)
         )
     )
-    eff_hspace = (
+    explicit_hspace = (
         hspace
         if hspace is not None
         else (
             space
             if space is not None
-            else (
-                innerpad
-                if innerpad is not None
-                else (
-                    rc["subplots.hspace"] if rc.is_explicit("subplots.hspace") else None
-                )
-            )
+            else (rc["subplots.hspace"] if rc.is_explicit("subplots.hspace") else None)
         )
     )
-    ws_pt = _coerce_spacing_pt(eff_wspace)
-    hs_pt = _coerce_spacing_pt(eff_hspace)
-    op_pt = _coerce_spacing_pt(outerpad)
-    ip_pt = _coerce_spacing_pt(innerpad)
+    op_pt = _coerce_spacing_pt(eff_outerpad)
+    ip_pt = _coerce_spacing_pt(eff_innerpad)
+    fig._innerpad_pt = ip_pt
+
+    if explicit_wspace is not None:
+        ws_pt = _coerce_spacing_pt(explicit_wspace)
+        fig._wspace_explicit = True
+        fig._wspace_derived = False
+    elif ip_pt is not None and not eff_tight:
+        ws_pt = ip_pt
+        fig._wspace_explicit = False
+        fig._wspace_derived = True
+    else:
+        ws_pt = None
+        fig._wspace_explicit = False
+        fig._wspace_derived = False
+
+    if explicit_hspace is not None:
+        hs_pt = _coerce_spacing_pt(explicit_hspace)
+        fig._hspace_explicit = True
+        fig._hspace_derived = False
+    elif ip_pt is not None and not eff_tight:
+        hs_pt = ip_pt
+        fig._hspace_explicit = False
+        fig._hspace_derived = True
+    else:
+        hs_pt = None
+        fig._hspace_explicit = False
+        fig._hspace_derived = False
     pp_pt = _coerce_spacing_pt(panelpad)
     l_pt = _coerce_spacing_pt(left) if left is not None else op_pt
     r_pt = _coerce_spacing_pt(right) if right is not None else op_pt
@@ -2980,6 +3024,7 @@ def figure(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
+    facecolor: Any = None,
     backend: BackendName | str | None = None,
     suptitle: str | None = None,
     figtitle: str | None = None,
@@ -3075,6 +3120,9 @@ def figure(
     eff_suptitle = suptitle if suptitle is not None else figtitle
     eff_toplabels = toplabels if toplabels is not None else collabels
     eff_leftlabels = leftlabels if leftlabels is not None else rowlabels
+    norm_facecolor = (
+        _normalize_figure_facecolor(facecolor) if facecolor is not None else None
+    )
 
     stored_defaults: dict[str, Any] = {}
     candidate_defaults: dict[str, Any] = {
@@ -3082,6 +3130,7 @@ def figure(
         "size_in": size_in,
         "dpi": dpi,
         "theme": theme,
+        "facecolor": norm_facecolor,
         "backend": backend,
         "suptitle": eff_suptitle,
         "suptitlesize": suptitlesize,
@@ -3150,6 +3199,7 @@ def figure(
         size_in=size_in,
         dpi=dpi,
         theme=theme,
+        facecolor=norm_facecolor,
         backend=backend,
         suptitle=eff_suptitle,
         suptitlesize=suptitlesize,

@@ -94,11 +94,13 @@ from ._figure_helpers import (  # noqa: F401
     _coerce_unit_in,
     _format_abc_style,
     _format_axes_list,
+    _format_figure_facecolor_rgba,
     _index_to_alpha,
     _is_ax_index_key,
     _is_per_axes_dict,
     _norm_1based_index,
     _norm_index,
+    _normalize_figure_facecolor,
     _opt_bool,
     _parse_1based_span_range,
     _parse_geo_side_flags,
@@ -498,6 +500,12 @@ class Figure(_FigureMixinBase):
             tuple[tuple[Any, ...], str], dict[str, Any]
         ] = {}
         self._layout_options: dict[str, Any] = {}
+        self._tight_effective: bool = bool(rc["subplots.tight"])
+        self._wspace_explicit: bool = False
+        self._hspace_explicit: bool = False
+        self._wspace_derived: bool = False
+        self._hspace_derived: bool = False
+        self._innerpad_pt: float | None = None
         self._is_fresh_figure: bool = False
         self._refnum: int = 1
         self._refwidth_target: float | None = None
@@ -565,6 +573,70 @@ class Figure(_FigureMixinBase):
         else:
             self._figure_defaults["typst_preamble"] = cur_pre
         return self
+
+    def set_facecolor(self, color: Any) -> Figure:
+        """Set or reset the figure background color.
+
+        Parameters
+        ----------
+        color : str, tuple, array-like, or None
+            Background color as a hex string (``"#rgb"``, ``"#rrggbb"``,
+            ``"#rrggbbaa"``), CSS/Matplotlib/OpenColor named color (e.g.
+            ``"white"``, ``"tab:blue"``), grayscale string (e.g. ``"0.95"``),
+            ``"none"``/``"transparent"`` for a transparent canvas, RGB/RGBA
+            tuple with channels in ``[0, 1]``, or ``None`` to reset to the
+            active theme default.
+
+        Returns
+        -------
+        Figure
+            This figure for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> fig.set_facecolor("#f5f5f5")
+        >>> fig.get_facecolor()
+        '#f5f5f5'
+        """
+        normalized = _normalize_figure_facecolor(color)
+        self._handle.set_figure_facecolor_override(normalized)
+        if normalized is None:
+            self._figure_defaults.pop("facecolor", None)
+        else:
+            self._figure_defaults["facecolor"] = normalized
+        return self
+
+    def get_facecolor(self) -> str:
+        """Return the effective figure background color as a hex string or ``"none"``.
+
+        Returns
+        -------
+        str
+            Current explicit figure facecolor override (e.g. ``"#f5f5f5"``,
+            ``"#1f77b480"``, or ``"none"``), or the active theme's default
+            figure background color when no override is set.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> fig.get_facecolor()
+        '#ffffff'
+        """
+        override = self._handle.get_figure_facecolor_override()
+        if override is not None:
+            return str(override)
+        spec_theme = json.loads(self._handle.to_json()).get("theme")
+        if isinstance(spec_theme, dict):
+            fc = spec_theme.get("figure_facecolor")
+            if isinstance(fc, dict):
+                return _format_figure_facecolor_rgba(
+                    float(fc.get("r", 1.0)),
+                    float(fc.get("g", 1.0)),
+                    float(fc.get("b", 1.0)),
+                    float(fc.get("a", 1.0)),
+                )
+        return "#ffffff"
 
     @property
     def dpi_scale_trans(self) -> _Affine2D:
@@ -1089,6 +1161,18 @@ class Figure(_FigureMixinBase):
                 sp_kw["text_mode"] = self._handle.get_text_mode()
             else:
                 sp_kw.pop("text_mode", None)
+        live_fc_exact: dict[str, Any] | None = None
+        if "facecolor" not in kwargs:
+            live_fc = self._handle.get_figure_facecolor_override()
+            if live_fc is not None:
+                sp_kw["facecolor"] = live_fc
+                spec_ov = spec_doc.get("theme_override")
+                if isinstance(spec_ov, dict) and isinstance(
+                    spec_ov.get("figure_facecolor"), dict
+                ):
+                    live_fc_exact = dict(spec_ov["figure_facecolor"])
+            else:
+                sp_kw.pop("facecolor", None)
         clear_preamble_after = False
         if "typst_preamble" not in kwargs:
             if self._typst_preamble_explicit:
@@ -1106,6 +1190,18 @@ class Figure(_FigureMixinBase):
                     sp_kw.pop("typst_preamble", None)
 
         new_fig, _ = subplots(*args, **sp_kw)
+        if live_fc_exact is not None:
+            new_fig._handle.apply_patch(
+                json.dumps(
+                    [
+                        {
+                            "op": "replace",
+                            "path": "/theme_override/figure_facecolor",
+                            "value": live_fc_exact,
+                        }
+                    ]
+                )
+            )
         if clear_preamble_after:
             new_fig.set_typst_preamble(None)
         # Clear any live arrow tracking belonging to the old replaced grid so stale
@@ -1133,6 +1229,17 @@ class Figure(_FigureMixinBase):
         self._text_mode_explicit = new_fig._text_mode_explicit
         self._typst_preamble_explicit = new_fig._typst_preamble_explicit
         self._layout_options = dict(new_fig._layout_options)
+        self._tight_effective = new_fig._tight_effective
+        self._wspace_explicit = new_fig._wspace_explicit
+        self._hspace_explicit = new_fig._hspace_explicit
+        self._wspace_derived = new_fig._wspace_derived
+        self._hspace_derived = new_fig._hspace_derived
+        self._innerpad_pt = new_fig._innerpad_pt
+        final_fc = self._handle.get_figure_facecolor_override()
+        if final_fc is None:
+            self._figure_defaults.pop("facecolor", None)
+        else:
+            self._figure_defaults["facecolor"] = final_fc
         self._refnum = new_fig._refnum
         self._refwidth_target = new_fig._refwidth_target
         self._refheight_target = new_fig._refheight_target
@@ -1429,6 +1536,7 @@ class Figure(_FigureMixinBase):
         outerpad: Any = None,
         innerpad: Any = None,
         panelpad: Any = None,
+        tight: bool | None = None,
         includepanels: Any = None,
         text_mode: str | None = None,
         typst_preamble: str | None = None,
@@ -1589,25 +1697,71 @@ class Figure(_FigureMixinBase):
             self._layout_options["innerpad"] = innerpad
         if panelpad is not None:
             self._layout_options["panelpad"] = panelpad
+        if tight is not None:
+            self._tight_effective = bool(tight)
+            self._layout_options["tight"] = bool(tight)
 
-        eff_wspace = (
-            wspace if wspace is not None else (space if space is not None else innerpad)
-        )
-        eff_hspace = (
-            hspace if hspace is not None else (space if space is not None else innerpad)
-        )
-        ws_pt = _coerce_spacing_pt(eff_wspace)
-        hs_pt = _coerce_spacing_pt(eff_hspace)
+        eff_tight = bool(self._tight_effective)
         op_pt = _coerce_spacing_pt(outerpad)
         ip_pt = _coerce_spacing_pt(innerpad)
+        if ip_pt is not None:
+            self._innerpad_pt = ip_pt
         pp_pt = _coerce_spacing_pt(panelpad)
+
+        explicit_w = wspace if wspace is not None else space
+        explicit_h = hspace if hspace is not None else space
+        ws_pt = _coerce_spacing_pt(explicit_w)
+        hs_pt = _coerce_spacing_pt(explicit_h)
+        clear_wspace = False
+        clear_hspace = False
+
+        if ws_pt is not None:
+            self._wspace_explicit = True
+            self._wspace_derived = False
+        elif eff_tight:
+            if self._wspace_derived:
+                clear_wspace = True
+                self._wspace_derived = False
+        elif not self._wspace_explicit and (ip_pt is not None or tight is not None):
+            base_ip = ip_pt if ip_pt is not None else self._innerpad_pt
+            if base_ip is None:
+                base_ip = float(
+                    json.loads(self._handle.to_json())
+                    .get("grid", {})
+                    .get("inner_pad_pt", 0.0)
+                )
+            ws_pt = base_ip
+            self._wspace_derived = True
+
+        if hs_pt is not None:
+            self._hspace_explicit = True
+            self._hspace_derived = False
+        elif eff_tight:
+            if self._hspace_derived:
+                clear_hspace = True
+                self._hspace_derived = False
+        elif not self._hspace_explicit and (ip_pt is not None or tight is not None):
+            base_ip = ip_pt if ip_pt is not None else self._innerpad_pt
+            if base_ip is None:
+                base_ip = float(
+                    json.loads(self._handle.to_json())
+                    .get("grid", {})
+                    .get("inner_pad_pt", 0.0)
+                )
+            hs_pt = base_ip
+            self._hspace_derived = True
+
         l_pt = _coerce_spacing_pt(left) if left is not None else op_pt
         r_pt = _coerce_spacing_pt(right) if right is not None else op_pt
         t_pt = _coerce_spacing_pt(top) if top is not None else op_pt
         b_pt = _coerce_spacing_pt(bottom) if bottom is not None else op_pt
-        if any(
-            v is not None
-            for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt, op_pt, ip_pt, pp_pt)
+        if (
+            clear_wspace
+            or clear_hspace
+            or any(
+                v is not None
+                for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt, op_pt, ip_pt, pp_pt)
+            )
         ):
             self._handle.set_grid_spacing(
                 wspace_pt=ws_pt,
@@ -1619,6 +1773,8 @@ class Figure(_FigureMixinBase):
                 outer_pad_pt=op_pt,
                 inner_pad_pt=ip_pt,
                 panel_pad_pt=pp_pt,
+                clear_wspace=clear_wspace,
+                clear_hspace=clear_hspace,
             )
 
         if axes_kwargs:

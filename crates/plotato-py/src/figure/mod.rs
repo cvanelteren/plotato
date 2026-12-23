@@ -306,7 +306,9 @@ impl FigureHandle {
         outer_pad_pt = None,
         inner_pad_pt = None,
         panel_pad_pt = None,
-        align_labels = None
+        align_labels = None,
+        clear_wspace = false,
+        clear_hspace = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn set_grid_spacing(
@@ -321,6 +323,8 @@ impl FigureHandle {
         inner_pad_pt: Option<f64>,
         panel_pad_pt: Option<f64>,
         align_labels: Option<bool>,
+        clear_wspace: bool,
+        clear_hspace: bool,
     ) -> PyResult<()> {
         self.impl_set_grid_spacing(
             wspace_pt,
@@ -333,6 +337,8 @@ impl FigureHandle {
             inner_pad_pt,
             panel_pad_pt,
             align_labels,
+            clear_wspace,
+            clear_hspace,
         )
     }
 

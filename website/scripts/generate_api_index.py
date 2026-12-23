@@ -1185,6 +1185,25 @@ fig.save("figure.typ")
 fig.save("figure.html")""",
         "returns": "Path written to disk.",
     },
+    "fig.set_facecolor": {
+        "notes": "Sets or resets the figure background color across all export backends (SVG, CPU/WGPU PNG, PDF, Typst, and HTML). Accepts hex strings, named CSS/Matplotlib/OpenColor colors, grayscale strings (e.g. '0.95'), 'none'/'transparent', RGB/RGBA tuples in [0, 1], or None to reset to the active theme default.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.plot([0, 1, 2], [0.2, 1.1, 0.8])
+fig.set_facecolor("#f5f5f5")
+fig.save("tinted.svg")""",
+        "returns": "The Figure instance for method chaining.",
+    },
+    "fig.get_facecolor": {
+        "notes": "Returns the active figure background color override as a lowercase hex string ('#rrggbb' or '#rrggbbaa') or 'none', falling back to the active theme's default figure facecolor when no override is set.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+fig.set_facecolor("tab:blue")
+assert fig.get_facecolor() == "#1f77b4\"""",
+        "returns": "Effective figure background color string ('#rrggbb', '#rrggbbaa', or 'none').",
+    },
     "ax.scatter": {
         "notes": "Plots 2D markers with optional per-point color mapping (c + cmap) and area scaling (s). Passes NumPy arrays across PyO3 without Python loops.",
         "example": """import numpy as np
