@@ -7010,13 +7010,25 @@ fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion
         let id0 = id1 - 1;
 
         // Clear axes 0 -> removes colorbar 0, shifting spec.guides indices
-        h.clear_axes(0).unwrap();
+        h.clear_axes(0, None).unwrap();
         assert_eq!(h.colorbar_count(), 1);
 
         // Stale id0 must safely no-op (Ok(false)) and NEVER mutate bar 1
         assert!(
-            !h.update_colorbar_by_id(id0, Some("Hijacked".into()), None, None, None, None, None)
-                .unwrap()
+            !h.update_colorbar_by_id(
+                id0,
+                Some("Hijacked".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
         );
         // Surviving id1 still updates bar 1 cleanly
         assert!(
@@ -7027,7 +7039,11 @@ fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion
                 None,
                 Some(13.0),
                 Some(9.0),
-                Some(true)
+                Some(true),
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap()
         );
@@ -7128,7 +7144,7 @@ fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion
         h_cla.spec.axes[0].config.xticklabels = Some(vec![]);
         h_cla.spec.axes[0].config.xtick_label_loc = Some(plotato_core::TickLoc::Neither);
         h_cla.spec.axes[0].config.tick_label_weight_x = Some(FontWeight::Bold);
-        h_cla.clear_axes(0).unwrap();
+        h_cla.clear_axes(0, None).unwrap();
         let cfg = &h_cla.spec.axes[0].config;
         assert_eq!(cfg.xlim, None);
         assert_eq!(cfg.ylim, None);

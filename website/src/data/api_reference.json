@@ -2,13 +2,13 @@
   "counts": {
     "python_top": 398,
     "python_figure": 56,
-    "python_axes": 292,
+    "python_axes": 293,
     "projections": 10,
-    "python_total": 756,
-    "rust": 293,
-    "julia": 140,
-    "c_abi": 134,
-    "all": 1323
+    "python_total": 757,
+    "rust": 296,
+    "julia": 143,
+    "c_abi": 137,
+    "all": 1333
   },
   "python": {
     "top_level": [
@@ -33001,6 +33001,192 @@
         "icon": "/generated/plot_types/cytometry_gate.svg"
       },
       {
+        "slug": "ax-datashade",
+        "symbol": "ax.datashade",
+        "name": "datashade",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.datashade(x, y, values=None, categories=None, color_key=None, kind='points', agg='count', how=None, ...)",
+        "full_signature": "ax.datashade(x, y, values=None, categories=None, color_key=None, kind='points', agg='count', how=None, cmap='viridis', nx=None, ny=None, bins=None, resolution=None, xlim=None, ylim=None, vmin=None, vmax=None, norm=None, spread=0, dynspread=False, alpha=1.0, min_alpha=0.15, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, zorder=None, label=None)",
+        "desc": "Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.",
+        "full_desc": "Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.\n\nBins `(x, y)` onto an `nx \u00d7 ny` raster grid in a single zero-copy Rust pass,\napplies a perceptual transfer function (`eq_hist`, `log`, `cbrt`, `linear`,\nor `power`), optionally dilates sparse pixels (`spread` / `dynspread`), and\nattaches a transparent-background RGBA raster layer compatible with SVG, PDF, CPU\nPNG, WGPU, Typst, and HTML backends.\n\nAggregates millions of 2D points, polylines, or categorical point clouds onto a pixel grid in a single zero-copy Rust pass with perceptual transfer functions (`eq_hist`, `log`, `cbrt`, `linear`, `power`), optional circular spreading (`spread`, `dynspread`), and transparent-background compositing across SVG, PDF, CPU PNG, WGPU, Typst, and HTML backends.",
+        "params": [
+          {
+            "name": "x",
+            "type": "Any",
+            "default": "",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "Any",
+            "default": "",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "values",
+            "type": "Any",
+            "default": "None",
+            "desc": "Per-point scalar values required when ``agg`` is ``\"sum\"``, ``\"mean\"``, ``\"min\"``, ``\"max\"``, or ``\"std\"``."
+          },
+          {
+            "name": "categories",
+            "type": "Any",
+            "default": "None",
+            "desc": "Per-point integer or label categories for categorical color compositing."
+          },
+          {
+            "name": "color_key",
+            "type": "Any",
+            "default": "None",
+            "desc": "Mapping ``{category_label: color}`` or palette sequence used with ``categories``."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'points'",
+            "desc": "Rasterize discrete points (``\"points\"``) or connected polylines (``\"lines\"``)."
+          },
+          {
+            "name": "agg",
+            "type": "str",
+            "default": "'count'",
+            "desc": "Per-pixel aggregation operator."
+          },
+          {
+            "name": "how",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Transfer function applied prior to colormapping (defaults to ``\"eq_hist\"``, or inferred from ``norm`` when ``norm`` is supplied)."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'viridis'",
+            "desc": "Colormap applied to aggregated intensities."
+          },
+          {
+            "name": "nx",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ny",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bins",
+            "type": "int | tuple[int, int] | None",
+            "default": "None",
+            "desc": "Number of histogram bins (int) or explicit bin edge array."
+          },
+          {
+            "name": "resolution",
+            "type": "int | tuple[int, int] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "xlim",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "X-axis limits as (min, max)."
+          },
+          {
+            "name": "ylim",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Y-axis limits as (min, max)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Color normalization (e.g. ``\"log\"``, ``\"linear\"``, ``LogNorm``, ``PowerNorm``)."
+          },
+          {
+            "name": "spread",
+            "type": "int",
+            "default": "0",
+            "desc": "Fixed circular dilation radius in pixels."
+          },
+          {
+            "name": "dynspread",
+            "type": "bool",
+            "default": "False",
+            "desc": "Automatically choose a small spread radius when pixels are sparse."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global opacity in ``[0, 1]``. Empty cells are always 100% transparent."
+          },
+          {
+            "name": "min_alpha",
+            "type": "float",
+            "default": "0.15",
+            "desc": "Minimum opacity for non-empty pixels in ``[0, 1]``."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach a colorbar (e.g. ``True``, ``\"r\"``, ``\"b\"``)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to :meth:`colorbar`."
+          },
+          {
+            "name": "legend",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach an axes legend when ``label`` is provided."
+          },
+          {
+            "name": "legend_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to :meth:`legend`."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order (default ``1``)."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          }
+        ],
+        "returns": "Mappable handle carrying vmin, vmax, colormap, and total_binned for colorbar binding.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(42)\nx = rng.standard_normal(200_000)\ny = 0.6 * x + rng.standard_normal(200_000) * 0.8\n\nfig, ax = plt.subplots(figsize=(5, 3.5))\nm = ax.datashade(x, y, cmap=\"fire\", how=\"eq_hist\", colorbar=\"r\")\nax.format(title=\"200k-point pure-Rust datashade\", xlabel=\"x\", ylabel=\"y\")\nfig.save(\"datashade.png\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-dose_response",
         "symbol": "ax.dose_response",
         "name": "dose_response",
@@ -38908,7 +39094,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with UltraPlot cycling, `data=`/`hue=`, and uncertainty bands.",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nDraws 1D lines, markers, or aggregated summary curves with optional shaded error bands. Accepts positional arrays, Matplotlib-style format strings, or tidy mappings with `data`, `x`, `y`, and `hue`.",
         "params": [
@@ -39237,13 +39423,19 @@
             "desc": "Keyword arguments forwarded to the attached legend."
           },
           {
+            "name": "rasterize",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"lines\"`` for high-speed pure-Rust raster aggregation of millions of line segments."
+          },
+          {
             "name": "**extra_kwargs",
             "type": "Any",
             "default": "",
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "_ArtistList List-like handle collection of the plotted line artist(s). Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4], color=\"#1f77b4\", label=\"quadratic\")",
+        "returns": "_ArtistList or Mappable List-like handle collection of the plotted line artist(s), or a ``Mappable`` when ``rasterize=True``. Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4], color=\"#1f77b4\", label=\"quadratic\")",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 2 * np.pi, 100)\nfig, ax = plt.subplots()\nax.line(x, np.sin(x), color=\"steelblue\", linewidth=2, label=\"sin(x)\")\nax.line(x, np.cos(x), linestyle=\"--\", label=\"cos(x)\")\nax.legend()\nplt.show()",
         "icon": "/generated/plot_types/plot.svg"
       },
@@ -41996,7 +42188,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, rasterize=False, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with UltraPlot cycling, `data=`/`hue=`, and uncertainty bands.",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nPasses contiguous NumPy arrays directly across PyO3 into Rust without Python per-point loops. Accepts (y), (x, y), format strings ('o--'), or DataFrame column names via data=.",
         "params": [
@@ -42323,6 +42515,12 @@
             "type": "dict[str, Any] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded to the automatic legend."
+          },
+          {
+            "name": "rasterize",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"lines\"`` for high-speed pure-Rust raster aggregation of millions of line segments."
           },
           {
             "name": "**extra_kwargs",
@@ -44872,6 +45070,12 @@
             "type": "dict[str, Any] | None",
             "default": "None",
             "desc": ""
+          },
+          {
+            "name": "rasterize",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"points\"`` for high-speed pure-Rust raster aggregation of millions of points."
           },
           {
             "name": "**extra_kwargs",
@@ -55746,6 +55950,57 @@
       "icon": ""
     },
     {
+      "slug": "rust-axeshandle-datashade",
+      "symbol": "AxesHandle::datashade",
+      "name": "datashade",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn datashade( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "full_signature": "pub fn datashade( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "desc": "Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.",
+      "full_desc": "Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).datashade(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-datashade_lines",
+      "symbol": "AxesHandle::datashade_lines",
+      "name": "datashade_lines",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn datashade_lines( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "full_signature": "pub fn datashade_lines( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "desc": "Rasterize and shade large 2D polylines `(x, y)` (splitting on `NaN`/`Inf`) onto a transparent-background RGBA raster layer.",
+      "full_desc": "Rasterize and shade large 2D polylines `(x, y)` (splitting on `NaN`/`Inf`) onto a transparent-background RGBA raster layer.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).datashade_lines(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-datashade_categorical",
+      "symbol": "AxesHandle::datashade_categorical",
+      "name": "datashade_categorical",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn datashade_categorical( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, categories: impl AsRef<[u32]>, colors: &[[u8; 4]], cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "full_signature": "pub fn datashade_categorical( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, categories: impl AsRef<[u32]>, colors: &[[u8; 4]], cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
+      "desc": "Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category RGBA8 colors onto a transparent-background raster layer.",
+      "full_desc": "Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category RGBA8 colors onto a transparent-background raster layer.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).datashade_categorical(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
       "slug": "rust-axeshandle-logicle_x",
       "symbol": "AxesHandle::logicle_x",
       "name": "logicle_x",
@@ -58244,6 +58499,57 @@
       ],
       "returns": "Axes handle ax for chaining.",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(5.6, 3.4))\ngeo!(ax, \"robinson\")\ngrid = [cosd(lat) * cosd(lon) for lat in range(89, -89; length=36), lon in range(-179, 179; length=72)]\ngeo_raster!(ax, grid; extent=(-180.0, 180.0, -90.0, 90.0), colormap=\"Viridis\")\nseries_colorbar!(ax; label=\"Field\")\nsavefig(fig, \"geo_raster.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-datashade_bang",
+      "symbol": "Plotato.datashade!",
+      "name": "datashade!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "datashade!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; values::Union{Nothing, AbstractVector{<:Real}} = nothing, categories::Union{Nothing, AbstractVector} = nothing, color_key = nothing, nx::Integer = 600, ny::Integer = 400, agg::AbstractString = \"count\", how::AbstractString = \"eq_hist\", cmap::AbstractString = \"viridis\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "full_signature": "datashade!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; values::Union{Nothing, AbstractVector{<:Real}} = nothing, categories::Union{Nothing, AbstractVector} = nothing, color_key = nothing, nx::Integer = 600, ny::Integer = 400, agg::AbstractString = \"count\", how::AbstractString = \"eq_hist\", cmap::AbstractString = \"viridis\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "desc": "ax::Axes,",
+      "full_desc": "ax::Axes,",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ndatashade!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-datashade_lines_bang",
+      "symbol": "Plotato.datashade_lines!",
+      "name": "datashade_lines!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "datashade_lines!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; values::Union{Nothing, AbstractVector{<:Real}} = nothing, nx::Integer = 600, ny::Integer = 400, agg::AbstractString = \"count\", how::AbstractString = \"eq_hist\", cmap::AbstractString = \"viridis\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "full_signature": "datashade_lines!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; values::Union{Nothing, AbstractVector{<:Real}} = nothing, nx::Integer = 600, ny::Integer = 400, agg::AbstractString = \"count\", how::AbstractString = \"eq_hist\", cmap::AbstractString = \"viridis\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "desc": "ax::Axes,",
+      "full_desc": "ax::Axes,",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ndatashade_lines!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-datashade_categorical_bang",
+      "symbol": "Plotato.datashade_categorical!",
+      "name": "datashade_categorical!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "datashade_categorical!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, categories::AbstractVector; color_key = nothing, nx::Integer = 600, ny::Integer = 400, how::AbstractString = \"eq_hist\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "full_signature": "datashade_categorical!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, categories::AbstractVector; color_key = nothing, nx::Integer = 600, ny::Integer = 400, how::AbstractString = \"eq_hist\", spread::Integer = 0, dynspread::Bool = false, alpha::Real = 1.0,)",
+      "desc": "ax::Axes,",
+      "full_desc": "ax::Axes,",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ndatashade_categorical!(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
     },
     {
@@ -62815,6 +63121,57 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_figure_axes_at_cell(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_datashade_points",
+      "symbol": "plotato_add_datashade_points",
+      "name": "plotato_add_datashade_points",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_datashade_points(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const double *values, size_t n, size_t nx, size_t ny, const char *agg, const char *how, const char *cmap, size_t spread_px, bool dynspread, double alpha)",
+      "full_signature": "int32_t plotato_add_datashade_points(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const double *values, size_t n, size_t nx, size_t ny, const char *agg, const char *how, const char *cmap, size_t spread_px, bool dynspread, double alpha)",
+      "desc": "Aggregate and shade a 2D point cloud `(x, y)` (with optional `values`) onto subplot `axes_id`.",
+      "full_desc": "Aggregate and shade a 2D point cloud `(x, y)` (with optional `values`) onto subplot `axes_id`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_datashade_points(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_datashade_lines",
+      "symbol": "plotato_add_datashade_lines",
+      "name": "plotato_add_datashade_lines",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_datashade_lines(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const double *values, size_t n, size_t nx, size_t ny, const char *agg, const char *how, const char *cmap, size_t spread_px, bool dynspread, double alpha)",
+      "full_signature": "int32_t plotato_add_datashade_lines(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const double *values, size_t n, size_t nx, size_t ny, const char *agg, const char *how, const char *cmap, size_t spread_px, bool dynspread, double alpha)",
+      "desc": "Aggregate and shade 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`) onto subplot `axes_id`.",
+      "full_desc": "Aggregate and shade 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`) onto subplot `axes_id`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_datashade_lines(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_datashade_categorical",
+      "symbol": "plotato_add_datashade_categorical",
+      "name": "plotato_add_datashade_categorical",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_datashade_categorical(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const uint32_t *categories, size_t n, const char *const *colors, size_t n_colors, size_t nx, size_t ny, const char *how, size_t spread_px, bool dynspread, double alpha)",
+      "full_signature": "int32_t plotato_add_datashade_categorical(PlotatoFigure *fig, size_t axes_id, const double *x, const double *y, const uint32_t *categories, size_t n, const char *const *colors, size_t n_colors, size_t nx, size_t ny, const char *how, size_t spread_px, bool dynspread, double alpha)",
+      "desc": "Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category",
+      "full_desc": "Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_datashade_categorical(...) against libplotato_ffi */\n",
       "icon": ""
     },
     {

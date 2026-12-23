@@ -223,3 +223,98 @@ pub fn extract_mesh_indices(obj: &Bound<'_, PyAny>) -> PyResult<Vec<[u32; 3]>> {
         "expected 2D integer array or sequence of [i0, i1, i2] triangle indices",
     ))
 }
+
+/// Zero-copy borrow of a contiguous 1D `float64` NumPy array, with automatic owned
+/// conversion fallback for `float32`, integer arrays, strided views, or Python sequences.
+pub enum Borrow1DF64<'py> {
+    Borrowed(PyReadonlyArray1<'py, f64>),
+    Owned(Vec<f64>),
+}
+
+impl<'py> Borrow1DF64<'py> {
+    #[inline]
+    pub fn as_slice(&self) -> &[f64] {
+        match self {
+            Self::Borrowed(arr) => arr
+                .as_slice()
+                .expect("Borrow1DF64::Borrowed only wraps C-contiguous arrays"),
+            Self::Owned(v) => v.as_slice(),
+        }
+    }
+}
+
+/// Borrow a 1D `f64` slice zero-copy when `obj` is a contiguous `ndarray[float64]`,
+/// otherwise convert cleanly from `float32`/integer/strided arrays or sequences.
+pub fn borrow_1d_f64<'py>(obj: &Bound<'py, PyAny>) -> PyResult<Borrow1DF64<'py>> {
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, f64>>() {
+        if arr.as_slice().is_ok() {
+            return Ok(Borrow1DF64::Borrowed(arr));
+        }
+        return Ok(Borrow1DF64::Owned(arr.as_array().iter().copied().collect()));
+    }
+    Ok(Borrow1DF64::Owned(extract_1d_f64(obj)?))
+}
+
+/// Zero-copy borrow of a contiguous 1D `uint32` NumPy array, with automatic owned
+/// conversion fallback for other integer arrays or Python sequences.
+pub enum Borrow1DU32<'py> {
+    Borrowed(PyReadonlyArray1<'py, u32>),
+    Owned(Vec<u32>),
+}
+
+impl<'py> Borrow1DU32<'py> {
+    #[inline]
+    pub fn as_slice(&self) -> &[u32] {
+        match self {
+            Self::Borrowed(arr) => arr
+                .as_slice()
+                .expect("Borrow1DU32::Borrowed only wraps C-contiguous arrays"),
+            Self::Owned(v) => v.as_slice(),
+        }
+    }
+}
+
+/// Borrow a 1D `u32` category array zero-copy when contiguous, with fallback conversions.
+pub fn borrow_1d_u32<'py>(obj: &Bound<'py, PyAny>) -> PyResult<Borrow1DU32<'py>> {
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, u32>>() {
+        if arr.as_slice().is_ok() {
+            return Ok(Borrow1DU32::Borrowed(arr));
+        }
+        return Ok(Borrow1DU32::Owned(arr.as_array().iter().copied().collect()));
+    }
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, i32>>() {
+        let mut out = Vec::with_capacity(arr.len());
+        for &v in arr.as_array().iter() {
+            let u = u32::try_from(v).map_err(|_| {
+                PyValueError::new_err(format!("negative category index {v} is not allowed"))
+            })?;
+            out.push(u);
+        }
+        return Ok(Borrow1DU32::Owned(out));
+    }
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, i64>>() {
+        let mut out = Vec::with_capacity(arr.len());
+        for &v in arr.as_array().iter() {
+            let u = u32::try_from(v)
+                .map_err(|_| PyValueError::new_err(format!("out-of-range category index {v}")))?;
+            out.push(u);
+        }
+        return Ok(Borrow1DU32::Owned(out));
+    }
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, u8>>() {
+        return Ok(Borrow1DU32::Owned(
+            arr.as_array().iter().map(|&v| v as u32).collect(),
+        ));
+    }
+    if let Ok(arr) = obj.extract::<PyReadonlyArray1<'py, u16>>() {
+        return Ok(Borrow1DU32::Owned(
+            arr.as_array().iter().map(|&v| v as u32).collect(),
+        ));
+    }
+    if let Ok(seq) = obj.extract::<Vec<u32>>() {
+        return Ok(Borrow1DU32::Owned(seq));
+    }
+    Err(PyValueError::new_err(
+        "expected a 1D non-negative integer NumPy array or sequence for categories",
+    ))
+}

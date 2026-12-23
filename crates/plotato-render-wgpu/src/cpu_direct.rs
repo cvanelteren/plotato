@@ -86,6 +86,12 @@ fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) ->
         SeriesSpec::Image { colormap, .. } | SeriesSpec::QuadMesh { colormap, .. } => {
             spec.resolve_colormap(colormap).is_ok()
         }
+        SeriesSpec::GeoRaster {
+            rgba: Some(_),
+            source_crs: None,
+            affine: None,
+            ..
+        } => true,
         SeriesSpec::ErrorBar { .. } => true,
         _ => false,
     }
@@ -322,6 +328,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. } => *zorder,
         _ => 0,
     }
@@ -2308,6 +2315,187 @@ fn render_image_direct(
     Ok(())
 }
 
+/// Coverage- and max-alpha-preserving box downsampler for straight RGBA8 rasters.
+///
+/// Averages RGB weighted by source alpha over each destination pixel footprint `[r0..r1) × [c0..c1)`
+/// and preserves `max_alpha` so sparse single-pixel hot spots and thin stripes never vanish.
+pub(crate) fn downsample_rgba_coverage(
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst_w: usize,
+    dst_h: usize,
+) -> Vec<u8> {
+    if dst_w == 0 || dst_h == 0 || src_w == 0 || src_h == 0 || src.len() != src_w * src_h * 4 {
+        return vec![0u8; dst_w * dst_h * 4];
+    }
+    if dst_w == src_w && dst_h == src_h {
+        return src.to_vec();
+    }
+    let mut out = vec![0u8; dst_w * dst_h * 4];
+    for dr in 0..dst_h {
+        let r0 = (dr * src_h) / dst_h;
+        let r1 = (((dr + 1) * src_h) / dst_h).max(r0 + 1).min(src_h);
+        for dc in 0..dst_w {
+            let c0 = (dc * src_w) / dst_w;
+            let c1 = (((dc + 1) * src_w) / dst_w).max(c0 + 1).min(src_w);
+            let mut sum_r = 0u64;
+            let mut sum_g = 0u64;
+            let mut sum_b = 0u64;
+            let mut sum_w = 0u64;
+            let mut max_a = 0u8;
+            for sr in r0..r1 {
+                let row_off = sr * src_w;
+                for sc in c0..c1 {
+                    let idx = (row_off + sc) * 4;
+                    let a = src[idx + 3];
+                    if a > 0 {
+                        let w = a as u64;
+                        sum_r += (src[idx] as u64) * w;
+                        sum_g += (src[idx + 1] as u64) * w;
+                        sum_b += (src[idx + 2] as u64) * w;
+                        sum_w += w;
+                        if a > max_a {
+                            max_a = a;
+                        }
+                    }
+                }
+            }
+            if max_a > 0 && sum_w > 0 {
+                let o = (dr * dst_w + dc) * 4;
+                out[o] = ((sum_r + sum_w / 2) / sum_w).min(255) as u8;
+                out[o + 1] = ((sum_g + sum_w / 2) / sum_w).min(255) as u8;
+                out[o + 2] = ((sum_b + sum_w / 2) / sum_w).min(255) as u8;
+                out[o + 3] = max_a;
+            }
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_raster_rgba_direct(
+    pixmap: &mut Pixmap,
+    buf: &[u8],
+    nrows: usize,
+    ncols: usize,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    interpolation: Interpolation,
+    alpha: f32,
+    mapper: &DirectMapper<'_>,
+    clip_mask: &Mask,
+) -> Result<(), WgpuError> {
+    if nrows == 0 || ncols == 0 || buf.len() != nrows * ncols * 4 {
+        return Ok(());
+    }
+    let Some((cx0, cy0)) = mapper.map_point_px(x_bounds.0, y_bounds.0) else {
+        return Ok(());
+    };
+    let Some((cx1, cy1)) = mapper.map_point_px(x_bounds.1, y_bounds.1) else {
+        return Ok(());
+    };
+    let rx = cx0.min(cx1);
+    let ry = cy0.min(cy1);
+    let rw = (cx1 - cx0).abs();
+    let rh = (cy1 - cy0).abs();
+    if rw <= 0.0 || rh <= 0.0 {
+        return Ok(());
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+
+    let flip_x = cx0 > cx1;
+    // GeoRaster row 0 is at y_bounds.1 (top / origin_lower = false).
+    let flip_y = cy0 < cy1;
+
+    // When downsampling onto fewer screen pixels, use a coverage/max-alpha box reducer so
+    // sparse single-pixel hot spots and odd-column stripes are never erased by nearest sampling.
+    let target_w = (rw.ceil() as usize).max(1);
+    let target_h = (rh.ceil() as usize).max(1);
+    let reduced_storage: Vec<u8>;
+    let (eff_buf, eff_cols, eff_rows): (&[u8], usize, usize) =
+        if ncols > target_w || nrows > target_h {
+            let dw = ncols.min(target_w);
+            let dh = nrows.min(target_h);
+            reduced_storage = downsample_rgba_coverage(buf, ncols, nrows, dw, dh);
+            (&reduced_storage, dw, dh)
+        } else {
+            (buf, ncols, nrows)
+        };
+
+    let Some(mut img_pm) = Pixmap::new(eff_cols as u32, eff_rows as u32) else {
+        return Ok(());
+    };
+    let dst = img_pm.data_mut();
+    let unit_alpha = eff_alpha >= 0.9999;
+
+    if !flip_x && !flip_y && unit_alpha {
+        for (src_px, dst_px) in eff_buf.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+            let a = src_px[3];
+            if a == 0 {
+                dst_px.copy_from_slice(&[0, 0, 0, 0]);
+            } else if a == 255 {
+                dst_px.copy_from_slice(src_px);
+            } else {
+                let pm = ColorU8::from_rgba(src_px[0], src_px[1], src_px[2], a).premultiply();
+                dst_px.copy_from_slice(&[pm.red(), pm.green(), pm.blue(), pm.alpha()]);
+            }
+        }
+    } else {
+        for py_r in 0..eff_rows {
+            let src_r = if flip_y { eff_rows - 1 - py_r } else { py_r };
+            let dst_row = &mut dst[py_r * eff_cols * 4..(py_r + 1) * eff_cols * 4];
+            for px_c in 0..eff_cols {
+                let src_c = if flip_x { eff_cols - 1 - px_c } else { px_c };
+                let s_idx = (src_r * eff_cols + src_c) * 4;
+                let a = if unit_alpha {
+                    eff_buf[s_idx + 3]
+                } else {
+                    ((eff_buf[s_idx + 3] as f32) * eff_alpha)
+                        .round()
+                        .clamp(0.0, 255.0) as u8
+                };
+                let d_px = &mut dst_row[px_c * 4..(px_c + 1) * 4];
+                if a == 0 {
+                    d_px.copy_from_slice(&[0, 0, 0, 0]);
+                } else if a == 255 {
+                    d_px.copy_from_slice(&[
+                        eff_buf[s_idx],
+                        eff_buf[s_idx + 1],
+                        eff_buf[s_idx + 2],
+                        255,
+                    ]);
+                } else {
+                    let pm = ColorU8::from_rgba(
+                        eff_buf[s_idx],
+                        eff_buf[s_idx + 1],
+                        eff_buf[s_idx + 2],
+                        a,
+                    )
+                    .premultiply();
+                    d_px.copy_from_slice(&[pm.red(), pm.green(), pm.blue(), pm.alpha()]);
+                }
+            }
+        }
+    }
+
+    let paint = PixmapPaint {
+        opacity: 1.0,
+        blend_mode: BlendMode::SourceOver,
+        quality: match interpolation {
+            Interpolation::Nearest => FilterQuality::Nearest,
+            Interpolation::Bilinear => FilterQuality::Bilinear,
+        },
+    };
+    let ts = Transform::from_scale(rw / (eff_cols as f32), rh / (eff_rows as f32))
+        .post_translate(rx, ry);
+    pixmap.draw_pixmap(0, 0, img_pm.as_ref(), &paint, ts, Some(clip_mask));
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_quadmesh_direct(
     pixmap: &mut Pixmap,
@@ -2722,6 +2910,29 @@ fn render_single_series_direct(
                 *vmin,
                 *vmax,
                 *origin_lower,
+                *interpolation,
+                *alpha,
+                mapper,
+                clip_mask,
+            )?;
+        }
+        SeriesSpec::GeoRaster {
+            rgba: Some(buf),
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_geo_raster_rgba_direct(
+                pixmap,
+                buf,
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
                 *interpolation,
                 *alpha,
                 mapper,
@@ -5584,7 +5795,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
     };
     let span = hi - lo;
     if span.abs() < 1e-30 {
-        return None;
+        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
     }
     let raw_u = (v - lo) / span;
     if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
@@ -5824,17 +6035,17 @@ fn render_colorbar_direct(
         for i in 0..n_bins {
             let lo_u = i as f64 / n_bins as f64;
             let hi_u = (i + 1) as f64 / n_bins as f64;
-            let raw_t = if let Some(inner) = inner_opt {
+            let col = if let Some(inner) = inner_opt {
                 let center = 0.5 * (clean[i] + clean[i + 1]);
-                if (hi_b - lo_b).abs() < 1e-30 {
+                let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
                     inner.normalize(center, lo_v, hi_v)
                 } else {
                     inner.normalize(center, lo_b, hi_b)
-                }
+                };
+                sample_cmap(&cmap, raw_t, cb.reverse)
             } else {
-                (i as f64 + 0.5) / n_bins as f64
+                cmap.sample_discrete_bin(i, n_bins, cb.reverse)
             };
-            let col = sample_cmap(&cmap, raw_t, cb.reverse);
             let (rx, ry, rw, rh) = if cb.horizontal {
                 (
                     ((body.x + lo_u * body.width) * sx) as f32,

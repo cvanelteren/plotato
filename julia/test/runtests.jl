@@ -1158,3 +1158,33 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+@testset "Datashade points, lines, and categorical" begin
+    fig, axs = subplots(1, 3; figsize=(9.0, 3.0))
+    xs = collect(range(0.0, 10.0; length=500))
+    ys = sin.(xs)
+    cats = [i % 2 for i in 1:500]
+    labels = [i % 2 == 0 ? "even" : "odd" for i in 1:500]
+
+    datashade!(axs[1], xs, ys; nx=80, ny=60, agg="count", how="eq_hist", cmap="fire")
+    datashade_lines!(axs[2], xs, ys; nx=80, ny=60, agg="count", how="log", cmap="viridis")
+    datashade!(axs[3], xs, ys; categories=cats, color_key=["red", "blue"], nx=80, ny=60, spread=1)
+    datashade_categorical!(
+        axs[3],
+        xs,
+        ys,
+        labels;
+        color_key=Dict("even" => "#e6194b", "odd" => "#0082c8"),
+        nx=80,
+        ny=60,
+    )
+
+    @test_throws ArgumentError datashade_categorical!(axs[3], [0.0], [0.0], [-1]; color_key=["red"])
+    @test_throws ErrorException datashade_categorical!(axs[3], [0.0], [0.0], [2]; color_key=["red"])
+
+    svg = to_svg(fig)
+    @test occursin("<image href=\"data:image/png;base64,", svg)
+    png = to_png_cpu(fig; dpi=96.0)
+    @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+    free!(fig)
+end

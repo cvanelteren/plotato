@@ -2952,6 +2952,50 @@ class Mappable:
         self._edgecolors = edgecolors
         self._sizes = sizes
         self._path_effects: list[Any] = []
+        self._bound_colorbars: list[tuple[Any, bool, bool, bool, bool]] = []
+
+    def _bind_colorbar(
+        self,
+        proxy: Any,
+        *,
+        explicit_cmap: bool = False,
+        explicit_vmin: bool = False,
+        explicit_vmax: bool = False,
+        explicit_norm: bool = False,
+    ) -> None:
+        self._bound_colorbars.append(
+            (proxy, explicit_cmap, explicit_vmin, explicit_vmax, explicit_norm)
+        )
+
+    def _sync_bound_colorbars(self) -> None:
+        if self.norm is not None:
+            norm_spec: Any = _unwrap_plotato_spec(self.norm)
+            slot_norm: Any = norm_spec
+        elif self.levels is not None and len(self.levels) >= 2:
+            norm_spec = ("boundary", [float(v) for v in self.levels])
+            slot_norm = norm_spec
+        else:
+            norm_spec = "linear"
+            slot_norm = None
+        for proxy, exp_cmap, exp_vmin, exp_vmax, exp_norm in self._bound_colorbars:
+            if getattr(proxy, "_cb_id", None) is not None:
+                proxy._fig._handle.update_colorbar_by_id(
+                    proxy._cb_id,
+                    vmin=None if exp_vmin else float(self.vmin),
+                    vmax=None if exp_vmax else float(self.vmax),
+                    colormap=None if exp_cmap else str(self.colormap),
+                    norm=None if exp_norm else norm_spec,
+                )
+            elif getattr(proxy, "_slot_ref", None) is not None:
+                kw = proxy._slot_ref.setdefault("kw", {})
+                if not exp_vmin:
+                    kw["vmin"] = float(self.vmin)
+                if not exp_vmax:
+                    kw["vmax"] = float(self.vmax)
+                if not exp_cmap:
+                    kw["colormap"] = str(self.colormap)
+                if not exp_norm:
+                    kw["norm"] = slot_norm
 
     @property
     def lines(self) -> list[Any]:
@@ -3234,6 +3278,7 @@ class Axes:
         self._x_unit: Any = None
         self._y_unit: Any = None
         self._data_insets: list[tuple[Axes, tuple[float, float, float, float]]] = []
+        self._datashade_layers: list[dict[str, Any]] = []
         self._custom_arrows: list[dict[str, Any]] = []
         self._fancy_arrows: list[dict[str, Any]] = []
         self._insets: list[Axes] = []
@@ -3282,6 +3327,8 @@ class Axes:
         self._gridliner_overrides: dict[str, bool] = {}
         self._xlabel_visible: bool = True
         self._ylabel_visible: bool = True
+        if figure is not None and hasattr(figure, "_live_axes_wrappers"):
+            figure._live_axes_wrappers.add(self)
 
     @property
     def figure(self) -> Any:
@@ -5407,8 +5454,9 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        rasterize: bool = False,
         **extra_kwargs: Any,
-    ) -> _ArtistList:
+    ) -> _ArtistList | Mappable:
         """Plot 2D lines and/or markers with UltraPlot cycling, ``data=``/``hue=``, and uncertainty bands.
 
         Parameters
@@ -5421,11 +5469,15 @@ class Axes:
             Line and marker styling (aliases ``c``, ``lw``, ``ls``, ``ms``).
         label, labels : str or sequence of str, optional
             Legend entry label(s).
+        rasterize : bool, default False
+            When ``True``, delegate to :meth:`datashade` with ``kind="lines"`` for
+            high-speed pure-Rust raster aggregation of millions of line segments.
 
         Returns
         -------
-        _ArtistList
-            List-like handle collection of the plotted line artist(s).
+        _ArtistList or Mappable
+            List-like handle collection of the plotted line artist(s), or a ``Mappable``
+            when ``rasterize=True``.
 
         Example
         -------
@@ -5436,6 +5488,272 @@ class Axes:
             zorder = round(float(zorder))
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
+        if rasterize:
+            ds_cmap = extra_kwargs.pop("cmap", extra_kwargs.pop("colormap", "viridis"))
+            ds_values = extra_kwargs.pop("values", None)
+            ds_agg = extra_kwargs.pop(
+                "agg", "mean" if ds_values is not None else "count"
+            )
+            ds_how = extra_kwargs.pop("how", None)
+            ds_nx = extra_kwargs.pop("nx", None)
+            ds_ny = extra_kwargs.pop("ny", None)
+            ds_bins = extra_kwargs.pop("bins", None)
+            ds_res = extra_kwargs.pop("resolution", None)
+            ds_xlim = extra_kwargs.pop("xlim", None)
+            ds_ylim = extra_kwargs.pop("ylim", None)
+            ds_vmin = extra_kwargs.pop("vmin", None)
+            ds_vmax = extra_kwargs.pop("vmax", None)
+            ds_norm = extra_kwargs.pop("norm", None)
+            ds_spread = extra_kwargs.pop("spread", 0)
+            ds_dynspread = extra_kwargs.pop("dynspread", False)
+            ds_min_alpha = extra_kwargs.pop("min_alpha", 0.15)
+            if extra_kwargs:
+                unknown = ", ".join(sorted(extra_kwargs))
+                raise TypeError(
+                    f"plot(..., rasterize=True) got unexpected keyword argument(s): {unknown}"
+                )
+
+            raw_ds_values = ds_values
+            groups_xy: list[tuple[Any, Any]] = []
+            groups_v: list[np.ndarray] | None = None
+
+            if hue is not None or by is not None:
+                rx_h, ry_h = x, y
+                if len(args) == 1 and ry_h is None:
+                    ry_h = args[0]
+                elif len(args) >= 2:
+                    if rx_h is None:
+                        rx_h = args[0]
+                    if ry_h is None:
+                        ry_h = args[1]
+                grouped = extract_grouped_hue(
+                    data=data,
+                    x=rx_h,
+                    y=ry_h,
+                    hue=hue,
+                    by=by,
+                    include_indices=True,
+                    values=raw_ds_values,
+                )
+                has_per_group_values = bool(grouped) and all(
+                    gdict.get("values") is not None for _, gdict in grouped
+                )
+                v_all_arr: np.ndarray | None = None
+                if raw_ds_values is not None and not has_per_group_values:
+                    ds_values = extract_1d_values(
+                        data=data, key_or_values=raw_ds_values
+                    )
+                    v_all_arr = np.asarray(ds_values, dtype=np.float64).ravel()
+                    has_all_indices = all(
+                        gdict.get("indices") is not None for _, gdict in grouped
+                    )
+                    if has_all_indices:
+                        total_grouped_rows = sum(
+                            int(gdict["indices"].size)
+                            for _, gdict in grouped
+                            if gdict.get("indices") is not None
+                        )
+                        if v_all_arr.shape[0] != total_grouped_rows:
+                            raise ValueError(
+                                f"values length ({v_all_arr.shape[0]}) does not match data length ({total_grouped_rows})"
+                            )
+                if raw_ds_values is not None:
+                    groups_v = []
+                for _gname, gdict in grouped:
+                    gx_g = gdict.get("x")
+                    gy_g = gdict.get("y")
+                    if gy_g is None:
+                        continue
+                    gy_arr = np.asarray(gy_g, dtype=np.float64).ravel()
+                    gx_arr = (
+                        np.arange(gy_arr.shape[0], dtype=np.float64)
+                        if gx_g is None
+                        else np.asarray(gx_g, dtype=np.float64).ravel()
+                    )
+                    groups_xy.append((gx_arr, gy_arr))
+                    if groups_v is not None:
+                        gv_g = gdict.get("values")
+                        if gv_g is not None:
+                            gv_arr = np.asarray(gv_g, dtype=np.float64).ravel()
+                            if gv_arr.shape[0] != gy_arr.shape[0]:
+                                raise ValueError(
+                                    f"values length ({gv_arr.shape[0]}) does not match group length ({gy_arr.shape[0]})"
+                                )
+                            groups_v.append(gv_arr)
+                        elif v_all_arr is not None:
+                            idx_arr = gdict.get("indices")
+                            if idx_arr is not None and (
+                                idx_arr.size == 0
+                                or int(np.max(idx_arr)) < v_all_arr.shape[0]
+                            ):
+                                groups_v.append(v_all_arr[idx_arr])
+                            else:
+                                groups_v = None
+            elif len(args) > 3 and data is None and x is None and y is None:
+                if ds_values is not None:
+                    ds_values = extract_1d_values(
+                        data=data, key_or_values=raw_ds_values
+                    )
+                i = 0
+                n_args = len(args)
+                while i < n_args:
+                    if i + 2 < n_args and isinstance(args[i + 2], str):
+                        gx_raw, gy_raw = args[i], args[i + 1]
+                        i += 3
+                    elif i + 1 < n_args and isinstance(args[i + 1], str):
+                        gy_raw = args[i]
+                        gx_raw = None
+                        i += 2
+                    elif i + 1 < n_args:
+                        gx_raw, gy_raw = args[i], args[i + 1]
+                        i += 2
+                    else:
+                        gy_raw = args[i]
+                        gx_raw = None
+                        i += 1
+                    gy_arr = np.asarray(gy_raw, dtype=np.float64)
+                    if gy_arr.ndim == 2:
+                        gx_base = (
+                            np.arange(gy_arr.shape[0], dtype=np.float64)
+                            if gx_raw is None
+                            else np.asarray(gx_raw, dtype=np.float64).ravel()
+                        )
+                        for col_i in range(gy_arr.shape[1]):
+                            groups_xy.append((gx_base, gy_arr[:, col_i].ravel()))
+                    else:
+                        gy_1d = gy_arr.ravel()
+                        gx_1d = (
+                            np.arange(gy_1d.shape[0], dtype=np.float64)
+                            if gx_raw is None
+                            else np.asarray(gx_raw, dtype=np.float64).ravel()
+                        )
+                        groups_xy.append((gx_1d, gy_1d))
+            else:
+                if ds_values is not None:
+                    ds_values = extract_1d_values(
+                        data=data, key_or_values=raw_ds_values
+                    )
+                rx, ry = x, y
+                if len(args) == 1:
+                    ry = args[0]
+                elif len(args) == 2:
+                    if (
+                        isinstance(args[1], str)
+                        and data is None
+                        and rx is None
+                        and ry is None
+                    ):
+                        ry = args[0]
+                    else:
+                        rx, ry = args[0], args[1]
+                elif len(args) >= 3:
+                    rx, ry = args[0], args[1]
+                if data is not None:
+                    rx, ry = extract_xy(data=data, x=rx, y=ry)
+                if ry is None:
+                    raise ValueError("plot(..., rasterize=True) requires y data")
+                ry_probe = ry if isinstance(ry, np.ndarray) else np.asarray(ry)
+                if ry_probe.ndim == 2:
+                    ry_2d = np.asarray(ry_probe, dtype=np.float64)
+                    gx_base = (
+                        np.arange(ry_2d.shape[0], dtype=np.float64)
+                        if rx is None
+                        else np.asarray(rx, dtype=np.float64).ravel()
+                    )
+                    for col_i in range(ry_2d.shape[1]):
+                        groups_xy.append((gx_base, ry_2d[:, col_i].ravel()))
+                else:
+                    if rx is None:
+                        rx = np.arange(ry_probe.shape[0], dtype=np.float64)
+                    groups_xy = [(rx, ry)]  # preserve zero-copy single-series ndarray
+
+            if len(groups_xy) == 0:
+                rx_final: Any = np.empty(0, dtype=np.float64)
+                ry_final: Any = np.empty(0, dtype=np.float64)
+                if ds_values is not None:
+                    v_empty_chk = np.asarray(ds_values, dtype=np.float64).ravel()
+                    if v_empty_chk.shape[0] != 0:
+                        raise ValueError(
+                            f"values length ({v_empty_chk.shape[0]}) does not match data length (0)"
+                        )
+                    rv_final: Any = np.empty(0, dtype=np.float64)
+                else:
+                    rv_final = None
+            elif len(groups_xy) == 1:
+                rx_final, ry_final = groups_xy[0]
+                rv_final = groups_v[0] if groups_v is not None else ds_values
+            else:
+                sep = np.array([np.nan], dtype=np.float64)
+                xs_parts: list[np.ndarray] = []
+                ys_parts: list[np.ndarray] = []
+                group_lens: list[int] = []
+                for idx_g, (gx_g, gy_g) in enumerate(groups_xy):
+                    if idx_g > 0:
+                        xs_parts.append(sep)
+                        ys_parts.append(sep)
+                    gx_1 = np.asarray(gx_g, dtype=np.float64).ravel()
+                    gy_1 = np.asarray(gy_g, dtype=np.float64).ravel()
+                    xs_parts.append(gx_1)
+                    ys_parts.append(gy_1)
+                    group_lens.append(gx_1.shape[0])
+                rx_final = np.concatenate(xs_parts)
+                ry_final = np.concatenate(ys_parts)
+                if ds_values is None:
+                    rv_final = None
+                elif groups_v is not None and len(groups_v) == len(groups_xy):
+                    vs_parts: list[np.ndarray] = []
+                    for idx_g, gv_g in enumerate(groups_v):
+                        if idx_g > 0:
+                            vs_parts.append(sep)
+                        vs_parts.append(np.asarray(gv_g, dtype=np.float64).ravel())
+                    rv_final = np.concatenate(vs_parts)
+                else:
+                    v_flat = np.asarray(ds_values, dtype=np.float64).ravel()
+                    if v_flat.shape[0] == sum(group_lens):
+                        vs_parts = []
+                        off = 0
+                        for idx_g, gl in enumerate(group_lens):
+                            if idx_g > 0:
+                                vs_parts.append(sep)
+                            vs_parts.append(v_flat[off : off + gl])
+                            off += gl
+                        rv_final = np.concatenate(vs_parts)
+                    else:
+                        rv_final = v_flat
+
+            eff_lbl = (
+                str(labels)
+                if labels is not None
+                else (str(label) if label is not None else None)
+            )
+            return self.datashade(
+                rx_final,
+                ry_final,
+                values=rv_final,
+                kind="lines",
+                agg=ds_agg,
+                how=ds_how,
+                cmap=ds_cmap,
+                nx=ds_nx,
+                ny=ds_ny,
+                bins=ds_bins,
+                resolution=ds_res,
+                xlim=ds_xlim,
+                ylim=ds_ylim,
+                vmin=ds_vmin,
+                vmax=ds_vmax,
+                norm=ds_norm,
+                spread=ds_spread,
+                dynspread=ds_dynspread,
+                alpha=float(alpha),
+                min_alpha=float(ds_min_alpha),
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+                zorder=zorder,
+                label=eff_lbl,
+            )
         autoformat = (
             bool(rc.get("autoformat", True)) if autoformat is None else bool(autoformat)
         )
@@ -6216,6 +6534,7 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        rasterize: bool = False,
         **extra_kwargs: Any,
     ) -> Mappable | _ArtistHandle:
         """Draw a 2D (or ternary barycentric) scatter plot with optional color and size mapping.
@@ -6232,11 +6551,15 @@ class Axes:
             Optional DataFrame/mapping container and grouping variable.
         zorder : int or float, optional
             Drawing layer order (rounded to the nearest integer layer).
+        rasterize : bool, default False
+            When ``True``, delegate to :meth:`datashade` with ``kind="points"`` for
+            high-speed pure-Rust raster aggregation of millions of points.
 
         Returns
         -------
         Mappable or _ArtistHandle
-            ``Mappable`` when ``c`` is numeric (for ``colorbar``), otherwise an artist handle.
+            ``Mappable`` when ``c`` is numeric or ``rasterize=True`` (for ``colorbar``),
+            otherwise an artist handle.
 
         Example
         -------
@@ -6247,6 +6570,176 @@ class Axes:
             zorder = round(float(zorder))
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
+        if rasterize:
+            rx, ry, rc_val = x, y, c
+            if len(args) >= 1 and rx is None:
+                rx = args[0]
+            if len(args) >= 2 and ry is None:
+                ry = args[1]
+            if len(args) >= 4 and rc_val is None:
+                rc_val = args[3]
+            ds_values: Any = values
+            if data is not None:
+                rx, ry = extract_xy(data=data, x=rx, y=ry)
+                if isinstance(rc_val, str) and rc_val in data:
+                    rc_val = data[rc_val]
+                if isinstance(ds_values, str) and ds_values in data:
+                    ds_values = data[ds_values]
+            if ry is None and rx is not None:
+                ry = rx
+                rx = np.arange(np.asarray(ry).shape[0], dtype=np.float64)
+            if rx is None or ry is None:
+                raise ValueError("scatter(..., rasterize=True) requires x and y data")
+
+            n_pts = (
+                rx.shape[0]
+                if (isinstance(rx, np.ndarray) and rx.ndim == 1)
+                else np.asarray(rx).ravel().shape[0]
+            )
+            ds_categories = extra_kwargs.pop("categories", None)
+            ds_color_key = extra_kwargs.pop("color_key", None)
+
+            from_color_kw = rc_val is None and color is not None
+            color_source = rc_val if rc_val is not None else color
+
+            if color_source is not None and ds_values is None and ds_categories is None:
+                if isinstance(color_source, str):
+                    parse_color_rgba(color_source)
+                    ds_categories = np.zeros(n_pts, dtype=np.uint32)
+                    ds_color_key = [color_source]
+                else:
+                    cs_arr = np.asarray(color_source)
+                    is_single_rgba = (
+                        cs_arr.ndim == 1
+                        and cs_arr.shape[0] in (3, 4)
+                        and cs_arr.dtype.kind in ("f", "i", "u")
+                        and (
+                            from_color_kw
+                            or (
+                                isinstance(color_source, tuple)
+                                and n_pts != cs_arr.shape[0]
+                            )
+                        )
+                    )
+                    if is_single_rgba:
+                        rgba_t = tuple(float(v) for v in cs_arr.tolist())
+                        parse_color_rgba(rgba_t)
+                        ds_categories = np.zeros(n_pts, dtype=np.uint32)
+                        ds_color_key = [rgba_t]
+                    elif (
+                        cs_arr.ndim == 2
+                        and cs_arr.shape[0] == n_pts
+                        and cs_arr.shape[1] in (3, 4)
+                        and cs_arr.dtype.kind in ("f", "i", "u")
+                    ):
+                        uniq_rgb: list[tuple[float, ...]] = []
+                        seen_rgb: dict[tuple[float, ...], int] = {}
+                        codes_rgb = np.empty(n_pts, dtype=np.uint32)
+                        for idx_c, row in enumerate(cs_arr.tolist()):
+                            key_t = tuple(float(v) for v in row)
+                            parse_color_rgba(key_t)
+                            ci = seen_rgb.get(key_t)
+                            if ci is None:
+                                ci = len(uniq_rgb)
+                                seen_rgb[key_t] = ci
+                                uniq_rgb.append(key_t)
+                            codes_rgb[idx_c] = ci
+                        ds_categories = codes_rgb
+                        ds_color_key = uniq_rgb
+                    elif cs_arr.ndim == 1:
+                        if cs_arr.shape[0] != n_pts:
+                            raise ValueError(
+                                f"scatter(..., rasterize=True) color/c length ({cs_arr.shape[0]}) != x length ({n_pts})"
+                            )
+                        if cs_arr.dtype.kind in ("f", "i", "u") and not from_color_kw:
+                            ds_values = cs_arr
+                        else:
+                            uniq_order: list[Any] = []
+                            seen_map: dict[Any, int] = {}
+                            codes_arr = np.empty(n_pts, dtype=np.uint32)
+                            for idx_c, item in enumerate(cs_arr.tolist()):
+                                ci = seen_map.get(item)
+                                if ci is None:
+                                    ci = len(uniq_order)
+                                    seen_map[item] = ci
+                                    uniq_order.append(item)
+                                codes_arr[idx_c] = ci
+                            all_colors = True
+                            for item in uniq_order:
+                                try:
+                                    parse_color_rgba(item)
+                                except (ValueError, TypeError):
+                                    all_colors = False
+                                    break
+                            ds_categories = codes_arr
+                            if all_colors:
+                                ds_color_key = uniq_order
+                    else:
+                        raise ValueError(
+                            f"scatter(..., rasterize=True) expected 1D c/color array or (N, 3|4) RGB(A) array matching x length ({n_pts}), got shape {cs_arr.shape}"
+                        )
+
+            ds_agg = extra_kwargs.pop(
+                "agg", "mean" if ds_values is not None else "count"
+            )
+            ds_how = extra_kwargs.pop("how", None)
+            ds_cmap = (
+                cmap
+                if cmap is not None
+                else (colormap if colormap is not None else "viridis")
+            )
+            ds_nx = extra_kwargs.pop("nx", None)
+            ds_ny = extra_kwargs.pop("ny", None)
+            ds_bins = extra_kwargs.pop("bins", None)
+            ds_res = extra_kwargs.pop("resolution", None)
+            ds_xlim = extra_kwargs.pop("xlim", None)
+            ds_ylim = extra_kwargs.pop("ylim", None)
+            ds_spread = extra_kwargs.pop("spread", 0)
+            ds_dynspread = extra_kwargs.pop("dynspread", False)
+            ds_min_alpha = extra_kwargs.pop("min_alpha", 0.15)
+            if extra_kwargs:
+                unknown = ", ".join(sorted(extra_kwargs))
+                raise TypeError(
+                    f"scatter(..., rasterize=True) got unexpected keyword argument(s): {unknown}"
+                )
+            eff_alpha = (
+                float(alpha) if isinstance(alpha, (int, float, np.number)) else 1.0
+            )
+            eff_lbl = (
+                str(labels)
+                if labels is not None
+                else (str(label) if label is not None else None)
+            )
+            return self.datashade(
+                rx,
+                ry,
+                values=ds_values,
+                categories=ds_categories,
+                color_key=ds_color_key,
+                kind="points",
+                agg=ds_agg,
+                how=ds_how,
+                cmap=ds_cmap,
+                nx=ds_nx,
+                ny=ds_ny,
+                bins=ds_bins,
+                resolution=ds_res,
+                xlim=ds_xlim,
+                ylim=ds_ylim,
+                vmin=vmin,
+                vmax=vmax,
+                norm=norm,
+                spread=ds_spread,
+                dynspread=ds_dynspread,
+                alpha=eff_alpha,
+                min_alpha=float(ds_min_alpha),
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+                zorder=zorder,
+                label=eff_lbl,
+            )
         if args:
             if (
                 self._is_ternary
@@ -11722,6 +12215,624 @@ class Axes:
         )
         return self
 
+    @staticmethod
+    def _resolve_datashade_mappable_style(
+        eff_norm: Any,
+        eff_how: str,
+        base_cmap: str,
+        rust_cmap: str,
+        cbar_log_scale: bool,
+    ) -> tuple[str, Any]:
+        """Choose `(colormap, norm)` for a scalar datashade Mappable without double-warping."""
+        how_l = str(eff_how).strip().lower()
+        if eff_norm is not None and how_l != "eq_hist":
+            if rust_cmap.startswith("__datashade_") and not cbar_log_scale:
+                # Rust produced a warped LUT (e.g. uniform span or non-positive log fallback)
+                return (rust_cmap, None)
+            if cbar_log_scale and not rust_cmap.startswith("__datashade_"):
+                return (base_cmap, eff_norm)
+            if how_l == "linear" or how_l.startswith("power"):
+                return (base_cmap, eff_norm)
+            return (rust_cmap, None)
+        if cbar_log_scale:
+            return (rust_cmap, _resolve_norm("log"))
+        return (rust_cmap, None)
+
+    def _refresh_datashade_layers(self) -> None:
+        """Re-aggregate registered datashade layers in place and sync bound colorbars."""
+        if not self._datashade_layers:
+            return
+        protected = (
+            self._figure._collect_live_datashade_colormaps()
+            if self._figure is not None
+            else None
+        )
+        for layer in self._datashade_layers:
+            if layer["mode"] == "categorical":
+                _cmin, _cmax, total_binned, res_cmap, _, _ = (
+                    self._handle.add_datashade_categorical(
+                        self._id,
+                        layer["x"],
+                        layer["y"],
+                        layer["codes"],
+                        layer["rgba_colors"],
+                        nx=layer["nx"],
+                        ny=layer["ny"],
+                        x_range=layer["x_range"],
+                        y_range=layer["y_range"],
+                        how=layer["how"],
+                        spread_px=layer["spread"],
+                        dynspread=layer["dynspread"],
+                        alpha=layer["alpha"],
+                        min_alpha=layer["min_alpha"],
+                        zorder=layer["zorder"],
+                        label=layer["label"],
+                        replace_idx=layer["series_index"],
+                        protected_colormaps=protected,
+                    )
+                )
+                m = layer["mappable"]
+                m.colormap = res_cmap
+                m.total_binned = int(total_binned)
+                m._sync_bound_colorbars()
+            else:
+                fn = (
+                    self._handle.add_datashade_lines
+                    if layer["mode"] == "lines"
+                    else self._handle.add_datashade_points
+                )
+                res_vmin, res_vmax, total_binned, res_cmap, _, cbar_log_scale = fn(
+                    self._id,
+                    layer["x"],
+                    layer["y"],
+                    values=layer["values"],
+                    nx=layer["nx"],
+                    ny=layer["ny"],
+                    x_range=layer["x_range"],
+                    y_range=layer["y_range"],
+                    vmin=layer["vmin"],
+                    vmax=layer["vmax"],
+                    agg=layer["agg"],
+                    how=layer["how"],
+                    cmap=layer["cmap"],
+                    spread_px=layer["spread"],
+                    dynspread=layer["dynspread"],
+                    alpha=layer["alpha"],
+                    min_alpha=layer["min_alpha"],
+                    zorder=layer["zorder"],
+                    label=layer["label"],
+                    replace_idx=layer["series_index"],
+                    protected_colormaps=protected,
+                )
+                m = layer["mappable"]
+                m_cmap, m_norm = self._resolve_datashade_mappable_style(
+                    layer["eff_norm"],
+                    layer["how"],
+                    layer["cmap"],
+                    res_cmap,
+                    bool(cbar_log_scale),
+                )
+                m.vmin = float(res_vmin)
+                m.vmax = float(res_vmax)
+                m.colormap = m_cmap
+                m.norm = m_norm
+                m.total_binned = int(total_binned)
+                m._sync_bound_colorbars()
+        keep = (
+            self._figure._collect_live_datashade_colormaps()
+            if self._figure is not None
+            else None
+        )
+        self._handle.prune_datashade_colormaps(keep_colormaps=keep)
+
+    def datashade(
+        self,
+        x: Any,
+        y: Any,
+        *,
+        values: Any = None,
+        categories: Any = None,
+        color_key: Any = None,
+        kind: str = "points",
+        agg: str = "count",
+        how: str | None = None,
+        cmap: Any = "viridis",
+        nx: int | None = None,
+        ny: int | None = None,
+        bins: int | tuple[int, int] | None = None,
+        resolution: int | tuple[int, int] | None = None,
+        xlim: tuple[float, float] | None = None,
+        ylim: tuple[float, float] | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        norm: Any = None,
+        spread: int = 0,
+        dynspread: bool = False,
+        alpha: float = 1.0,
+        min_alpha: float = 0.15,
+        colorbar: Any = None,
+        colorbar_kw: dict[str, Any] | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+        zorder: int | None = None,
+        label: str | None = None,
+    ) -> Mappable:
+        """Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.
+
+        Bins ``(x, y)`` onto an ``nx × ny`` raster grid in a single zero-copy Rust pass,
+        applies a perceptual transfer function (``eq_hist``, ``log``, ``cbrt``, ``linear``,
+        or ``power``), optionally dilates sparse pixels (``spread`` / ``dynspread``), and
+        attaches a transparent-background RGBA raster layer compatible with SVG, PDF, CPU
+        PNG, WGPU, Typst, and HTML backends.
+
+        Parameters
+        ----------
+        x, y : 1D array-like
+            Coordinates of points or polyline vertices (``NaN``/``Inf`` breaks polylines
+            and is skipped for points). Contiguous ``float64`` NumPy arrays are borrowed
+            zero-copy by Rust.
+        values : 1D array-like, optional
+            Per-point scalar values required when ``agg`` is ``"sum"``, ``"mean"``,
+            ``"min"``, ``"max"``, or ``"std"``.
+        categories : 1D array-like, optional
+            Per-point integer or label categories for categorical color compositing.
+        color_key : dict or sequence of colors, optional
+            Mapping ``{category_label: color}`` or palette sequence used with ``categories``.
+        kind : {"points", "lines"}, default "points"
+            Rasterize discrete points (``"points"``) or connected polylines (``"lines"``).
+        agg : {"count", "sum", "mean", "min", "max", "std", "any"}, default "count"
+            Per-pixel aggregation operator.
+        how : {"eq_hist", "log", "cbrt", "linear", "sqrt", "power(<gamma>)"}, optional
+            Transfer function applied prior to colormapping (defaults to ``"eq_hist"``,
+            or inferred from ``norm`` when ``norm`` is supplied).
+        cmap : str or Colormap, default "viridis"
+            Colormap applied to aggregated intensities.
+        nx, ny : int, optional
+            Raster width and height in pixels (defaults to ``600 × 400``).
+        bins, resolution : int or tuple of (int, int), optional
+            Convenience aliases for ``(nx, ny)``.
+        xlim, ylim : tuple of (float, float), optional
+            Explicit binning bounds. When omitted, honors axes limits (including changes
+            applied after plotting) or auto-computes bounds from finite data.
+        vmin, vmax : float, optional
+            Explicit color-scale lower and upper bounds.
+        norm : str or Norm, optional
+            Color normalization (e.g. ``"log"``, ``"linear"``, ``LogNorm``, ``PowerNorm``).
+        spread : int, default 0
+            Fixed circular dilation radius in pixels.
+        dynspread : bool, default False
+            Automatically choose a small spread radius when pixels are sparse.
+        alpha : float, default 1.0
+            Global opacity in ``[0, 1]``. Empty cells are always 100% transparent.
+        min_alpha : float, default 0.15
+            Minimum opacity for non-empty pixels in ``[0, 1]``.
+        colorbar : bool or str, optional
+            Attach a colorbar (e.g. ``True``, ``"r"``, ``"b"``).
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to :meth:`colorbar`.
+        legend : bool or str, optional
+            Attach an axes legend when ``label`` is provided.
+        legend_kw : dict, optional
+            Extra keyword arguments forwarded to :meth:`legend`.
+        zorder : int, optional
+            Drawing layer order (default ``1``).
+        label : str, optional
+            Optional series label.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle carrying ``vmin``, ``vmax``, ``colormap``, and
+            ``total_binned``, directly usable with ``fig.colorbar(m)`` or ``ax.colorbar(m)``.
+
+        Example
+        -------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(42)
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.datashade(rng.standard_normal(50_000), rng.standard_normal(50_000), cmap="fire", colorbar="r")
+        """
+
+        def _prep_1d(arr: Any) -> Any:
+            if isinstance(arr, np.ndarray):
+                if arr.ndim == 1:
+                    return arr
+                return arr.ravel()
+            return np.asarray(arr, dtype=np.float64).ravel()
+
+        def _resolve_res(
+            nx_v: int | None,
+            ny_v: int | None,
+            bins_v: Any,
+            res_v: Any,
+        ) -> tuple[int, int]:
+            if bins_v is not None and res_v is not None:
+                raise ValueError("specify at most one of 'bins' or 'resolution'")
+            alias = bins_v if bins_v is not None else res_v
+            ax_nx, ax_ny = nx_v, ny_v
+            if alias is not None:
+                if isinstance(alias, (int, np.integer)) and not isinstance(alias, bool):
+                    alias_nx = alias_ny = int(alias)
+                elif isinstance(alias, (tuple, list, np.ndarray)) and len(alias) == 2:
+                    alias_nx, alias_ny = int(alias[0]), int(alias[1])
+                else:
+                    raise ValueError(
+                        f"bins/resolution must be an int or 2-tuple (nx, ny), got {alias!r}"
+                    )
+                if ax_nx is None:
+                    ax_nx = alias_nx
+                if ax_ny is None:
+                    ax_ny = alias_ny
+            return (
+                600 if ax_nx is None else int(ax_nx),
+                400 if ax_ny is None else int(ax_ny),
+            )
+
+        kind_norm = str(kind).strip().lower()
+        if kind_norm not in ("points", "point", "scatter", "lines", "line", "polyline"):
+            raise ValueError(
+                f"datashade() kind must be 'points' or 'lines', got {kind!r}"
+            )
+        agg_norm = str(agg).strip().lower()
+        if agg_norm not in (
+            "count",
+            "sum",
+            "mean",
+            "avg",
+            "min",
+            "max",
+            "std",
+            "stddev",
+            "any",
+        ):
+            raise ValueError(
+                f"unknown datashade agg {agg!r}; expected one of: count, sum, mean, min, max, std, any"
+            )
+
+        x_in = _prep_1d(x)
+        y_in = _prep_1d(y)
+        v_in = None if values is None else _prep_1d(values)
+
+        eff_nx, eff_ny = _resolve_res(nx, ny, bins, resolution)
+        eff_xrange = (float(xlim[0]), float(xlim[1])) if xlim is not None else None
+        eff_yrange = (float(ylim[0]), float(ylim[1])) if ylim is not None else None
+        eff_zorder = (
+            round(float(zorder))
+            if zorder is not None and not isinstance(zorder, bool)
+            else None
+        )
+        eff_spread = int(spread)
+        if eff_spread < 0:
+            raise ValueError(f"spread must be >= 0, got {spread}")
+
+        eff_norm: Any = None
+        eff_vmin: float | None = float(vmin) if vmin is not None else None
+        eff_vmax: float | None = float(vmax) if vmax is not None else None
+        eff_how = how
+        if norm is not None:
+            eff_norm = _resolve_norm(norm) if isinstance(norm, str) else norm
+            if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
+                eff_vmin = float(eff_norm.vmin)
+            if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
+                eff_vmax = float(eff_norm.vmax)
+            if eff_how is None:
+                norm_cls = type(eff_norm).__name__.lower()
+                norm_kind = str(getattr(eff_norm, "kind", "")).lower()
+                if "log" in norm_cls or norm_kind == "log":
+                    eff_how = "log"
+                elif "power" in norm_cls or norm_kind == "power":
+                    gamma_val = float(getattr(eff_norm, "gamma", 0.5))
+                    eff_how = f"power({gamma_val})"
+                else:
+                    eff_how = "linear"
+        if eff_how is None:
+            eff_how = "eq_hist"
+
+        if categories is not None:
+            if kind_norm in ("lines", "line", "polyline"):
+                raise ValueError("categorical datashade only supports kind='points'")
+            if v_in is not None:
+                raise ValueError(
+                    "datashade() cannot combine 'categories' with 'values'"
+                )
+            cat_arr = np.asarray(categories).ravel()
+            if cat_arr.shape[0] != x_in.shape[0]:
+                raise ValueError(
+                    f"datashade categories length ({cat_arr.shape[0]}) != x length ({x_in.shape[0]})"
+                )
+
+            def _validate_u32_ints(arr: np.ndarray) -> np.ndarray:
+                if arr.size == 0:
+                    return np.empty(0, dtype=np.uint32)
+                if arr.dtype == np.dtype("O"):
+                    out_u32 = np.empty(arr.shape[0], dtype=np.uint32)
+                    for i_c, val in enumerate(arr.tolist()):
+                        if isinstance(val, bool) or not isinstance(
+                            val, (int, np.integer)
+                        ):
+                            raise TypeError(
+                                f"category value {val!r} is not a non-negative integer"
+                            )
+                        iv = int(val)
+                        if iv < 0 or iv > 0xFFFFFFFF:
+                            raise ValueError(
+                                f"integer category {iv} out of uint32 range [0, 4294967295]"
+                            )
+                        out_u32[i_c] = iv
+                    return out_u32
+                if arr.dtype.kind == "i":
+                    min_v = int(np.min(arr))
+                    max_v = int(np.max(arr))
+                    if min_v < 0:
+                        raise ValueError(
+                            f"integer categories must be non-negative, got {min_v}"
+                        )
+                    if max_v > 0xFFFFFFFF:
+                        raise ValueError(
+                            f"integer category {max_v} out of uint32 range [0, 4294967295]"
+                        )
+                    return np.ascontiguousarray(arr, dtype=np.uint32)
+                if arr.dtype.kind == "u":
+                    max_v = int(np.max(arr))
+                    if max_v > 0xFFFFFFFF:
+                        raise ValueError(
+                            f"integer category {max_v} out of uint32 range [0, 4294967295]"
+                        )
+                    return np.ascontiguousarray(arr, dtype=np.uint32)
+                raise ValueError(f"expected integer categories, got dtype {arr.dtype}")
+
+            if isinstance(color_key, Mapping):
+                key_order = list(color_key.keys())
+                key_to_idx = {k: idx for idx, k in enumerate(key_order)}
+                if cat_arr.dtype.kind in ("i", "u") and all(
+                    isinstance(k, (int, np.integer)) and not isinstance(k, bool)
+                    for k in key_order
+                ):
+                    codes_checked = _validate_u32_ints(cat_arr)
+                    max_k = max((int(k) for k in key_order), default=-1)
+                    if (
+                        max_k >= 0
+                        and max_k < 4096
+                        and {int(k) for k in key_order} == set(range(max_k + 1))
+                    ):
+                        if (
+                            codes_checked.size > 0
+                            and int(np.max(codes_checked)) > max_k
+                        ):
+                            raise ValueError(
+                                f"category {int(np.max(codes_checked))} missing from color_key"
+                            )
+                        codes = codes_checked
+                        color_specs = [color_key[i] for i in range(max_k + 1)]
+                    else:
+                        codes = np.empty(cat_arr.shape[0], dtype=np.uint32)
+                        for idx_i, val in enumerate(cat_arr.tolist()):
+                            if val not in key_to_idx:
+                                raise ValueError(
+                                    f"category {val!r} missing from color_key"
+                                )
+                            codes[idx_i] = key_to_idx[val]
+                        color_specs = [color_key[k] for k in key_order]
+                else:
+                    codes = np.empty(cat_arr.shape[0], dtype=np.uint32)
+                    for idx_i, val in enumerate(cat_arr.tolist()):
+                        if val not in key_to_idx:
+                            raise ValueError(f"category {val!r} missing from color_key")
+                        codes[idx_i] = key_to_idx[val]
+                    color_specs = [color_key[k] for k in key_order]
+            elif cat_arr.dtype.kind in ("i", "u") or (
+                cat_arr.dtype == np.dtype("O")
+                and cat_arr.size > 0
+                and all(
+                    isinstance(v, (int, np.integer)) and not isinstance(v, bool)
+                    for v in cat_arr.tolist()
+                )
+            ):
+                codes = _validate_u32_ints(cat_arr)
+                if color_key is not None:
+                    color_specs = list(color_key)
+                    if codes.size > 0 and int(np.max(codes)) >= len(color_specs):
+                        raise ValueError(
+                            f"category index {int(np.max(codes))} out of bounds for color_key of length {len(color_specs)}"
+                        )
+                else:
+                    if codes.size > 0 and int(np.max(codes)) >= 4096:
+                        uniq_ids, inv_ids = np.unique(codes, return_inverse=True)
+                        codes = np.ascontiguousarray(inv_ids, dtype=np.uint32)
+                        n_cats = int(uniq_ids.size)
+                    else:
+                        n_cats = int(np.max(codes)) + 1 if codes.size > 0 else 0
+                    cyc = Cycle(rc["cycle"])
+                    color_specs = [cyc.color_at(i) for i in range(max(n_cats, 1))]
+            else:
+                unique_vals, inv = np.unique(cat_arr, return_inverse=True)
+                codes = np.ascontiguousarray(inv, dtype=np.uint32)
+                n_cats = int(unique_vals.size)
+                if color_key is not None:
+                    color_specs = list(color_key)
+                    if n_cats > len(color_specs):
+                        raise ValueError(
+                            f"color_key length ({len(color_specs)}) is smaller than unique categories ({n_cats})"
+                        )
+                else:
+                    cyc = Cycle(rc["cycle"])
+                    color_specs = [cyc.color_at(i) for i in range(max(n_cats, 1))]
+
+            rgba_colors: list[tuple[int, int, int, int]] = []
+            for spec in color_specs:
+                r, g, b, a = parse_color_rgba(spec)
+                rgba_colors.append(
+                    (
+                        round(r * 255.0),
+                        round(g * 255.0),
+                        round(b * 255.0),
+                        round(a * 255.0),
+                    )
+                )
+
+            _cmin, _cmax, total_binned, cat_cmap, series_idx, _ = (
+                self._handle.add_datashade_categorical(
+                    self._id,
+                    x_in,
+                    y_in,
+                    codes,
+                    rgba_colors,
+                    nx=eff_nx,
+                    ny=eff_ny,
+                    x_range=eff_xrange,
+                    y_range=eff_yrange,
+                    how=str(eff_how),
+                    spread_px=eff_spread,
+                    dynspread=bool(dynspread),
+                    alpha=float(alpha),
+                    min_alpha=float(min_alpha),
+                    zorder=eff_zorder,
+                    label=label,
+                )
+            )
+            n_pal = max(len(rgba_colors), 1)
+            mappable = Mappable(
+                cat_cmap,
+                0.0,
+                float(n_pal),
+                self._id,
+                levels=[float(i) for i in range(n_pal + 1)],
+            )
+            mappable.total_binned = int(total_binned)
+            self._datashade_layers.append(
+                {
+                    "mode": "categorical",
+                    "x": x_in,
+                    "y": y_in,
+                    "codes": codes,
+                    "rgba_colors": rgba_colors,
+                    "nx": eff_nx,
+                    "ny": eff_ny,
+                    "x_range": eff_xrange,
+                    "y_range": eff_yrange,
+                    "how": str(eff_how),
+                    "spread": eff_spread,
+                    "dynspread": bool(dynspread),
+                    "alpha": float(alpha),
+                    "min_alpha": float(min_alpha),
+                    "zorder": eff_zorder,
+                    "label": label,
+                    "series_index": int(series_idx),
+                    "mappable": mappable,
+                }
+            )
+            if self._figure is not None and hasattr(self._figure, "_datashade_axes"):
+                self._figure._datashade_axes[self._id] = self
+            self._last_mappable = mappable
+            self._maybe_add_guides(
+                mappable,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+            )
+            return mappable
+
+        resolved_cmap = self._register_cmap(cmap)
+        if kind_norm in ("points", "point", "scatter"):
+            res_vmin, res_vmax, total_binned, cbar_cmap, series_idx, cbar_log_scale = (
+                self._handle.add_datashade_points(
+                    self._id,
+                    x_in,
+                    y_in,
+                    values=v_in,
+                    nx=eff_nx,
+                    ny=eff_ny,
+                    x_range=eff_xrange,
+                    y_range=eff_yrange,
+                    vmin=eff_vmin,
+                    vmax=eff_vmax,
+                    agg=agg_norm,
+                    how=str(eff_how),
+                    cmap=resolved_cmap,
+                    spread_px=eff_spread,
+                    dynspread=bool(dynspread),
+                    alpha=float(alpha),
+                    min_alpha=float(min_alpha),
+                    zorder=eff_zorder,
+                    label=label,
+                )
+            )
+            mode_tag = "points"
+        else:
+            res_vmin, res_vmax, total_binned, cbar_cmap, series_idx, cbar_log_scale = (
+                self._handle.add_datashade_lines(
+                    self._id,
+                    x_in,
+                    y_in,
+                    values=v_in,
+                    nx=eff_nx,
+                    ny=eff_ny,
+                    x_range=eff_xrange,
+                    y_range=eff_yrange,
+                    vmin=eff_vmin,
+                    vmax=eff_vmax,
+                    agg=agg_norm,
+                    how=str(eff_how),
+                    cmap=resolved_cmap,
+                    spread_px=eff_spread,
+                    dynspread=bool(dynspread),
+                    alpha=float(alpha),
+                    min_alpha=float(min_alpha),
+                    zorder=eff_zorder,
+                    label=label,
+                )
+            )
+            mode_tag = "lines"
+
+        m_cmap, m_norm = self._resolve_datashade_mappable_style(
+            eff_norm,
+            str(eff_how),
+            resolved_cmap,
+            cbar_cmap,
+            bool(cbar_log_scale),
+        )
+        mappable = Mappable(m_cmap, res_vmin, res_vmax, self._id, norm=m_norm)
+        mappable.total_binned = int(total_binned)
+        self._datashade_layers.append(
+            {
+                "mode": mode_tag,
+                "x": x_in,
+                "y": y_in,
+                "values": v_in,
+                "nx": eff_nx,
+                "ny": eff_ny,
+                "x_range": eff_xrange,
+                "y_range": eff_yrange,
+                "vmin": eff_vmin,
+                "vmax": eff_vmax,
+                "eff_norm": eff_norm,
+                "agg": agg_norm,
+                "how": str(eff_how),
+                "cmap": resolved_cmap,
+                "spread": eff_spread,
+                "dynspread": bool(dynspread),
+                "alpha": float(alpha),
+                "min_alpha": float(min_alpha),
+                "zorder": eff_zorder,
+                "label": label,
+                "series_index": int(series_idx),
+                "mappable": mappable,
+            }
+        )
+        if self._figure is not None and hasattr(self._figure, "_datashade_axes"):
+            self._figure._datashade_axes[self._id] = self
+        self._last_mappable = mappable
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            legend=legend,
+            legend_kw=legend_kw,
+        )
+        return mappable
+
     def hexbin(
         self,
         x: Any = None,
@@ -17038,48 +18149,77 @@ class Axes:
 
     def cla(self) -> Axes:
         """Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes."""
-        # Collect live descendant Python Axes wrappers before clearing Rust sub-axes.
-        cleared_axes: list[Any] = []
-        seen: set[int] = set()
+        # Use Rust's authoritative descendant set so stale Python wrapper lists can never
+        # touch a reused ID belonging to an unrelated sibling panel.
+        removed_ids: set[int] = {int(self._id)}
+        removed_ids.update(int(i) for i in self._handle.descendant_ids(self._id))
 
-        def _collect_descendants(ax_obj: Any) -> None:
-            if ax_obj is None or id(ax_obj) in seen:
-                return
-            seen.add(id(ax_obj))
-            cleared_axes.append(ax_obj)
-            pdict = getattr(ax_obj, "_panel_dict", None)
-            if isinstance(pdict, dict):
-                for plist in pdict.values():
-                    for pax in plist:
-                        _collect_descendants(pax)
-            for attr in (
-                "_insets",
-                "_data_insets",
-                "_panels",
-                "_twins",
-                "_twin_axes",
-                "_extra_twins",
-            ):
-                children = getattr(ax_obj, attr, None)
-                if isinstance(children, (list, tuple)):
-                    for ch in children:
-                        _collect_descendants(ch)
-
-        _collect_descendants(self)
-        cleared_ids = {int(a._id) for a in cleared_axes}
-
-        before_ids = {int(i) for i in self._handle.all_axes_ids()}
-        self._handle.clear_axes(self._id)
-        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
-        removed_ids = (before_ids - valid_ids) | cleared_ids | {int(self._id)}
-
-        for a in cleared_axes:
-            if hasattr(a, "_custom_arrows"):
-                a._custom_arrows.clear()
-            if hasattr(a, "_fancy_arrows"):
-                a._fancy_arrows.clear()
-
+        self._datashade_layers.clear()
         fig = getattr(self, "_figure", None)
+        if fig is not None:
+            if hasattr(fig, "_datashade_axes"):
+                for aid in removed_ids:
+                    sub_ds = fig._datashade_axes.pop(aid, None)
+                    if sub_ds is not None and hasattr(sub_ds, "_datashade_layers"):
+                        sub_ds._datashade_layers.clear()
+            if hasattr(fig, "_live_axes_wrappers"):
+                for w_ax in list(fig._live_axes_wrappers):
+                    w_id = int(getattr(w_ax, "_id", -1))
+                    if w_id in removed_ids:
+                        if hasattr(w_ax, "_datashade_layers"):
+                            w_ax._datashade_layers.clear()
+                        if hasattr(w_ax, "_custom_arrows"):
+                            w_ax._custom_arrows.clear()
+                        if hasattr(w_ax, "_fancy_arrows"):
+                            w_ax._fancy_arrows.clear()
+                        if w_id != int(self._id):
+                            fig._live_axes_wrappers.discard(w_ax)
+            if hasattr(fig, "_external_slots"):
+                for rid in removed_ids:
+                    fig._external_slots.pop(rid, None)
+            if hasattr(fig, "_pending_1d_colorbars"):
+                for k in [
+                    k
+                    for k in fig._pending_1d_colorbars
+                    if k[0][0] == "axes" and k[0][1] in removed_ids
+                ]:
+                    slot = fig._pending_1d_colorbars.pop(k, None)
+                    if slot is not None:
+                        for p in slot.get("proxies", ()):
+                            p._bind_id(None)
+            if hasattr(fig, "_guide_queue"):
+                for k in [
+                    k
+                    for k in fig._guide_queue
+                    if k[1][0] == "axes" and k[1][1] in removed_ids
+                ]:
+                    slot = fig._guide_queue.pop(k, None)
+                    if slot is not None:
+                        for p in slot.get("proxies", ()):
+                            p._bind_id(None)
+                for qkey in list(fig._guide_queue.keys()):
+                    slot = fig._guide_queue.get(qkey)
+                    if not isinstance(slot, dict) or "auto_axes_ids" not in slot:
+                        continue
+                    old_ids = slot["auto_axes_ids"]
+                    if not old_ids:
+                        continue
+                    kept_ids = [aid for aid in old_ids if aid not in removed_ids]
+                    slot["auto_axes_ids"] = kept_ids
+                    if not kept_ids:
+                        slot["include_auto"] = False
+                        if not slot.get("entries"):
+                            popped = fig._guide_queue.pop(qkey, None)
+                            if popped is not None:
+                                for p in popped.get("proxies", ()):
+                                    p._bind_id(None)
+
+        keep_cmaps = (
+            fig._collect_live_datashade_colormaps() if fig is not None else None
+        )
+        self._handle.clear_axes(self._id, keep_colormaps=keep_cmaps)
+        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
+
         if fig is not None:
             for attr, rec_attr in (
                 ("_custom_arrow_axes", "_custom_arrows"),
@@ -17090,13 +18230,12 @@ class Axes:
                     kept: list[Any] = []
                     for a in tracked:
                         aid = int(getattr(a, "_id", -1))
-                        if id(a) in seen or aid in cleared_ids or aid not in valid_ids:
+                        if aid in removed_ids or aid not in valid_ids:
                             if hasattr(a, rec_attr):
                                 getattr(a, rec_attr).clear()
                         else:
                             kept.append(a)
                     setattr(fig, attr, kept)
-
         self._last_mappable = None
         self._insets.clear()
         self._data_insets.clear()
@@ -17160,46 +18299,6 @@ class Axes:
             self._format_meta.pop(_meta_k, None)
         self._nested_container_hidden = False
         self._broken_axis_converted = False
-        if self._figure is not None:
-            if hasattr(self._figure, "_external_slots"):
-                for rid in removed_ids:
-                    self._figure._external_slots.pop(rid, None)
-            if hasattr(self._figure, "_pending_1d_colorbars"):
-                for k in [
-                    k
-                    for k in self._figure._pending_1d_colorbars
-                    if k[0][0] == "axes" and k[0][1] in removed_ids
-                ]:
-                    slot = self._figure._pending_1d_colorbars.pop(k, None)
-                    if slot is not None:
-                        for p in slot.get("proxies", ()):
-                            p._bind_id(None)
-            if hasattr(self._figure, "_guide_queue"):
-                for k in [
-                    k
-                    for k in self._figure._guide_queue
-                    if k[1][0] == "axes" and k[1][1] in removed_ids
-                ]:
-                    slot = self._figure._guide_queue.pop(k, None)
-                    if slot is not None:
-                        for p in slot.get("proxies", ()):
-                            p._bind_id(None)
-                for qkey in list(self._figure._guide_queue.keys()):
-                    slot = self._figure._guide_queue.get(qkey)
-                    if not isinstance(slot, dict) or "auto_axes_ids" not in slot:
-                        continue
-                    old_ids = slot["auto_axes_ids"]
-                    if not old_ids:
-                        continue
-                    kept_ids = [aid for aid in old_ids if aid not in removed_ids]
-                    slot["auto_axes_ids"] = kept_ids
-                    if not kept_ids:
-                        slot["include_auto"] = False
-                        if not slot.get("entries"):
-                            popped = self._figure._guide_queue.pop(qkey, None)
-                            if popped is not None:
-                                for p in popped.get("proxies", ()):
-                                    p._bind_id(None)
         return self
 
     clear = cla
@@ -19084,6 +20183,13 @@ class Axes:
 
         if (eff_xlim is not None or eff_ylim is not None) and self._data_insets:
             self._update_data_insets()
+        if self._datashade_layers and (
+            eff_xlim is not None
+            or eff_ylim is not None
+            or _fmt_call_kw.get("xscale") is not None
+            or _fmt_call_kw.get("yscale") is not None
+        ):
+            self._refresh_datashade_layers()
 
         if any(
             t is not None
@@ -19325,6 +20431,8 @@ class Axes:
         self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
             self._update_data_insets()
+        if self._datashade_layers:
+            self._refresh_datashade_layers()
         return self
 
     def get_xlim(self) -> tuple[float, float]:
@@ -19400,6 +20508,8 @@ class Axes:
         self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
             self._update_data_insets()
+        if self._datashade_layers:
+            self._refresh_datashade_layers()
         return self
 
     def get_ylim(self) -> tuple[float, float]:
@@ -19509,6 +20619,8 @@ class Axes:
             else unwrapped
         )
         self._handle.format_axes(self._id, xscale=spec)
+        if self._datashade_layers:
+            self._refresh_datashade_layers()
         return self
 
     def set_yscale(self, value: Any, **kwargs: Any) -> Axes:
@@ -19519,6 +20631,8 @@ class Axes:
             else unwrapped
         )
         self._handle.format_axes(self._id, yscale=spec)
+        if self._datashade_layers:
+            self._refresh_datashade_layers()
         return self
 
     def set_zscale(self, value: Any, **kwargs: Any) -> Axes:
@@ -20783,9 +21897,18 @@ class Axes:
                 explicit_vmin=(vmin is not None),
                 explicit_vmax=(vmax is not None),
             )
-            return self._figure._make_colorbar_proxy(
+            proxy = self._figure._make_colorbar_proxy(
                 cb_id, slot_ref, host_ax=self, fallback=self
             )
+            if isinstance(m, Mappable):
+                m._bind_colorbar(
+                    proxy,
+                    explicit_cmap=(cmap is not None or bool(cmap_kw)),
+                    explicit_vmin=(vmin is not None),
+                    explicit_vmax=(vmax is not None),
+                    explicit_norm=(norm is not None or levels is not None),
+                )
+            return proxy
         self._handle.add_colorbar(
             target_kind="axes",
             axes_id=self._id,

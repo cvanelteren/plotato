@@ -30,7 +30,9 @@ from plotato.axes import Axes  # noqa: E402
 from plotato.figure import Figure  # noqa: E402
 
 OUT_JSON = REPO_ROOT / "website" / "src" / "data" / "api_reference.json"
-EXPLORER_ASTRO = REPO_ROOT / "website" / "src" / "components" / "ApiNetworkExplorer.astro"
+EXPLORER_ASTRO = (
+    REPO_ROOT / "website" / "src" / "components" / "ApiNetworkExplorer.astro"
+)
 SCI_SUBMODULES: tuple[tuple[str, Any, str], ...] = (
     ("sci_proj", sci_proj, "Scientific projections (plotato.sci_proj)"),
     ("chem", chem, "Chemistry & spectroscopy (plotato.chem)"),
@@ -477,6 +479,21 @@ COMMON_PARAM_DOCS: dict[str, str] = {
 
 # Curated runnable examples for flagship symbols (NetworkX-style copyable tutorials)
 CURATED_EXAMPLES: dict[str, dict[str, Any]] = {
+    "ax.datashade": {
+        "notes": "Aggregates millions of 2D points, polylines, or categorical point clouds onto a pixel grid in a single zero-copy Rust pass with perceptual transfer functions (`eq_hist`, `log`, `cbrt`, `linear`, `power`), optional circular spreading (`spread`, `dynspread`), and transparent-background compositing across SVG, PDF, CPU PNG, WGPU, Typst, and HTML backends.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(42)
+x = rng.standard_normal(200_000)
+y = 0.6 * x + rng.standard_normal(200_000) * 0.8
+
+fig, ax = plt.subplots(figsize=(5, 3.5))
+m = ax.datashade(x, y, cmap="fire", how="eq_hist", colorbar="r")
+ax.format(title="200k-point pure-Rust datashade", xlabel="x", ylabel="y")
+fig.save("datashade.png")""",
+        "returns": "Mappable handle carrying vmin, vmax, colormap, and total_binned for colorbar binding.",
+    },
     "ax.adjust_text": {
         "notes": "Runs Plotato's pure-Rust deterministic bounding-box separation and force-directed solver directly in plot-box typographic points (respecting linear, log, and symlog scales). Automatically collects scatter/line points as obstacles when `obstacles=None`, clamps labels strictly inside the axes frame, and draws leader arrows for displaced labels.",
         "example": """import numpy as np
@@ -1667,7 +1684,7 @@ fn main() -> Result<(), PlotatoError> {
         "returns": "Result<String, PlotatoError> with scoped HTML, CSS, SVG, and inline viewer script.",
     },
     "Plotato.to_embed_html": {
-        "notes": "Returns a collision-free interactive HTML fragment. Pluto.jl and IJulia invoke this automatically through Base.show(io, MIME(\"text/html\"), fig).",
+        "notes": 'Returns a collision-free interactive HTML fragment. Pluto.jl and IJulia invoke this automatically through Base.show(io, MIME("text/html"), fig).',
         "example": """using Plotato
 
 fig, ax = subplots(1, 1; figsize=(4.2, 3.0))
@@ -1778,9 +1795,24 @@ fig.save("twinx.svg")?;""",
     "AxesHandle::violin_with_side": {
         "notes": "Adds a native Rust KDE violin series drawing either full symmetric envelopes (ViolinSide::Both) or a single half (ViolinSide::Low or ViolinSide::High). Combine two calls with ViolinSide::Low and ViolinSide::High at the same positions to render paired back-to-back split violins.",
         "params": [
-            {"name": "groups", "type": "Vec<ViolinGroupData>", "default": "", "desc": "Sample groups with optional category labels and numeric values."},
-            {"name": "side", "type": "ViolinSide", "default": "", "desc": "Which KDE half to render: ViolinSide::Both, ViolinSide::Low, or ViolinSide::High."},
-            {"name": "label", "type": "Option<&str>", "default": "", "desc": "Optional legend label for this violin series."},
+            {
+                "name": "groups",
+                "type": "Vec<ViolinGroupData>",
+                "default": "",
+                "desc": "Sample groups with optional category labels and numeric values.",
+            },
+            {
+                "name": "side",
+                "type": "ViolinSide",
+                "default": "",
+                "desc": "Which KDE half to render: ViolinSide::Both, ViolinSide::Low, or ViolinSide::High.",
+            },
+            {
+                "name": "label",
+                "type": "Option<&str>",
+                "default": "",
+                "desc": "Optional legend label for this violin series.",
+            },
         ],
         "example": """use plotato::{ViolinGroupData, ViolinSide, subplots, PlotatoError};
 
@@ -1917,8 +1949,18 @@ fig.save("trajectory.svg")""",
     "AxesHandle::fixed_points": {
         "notes": "Plots Strogatz-style equilibrium and bifurcation markers (Stable filled circle, Unstable open circle, Saddle left half-filled circle, Bifurcation warm-copper diamond) with optional callout labels and legend entries. Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Julia fixed_points!, C99 plotato_add_fixed_points.",
         "params": [
-            {"name": "points", "type": "&[FixedPoint]", "default": "", "desc": "Slice of FixedPoint values specifying (x, y), StabilityKind, and optional text label."},
-            {"name": "cfg", "type": "&FixedPointsConfig", "default": "", "desc": "Styling config controlling color, bifurcation_color, marker_size, edge_width, label_fontsize, and legend labels."},
+            {
+                "name": "points",
+                "type": "&[FixedPoint]",
+                "default": "",
+                "desc": "Slice of FixedPoint values specifying (x, y), StabilityKind, and optional text label.",
+            },
+            {
+                "name": "cfg",
+                "type": "&FixedPointsConfig",
+                "default": "",
+                "desc": "Styling config controlling color, bifurcation_color, marker_size, edge_width, label_fontsize, and legend labels.",
+            },
         ],
         "example": """use plotato::{FixedPoint, FixedPointsConfig, PlotatoError, StabilityKind, subplots};
 
@@ -1944,8 +1986,18 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::try_fixed_points": {
         "notes": "Fallible counterpart to AxesHandle::fixed_points returning Result<&mut Self, PlotatoError> instead of panicking on invalid configuration values.",
         "params": [
-            {"name": "points", "type": "&[FixedPoint]", "default": "", "desc": "Slice of FixedPoint entries with coordinates, StabilityKind, and optional labels."},
-            {"name": "cfg", "type": "&FixedPointsConfig", "default": "", "desc": "Styling and legend configuration for fixed-point markers."},
+            {
+                "name": "points",
+                "type": "&[FixedPoint]",
+                "default": "",
+                "desc": "Slice of FixedPoint entries with coordinates, StabilityKind, and optional labels.",
+            },
+            {
+                "name": "cfg",
+                "type": "&FixedPointsConfig",
+                "default": "",
+                "desc": "Styling and legend configuration for fixed-point markers.",
+            },
         ],
         "example": """use plotato::{FixedPoint, FixedPointsConfig, PlotatoError, StabilityKind, subplots};
 
@@ -1960,10 +2012,30 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::bifurcation": {
         "notes": "Splits a continuation branch (x, y) by boolean stable flags into solid (stable) and dashed (unstable) segments with zero-gap transition midpoints and optional bifurcation diamonds. Cross-language equivalents: Python ax.bifurcation(), Julia bifurcation!, C99 plotato_add_bifurcation.",
         "params": [
-            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Bifurcation parameter coordinates along the horizontal axis."},
-            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Equilibrium branch coordinates matching x."},
-            {"name": "stable", "type": "impl AsRef<[bool]>", "default": "", "desc": "Per-point stability flags (true = solid stable, false = dashed unstable)."},
-            {"name": "cfg", "type": "&BifurcationConfig", "default": "", "desc": "Styling config for line colors, linewidth, unstable_linestyle, mark_bifurcations, and legend labels."},
+            {
+                "name": "x",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Bifurcation parameter coordinates along the horizontal axis.",
+            },
+            {
+                "name": "y",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Equilibrium branch coordinates matching x.",
+            },
+            {
+                "name": "stable",
+                "type": "impl AsRef<[bool]>",
+                "default": "",
+                "desc": "Per-point stability flags (true = solid stable, false = dashed unstable).",
+            },
+            {
+                "name": "cfg",
+                "type": "&BifurcationConfig",
+                "default": "",
+                "desc": "Styling config for line colors, linewidth, unstable_linestyle, mark_bifurcations, and legend labels.",
+            },
         ],
         "example": """use plotato::{BifurcationConfig, LegendLocation, PlotatoError, subplots};
 
@@ -1986,10 +2058,30 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::try_bifurcation": {
         "notes": "Fallible counterpart to AxesHandle::bifurcation returning Result<&mut Self, PlotatoError> on length mismatches or invalid styling options.",
         "params": [
-            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Bifurcation parameter coordinates."},
-            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Equilibrium branch coordinates matching x."},
-            {"name": "stable", "type": "impl AsRef<[bool]>", "default": "", "desc": "Boolean stability flags matching x and y."},
-            {"name": "cfg", "type": "&BifurcationConfig", "default": "", "desc": "Branch and bifurcation marker configuration."},
+            {
+                "name": "x",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Bifurcation parameter coordinates.",
+            },
+            {
+                "name": "y",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Equilibrium branch coordinates matching x.",
+            },
+            {
+                "name": "stable",
+                "type": "impl AsRef<[bool]>",
+                "default": "",
+                "desc": "Boolean stability flags matching x and y.",
+            },
+            {
+                "name": "cfg",
+                "type": "&BifurcationConfig",
+                "default": "",
+                "desc": "Branch and bifurcation marker configuration.",
+            },
         ],
         "example": """use plotato::{BifurcationConfig, PlotatoError, subplots};
 
@@ -2006,9 +2098,24 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::trajectory": {
         "notes": "Plots a NaN-safe phase-space trajectory (x, y) with directional arrowheads spaced by normalized arc length and optional start/end state markers. Cross-language equivalents: Python ax.trajectory(), Julia trajectory!, C99 plotato_add_trajectory.",
         "params": [
-            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space x-coordinates (NaN splits discontinuous segments cleanly)."},
-            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space y-coordinates matching x."},
-            {"name": "cfg", "type": "&TrajectoryConfig", "default": "", "desc": "Styling config for color, linewidth, n_arrows, arrow_positions, arrow_size, start_marker, end_marker, and label."},
+            {
+                "name": "x",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Phase-space x-coordinates (NaN splits discontinuous segments cleanly).",
+            },
+            {
+                "name": "y",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Phase-space y-coordinates matching x.",
+            },
+            {
+                "name": "cfg",
+                "type": "&TrajectoryConfig",
+                "default": "",
+                "desc": "Styling config for color, linewidth, n_arrows, arrow_positions, arrow_size, start_marker, end_marker, and label.",
+            },
         ],
         "example": """use plotato::{PlotatoError, TrajectoryConfig, subplots};
 
@@ -2040,9 +2147,24 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::try_trajectory": {
         "notes": "Fallible counterpart to AxesHandle::trajectory returning Result<&mut Self, PlotatoError> on length mismatches or invalid config values.",
         "params": [
-            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space x-coordinates."},
-            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space y-coordinates matching x."},
-            {"name": "cfg", "type": "&TrajectoryConfig", "default": "", "desc": "Trajectory styling and arrowhead configuration."},
+            {
+                "name": "x",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Phase-space x-coordinates.",
+            },
+            {
+                "name": "y",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Phase-space y-coordinates matching x.",
+            },
+            {
+                "name": "cfg",
+                "type": "&TrajectoryConfig",
+                "default": "",
+                "desc": "Trajectory styling and arrowhead configuration.",
+            },
         ],
         "example": """use plotato::{PlotatoError, TrajectoryConfig, subplots};
 
@@ -2056,13 +2178,48 @@ fn main() -> Result<(), PlotatoError> {
     "Plotato.fixed_points!": {
         "notes": "Plots Strogatz-style equilibrium and bifurcation markers on ax. Each stability element accepts a String/Symbol ('stable', 'unstable', 'saddle', 'bifurcation' and aliases), Bool (true = stable, false = unstable), or integer code (1, -1, 0, 2). Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Rust AxesHandle::fixed_points, C99 plotato_add_fixed_points.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "X-coordinates of fixed points."},
-            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Y-coordinates matching x."},
-            {"name": "stability", "type": "AbstractVector", "default": "", "desc": "Per-point stability kinds (String/Symbol, Bool, or integer code 1/-1/0/2)."},
-            {"name": "labels", "type": "Union{Nothing, AbstractVector}", "default": "nothing", "desc": "Optional per-point text labels."},
-            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional marker color override (defaults to theme ink)."},
-            {"name": "marker_size", "type": "Real", "default": "48.0", "desc": "Marker area in points squared."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "x",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "X-coordinates of fixed points.",
+            },
+            {
+                "name": "y",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Y-coordinates matching x.",
+            },
+            {
+                "name": "stability",
+                "type": "AbstractVector",
+                "default": "",
+                "desc": "Per-point stability kinds (String/Symbol, Bool, or integer code 1/-1/0/2).",
+            },
+            {
+                "name": "labels",
+                "type": "Union{Nothing, AbstractVector}",
+                "default": "nothing",
+                "desc": "Optional per-point text labels.",
+            },
+            {
+                "name": "color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional marker color override (defaults to theme ink).",
+            },
+            {
+                "name": "marker_size",
+                "type": "Real",
+                "default": "48.0",
+                "desc": "Marker area in points squared.",
+            },
         ],
         "example": """using Plotato
 
@@ -2084,13 +2241,48 @@ savefig(fig, "fixed_points.svg")""",
     "Plotato.bifurcation!": {
         "notes": "Plots a bifurcation branch (x, y) partitioned by stable flags into solid (stable) and dashed (unstable) segments with shared transition midpoints and optional bifurcation diamonds. Cross-language equivalents: Python ax.bifurcation(), Rust AxesHandle::bifurcation, C99 plotato_add_bifurcation.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "Continuation parameter values along the horizontal axis."},
-            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Equilibrium branch coordinates matching x."},
-            {"name": "stable", "type": "AbstractVector", "default": "", "desc": "Boolean or integer stability flags matching x and y."},
-            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional branch color override."},
-            {"name": "linewidth", "type": "Real", "default": "2.0", "desc": "Branch stroke width in points."},
-            {"name": "mark_bifurcations", "type": "Bool", "default": "true", "desc": "Mark stability-flip transitions with bifurcation diamonds when true."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "x",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Continuation parameter values along the horizontal axis.",
+            },
+            {
+                "name": "y",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Equilibrium branch coordinates matching x.",
+            },
+            {
+                "name": "stable",
+                "type": "AbstractVector",
+                "default": "",
+                "desc": "Boolean or integer stability flags matching x and y.",
+            },
+            {
+                "name": "color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional branch color override.",
+            },
+            {
+                "name": "linewidth",
+                "type": "Real",
+                "default": "2.0",
+                "desc": "Branch stroke width in points.",
+            },
+            {
+                "name": "mark_bifurcations",
+                "type": "Bool",
+                "default": "true",
+                "desc": "Mark stability-flip transitions with bifurcation diamonds when true.",
+            },
         ],
         "example": """using Plotato
 
@@ -2104,13 +2296,48 @@ savefig(fig, "bifurcation.svg")""",
     "Plotato.trajectory!": {
         "notes": "Plots a NaN-safe phase-space trajectory (x, y) with n_arrows directional arrowheads spaced evenly along normalized arc length. Cross-language equivalents: Python ax.trajectory(), Rust AxesHandle::trajectory, C99 plotato_add_trajectory.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "Phase-space x-coordinates."},
-            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Phase-space y-coordinates matching x."},
-            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional trajectory and arrowhead color."},
-            {"name": "linewidth", "type": "Real", "default": "1.6", "desc": "Trajectory stroke width in points."},
-            {"name": "n_arrows", "type": "Integer", "default": "3", "desc": "Number of evenly spaced arc-length directional arrowheads."},
-            {"name": "label", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional legend label for the trajectory."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "x",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Phase-space x-coordinates.",
+            },
+            {
+                "name": "y",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Phase-space y-coordinates matching x.",
+            },
+            {
+                "name": "color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional trajectory and arrowhead color.",
+            },
+            {
+                "name": "linewidth",
+                "type": "Real",
+                "default": "1.6",
+                "desc": "Trajectory stroke width in points.",
+            },
+            {
+                "name": "n_arrows",
+                "type": "Integer",
+                "default": "3",
+                "desc": "Number of evenly spaced arc-length directional arrowheads.",
+            },
+            {
+                "name": "label",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional legend label for the trajectory.",
+            },
         ],
         "example": """using Plotato
 
@@ -2125,15 +2352,60 @@ savefig(fig, "trajectory.svg")""",
     "plotato_add_fixed_points": {
         "notes": "Adds Strogatz-style equilibrium and bifurcation markers to subplot ax_idx via the C99 ABI. stability_codes uses 1 = Stable (filled circle), -1 = Unstable (open circle), 0 = Saddle / half-stable (left half-filled circle), and 2 = Bifurcation (warm-copper diamond). Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Rust AxesHandle::fixed_points, Julia fixed_points!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n x-coordinates."},
-            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n y-coordinates."},
-            {"name": "stability_codes", "type": "const int32_t *", "default": "", "desc": "Pointer to n stability codes (1 = stable, -1 = unstable, 0 = saddle, 2 = bifurcation)."},
-            {"name": "labels", "type": "const char *const *", "default": "NULL", "desc": "Optional array of n NUL-terminated UTF-8 labels (or NULL)."},
-            {"name": "n", "type": "size_t", "default": "", "desc": "Number of fixed points."},
-            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for theme ink)."},
-            {"name": "marker_size", "type": "double", "default": "48.0", "desc": "Marker area in pt^2 (pass <= 0.0 for default 48.0)."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "x",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n x-coordinates.",
+            },
+            {
+                "name": "y",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n y-coordinates.",
+            },
+            {
+                "name": "stability_codes",
+                "type": "const int32_t *",
+                "default": "",
+                "desc": "Pointer to n stability codes (1 = stable, -1 = unstable, 0 = saddle, 2 = bifurcation).",
+            },
+            {
+                "name": "labels",
+                "type": "const char *const *",
+                "default": "NULL",
+                "desc": "Optional array of n NUL-terminated UTF-8 labels (or NULL).",
+            },
+            {
+                "name": "n",
+                "type": "size_t",
+                "default": "",
+                "desc": "Number of fixed points.",
+            },
+            {
+                "name": "color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional CSS/hex color string (NULL or empty for theme ink).",
+            },
+            {
+                "name": "marker_size",
+                "type": "double",
+                "default": "48.0",
+                "desc": "Marker area in pt^2 (pass <= 0.0 for default 48.0).",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2152,15 +2424,60 @@ plotato_figure_free(fig);""",
     "plotato_add_bifurcation": {
         "notes": "Adds a bifurcation branch (x, y) partitioned by stable_flags (!= 0 solid stable, 0 dashed unstable) with zero-gap transition midpoints and optional bifurcation diamonds to subplot ax_idx. Cross-language equivalents: Python ax.bifurcation(), Rust AxesHandle::bifurcation, Julia bifurcation!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n bifurcation parameter values."},
-            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n equilibrium branch values."},
-            {"name": "stable_flags", "type": "const int32_t *", "default": "", "desc": "Pointer to n stability flags (non-zero = solid stable, 0 = dashed unstable)."},
-            {"name": "n", "type": "size_t", "default": "", "desc": "Number of points along the branch."},
-            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color)."},
-            {"name": "linewidth", "type": "double", "default": "2.0", "desc": "Branch stroke width in pt (pass <= 0.0 for default 2.0)."},
-            {"name": "mark_bifurcations", "type": "int32_t", "default": "1", "desc": "Non-zero to mark stability-flip transitions with bifurcation diamonds."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "x",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n bifurcation parameter values.",
+            },
+            {
+                "name": "y",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n equilibrium branch values.",
+            },
+            {
+                "name": "stable_flags",
+                "type": "const int32_t *",
+                "default": "",
+                "desc": "Pointer to n stability flags (non-zero = solid stable, 0 = dashed unstable).",
+            },
+            {
+                "name": "n",
+                "type": "size_t",
+                "default": "",
+                "desc": "Number of points along the branch.",
+            },
+            {
+                "name": "color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color).",
+            },
+            {
+                "name": "linewidth",
+                "type": "double",
+                "default": "2.0",
+                "desc": "Branch stroke width in pt (pass <= 0.0 for default 2.0).",
+            },
+            {
+                "name": "mark_bifurcations",
+                "type": "int32_t",
+                "default": "1",
+                "desc": "Non-zero to mark stability-flip transitions with bifurcation diamonds.",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2178,15 +2495,60 @@ plotato_figure_free(fig);""",
     "plotato_add_trajectory": {
         "notes": "Adds a NaN-safe phase-space trajectory (x, y) with n_arrows normalized arc-length directional arrowheads to subplot ax_idx. Cross-language equivalents: Python ax.trajectory(), Rust AxesHandle::trajectory, Julia trajectory!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n phase-space x-coordinates."},
-            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n phase-space y-coordinates."},
-            {"name": "n", "type": "size_t", "default": "", "desc": "Number of trajectory vertices."},
-            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color)."},
-            {"name": "linewidth", "type": "double", "default": "1.6", "desc": "Stroke width in pt (pass <= 0.0 for default 1.6)."},
-            {"name": "n_arrows", "type": "size_t", "default": "3", "desc": "Number of evenly spaced normalized arc-length arrowheads."},
-            {"name": "label", "type": "const char *", "default": "NULL", "desc": "Optional NUL-terminated legend label (or NULL)."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "x",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n phase-space x-coordinates.",
+            },
+            {
+                "name": "y",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n phase-space y-coordinates.",
+            },
+            {
+                "name": "n",
+                "type": "size_t",
+                "default": "",
+                "desc": "Number of trajectory vertices.",
+            },
+            {
+                "name": "color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color).",
+            },
+            {
+                "name": "linewidth",
+                "type": "double",
+                "default": "1.6",
+                "desc": "Stroke width in pt (pass <= 0.0 for default 1.6).",
+            },
+            {
+                "name": "n_arrows",
+                "type": "size_t",
+                "default": "3",
+                "desc": "Number of evenly spaced normalized arc-length arrowheads.",
+            },
+            {
+                "name": "label",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional NUL-terminated legend label (or NULL).",
+            },
         ],
         "example": """#include <math.h>
 #include "plotato.h"
@@ -2414,7 +2776,12 @@ print(plt.available_basemaps())""",
     "AxesHandle::basemap": {
         "notes": "Applies a typed BasemapPreset (Physical, Dark, Minimal, Voyager, Ocean, or Blueprint) to this subplot, coordinating land, ocean, coastlines, borders, lakes, rivers, graticules, and frame colors. Cross-language equivalents: Python ax.basemap(), Julia basemap!, C99 plotato_set_basemap.",
         "params": [
-            {"name": "preset", "type": "BasemapPreset", "default": "", "desc": "One of Physical, Dark, Minimal, Voyager, Ocean, or Blueprint."},
+            {
+                "name": "preset",
+                "type": "BasemapPreset",
+                "default": "",
+                "desc": "One of Physical, Dark, Minimal, Voyager, Ocean, or Blueprint.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, GeoProjection, PlotatoError, subplots};
 
@@ -2431,7 +2798,12 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::basemap_named": {
         "notes": "Parses a case-insensitive basemap preset name or alias ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint', 'positron', 'dark_matter', 'cyanotype', and others) and applies it to this subplot. Cross-language equivalents: Python ax.basemap(), Julia basemap!, C99 plotato_set_basemap.",
         "params": [
-            {"name": "name", "type": "&str", "default": "", "desc": "Canonical preset name or cartographic alias."},
+            {
+                "name": "name",
+                "type": "&str",
+                "default": "",
+                "desc": "Canonical preset name or cartographic alias.",
+            },
         ],
         "example": """use plotato::{GeoProjection, PlotatoError, subplots};
 
@@ -2445,8 +2817,18 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::choropleth_countries": {
         "notes": "Draws a global country choropleth across all 177 bundled Natural Earth 110m countries using (country_code_or_name, value) pairs. Accepts ISO-A3, ISO-A2, canonical names, and common aliases with zero external GIS files. Cross-language equivalents: Python ax.choropleth(..., country=True), Julia choropleth!, C99 plotato_add_country_choropleth.",
         "params": [
-            {"name": "country_values", "type": "&[(&str, f64)]", "default": "", "desc": "Slice of (country code or name, scalar value) pairs."},
-            {"name": "cfg", "type": "&ChoroplethConfig", "default": "", "desc": "Colormap, vmin/vmax, border styling, opacity, and missing-value fill config."},
+            {
+                "name": "country_values",
+                "type": "&[(&str, f64)]",
+                "default": "",
+                "desc": "Slice of (country code or name, scalar value) pairs.",
+            },
+            {
+                "name": "cfg",
+                "type": "&ChoroplethConfig",
+                "default": "",
+                "desc": "Colormap, vmin/vmax, border styling, opacity, and missing-value fill config.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, ChoroplethConfig, GeoProjection, PlotatoError, Side, subplots};
 
@@ -2466,9 +2848,24 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::choropleth_geojson": {
         "notes": "Parses a GeoJSON document in pure Rust (FeatureCollection, Feature, Polygon, MultiPolygon, or GeometryCollection) and draws a choropleth keyed by value_property with antimeridian ring splitting. Cross-language equivalents: Python ax.choropleth(geojson, prop), Julia choropleth_geojson!, C99 plotato_add_geojson_choropleth.",
         "params": [
-            {"name": "geojson", "type": "&str", "default": "", "desc": "UTF-8 GeoJSON document string."},
-            {"name": "value_property", "type": "&str", "default": "", "desc": "Feature property key holding numeric scalar values."},
-            {"name": "cfg", "type": "&ChoroplethConfig", "default": "", "desc": "Colormap, normalization, border, and missing-value config."},
+            {
+                "name": "geojson",
+                "type": "&str",
+                "default": "",
+                "desc": "UTF-8 GeoJSON document string.",
+            },
+            {
+                "name": "value_property",
+                "type": "&str",
+                "default": "",
+                "desc": "Feature property key holding numeric scalar values.",
+            },
+            {
+                "name": "cfg",
+                "type": "&ChoroplethConfig",
+                "default": "",
+                "desc": "Colormap, normalization, border, and missing-value config.",
+            },
         ],
         "example": """use plotato::{ChoroplethConfig, GeoProjection, PlotatoError, subplots};
 
@@ -2485,11 +2882,36 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::geo_raster": {
         "notes": "Reprojects a 2D geographic scalar raster onto any of the 51 built-in projections via native pure-Rust inverse-projection scanlines with transparent outside-limb and nodata masking across SVG, PDF, CPU PNG, and WGPU. Cross-language equivalents: Python ax.geo_raster(), Julia geo_raster!, C99 plotato_add_geo_raster.",
         "params": [
-            {"name": "values", "type": "impl AsRef<[f64]>", "default": "", "desc": "Row-major 2D scalar raster of length nrows * ncols."},
-            {"name": "nrows", "type": "usize", "default": "", "desc": "Source raster row count (latitude axis)."},
-            {"name": "ncols", "type": "usize", "default": "", "desc": "Source raster column count (longitude axis)."},
-            {"name": "extent", "type": "GeoRasterExtent", "default": "", "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max)."},
-            {"name": "cfg", "type": "&GeoRasterConfig", "default": "", "desc": "Colormap, vmin/vmax, resampling kernel, nodata, output resolution, and opacity."},
+            {
+                "name": "values",
+                "type": "impl AsRef<[f64]>",
+                "default": "",
+                "desc": "Row-major 2D scalar raster of length nrows * ncols.",
+            },
+            {
+                "name": "nrows",
+                "type": "usize",
+                "default": "",
+                "desc": "Source raster row count (latitude axis).",
+            },
+            {
+                "name": "ncols",
+                "type": "usize",
+                "default": "",
+                "desc": "Source raster column count (longitude axis).",
+            },
+            {
+                "name": "extent",
+                "type": "GeoRasterExtent",
+                "default": "",
+                "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max).",
+            },
+            {
+                "name": "cfg",
+                "type": "&GeoRasterConfig",
+                "default": "",
+                "desc": "Colormap, vmin/vmax, resampling kernel, nodata, output resolution, and opacity.",
+            },
         ],
         "example": """use plotato::{GeoProjection, GeoRasterConfig, GeoRasterExtent, PlotatoError, Side, subplots};
 
@@ -2507,11 +2929,36 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::great_circle": {
         "notes": "Draws an antimeridian-safe spherical great-circle geodesic between (lon0, lat0) and (lon1, lat1) with optional directional arrows and endpoint markers. Returns the geodesic distance in kilometers. Cross-language equivalents: Python ax.great_circle(), Julia great_circle!, C99 plotato_add_great_circle.",
         "params": [
-            {"name": "lon0", "type": "f64", "default": "", "desc": "Origin longitude in degrees East."},
-            {"name": "lat0", "type": "f64", "default": "", "desc": "Origin latitude in degrees North."},
-            {"name": "lon1", "type": "f64", "default": "", "desc": "Destination longitude in degrees East."},
-            {"name": "lat1", "type": "f64", "default": "", "desc": "Destination latitude in degrees North."},
-            {"name": "cfg", "type": "&GreatCircleConfig", "default": "", "desc": "Sampling count, stroke style, directional arrow count, endpoint markers, and label."},
+            {
+                "name": "lon0",
+                "type": "f64",
+                "default": "",
+                "desc": "Origin longitude in degrees East.",
+            },
+            {
+                "name": "lat0",
+                "type": "f64",
+                "default": "",
+                "desc": "Origin latitude in degrees North.",
+            },
+            {
+                "name": "lon1",
+                "type": "f64",
+                "default": "",
+                "desc": "Destination longitude in degrees East.",
+            },
+            {
+                "name": "lat1",
+                "type": "f64",
+                "default": "",
+                "desc": "Destination latitude in degrees North.",
+            },
+            {
+                "name": "cfg",
+                "type": "&GreatCircleConfig",
+                "default": "",
+                "desc": "Sampling count, stroke style, directional arrow count, endpoint markers, and label.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, GeoProjection, GreatCircleConfig, PlotatoError, subplots};
 
@@ -2528,10 +2975,30 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::tissot": {
         "notes": "Draws Tissot's indicatrix spherical circles of true geodesic radius radius_km centered at each (lons[i], lats[i]). Automatically splits circles crossing the cut meridian and skips back-hemisphere circles on orthographic globes. Cross-language equivalents: Python ax.tissot(), Julia tissot!, C99 plotato_add_tissot.",
         "params": [
-            {"name": "lons", "type": "&[f64]", "default": "", "desc": "Center longitudes in degrees East."},
-            {"name": "lats", "type": "&[f64]", "default": "", "desc": "Center latitudes in degrees North matching lons."},
-            {"name": "radius_km", "type": "f64", "default": "", "desc": "True geodesic radius in kilometers."},
-            {"name": "cfg", "type": "&TissotConfig", "default": "", "desc": "Vertex count, fill/edge colors, stroke width, alpha, and hatch pattern."},
+            {
+                "name": "lons",
+                "type": "&[f64]",
+                "default": "",
+                "desc": "Center longitudes in degrees East.",
+            },
+            {
+                "name": "lats",
+                "type": "&[f64]",
+                "default": "",
+                "desc": "Center latitudes in degrees North matching lons.",
+            },
+            {
+                "name": "radius_km",
+                "type": "f64",
+                "default": "",
+                "desc": "True geodesic radius in kilometers.",
+            },
+            {
+                "name": "cfg",
+                "type": "&TissotConfig",
+                "default": "",
+                "desc": "Vertex count, fill/edge colors, stroke width, alpha, and hatch pattern.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, GeoProjection, PlotatoError, TissotConfig, subplots};
 
@@ -2547,7 +3014,12 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::north_arrow": {
         "notes": "Adds a two-tone cartographic compass North arrow inside a borderless 1:1 inset overlay that adapts contrast to light or dark basemaps. Cross-language equivalents: Python ax.north_arrow(), Julia north_arrow!, C99 plotato_add_north_arrow.",
         "params": [
-            {"name": "cfg", "type": "&NorthArrowConfig", "default": "", "desc": "Axes-fraction center (x, y), size, cardinal label, colors, font size, and edgewidth."},
+            {
+                "name": "cfg",
+                "type": "&NorthArrowConfig",
+                "default": "",
+                "desc": "Axes-fraction center (x, y), size, cardinal label, colors, font size, and edgewidth.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, GeoProjection, NorthArrowConfig, PlotatoError, subplots};
 
@@ -2563,7 +3035,12 @@ fn main() -> Result<(), PlotatoError> {
     "AxesHandle::geo_scalebar": {
         "notes": "Adds a latitude-aware alternating cartographic geodesic scalebar anchored in axes-fraction coordinates and returns the chosen length in cfg.unit (Km or Miles). Cross-language equivalents: Python ax.geo_scalebar(), Julia geo_scalebar!, C99 plotato_add_geo_scalebar.",
         "params": [
-            {"name": "cfg", "type": "&GeoScalebarConfig", "default": "", "desc": "Anchor (x, y), width/height fractions, unit (Km/Miles), optional explicit length, segment count, and ref_lat."},
+            {
+                "name": "cfg",
+                "type": "&GeoScalebarConfig",
+                "default": "",
+                "desc": "Anchor (x, y), width/height fractions, unit (Km/Miles), optional explicit length, segment count, and ref_lat.",
+            },
         ],
         "example": """use plotato::{BasemapPreset, GeoProjection, GeoScalebarConfig, PlotatoError, subplots};
 
@@ -2579,8 +3056,18 @@ fn main() -> Result<(), PlotatoError> {
     "Plotato.basemap!": {
         "notes": "Applies one of 6 curated cartographic basemap presets ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint') or aliases to ax. Accepts String or Symbol. Cross-language equivalents: Python ax.basemap(), Rust AxesHandle::basemap, C99 plotato_set_basemap.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "preset", "type": "Union{AbstractString, Symbol}", "default": "", "desc": "Basemap preset name or alias (such as :physical or \"voyager\")."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "preset",
+                "type": "Union{AbstractString, Symbol}",
+                "default": "",
+                "desc": 'Basemap preset name or alias (such as :physical or "voyager").',
+            },
         ],
         "example": """using Plotato
 
@@ -2593,13 +3080,48 @@ savefig(fig, "basemap.svg")""",
     "Plotato.choropleth!": {
         "notes": "Draws a global country choropleth across all 177 bundled Natural Earth 110m countries using parallel (codes, values) vectors or a country dictionary (ISO-A3, ISO-A2, names, or aliases). Cross-language equivalents: Python ax.choropleth(..., country=True), Rust AxesHandle::choropleth_countries, C99 plotato_add_country_choropleth.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "codes", "type": "AbstractVector{<:AbstractString} | AbstractDict", "default": "", "desc": "Country codes/names vector paired with values, or a Dict mapping codes/names to values."},
-            {"name": "values", "type": "AbstractVector{<:Real}", "default": "", "desc": "Numeric values matching codes (omit when passing a Dict)."},
-            {"name": "colormap", "type": "Union{Nothing, AbstractString}", "default": "\"Viridis\"", "desc": "Colormap name."},
-            {"name": "vmin", "type": "Real", "default": "NaN", "desc": "Lower normalization bound (NaN auto-scales)."},
-            {"name": "vmax", "type": "Real", "default": "NaN", "desc": "Upper normalization bound (NaN auto-scales)."},
-            {"name": "missing_color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional fill color for unmatched countries."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "codes",
+                "type": "AbstractVector{<:AbstractString} | AbstractDict",
+                "default": "",
+                "desc": "Country codes/names vector paired with values, or a Dict mapping codes/names to values.",
+            },
+            {
+                "name": "values",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Numeric values matching codes (omit when passing a Dict).",
+            },
+            {
+                "name": "colormap",
+                "type": "Union{Nothing, AbstractString}",
+                "default": '"Viridis"',
+                "desc": "Colormap name.",
+            },
+            {
+                "name": "vmin",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Lower normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Upper normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "missing_color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional fill color for unmatched countries.",
+            },
         ],
         "example": """using Plotato
 
@@ -2612,13 +3134,48 @@ savefig(fig, "choropleth.svg")""",
     "Plotato.choropleth_geojson!": {
         "notes": "Parses a GeoJSON document in pure Rust and draws a choropleth keyed by value_property. Cross-language equivalents: Python ax.choropleth(geojson, prop), Rust AxesHandle::choropleth_geojson, C99 plotato_add_geojson_choropleth.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "geojson", "type": "AbstractString", "default": "", "desc": "GeoJSON FeatureCollection, Feature, Polygon, or MultiPolygon string."},
-            {"name": "value_property", "type": "Union{AbstractString, Symbol}", "default": "", "desc": "Property name holding numeric scalar values."},
-            {"name": "colormap", "type": "Union{Nothing, AbstractString}", "default": "\"Viridis\"", "desc": "Colormap name."},
-            {"name": "vmin", "type": "Real", "default": "NaN", "desc": "Lower normalization bound (NaN auto-scales)."},
-            {"name": "vmax", "type": "Real", "default": "NaN", "desc": "Upper normalization bound (NaN auto-scales)."},
-            {"name": "missing_color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional fill color for features missing value_property."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "geojson",
+                "type": "AbstractString",
+                "default": "",
+                "desc": "GeoJSON FeatureCollection, Feature, Polygon, or MultiPolygon string.",
+            },
+            {
+                "name": "value_property",
+                "type": "Union{AbstractString, Symbol}",
+                "default": "",
+                "desc": "Property name holding numeric scalar values.",
+            },
+            {
+                "name": "colormap",
+                "type": "Union{Nothing, AbstractString}",
+                "default": '"Viridis"',
+                "desc": "Colormap name.",
+            },
+            {
+                "name": "vmin",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Lower normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Upper normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "missing_color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional fill color for features missing value_property.",
+            },
         ],
         "example": """using Plotato
 
@@ -2632,16 +3189,66 @@ savefig(fig, "geojson.svg")""",
     "Plotato.geo_raster!": {
         "notes": "Reprojects a 2D geographic scalar matrix onto ax's map projection (all 51 projections) via native pure-Rust inverse-projection scanlines with transparent outside-limb and nodata masking. Cross-language equivalents: Python ax.geo_raster(), Rust AxesHandle::geo_raster, C99 plotato_add_geo_raster.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target geographic subplot handle."},
-            {"name": "data", "type": "AbstractMatrix{<:Real}", "default": "", "desc": "2D scalar raster matrix (row 1 = lat_max north-up)."},
-            {"name": "extent", "type": "NTuple{4, Real}", "default": "(-180.0, 180.0, -90.0, 90.0)", "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max)."},
-            {"name": "colormap", "type": "Union{Nothing, AbstractString}", "default": "\"Viridis\"", "desc": "Colormap name."},
-            {"name": "vmin", "type": "Real", "default": "NaN", "desc": "Lower normalization bound (NaN auto-scales)."},
-            {"name": "vmax", "type": "Real", "default": "NaN", "desc": "Upper normalization bound (NaN auto-scales)."},
-            {"name": "interp", "type": "AbstractString", "default": "\"bilinear\"", "desc": "Resampling kernel ('bilinear' or 'nearest')."},
-            {"name": "nodata", "type": "Real", "default": "NaN", "desc": "Optional nodata sentinel value."},
-            {"name": "out_shape", "type": "NTuple{2, Integer}", "default": "(256, 512)", "desc": "Output projected raster dimensions (out_rows, out_cols)."},
-            {"name": "alpha", "type": "Real", "default": "1.0", "desc": "Global opacity in [0, 1]."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target geographic subplot handle.",
+            },
+            {
+                "name": "data",
+                "type": "AbstractMatrix{<:Real}",
+                "default": "",
+                "desc": "2D scalar raster matrix (row 1 = lat_max north-up).",
+            },
+            {
+                "name": "extent",
+                "type": "NTuple{4, Real}",
+                "default": "(-180.0, 180.0, -90.0, 90.0)",
+                "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max).",
+            },
+            {
+                "name": "colormap",
+                "type": "Union{Nothing, AbstractString}",
+                "default": '"Viridis"',
+                "desc": "Colormap name.",
+            },
+            {
+                "name": "vmin",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Lower normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Upper normalization bound (NaN auto-scales).",
+            },
+            {
+                "name": "interp",
+                "type": "AbstractString",
+                "default": '"bilinear"',
+                "desc": "Resampling kernel ('bilinear' or 'nearest').",
+            },
+            {
+                "name": "nodata",
+                "type": "Real",
+                "default": "NaN",
+                "desc": "Optional nodata sentinel value.",
+            },
+            {
+                "name": "out_shape",
+                "type": "NTuple{2, Integer}",
+                "default": "(256, 512)",
+                "desc": "Output projected raster dimensions (out_rows, out_cols).",
+            },
+            {
+                "name": "alpha",
+                "type": "Real",
+                "default": "1.0",
+                "desc": "Global opacity in [0, 1].",
+            },
         ],
         "example": """using Plotato
 
@@ -2656,15 +3263,60 @@ savefig(fig, "geo_raster.svg")""",
     "Plotato.great_circle!": {
         "notes": "Draws an antimeridian-safe spherical great-circle geodesic between (lon0, lat0) and (lon1, lat1) with optional directional arrowheads and legend label. Cross-language equivalents: Python ax.great_circle(), Rust AxesHandle::great_circle, C99 plotato_add_great_circle.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "lon0", "type": "Real", "default": "", "desc": "Origin longitude in degrees East."},
-            {"name": "lat0", "type": "Real", "default": "", "desc": "Origin latitude in degrees North."},
-            {"name": "lon1", "type": "Real", "default": "", "desc": "Destination longitude in degrees East."},
-            {"name": "lat1", "type": "Real", "default": "", "desc": "Destination latitude in degrees North."},
-            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional stroke color."},
-            {"name": "linewidth", "type": "Real", "default": "1.8", "desc": "Stroke width in points."},
-            {"name": "n_arrows", "type": "Integer", "default": "1", "desc": "Number of directional arrowheads (0 disables)."},
-            {"name": "label", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional legend label."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "lon0",
+                "type": "Real",
+                "default": "",
+                "desc": "Origin longitude in degrees East.",
+            },
+            {
+                "name": "lat0",
+                "type": "Real",
+                "default": "",
+                "desc": "Origin latitude in degrees North.",
+            },
+            {
+                "name": "lon1",
+                "type": "Real",
+                "default": "",
+                "desc": "Destination longitude in degrees East.",
+            },
+            {
+                "name": "lat1",
+                "type": "Real",
+                "default": "",
+                "desc": "Destination latitude in degrees North.",
+            },
+            {
+                "name": "color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional stroke color.",
+            },
+            {
+                "name": "linewidth",
+                "type": "Real",
+                "default": "1.8",
+                "desc": "Stroke width in points.",
+            },
+            {
+                "name": "n_arrows",
+                "type": "Integer",
+                "default": "1",
+                "desc": "Number of directional arrowheads (0 disables).",
+            },
+            {
+                "name": "label",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional legend label.",
+            },
         ],
         "example": """using Plotato
 
@@ -2677,12 +3329,42 @@ savefig(fig, "great_circle.svg")""",
     "Plotato.tissot!": {
         "notes": "Draws Tissot's indicatrix spherical circles of radius radius_km centered at each (lons[i], lats[i]). Cross-language equivalents: Python ax.tissot(), Rust AxesHandle::tissot, C99 plotato_add_tissot.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "lons", "type": "AbstractVector{<:Real}", "default": "", "desc": "Center longitudes in degrees East."},
-            {"name": "lats", "type": "AbstractVector{<:Real}", "default": "", "desc": "Center latitudes in degrees North matching lons."},
-            {"name": "radius_km", "type": "Real", "default": "500.0", "desc": "True geodesic radius in kilometers."},
-            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional fill and edge color."},
-            {"name": "alpha", "type": "Real", "default": "0.35", "desc": "Fill opacity in [0, 1]."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "lons",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Center longitudes in degrees East.",
+            },
+            {
+                "name": "lats",
+                "type": "AbstractVector{<:Real}",
+                "default": "",
+                "desc": "Center latitudes in degrees North matching lons.",
+            },
+            {
+                "name": "radius_km",
+                "type": "Real",
+                "default": "500.0",
+                "desc": "True geodesic radius in kilometers.",
+            },
+            {
+                "name": "color",
+                "type": "Union{Nothing, AbstractString}",
+                "default": "nothing",
+                "desc": "Optional fill and edge color.",
+            },
+            {
+                "name": "alpha",
+                "type": "Real",
+                "default": "0.35",
+                "desc": "Fill opacity in [0, 1].",
+            },
         ],
         "example": """using Plotato
 
@@ -2695,11 +3377,36 @@ savefig(fig, "tissot.svg")""",
     "Plotato.north_arrow!": {
         "notes": "Adds a crisp two-tone cartographic compass North arrow overlay at axes-fraction coordinates (x, y). Cross-language equivalents: Python ax.north_arrow(), Rust AxesHandle::north_arrow, C99 plotato_add_north_arrow.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "x", "type": "Real", "default": "0.92", "desc": "Horizontal center in axes-fraction coordinates [0, 1]."},
-            {"name": "y", "type": "Real", "default": "0.86", "desc": "Vertical center in axes-fraction coordinates [0, 1]."},
-            {"name": "size", "type": "Real", "default": "0.10", "desc": "Overall compass size in axes-fraction units."},
-            {"name": "label", "type": "Union{Nothing, AbstractString}", "default": "\"N\"", "desc": "Cardinal label above the compass arrow."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "x",
+                "type": "Real",
+                "default": "0.92",
+                "desc": "Horizontal center in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "y",
+                "type": "Real",
+                "default": "0.86",
+                "desc": "Vertical center in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "size",
+                "type": "Real",
+                "default": "0.10",
+                "desc": "Overall compass size in axes-fraction units.",
+            },
+            {
+                "name": "label",
+                "type": "Union{Nothing, AbstractString}",
+                "default": '"N"',
+                "desc": "Cardinal label above the compass arrow.",
+            },
         ],
         "example": """using Plotato
 
@@ -2712,11 +3419,36 @@ savefig(fig, "north_arrow.svg")""",
     "Plotato.geo_scalebar!": {
         "notes": "Adds a latitude-aware alternating cartographic geodesic scalebar anchored at axes-fraction coordinates (x, y). Pass length_km <= 0.0 to auto-select a rounded distance step. Cross-language equivalents: Python ax.geo_scalebar(), Rust AxesHandle::geo_scalebar, C99 plotato_add_geo_scalebar.",
         "params": [
-            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
-            {"name": "x", "type": "Real", "default": "0.08", "desc": "Bottom-left horizontal anchor in axes-fraction coordinates [0, 1]."},
-            {"name": "y", "type": "Real", "default": "0.08", "desc": "Bottom-left vertical anchor in axes-fraction coordinates [0, 1]."},
-            {"name": "length_km", "type": "Real", "default": "0.0", "desc": "Explicit bar length in kilometers (<= 0.0 auto-selects a clean step)."},
-            {"name": "units", "type": "Union{AbstractString, Symbol}", "default": "\"km\"", "desc": "Display unit: \"km\" or \"mi\"."},
+            {
+                "name": "ax",
+                "type": "Axes",
+                "default": "",
+                "desc": "Target subplot handle.",
+            },
+            {
+                "name": "x",
+                "type": "Real",
+                "default": "0.08",
+                "desc": "Bottom-left horizontal anchor in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "y",
+                "type": "Real",
+                "default": "0.08",
+                "desc": "Bottom-left vertical anchor in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "length_km",
+                "type": "Real",
+                "default": "0.0",
+                "desc": "Explicit bar length in kilometers (<= 0.0 auto-selects a clean step).",
+            },
+            {
+                "name": "units",
+                "type": "Union{AbstractString, Symbol}",
+                "default": '"km"',
+                "desc": 'Display unit: "km" or "mi".',
+            },
         ],
         "example": """using Plotato
 
@@ -2729,9 +3461,24 @@ savefig(fig, "geo_scalebar.svg")""",
     "plotato_set_basemap": {
         "notes": "Applies one of 6 curated cartographic basemap presets ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint') or aliases to subplot ax_idx via the C99 ABI. Cross-language equivalents: Python ax.basemap(), Rust AxesHandle::basemap, Julia basemap!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "preset", "type": "const char *", "default": "", "desc": "NUL-terminated preset name or alias."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "preset",
+                "type": "const char *",
+                "default": "",
+                "desc": "NUL-terminated preset name or alias.",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2745,15 +3492,60 @@ plotato_figure_free(fig);""",
     "plotato_add_country_choropleth": {
         "notes": "Adds a global country choropleth over all 177 bundled Natural Earth 110m countries to subplot ax_idx. Pass NAN for vmin/vmax to auto-scale from finite values. Cross-language equivalents: Python ax.choropleth(..., country=True), Rust AxesHandle::choropleth_countries, Julia choropleth!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "codes", "type": "const char *const *", "default": "", "desc": "Array of n ISO-A3, ISO-A2, canonical country name, or alias strings."},
-            {"name": "values", "type": "const double *", "default": "", "desc": "Array of n numeric values matching codes."},
-            {"name": "n", "type": "size_t", "default": "", "desc": "Number of country entries."},
-            {"name": "colormap", "type": "const char *", "default": "NULL", "desc": "Colormap name (NULL or empty defaults to 'Viridis')."},
-            {"name": "vmin", "type": "double", "default": "NAN", "desc": "Lower normalization bound (NAN auto-scales)."},
-            {"name": "vmax", "type": "double", "default": "NAN", "desc": "Upper normalization bound (NAN auto-scales)."},
-            {"name": "missing_color", "type": "const char *", "default": "NULL", "desc": "Optional fill color for unmatched countries (NULL for theme default)."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "codes",
+                "type": "const char *const *",
+                "default": "",
+                "desc": "Array of n ISO-A3, ISO-A2, canonical country name, or alias strings.",
+            },
+            {
+                "name": "values",
+                "type": "const double *",
+                "default": "",
+                "desc": "Array of n numeric values matching codes.",
+            },
+            {
+                "name": "n",
+                "type": "size_t",
+                "default": "",
+                "desc": "Number of country entries.",
+            },
+            {
+                "name": "colormap",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Colormap name (NULL or empty defaults to 'Viridis').",
+            },
+            {
+                "name": "vmin",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Lower normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Upper normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "missing_color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional fill color for unmatched countries (NULL for theme default).",
+            },
         ],
         "example": """#include <math.h>
 #include "plotato.h"
@@ -2770,14 +3562,54 @@ plotato_figure_free(fig);""",
     "plotato_add_geojson_choropleth": {
         "notes": "Parses a UTF-8 GeoJSON document in pure Rust and adds a choropleth keyed by value_property to subplot ax_idx. Cross-language equivalents: Python ax.choropleth(geojson, prop), Rust AxesHandle::choropleth_geojson, Julia choropleth_geojson!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "geojson", "type": "const char *", "default": "", "desc": "NUL-terminated UTF-8 GeoJSON string."},
-            {"name": "value_property", "type": "const char *", "default": "", "desc": "Feature property name containing numeric values."},
-            {"name": "colormap", "type": "const char *", "default": "NULL", "desc": "Colormap name (NULL or empty defaults to 'Viridis')."},
-            {"name": "vmin", "type": "double", "default": "NAN", "desc": "Lower normalization bound (NAN auto-scales)."},
-            {"name": "vmax", "type": "double", "default": "NAN", "desc": "Upper normalization bound (NAN auto-scales)."},
-            {"name": "missing_color", "type": "const char *", "default": "NULL", "desc": "Optional fill color for features missing value_property."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "geojson",
+                "type": "const char *",
+                "default": "",
+                "desc": "NUL-terminated UTF-8 GeoJSON string.",
+            },
+            {
+                "name": "value_property",
+                "type": "const char *",
+                "default": "",
+                "desc": "Feature property name containing numeric values.",
+            },
+            {
+                "name": "colormap",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Colormap name (NULL or empty defaults to 'Viridis').",
+            },
+            {
+                "name": "vmin",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Lower normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Upper normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "missing_color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional fill color for features missing value_property.",
+            },
         ],
         "example": """#include <math.h>
 #include "plotato.h"
@@ -2793,23 +3625,108 @@ plotato_figure_free(fig);""",
     "plotato_add_geo_raster": {
         "notes": "Reprojects a 2D geographic scalar raster onto subplot ax_idx's map projection (all 51 projections) via inverse-projection scanlines with transparent outside-limb and nodata masking. Cross-language equivalents: Python ax.geo_raster(), Rust AxesHandle::geo_raster, Julia geo_raster!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "values", "type": "const double *", "default": "", "desc": "Row-major 2D scalar raster of length nrows * ncols."},
-            {"name": "nrows", "type": "size_t", "default": "", "desc": "Source raster row count."},
-            {"name": "ncols", "type": "size_t", "default": "", "desc": "Source raster column count."},
-            {"name": "lon_min", "type": "double", "default": "-180.0", "desc": "Minimum source longitude in degrees."},
-            {"name": "lon_max", "type": "double", "default": "180.0", "desc": "Maximum source longitude in degrees."},
-            {"name": "lat_min", "type": "double", "default": "-90.0", "desc": "Minimum source latitude in degrees."},
-            {"name": "lat_max", "type": "double", "default": "90.0", "desc": "Maximum source latitude in degrees."},
-            {"name": "colormap", "type": "const char *", "default": "NULL", "desc": "Colormap name (NULL defaults to 'Viridis')."},
-            {"name": "vmin", "type": "double", "default": "NAN", "desc": "Lower normalization bound (NAN auto-scales)."},
-            {"name": "vmax", "type": "double", "default": "NAN", "desc": "Upper normalization bound (NAN auto-scales)."},
-            {"name": "interp", "type": "const char *", "default": "\"bilinear\"", "desc": "Resampling kernel ('bilinear' or 'nearest')."},
-            {"name": "nodata", "type": "double", "default": "NAN", "desc": "Optional sentinel nodata value (NAN disables)."},
-            {"name": "out_rows", "type": "size_t", "default": "256", "desc": "Output projected raster height (0 defaults to 256)."},
-            {"name": "out_cols", "type": "size_t", "default": "512", "desc": "Output projected raster width (0 defaults to 512)."},
-            {"name": "alpha", "type": "double", "default": "1.0", "desc": "Global opacity in [0, 1]."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "values",
+                "type": "const double *",
+                "default": "",
+                "desc": "Row-major 2D scalar raster of length nrows * ncols.",
+            },
+            {
+                "name": "nrows",
+                "type": "size_t",
+                "default": "",
+                "desc": "Source raster row count.",
+            },
+            {
+                "name": "ncols",
+                "type": "size_t",
+                "default": "",
+                "desc": "Source raster column count.",
+            },
+            {
+                "name": "lon_min",
+                "type": "double",
+                "default": "-180.0",
+                "desc": "Minimum source longitude in degrees.",
+            },
+            {
+                "name": "lon_max",
+                "type": "double",
+                "default": "180.0",
+                "desc": "Maximum source longitude in degrees.",
+            },
+            {
+                "name": "lat_min",
+                "type": "double",
+                "default": "-90.0",
+                "desc": "Minimum source latitude in degrees.",
+            },
+            {
+                "name": "lat_max",
+                "type": "double",
+                "default": "90.0",
+                "desc": "Maximum source latitude in degrees.",
+            },
+            {
+                "name": "colormap",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Colormap name (NULL defaults to 'Viridis').",
+            },
+            {
+                "name": "vmin",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Lower normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "vmax",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Upper normalization bound (NAN auto-scales).",
+            },
+            {
+                "name": "interp",
+                "type": "const char *",
+                "default": '"bilinear"',
+                "desc": "Resampling kernel ('bilinear' or 'nearest').",
+            },
+            {
+                "name": "nodata",
+                "type": "double",
+                "default": "NAN",
+                "desc": "Optional sentinel nodata value (NAN disables).",
+            },
+            {
+                "name": "out_rows",
+                "type": "size_t",
+                "default": "256",
+                "desc": "Output projected raster height (0 defaults to 256).",
+            },
+            {
+                "name": "out_cols",
+                "type": "size_t",
+                "default": "512",
+                "desc": "Output projected raster width (0 defaults to 512).",
+            },
+            {
+                "name": "alpha",
+                "type": "double",
+                "default": "1.0",
+                "desc": "Global opacity in [0, 1].",
+            },
         ],
         "example": """#include <math.h>
 #include "plotato.h"
@@ -2826,16 +3743,66 @@ plotato_figure_free(fig);""",
     "plotato_add_great_circle": {
         "notes": "Adds an antimeridian-safe spherical great-circle geodesic between (lon0, lat0) and (lon1, lat1) to subplot ax_idx via the C99 ABI. Cross-language equivalents: Python ax.great_circle(), Rust AxesHandle::great_circle, Julia great_circle!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "lon0", "type": "double", "default": "", "desc": "Origin longitude in degrees East."},
-            {"name": "lat0", "type": "double", "default": "", "desc": "Origin latitude in degrees North."},
-            {"name": "lon1", "type": "double", "default": "", "desc": "Destination longitude in degrees East."},
-            {"name": "lat1", "type": "double", "default": "", "desc": "Destination latitude in degrees North."},
-            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex stroke color (NULL for theme cycle)."},
-            {"name": "linewidth", "type": "double", "default": "1.8", "desc": "Stroke width in points (<= 0.0 uses default 1.8)."},
-            {"name": "n_arrows", "type": "size_t", "default": "1", "desc": "Number of directional arrowheads along the route."},
-            {"name": "label", "type": "const char *", "default": "NULL", "desc": "Optional legend label (or NULL)."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "lon0",
+                "type": "double",
+                "default": "",
+                "desc": "Origin longitude in degrees East.",
+            },
+            {
+                "name": "lat0",
+                "type": "double",
+                "default": "",
+                "desc": "Origin latitude in degrees North.",
+            },
+            {
+                "name": "lon1",
+                "type": "double",
+                "default": "",
+                "desc": "Destination longitude in degrees East.",
+            },
+            {
+                "name": "lat1",
+                "type": "double",
+                "default": "",
+                "desc": "Destination latitude in degrees North.",
+            },
+            {
+                "name": "color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional CSS/hex stroke color (NULL for theme cycle).",
+            },
+            {
+                "name": "linewidth",
+                "type": "double",
+                "default": "1.8",
+                "desc": "Stroke width in points (<= 0.0 uses default 1.8).",
+            },
+            {
+                "name": "n_arrows",
+                "type": "size_t",
+                "default": "1",
+                "desc": "Number of directional arrowheads along the route.",
+            },
+            {
+                "name": "label",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional legend label (or NULL).",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2850,14 +3817,54 @@ plotato_figure_free(fig);""",
     "plotato_add_tissot": {
         "notes": "Adds Tissot's indicatrix spherical circles of radius radius_km centered at (lons[i], lats[i]) to subplot ax_idx via the C99 ABI. Cross-language equivalents: Python ax.tissot(), Rust AxesHandle::tissot, Julia tissot!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "lons", "type": "const double *", "default": "", "desc": "Pointer to n center longitudes in degrees East."},
-            {"name": "lats", "type": "const double *", "default": "", "desc": "Pointer to n center latitudes in degrees North."},
-            {"name": "n", "type": "size_t", "default": "", "desc": "Number of indicatrix centers."},
-            {"name": "radius_km", "type": "double", "default": "500.0", "desc": "True spherical geodesic radius in kilometers."},
-            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional fill/edge color (NULL for theme cycle)."},
-            {"name": "alpha", "type": "double", "default": "0.38", "desc": "Fill opacity in [0, 1] (NaN or < 0 uses default)."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "lons",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n center longitudes in degrees East.",
+            },
+            {
+                "name": "lats",
+                "type": "const double *",
+                "default": "",
+                "desc": "Pointer to n center latitudes in degrees North.",
+            },
+            {
+                "name": "n",
+                "type": "size_t",
+                "default": "",
+                "desc": "Number of indicatrix centers.",
+            },
+            {
+                "name": "radius_km",
+                "type": "double",
+                "default": "500.0",
+                "desc": "True spherical geodesic radius in kilometers.",
+            },
+            {
+                "name": "color",
+                "type": "const char *",
+                "default": "NULL",
+                "desc": "Optional fill/edge color (NULL for theme cycle).",
+            },
+            {
+                "name": "alpha",
+                "type": "double",
+                "default": "0.38",
+                "desc": "Fill opacity in [0, 1] (NaN or < 0 uses default).",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2874,12 +3881,42 @@ plotato_figure_free(fig);""",
     "plotato_add_north_arrow": {
         "notes": "Adds a two-tone cartographic compass North arrow overlay at axes-fraction coordinates (x_frac, y_frac) on subplot ax_idx. Cross-language equivalents: Python ax.north_arrow(), Rust AxesHandle::north_arrow, Julia north_arrow!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "x_frac", "type": "double", "default": "0.92", "desc": "Horizontal center in axes-fraction coordinates [0, 1]."},
-            {"name": "y_frac", "type": "double", "default": "0.86", "desc": "Vertical center in axes-fraction coordinates [0, 1]."},
-            {"name": "size_frac", "type": "double", "default": "0.11", "desc": "Overall compass size in axes-fraction units (0.0 uses default)."},
-            {"name": "label", "type": "const char *", "default": "\"N\"", "desc": "Optional cardinal label string (NULL keeps 'N')."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "x_frac",
+                "type": "double",
+                "default": "0.92",
+                "desc": "Horizontal center in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "y_frac",
+                "type": "double",
+                "default": "0.86",
+                "desc": "Vertical center in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "size_frac",
+                "type": "double",
+                "default": "0.11",
+                "desc": "Overall compass size in axes-fraction units (0.0 uses default).",
+            },
+            {
+                "name": "label",
+                "type": "const char *",
+                "default": '"N"',
+                "desc": "Optional cardinal label string (NULL keeps 'N').",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2894,12 +3931,42 @@ plotato_figure_free(fig);""",
     "plotato_add_geo_scalebar": {
         "notes": "Adds a latitude-aware alternating cartographic geodesic scalebar overlay anchored at axes-fraction coordinates (x_frac, y_frac) on subplot ax_idx. Pass length_km <= 0.0 or NAN to auto-select a rounded cartographic step. Cross-language equivalents: Python ax.geo_scalebar(), Rust AxesHandle::geo_scalebar, Julia geo_scalebar!.",
         "params": [
-            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
-            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
-            {"name": "x_frac", "type": "double", "default": "0.06", "desc": "Bottom-left horizontal anchor in axes-fraction coordinates [0, 1]."},
-            {"name": "y_frac", "type": "double", "default": "0.06", "desc": "Bottom-left vertical anchor in axes-fraction coordinates [0, 1]."},
-            {"name": "length_km", "type": "double", "default": "0.0", "desc": "Explicit bar length in kilometers (<= 0.0 or NAN auto-selects)."},
-            {"name": "units", "type": "const char *", "default": "\"km\"", "desc": "Display unit: 'km'/'kilometers' or 'mi'/'miles' (NULL defaults to 'km')."},
+            {
+                "name": "fig",
+                "type": "PlotatoFigure *",
+                "default": "",
+                "desc": "Figure handle created by plotato_figure_new().",
+            },
+            {
+                "name": "ax_idx",
+                "type": "uint32_t",
+                "default": "",
+                "desc": "Zero-based subplot index.",
+            },
+            {
+                "name": "x_frac",
+                "type": "double",
+                "default": "0.06",
+                "desc": "Bottom-left horizontal anchor in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "y_frac",
+                "type": "double",
+                "default": "0.06",
+                "desc": "Bottom-left vertical anchor in axes-fraction coordinates [0, 1].",
+            },
+            {
+                "name": "length_km",
+                "type": "double",
+                "default": "0.0",
+                "desc": "Explicit bar length in kilometers (<= 0.0 or NAN auto-selects).",
+            },
+            {
+                "name": "units",
+                "type": "const char *",
+                "default": '"km"',
+                "desc": "Display unit: 'km'/'kilometers' or 'mi'/'miles' (NULL defaults to 'km').",
+            },
         ],
         "example": """#include "plotato.h"
 
@@ -2996,7 +4063,23 @@ def resolve_delegated(name: str, member: Any) -> Any:
     try:
         sig = inspect.signature(member)
         pnames = [p for p in sig.parameters if p != "self"]
-        if set(pnames) <= {"args", "kwargs", "data", "columns", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
+        if set(pnames) <= {
+            "args",
+            "kwargs",
+            "data",
+            "columns",
+            "x",
+            "y",
+            "u",
+            "v",
+            "matrix",
+            "edges_or_adj",
+            "tree",
+            "dataset",
+            "flows",
+            "values",
+            "labels",
+        }:
             for mod in (extra_plots, plot_types, plot3d, sci_proj, chem, bio):
                 fn = getattr(mod, name, None)
                 if callable(fn):
@@ -3047,7 +4130,11 @@ def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
     cur_param = ""
     for i, raw in enumerate(lines):
         s = raw.strip()
-        if s in ("Parameters", "Returns", "Notes", "Examples") and i + 1 < len(lines) and set(lines[i + 1].strip()) <= {"-"}:
+        if (
+            s in ("Parameters", "Returns", "Notes", "Examples")
+            and i + 1 < len(lines)
+            and set(lines[i + 1].strip()) <= {"-"}
+        ):
             section = s.lower()
             cur_param = ""
             continue
@@ -3071,7 +4158,9 @@ def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
     return summary, full_desc, param_docs, returns_str
 
 
-def extract_params(obj: Any, drop_first: bool, doc_params: dict[str, str]) -> tuple[list[dict[str, str]], str]:
+def extract_params(
+    obj: Any, drop_first: bool, doc_params: dict[str, str]
+) -> tuple[list[dict[str, str]], str]:
     params_out: list[dict[str, str]] = []
     ret_ann = ""
     try:
@@ -3082,14 +4171,20 @@ def extract_params(obj: Any, drop_first: bool, doc_params: dict[str, str]) -> tu
             plist = plist[1:]
         for p in plist:
             pname = p.name
-            prefix = "**" if p.kind == inspect.Parameter.VAR_KEYWORD else ("*" if p.kind == inspect.Parameter.VAR_POSITIONAL else "")
+            prefix = (
+                "**"
+                if p.kind == inspect.Parameter.VAR_KEYWORD
+                else ("*" if p.kind == inspect.Parameter.VAR_POSITIONAL else "")
+            )
             pdesc = doc_params.get(pname) or COMMON_PARAM_DOCS.get(pname) or ""
-            params_out.append({
-                "name": f"{prefix}{pname}",
-                "type": clean_annotation(p.annotation),
-                "default": clean_default(p.default),
-                "desc": pdesc,
-            })
+            params_out.append(
+                {
+                    "name": f"{prefix}{pname}",
+                    "type": clean_annotation(p.annotation),
+                    "default": clean_default(p.default),
+                    "desc": pdesc,
+                }
+            )
     except Exception:
         pass
     return params_out, ret_ann
@@ -3125,32 +4220,56 @@ def default_example(
                 return f"import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.{name}"
             return f"import plotato as plt\n\nvalue = plt.{name}"
         if symbol.startswith("ax."):
-            req = [p["name"] for p in params if not p["default"] and not p["name"].startswith("*")]
+            req = [
+                p["name"]
+                for p in params
+                if not p["default"] and not p["name"].startswith("*")
+            ]
             call_args = ", ".join(req[:3])
-            return f"import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.{name}({call_args})\nfig.save(\"{name}.svg\")"
+            return f'import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.{name}({call_args})\nfig.save("{name}.svg")'
         if symbol.startswith("fig."):
-            req = [p["name"] for p in params if not p["default"] and not p["name"].startswith("*")]
+            req = [
+                p["name"]
+                for p in params
+                if not p["default"] and not p["name"].startswith("*")
+            ]
             call_args = ", ".join(req[:2])
             return f"import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.{name}({call_args})"
-        req = [p["name"] for p in params if not p["default"] and not p["name"].startswith("*")]
+        req = [
+            p["name"]
+            for p in params
+            if not p["default"] and not p["name"].startswith("*")
+        ]
         call_args = ", ".join(req[:2])
         return f"import plotato as plt\n\nresult = plt.{name}({call_args})"
     if lang == "rust":
         if symbol.startswith("AxesHandle::"):
-            return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).{name}(/* ... */);\nfig.save(\"output.svg\")?;"
+            return f'use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).{name}(/* ... */);\nfig.save("output.svg")?;'
         if symbol.startswith("AxesGroup::"):
-            return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.all_axes().{name}(/* ... */);\nfig.save(\"output.svg\")?;"
+            return f'use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.all_axes().{name}(/* ... */);\nfig.save("output.svg")?;'
         if symbol.startswith("Figure::"):
             return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.{name}(/* ... */);"
-        return "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;"
+        return 'use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save("output.svg")?;'
     if lang == "julia":
-        return f"using Plotato\n\nfig, ax = subplots(1, 1)\n{name}(ax, ...)\nsavefig(fig, \"output.svg\")"
-    return f"#include \"plotato.h\"\n\n/* Call {name}(...) against libplotato_ffi */\n"
+        return f'using Plotato\n\nfig, ax = subplots(1, 1)\n{name}(ax, ...)\nsavefig(fig, "output.svg")'
+    return f'#include "plotato.h"\n\n/* Call {name}(...) against libplotato_ffi */\n'
 
 
 def classify_python_top(name: str, obj: Any) -> str:
     low = name.lower()
-    if name in ("subplots", "figure", "facet", "FacetGrid", "Figure", "Axes", "SubplotGrid", "Mappable", "Proj", "show", "close"):
+    if name in (
+        "subplots",
+        "figure",
+        "facet",
+        "FacetGrid",
+        "Figure",
+        "Axes",
+        "SubplotGrid",
+        "Mappable",
+        "Proj",
+        "show",
+        "close",
+    ):
         return "Figure & layout"
     if (
         "backend" in low
@@ -3167,11 +4286,55 @@ def classify_python_top(name: str, obj: Any) -> str:
         )
     ):
         return "Backends & runtime"
-    if "rc" in low or name in ("rc", "rc_ultraplot", "rc_matplotlib", "load_plotatorc", "load_ultraplotrc", "load_user_rc", "available_themes"):
+    if "rc" in low or name in (
+        "rc",
+        "rc_ultraplot",
+        "rc_matplotlib",
+        "load_plotatorc",
+        "load_ultraplotrc",
+        "load_user_rc",
+        "available_themes",
+    ):
         return "Config & rc"
-    if "cmap" in low or "color" in low or "cycle" in low or "hue" in low or "luminance" in low or "saturation" in low or "alpha" in low or name in ("to_hex", "to_rgb", "to_rgba", "to_xyz", "to_xyza", "get_colors", "register_fonts", "show_fonts"):
+    if (
+        "cmap" in low
+        or "color" in low
+        or "cycle" in low
+        or "hue" in low
+        or "luminance" in low
+        or "saturation" in low
+        or "alpha" in low
+        or name
+        in (
+            "to_hex",
+            "to_rgb",
+            "to_rgba",
+            "to_xyz",
+            "to_xyza",
+            "get_colors",
+            "register_fonts",
+            "show_fonts",
+        )
+    ):
         return "Colors & colormaps"
-    if "scale" in low or "norm" in low or name in ("Normalize", "BoundaryNorm", "CenteredNorm", "DiscreteNorm", "DivergingNorm", "LogNorm", "NoNorm", "PowerNorm", "SegmentedNorm", "SymLogNorm", "TwoSlopeNorm"):
+    if (
+        "scale" in low
+        or "norm" in low
+        or name
+        in (
+            "Normalize",
+            "BoundaryNorm",
+            "CenteredNorm",
+            "DiscreteNorm",
+            "DivergingNorm",
+            "LogNorm",
+            "NoNorm",
+            "PowerNorm",
+            "SegmentedNorm",
+            "SymLogNorm",
+            "TwoSlopeNorm",
+        )
+    ):
         return "Scales & norms"
     if "locator" in low or "formatter" in low:
         return "Ticks & formatters"
@@ -3180,9 +4343,16 @@ def classify_python_top(name: str, obj: Any) -> str:
     if "anim" in low or name == "save_gif":
         return "Animation"
     if name in (
-        "arange", "edges", "edges2d", "units", "version",
-        "available_geo_projections", "available_basemaps",
-        "builtin_countries", "haversine_km", "from_matplotlib",
+        "arange",
+        "edges",
+        "edges2d",
+        "units",
+        "version",
+        "available_geo_projections",
+        "available_basemaps",
+        "builtin_countries",
+        "haversine_km",
+        "from_matplotlib",
     ):
         return "Utilities & interop"
     return "Top-level plotting"
@@ -3190,75 +4360,225 @@ def classify_python_top(name: str, obj: Any) -> str:
 
 def classify_axes_method(name: str) -> str:
     if name in {
-        "plot", "plotx", "scatter", "scatterx", "bar", "barh", "step", "stepx",
-        "area", "areax", "fill", "fill_between", "fill_betweenx", "errorbar",
-        "parametric", "lollipop", "lollipoph", "stem", "stemx", "pie", "pie_label",
-        "stairs", "broken_barh", "eventplot", "axhline", "axvline", "axhspan",
-        "axvspan", "axline", "hlines", "vlines", "bar_label", "table",
-        "acorr", "xcorr", "psd", "csd", "cohere", "specgram",
-        "magnitude_spectrum", "phase_spectrum", "angle_spectrum",
+        "plot",
+        "plotx",
+        "scatter",
+        "scatterx",
+        "bar",
+        "barh",
+        "step",
+        "stepx",
+        "area",
+        "areax",
+        "fill",
+        "fill_between",
+        "fill_betweenx",
+        "errorbar",
+        "parametric",
+        "lollipop",
+        "lollipoph",
+        "stem",
+        "stemx",
+        "pie",
+        "pie_label",
+        "stairs",
+        "broken_barh",
+        "eventplot",
+        "axhline",
+        "axvline",
+        "axhspan",
+        "axvspan",
+        "axline",
+        "hlines",
+        "vlines",
+        "bar_label",
+        "table",
+        "acorr",
+        "xcorr",
+        "psd",
+        "csd",
+        "cohere",
+        "specgram",
+        "magnitude_spectrum",
+        "phase_spectrum",
+        "angle_spectrum",
     }:
         return "1D & relational"
     if name in {
-        "hist", "histh", "hist2d", "boxplot", "box", "boxh", "violinplot",
-        "violin", "violinh", "raincloud", "ridgeline", "ridgelineh",
-        "beeswarm", "swarmplot", "stripplot", "kde", "kdeplot", "ecdf", "rugplot",
-        "volcano", "forest", "qqplot", "bland_altman", "parallel_coords",
+        "hist",
+        "histh",
+        "hist2d",
+        "boxplot",
+        "box",
+        "boxh",
+        "violinplot",
+        "violin",
+        "violinh",
+        "raincloud",
+        "ridgeline",
+        "ridgelineh",
+        "beeswarm",
+        "swarmplot",
+        "stripplot",
+        "kde",
+        "kdeplot",
+        "ecdf",
+        "rugplot",
+        "volcano",
+        "forest",
+        "qqplot",
+        "bland_altman",
+        "parallel_coords",
     }:
         return "Distributions & stats"
     if name in {
-        "contour", "contourf", "pcolormesh", "pcolor", "pcolorfast", "heatmap",
-        "imshow", "matshow", "spy", "hexbin", "tricontour", "tricontourf",
-        "tripcolor", "triplot", "clabel", "plot_corr", "scatter_corr",
+        "contour",
+        "contourf",
+        "pcolormesh",
+        "pcolor",
+        "pcolorfast",
+        "heatmap",
+        "imshow",
+        "matshow",
+        "spy",
+        "hexbin",
+        "tricontour",
+        "tricontourf",
+        "tripcolor",
+        "triplot",
+        "clabel",
+        "plot_corr",
+        "scatter_corr",
     }:
         return "2D & scalar fields"
     if name in {
-        "quiver", "quiverkey", "curved_quiver", "streamplot", "barbs",
-        "graph", "chord", "chord_diagram", "sankey", "treemap", "phylogeny", "radar",
+        "quiver",
+        "quiverkey",
+        "curved_quiver",
+        "streamplot",
+        "barbs",
+        "graph",
+        "chord",
+        "chord_diagram",
+        "sankey",
+        "treemap",
+        "phylogeny",
+        "radar",
     }:
         return "Vectors, networks & trees"
     if name in {"fixed_points", "equilibria", "bifurcation", "trajectory"}:
         return "Dynamical systems"
     if name in {
-        "stereonet", "stereonet_planes", "stereonet_poles", "stereonet_small_circle",
-        "ipf_triangle", "smith", "smith_impedance", "skewt", "skewt_sounding",
-        "poincare", "poincare_geodesics", "poincare_nodes",
-        "quaternary", "quaternary_scatter", "quaternary_line",
+        "stereonet",
+        "stereonet_planes",
+        "stereonet_poles",
+        "stereonet_small_circle",
+        "ipf_triangle",
+        "smith",
+        "smith_impedance",
+        "skewt",
+        "skewt_sounding",
+        "poincare",
+        "poincare_geodesics",
+        "poincare_nodes",
+        "quaternary",
+        "quaternary_scatter",
+        "quaternary_line",
     }:
         return "Scientific projections"
     if name in {
-        "energy_diagram", "nmr_spectrum", "ir_spectrum", "ms_mirror", "spectrum",
-        "cyclic_voltammetry", "nyquist", "arrhenius", "tie_line", "molecule2d",
+        "energy_diagram",
+        "nmr_spectrum",
+        "ir_spectrum",
+        "ms_mirror",
+        "spectrum",
+        "cyclic_voltammetry",
+        "nyquist",
+        "arrhenius",
+        "tie_line",
+        "molecule2d",
     }:
         return "Chemistry & spectroscopy"
     if name in {
-        "stat_annotate", "kaplan_meier", "dose_response", "manhattan", "miami",
-        "dotplot", "gene_track", "seqlogo", "phylo_tree", "oncoprint",
-        "waterfall", "swimmer", "ramachandran", "circos", "circos_bed", "bed",
+        "stat_annotate",
+        "kaplan_meier",
+        "dose_response",
+        "manhattan",
+        "miami",
+        "dotplot",
+        "gene_track",
+        "seqlogo",
+        "phylo_tree",
+        "oncoprint",
+        "waterfall",
+        "swimmer",
+        "ramachandran",
+        "circos",
+        "circos_bed",
+        "bed",
         "cytometry_gate",
     }:
         return "Biosciences & clinical"
     if name in {
-        "plot3d", "scatter3d", "plot_surface", "plot_wireframe", "bar3d",
-        "quiver3d", "contour3d", "voxels", "view_init",
+        "plot3d",
+        "scatter3d",
+        "plot_surface",
+        "plot_wireframe",
+        "bar3d",
+        "quiver3d",
+        "contour3d",
+        "voxels",
+        "view_init",
     }:
         return "3D plotting"
     if name in {
-        "add_beam", "add_scalebar", "get_coords_overlay", "pixel_to_world",
-        "world_to_pixel", "set_global", "coastlines", "gridlines",
-        "basemap", "choropleth", "geo_raster", "geo_vector", "great_circle", "tissot",
-        "north_arrow", "geo_scalebar", "hawkeye",
+        "add_beam",
+        "add_scalebar",
+        "get_coords_overlay",
+        "pixel_to_world",
+        "world_to_pixel",
+        "set_global",
+        "coastlines",
+        "gridlines",
+        "basemap",
+        "choropleth",
+        "geo_raster",
+        "geo_vector",
+        "great_circle",
+        "tissot",
+        "north_arrow",
+        "geo_scalebar",
+        "hawkeye",
     } or name.startswith("wcs"):
         return "Geo & astronomy (WCS)"
     if name in {
-        "colorbar", "legend", "panel", "panel_axes", "inset", "inset_axes",
-        "twinx", "twiny", "altx", "alty", "dualx", "dualy", "secondary_xaxis",
-        "secondary_yaxis", "indicate_inset_zoom",
+        "colorbar",
+        "legend",
+        "panel",
+        "panel_axes",
+        "inset",
+        "inset_axes",
+        "twinx",
+        "twiny",
+        "altx",
+        "alty",
+        "dualx",
+        "dualy",
+        "secondary_xaxis",
+        "secondary_yaxis",
+        "indicate_inset_zoom",
     }:
         return "Guides, panels & twins"
     if name in {
-        "text", "annotate", "adjust_text", "arrow", "curvedtext", "add_patch", "add_artist",
-        "add_collection", "add_line",
+        "text",
+        "annotate",
+        "adjust_text",
+        "arrow",
+        "curvedtext",
+        "add_patch",
+        "add_artist",
+        "add_collection",
+        "add_line",
     }:
         return "Text & patches"
     return "Formatting & axes state"
@@ -3288,19 +4608,31 @@ def build_entry(
         curated_param_docs = curated.get("param_docs")
         if isinstance(curated_param_docs, dict):
             doc_params = {**doc_params, **curated_param_docs}
-        params, ret_ann = extract_params(resolved, drop_first=drop_first, doc_params=doc_params)
+        params, ret_ann = extract_params(
+            resolved, drop_first=drop_first, doc_params=doc_params
+        )
         returns = curated.get("returns") or ret_doc or ret_ann
         if kind == "property":
             sig_short = symbol
             sig_full = f"{symbol} -> {returns}" if returns else symbol
         else:
-            sig_short = format_sig(symbol, params, max_len=92) if callable(resolved) else symbol
-            sig_full = format_sig(symbol, params, max_len=800) if callable(resolved) else symbol
+            sig_short = (
+                format_sig(symbol, params, max_len=92) if callable(resolved) else symbol
+            )
+            sig_full = (
+                format_sig(symbol, params, max_len=800)
+                if callable(resolved)
+                else symbol
+            )
     else:
         summary = raw_desc
         full_desc = raw_desc
         curated_params = curated.get("params")
-        params = [dict(p) for p in curated_params] if isinstance(curated_params, list) else []
+        params = (
+            [dict(p) for p in curated_params]
+            if isinstance(curated_params, list)
+            else []
+        )
         sig_short = raw_sig or symbol
         sig_full = raw_sig or symbol
         returns = curated.get("returns", "")
@@ -3339,7 +4671,11 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
         kind = (
             "module"
             if inspect.ismodule(obj)
-            else ("class" if inspect.isclass(obj) else ("function" if callable(obj) else "object"))
+            else (
+                "class"
+                if inspect.isclass(obj)
+                else ("function" if callable(obj) else "object")
+            )
         )
         top_entries.append(
             build_entry(
@@ -3407,7 +4743,9 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
                     name=name,
                     lang="python",
                     section="Python Figure",
-                    group="Export & viewer" if name.startswith(("to_", "save", "show", "render")) else "Figure method",
+                    group="Export & viewer"
+                    if name.startswith(("to_", "save", "show", "render"))
+                    else "Figure method",
                     kind="method",
                     obj=member,
                     drop_first=True,
@@ -3452,7 +4790,14 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
 
 def extract_rust_api() -> list[dict[str, Any]]:
     src_dir = REPO_ROOT / "crates" / "plotato" / "src"
-    preferred_order = ["lib.rs", "figure.rs", "axes.rs", "group.rs", "index.rs", "error.rs"]
+    preferred_order = [
+        "lib.rs",
+        "figure.rs",
+        "axes.rs",
+        "group.rs",
+        "index.rs",
+        "error.rs",
+    ]
     files: list[Path] = []
     for fname in preferred_order:
         p = src_dir / fname
@@ -3513,7 +4858,11 @@ def extract_julia_api() -> list[dict[str, Any]]:
     m_exp = re.search(r"export\s+([\s\S]*?)\n\n", src)
     exported: list[str] = []
     if m_exp:
-        exported = [tok.strip() for tok in m_exp.group(1).replace("\n", ",").split(",") if tok.strip()]
+        exported = [
+            tok.strip()
+            for tok in m_exp.group(1).replace("\n", ",").split(",")
+            if tok.strip()
+        ]
 
     entries: list[dict[str, Any]] = []
     for sym in exported:
@@ -3534,8 +4883,23 @@ def extract_julia_api() -> list[dict[str, Any]]:
                         if s and not s.startswith(sym):
                             desc = s
                             break
-        group = "Export" if sym in ("to_svg", "to_png", "to_png_cpu", "to_pdf", "to_html", "to_embed_html", "savefig") else (
-            "Plotting" if sym.endswith("!") and sym not in ("free!", "set_library!") else "Figure & runtime"
+        group = (
+            "Export"
+            if sym
+            in (
+                "to_svg",
+                "to_png",
+                "to_png_cpu",
+                "to_pdf",
+                "to_html",
+                "to_embed_html",
+                "savefig",
+            )
+            else (
+                "Plotting"
+                if sym.endswith("!") and sym not in ("free!", "set_library!")
+                else "Figure & runtime"
+            )
         )
         entries.append(
             build_entry(
@@ -3561,7 +4925,12 @@ def extract_c_abi() -> list[dict[str, Any]]:
         re.DOTALL,
     )
     for m in pattern.finditer(src):
-        raw_doc, ret, name, args = m.group(1) or "", m.group(2).strip(), m.group(3), m.group(4)
+        raw_doc, ret, name, args = (
+            m.group(1) or "",
+            m.group(2).strip(),
+            m.group(3),
+            m.group(4),
+        )
         sig = re.sub(r"\s+", " ", f"{ret} {name}({args.strip()})")
         desc = ""
         if raw_doc:
@@ -3570,7 +4939,15 @@ def extract_c_abi() -> list[dict[str, Any]]:
                 if s:
                     desc = s
                     break
-        group = "Rendering" if "render" in name else ("Memory & errors" if ("free" in name or "error" in name) else "Figure & series")
+        group = (
+            "Rendering"
+            if "render" in name
+            else (
+                "Memory & errors"
+                if ("free" in name or "error" in name)
+                else "Figure & series"
+            )
+        )
         entries.append(
             build_entry(
                 slug=make_slug("c", name),
@@ -3599,11 +4976,36 @@ def extract_projections() -> list[dict[str, Any]]:
             "full_desc": "Creates a global Robinson map projection inside plotato-geo without Cartopy, GEOS, or PROJ. Supports filled contours, coastlines, country borders, land/ocean fills, and labeled lat/lon graticules.",
             "icon": "/generated/plot_types/proj_robin.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"robin"', "desc": "Selects the Robinson world projection."},
-                {"name": "lon_0", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees (via proj_kw)."},
-                {"name": "coast", "type": "bool", "default": "False", "desc": "Draw Natural Earth coastlines (via ax.format)."},
-                {"name": "borders", "type": "bool", "default": "False", "desc": "Draw country borders (via ax.format)."},
-                {"name": "lonlines / latlines", "type": "float", "default": "60 / 30", "desc": "Graticule meridian and parallel spacing in degrees."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"robin"',
+                    "desc": "Selects the Robinson world projection.",
+                },
+                {
+                    "name": "lon_0",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Central meridian longitude in degrees (via proj_kw).",
+                },
+                {
+                    "name": "coast",
+                    "type": "bool",
+                    "default": "False",
+                    "desc": "Draw Natural Earth coastlines (via ax.format).",
+                },
+                {
+                    "name": "borders",
+                    "type": "bool",
+                    "default": "False",
+                    "desc": "Draw country borders (via ax.format).",
+                },
+                {
+                    "name": "lonlines / latlines",
+                    "type": "float",
+                    "default": "60 / 30",
+                    "desc": "Graticule meridian and parallel spacing in degrees.",
+                },
             ],
             "returns": "(fig, ax) with a GeoAxes backed by plotato-geo.",
             "example": """import numpy as np
@@ -3629,10 +5031,30 @@ fig.save("robinson.png")""",
             "full_desc": "Renders Earth as viewed from space with native horizon clipping of continents, coastlines, and data polygons inside plotato-geo.",
             "icon": "/generated/plot_types/proj_ortho.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"ortho"', "desc": "Selects the orthographic globe projection."},
-                {"name": "lon_0", "type": "float", "default": "0.0", "desc": "Center longitude facing the viewer in degrees."},
-                {"name": "lat_0", "type": "float", "default": "0.0", "desc": "Center latitude facing the viewer in degrees."},
-                {"name": "land / ocean", "type": "bool", "default": "False", "desc": "Fill Natural Earth land and ocean polygons via ax.format()."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"ortho"',
+                    "desc": "Selects the orthographic globe projection.",
+                },
+                {
+                    "name": "lon_0",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Center longitude facing the viewer in degrees.",
+                },
+                {
+                    "name": "lat_0",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Center latitude facing the viewer in degrees.",
+                },
+                {
+                    "name": "land / ocean",
+                    "type": "bool",
+                    "default": "False",
+                    "desc": "Fill Natural Earth land and ocean polygons via ax.format().",
+                },
             ],
             "returns": "(fig, ax) with an orthographic GeoAxes.",
             "example": """import plotato as plt
@@ -3650,10 +5072,30 @@ fig.save("globe.svg")""",
             "full_desc": "Plots curves, scatter points, bars, and filled sectors in polar coordinates (radians, radius) with native circular gridlines and degree labels.",
             "icon": "/generated/plot_types/polar.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"polar"', "desc": "Creates a polar axes."},
-                {"name": "theta0", "type": "str", "default": '"E"', "desc": "Direction of 0 degrees ('E', 'N', 'W', 'S') via ax.format()."},
-                {"name": "thetadir", "type": "int", "default": "1", "desc": "1 for counter-clockwise, -1 for clockwise angles."},
-                {"name": "rlim", "type": "tuple", "default": "auto", "desc": "Radial axis limits (rmin, rmax)."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"polar"',
+                    "desc": "Creates a polar axes.",
+                },
+                {
+                    "name": "theta0",
+                    "type": "str",
+                    "default": '"E"',
+                    "desc": "Direction of 0 degrees ('E', 'N', 'W', 'S') via ax.format().",
+                },
+                {
+                    "name": "thetadir",
+                    "type": "int",
+                    "default": "1",
+                    "desc": "1 for counter-clockwise, -1 for clockwise angles.",
+                },
+                {
+                    "name": "rlim",
+                    "type": "tuple",
+                    "default": "auto",
+                    "desc": "Radial axis limits (rmin, rmax).",
+                },
             ],
             "returns": "(fig, ax) with a PolarAxes.",
             "example": """import numpy as np
@@ -3676,9 +5118,24 @@ fig.save("polar.svg")""",
             "full_desc": "Built-in scientific Taylor diagram displaying standard deviation radially, Pearson correlation azimuthally, and centered RMS contours around a reference observation.",
             "icon": "/generated/plot_types/taylor.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"taylor"', "desc": "Creates a Taylor diagram quadrant or hemisphere."},
-                {"name": "ref_std", "type": "float", "default": "1.0", "desc": "Reference observation standard deviation."},
-                {"name": "rlim", "type": "tuple", "default": "auto", "desc": "Maximum standard deviation radius."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"taylor"',
+                    "desc": "Creates a Taylor diagram quadrant or hemisphere.",
+                },
+                {
+                    "name": "ref_std",
+                    "type": "float",
+                    "default": "1.0",
+                    "desc": "Reference observation standard deviation.",
+                },
+                {
+                    "name": "rlim",
+                    "type": "tuple",
+                    "default": "auto",
+                    "desc": "Maximum standard deviation radius.",
+                },
             ],
             "returns": "(fig, ax) with a TaylorAxes.",
             "example": """import numpy as np
@@ -3700,11 +5157,36 @@ fig.save("taylor.svg")""",
             "full_desc": "Evaluates FITS WCS projections and SIP polynomial distortions natively in Rust to < 1e-6 deg agreement with Astropy wcslib. Draws curved sexagesimal RA/Dec graticules, Galactic/FK5/ICRS/Ecliptic overlays, synthesized radio beams (ax.add_beam), and angular scalebars (ax.add_scalebar).",
             "icon": "/generated/plot_types/wcs.svg",
             "params": [
-                {"name": "projection", "type": "astropy.wcs.WCS", "default": "", "desc": "An Astropy WCS object (2D, or 3D/4D spectral cube with slices=)."},
-                {"name": "slices", "type": "tuple", "default": "None", "desc": "Slice selector for 3D/4D FITS cubes, e.g. ('x', 'y', 10)."},
-                {"name": "ax.add_beam", "type": "method", "default": "", "desc": "Draw a synthesized radio beam ellipse (accepts astropy.units.Quantity)."},
-                {"name": "ax.add_scalebar", "type": "method", "default": "", "desc": "Draw an angular scalebar (accepts astropy.units.Quantity)."},
-                {"name": "ax.get_coords_overlay", "type": "method", "default": "", "desc": "Overlay 'galactic', 'fk5', 'icrs', or 'ecliptic' coordinates."},
+                {
+                    "name": "projection",
+                    "type": "astropy.wcs.WCS",
+                    "default": "",
+                    "desc": "An Astropy WCS object (2D, or 3D/4D spectral cube with slices=).",
+                },
+                {
+                    "name": "slices",
+                    "type": "tuple",
+                    "default": "None",
+                    "desc": "Slice selector for 3D/4D FITS cubes, e.g. ('x', 'y', 10).",
+                },
+                {
+                    "name": "ax.add_beam",
+                    "type": "method",
+                    "default": "",
+                    "desc": "Draw a synthesized radio beam ellipse (accepts astropy.units.Quantity).",
+                },
+                {
+                    "name": "ax.add_scalebar",
+                    "type": "method",
+                    "default": "",
+                    "desc": "Draw an angular scalebar (accepts astropy.units.Quantity).",
+                },
+                {
+                    "name": "ax.get_coords_overlay",
+                    "type": "method",
+                    "default": "",
+                    "desc": "Overlay 'galactic', 'fk5', 'icrs', or 'ecliptic' coordinates.",
+                },
             ],
             "returns": "(fig, ax) with a native Rust WCSAxes.",
             "example": """import numpy as np
@@ -3738,15 +5220,60 @@ fig.save("wcs_sky.pdf")""",
             "full_desc": "Creates an equilateral ternary diagram axes for three-component barycentric coordinates (t, l, r). Plotato normalizes each triplet automatically and supports plot, scatter, fill, text, tricontour, and tricontourf directly in (t, l, r) coordinates. Set vertex labels with proj_kw or ax.set_tlabel(), ax.set_llabel(), and ax.set_rlabel().",
             "icon": "/generated/plot_types/ternary.svg",
             "params": [
-                {"name": "scale", "type": "float", "default": "1.0", "desc": "Simplex sum for tick labels and coordinate scaling (e.g. 1.0 or 100.0)."},
-                {"name": "nticks", "type": "int", "default": "5", "desc": "Number of divisions along each triangle edge (minimum 2)."},
-                {"name": "grid", "type": "bool", "default": "True", "desc": "Draw dashed 3-way constant-component gridlines across the triangle."},
-                {"name": "show_ticks", "type": "bool", "default": "True", "desc": "Draw tick marks and numeric tick labels along all three edges."},
-                {"name": "tlabel", "type": "str | None", "default": "None", "desc": "Label for the top vertex (t = scale). Also settable via ax.set_tlabel()."},
-                {"name": "llabel", "type": "str | None", "default": "None", "desc": "Label for the bottom-left vertex (l = scale). Also settable via ax.set_llabel()."},
-                {"name": "rlabel", "type": "str | None", "default": "None", "desc": "Label for the bottom-right vertex (r = scale). Also settable via ax.set_rlabel()."},
-                {"name": "edgecolor", "type": "str | None", "default": "None", "desc": "Color of the outer equilateral triangle border and edge tick marks."},
-                {"name": "gridcolor", "type": "str | None", "default": "None", "desc": "Color of the internal 3-way dashed gridlines."},
+                {
+                    "name": "scale",
+                    "type": "float",
+                    "default": "1.0",
+                    "desc": "Simplex sum for tick labels and coordinate scaling (e.g. 1.0 or 100.0).",
+                },
+                {
+                    "name": "nticks",
+                    "type": "int",
+                    "default": "5",
+                    "desc": "Number of divisions along each triangle edge (minimum 2).",
+                },
+                {
+                    "name": "grid",
+                    "type": "bool",
+                    "default": "True",
+                    "desc": "Draw dashed 3-way constant-component gridlines across the triangle.",
+                },
+                {
+                    "name": "show_ticks",
+                    "type": "bool",
+                    "default": "True",
+                    "desc": "Draw tick marks and numeric tick labels along all three edges.",
+                },
+                {
+                    "name": "tlabel",
+                    "type": "str | None",
+                    "default": "None",
+                    "desc": "Label for the top vertex (t = scale). Also settable via ax.set_tlabel().",
+                },
+                {
+                    "name": "llabel",
+                    "type": "str | None",
+                    "default": "None",
+                    "desc": "Label for the bottom-left vertex (l = scale). Also settable via ax.set_llabel().",
+                },
+                {
+                    "name": "rlabel",
+                    "type": "str | None",
+                    "default": "None",
+                    "desc": "Label for the bottom-right vertex (r = scale). Also settable via ax.set_rlabel().",
+                },
+                {
+                    "name": "edgecolor",
+                    "type": "str | None",
+                    "default": "None",
+                    "desc": "Color of the outer equilateral triangle border and edge tick marks.",
+                },
+                {
+                    "name": "gridcolor",
+                    "type": "str | None",
+                    "default": "None",
+                    "desc": "Color of the internal 3-way dashed gridlines.",
+                },
             ],
             "returns": "(fig, ax) with a ternary-configured Axes.",
             "example": """import numpy as np
@@ -3777,8 +5304,18 @@ fig.save("ternary.svg")""",
             "full_desc": "Projects longitude and latitude onto the equal-area HEALPix (H=4, K=3) layout with an equatorial cylindrical belt and four triangular polar facets per hemisphere.",
             "icon": "/generated/plot_types/healpix.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"healpix"', "desc": "Selects the HEALPix equal-area projection (alias: 'hpx')."},
-                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees (via proj_kw)."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"healpix"',
+                    "desc": "Selects the HEALPix equal-area projection (alias: 'hpx').",
+                },
+                {
+                    "name": "center_lon",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Central meridian longitude in degrees (via proj_kw).",
+                },
             ],
             "returns": "(fig, ax) with a HEALPix GeoAxes.",
             "example": """import plotato as plt
@@ -3797,7 +5334,12 @@ fig.save("healpix.svg")""",
             "full_desc": "Centers the world map on Antarctica (66.95 deg E, 49.56 deg S) inside a conformal Adams square so the Pacific, Atlantic, Indian, and Southern oceans appear unbroken.",
             "icon": "/generated/plot_types/spilhaus.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"spilhaus"', "desc": "Selects the Spilhaus ocean-centered square projection."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"spilhaus"',
+                    "desc": "Selects the Spilhaus ocean-centered square projection.",
+                },
             ],
             "returns": "(fig, ax) with a Spilhaus GeoAxes.",
             "example": """import plotato as plt
@@ -3816,9 +5358,24 @@ fig.save("spilhaus.svg")""",
             "full_desc": "Projects regions stretched along an oblique great circle with minimal conformal distortion along the specified azimuth.",
             "icon": "/generated/plot_types/proj_robin.svg",
             "params": [
-                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Center longitude in degrees."},
-                {"name": "center_lat", "type": "float", "default": "0.0", "desc": "Center latitude in degrees."},
-                {"name": "azimuth_deg", "type": "float", "default": "0.0", "desc": "Azimuth east of north along the central great circle."},
+                {
+                    "name": "center_lon",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Center longitude in degrees.",
+                },
+                {
+                    "name": "center_lat",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Center latitude in degrees.",
+                },
+                {
+                    "name": "azimuth_deg",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Azimuth east of north along the central great circle.",
+                },
             ],
             "returns": "(fig, ax) with an Oblique Mercator GeoAxes.",
             "example": """import plotato as plt
@@ -3841,8 +5398,18 @@ fig.save("omerc.svg")""",
             "full_desc": "Balances area and shape distortion for thematic world maps. Aliases: 'ne1', 'natural_earth2', 'ne2'.",
             "icon": "/generated/plot_types/proj_robin.svg",
             "params": [
-                {"name": "proj", "type": "str", "default": '"natural_earth"', "desc": "Selects Natural Earth I ('ne1') or Natural Earth II ('natural_earth2', 'ne2')."},
-                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees."},
+                {
+                    "name": "proj",
+                    "type": "str",
+                    "default": '"natural_earth"',
+                    "desc": "Selects Natural Earth I ('ne1') or Natural Earth II ('natural_earth2', 'ne2').",
+                },
+                {
+                    "name": "center_lon",
+                    "type": "float",
+                    "default": "0.0",
+                    "desc": "Central meridian longitude in degrees.",
+                },
             ],
             "returns": "(fig, ax) with a Natural Earth GeoAxes.",
             "example": """import plotato as plt
@@ -3919,7 +5486,9 @@ def preserve_curated_fields(
             entry["params"] = prev_params
         elif cur_params and prev_params:
             prev_by_name = {
-                p["name"]: p for p in prev_params if isinstance(p, dict) and p.get("name")
+                p["name"]: p
+                for p in prev_params
+                if isinstance(p, dict) and p.get("name")
             }
             for param in cur_params:
                 prev_p = prev_by_name.get(param["name"])
@@ -3930,7 +5499,9 @@ def preserve_curated_fields(
                 prev_desc = prev_p.get("desc", "")
                 raw_name = param["name"].lstrip("*")
                 cur_desc = param.get("desc", "")
-                if prev_desc and (not cur_desc or cur_desc == COMMON_PARAM_DOCS.get(raw_name, "")):
+                if prev_desc and (
+                    not cur_desc or cur_desc == COMMON_PARAM_DOCS.get(raw_name, "")
+                ):
                     param["desc"] = prev_desc
 
         prev_example = prev.get("example", "")
@@ -3943,7 +5514,8 @@ def preserve_curated_fields(
 
         prev_returns = prev.get("returns", "")
         if prev_returns and (
-            not entry.get("returns") or len(prev_returns) > len(entry.get("returns", ""))
+            not entry.get("returns")
+            or len(prev_returns) > len(entry.get("returns", ""))
         ):
             entry["returns"] = prev_returns
 
@@ -3984,7 +5556,10 @@ def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
             "python_figure": len(py["figure"]),
             "python_axes": len(py["axes"]),
             "projections": len(projs),
-            "python_total": len(py["top_level"]) + len(py["figure"]) + len(py["axes"]) + len(projs),
+            "python_total": len(py["top_level"])
+            + len(py["figure"])
+            + len(py["axes"])
+            + len(projs),
             "rust": len(rs),
             "julia": len(jl),
             "c_abi": len(c_abi),
@@ -4002,7 +5577,10 @@ def check_api_docs() -> int:
     """Verify api_reference.json covers every public Python API, has valid explorer slugs, and has no drift."""
     errors: list[str] = []
     if not OUT_JSON.exists():
-        print(f"ERROR: {OUT_JSON} does not exist. Run generate_api_index.py first.", file=sys.stderr)
+        print(
+            f"ERROR: {OUT_JSON} does not exist. Run generate_api_index.py first.",
+            file=sys.stderr,
+        )
         return 1
 
     on_disk = json.loads(OUT_JSON.read_text(encoding="utf-8"))
@@ -4018,17 +5596,23 @@ def check_api_docs() -> int:
     missing_ax = sorted(
         name
         for name, member in inspect.getmembers(Axes)
-        if not name.startswith("_") and (isinstance(member, property) or callable(member)) and name not in disk_ax_names
+        if not name.startswith("_")
+        and (isinstance(member, property) or callable(member))
+        and name not in disk_ax_names
     )
     missing_fig = sorted(
         name
         for name, member in inspect.getmembers(Figure)
-        if not name.startswith("_") and (isinstance(member, property) or callable(member)) and name not in disk_fig_names
+        if not name.startswith("_")
+        and (isinstance(member, property) or callable(member))
+        and name not in disk_fig_names
     )
     missing_top = sorted(
         f"plt.{name}"
         for name in getattr(plt, "__all__", [])
-        if not name.startswith("_") and getattr(plt, name, None) is not None and f"plt.{name}" not in disk_top_symbols
+        if not name.startswith("_")
+        and getattr(plt, name, None) is not None
+        and f"plt.{name}" not in disk_top_symbols
     )
     missing_sub: list[str] = []
     for mod_name, mod_obj, _ in SCI_SUBMODULES:
@@ -4040,13 +5624,21 @@ def check_api_docs() -> int:
                 missing_sub.append(sym)
 
     if missing_ax:
-        errors.append(f"Undocumented Axes members ({len(missing_ax)}): {', '.join(missing_ax[:20])}")
+        errors.append(
+            f"Undocumented Axes members ({len(missing_ax)}): {', '.join(missing_ax[:20])}"
+        )
     if missing_fig:
-        errors.append(f"Undocumented Figure members ({len(missing_fig)}): {', '.join(missing_fig[:20])}")
+        errors.append(
+            f"Undocumented Figure members ({len(missing_fig)}): {', '.join(missing_fig[:20])}"
+        )
     if missing_top:
-        errors.append(f"Undocumented plotato.__all__ symbols ({len(missing_top)}): {', '.join(missing_top[:20])}")
+        errors.append(
+            f"Undocumented plotato.__all__ symbols ({len(missing_top)}): {', '.join(missing_top[:20])}"
+        )
     if missing_sub:
-        errors.append(f"Undocumented scientific submodule symbols ({len(missing_sub)}): {', '.join(missing_sub[:20])}")
+        errors.append(
+            f"Undocumented scientific submodule symbols ({len(missing_sub)}): {', '.join(missing_sub[:20])}"
+        )
 
     # 2. Verify every slug referenced in ApiNetworkExplorer.astro exists in api_reference.json
     disk_slugs = set(existing.keys())
@@ -4098,7 +5690,9 @@ def check_api_docs() -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate or verify Plotato API reference JSON.")
+    parser = argparse.ArgumentParser(
+        description="Generate or verify Plotato API reference JSON."
+    )
     parser.add_argument(
         "--check",
         action="store_true",
@@ -4113,7 +5707,9 @@ def main() -> None:
     OUT_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print("Generated rich API reference:", payload["counts"])
     cq = next(e for e in payload["python"]["axes"] if e["name"] == "curved_quiver")
-    print(f"Sample ax.curved_quiver -> slug={cq['slug']}, params={len(cq['params'])}, icon={cq['icon']}")
+    print(
+        f"Sample ax.curved_quiver -> slug={cq['slug']}, params={len(cq['params'])}, icon={cq['icon']}"
+    )
 
 
 if __name__ == "__main__":

@@ -4,9 +4,10 @@
 use std::collections::HashSet;
 
 use plotato_core::{
-    AxesProjection, AxesSpec, CoreError, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    LabelPlacementConfig, LabelPlacementInput, PlacedLabel, ScaleKind, apply_adjust_text,
-    apply_adjust_text_with_bounds, apply_geo_raster,
+    AxesProjection, AxesSpec, CoreError, DatashadeConfig, DatashadeResult, GeoProjection,
+    GeoRasterConfig, GeoRasterExtent, LabelPlacementConfig, LabelPlacementInput, PlacedLabel,
+    ScaleKind, apply_adjust_text, apply_adjust_text_with_bounds, apply_datashade_categorical,
+    apply_datashade_lines, apply_datashade_points, apply_geo_raster,
 };
 use plotato_layout::{AxesLayout, Rect, solve_layout};
 use plotato_style::{Color, JournalPreset, parse_color_with_cycle};
@@ -378,6 +379,65 @@ impl<'a> AxesHandle<'a> {
             extent,
             cfg,
             &theme,
+        )?)
+    }
+
+    /// Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a
+    /// transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.
+    pub fn datashade(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        values: Option<&[f64]>,
+        cfg: &DatashadeConfig,
+    ) -> Result<DatashadeResult, PlotatoError> {
+        Ok(apply_datashade_points(
+            self.spec,
+            self.axes_id,
+            x.as_ref(),
+            y.as_ref(),
+            values,
+            cfg,
+        )?)
+    }
+
+    /// Rasterize and shade large 2D polylines `(x, y)` (splitting on `NaN`/`Inf`) onto a
+    /// transparent-background RGBA raster layer.
+    pub fn datashade_lines(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        values: Option<&[f64]>,
+        cfg: &DatashadeConfig,
+    ) -> Result<DatashadeResult, PlotatoError> {
+        Ok(apply_datashade_lines(
+            self.spec,
+            self.axes_id,
+            x.as_ref(),
+            y.as_ref(),
+            values,
+            cfg,
+        )?)
+    }
+
+    /// Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
+    /// RGBA8 colors onto a transparent-background raster layer.
+    pub fn datashade_categorical(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        categories: impl AsRef<[u32]>,
+        colors: &[[u8; 4]],
+        cfg: &DatashadeConfig,
+    ) -> Result<DatashadeResult, PlotatoError> {
+        Ok(apply_datashade_categorical(
+            self.spec,
+            self.axes_id,
+            x.as_ref(),
+            y.as_ref(),
+            categories.as_ref(),
+            colors,
+            cfg,
         )?)
     }
 
@@ -1551,5 +1611,52 @@ mod tests {
         let layout = plotato_layout::solve_layout(fig.spec()).expect("layout");
         let scene = plotato_render_wgpu::SceneCache::build(fig.spec(), &layout).expect("scene");
         assert!(!scene.items.is_empty());
+    }
+
+    #[test]
+    fn sci_datashade_points_lines_and_categorical_roundtrip() {
+        let xs: Vec<f64> = (0..1000).map(|i| (i as f64) * 0.01).collect();
+        let ys: Vec<f64> = xs.iter().map(|&v| v.sin()).collect();
+        let cats: Vec<u32> = (0..1000).map(|i| (i % 3) as u32).collect();
+        let colors = [[230, 25, 75, 255], [0, 130, 200, 255], [60, 180, 75, 255]];
+
+        let mut fig = subplots(1, 3);
+        fig.size_in(10.0, 3.5);
+
+        let cfg = DatashadeConfig {
+            nx: 120,
+            ny: 80,
+            cmap: "fire".to_string(),
+            ..DatashadeConfig::default()
+        };
+        let r0 = fig.axes(0).datashade(&xs, &ys, None, &cfg).expect("points");
+        assert_eq!(r0.total_binned, 1000);
+        let r1 = fig
+            .axes(1)
+            .datashade_lines(&xs, &ys, None, &cfg)
+            .expect("lines");
+        assert!(r1.total_binned > 100);
+        let r2 = fig
+            .axes(2)
+            .datashade_categorical(&xs, &ys, &cats, &colors, &cfg)
+            .expect("categorical");
+        assert_eq!(r2.total_binned, 1000);
+
+        let layout = plotato_layout::solve_layout(fig.spec()).expect("layout");
+        assert!(
+            plotato_render_wgpu::can_render_direct_cpu(fig.spec(), &layout),
+            "datashaded Cartesian figure should take fast direct CPU raster path"
+        );
+        assert!(
+            fig.to_svg()
+                .expect("svg")
+                .contains("data:image/png;base64,")
+        );
+        assert!(fig.to_pdf().expect("pdf").starts_with(b"%PDF-"));
+        assert!(
+            fig.to_png_cpu(96.0)
+                .expect("cpu png")
+                .starts_with(b"\x89PNG\r\n\x1a\n")
+        );
     }
 }

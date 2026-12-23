@@ -2056,6 +2056,8 @@ class Figure:
         else:
             self._grid = None
         self._external_slots: dict[int, Any] = {}
+        self._datashade_axes: dict[int, Any] = {}
+        self._live_axes_wrappers: weakref.WeakSet[Any] = weakref.WeakSet(self._axes)
         self._guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]] = {}
         self._pending_1d_colorbars: dict[
             tuple[tuple[Any, ...], str], dict[str, Any]
@@ -2468,20 +2470,105 @@ class Figure:
         if _CURRENT_FIGURE is self:
             _CURRENT_FIGURE = None
 
+    def _axes_id_exists(self, aid: int) -> bool:
+        try:
+            self._handle.inset_descendant_ids(aid)
+            return True
+        except ValueError:
+            return False
+
     def delaxes(self, ax: Axes) -> None:
         """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
+        if isinstance(ax, Axes) and getattr(ax, "_figure", None) is not self:
+            raise ValueError(
+                "Cannot remove an Axes that does not belong to this Figure"
+            )
         ax_id = ax._id if isinstance(ax, Axes) else int(ax)
         self._axes = [a for a in self._axes if a._id != ax_id]
         self._handle.remove_axes(ax_id)
 
+        candidate_ids: set[int] = {ax_id}
+        candidate_ids.update(self._datashade_axes.keys())
+        candidate_ids.update(self._external_slots.keys())
+        for _, tkey, _ in self._guide_queue:
+            if tkey[0] == "axes":
+                candidate_ids.add(int(tkey[1]))
+        for tkey, _ in self._pending_1d_colorbars:
+            if tkey[0] == "axes":
+                candidate_ids.add(int(tkey[1]))
+
+        visited_axes: list[Axes] = []
+        seen_objs: set[int] = set()
+        walk_stack: list[Axes] = list(self._axes)
+        walk_stack.extend(self._datashade_axes.values())
+        walk_stack.extend(self._live_axes_wrappers)
+        if isinstance(ax, Axes):
+            walk_stack.append(ax)
+        while walk_stack:
+            cur = walk_stack.pop()
+            if id(cur) in seen_objs:
+                continue
+            seen_objs.add(id(cur))
+            visited_axes.append(cur)
+            candidate_ids.add(cur._id)
+            walk_stack.extend(getattr(cur, "_insets", ()))
+            walk_stack.extend(ins for ins, _ in getattr(cur, "_data_insets", ()))
+            for plist in getattr(cur, "_panel_dict", {}).values():
+                walk_stack.extend(plist)
+
+        deleted_ids = {
+            aid
+            for aid in candidate_ids
+            if aid == ax_id or not self._axes_id_exists(aid)
+        }
+        for cur in visited_axes:
+            if cur._id in deleted_ids:
+                self._live_axes_wrappers.discard(cur)
+                cur._datashade_layers.clear()
+                cur._insets.clear()
+                cur._data_insets.clear()
+                for plist in cur._panel_dict.values():
+                    plist.clear()
+            else:
+                if cur._insets:
+                    cur._insets = [
+                        ins for ins in cur._insets if ins._id not in deleted_ids
+                    ]
+                if cur._data_insets:
+                    cur._data_insets = [
+                        (ins, box)
+                        for ins, box in cur._data_insets
+                        if ins._id not in deleted_ids
+                    ]
+                for side_k, plist in cur._panel_dict.items():
+                    if plist:
+                        cur._panel_dict[side_k] = [
+                            p for p in plist if p._id not in deleted_ids
+                        ]
+        for ds_aid in deleted_ids:
+            sub_ds_ax = self._datashade_axes.pop(ds_aid, None)
+            if sub_ds_ax is not None and hasattr(sub_ds_ax, "_datashade_layers"):
+                sub_ds_ax._datashade_layers.clear()
+            self._external_slots.pop(ds_aid, None)
+
         for qkey in list(self._guide_queue.keys()):
             _, tkey, _ = qkey
-            if tkey[0] == "axes" and tkey[1] == ax_id:
-                del self._guide_queue[qkey]
+            if tkey[0] == "axes" and tkey[1] in deleted_ids:
+                slot = self._guide_queue.pop(qkey, None)
+                if slot is not None:
+                    for p in slot.get("proxies", ()):
+                        p._bind_id(None)
         for pkey in list(self._pending_1d_colorbars.keys()):
             tkey, _ = pkey
-            if tkey[0] == "axes" and tkey[1] == ax_id:
-                del self._pending_1d_colorbars[pkey]
+            if tkey[0] == "axes" and tkey[1] in deleted_ids:
+                slot = self._pending_1d_colorbars.pop(pkey, None)
+                if slot is not None:
+                    for p in slot.get("proxies", ()):
+                        p._bind_id(None)
+
+        self._handle.prune_datashade_colormaps(
+            keep_colormaps=self._collect_live_datashade_colormaps()
+        )
 
         if self._grid is not None:
             old_axes = self._grid._axes
@@ -2619,6 +2706,11 @@ class Figure:
         self._is_fresh_figure = False
         self._guide_queue.clear()
         self._pending_1d_colorbars.clear()
+        for sub_ds_ax in self._datashade_axes.values():
+            if hasattr(sub_ds_ax, "_datashade_layers"):
+                sub_ds_ax._datashade_layers.clear()
+        self._datashade_axes.clear()
+        self._live_axes_wrappers = weakref.WeakSet(self._axes)
         for a in self._axes:
             a._figure = self
         if self._grid is not None:
@@ -4455,22 +4547,47 @@ class Figure:
             if sync_fancy_arrows_in_spec(self, fa_spec_doc):
                 self._handle.restore_from_json(json.dumps(fa_spec_doc))
 
+    def _collect_live_datashade_colormaps(self) -> list[str]:
+        """Return `__datashade_*` colormap names referenced by queued guides and live datashade layer inputs."""
+        keep: list[str] = []
+        for (guide_kind, _target_key, _loc), slot in self._guide_queue.items():
+            if guide_kind == "colorbar":
+                cm = slot.get("kw", {}).get("colormap")
+                if isinstance(cm, str) and cm.strip().lower().startswith(
+                    "__datashade_"
+                ):
+                    keep.append(cm)
+        for slot in self._pending_1d_colorbars.values():
+            cm = slot.get("kw", {}).get("colormap")
+            if isinstance(cm, str) and cm.strip().lower().startswith("__datashade_"):
+                keep.append(cm)
+        for ax in self._datashade_axes.values():
+            for layer in getattr(ax, "_datashade_layers", ()):
+                cm = layer.get("cmap")
+                if isinstance(cm, str) and cm.strip().lower().startswith(
+                    "__datashade_"
+                ):
+                    keep.append(cm)
+        return keep
+
     def _flush_guide_queue(self) -> None:
         if self._guide_queue:
             pending = list(self._guide_queue.items())
-            self._guide_queue.clear()
-            for (guide_kind, target_key, _), slot in pending:
+            for qkey, slot in pending:
+                guide_kind, target_key, _ = qkey
                 if guide_kind == "legend":
                     self._flush_legend_slot(target_key, slot)
                 elif guide_kind == "colorbar":
                     cb_id = self._emit_colorbar_from_kw(target_key, slot["kw"])
                     for p in slot.get("proxies", ()):
                         p._bind_id(cb_id)
+                self._guide_queue.pop(qkey, None)
         if self._pending_1d_colorbars:
             pending_1d = list(self._pending_1d_colorbars.items())
-            self._pending_1d_colorbars.clear()
-            for (target_key, _), slot in pending_1d:
+            for pkey, slot in pending_1d:
+                target_key, _ = pkey
                 self._flush_1d_colorbar_slot(target_key, slot)
+                self._pending_1d_colorbars.pop(pkey, None)
         self._sync_spec_for_render()
         # For spanning mosaic reference subplots with explicit `refwidth`, solve figure
         # dimensions automatically so the spanning ref subplot preserves exact `refaspect`
@@ -5030,7 +5147,16 @@ class Figure:
             if (axes_id is not None and 0 <= axes_id < len(self._axes))
             else (self._axes[0] if self._axes else None)
         )
-        return self._make_colorbar_proxy(cb_id, slot_ref, host_ax=cb_ax, fallback=self)
+        proxy = self._make_colorbar_proxy(cb_id, slot_ref, host_ax=cb_ax, fallback=self)
+        if isinstance(mappable, Mappable):
+            mappable._bind_colorbar(
+                proxy,
+                explicit_cmap=(cmap is not None),
+                explicit_vmin=(vmin is not None),
+                explicit_vmax=(vmax is not None),
+                explicit_norm=(norm is not None or levels is not None),
+            )
+        return proxy
 
     def legend(
         self,
@@ -5288,6 +5414,11 @@ class Figure:
 
     def clear(self) -> Figure:
         """Clear all axes contents, external overlays, guide queues, and suptitle on this figure."""
+        for sub_ax in list(self._datashade_axes.values()):
+            if self._axes_id_exists(sub_ax._id):
+                sub_ax.cla()
+            elif hasattr(sub_ax, "_datashade_layers"):
+                sub_ax._datashade_layers.clear()
         for ax in self._axes:
             ax.cla()
         for attr, rec_attr in (
@@ -5303,6 +5434,8 @@ class Figure:
         self._external_slots.clear()
         self._guide_queue.clear()
         self._pending_1d_colorbars.clear()
+        self._datashade_axes.clear()
+        self._handle.prune_datashade_colormaps(keep_colormaps=[])
         self._handle.set_suptitle(None)
         return self
 

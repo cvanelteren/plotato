@@ -125,7 +125,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
     };
     let span = hi - lo;
     if span.abs() < 1e-30 {
-        return None;
+        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
     }
     let raw_u = (v - lo) / span;
     if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
@@ -249,7 +249,7 @@ fn emit_norm_gradient_stops(
                 for i in 0..n_bins {
                     let lo_t = i as f64 / n_bins as f64;
                     let hi_t = (i + 1) as f64 / n_bins as f64;
-                    let col = sample_cmap(cmap, (i as f64 + 0.5) / n_bins as f64, reverse);
+                    let col = cmap.sample_discrete_bin(i, n_bins, reverse);
                     emit_gradient_stop(out, lo_t, col);
                     emit_gradient_stop(out, hi_t, col);
                 }
@@ -425,17 +425,17 @@ pub fn render_colorbar(
         for i in 0..n_bins {
             let lo_u = i as f64 / n_bins as f64;
             let hi_u = (i + 1) as f64 / n_bins as f64;
-            let raw_t = if let Some(inner) = inner_opt {
+            let col = if let Some(inner) = inner_opt {
                 let center = 0.5 * (clean[i] + clean[i + 1]);
-                if (hi_b - lo_b).abs() < 1e-30 {
+                let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
                     inner.normalize(center, lo_v, hi_v)
                 } else {
                     inner.normalize(center, lo_b, hi_b)
-                }
+                };
+                sample_cmap(cmap, raw_t, cb.reverse)
             } else {
-                (i as f64 + 0.5) / n_bins as f64
+                cmap.sample_discrete_bin(i, n_bins, cb.reverse)
             };
-            let col = sample_cmap(cmap, raw_t, cb.reverse);
             let (bx, by, bw, bh) = if cb.horizontal {
                 (
                     body.x + lo_u * body.width,

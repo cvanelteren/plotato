@@ -82,6 +82,9 @@ export Figure,
     choropleth!,
     choropleth_geojson!,
     geo_raster!,
+    datashade!,
+    datashade_lines!,
+    datashade_categorical!,
     great_circle!,
     tissot!,
     north_arrow!,
@@ -3519,6 +3522,316 @@ function geo_raster!(
         Float64(nodata),
         Csize_t(out_rows),
         Csize_t(out_cols),
+        Float64(alpha),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    datashade!(
+        ax::Axes,
+        x::AbstractVector{<:Real},
+        y::AbstractVector{<:Real};
+        values=nothing,
+        categories=nothing,
+        color_key=nothing,
+        nx=600,
+        ny=400,
+        agg="count",
+        how="eq_hist",
+        cmap="viridis",
+        spread=0,
+        dynspread=false,
+        alpha=1.0,
+    ) -> Axes
+
+Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values` or
+categorical `categories` + `color_key`) onto a transparent-background RGBA raster layer
+using Plotato's pure-Rust Datashader engine.
+"""
+function datashade!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    values::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    categories::Union{Nothing, AbstractVector} = nothing,
+    color_key = nothing,
+    nx::Integer = 600,
+    ny::Integer = 400,
+    agg::AbstractString = "count",
+    how::AbstractString = "eq_hist",
+    cmap::AbstractString = "viridis",
+    spread::Integer = 0,
+    dynspread::Bool = false,
+    alpha::Real = 1.0,
+)::Axes
+    if categories !== nothing
+        values === nothing || throw(ArgumentError("cannot specify both values and categories"))
+        return datashade_categorical!(
+            ax,
+            x,
+            y,
+            categories;
+            color_key = color_key,
+            nx = nx,
+            ny = ny,
+            how = how,
+            spread = spread,
+            dynspread = dynspread,
+            alpha = alpha,
+        )
+    end
+    length(x) == length(y) || throw(ArgumentError("x and y must have equal length"))
+    nx >= 0 && ny >= 0 || throw(ArgumentError("nx and ny must be >= 0"))
+    spread >= 0 || throw(ArgumentError("spread must be >= 0"))
+    xv = x isa Vector{Float64} ? x : Float64.(x)
+    yv = y isa Vector{Float64} ? y : Float64.(y)
+    vv = if values === nothing
+        nothing
+    else
+        length(values) == length(xv) ||
+            throw(ArgumentError("values must have the same length as x"))
+        values isa Vector{Float64} ? values : Float64.(values)
+    end
+    vptr = vv === nothing ? Ptr{Cdouble}(C_NULL) : pointer(vv)
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv vv ccall(
+        _sym(:plotato_add_datashade_points),
+        Int32,
+        (
+            Ptr{Cvoid},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Csize_t,
+            Csize_t,
+            Cstring,
+            Cstring,
+            Cstring,
+            Csize_t,
+            Bool,
+            Cdouble,
+        ),
+        fig,
+        Csize_t(ax.index),
+        xv,
+        yv,
+        vptr,
+        Csize_t(length(xv)),
+        Csize_t(nx),
+        Csize_t(ny),
+        String(agg),
+        String(how),
+        String(cmap),
+        Csize_t(spread),
+        Bool(dynspread),
+        Float64(alpha),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    datashade_categorical!(
+        ax::Axes,
+        x::AbstractVector{<:Real},
+        y::AbstractVector{<:Real},
+        categories::AbstractVector;
+        color_key=nothing,
+        nx=600,
+        ny=400,
+        how="eq_hist",
+        spread=0,
+        dynspread=false,
+        alpha=1.0,
+    ) -> Axes
+
+Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
+colors (`color_key` as a vector of color strings or `Dict{label, color_str}`) onto a
+transparent-background RGBA raster layer.
+"""
+function datashade_categorical!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    categories::AbstractVector;
+    color_key = nothing,
+    nx::Integer = 600,
+    ny::Integer = 400,
+    how::AbstractString = "eq_hist",
+    spread::Integer = 0,
+    dynspread::Bool = false,
+    alpha::Real = 1.0,
+)::Axes
+    length(x) == length(y) || throw(ArgumentError("x and y must have equal length"))
+    length(categories) == length(x) ||
+        throw(ArgumentError("categories must have the same length as x"))
+    nx >= 0 && ny >= 0 || throw(ArgumentError("nx and ny must be >= 0"))
+    spread >= 0 || throw(ArgumentError("spread must be >= 0"))
+
+    xv = x isa Vector{Float64} ? x : Float64.(x)
+    yv = y isa Vector{Float64} ? y : Float64.(y)
+
+    codes = Vector{UInt32}(undef, length(categories))
+    palette = String[]
+
+    if color_key isa AbstractDict
+        keys_vec = collect(keys(color_key))
+        key_to_idx = Dict{Any, UInt32}()
+        for (i, k) in enumerate(keys_vec)
+            key_to_idx[k] = UInt32(i - 1)
+            push!(palette, String(color_key[k]))
+        end
+        for (i, c) in enumerate(categories)
+            haskey(key_to_idx, c) ||
+                throw(ArgumentError("category $(repr(c)) missing from color_key"))
+            codes[i] = key_to_idx[c]
+        end
+    elseif eltype(categories) <: Integer
+        for (i, c) in enumerate(categories)
+            (c >= 0 && c <= typemax(UInt32)) ||
+                throw(ArgumentError("integer category index $c out of UInt32 range"))
+            codes[i] = UInt32(c)
+        end
+        if color_key !== nothing
+            palette = [String(s) for s in color_key]
+        end
+    else
+        uniq = unique(categories)
+        label_to_idx = Dict{Any, UInt32}(u => UInt32(i - 1) for (i, u) in enumerate(uniq))
+        for (i, c) in enumerate(categories)
+            codes[i] = label_to_idx[c]
+        end
+        if color_key !== nothing
+            palette = [String(s) for s in color_key]
+            length(palette) >= length(uniq) ||
+                throw(ArgumentError("color_key has fewer entries than unique categories"))
+        end
+    end
+
+    c_ptrs = isempty(palette) ? Ptr{Cchar}[] : [Base.unsafe_convert(Cstring, s) for s in palette]
+    pal_ptr = isempty(c_ptrs) ? Ptr{Cstring}(C_NULL) : pointer(c_ptrs)
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv codes palette c_ptrs ccall(
+        _sym(:plotato_add_datashade_categorical),
+        Int32,
+        (
+            Ptr{Cvoid},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{UInt32},
+            Csize_t,
+            Ptr{Cstring},
+            Csize_t,
+            Csize_t,
+            Csize_t,
+            Cstring,
+            Csize_t,
+            Bool,
+            Cdouble,
+        ),
+        fig,
+        Csize_t(ax.index),
+        xv,
+        yv,
+        codes,
+        Csize_t(length(xv)),
+        pal_ptr,
+        Csize_t(length(palette)),
+        Csize_t(nx),
+        Csize_t(ny),
+        String(how),
+        Csize_t(spread),
+        Bool(dynspread),
+        Float64(alpha),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    datashade_lines!(
+        ax::Axes,
+        x::AbstractVector{<:Real},
+        y::AbstractVector{<:Real};
+        values=nothing,
+        nx=600,
+        ny=400,
+        agg="count",
+        how="eq_hist",
+        cmap="viridis",
+        spread=0,
+        dynspread=false,
+        alpha=1.0,
+    ) -> Axes
+
+Rasterize and shade large 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`)
+onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.
+"""
+function datashade_lines!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    values::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    nx::Integer = 600,
+    ny::Integer = 400,
+    agg::AbstractString = "count",
+    how::AbstractString = "eq_hist",
+    cmap::AbstractString = "viridis",
+    spread::Integer = 0,
+    dynspread::Bool = false,
+    alpha::Real = 1.0,
+)::Axes
+    length(x) == length(y) || throw(ArgumentError("x and y must have equal length"))
+    nx >= 0 && ny >= 0 || throw(ArgumentError("nx and ny must be >= 0"))
+    spread >= 0 || throw(ArgumentError("spread must be >= 0"))
+    xv = x isa Vector{Float64} ? x : Float64.(x)
+    yv = y isa Vector{Float64} ? y : Float64.(y)
+    vv = if values === nothing
+        nothing
+    else
+        length(values) == length(xv) ||
+            throw(ArgumentError("values must have the same length as x"))
+        values isa Vector{Float64} ? values : Float64.(values)
+    end
+    vptr = vv === nothing ? Ptr{Cdouble}(C_NULL) : pointer(vv)
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv vv ccall(
+        _sym(:plotato_add_datashade_lines),
+        Int32,
+        (
+            Ptr{Cvoid},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Csize_t,
+            Csize_t,
+            Cstring,
+            Cstring,
+            Cstring,
+            Csize_t,
+            Bool,
+            Cdouble,
+        ),
+        fig,
+        Csize_t(ax.index),
+        xv,
+        yv,
+        vptr,
+        Csize_t(length(xv)),
+        Csize_t(nx),
+        Csize_t(ny),
+        String(agg),
+        String(how),
+        String(cmap),
+        Csize_t(spread),
+        Bool(dynspread),
         Float64(alpha),
     )
     _check_rc(rc)

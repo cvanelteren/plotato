@@ -3047,7 +3047,7 @@ fn typst_colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) 
     };
     let span = hi - lo;
     if span.abs() < 1e-30 {
-        return None;
+        return ((v - lo).abs() <= 1e-12 * lo.abs().max(1.0)).then_some(0.5);
     }
     let raw_u = (v - lo) / span;
     if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {

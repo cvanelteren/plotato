@@ -6,16 +6,18 @@
 use plotato_core::{
     AbcConfig, AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig,
     BifurcationConfig, BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend,
-    ComposeNode, ComposeOptions, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideSpec,
-    GuideTarget, Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendLocation,
-    NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
-    RasterInterp, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SeriesSpec,
-    Side, StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
+    ComposeNode, ComposeOptions, CurvedQuiverConfig, DatashadeAgg, DatashadeConfig, DatashadeHow,
+    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
+    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
+    GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation,
+    LabelPlacementConfig, LabelPlacementInput, LegendLocation, NorthArrowConfig,
+    ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
+    RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SeriesSpec, Side,
+    StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
     VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm_with_theme,
     apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_scalebar,
+    apply_curved_quiver, apply_datashade_categorical, apply_datashade_lines,
+    apply_datashade_points, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_scalebar,
     apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
     apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
     apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
@@ -8334,6 +8336,260 @@ pub unsafe extern "C" fn plotato_simulate_cvd_rgb(
     })
 }
 
+/// Shared helper to parse C99 datashade options and run point or line aggregation.
+#[allow(clippy::too_many_arguments)]
+unsafe fn add_datashade_common(
+    fig: *mut PlotatoFigure,
+    axes_id: usize,
+    x: *const f64,
+    y: *const f64,
+    values: *const f64,
+    n: usize,
+    nx: usize,
+    ny: usize,
+    agg: *const c_char,
+    how: *const c_char,
+    cmap: *const c_char,
+    spread_px: usize,
+    dynspread: bool,
+    alpha: f64,
+    lines: bool,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !alpha.is_finite() {
+            return Err(format!("datashade alpha must be finite, got {alpha}"));
+        }
+        let x_slice: &[f64] = if n == 0 {
+            &[]
+        } else {
+            if x.is_null() {
+                return Err("datashade x pointer is null".to_string());
+            }
+            unsafe { slice::from_raw_parts(x, n) }
+        };
+        let y_slice: &[f64] = if n == 0 {
+            &[]
+        } else {
+            if y.is_null() {
+                return Err("datashade y pointer is null".to_string());
+            }
+            unsafe { slice::from_raw_parts(y, n) }
+        };
+        let values_opt: Option<&[f64]> = if values.is_null() {
+            None
+        } else if n == 0 {
+            Some(&[])
+        } else {
+            Some(unsafe { slice::from_raw_parts(values, n) })
+        };
+
+        let agg_parsed = match unsafe { cstr_nonempty(agg, "agg") }? {
+            Some(s) => s.parse::<DatashadeAgg>().map_err(|e| e.to_string())?,
+            None => DatashadeAgg::Count,
+        };
+        let how_parsed = match unsafe { cstr_nonempty(how, "how") }? {
+            Some(s) => s.parse::<DatashadeHow>().map_err(|e| e.to_string())?,
+            None => DatashadeHow::EqHist,
+        };
+        let cmap_name =
+            unsafe { cstr_nonempty(cmap, "cmap") }?.unwrap_or_else(|| "viridis".to_string());
+
+        let cfg = DatashadeConfig {
+            nx: if nx == 0 { 600 } else { nx },
+            ny: if ny == 0 { 400 } else { ny },
+            agg: agg_parsed,
+            how: how_parsed,
+            cmap: cmap_name,
+            spread_px,
+            dynspread,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            ..DatashadeConfig::default()
+        };
+
+        if lines {
+            apply_datashade_lines(&mut fig.spec, axes_id, x_slice, y_slice, values_opt, &cfg)
+                .map_err(|e| e.to_string())?;
+        } else {
+            apply_datashade_points(&mut fig.spec, axes_id, x_slice, y_slice, values_opt, &cfg)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+/// Aggregate and shade a 2D point cloud `(x, y)` (with optional `values`) onto subplot `axes_id`.
+///
+/// Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
+/// Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn plotato_add_datashade_points(
+    fig: *mut PlotatoFigure,
+    axes_id: usize,
+    x: *const f64,
+    y: *const f64,
+    values: *const f64,
+    n: usize,
+    nx: usize,
+    ny: usize,
+    agg: *const c_char,
+    how: *const c_char,
+    cmap: *const c_char,
+    spread_px: usize,
+    dynspread: bool,
+    alpha: f64,
+) -> i32 {
+    unsafe {
+        add_datashade_common(
+            fig, axes_id, x, y, values, n, nx, ny, agg, how, cmap, spread_px, dynspread, alpha,
+            false,
+        )
+    }
+}
+
+/// Aggregate and shade 2D polylines `(x, y)` (splitting on `NaN`/`Inf`) onto subplot `axes_id`.
+///
+/// Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
+/// Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn plotato_add_datashade_lines(
+    fig: *mut PlotatoFigure,
+    axes_id: usize,
+    x: *const f64,
+    y: *const f64,
+    values: *const f64,
+    n: usize,
+    nx: usize,
+    ny: usize,
+    agg: *const c_char,
+    how: *const c_char,
+    cmap: *const c_char,
+    spread_px: usize,
+    dynspread: bool,
+    alpha: f64,
+) -> i32 {
+    unsafe {
+        add_datashade_common(
+            fig, axes_id, x, y, values, n, nx, ny, agg, how, cmap, spread_px, dynspread, alpha,
+            true,
+        )
+    }
+}
+
+/// Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
+/// color strings (`colors[0..n_colors]`, e.g. `"red"`, `"#0082c8"`, `"C0"`) onto subplot `axes_id`.
+///
+/// Pass `NULL` for `how` to use default `"eq_hist"`. Pass `0` for `nx` or `ny` to use `600 x 400`.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn plotato_add_datashade_categorical(
+    fig: *mut PlotatoFigure,
+    axes_id: usize,
+    x: *const f64,
+    y: *const f64,
+    categories: *const u32,
+    n: usize,
+    colors: *const *const c_char,
+    n_colors: usize,
+    nx: usize,
+    ny: usize,
+    how: *const c_char,
+    spread_px: usize,
+    dynspread: bool,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !alpha.is_finite() {
+            return Err(format!("datashade alpha must be finite, got {alpha}"));
+        }
+        let x_slice: &[f64] = if n == 0 {
+            &[]
+        } else {
+            if x.is_null() {
+                return Err("datashade x pointer is null".to_string());
+            }
+            unsafe { slice::from_raw_parts(x, n) }
+        };
+        let y_slice: &[f64] = if n == 0 {
+            &[]
+        } else {
+            if y.is_null() {
+                return Err("datashade y pointer is null".to_string());
+            }
+            unsafe { slice::from_raw_parts(y, n) }
+        };
+        let cat_slice: &[u32] = if n == 0 {
+            &[]
+        } else {
+            if categories.is_null() {
+                return Err("datashade categories pointer is null".to_string());
+            }
+            unsafe { slice::from_raw_parts(categories, n) }
+        };
+
+        let theme = fig.spec.effective_theme();
+        let cycle = fig
+            .spec
+            .axes_ref(axes_id)
+            .and_then(|ax| ax.config.cycle.as_ref())
+            .unwrap_or(&theme.cycle);
+
+        let mut palette: Vec<[u8; 4]> = Vec::with_capacity(n_colors);
+        if n_colors > 0 {
+            if colors.is_null() {
+                return Err("datashade colors pointer is null".to_string());
+            }
+            let ptrs = unsafe { slice::from_raw_parts(colors, n_colors) };
+            for (idx, &cptr) in ptrs.iter().enumerate() {
+                let s = unsafe { cstr_nonempty(cptr, "color") }?
+                    .ok_or_else(|| format!("datashade colors[{idx}] is null or empty"))?;
+                let col = parse_color_with_cycle(&s, cycle)
+                    .map_err(|e| format!("invalid datashade color '{s}': {e}"))?;
+                palette.push(col.to_rgba8());
+            }
+        } else if n > 0 {
+            let max_cat = cat_slice.iter().copied().max().unwrap_or(0) as usize;
+            if max_cat >= 4096 {
+                return Err(format!(
+                    "datashade category index {max_cat} requires an explicit colors palette"
+                ));
+            }
+            for idx in 0..=max_cat {
+                palette.push(cycle.color_at(idx).to_rgba8());
+            }
+        }
+
+        let how_parsed = match unsafe { cstr_nonempty(how, "how") }? {
+            Some(s) => s.parse::<DatashadeHow>().map_err(|e| e.to_string())?,
+            None => DatashadeHow::EqHist,
+        };
+
+        let cfg = DatashadeConfig {
+            nx: if nx == 0 { 600 } else { nx },
+            ny: if ny == 0 { 400 } else { ny },
+            how: how_parsed,
+            spread_px,
+            dynspread,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            ..DatashadeConfig::default()
+        };
+
+        apply_datashade_categorical(
+            &mut fig.spec,
+            axes_id,
+            x_slice,
+            y_slice,
+            cat_slice,
+            &palette,
+            &cfg,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11804,5 +12060,186 @@ mod tests {
         );
 
         unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn datashade_points_and_lines_ffi_roundtrip() {
+        let fig = plotato_figure_new(1, 2, 7.0, 3.5, 100.0);
+        assert!(!fig.is_null());
+
+        let xs: Vec<f64> = (0..500).map(|i| (i as f64) * 0.02).collect();
+        let ys: Vec<f64> = xs.iter().map(|&v| v.sin()).collect();
+        let vals: Vec<f64> = xs.iter().map(|&v| v.cos()).collect();
+        let agg_count = cstr("count");
+        let agg_mean = cstr("mean");
+        let how_eq = cstr("eq_hist");
+        let cmap_fire = cstr("fire");
+
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_points(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    ptr::null(),
+                    xs.len(),
+                    120,
+                    80,
+                    agg_count.as_ptr(),
+                    how_eq.as_ptr(),
+                    cmap_fire.as_ptr(),
+                    1,
+                    false,
+                    1.0,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_lines(
+                    fig,
+                    1,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    vals.as_ptr(),
+                    xs.len(),
+                    120,
+                    80,
+                    agg_mean.as_ptr(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    true,
+                    0.9,
+                )
+            },
+            0
+        );
+
+        // Missing values for `mean` returns error cleanly.
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_points(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    ptr::null(),
+                    xs.len(),
+                    64,
+                    64,
+                    agg_mean.as_ptr(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    false,
+                    1.0,
+                )
+            },
+            -1
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("data:image/png;base64,"));
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        unsafe {
+            plotato_figure_free(fig);
+        }
+    }
+
+    #[test]
+    fn datashade_categorical_ffi_roundtrip_and_validation() {
+        let fig = plotato_figure_new(1, 1, 4.0, 4.0, 100.0);
+        assert!(!fig.is_null());
+
+        let xs = [0.0, 1.0, 0.2, 0.8];
+        let ys = [1.0, 0.0, 0.8, 0.2];
+        let cats = [0u32, 1u32, 0u32, 1u32];
+        let c0 = cstr("#ff0000");
+        let c1 = cstr("#0000ff");
+        let pal = [c0.as_ptr(), c1.as_ptr()];
+        let how_lin = cstr("linear");
+
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_categorical(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    cats.as_ptr(),
+                    xs.len(),
+                    pal.as_ptr(),
+                    pal.len(),
+                    32,
+                    32,
+                    how_lin.as_ptr(),
+                    1,
+                    false,
+                    1.0,
+                )
+            },
+            0
+        );
+
+        // Out-of-range category ID fails cleanly without panicking.
+        let bad_cats = [0u32, 5u32, 0u32, 1u32];
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_categorical(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    bad_cats.as_ptr(),
+                    xs.len(),
+                    pal.as_ptr(),
+                    pal.len(),
+                    32,
+                    32,
+                    ptr::null(),
+                    0,
+                    false,
+                    1.0,
+                )
+            },
+            -1
+        );
+
+        // Null categories with n > 0 fails cleanly.
+        assert_eq!(
+            unsafe {
+                plotato_add_datashade_categorical(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    ptr::null(),
+                    xs.len(),
+                    pal.as_ptr(),
+                    pal.len(),
+                    32,
+                    32,
+                    ptr::null(),
+                    0,
+                    false,
+                    1.0,
+                )
+            },
+            -1
+        );
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        unsafe {
+            plotato_figure_free(fig);
+        }
     }
 }

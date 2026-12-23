@@ -67,6 +67,33 @@ impl Colormap {
             .lerp(Color::from_rgba8(c1[0], c1[1], c1[2], c1[3]), frac)
     }
 
+    fn is_discrete_datashade_cat(&self) -> bool {
+        self.name
+            .trim()
+            .get(..16)
+            .is_some_and(|p| p.eq_ignore_ascii_case("__datashade_cat_"))
+    }
+
+    /// Sample the color for discrete bin `bin_idx` out of `n_bins`.
+    ///
+    /// For discrete categorical datashade palettes whose lookup table length matches
+    /// `n_bins`, indexes `self.lut` directly so adjacent categories are never blended.
+    /// Otherwise samples the continuous lookup table at the bin midpoint.
+    pub fn sample_discrete_bin(&self, bin_idx: usize, n_bins: usize, reverse: bool) -> Color {
+        if self.lut.is_empty() || n_bins == 0 {
+            return Color::BLACK;
+        }
+        let i = bin_idx.min(n_bins - 1);
+        if self.is_discrete_datashade_cat() && self.lut.len() == n_bins {
+            let idx = if reverse { n_bins - 1 - i } else { i };
+            let [r, g, b, a] = self.lut[idx];
+            return Color::from_rgba8(r, g, b, a);
+        }
+        let raw_t = (i as f64 + 0.5) / n_bins as f64;
+        let u = if reverse { 1.0 - raw_t } else { raw_t };
+        self.sample(u)
+    }
+
     pub fn reversed(&self) -> Self {
         let mut lut = self.lut.clone();
         lut.reverse();
@@ -88,16 +115,22 @@ impl Colormap {
             return self.clone();
         }
         let n = self.lut.len();
-        let mut lut = Vec::with_capacity(n);
-        if n == 1 {
-            lut.push(self.lut[0]);
+        let lut = if self.is_discrete_datashade_cat() {
+            let mut rotated = self.lut.clone();
+            let rot = ((frac * n as f64).round() as usize) % n;
+            rotated.rotate_left(rot);
+            rotated
+        } else if n == 1 {
+            vec![self.lut[0]]
         } else {
+            let mut res = Vec::with_capacity(n);
             let denom = (n - 1) as f64;
             for i in 0..n {
                 let t = (i as f64 / denom + frac).rem_euclid(1.0);
-                lut.push(self.sample(t).to_rgba8());
+                res.push(self.sample(t).to_rgba8());
             }
-        }
+            res
+        };
         let name = if let Some(base) = self.name.strip_suffix("_s") {
             base.to_string()
         } else {
@@ -429,5 +462,29 @@ mod tests {
                 "expected UnknownColormap for {invalid:?}"
             );
         }
+    }
+
+    #[test]
+    fn discrete_datashade_cat_preserves_exact_colors_across_case_reverse_and_shift() {
+        let pal = vec![[255, 0, 0, 255], [0, 0, 255, 255]];
+        let upper = Colormap::from_rgba_lut("__DATASHADE_CAT_0_0", pal.clone());
+        assert_eq!(upper.sample_discrete_bin(0, 2, false).to_rgba8(), pal[0]);
+        assert_eq!(upper.sample_discrete_bin(1, 2, false).to_rgba8(), pal[1]);
+        assert_eq!(upper.sample_discrete_bin(0, 2, true).to_rgba8(), pal[1]);
+        assert_eq!(upper.sample_discrete_bin(1, 2, true).to_rgba8(), pal[0]);
+
+        let shifted = upper.shifted(180.0);
+        assert_eq!(shifted.sample_discrete_bin(0, 2, false).to_rgba8(), pal[1]);
+        assert_eq!(shifted.sample_discrete_bin(1, 2, false).to_rgba8(), pal[0]);
+
+        let rev_shifted = upper.reversed().shifted(180.0);
+        assert_eq!(
+            rev_shifted.sample_discrete_bin(0, 2, false).to_rgba8(),
+            pal[0]
+        );
+        assert_eq!(
+            rev_shifted.sample_discrete_bin(1, 2, false).to_rgba8(),
+            pal[1]
+        );
     }
 }
