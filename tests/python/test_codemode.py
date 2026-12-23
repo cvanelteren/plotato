@@ -576,3 +576,24 @@ def test_mcp_cli_subprocess_roundtrip() -> None:
         "plotato_exec",
         "plotato_inspect",
     ]
+
+
+def test_exec_resolves_facetgrid_result_over_earlier_figure() -> None:
+    res = plotato_exec(
+        code=(
+            "fig = plt.figure()\n"
+            "result = plt.facet(data, x='x', y='y', col='group', hue='animal', "
+            "suptitle='Selected Facet')"
+        ),
+        data={
+            "x": [1, 2, 3, 4],
+            "y": [10, 20, 30, 40],
+            "group": ["A", "A", "B", "B"],
+            "animal": ["cat", "dog", "dog", "dog"],
+        },
+        output_format="svg",
+    )
+    assert res["ok"] is True
+    assert "Selected Facet" in res["text"]
+    assert res["inspect"]["figure"]["axes_count"] == 2
+    assert res["inspect"]["figure"]["legend_count"] == 1

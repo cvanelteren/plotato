@@ -79,7 +79,7 @@ _MAX_SPEC_BYTES: int = 20 * 1024 * 1024  # 20 MiB guard for external JSON specs
 _MAX_CODE_BYTES: int = 256 * 1024  # 256 KiB guard for inline Python snippets
 
 # Top-level constructors prioritized on bare symbol lookup (e.g. "subplots").
-_BARE_TOP_LEVEL_PRIORITY: frozenset[str] = frozenset({"subplots", "figure"})
+_BARE_TOP_LEVEL_PRIORITY: frozenset[str] = frozenset({"subplots", "figure", "facet"})
 
 # Names forbidden as direct references or calls in restricted AST mode.
 _BANNED_AST_NAMES: frozenset[str] = frozenset(
@@ -197,6 +197,8 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         (
             ("plt.subplots", "top:subplots"),
             ("plt.figure", "top:figure"),
+            ("plt.facet", "top:facet"),
+            ("plt.FacetGrid", "top:FacetGrid"),
             ("plt.GridSpec", "top:GridSpec"),
             ("Figure.format", "Figure:format"),
             ("Figure.apply_journal", "Figure:apply_journal"),
@@ -850,7 +852,9 @@ def plotato_schema(
         raise ValueError(f"limit must be a positive integer, got {limit!r}")
     eff_limit = min(limit, 100)
 
-    if query_str is not None and topic_str is None:
+    if query_str is not None and (
+        topic_str is None or topic_str.strip().lower() == "search"
+    ):
         return _search_symbols(query_str, detail=detail, limit=eff_limit)
 
     if topic_str is None:
