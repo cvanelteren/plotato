@@ -3891,8 +3891,25 @@ impl SeriesSpec {
                 markerfacecolor: None,
                 markeredgewidth: None,
             }),
+            Self::GeoRaster { colormap, .. } => {
+                if label.trim().is_empty() {
+                    return None;
+                }
+                let color = Colormap::by_name(colormap)
+                    .map(|cm| cm.sample(0.65))
+                    .unwrap_or(Color::from_rgba8(0x21, 0x91, 0x8c, 255));
+                Some(LegendEntry {
+                    label,
+                    color,
+                    kind: LegendSwatchKind::Patch,
+                    markersize: None,
+                    edgecolor: None,
+                    hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
+                })
+            }
             Self::Image { .. }
-            | Self::GeoRaster { .. }
             | Self::QuadMesh { .. }
             | Self::Contour { .. }
             | Self::Surface3D { .. }
