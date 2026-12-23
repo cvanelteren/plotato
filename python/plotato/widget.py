@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import base64
 import html as _html
+import json
 import logging
 import math
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from ._plotato import embed_html_runtime_js as _embed_html_runtime_js
@@ -102,13 +103,14 @@ function scopeFragmentIds(container, viewPrefix) {{
 }}
 
 export function render({{ model, el }}) {{
-  const viewId = "pv" + (++__plotatoWidgetViewSeq);
+  const viewId = "pv-" + (++__plotatoWidgetViewSeq) + "-" + Math.random().toString(36).slice(2, 7);
   const viewPrefix = viewId + "-";
   const container = document.createElement("div");
   container.className = "plotato-anywidget-root";
   el.appendChild(container);
 
   let activeDisposers = [];
+  let lastAppliedPatchSeq = 0;
 
   const disposeCurrent = () => {{
     for (let i = 0; i < activeDisposers.length; i++) {{
@@ -117,7 +119,21 @@ export function render({{ model, el }}) {{
     activeDisposers = [];
   }};
 
-  const applyHtml = () => {{
+  const captureEmbedStates = () => {{
+    const states = [];
+    const roots = container.querySelectorAll(".plotato-embed");
+    for (const rootEl of roots) {{
+      if (typeof rootEl.__plotatoGetState === "function") {{
+        try {{ states.push(rootEl.__plotatoGetState()); }} catch (_) {{ states.push(null); }}
+      }} else {{
+        states.push(null);
+      }}
+    }}
+    return states;
+  }};
+
+  const applyHtml = (preserveViewState = false) => {{
+    const prevStates = preserveViewState ? captureEmbedStates() : [];
     disposeCurrent();
     container.innerHTML = model.get("html") || "";
     // Defense-in-depth: strip any executable <script> tags (only application/json data blocks stay).
@@ -131,6 +147,7 @@ export function render({{ model, el }}) {{
     scopeFragmentIds(container, viewPrefix);
     if (typeof window !== "undefined" && typeof window.__plotatoInitEmbed === "function") {{
       const roots = container.querySelectorAll(".plotato-embed");
+      let idx = 0;
       for (const rootEl of roots) {{
         const disposeFn = window.__plotatoInitEmbed(rootEl);
         if (typeof disposeFn === "function") {{
@@ -138,12 +155,34 @@ export function render({{ model, el }}) {{
         }} else if (typeof rootEl.__plotatoDispose === "function") {{
           activeDisposers.push(rootEl.__plotatoDispose);
         }}
+        if (preserveViewState && prevStates[idx] && typeof rootEl.__plotatoRestoreState === "function") {{
+          try {{ rootEl.__plotatoRestoreState(prevStates[idx]); }} catch (_) {{}}
+        }}
+        idx++;
       }}
     }}
   }};
 
+  const onHtmlChange = () => {{
+    const patchInfo = model.get("last_patch") || {{}};
+    const nextSeq = typeof patchInfo.seq === "number" ? patchInfo.seq : 0;
+    const isIncremental = nextSeq > lastAppliedPatchSeq;
+    if (isIncremental) lastAppliedPatchSeq = nextSeq;
+    applyHtml(isIncremental);
+  }};
+
+  const onSelection = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    const pts = Array.isArray(detail.points) ? detail.points : [];
+    model.set("selected_points", pts);
+    model.set("selection_event", detail);
+    model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "selection", detail }});
+    model.save_changes();
+  }};
+
   const onSelect = (ev) => {{
     const detail = (ev && ev.detail) || {{}};
+    if (detail._from_selection) return;
     const pts = Array.isArray(detail.points) ? detail.points : [];
     model.set("selected_points", pts);
     model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "select", detail }});
@@ -190,24 +229,31 @@ export function render({{ model, el }}) {{
     model.save_changes();
   }};
 
+  container.addEventListener("plotato:selection", onSelection);
   container.addEventListener("plotato:select", onSelect);
   container.addEventListener("plotato:zoom", onZoom);
   container.addEventListener("plotato:click", onClick);
   container.addEventListener("plotato:camera3d", onCamera3d);
-  model.on("change:html", applyHtml);
+  model.on("change:html", onHtmlChange);
 
-  applyHtml();
+  const initPatch = model.get("last_patch") || {{}};
+  if (typeof initPatch.seq === "number") lastAppliedPatchSeq = initPatch.seq;
+  applyHtml(false);
 
   return () => {{
     disposeCurrent();
+    container.removeEventListener("plotato:selection", onSelection);
     container.removeEventListener("plotato:select", onSelect);
     container.removeEventListener("plotato:zoom", onZoom);
     container.removeEventListener("plotato:click", onClick);
     container.removeEventListener("plotato:camera3d", onCamera3d);
     if (typeof model.off === "function") {{
-      model.off("change:html", applyHtml);
+      model.off("change:html", onHtmlChange);
     }}
     container.innerHTML = "";
+    if (container.parentNode) {{
+      container.parentNode.removeChild(container);
+    }}
   }};
 }}
 
@@ -263,6 +309,7 @@ def render_widget_html(
     height: int | float | str | None = None,
     dpi: float = 144,
     interactive: bool = True,
+    linked_brush: bool = False,
 ) -> str:
     """Render a Plotato `Figure` into trusted HTML suitable for `PlotatoWidget`."""
     style_parts: list[str] = []
@@ -275,7 +322,10 @@ def render_widget_html(
 
     if interactive:
         # Omit inline JS runtime and strip bootstrap <script>; the widget ESM runs the trusted runtime.
-        raw_embed = fig.to_embed_html(include_js=False)
+        raw_embed = fig.to_embed_html(
+            include_js=False,
+            linked_brush=bool(linked_brush),
+        )
         inner = _NON_JSON_SCRIPT_RE.sub("", raw_embed)
     else:
         png_bytes = fig.to_png(dpi=float(dpi))
@@ -313,22 +363,33 @@ class _PlotatoWidgetMixin:
     def _init_widget_state(
         self,
         *,
+        fig: Any | None = None,
         width: int | float | str | None = None,
         height: int | float | str | None = None,
         dpi: float = 144,
         interactive: bool = True,
+        linked_brush: bool = False,
     ) -> None:
+        self._fig = fig
         self._width = _format_css_dim(width, name="width")
         self._height = _format_css_dim(height, name="height")
         self._dpi = float(dpi)
         self._interactive = bool(interactive)
+        self._linked_brush = bool(linked_brush)
         self._select_callbacks: list[Callable[..., Any]] = []
+        self._selection_callbacks: list[Callable[..., Any]] = []
         self._zoom_callbacks: list[Callable[..., Any]] = []
         self._click_callbacks: list[Callable[..., Any]] = []
         self._camera_callbacks: list[Callable[..., Any]] = []
         self._resetting_state: bool = False
         self._in_sync_batch: bool = False
-        self._last_event_key: tuple[str, int] | None = None
+        self._last_seen_seq_by_view: dict[str, int] = {}
+        self._patch_counter: int = 0
+
+    @property
+    def html_content(self) -> str:
+        """Alias for the current rendered widget HTML (`self.html`)."""
+        return str(getattr(self, "html", ""))
 
     def _register_callback(
         self,
@@ -354,6 +415,19 @@ class _PlotatoWidgetMixin:
         preventing subsequent registered callbacks from running.
         """
         return self._register_callback(self._select_callbacks, callback, remove=remove)
+
+    def on_selection(
+        self, callback: Callable[..., Any], *, remove: bool = False
+    ) -> Callable[..., Any]:
+        """Register a callback invoked with the full `plotato:selection` event dict
+        (`{mode, axes_index, indices, linked_axes, x_range, y_range, polygon, points}`).
+
+        Exceptions raised by an individual callback are logged and warned without
+        preventing subsequent registered callbacks from running.
+        """
+        return self._register_callback(
+            self._selection_callbacks, callback, remove=remove
+        )
 
     def on_zoom(
         self, callback: Callable[..., Any], *, remove: bool = False
@@ -405,6 +479,9 @@ class _PlotatoWidgetMixin:
     def _fire_select(self, points: list[dict[str, Any]]) -> None:
         self._invoke_callbacks(self._select_callbacks, list(points), "on_select")
 
+    def _fire_selection(self, event: dict[str, Any]) -> None:
+        self._invoke_callbacks(self._selection_callbacks, dict(event), "on_selection")
+
     def _fire_zoom(self, xlim: dict[str, Any], ylim: dict[str, Any]) -> None:
         payload = {"xlim": dict(xlim), "ylim": dict(ylim)}
         self._invoke_callbacks(self._zoom_callbacks, payload, "on_zoom")
@@ -423,13 +500,26 @@ class _PlotatoWidgetMixin:
         seq = ev.get("seq")
         if isinstance(seq, int):
             view_id = str(ev.get("view", ""))
-            event_key = (view_id, seq)
-            if event_key == self._last_event_key:
+            prev_seq = self._last_seen_seq_by_view.get(view_id)
+            if prev_seq is not None and seq <= prev_seq:
                 return
-            self._last_event_key = event_key
+            self._last_seen_seq_by_view[view_id] = seq
         ev_type = str(ev.get("type", "")).strip().lower()
         detail = ev.get("detail")
-        if ev_type == "select":
+        if ev_type == "selection":
+            payload = (
+                dict(detail)
+                if isinstance(detail, dict)
+                else dict(getattr(self, "selection_event", {}))
+            )
+            pts = (
+                list(payload.get("points", self.selected_points))
+                if isinstance(payload.get("points"), list)
+                else list(self.selected_points)
+            )
+            self._fire_select(pts)
+            self._fire_selection(payload)
+        elif ev_type == "select":
             pts = (
                 detail.get("points", self.selected_points)
                 if isinstance(detail, dict)
@@ -449,13 +539,15 @@ class _PlotatoWidgetMixin:
 
     def _reset_interaction_state(self) -> None:
         self.selected_points = []
+        if hasattr(self, "selection_event"):
+            self.selection_event = {}
         self.xlim = {}
         self.ylim = {}
         self.camera_3d = {}
         self.click_event = {}
         if hasattr(self, "_event"):
             self._event = {}
-        self._last_event_key = None
+        self._last_seen_seq_by_view.clear()
 
     def update(
         self,
@@ -465,8 +557,10 @@ class _PlotatoWidgetMixin:
         height: int | float | str | None = None,
         dpi: float | None = None,
         interactive: bool | None = None,
+        linked_brush: bool | None = None,
     ) -> None:
         """Re-render `fig`, reset stale interaction state, and push updated HTML in place."""
+        self._fig = fig
         if width is not None:
             self._width = _format_css_dim(width, name="width")
         if height is not None:
@@ -475,12 +569,15 @@ class _PlotatoWidgetMixin:
             self._dpi = float(dpi)
         if interactive is not None:
             self._interactive = bool(interactive)
+        if linked_brush is not None:
+            self._linked_brush = bool(linked_brush)
         new_html = render_widget_html(
             fig,
             width=self._width,
             height=self._height,
             dpi=self._dpi,
             interactive=self._interactive,
+            linked_brush=self._linked_brush,
         )
         self._resetting_state = True
         try:
@@ -489,14 +586,97 @@ class _PlotatoWidgetMixin:
         finally:
             self._resetting_state = False
 
+    def patch_spec(
+        self,
+        patch: str | Sequence[Mapping[str, Any]],
+    ) -> Any:
+        """Atomically apply an RFC 6902 JSON Patch to the widget's figure and refresh
+        the rendered output incrementally without tearing down the DOM container or
+        losing zoom/selection listeners."""
+        if self._fig is None:
+            raise RuntimeError(
+                "PlotatoWidget has no attached Figure; call update(fig) first"
+            )
+        if isinstance(patch, str):
+            ops_meta = json.loads(patch)
+        elif isinstance(patch, Sequence) and not isinstance(patch, (bytes, bytearray)):
+            ops_meta = list(patch)
+        else:
+            raise TypeError(
+                f"patch must be a JSON string or sequence of op dicts, got {type(patch).__name__}"
+            )
+        self._fig.apply_patch(patch)
+        new_html = render_widget_html(
+            self._fig,
+            width=self._width,
+            height=self._height,
+            dpi=self._dpi,
+            interactive=self._interactive,
+            linked_brush=self._linked_brush,
+        )
+        self._patch_counter += 1
+        seq = self._patch_counter
+        self.patch_seq = seq
+        self.last_patch = {
+            "seq": seq,
+            "kind": "patch",
+            "ops": ops_meta,
+        }
+        self.html = new_html
+        return self
+
+    def update_series(
+        self,
+        axes_idx: int | Any,
+        series_idx: int,
+        *,
+        x: Any | None = None,
+        y: Any | None = None,
+        z: Any | None = None,
+    ) -> Any:
+        """Fast in-place series update for 60 FPS Jupyter slider callbacks without
+        full JSON round-trips or tearing down the widget container."""
+        if self._fig is None:
+            raise RuntimeError(
+                "PlotatoWidget has no attached Figure; call update(fig) first"
+            )
+        self._fig.update_series(axes_idx, series_idx, x=x, y=y, z=z)
+        new_html = render_widget_html(
+            self._fig,
+            width=self._width,
+            height=self._height,
+            dpi=self._dpi,
+            interactive=self._interactive,
+            linked_brush=self._linked_brush,
+        )
+        self._patch_counter += 1
+        seq = self._patch_counter
+        self.patch_seq = seq
+        self.last_patch = {
+            "seq": seq,
+            "kind": "series",
+            "axes_idx": int(getattr(axes_idx, "_id", axes_idx)),
+            "series_idx": int(series_idx),
+        }
+        self.html = new_html
+        return self
+
     def dispatch_event(self, event_name: str, detail: dict[str, Any]) -> None:
-        """Apply a Plotato frontend CustomEvent payload (`plotato:select`, `plotato:zoom`,
-        `plotato:click`, `plotato:camera3d`) to synced state and invoke registered callbacks once."""
+        """Apply a Plotato frontend CustomEvent payload (`plotato:selection`, `plotato:select`,
+        `plotato:zoom`, `plotato:click`, `plotato:camera3d`) to synced state and invoke
+        registered callbacks once."""
         ev = str(event_name).strip().lower()
         prev_batch = self._in_sync_batch
         self._in_sync_batch = True
         try:
-            if ev in ("plotato:select", "select"):
+            if ev in ("plotato:selection", "selection"):
+                ev_dict = dict(detail)
+                pts = list(ev_dict.get("points", []))
+                self.selected_points = pts
+                self.selection_event = ev_dict
+                self._fire_select(pts)
+                self._fire_selection(ev_dict)
+            elif ev in ("plotato:select", "select"):
                 pts = list(detail.get("points", []))
                 self.selected_points = pts
                 self._fire_select(pts)
@@ -528,8 +708,8 @@ class _PlotatoWidgetMixin:
                 self._fire_camera(next_cam)
             else:
                 raise ValueError(
-                    f"Unknown widget event {event_name!r}; expected 'plotato:select', "
-                    "'plotato:zoom', 'plotato:click', or 'plotato:camera3d'"
+                    f"Unknown widget event {event_name!r}; expected 'plotato:selection', "
+                    "'plotato:select', 'plotato:zoom', 'plotato:click', or 'plotato:camera3d'"
                 )
         finally:
             self._in_sync_batch = prev_batch
@@ -549,12 +729,21 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
         height: int | float | str | None = None,
         dpi: float = 144,
         interactive: bool = True,
+        linked_brush: bool = False,
     ) -> None:
         self._init_widget_state(
-            width=width, height=height, dpi=dpi, interactive=interactive
+            fig=fig,
+            width=width,
+            height=height,
+            dpi=dpi,
+            interactive=interactive,
+            linked_brush=linked_brush,
         )
         self.html: str = ""
         self.selected_points: list[dict[str, Any]] = []
+        self.selection_event: dict[str, Any] = {}
+        self.last_patch: dict[str, Any] = {}
+        self.patch_seq: int = 0
         self.xlim: dict[str, list[float]] = {}
         self.ylim: dict[str, list[float]] = {}
         self.camera_3d: dict[str, dict[str, Any]] = {}
@@ -577,6 +766,9 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
 
         html = traitlets_mod.Unicode("").tag(sync=True)
         selected_points = traitlets_mod.List(default_value=[]).tag(sync=True)
+        selection_event = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        last_patch = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        patch_seq = traitlets_mod.Int(0).tag(sync=True)
         xlim = traitlets_mod.Dict(default_value={}).tag(sync=True)
         ylim = traitlets_mod.Dict(default_value={}).tag(sync=True)
         camera_3d = traitlets_mod.Dict(default_value={}).tag(sync=True)
@@ -591,10 +783,16 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             height: int | float | str | None = None,
             dpi: float = 144,
             interactive: bool = True,
+            linked_brush: bool = False,
             **kwargs: Any,
         ) -> None:
             self._init_widget_state(
-                width=width, height=height, dpi=dpi, interactive=interactive
+                fig=fig,
+                width=width,
+                height=height,
+                dpi=dpi,
+                interactive=interactive,
+                linked_brush=linked_brush,
             )
             if fig is not None and "html" not in kwargs:
                 kwargs["html"] = render_widget_html(
@@ -603,10 +801,12 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
                     height=self._height,
                     dpi=self._dpi,
                     interactive=self._interactive,
+                    linked_brush=self._linked_brush,
                 )
             super().__init__(**kwargs)
             self.observe(self._on_event_change, names=["_event"])
             self.observe(self._on_selected_points_change, names=["selected_points"])
+            self.observe(self._on_selection_event_change, names=["selection_event"])
             self.observe(self._on_lim_change, names=["xlim", "ylim"])
             self.observe(self._on_click_event_change, names=["click_event"])
             self.observe(self._on_camera_3d_change, names=["camera_3d"])
@@ -628,17 +828,19 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             if self._resetting_state:
                 return
 
-            if "_event" in sync_data and sync_data["_event"]:
+            if sync_data.get("_event"):
                 self._dispatch_sequenced_event(sync_data["_event"])
                 return
 
             if "selected_points" in sync_data:
                 self._fire_select(list(self.selected_points))
+            if sync_data.get("selection_event"):
+                self._fire_selection(self.selection_event)
             if "xlim" in sync_data or "ylim" in sync_data:
                 self._fire_zoom(self.xlim, self.ylim)
-            if "click_event" in sync_data and sync_data["click_event"]:
+            if sync_data.get("click_event"):
                 self._fire_click(self.click_event)
-            if "camera_3d" in sync_data and sync_data["camera_3d"]:
+            if sync_data.get("camera_3d"):
                 self._fire_camera(self.camera_3d)
 
         def _on_event_change(self, change: Any) -> None:
@@ -650,6 +852,13 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             if self._resetting_state or self._in_sync_batch:
                 return
             self._fire_select(list(change.get("new", [])))
+
+        def _on_selection_event_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            new_val = change.get("new") or {}
+            if new_val:
+                self._fire_selection(new_val)
 
         def _on_lim_change(self, _change: Any) -> None:
             if self._resetting_state or self._in_sync_batch:
@@ -694,6 +903,7 @@ else:
             height: int | float | str | None = None,
             dpi: float = 144,
             interactive: bool = True,
+            linked_brush: bool = False,
             **kwargs: Any,
         ) -> None:
             raise ImportError(

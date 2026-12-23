@@ -4012,7 +4012,9 @@ impl FigureHandle {
         edgewidth = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        source_len = None,
+        source_indices = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_scatter(
@@ -4032,6 +4034,8 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        source_len: Option<usize>,
+        source_indices: Option<Vec<usize>>,
     ) -> PyResult<()> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
@@ -4041,6 +4045,30 @@ impl FigureHandle {
                 xv.len(),
                 yv.len()
             )));
+        }
+        if let Some(slen) = source_len
+            && slen < xv.len()
+        {
+            return Err(PyValueError::new_err(format!(
+                "Scatter: source_len ({slen}) < x length ({})",
+                xv.len()
+            )));
+        }
+        if let Some(ref idxs) = source_indices {
+            if idxs.len() != xv.len() {
+                return Err(PyValueError::new_err(format!(
+                    "Scatter: source_indices length ({}) != x length ({})",
+                    idxs.len(),
+                    xv.len()
+                )));
+            }
+            if let Some(slen) = source_len
+                && idxs.iter().any(|&i| i >= slen)
+            {
+                return Err(PyValueError::new_err(format!(
+                    "Scatter: source_indices contains index >= source_len ({slen})"
+                )));
+            }
         }
         let default_area = self.spec.theme.marker_size * self.spec.theme.marker_size;
         let sizes_vec = match sizes {
@@ -4112,6 +4140,8 @@ impl FigureHandle {
             alpha,
             label,
             zorder: z,
+            source_len,
+            source_indices,
         });
         Ok(())
     }
@@ -10116,12 +10146,13 @@ impl FigureHandle {
             .map_err(PyRuntimeError::new_err)
     }
 
-    #[pyo3(signature = (include_js = true, facecolor = None))]
+    #[pyo3(signature = (include_js = true, facecolor = None, linked_brush = false))]
     pub fn to_embed_html(
         &self,
         py: Python<'_>,
         include_js: bool,
         facecolor: Option<&str>,
+        linked_brush: bool,
     ) -> PyResult<String> {
         let parsed_fc = match facecolor {
             Some(s) => {
@@ -10137,12 +10168,441 @@ impl FigureHandle {
         let opts = plotato_wasm::EmbedHtmlOptions {
             include_js,
             facecolor: parsed_fc,
+            linked_brush,
         };
         let spec = &self.spec;
         py.detach(|| {
             plotato_wasm::render_embed_html_with_options(spec, &opts).map_err(|e| e.to_string())
         })
         .map_err(PyRuntimeError::new_err)
+    }
+
+    /// Atomically apply an RFC 6902 JSON Patch string in place to this figure's `FigureSpec`.
+    pub fn apply_patch(&mut self, patch_json: &str) -> PyResult<()> {
+        self.spec
+            .apply_patch(patch_json)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.sync_next_colorbar_id();
+        Ok(())
+    }
+
+    /// Fast direct in-place mutation of series `x`, `y`, and/or `z` arrays without JSON
+    /// serialization round-trips (for 60 FPS interactive slider callbacks).
+    #[pyo3(signature = (axes_id, series_idx, x = None, y = None, z = None))]
+    pub fn patch_series_data(
+        &mut self,
+        axes_id: usize,
+        series_idx: usize,
+        x: Option<&Bound<'_, PyAny>>,
+        y: Option<&Bound<'_, PyAny>>,
+        z: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let x_vec = match x {
+            Some(obj) => {
+                let v = extract_1d_f64(obj)?;
+                if v.iter().any(|val| !val.is_finite()) {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'x' contains non-finite values (NaN or Inf)",
+                    ));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        let y_vec = match y {
+            Some(obj) => {
+                let v = extract_1d_f64(obj)?;
+                if v.iter().any(|val| !val.is_finite()) {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'y' contains non-finite values (NaN or Inf)",
+                    ));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        let z_data = match z {
+            Some(obj) => {
+                let (flat, shape) = if let Ok((flat, nr, nc)) = extract_2d_f64(obj) {
+                    (flat, Some((nr, nc)))
+                } else {
+                    (extract_1d_f64(obj)?, None)
+                };
+                if flat.iter().any(|val| !val.is_finite()) {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'z' contains non-finite values (NaN or Inf)",
+                    ));
+                }
+                Some((flat, shape))
+            }
+            None => None,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        let n_series = ax.series.len();
+        let ser = ax.series.get_mut(series_idx).ok_or_else(|| {
+            PyIndexError::new_err(format!(
+                "series_idx {series_idx} out of range for axes {axes_id} (has {n_series} series)"
+            ))
+        })?;
+
+        match ser {
+            SeriesSpec::Line { x: sx, y: sy, .. } | SeriesSpec::Stem { x: sx, y: sy, .. } => {
+                if z_data.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'z' is not supported for 2D line/stem series",
+                    ));
+                }
+                let new_x_len = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let new_y_len = y_vec.as_ref().map_or(sy.len(), Vec::len);
+                if new_x_len != new_y_len {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched x ({new_x_len}) and y ({new_y_len}) lengths"
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *sy = ny;
+                }
+            }
+            SeriesSpec::ErrorBar {
+                x: sx,
+                y: sy,
+                xerr,
+                yerr,
+                xerr_low,
+                yerr_low,
+                ..
+            } => {
+                if z_data.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'z' is not supported for errorbar series",
+                    ));
+                }
+                let new_x_len = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let new_y_len = y_vec.as_ref().map_or(sy.len(), Vec::len);
+                if new_x_len != new_y_len {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched errorbar x ({new_x_len}) and y ({new_y_len}) lengths"
+                    )));
+                }
+                for (name, opt_arr) in [
+                    ("xerr", xerr.as_ref()),
+                    ("yerr", yerr.as_ref()),
+                    ("xerr_low", xerr_low.as_ref()),
+                    ("yerr_low", yerr_low.as_ref()),
+                ] {
+                    if let Some(arr) = opt_arr
+                        && arr.len() != new_x_len
+                    {
+                        return Err(PyValueError::new_err(format!(
+                            "errorbar {name} length ({}) does not match updated data length ({new_x_len})",
+                            arr.len()
+                        )));
+                    }
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *sy = ny;
+                }
+            }
+            SeriesSpec::Scatter {
+                x: sx,
+                y: sy,
+                sizes,
+                c_values,
+                source_len,
+                source_indices,
+                ..
+            } => {
+                if z_data.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'z' is not supported for 2D scatter series",
+                    ));
+                }
+                let new_x_len = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let new_y_len = y_vec.as_ref().map_or(sy.len(), Vec::len);
+                if new_x_len != new_y_len {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched scatter x ({new_x_len}) and y ({new_y_len}) lengths"
+                    )));
+                }
+                if sizes.len() > 1 && sizes.len() != new_x_len {
+                    return Err(PyValueError::new_err(format!(
+                        "scatter sizes length ({}) does not match updated data length ({new_x_len})",
+                        sizes.len()
+                    )));
+                }
+                if let Some(cv) = c_values
+                    && cv.len() != new_x_len
+                {
+                    return Err(PyValueError::new_err(format!(
+                        "scatter c_values length ({}) does not match updated data length ({new_x_len})",
+                        cv.len()
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *sy = ny;
+                }
+                *source_len = None;
+                *source_indices = None;
+            }
+            SeriesSpec::Bar {
+                positions,
+                heights,
+                bottoms,
+                category_labels,
+                ..
+            } => {
+                if z_data.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: 'z' is not supported for bar series",
+                    ));
+                }
+                let new_x_len = x_vec.as_ref().map_or(positions.len(), Vec::len);
+                let new_y_len = y_vec.as_ref().map_or(heights.len(), Vec::len);
+                if new_x_len != new_y_len {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched bar positions ({new_x_len}) and heights ({new_y_len}) lengths"
+                    )));
+                }
+                if let Some(b) = bottoms
+                    && b.len() != new_x_len
+                {
+                    return Err(PyValueError::new_err(format!(
+                        "bar bottoms length ({}) does not match updated data length ({new_x_len})",
+                        b.len()
+                    )));
+                }
+                if let Some(cl) = category_labels
+                    && cl.len() != new_x_len
+                {
+                    return Err(PyValueError::new_err(format!(
+                        "bar category_labels length ({}) does not match updated data length ({new_x_len})",
+                        cl.len()
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *positions = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *heights = ny;
+                }
+            }
+            SeriesSpec::FillBetween { x: sx, y1, y2, .. } => {
+                let z_vec = match z_data {
+                    Some((v, None)) => Some(v),
+                    Some((_, Some(_))) => {
+                        return Err(PyValueError::new_err(
+                            "patch_series_data: fill_between 'z' (y2) must be 1D",
+                        ));
+                    }
+                    None => None,
+                };
+                let lx = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let ly1 = y_vec.as_ref().map_or(y1.len(), Vec::len);
+                let ly2 = z_vec.as_ref().map_or(y2.len(), Vec::len);
+                if lx != ly1 || lx != ly2 {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched fill_between lengths: x={lx}, y1={ly1}, y2={ly2}"
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *y1 = ny;
+                }
+                if let Some(nz) = z_vec {
+                    *y2 = nz;
+                }
+            }
+            SeriesSpec::Line3D {
+                x: sx,
+                y: sy,
+                z: sz,
+                ..
+            } => {
+                let z_vec = match z_data {
+                    Some((v, None)) => Some(v),
+                    Some((_, Some(_))) => {
+                        return Err(PyValueError::new_err(
+                            "patch_series_data: 3D line 'z' must be 1D",
+                        ));
+                    }
+                    None => None,
+                };
+                let lx = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let ly = y_vec.as_ref().map_or(sy.len(), Vec::len);
+                let lz = z_vec.as_ref().map_or(sz.len(), Vec::len);
+                if lx != ly || lx != lz {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched 3D lengths: x={lx}, y={ly}, z={lz}"
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *sy = ny;
+                }
+                if let Some(nz) = z_vec {
+                    *sz = nz;
+                }
+            }
+            SeriesSpec::Scatter3D {
+                x: sx,
+                y: sy,
+                z: sz,
+                sizes,
+                c_values,
+                ..
+            } => {
+                let z_vec = match z_data {
+                    Some((v, None)) => Some(v),
+                    Some((_, Some(_))) => {
+                        return Err(PyValueError::new_err(
+                            "patch_series_data: 3D scatter 'z' must be 1D",
+                        ));
+                    }
+                    None => None,
+                };
+                let lx = x_vec.as_ref().map_or(sx.len(), Vec::len);
+                let ly = y_vec.as_ref().map_or(sy.len(), Vec::len);
+                let lz = z_vec.as_ref().map_or(sz.len(), Vec::len);
+                if lx != ly || lx != lz {
+                    return Err(PyValueError::new_err(format!(
+                        "mismatched 3D lengths: x={lx}, y={ly}, z={lz}"
+                    )));
+                }
+                if sizes.len() > 1 && sizes.len() != lx {
+                    return Err(PyValueError::new_err(format!(
+                        "scatter3d sizes length ({}) does not match updated data length ({lx})",
+                        sizes.len()
+                    )));
+                }
+                if let Some(cv) = c_values
+                    && cv.len() != lx
+                {
+                    return Err(PyValueError::new_err(format!(
+                        "scatter3d c_values length ({}) does not match updated data length ({lx})",
+                        cv.len()
+                    )));
+                }
+                if let Some(nx) = x_vec {
+                    *sx = nx;
+                }
+                if let Some(ny) = y_vec {
+                    *sy = ny;
+                }
+                if let Some(nz) = z_vec {
+                    *sz = nz;
+                }
+            }
+            SeriesSpec::Image {
+                data, nrows, ncols, ..
+            } => {
+                if x_vec.is_some() || y_vec.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_series_data: Image series only accepts 'z' data",
+                    ));
+                }
+                if let Some((flat, shape)) = z_data {
+                    if let Some((nr, nc)) = shape {
+                        if nr == 0 || nc == 0 {
+                            return Err(PyValueError::new_err("Image z array must be non-empty"));
+                        }
+                        *nrows = nr;
+                        *ncols = nc;
+                        *data = flat;
+                    } else {
+                        if flat.len() != (*nrows) * (*ncols) {
+                            return Err(PyValueError::new_err(format!(
+                                "Image z length ({}) != nrows*ncols ({}*{})",
+                                flat.len(),
+                                *nrows,
+                                *ncols
+                            )));
+                        }
+                        *data = flat;
+                    }
+                }
+            }
+            SeriesSpec::Surface3D {
+                x: sx,
+                y: sy,
+                z: sz,
+                nrows,
+                ncols,
+                ..
+            }
+            | SeriesSpec::Contour {
+                x: sx,
+                y: sy,
+                z: sz,
+                nrows,
+                ncols,
+                ..
+            } => {
+                let target_nc = x_vec.as_ref().map_or(*ncols, Vec::len);
+                let target_nr = y_vec.as_ref().map_or(*nrows, Vec::len);
+                if let Some((flat, shape)) = z_data {
+                    if let Some((nr, nc)) = shape
+                        && (nr != target_nr || nc != target_nc)
+                    {
+                        return Err(PyValueError::new_err(format!(
+                            "z shape ({nr}, {nc}) does not match expected ({target_nr}, {target_nc})"
+                        )));
+                    }
+                    if flat.len() != target_nr * target_nc {
+                        return Err(PyValueError::new_err(format!(
+                            "z length ({}) != nrows*ncols ({}*{})",
+                            flat.len(),
+                            target_nr,
+                            target_nc
+                        )));
+                    }
+                    if let Some(nx) = x_vec {
+                        *sx = nx;
+                    }
+                    if let Some(ny) = y_vec {
+                        *sy = ny;
+                    }
+                    *nrows = target_nr;
+                    *ncols = target_nc;
+                    *sz = flat;
+                } else {
+                    if target_nr * target_nc != sz.len() {
+                        return Err(PyValueError::new_err(format!(
+                            "updated grid ({target_nr}*{target_nc}) does not match existing z length ({})",
+                            sz.len()
+                        )));
+                    }
+                    if let Some(nx) = x_vec {
+                        *sx = nx;
+                    }
+                    if let Some(ny) = y_vec {
+                        *sy = ny;
+                    }
+                    *nrows = target_nr;
+                    *ncols = target_nc;
+                }
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "patch_series_data does not support series variant {:?}; use apply_patch instead",
+                    std::mem::discriminant(other)
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
@@ -10991,6 +11451,8 @@ impl FigureHandle {
                 alpha,
                 label: entry_label,
                 zorder,
+                source_len: None,
+                source_indices: None,
             });
             split_masks.push(pt_idxs);
         }
@@ -14968,6 +15430,8 @@ mod tests {
                 None,
                 1.0,
                 Some("_hidden".to_string()),
+                None,
+                None,
                 None,
             )
             .unwrap();

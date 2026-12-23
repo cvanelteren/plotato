@@ -213,6 +213,8 @@ pub fn apply_great_circle(
             alpha,
             label: None,
             zorder: base_zorder + 1,
+            source_len: None,
+            source_indices: None,
         });
     }
 

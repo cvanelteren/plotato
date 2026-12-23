@@ -267,6 +267,8 @@ fn push_scatter(
         alpha: sanitize_alpha(style.alpha, 1.0),
         label,
         zorder: style.zorder,
+        source_len: None,
+        source_indices: None,
     });
 }
 

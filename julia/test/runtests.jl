@@ -1188,3 +1188,40 @@ end
     @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
     free!(fig)
 end
+
+@testset "Plotato.jl atomic JSON Patch (apply_patch!)" begin
+    fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=120.0)
+    plot!(ax, [0.0, 1.0, 2.0], [1.0, 2.0, 1.5]; label="Wave")
+    format!(ax; title="Before Patch")
+
+    patch_ok = """[
+        {"op": "test", "path": "/schema_version", "value": 1},
+        {"op": "replace", "path": "/suptitle", "value": "Julia Patched"},
+        {"op": "replace", "path": "/axes/0/config/title", "value": "After Patch"},
+        {"op": "add", "path": "/axes/0/series/0/Line/x/-", "value": 3.0},
+        {"op": "add", "path": "/axes/0/series/0/Line/y/-", "value": 2.5}
+    ]"""
+    ret = apply_patch!(fig, patch_ok)
+    @test ret === fig
+    svg_ok = to_svg(fig)
+    @test occursin("Julia Patched", svg_ok)
+    @test occursin("After Patch", svg_ok)
+
+    # Atomic rollback on mid-patch test failure
+    patch_fail = """[
+        {"op": "replace", "path": "/suptitle", "value": "Must Rollback"},
+        {"op": "test", "path": "/axes/0/config/title", "value": "Wrong"}
+    ]"""
+    @test_throws ErrorException apply_patch!(fig, patch_fail)
+    @test to_svg(fig) == svg_ok
+
+    # Atomic rollback on invalid schema_version
+    patch_bad_schema = """[
+        {"op": "replace", "path": "/schema_version", "value": 99}
+    ]"""
+    @test_throws ErrorException apply_patch!(fig, patch_bad_schema)
+    @test to_svg(fig) == svg_ok
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+end

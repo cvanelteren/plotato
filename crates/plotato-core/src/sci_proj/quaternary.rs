@@ -722,6 +722,8 @@ pub fn apply_quaternary_scatter(
         alpha,
         label: cfg.label.clone(),
         zorder: base_z,
+        source_len: None,
+        source_indices: None,
     });
 
     Ok(n)

@@ -408,6 +408,8 @@ mod tests {
                 alpha: 0.9,
                 label: None,
                 zorder: i as i32,
+                source_len: None,
+                source_indices: None,
             });
         }
         let svg = render_svg(&fig).unwrap();
@@ -957,6 +959,8 @@ mod tests {
             alpha: 0.9,
             label: None,
             zorder: 3,
+            source_len: None,
+            source_indices: None,
         });
         ax.add_series(SeriesSpec::Bar {
             positions: vec![0.0, FRAC_PI_2, PI],
@@ -1051,6 +1055,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 3,
+                source_len: None,
+                source_indices: None,
             });
             ax0.add_series(SeriesSpec::Quiver {
                 x: vec![-40.0, 20.0],
@@ -1169,6 +1175,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 3,
+            source_len: None,
+            source_indices: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -1213,6 +1221,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 3,
+            source_len: None,
+            source_indices: None,
         });
         let svg2 = render_svg(&fig2).unwrap();
         assert_valid_svg_xml(&svg2);
@@ -1521,6 +1531,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
+                source_len: None,
+                source_indices: None,
             });
             fig.add_colorbar(
                 GuideTarget::Axes(1),
@@ -2575,6 +2587,8 @@ mod tests {
                 alpha: 1.0,
                 label: Some("Pts".to_string()),
                 zorder: 1,
+                source_len: None,
+                source_indices: None,
             });
         }
         fig.guides.push(GuideSpec::Legend {
@@ -2801,6 +2815,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -4152,6 +4168,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 0,
+                source_len: None,
+                source_indices: None,
             });
         }
         let svg = render_svg(&fig).unwrap();
@@ -4354,6 +4372,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 0,
+                source_len: None,
+                source_indices: None,
             });
         }
         let svg = render_svg(&fig).unwrap();
@@ -5148,6 +5168,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 5,
+                source_len: None,
+                source_indices: None,
             });
         }
 
