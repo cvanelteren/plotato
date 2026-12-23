@@ -81,14 +81,18 @@ pub(super) fn render_single_ref_line_2d(
     }
 }
 
-pub(super) fn render_interleaved_series_and_patches_2d(
+pub(super) fn render_interleaved_series_and_patches_2d_with_grid<F>(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
     ax: &AxesSpec,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
     fonts: &FontPack,
-) -> Result<(), PdfError> {
+    mut mid_grid: Option<F>,
+) -> Result<(), PdfError>
+where
+    F: FnMut(&mut Surface<'_>),
+{
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -123,7 +127,8 @@ pub(super) fn render_interleaved_series_and_patches_2d(
         render_reference_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
     }
 
-    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(ax.series.len() + ax.patches.len());
+    let mut items: Vec<(i32, u8, usize)> =
+        Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
     for (i, s) in ax.series.iter().enumerate() {
         items.push((series_zorder(s), 1, i));
     }
@@ -136,6 +141,9 @@ pub(super) fn render_interleaved_series_and_patches_2d(
         {
             items.push((bg_z, 2, j));
         }
+    }
+    if mid_grid.is_some() {
+        items.push((1, 4, 0));
     }
     items.sort_by_key(|&(z, kind, _)| (z, kind));
     for (_, kind, idx) in items {
@@ -150,6 +158,10 @@ pub(super) fn render_interleaved_series_and_patches_2d(
                 theme,
                 fonts,
             )?;
+        } else if kind == 4 {
+            if let Some(ref mut f) = mid_grid {
+                f(surface);
+            }
         } else {
             render_patches_2d(
                 surface,
@@ -164,6 +176,25 @@ pub(super) fn render_interleaved_series_and_patches_2d(
 
     render_shape_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
     Ok(())
+}
+
+pub(super) fn render_interleaved_series_and_patches_2d(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    render_interleaved_series_and_patches_2d_with_grid(
+        surface,
+        spec,
+        ax,
+        mapper,
+        theme,
+        fonts,
+        None::<fn(&mut Surface<'_>)>,
+    )
 }
 
 pub(super) fn render_reference_patches_2d(

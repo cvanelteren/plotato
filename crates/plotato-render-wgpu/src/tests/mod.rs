@@ -2520,6 +2520,9 @@ fn insets_and_secondary_axes_all_four_sides_render() {
     ax.set_xlabel("Primary X").set_ylabel("Primary Y");
     ax.insets.push(InsetSpec {
         bounds_frac: [0.55, 0.52, 0.40, 0.42],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::from_hex("#c85a32").unwrap(),
         indicator_linewidth: None,
@@ -3865,6 +3868,9 @@ fn visual_parity_fixes_inset_spines_abc_geo_polar_contourf() {
     );
     inset_fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::from_hex("#dc2626").unwrap(),
         indicator_linewidth: Some(1.6),

@@ -313,6 +313,8 @@ class Axes(_AxesMixinBase):
         handle: Any,
         axes_id: int,
         is_3d: bool = False,
+        *,
+        _sync_rc: bool = True,
     ) -> None:
         self._figure = figure
         self._handle = handle
@@ -392,6 +394,27 @@ class Axes(_AxesMixinBase):
         self._gridliner_overrides: dict[str, bool] = {}
         self._xlabel_visible: bool = True
         self._ylabel_visible: bool = True
+        self._axisbelow: bool | str = rc["axes.axisbelow"]
+        self._axis_on: bool = True
+        self._frame_on: bool = True
+        self._deleted: bool = False
+        self._bounds_in_figure: bool = False
+        self._pre_axis_off_state: dict[str, Any] | None = None
+        self._pre_frame_off_state: dict[str, Any] | None = None
+        if _sync_rc and handle is not None:
+            rc_ab = self._axisbelow
+            if isinstance(rc_ab, bool):
+                ab_mode = "below" if rc_ab else "above"
+            elif isinstance(rc_ab, str) and rc_ab.strip().lower() == "line":
+                ab_mode = "line"
+                self._axisbelow = "line"
+            else:
+                ab_mode = "below"
+            if ab_mode != "below":
+                try:
+                    handle.set_axes_axisbelow(self._id, ab_mode)
+                except Exception:
+                    pass
         if figure is not None and hasattr(figure, "_live_axes_wrappers"):
             figure._live_axes_wrappers.add(self)
 
@@ -437,6 +460,10 @@ class Axes(_AxesMixinBase):
         fmt_kw = {k: v for k, v in kwargs.items() if k in fmt_keys}
         if "fc" in fmt_kw and "facecolor" not in fmt_kw:
             fmt_kw["facecolor"] = fmt_kw.pop("fc")
+        if "axisbelow" in kwargs:
+            self.set_axisbelow(kwargs["axisbelow"])
+        if "frame_on" in kwargs:
+            self.set_frame_on(bool(kwargs["frame_on"]))
         if fmt_kw:
             self.format(**fmt_kw)
         return self

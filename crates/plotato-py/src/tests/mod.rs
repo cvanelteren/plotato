@@ -1791,6 +1791,9 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
                 None,
                 None,
                 false,
+                false,
+                false,
+                false,
             )
             .unwrap();
         assert!(inset_id >= 4);
@@ -7017,7 +7020,7 @@ fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion
         let id0 = id1 - 1;
 
         // Clear axes 0 -> removes colorbar 0, shifting spec.guides indices
-        h.clear_axes(0, None).unwrap();
+        h.clear_axes(0, None, false).unwrap();
         assert_eq!(h.colorbar_count(), 1);
 
         // Stale id0 must safely no-op (Ok(false)) and NEVER mutate bar 1
@@ -7151,7 +7154,7 @@ fn pyo3_stable_colorbar_id_after_clear_axes_theme_minor_merge_and_axes_inversion
         h_cla.spec.axes[0].config.xticklabels = Some(vec![]);
         h_cla.spec.axes[0].config.xtick_label_loc = Some(plotato_core::TickLoc::Neither);
         h_cla.spec.axes[0].config.tick_label_weight_x = Some(FontWeight::Bold);
-        h_cla.clear_axes(0, None).unwrap();
+        h_cla.clear_axes(0, None, false).unwrap();
         let cfg = &h_cla.spec.axes[0].config;
         assert_eq!(cfg.xlim, None);
         assert_eq!(cfg.ylim, None);

@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 400,
-    "python_figure": 61,
-    "python_axes": 296,
+    "python_figure": 65,
+    "python_axes": 300,
     "projections": 10,
-    "python_total": 767,
+    "python_total": 775,
     "rust": 298,
     "julia": 144,
     "c_abi": 138,
-    "all": 1347
+    "all": 1355
   },
   "python": {
     "top_level": [
@@ -320,8 +320,8 @@
         "section": "Python top-level",
         "group": "Figure & layout",
         "kind": "class",
-        "signature": "plt.Axes(figure, handle, axes_id, is_3d=False)",
-        "full_signature": "plt.Axes(figure, handle, axes_id, is_3d=False)",
+        "signature": "plt.Axes(figure, handle, axes_id, is_3d=False, _sync_rc=True)",
+        "full_signature": "plt.Axes(figure, handle, axes_id, is_3d=False, _sync_rc=True)",
         "desc": "Single 2D or 3D subplot axes wrapping a `FigureHandle` axes slot.",
         "full_desc": "Single 2D or 3D subplot axes wrapping a `FigureHandle` axes slot.\n\nWrap an individual subplot slot inside a FigureHandle as a 2D or 3D plotting interface. Callers typically obtain Axes instances from plt.subplots rather than instantiating this class directly.",
         "params": [
@@ -348,6 +348,12 @@
             "type": "bool",
             "default": "False",
             "desc": "If True, enable 3D projection and 3D plotting methods."
+          },
+          {
+            "name": "_sync_rc",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
           }
         ],
         "returns": "None",
@@ -24253,6 +24259,30 @@
     ],
     "figure": [
       {
+        "slug": "fig-add_artist",
+        "symbol": "fig.add_artist",
+        "name": "add_artist",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_artist(artist)",
+        "full_signature": "fig.add_artist(artist)",
+        "desc": "Render a figure-level `Patch`, `Line2D`, or `Text` artist onto this figure.",
+        "full_desc": "Render a figure-level `Patch`, `Line2D`, or `Text` artist onto this figure.\n\nAdds a figure-level `Patch`, `Line2D`, or `Text` artist (Plotato or Matplotlib) to the figure in figure-fraction coordinates.",
+        "params": [
+          {
+            "name": "artist",
+            "type": "Any",
+            "default": "",
+            "desc": "Plotato or Matplotlib ``Patch``, ``Line2D``, or ``Text`` artist."
+          }
+        ],
+        "returns": "The added artist instance.",
+        "example": "import plotato as plt\nfrom plotato.patches import Line2D\n\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1])\nfig.subplots_adjust(top=0.86)\nfig.add_artist(Line2D([0.08, 0.92], [0.94, 0.94], color=\"#333333\", lw=1.2))\nfig.save(\"fig_artist.svg\")",
+        "icon": "/generated/plot_types/add_patch.svg"
+      },
+      {
         "slug": "fig-add_axes",
         "symbol": "fig.add_axes",
         "name": "add_axes",
@@ -24262,7 +24292,7 @@
         "kind": "method",
         "signature": "fig.add_axes(rect, **kwargs)",
         "full_signature": "fig.add_axes(rect, **kwargs)",
-        "desc": "Create an inset/positioned `Axes` at `rect = [x, y, width, height]` in figure fraction.",
+        "desc": "Create a positioned `Axes` at `rect = [left, bottom, width, height]` in figure fraction.",
         "full_desc": "Create an inset/positioned `Axes` at `rect = [x, y, width, height]` in figure fraction.\n\nAdds a manually positioned Axes or inset plot to the figure using normalized figure-fraction coordinates [left, bottom, width, height]. Returns the new Axes so you can plot onto it and format it independently.",
         "params": [
           {
@@ -24281,6 +24311,30 @@
         "returns": "Axes",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 200)\nfig, ax = plt.subplots(figsize=(6, 4))\nax.plot(x, np.sin(x), color=\"steelblue\")\ninset = fig.add_axes([0.58, 0.58, 0.30, 0.28])\ninset.plot(x[:40], np.sin(x[:40]), color=\"coral\")\ninset.format(title=\"Zoom\")\nfig.savefig(\"add_axes.png\")",
         "icon": "/generated/plot_types/inset_axes.svg"
+      },
+      {
+        "slug": "fig-add_patch",
+        "symbol": "fig.add_patch",
+        "name": "add_patch",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_patch(patch)",
+        "full_signature": "fig.add_patch(patch)",
+        "desc": "Render a Plotato or Matplotlib `Patch` in figure-fraction coordinates across the figure.",
+        "full_desc": "Render a Plotato or Matplotlib `Patch` in figure-fraction coordinates across the figure.\n\nRenders a Plotato or Matplotlib `Patch` (e.g. `Rectangle`, `FancyBboxPatch`, `FancyArrowPatch`) in normalized figure-fraction `[0, 1]^2` coordinates across the full figure canvas without clipping to any subplot box or showing phantom axes chrome.",
+        "params": [
+          {
+            "name": "patch",
+            "type": "Any",
+            "default": "",
+            "desc": "Plotato ``Patch`` or duck-typed ``matplotlib.patches.Patch`` object specified in figure-fraction ``[0, 1]^2`` coordinates (or with an explicit ``transform``)."
+          }
+        ],
+        "returns": "The added patch instance (also recorded in `fig.patches`).",
+        "example": "import plotato as plt\nfrom plotato.patches import Rectangle\n\nfig, axs = plt.subplots(1, 2, figsize=(6, 3))\naxs[0].plot([0, 1], [0, 1])\naxs[1].plot([0, 1], [1, 0])\nfig.subplots_adjust(left=0.12, right=0.95, bottom=0.16, top=0.90)\nfig.add_patch(Rectangle((0.02, 0.02), 0.96, 0.96, fc=\"none\", ec=\"#1f77b4\", lw=1.5))\nfig.save(\"fig_patch.svg\")",
+        "icon": "/generated/plot_types/add_patch.svg"
       },
       {
         "slug": "fig-add_subplot",
@@ -24553,7 +24607,7 @@
         "kind": "method",
         "signature": "fig.clear()",
         "full_signature": "fig.clear()",
-        "desc": "Clear all axes contents, external overlays, guide queues, and suptitle on this figure.",
+        "desc": "Clear all axes contents, overlays, figure artists, guide queues, and suptitle on this figure.",
         "full_desc": "Clear all axes contents, external overlays, guide queues, and suptitle on this figure.\n\nClears every axes in the figure along with external overlays, guide queues, and the figure suptitle. Reuse the figure handle afterward by plotting into existing axes or creating a fresh layout.",
         "params": [],
         "returns": "Figure",
@@ -25392,6 +25446,23 @@
         "icon": "/generated/plot_types/legend.svg"
       },
       {
+        "slug": "fig-get_axes",
+        "symbol": "fig.get_axes",
+        "name": "get_axes",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.get_axes()",
+        "full_signature": "fig.get_axes()",
+        "desc": "Return the list of active `Axes` belonging to this figure.",
+        "full_desc": "Return the list of active `Axes` belonging to this figure.\n\nReturns the active list of `Axes` on this figure (equivalent to `fig.axes`, excluding any hidden implicit canvas from `plt.figure()`).",
+        "params": [],
+        "returns": "List of active `Axes` instances.",
+        "example": "import plotato as plt\n\nfig = plt.figure(figsize=(6, 3))\nax1 = fig.add_axes([0.1, 0.15, 0.35, 0.7])\nax2 = fig.add_axes([0.55, 0.15, 0.35, 0.7])\nassert fig.get_axes() == [ax1, ax2]",
+        "icon": ""
+      },
+      {
         "slug": "fig-get_axis_sharing",
         "symbol": "fig.get_axis_sharing",
         "name": "get_axis_sharing",
@@ -25423,6 +25494,23 @@
         "params": [],
         "returns": "Effective figure background color string ('#rrggbb', '#rrggbbaa', or 'none').",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nfig.set_facecolor(\"tab:blue\")\nassert fig.get_facecolor() == \"#1f77b4\"",
+        "icon": ""
+      },
+      {
+        "slug": "fig-get_size_inches",
+        "symbol": "fig.get_size_inches",
+        "name": "get_size_inches",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.get_size_inches()",
+        "full_signature": "fig.get_size_inches()",
+        "desc": "Return the current figure size `(width, height)` in inches.",
+        "full_desc": "Return the current figure size `(width, height)` in inches.\n\nReturns the current solved `(width, height)` dimensions of the figure in inches.",
+        "params": [],
+        "returns": "Tuple `(width_in, height_in)` of floats.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(figsize=(6.0, 4.0))\nw, h = fig.get_size_inches()\nassert (round(w, 2), round(h, 2)) == (6.0, 4.0)",
         "icon": ""
       },
       {
@@ -26279,26 +26367,50 @@
         "section": "Python Figure",
         "group": "Figure method",
         "kind": "method",
-        "signature": "fig.subplots_adjust(*args, **kwargs)",
-        "full_signature": "fig.subplots_adjust(*args, **kwargs)",
-        "desc": "No-op compatibility method (Plotato's layout solver handles spacing automatically).",
-        "full_desc": "No-op compatibility method (Plotato's layout solver handles spacing automatically).\n\nPlotato's layout solver computes subplot margins and spacing automatically, so this Matplotlib-style method acts as a no-op. Adjust spacing via fig.format or plt.subplots arguments instead.",
+        "signature": "fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)",
+        "full_signature": "fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)",
+        "desc": "Adjust subplot outer margins and inter-axes spacing using Matplotlib conventions.",
+        "full_desc": "Adjust subplot outer margins and inter-axes spacing using Matplotlib conventions.\n\nAdjusts outer margins (`left`, `right`, `bottom`, `top` in figure fractions `[0, 1]`) and inter-subplot gaps (`wspace`, `hspace` as fractions of average subplot width/height), updating the layout solver directly and disabling automatic tight overrides.",
         "params": [
           {
-            "name": "*args",
-            "type": "Any",
-            "default": "",
-            "desc": "Positional data or format-string arguments."
+            "name": "left",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Baseline x-offset for stacked horizontal bars."
           },
           {
-            "name": "**kwargs",
-            "type": "Any",
-            "default": "",
-            "desc": "Additional formatting, styling, or backend keyword arguments."
+            "name": "bottom",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Baseline y-offset for stacked vertical bars."
+          },
+          {
+            "name": "right",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "top",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "wspace",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hspace",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
           }
         ],
-        "returns": "Figure",
-        "example": "import plotato as plt\nimport numpy as np\n\nx = np.linspace(0, 6, 40)\nfig, axs = plt.subplots(ncols=2)\naxs[0].plot(x, np.sin(x))\naxs[1].plot(x, np.cos(x))\nfig.subplots_adjust(wspace=0.3)",
+        "returns": "This `Figure` for method chaining.",
+        "example": "import plotato as plt\n\nfig, axs = plt.subplots(1, 2, figsize=(7, 3))\nfor ax in axs:\n    ax.plot([0, 1], [0, 1])\nfig.subplots_adjust(left=0.12, right=0.95, wspace=0.35)\nfig.save(\"subplots_adjust.svg\")",
         "icon": ""
       },
       {
@@ -31717,11 +31829,18 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.cla()",
-        "full_signature": "ax.cla()",
+        "signature": "ax.cla(_clear_figure_insets=False)",
+        "full_signature": "ax.cla(_clear_figure_insets=False)",
         "desc": "Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes.",
         "full_desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.\n\nRemoves all plotted series, patches, annotations, insets, and guide lines from the axes. Preserves the figure layout while resetting the axes contents for reuse.",
-        "params": [],
+        "params": [
+          {
+            "name": "_clear_figure_insets",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [1, 3, 2])\nax.cla()\nax.plot([0, 1, 2], [2, 1, 3])\nfig.savefig(\"cla.png\")",
         "icon": ""
@@ -31764,11 +31883,18 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.clear()",
-        "full_signature": "ax.clear()",
+        "signature": "ax.clear(_clear_figure_insets=False)",
+        "full_signature": "ax.clear(_clear_figure_insets=False)",
         "desc": "Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes.",
         "full_desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes.\n\nRemoves all plotted series, patches, annotations, insets, and axes-level guides from the axes. The axes object remains attached to its figure so you can plot new data into it.",
-        "params": [],
+        "params": [
+          {
+            "name": "_clear_figure_insets",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
         "returns": "Axes",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 2 * np.pi, 100)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x))\nax.clear()\nax.plot(x, np.cos(x), color=\"C1\")\nfig.save(\"cleared_axes.png\")",
         "icon": ""
@@ -36492,6 +36618,23 @@
         "icon": ""
       },
       {
+        "slug": "ax-get_axisbelow",
+        "symbol": "ax.get_axisbelow",
+        "name": "get_axisbelow",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_axisbelow()",
+        "full_signature": "ax.get_axisbelow()",
+        "desc": "Return whether axis ticks and gridlines are drawn below artists.",
+        "full_desc": "Return whether axis ticks and gridlines are drawn below artists.\n\nReturns the current `axisbelow` setting (`True`, `False`, or `'line'`) for this axes.",
+        "params": [],
+        "returns": "bool or `'line'`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.set_axisbelow(\"line\")\nassert ax.get_axisbelow() == \"line\" ",
+        "icon": ""
+      },
+      {
         "slug": "ax-get_center_of_axes",
         "symbol": "ax.get_center_of_axes",
         "name": "get_center_of_axes",
@@ -36625,6 +36768,23 @@
         "params": [],
         "returns": "bool",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(figsize=(5, 4))\nax.set_external(True)\nis_ext = ax.get_external()\nax.format(title=f\"External: {is_ext}\")\nfig.savefig(\"get_external.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-get_frame_on",
+        "symbol": "ax.get_frame_on",
+        "name": "get_frame_on",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.get_frame_on()",
+        "full_signature": "ax.get_frame_on()",
+        "desc": "Return whether the axes frame (spines and background patch) is visible.",
+        "full_desc": "Return whether the axes frame (spines and background patch) is visible.\n\nReturns whether the axes frame (spines and background patch) is currently visible.",
+        "params": [],
+        "returns": "bool.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.set_frame_on(False)\nassert ax.get_frame_on() is False",
         "icon": ""
       },
       {
@@ -45904,8 +46064,8 @@
         "kind": "method",
         "signature": "ax.set_axis_off()",
         "full_signature": "ax.set_axis_off()",
-        "desc": "Turn off axis spines, ticks, tick labels, and grid.",
-        "full_desc": "Turn off axis spines, ticks, tick labels, and grid.",
+        "desc": "Turn off axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame.",
+        "full_desc": "Turn off axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame.",
         "params": [],
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.set_axis_off()\nfig.save(\"set_axis_off.svg\")",
@@ -45921,11 +46081,35 @@
         "kind": "method",
         "signature": "ax.set_axis_on()",
         "full_signature": "ax.set_axis_on()",
-        "desc": "Turn axis spines back on.",
-        "full_desc": "Turn axis spines back on.",
+        "desc": "Turn axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame back on.",
+        "full_desc": "Turn axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame back on.",
         "params": [],
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.set_axis_on()\nfig.save(\"set_axis_on.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-set_axisbelow",
+        "symbol": "ax.set_axisbelow",
+        "name": "set_axisbelow",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.set_axisbelow(b)",
+        "full_signature": "ax.set_axisbelow(b)",
+        "desc": "Set whether axis ticks and gridlines are drawn below artists.",
+        "full_desc": "Set whether axis ticks and gridlines are drawn below artists.\n\nSets whether gridlines and ticks are drawn below plot artists (`True`, `False`, or `'line'`). Plotato natively renders gridlines below series and patches across SVG, PDF, CPU PNG, and WGPU.",
+        "params": [
+          {
+            "name": "b",
+            "type": "bool | str",
+            "default": "",
+            "desc": "``True`` draws gridlines below patches and lines (default); ``\"line\"`` draws gridlines above patches and below lines/series; ``False`` draws gridlines above both patches and lines/series."
+          }
+        ],
+        "returns": "This `Axes` for method chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.set_axisbelow(True)\nax.grid(True)\nax.bar([0, 1, 2], [3, 5, 2])\nfig.save(\"axisbelow.svg\")",
         "icon": ""
       },
       {
@@ -45998,6 +46182,30 @@
         ],
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.set_facecolor(\"#f5f7fa\")\nax.plot([0, 1, 2, 3], [2, 1, 4, 3], color=\"navy\")\nax.set_title(\"Light canvas background\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-set_frame_on",
+        "symbol": "ax.set_frame_on",
+        "name": "set_frame_on",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.set_frame_on(b)",
+        "full_signature": "ax.set_frame_on(b)",
+        "desc": "Set whether the axes frame (spines and background patch) is drawn.",
+        "full_desc": "Set whether the axes frame (spines and background patch) is drawn.\n\nToggles visibility of the axes frame (spines and background patch). Setting `False` hides spines and makes the axes facecolor transparent; `True` restores them.",
+        "params": [
+          {
+            "name": "b",
+            "type": "bool",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "This `Axes` for method chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1])\nax.set_frame_on(False)\nfig.save(\"frameless.svg\")",
         "icon": ""
       },
       {

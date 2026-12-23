@@ -546,7 +546,7 @@ fn render_shape_patches_direct(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_axes_series_and_patches_direct(
+pub(super) fn render_axes_series_and_patches_direct_with_grid<F>(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     ax: &AxesSpec,
@@ -560,7 +560,11 @@ pub(super) fn render_axes_series_and_patches_direct(
     clip_box_px: (f32, f32, f32, f32),
     clip_mask: &Mask,
     decimate_lines: bool,
-) -> Result<(), WgpuError> {
+    mut mid_grid: Option<F>,
+) -> Result<(), WgpuError>
+where
+    F: FnMut(&mut Pixmap),
+{
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -584,7 +588,8 @@ pub(super) fn render_axes_series_and_patches_direct(
     }
 
     // 2. Interleaved series + explicit-zorder ref/shape patches (+ bg-raster default HLine/VLine)
-    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(ax.series.len() + ax.patches.len());
+    let mut items: Vec<(i32, u8, usize)> =
+        Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
     for (i, s) in ax.series.iter().enumerate() {
         items.push((series_zorder(s), 1, i));
     }
@@ -597,6 +602,9 @@ pub(super) fn render_axes_series_and_patches_direct(
         {
             items.push((bg_z, 2, j));
         }
+    }
+    if mid_grid.is_some() {
+        items.push((1, 4, 0));
     }
     items.sort_by_key(|&(z, kind, _)| (z, kind));
 
@@ -614,6 +622,11 @@ pub(super) fn render_axes_series_and_patches_direct(
                     clip_mask,
                     decimate_lines,
                 )?;
+            }
+            4 => {
+                if let Some(ref mut f) = mid_grid {
+                    f(pixmap);
+                }
             }
             3 => {
                 render_single_shape_patch_direct(
@@ -658,6 +671,40 @@ pub(super) fn render_axes_series_and_patches_direct(
         clip_mask,
     )?;
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_axes_series_and_patches_direct(
+    pixmap: &mut Pixmap,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    sx: f64,
+    sy: f64,
+    scale: f32,
+    dpi: f64,
+    font_stack: &str,
+    clip_box_px: (f32, f32, f32, f32),
+    clip_mask: &Mask,
+    decimate_lines: bool,
+) -> Result<(), WgpuError> {
+    render_axes_series_and_patches_direct_with_grid(
+        pixmap,
+        spec,
+        ax,
+        mapper,
+        theme,
+        sx,
+        sy,
+        scale,
+        dpi,
+        font_stack,
+        clip_box_px,
+        clip_mask,
+        decimate_lines,
+        None::<fn(&mut Pixmap)>,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

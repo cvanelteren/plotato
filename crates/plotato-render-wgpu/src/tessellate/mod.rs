@@ -202,6 +202,10 @@ pub fn build_scene(
         tessellate_axes_recursive(&mut sb, ax, al)?;
     }
 
+    // Figure-relative overlays (`bounds_in_figure == true`) rendered AFTER all grid hosts
+    // in global monotonic creation order (`inset.axes.id`).
+    tessellate_all_figure_insets(&mut sb, spec, layout)?;
+
     // Colorbars & Legends (unclipped)
     sb.begin_2d(None);
     for cb in &layout.colorbars {
@@ -457,58 +461,112 @@ fn tessellate_axes_recursive(
     }
 
     for (inset_spec, inset_layout) in ax.insets.iter().zip(al.insets.iter()) {
-        if inset_spec.indicate_zoom {
-            let ind_col = if inset_spec.indicator_color.a > 0.0 {
-                color_to_arr(inset_spec.indicator_color, 1.0)
-            } else {
-                color_to_arr(sb.theme.axes_edgecolor, 0.75)
-            };
-            let lw = inset_spec
-                .indicator_linewidth
-                .filter(|v| v.is_finite() && *v > 0.0)
-                .unwrap_or(0.9);
-            let conn_style = if inset_spec.indicator_dashed {
-                LineStyle::Dashed
-            } else {
-                LineStyle::Solid
-            };
-            sb.begin_2d(Some(al.plot_box));
-            if let Some(ind) = inset_layout.indicator_rect {
-                if let Some(fc) = inset_spec.indicator_facecolor
-                    && fc.a > 0.0
-                {
-                    sb.b2
-                        .push_rect(ind.x, ind.y, ind.width, ind.height, color_to_arr(fc, 1.0));
-                }
-                sb.b2
-                    .push_rect_outline(ind.x, ind.y, ind.width, ind.height, lw, ind_col);
-            }
-            for &(p0, p1) in &inset_layout.connectors {
-                sb.b2
-                    .push_polyline(&[(p0[0], p0[1]), (p1[0], p1[1])], lw, conn_style, ind_col);
-            }
-            sb.flush_2d();
+        if inset_spec.bounds_in_figure {
+            continue;
         }
+        tessellate_single_inset(sb, al.plot_box, inset_spec, inset_layout)?;
+    }
 
-        tessellate_axes_recursive(sb, &inset_spec.axes, &inset_layout.axes)?;
+    Ok(())
+}
 
-        if matches!(inset_spec.axes.projection, AxesProjection::Cartesian2D)
-            && inset_spec.axes.config.spines.is_none()
-        {
-            let ipb = inset_layout.axes.plot_box;
-            sb.begin_2d(None);
-            sb.b2.push_rect_outline(
-                ipb.x,
-                ipb.y,
-                ipb.width,
-                ipb.height,
-                sb.theme.axes_linewidth,
-                color_to_arr(sb.theme.axes_edgecolor, 1.0),
-            );
-            sb.flush_2d();
+fn tessellate_single_inset(
+    sb: &mut SceneBuilder<'_>,
+    host_plot_box: Rect,
+    inset_spec: &plotato_core::InsetSpec,
+    inset_layout: &plotato_layout::InsetLayout,
+) -> Result<(), WgpuError> {
+    if inset_spec.indicate_zoom {
+        let ind_col = if inset_spec.indicator_color.a > 0.0 {
+            color_to_arr(inset_spec.indicator_color, 1.0)
+        } else {
+            color_to_arr(sb.theme.axes_edgecolor, 0.75)
+        };
+        let lw = inset_spec
+            .indicator_linewidth
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(0.9);
+        let conn_style = if inset_spec.indicator_dashed {
+            LineStyle::Dashed
+        } else {
+            LineStyle::Solid
+        };
+        sb.begin_2d(Some(host_plot_box));
+        if let Some(ind) = inset_layout.indicator_rect {
+            if let Some(fc) = inset_spec.indicator_facecolor
+                && fc.a > 0.0
+            {
+                sb.b2
+                    .push_rect(ind.x, ind.y, ind.width, ind.height, color_to_arr(fc, 1.0));
+            }
+            sb.b2
+                .push_rect_outline(ind.x, ind.y, ind.width, ind.height, lw, ind_col);
+        }
+        for &(p0, p1) in &inset_layout.connectors {
+            sb.b2
+                .push_polyline(&[(p0[0], p0[1]), (p1[0], p1[1])], lw, conn_style, ind_col);
+        }
+        sb.flush_2d();
+    }
+
+    tessellate_axes_recursive(sb, &inset_spec.axes, &inset_layout.axes)?;
+
+    if matches!(inset_spec.axes.projection, AxesProjection::Cartesian2D)
+        && inset_spec.axes.config.spines.is_none()
+        && inset_spec.axes.config.axis_on
+        && inset_spec.axes.config.frame_on
+    {
+        let ipb = inset_layout.axes.plot_box;
+        sb.begin_2d(None);
+        sb.b2.push_rect_outline(
+            ipb.x,
+            ipb.y,
+            ipb.width,
+            ipb.height,
+            sb.theme.axes_linewidth,
+            color_to_arr(sb.theme.axes_edgecolor, 1.0),
+        );
+        sb.flush_2d();
+    }
+    Ok(())
+}
+
+fn tessellate_all_figure_insets(
+    sb: &mut SceneBuilder<'_>,
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<(), WgpuError> {
+    fn collect<'a>(
+        ax: &'a AxesSpec,
+        al: &'a AxesLayout,
+        out_list: &mut Vec<(
+            usize,
+            Rect,
+            &'a plotato_core::InsetSpec,
+            &'a plotato_layout::InsetLayout,
+        )>,
+    ) {
+        for (panel_spec, panel_layout) in ax.panels.iter().zip(al.panels.iter()) {
+            collect(&panel_spec.axes, &panel_layout.axes, out_list);
+        }
+        for (inset_spec, inset_layout) in ax.insets.iter().zip(al.insets.iter()) {
+            if inset_spec.bounds_in_figure {
+                out_list.push((inset_spec.axes.id, al.plot_box, inset_spec, inset_layout));
+            }
+            collect(&inset_spec.axes, &inset_layout.axes, out_list);
         }
     }
 
+    let mut fig_insets = Vec::new();
+    for al in &layout.axes {
+        if let Some(ax) = spec.axes_ref(al.axes_id) {
+            collect(ax, al, &mut fig_insets);
+        }
+    }
+    fig_insets.sort_by_key(|(id, _, _, _)| *id);
+    for (_, host_plot_box, inset_spec, inset_layout) in fig_insets {
+        tessellate_single_inset(sb, host_plot_box, inset_spec, inset_layout)?;
+    }
     Ok(())
 }
 

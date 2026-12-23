@@ -17,7 +17,10 @@ use crate::WgpuError;
 use crate::text::TextLabel;
 
 use super::is_inside_rect;
-use super::patches::{render_axes_annotations_direct, render_axes_series_and_patches_direct};
+use super::patches::{
+    render_axes_annotations_direct, render_axes_series_and_patches_direct,
+    render_axes_series_and_patches_direct_with_grid,
+};
 use super::primitives::{
     DirectMapper, build_rounded_rect_path, flush_labels_to_pixmap, make_stroke,
     push_positioned_label, solid_paint, stroke_segment,
@@ -615,7 +618,9 @@ pub(super) fn render_axes_direct(
 
     // 1. Axes background rect
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    if bg.a > 0.0
+    if ax.config.axis_on
+        && ax.config.frame_on
+        && bg.a > 0.0
         && let Some(rect) = SkiaRect::from_xywh(pb_x_px, pb_y_px, pb_w_px, pb_h_px)
     {
         let paint = solid_paint(bg, 1.0, false);
@@ -630,10 +635,10 @@ pub(super) fn render_axes_direct(
     }
 
     // 2. Gridlines (minor + major) inside clip_mask (per-axis X/Y style support)
-    let show_grid_x = ax.config.grid_x.unwrap_or(theme.axes_grid);
-    let show_grid_y = ax.config.grid_y.unwrap_or(theme.axes_grid);
-    let show_minor_grid_x = al.grid_minor_x;
-    let show_minor_grid_y = al.grid_minor_y;
+    let show_grid_x = ax.config.axis_on && ax.config.grid_x.unwrap_or(theme.axes_grid);
+    let show_grid_y = ax.config.axis_on && ax.config.grid_y.unwrap_or(theme.axes_grid);
+    let show_minor_grid_x = ax.config.axis_on && al.grid_minor_x;
+    let show_minor_grid_y = ax.config.axis_on && al.grid_minor_y;
     let eff_grid_ls_base = al
         .grid_linestyle
         .or(ax.config.grid_linestyle)
@@ -691,181 +696,210 @@ pub(super) fn render_axes_direct(
         .or(ax.config.grid_color_y)
         .unwrap_or(eff_grid_color_base);
 
-    if show_minor_grid_x
-        && grid_ls_x != LineStyle::None
-        && grid_alpha_x_val > 0.0
-        && grid_lw_x > 0.0
-    {
-        let grid_alpha = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
-        let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
-        let minor_lw = (grid_lw_x * 0.75).max(0.25);
-        if minor_alpha > 0.0 {
-            let mut mpb = PathBuilder::new();
-            let mut has_minor = false;
-            for &mv in &al.x_ticks.minor {
-                let x_pt = mapper.map_x_pt(mv);
-                if x_pt.is_finite() && x_pt >= pb.x - 0.5 && x_pt <= pb.right() + 0.5 {
-                    let px = (x_pt * sx) as f32;
-                    mpb.move_to(px, pb_y_px);
-                    mpb.line_to(px, pb_y_px + pb_h_px);
-                    has_minor = true;
+    let draw_cpu_grid = |pixmap: &mut Pixmap| {
+        if show_minor_grid_x
+            && grid_ls_x != LineStyle::None
+            && grid_alpha_x_val > 0.0
+            && grid_lw_x > 0.0
+        {
+            let grid_alpha = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
+            let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
+            let minor_lw = (grid_lw_x * 0.75).max(0.25);
+            if minor_alpha > 0.0 {
+                let mut mpb = PathBuilder::new();
+                let mut has_minor = false;
+                for &mv in &al.x_ticks.minor {
+                    let x_pt = mapper.map_x_pt(mv);
+                    if x_pt.is_finite() && x_pt >= pb.x - 0.5 && x_pt <= pb.right() + 0.5 {
+                        let px = (x_pt * sx) as f32;
+                        mpb.move_to(px, pb_y_px);
+                        mpb.line_to(px, pb_y_px + pb_h_px);
+                        has_minor = true;
+                    }
+                }
+                if has_minor && let Some(path) = mpb.finish() {
+                    let mut gc = grid_color_x;
+                    gc.a = minor_alpha;
+                    let paint = solid_paint(gc, 1.0, true);
+                    let stroke = make_stroke(
+                        (minor_lw as f32) * scale,
+                        LineCap::Butt,
+                        LineJoin::Miter,
+                        grid_ls_x,
+                        minor_lw,
+                        scale,
+                    );
+                    pixmap.stroke_path(
+                        &path,
+                        &paint,
+                        &stroke,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
                 }
             }
-            if has_minor && let Some(path) = mpb.finish() {
-                let mut gc = grid_color_x;
-                gc.a = minor_alpha;
-                let paint = solid_paint(gc, 1.0, true);
-                let stroke = make_stroke(
-                    (minor_lw as f32) * scale,
-                    LineCap::Butt,
-                    LineJoin::Miter,
-                    grid_ls_x,
-                    minor_lw,
-                    scale,
-                );
-                pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    Transform::identity(),
-                    Some(clip_mask),
-                );
-            }
         }
-    }
-    if show_minor_grid_y
-        && grid_ls_y != LineStyle::None
-        && grid_alpha_y_val > 0.0
-        && grid_lw_y > 0.0
-    {
-        let grid_alpha = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
-        let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
-        let minor_lw = (grid_lw_y * 0.75).max(0.25);
-        if minor_alpha > 0.0 {
-            let mut mpb = PathBuilder::new();
-            let mut has_minor = false;
-            for &mv in &al.y_ticks.minor {
-                let y_pt = mapper.map_y_pt(mv);
-                if y_pt.is_finite() && y_pt >= pb.y - 0.5 && y_pt <= pb.bottom() + 0.5 {
-                    let py = (y_pt * sy) as f32;
-                    mpb.move_to(pb_x_px, py);
-                    mpb.line_to(pb_x_px + pb_w_px, py);
-                    has_minor = true;
+        if show_minor_grid_y
+            && grid_ls_y != LineStyle::None
+            && grid_alpha_y_val > 0.0
+            && grid_lw_y > 0.0
+        {
+            let grid_alpha = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
+            let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
+            let minor_lw = (grid_lw_y * 0.75).max(0.25);
+            if minor_alpha > 0.0 {
+                let mut mpb = PathBuilder::new();
+                let mut has_minor = false;
+                for &mv in &al.y_ticks.minor {
+                    let y_pt = mapper.map_y_pt(mv);
+                    if y_pt.is_finite() && y_pt >= pb.y - 0.5 && y_pt <= pb.bottom() + 0.5 {
+                        let py = (y_pt * sy) as f32;
+                        mpb.move_to(pb_x_px, py);
+                        mpb.line_to(pb_x_px + pb_w_px, py);
+                        has_minor = true;
+                    }
+                }
+                if has_minor && let Some(path) = mpb.finish() {
+                    let mut gc = grid_color_y;
+                    gc.a = minor_alpha;
+                    let paint = solid_paint(gc, 1.0, true);
+                    let stroke = make_stroke(
+                        (minor_lw as f32) * scale,
+                        LineCap::Butt,
+                        LineJoin::Miter,
+                        grid_ls_y,
+                        minor_lw,
+                        scale,
+                    );
+                    pixmap.stroke_path(
+                        &path,
+                        &paint,
+                        &stroke,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
                 }
             }
-            if has_minor && let Some(path) = mpb.finish() {
-                let mut gc = grid_color_y;
-                gc.a = minor_alpha;
-                let paint = solid_paint(gc, 1.0, true);
-                let stroke = make_stroke(
-                    (minor_lw as f32) * scale,
-                    LineCap::Butt,
-                    LineJoin::Miter,
-                    grid_ls_y,
-                    minor_lw,
-                    scale,
-                );
-                pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    Transform::identity(),
-                    Some(clip_mask),
-                );
-            }
         }
-    }
-    if show_grid_x && grid_ls_x != LineStyle::None && grid_alpha_x_val > 0.0 && grid_lw_x > 0.0 {
-        let grid_alpha = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
-        if grid_alpha > 0.0 {
-            let mut gpb = PathBuilder::new();
-            let mut has_major = false;
-            for t in &al.x_ticks.major {
-                let x_pt = mapper.map_x_pt(t.value);
-                if x_pt.is_finite() && x_pt >= pb.x - 0.5 && x_pt <= pb.right() + 0.5 {
-                    let px = (x_pt * sx) as f32;
-                    gpb.move_to(px, pb_y_px);
-                    gpb.line_to(px, pb_y_px + pb_h_px);
-                    has_major = true;
+        if show_grid_x && grid_ls_x != LineStyle::None && grid_alpha_x_val > 0.0 && grid_lw_x > 0.0
+        {
+            let grid_alpha = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
+            if grid_alpha > 0.0 {
+                let mut gpb = PathBuilder::new();
+                let mut has_major = false;
+                for t in &al.x_ticks.major {
+                    let x_pt = mapper.map_x_pt(t.value);
+                    if x_pt.is_finite() && x_pt >= pb.x - 0.5 && x_pt <= pb.right() + 0.5 {
+                        let px = (x_pt * sx) as f32;
+                        gpb.move_to(px, pb_y_px);
+                        gpb.line_to(px, pb_y_px + pb_h_px);
+                        has_major = true;
+                    }
+                }
+                if has_major && let Some(path) = gpb.finish() {
+                    let mut gc = grid_color_x;
+                    gc.a = grid_alpha;
+                    let paint = solid_paint(gc, 1.0, true);
+                    let stroke = make_stroke(
+                        (grid_lw_x as f32) * scale,
+                        LineCap::Butt,
+                        LineJoin::Miter,
+                        grid_ls_x,
+                        grid_lw_x,
+                        scale,
+                    );
+                    pixmap.stroke_path(
+                        &path,
+                        &paint,
+                        &stroke,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
                 }
             }
-            if has_major && let Some(path) = gpb.finish() {
-                let mut gc = grid_color_x;
-                gc.a = grid_alpha;
-                let paint = solid_paint(gc, 1.0, true);
-                let stroke = make_stroke(
-                    (grid_lw_x as f32) * scale,
-                    LineCap::Butt,
-                    LineJoin::Miter,
-                    grid_ls_x,
-                    grid_lw_x,
-                    scale,
-                );
-                pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    Transform::identity(),
-                    Some(clip_mask),
-                );
-            }
         }
-    }
-    if show_grid_y && grid_ls_y != LineStyle::None && grid_alpha_y_val > 0.0 && grid_lw_y > 0.0 {
-        let grid_alpha = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
-        if grid_alpha > 0.0 {
-            let mut gpb = PathBuilder::new();
-            let mut has_major = false;
-            for t in &al.y_ticks.major {
-                let y_pt = mapper.map_y_pt(t.value);
-                if y_pt.is_finite() && y_pt >= pb.y - 0.5 && y_pt <= pb.bottom() + 0.5 {
-                    let py = (y_pt * sy) as f32;
-                    gpb.move_to(pb_x_px, py);
-                    gpb.line_to(pb_x_px + pb_w_px, py);
-                    has_major = true;
+        if show_grid_y && grid_ls_y != LineStyle::None && grid_alpha_y_val > 0.0 && grid_lw_y > 0.0
+        {
+            let grid_alpha = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
+            if grid_alpha > 0.0 {
+                let mut gpb = PathBuilder::new();
+                let mut has_major = false;
+                for t in &al.y_ticks.major {
+                    let y_pt = mapper.map_y_pt(t.value);
+                    if y_pt.is_finite() && y_pt >= pb.y - 0.5 && y_pt <= pb.bottom() + 0.5 {
+                        let py = (y_pt * sy) as f32;
+                        gpb.move_to(pb_x_px, py);
+                        gpb.line_to(pb_x_px + pb_w_px, py);
+                        has_major = true;
+                    }
+                }
+                if has_major && let Some(path) = gpb.finish() {
+                    let mut gc = grid_color_y;
+                    gc.a = grid_alpha;
+                    let paint = solid_paint(gc, 1.0, true);
+                    let stroke = make_stroke(
+                        (grid_lw_y as f32) * scale,
+                        LineCap::Butt,
+                        LineJoin::Miter,
+                        grid_ls_y,
+                        grid_lw_y,
+                        scale,
+                    );
+                    pixmap.stroke_path(
+                        &path,
+                        &paint,
+                        &stroke,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
                 }
             }
-            if has_major && let Some(path) = gpb.finish() {
-                let mut gc = grid_color_y;
-                gc.a = grid_alpha;
-                let paint = solid_paint(gc, 1.0, true);
-                let stroke = make_stroke(
-                    (grid_lw_y as f32) * scale,
-                    LineCap::Butt,
-                    LineJoin::Miter,
-                    grid_ls_y,
-                    grid_lw_y,
-                    scale,
-                );
-                pixmap.stroke_path(
-                    &path,
-                    &paint,
-                    &stroke,
-                    Transform::identity(),
-                    Some(clip_mask),
-                );
-            }
         }
+    };
+
+    if ax.config.axisbelow == plotato_core::AxisBelow::Below {
+        draw_cpu_grid(pixmap);
     }
 
     // 3. Host series + patches + twin_x/twin_y/extra_twins series & patches inside clip_mask
     let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
     let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
-    render_axes_series_and_patches_direct(
-        pixmap,
-        spec,
-        ax,
-        &mapper,
-        theme,
-        sx,
-        sy,
-        scale,
-        dpi,
-        font_stack,
-        clip_box_px,
-        clip_mask,
-        decimate_lines,
-    )?;
+    let need_mid_grid = ax.config.axisbelow == plotato_core::AxisBelow::Line
+        && (show_grid_x || show_grid_y || show_minor_grid_x || show_minor_grid_y);
+    if need_mid_grid {
+        render_axes_series_and_patches_direct_with_grid(
+            pixmap,
+            spec,
+            ax,
+            &mapper,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+            clip_box_px,
+            clip_mask,
+            decimate_lines,
+            Some(&draw_cpu_grid),
+        )?;
+    } else {
+        render_axes_series_and_patches_direct(
+            pixmap,
+            spec,
+            ax,
+            &mapper,
+            theme,
+            sx,
+            sy,
+            scale,
+            dpi,
+            font_stack,
+            clip_box_px,
+            clip_mask,
+            decimate_lines,
+        )?;
+    }
 
     if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
         let twin_mapper = DirectMapper::new(
@@ -970,8 +1004,21 @@ pub(super) fn render_axes_direct(
         )?;
     }
 
+    if ax.config.axisbelow == plotato_core::AxisBelow::Above {
+        draw_cpu_grid(pixmap);
+    }
+
     // 4. Spines (exact parity with plotato-export-svg, including twin_x/twin_y defaults)
-    let spines = ax.config.spines.unwrap_or(theme.axes_spines);
+    let spines = if ax.config.axis_on && ax.config.frame_on {
+        ax.config.spines.unwrap_or(theme.axes_spines)
+    } else {
+        plotato_style::SpineVisibility {
+            left: false,
+            right: false,
+            top: false,
+            bottom: false,
+        }
+    };
     let twin_x_on_default_right = has_twin_x
         && al.twin_x.as_deref().is_some_and(|tl| {
             tl.side.unwrap_or(Side::Right) == Side::Right

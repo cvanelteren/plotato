@@ -16,6 +16,9 @@ pub(super) fn measure_insets_overhang(
     let is_bold_title = theme.title_weight == FontWeight::Bold;
 
     for (inset, inset_rb) in insets.iter().zip(inset_bounds.iter()) {
+        if inset.bounds_in_figure {
+            continue;
+        }
         let [cfx, cfy, cfw, cfh] = inset.bounds_frac;
         let fx = pfx + cfx * pfw;
         let fy = pfy + cfy * pfh;
@@ -551,50 +554,73 @@ pub(super) fn compute_zoom_connectors(ind: Rect, ins: Rect) -> Vec<([f64; 2], [f
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_inset_layout(
     host_ax: &AxesSpec,
     host_box: Rect,
     host_rb: &ResolvedAxesBounds,
     inset: &InsetSpec,
     inset_rb: &ResolvedAxesBounds,
+    figure_rect: Rect,
     theme: &Theme,
 ) -> InsetLayout {
+    let ref_box = if inset.bounds_in_figure {
+        figure_rect
+    } else {
+        host_box
+    };
     let [fx, fy, fw, fh] = inset.bounds_frac;
-    let ix = host_box.x + fx * host_box.width;
-    let iy = host_box.y + (1.0 - fy - fh) * host_box.height;
-    let iw = (fw * host_box.width).max(1.0);
-    let ih = (fh * host_box.height).max(1.0);
+    let ix = ref_box.x + fx * ref_box.width;
+    let iy = ref_box.y + (1.0 - fy - fh) * ref_box.height;
+    let iw = (fw * ref_box.width).max(1.0);
+    let ih = (fh * ref_box.height).max(1.0);
     let raw_inset_box = Rect::new(ix, iy, iw, ih);
     let ax = &inset.axes;
     let inset_box =
         adjust_plot_box_for_axes(raw_inset_box, ax, inset_rb.x_bounds, inset_rb.y_bounds);
 
-    let x_bar_cats = bar_category_ticks_for_axis(ax, false);
-    let y_bar_cats = bar_category_ticks_for_axis(ax, true);
-    let x_target = ((inset_box.width / 28.0).floor() as usize).clamp(3, 4);
-    let y_target = ((inset_box.height / 24.0).floor() as usize).clamp(3, 4);
-    let mut x_ticks = build_ticks(
-        inset_rb.x_bounds,
-        &ax.config.xscale,
-        ax.config.xticks.as_ref(),
-        ax.config.xticklabels.as_ref(),
-        x_bar_cats,
-        ax.config.x_locator.as_ref(),
-        ax.config.x_formatter.as_ref(),
-        x_target,
-    );
-    let mut y_ticks = build_ticks(
-        inset_rb.y_bounds,
-        &ax.config.yscale,
-        ax.config.yticks.as_ref(),
-        ax.config.yticklabels.as_ref(),
-        y_bar_cats,
-        ax.config.y_locator.as_ref(),
-        ax.config.y_formatter.as_ref(),
-        y_target,
-    );
-    filter_ticks_to_spine_bounds(&mut x_ticks, ax.config.x_bounds);
-    filter_ticks_to_spine_bounds(&mut y_ticks, ax.config.y_bounds);
+    let (x_ticks, y_ticks) = if !ax.config.axis_on {
+        (
+            TickResult {
+                major: Vec::new(),
+                minor: Vec::new(),
+                step: 1.0,
+            },
+            TickResult {
+                major: Vec::new(),
+                minor: Vec::new(),
+                step: 1.0,
+            },
+        )
+    } else {
+        let x_bar_cats = bar_category_ticks_for_axis(ax, false);
+        let y_bar_cats = bar_category_ticks_for_axis(ax, true);
+        let x_target = ((inset_box.width / 28.0).floor() as usize).clamp(3, 4);
+        let y_target = ((inset_box.height / 24.0).floor() as usize).clamp(3, 4);
+        let mut x_ticks = build_ticks(
+            inset_rb.x_bounds,
+            &ax.config.xscale,
+            ax.config.xticks.as_ref(),
+            ax.config.xticklabels.as_ref(),
+            x_bar_cats,
+            ax.config.x_locator.as_ref(),
+            ax.config.x_formatter.as_ref(),
+            x_target,
+        );
+        let mut y_ticks = build_ticks(
+            inset_rb.y_bounds,
+            &ax.config.yscale,
+            ax.config.yticks.as_ref(),
+            ax.config.yticklabels.as_ref(),
+            y_bar_cats,
+            ax.config.y_locator.as_ref(),
+            ax.config.y_formatter.as_ref(),
+            y_target,
+        );
+        filter_ticks_to_spine_bounds(&mut x_ticks, ax.config.x_bounds);
+        filter_ticks_to_spine_bounds(&mut y_ticks, ax.config.y_bounds);
+        (x_ticks, y_ticks)
+    };
     let z_ticks = inset_rb
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 4));
@@ -621,6 +647,11 @@ pub(super) fn build_inset_layout(
         0.0
     };
 
+    let eff_title_weight = effective_title_weight(ax, theme);
+    let eff_title_color = effective_title_color(ax, theme);
+    let eff_title_pad = effective_title_pad(ax, theme);
+    let is_bold_title = eff_title_weight == FontWeight::Bold;
+
     let title = ax
         .config
         .title
@@ -628,96 +659,213 @@ pub(super) fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let tw = effective_title_weight(ax, theme);
-            let is_bold = tw == FontWeight::Bold;
-            let (_, th) = measure_text(text, theme.title_size, is_bold, theme);
-            let title_pad = effective_title_pad(ax, theme);
+            let (_, th) = measure_text(text, theme.title_size, is_bold_title, theme);
+            let tx = match ax.config.title_align {
+                TextAlign::Left => inset_box.x,
+                TextAlign::Center => inset_box.center_x(),
+                TextAlign::Right => inset_box.right(),
+            };
             PositionedText {
                 text: text.to_string(),
-                x: inset_box.center_x(),
-                y: inset_box.y - title_pad - 0.5 * th,
+                x: tx,
+                y: inset_box.y - eff_title_pad - 0.5 * th,
                 font_size: theme.title_size,
-                weight: tw,
-                color: effective_title_color(ax, theme),
+                weight: eff_title_weight,
+                color: eff_title_color,
                 align: ax.config.title_align,
                 rotation_deg: 0.0,
             }
         });
 
-    let xlabel = ax
+    let mut extra_titles = Vec::new();
+    let outer_title_h = [
+        ax.config.title.as_deref(),
+        ax.config.ltitle.as_deref(),
+        ax.config.rtitle.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+    .map(|t| measure_text(t, theme.title_size, is_bold_title, theme).1)
+    .fold(0.0_f64, f64::max);
+    let outer_ty = inset_box.y - eff_title_pad - 0.5 * outer_title_h;
+    if let Some(t) = ax
         .config
-        .xlabel
+        .ltitle
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|text| {
-            let fs = ax
-                .config
-                .xlabel_size
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .unwrap_or(theme.label_size);
-            let rot = effective_xlabel_rotation(ax);
-            let (lw, lh) = measure_text(text, fs, false, theme);
-            let (_, rot_h) = rotated_label_extents(lw, lh, rot);
-            PositionedText {
-                text: text.to_string(),
-                x: ax
-                    .config
-                    .xlabel_pos
-                    .filter(|v| v.is_finite())
-                    .map(|f| inset_box.x + f * inset_box.width)
-                    .unwrap_or_else(|| inset_box.center_x()),
-                y: inset_box.bottom()
-                    + xtick_space
-                    + effective_label_pad_x(ax, theme)
-                    + 0.5 * rot_h,
-                font_size: fs,
-                weight: FontWeight::Normal,
-                color: ax
-                    .config
-                    .xlabel_color
-                    .or(ax.config.x_color)
-                    .unwrap_or(theme.label_color),
-                align: TextAlign::Center,
-                rotation_deg: rot,
-            }
+    {
+        extra_titles.push(PositionedText {
+            text: t.to_string(),
+            x: inset_box.x,
+            y: outer_ty,
+            font_size: theme.title_size,
+            weight: eff_title_weight,
+            color: eff_title_color,
+            align: TextAlign::Left,
+            rotation_deg: 0.0,
         });
+    }
+    if let Some(t) = ax
+        .config
+        .rtitle
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        extra_titles.push(PositionedText {
+            text: t.to_string(),
+            x: inset_box.right(),
+            y: outer_ty,
+            font_size: theme.title_size,
+            weight: eff_title_weight,
+            color: eff_title_color,
+            align: TextAlign::Right,
+            rotation_deg: 0.0,
+        });
+    }
+    let in_pad = 5.0;
+    let inner_specs: [(&Option<String>, f64, bool, TextAlign); 6] = [
+        (
+            &ax.config.ultitle,
+            inset_box.x + in_pad,
+            true,
+            TextAlign::Left,
+        ),
+        (
+            &ax.config.uctitle,
+            inset_box.center_x(),
+            true,
+            TextAlign::Center,
+        ),
+        (
+            &ax.config.urtitle,
+            inset_box.right() - in_pad,
+            true,
+            TextAlign::Right,
+        ),
+        (
+            &ax.config.lltitle,
+            inset_box.x + in_pad,
+            false,
+            TextAlign::Left,
+        ),
+        (
+            &ax.config.lctitle,
+            inset_box.center_x(),
+            false,
+            TextAlign::Center,
+        ),
+        (
+            &ax.config.lrtitle,
+            inset_box.right() - in_pad,
+            false,
+            TextAlign::Right,
+        ),
+    ];
+    for (opt_s, tx, is_top, align) in inner_specs {
+        if let Some(t) = opt_s.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let (_, th) = measure_text(t, theme.title_size, is_bold_title, theme);
+            let ty = if is_top {
+                inset_box.y + in_pad + 0.5 * th
+            } else {
+                inset_box.bottom() - in_pad - 0.5 * th
+            };
+            extra_titles.push(PositionedText {
+                text: t.to_string(),
+                x: tx,
+                y: ty,
+                font_size: theme.title_size,
+                weight: eff_title_weight,
+                color: eff_title_color,
+                align,
+                rotation_deg: 0.0,
+            });
+        }
+    }
 
-    let ylabel = ax
-        .config
-        .ylabel
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|text| {
-            let fs = ax
-                .config
-                .ylabel_size
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .unwrap_or(theme.label_size);
-            let rot = effective_ylabel_rotation(ax);
-            let (lw, lh) = measure_text(text, fs, false, theme);
-            let (rot_w, _) = rotated_label_extents(lw, lh, rot);
-            PositionedText {
-                text: text.to_string(),
-                x: inset_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * rot_w,
-                y: ax
+    let xlabel = if ax.config.axis_on {
+        ax.config
+            .xlabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|text| {
+                let fs = ax
                     .config
-                    .ylabel_pos
-                    .filter(|v| v.is_finite())
-                    .map(|f| inset_box.y + (1.0 - f) * inset_box.height)
-                    .unwrap_or_else(|| inset_box.center_y()),
-                font_size: fs,
-                weight: FontWeight::Normal,
-                color: ax
+                    .xlabel_size
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .unwrap_or(theme.label_size);
+                let rot = effective_xlabel_rotation(ax);
+                let (lw, lh) = measure_text(text, fs, false, theme);
+                let (_, rot_h) = rotated_label_extents(lw, lh, rot);
+                PositionedText {
+                    text: text.to_string(),
+                    x: ax
+                        .config
+                        .xlabel_pos
+                        .filter(|v| v.is_finite())
+                        .map(|f| inset_box.x + f * inset_box.width)
+                        .unwrap_or_else(|| inset_box.center_x()),
+                    y: inset_box.bottom()
+                        + xtick_space
+                        + effective_label_pad_x(ax, theme)
+                        + 0.5 * rot_h,
+                    font_size: fs,
+                    weight: FontWeight::Normal,
+                    color: ax
+                        .config
+                        .xlabel_color
+                        .or(ax.config.x_color)
+                        .unwrap_or(theme.label_color),
+                    align: TextAlign::Center,
+                    rotation_deg: rot,
+                }
+            })
+    } else {
+        None
+    };
+
+    let ylabel = if ax.config.axis_on {
+        ax.config
+            .ylabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|text| {
+                let fs = ax
                     .config
-                    .ylabel_color
-                    .or(ax.config.y_color)
-                    .unwrap_or(theme.label_color),
-                align: TextAlign::Center,
-                rotation_deg: rot,
-            }
-        });
+                    .ylabel_size
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .unwrap_or(theme.label_size);
+                let rot = effective_ylabel_rotation(ax);
+                let (lw, lh) = measure_text(text, fs, false, theme);
+                let (rot_w, _) = rotated_label_extents(lw, lh, rot);
+                PositionedText {
+                    text: text.to_string(),
+                    x: inset_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * rot_w,
+                    y: ax
+                        .config
+                        .ylabel_pos
+                        .filter(|v| v.is_finite())
+                        .map(|f| inset_box.y + (1.0 - f) * inset_box.height)
+                        .unwrap_or_else(|| inset_box.center_y()),
+                    font_size: fs,
+                    weight: FontWeight::Normal,
+                    color: ax
+                        .config
+                        .ylabel_color
+                        .or(ax.config.y_color)
+                        .unwrap_or(theme.label_color),
+                    align: TextAlign::Center,
+                    rotation_deg: rot,
+                }
+            })
+    } else {
+        None
+    };
 
     let nested_insets: Vec<InsetLayout> = ax
         .insets
@@ -730,6 +878,7 @@ pub(super) fn build_inset_layout(
                 inset_rb,
                 child,
                 &inset_rb.inset_bounds[idx],
+                figure_rect,
                 theme,
             )
         })
@@ -785,12 +934,14 @@ pub(super) fn build_inset_layout(
         x_ticks,
         y_ticks,
         z_ticks,
-        show_x_ticklabels: inset_rb.show_x_ticklabels
+        show_x_ticklabels: ax.config.axis_on
+            && inset_rb.show_x_ticklabels
             && ax.config.xtick_label_loc != Some(TickLoc::Neither),
-        show_y_ticklabels: inset_rb.show_y_ticklabels
+        show_y_ticklabels: ax.config.axis_on
+            && inset_rb.show_y_ticklabels
             && ax.config.ytick_label_loc != Some(TickLoc::Neither),
         title,
-        extra_titles: Vec::new(),
+        extra_titles,
         abc_label: None,
         xlabel,
         ylabel,

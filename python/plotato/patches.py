@@ -485,6 +485,14 @@ def rounded_rect_vertices(
     return verts
 
 
+def _polar_deg_to_eccentric_rad(theta_deg: float, rx: float, ry: float) -> float:
+    """Convert a geometric polar angle (degrees) on an ellipse to its eccentric anomaly (radians)."""
+    rad = math.radians(theta_deg)
+    if rx <= 1e-12 or ry <= 1e-12 or abs(rx - ry) <= 1e-12:
+        return rad
+    return math.atan2(rx * math.sin(rad), ry * math.cos(rad))
+
+
 def _ellipse_points(
     cx: float,
     cy: float,
@@ -496,6 +504,7 @@ def _ellipse_points(
     theta2: float = 360.0,
     n_full: int = 72,
     closed_full: bool = False,
+    polar_angles: bool = False,
 ) -> list[tuple[float, float]]:
     rx = 0.5 * float(width)
     ry = 0.5 * float(height)
@@ -509,7 +518,11 @@ def _ellipse_points(
             sweep = 360.0
             t2 = t1 + 360.0
         else:
-            rad_t1 = math.radians(t1)
+            rad_t1 = (
+                _polar_deg_to_eccentric_rad(t1, rx, ry)
+                if polar_angles
+                else math.radians(t1)
+            )
             a_rad = math.radians(angle)
             ca, sa = math.cos(a_rad), math.sin(a_rad)
             lx, ly = rx * math.cos(rad_t1), ry * math.sin(rad_t1)
@@ -518,8 +531,16 @@ def _ellipse_points(
     n = max(12, math.ceil(n_full * min(sweep, 360.0) / 360.0))
     a_rad = math.radians(angle)
     ca, sa = math.cos(a_rad), math.sin(a_rad)
-    t1_rad = math.radians(t1)
-    t2_rad = math.radians(t2)
+    if polar_angles and not closed_full and sweep < 360.0 - 1e-9:
+        t1_rad = _polar_deg_to_eccentric_rad(t1, rx, ry)
+        t2_rad = _polar_deg_to_eccentric_rad(t2, rx, ry)
+        while t2_rad < t1_rad - 1e-12:
+            t2_rad += 2.0 * math.pi
+        if sweep > 180.0 and (t2_rad - t1_rad) < math.pi - 1e-9:
+            t2_rad += 2.0 * math.pi
+    else:
+        t1_rad = math.radians(t1)
+        t2_rad = math.radians(t2)
 
     pts: list[tuple[float, float]] = []
     count = n if closed_full else n + 1
@@ -1686,6 +1707,32 @@ def _coerce_zorder(raw_z: Any) -> int | None:
     return None
 
 
+def _extract_artist_transform(artist: Any) -> Any:
+    """Extract a user-configured coordinate transform from a Plotato or Matplotlib artist.
+
+    Matplotlib ``Patch`` subclasses return an unset internal transform (e.g.
+    ``CompositeGenericTransform`` / ``Affine2D`` / ``IdentityTransform``) from
+    ``get_transform()`` even when ``is_transform_set()`` is ``False``, and compose
+    ``get_patch_transform() + get_data_transform()`` when a transform IS set.
+    Prefer ``get_data_transform()`` when available and treat unset or identity
+    transforms as ``None`` (data coordinates).
+    """
+    is_tf_set = getattr(artist, "is_transform_set", None)
+    if callable(is_tf_set) and not is_tf_set():
+        return None
+    get_data_tf = getattr(artist, "get_data_transform", None)
+    if callable(get_data_tf):
+        tf = get_data_tf()
+    else:
+        get_tf = getattr(artist, "get_transform", None)
+        tf = get_tf() if callable(get_tf) else getattr(artist, "transform", None)
+    if tf is None:
+        return None
+    if type(tf).__name__ == "IdentityTransform":
+        return None
+    return tf
+
+
 def _extract_patch_style(patch: Any) -> dict[str, Any]:
     """Extract normalized styling from a Plotato Patch or duck-typed Matplotlib Patch."""
     get_fill = getattr(patch, "get_fill", None)
@@ -1713,6 +1760,19 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     raw_alpha = get_alpha() if callable(get_alpha) else getattr(patch, "alpha", None)
     alpha = 1.0 if raw_alpha is None else float(np.clip(raw_alpha, 0.0, 1.0))
 
+    # Matplotlib `Patch.get_facecolor()` and `Patch.get_edgecolor()` already fold the
+    # artist's scalar `alpha` into channel 3 of their RGBA 4-tuple return values.
+    # Avoid multiplying alpha a second time in the Rust backend.
+    if (
+        not isinstance(patch, Patch)
+        and callable(getattr(patch, "is_transform_set", None))
+        and isinstance(raw_fc, (tuple, list, np.ndarray))
+        and len(raw_fc) == 4
+        and isinstance(raw_ec, (tuple, list, np.ndarray))
+        and len(raw_ec) == 4
+    ):
+        alpha = 1.0
+
     get_hatch = getattr(patch, "get_hatch", None)
     raw_hatch = get_hatch() if callable(get_hatch) else getattr(patch, "hatch", None)
     hatch = _normalize_hatch(raw_hatch)
@@ -1723,8 +1783,7 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
     if zorder is None:
         zorder = 1
 
-    get_tf = getattr(patch, "get_transform", None)
-    transform = get_tf() if callable(get_tf) else getattr(patch, "transform", None)
+    transform = _extract_artist_transform(patch)
 
     if ls == "none" or (lw is not None and lw <= 0.0):
         ec = "none"
@@ -1981,6 +2040,11 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
 
     if isinstance(patch, Rectangle):
         raw_corners = patch.get_corners()
+    elif callable(getattr(patch, "get_corners", None)):
+        raw_corners = [
+            (float(pt[0]), float(pt[1]))
+            for pt in np.asarray(patch.get_corners(), dtype=np.float64).reshape(-1, 2)
+        ]
     else:
         x0, y0 = float(rx), float(ry)
         raw_pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
@@ -2275,6 +2339,7 @@ def _draw_arc(ax: Any, patch: Any) -> None:
         theta1=theta1,
         theta2=theta2,
         closed_full=False,
+        polar_angles=True,
     )
     needs_tf = _needs_point_transform(ax, style["transform"])
     pts = _transform_points(ax, raw_pts, style["transform"])
@@ -2846,6 +2911,22 @@ def _compute_fancy_arrow_display_geometry(
         tip_b_pt = (pa[0] + dx_pt * t_end, pa[1] + dy_pt * t_end)
         tan_b_raw = (dx_pt, dy_pt)
         tan_a_raw = (-dx_pt, -dy_pt)
+        # For filled heads rendered via shaft+polygon, pull shaft ends slightly back inside
+        # the head so line caps/edges do not poke past the tip or paint over head fill.
+        s_shaft_start = sa + (
+            min(0.55 * hl_pt, 0.35 * trimmed_len) if (filled and head_a) else 0.0
+        )
+        s_shaft_end = (total_len - sb) - (
+            min(0.55 * hl_pt, 0.35 * trimmed_len) if (filled and head_b) else 0.0
+        )
+        if s_shaft_end > s_shaft_start + 1e-6:
+            ts0 = s_shaft_start / total_len
+            ts1 = s_shaft_end / total_len
+            shaft_a_pt = (pa[0] + dx_pt * ts0, pa[1] + dy_pt * ts0)
+            shaft_b_pt = (pa[0] + dx_pt * ts1, pa[1] + dy_pt * ts1)
+        else:
+            shaft_a_pt = tip_a_pt
+            shaft_b_pt = tip_b_pt
         nonlinear = state["xscale"] not in (None, "Linear") or state["yscale"] not in (
             None,
             "Linear",
@@ -2853,8 +2934,8 @@ def _compute_fancy_arrow_display_geometry(
         n_seg = 16 if nonlinear else 2
         shaft_pts_pt = [
             (
-                tip_a_pt[0] + (tip_b_pt[0] - tip_a_pt[0]) * (i / n_seg),
-                tip_a_pt[1] + (tip_b_pt[1] - tip_a_pt[1]) * (i / n_seg),
+                shaft_a_pt[0] + (shaft_b_pt[0] - shaft_a_pt[0]) * (i / n_seg),
+                shaft_a_pt[1] + (shaft_b_pt[1] - shaft_a_pt[1]) * (i / n_seg),
             )
             for i in range(n_seg + 1)
         ]
@@ -3431,6 +3512,18 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     else:
         col = "#000000"
 
+    # For filled arrowheads (e.g. "-|>", "fancy", "simple"), honor an explicit distinct
+    # facecolor on the head polygon while keeping shaft/outline on `col`.
+    has_explicit_fc = fc is not None and not _is_none_color(fc)
+    if has_explicit_fc and not isinstance(patch, FancyArrowPatch):
+        # Matplotlib Patch stores `_original_facecolor`; when None, `get_facecolor()` is
+        # Matplotlib's default C0 blue rather than a user-specified fill color.
+        orig_fc = getattr(patch, "_original_facecolor", "sentinel")
+        if orig_fc is None:
+            has_explicit_fc = False
+    head_fc = fc if (filled and has_explicit_fc) else col
+    head_ec = col
+
     alpha = style["alpha"]
     lw = style["linewidth"] if style["linewidth"] is not None else 1.2
     ls = style["linestyle"]
@@ -3444,16 +3537,18 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     hl_arrow_pt = max(1.0, hl_pt)
     hw_arrow_pt = max(1.0, 2.0 * hw_half_pt)
 
-    # Straight, solid, headed arrows with zero shrink in data coordinates use native Rust
-    # `add_arrow` directly (Rust handles post-layout screen-space scale/inversion/resize).
-    if (
+    # Straight, solid, uniform-color filled arrows with zero shrink in data coordinates
+    # use native Rust `add_arrow` directly. Open chevron styles (`->`, `<-`, `<->`) and
+    # distinct-facecolor filled heads route through the unified shaft + head path below so
+    # straight and curved arrows share identical head fill and open/filled geometry.
+    use_native_arrow = (
         not is_curved
         and not dashed
         and (head_a or head_b)
-        and shrink_a <= 0.0
-        and shrink_b <= 0.0
-        and not needs_tf
-    ):
+        and filled
+        and head_fc == col
+    )
+    if use_native_arrow and shrink_a <= 0.0 and shrink_b <= 0.0 and not needs_tf:
         col_alpha = _apply_alpha_to_color(col, alpha)
         if head_b and not head_a:
             ax._handle.add_arrow(
@@ -3571,9 +3666,9 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     else:
         state_key = state["layout_key"]
 
-    # Straight solid headed arrows with shrinkA/shrinkB or axes transform: use PatchSpec::Arrow
-    # with live endpoint sync so shrink is exact in screen points across log/symlog/resize.
-    if not is_curved and not dashed and (head_a or head_b):
+    # Straight solid uniform-color filled arrows with shrinkA/shrinkB or axes transform:
+    # use PatchSpec::Arrow with live endpoint sync.
+    if use_native_arrow:
         sa_d = geom["sa_data"]
         sb_d = geom["sb_data"]
         mid_d = geom["mid_data"]
@@ -3700,8 +3795,8 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             ax._handle.add_polygon(
                 ax._id,
                 np.asarray(hb, dtype=np.float64),
-                facecolor=col,
-                edgecolor=col,
+                facecolor=head_fc,
+                edgecolor=head_ec,
                 edgewidth=0.5,
                 alpha=alpha,
                 zorder=style["zorder"],
@@ -3730,8 +3825,8 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             ax._handle.add_polygon(
                 ax._id,
                 np.asarray(ha, dtype=np.float64),
-                facecolor=col,
-                edgecolor=col,
+                facecolor=head_fc,
+                edgecolor=head_ec,
                 edgewidth=0.5,
                 alpha=alpha,
                 zorder=style["zorder"],
@@ -3803,8 +3898,7 @@ def _draw_line2d(ax: Any, line: Any) -> None:
     x_arr = x_arr[:n]
     y_arr = y_arr[:n]
 
-    get_tf = getattr(line, "get_transform", None)
-    transform = get_tf() if callable(get_tf) else getattr(line, "transform", None)
+    transform = _extract_artist_transform(line)
     needs_tf = _needs_point_transform(ax, transform)
     raw_pts = [(float(xv), float(yv)) for xv, yv in zip(x_arr, y_arr)]
     if needs_tf:
@@ -3943,18 +4037,45 @@ def draw_patch(ax: Any, patch: Any) -> Any:
         _draw_rectangle(ax, patch)
         return patch
 
-    # Duck-typed Matplotlib patches (check subclasses before base classes).
+    # Exact class-name dispatch first (prevents Matplotlib 3.8+ Rectangle, which defines
+    # `get_center()`/`get_width()`/`get_height()`, from falling into structural Ellipse checks).
     cls_name = type(patch).__name__
-    if cls_name == "FancyArrowPatch" or hasattr(patch, "_posA_posB"):
+    if cls_name == "FancyArrowPatch":
         _draw_fancy_arrow(ax, patch)
         return patch
-    if cls_name == "FancyBboxPatch" or callable(getattr(patch, "get_boxstyle", None)):
+    if cls_name == "FancyBboxPatch":
         _draw_fancy_bbox(ax, patch)
         return patch
     if cls_name == "Arc":
         _draw_arc(ax, patch)
         return patch
-    if cls_name == "Wedge" or (
+    if cls_name == "Wedge":
+        _draw_wedge(ax, patch)
+        return patch
+    if cls_name == "Circle":
+        _draw_circle(ax, patch)
+        return patch
+    if cls_name == "Ellipse":
+        _draw_ellipse(ax, patch)
+        return patch
+    if cls_name == "RegularPolygon":
+        _draw_regular_polygon(ax, patch)
+        return patch
+    if cls_name == "Polygon":
+        _draw_polygon(ax, patch)
+        return patch
+    if cls_name == "Rectangle":
+        _draw_rectangle(ax, patch)
+        return patch
+
+    # Structural duck-typing fallback for custom/mock patch classes.
+    if hasattr(patch, "_posA_posB"):
+        _draw_fancy_arrow(ax, patch)
+        return patch
+    if callable(getattr(patch, "get_boxstyle", None)):
+        _draw_fancy_bbox(ax, patch)
+        return patch
+    if (
         hasattr(patch, "r")
         and hasattr(patch, "theta1")
         and hasattr(patch, "theta2")
@@ -3962,34 +4083,32 @@ def draw_patch(ax: Any, patch: Any) -> Any:
     ):
         _draw_wedge(ax, patch)
         return patch
-    if cls_name == "Circle" or (
-        callable(getattr(patch, "get_radius", None))
-        and callable(getattr(patch, "get_center", None))
+    if callable(getattr(patch, "get_radius", None)) and callable(
+        getattr(patch, "get_center", None)
     ):
         _draw_circle(ax, patch)
         return patch
-    if cls_name == "Ellipse" or (
-        callable(getattr(patch, "get_center", None))
-        and callable(getattr(patch, "get_width", None))
-        and callable(getattr(patch, "get_height", None))
-    ):
-        _draw_ellipse(ax, patch)
-        return patch
-    if cls_name == "RegularPolygon" or hasattr(patch, "numVertices"):
+    if hasattr(patch, "numVertices"):
         _draw_regular_polygon(ax, patch)
         return patch
-    if cls_name == "Polygon" or (
-        callable(getattr(patch, "get_xy", None))
-        and callable(getattr(patch, "get_closed", None))
+    if callable(getattr(patch, "get_xy", None)) and callable(
+        getattr(patch, "get_closed", None)
     ):
         _draw_polygon(ax, patch)
         return patch
-    if cls_name == "Rectangle" or (
+    if (
         callable(getattr(patch, "get_xy", None))
         and callable(getattr(patch, "get_width", None))
         and callable(getattr(patch, "get_height", None))
     ):
         _draw_rectangle(ax, patch)
+        return patch
+    if (
+        callable(getattr(patch, "get_center", None))
+        and callable(getattr(patch, "get_width", None))
+        and callable(getattr(patch, "get_height", None))
+    ):
+        _draw_ellipse(ax, patch)
         return patch
 
     # Generic fallback for any custom patch exposing `get_verts()`.

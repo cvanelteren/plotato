@@ -128,7 +128,18 @@ fn wave4b_inplace_mutators_and_specs() {
 
         // 6. set_inset_bounds
         let ins_id = h
-            .create_inset(0, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+            .create_inset(
+                0,
+                [0.1, 0.1, 0.3, 0.3],
+                false,
+                None,
+                None,
+                None,
+                false,
+                false,
+                false,
+                false,
+            )
             .unwrap();
         assert!(h.set_inset_bounds(0, ins_id, [0.2, 0.3, 0.4, 0.5]).unwrap());
         assert_eq!(h.spec.axes[0].insets[0].bounds_frac, [0.2, 0.3, 0.4, 0.5]);
@@ -163,7 +174,18 @@ fn wave4b_inplace_mutators_and_specs() {
             innerborders_color: None,
         };
         let geo_ins_id = h
-            .create_inset(1, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+            .create_inset(
+                1,
+                [0.1, 0.1, 0.3, 0.3],
+                false,
+                None,
+                None,
+                None,
+                false,
+                false,
+                false,
+                false,
+            )
             .unwrap();
         assert!(h.inherit_geo_projection(1, geo_ins_id).unwrap());
         assert!(matches!(

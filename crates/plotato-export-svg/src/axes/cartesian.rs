@@ -1,5 +1,7 @@
 use super::overlays::render_wcs_overlays;
-use super::patches::{render_axes_series_and_patches, render_interleaved_series_and_patches};
+use super::patches::{
+    render_axes_series_and_patches, render_interleaved_series_and_patches_with_grid,
+};
 use super::{clamp_tick_width_pt, push_spine_line, push_tick_line, tick_endpoints};
 use crate::SvgError;
 use crate::hatch::HatchRegistry;
@@ -7,7 +9,9 @@ use crate::series2d::render_series_2d;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text, push_text,
 };
-use plotato_core::{AxesProjection, AxesSpec, FigureSpec, SeriesSpec, Side, TickLoc, TwinKind};
+use plotato_core::{
+    AxesProjection, AxesSpec, AxisBelow, FigureSpec, SeriesSpec, Side, TickLoc, TwinKind,
+};
 use plotato_layout::{
     AxesLayout, TwinAxisLayout, resolve_spine_coord, resolve_x_tick_label_sides,
     resolve_x_tick_sides, resolve_y_tick_label_sides, resolve_y_tick_sides,
@@ -52,17 +56,19 @@ pub(super) fn render_axes_2d(
 
     // 1. Axes background rect
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    let _ = write!(
-        out,
-        "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
-        pb.x,
-        pb.y,
-        pb.width,
-        pb.height,
-        bg.to_svg_rgb()
-    );
-    push_opacity_attr(out, "fill-opacity", bg.a);
-    out.push_str("/>\n");
+    if ax.config.axis_on && ax.config.frame_on && bg.a > 0.0 {
+        let _ = write!(
+            out,
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
+            pb.x,
+            pb.y,
+            pb.width,
+            pb.height,
+            bg.to_svg_rgb()
+        );
+        push_opacity_attr(out, "fill-opacity", bg.a);
+        out.push_str("/>\n");
+    }
 
     if pie_only {
         for &idx in series_order {
@@ -79,12 +85,12 @@ pub(super) fn render_axes_2d(
         return Ok(());
     }
 
-    // 2. Subtle major & minor grid lines behind data (skipped for WCS, which draws curved celestial grid on top)
+    // 2. Subtle major & minor grid lines (ordered by `axisbelow`, skipped when `!axis_on` or WCS)
     let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
-    let show_grid_x = !is_wcs && ax.config.grid_x.unwrap_or(theme.axes_grid);
-    let show_grid_y = !is_wcs && ax.config.grid_y.unwrap_or(theme.axes_grid);
-    let show_minor_grid_x = !is_wcs && al.grid_minor_x;
-    let show_minor_grid_y = !is_wcs && al.grid_minor_y;
+    let show_grid_x = ax.config.axis_on && !is_wcs && ax.config.grid_x.unwrap_or(theme.axes_grid);
+    let show_grid_y = ax.config.axis_on && !is_wcs && ax.config.grid_y.unwrap_or(theme.axes_grid);
+    let show_minor_grid_x = ax.config.axis_on && !is_wcs && al.grid_minor_x;
+    let show_minor_grid_y = ax.config.axis_on && !is_wcs && al.grid_minor_y;
     let eff_grid_ls_base = al
         .grid_linestyle
         .or(ax.config.grid_linestyle)
@@ -150,105 +156,132 @@ pub(super) fn render_axes_2d(
         && grid_ls_y != LineStyle::None
         && grid_alpha_y_val > 0.0
         && grid_lw_y > 0.0;
-    if draw_any_x_grid || draw_any_y_grid {
-        let grid_alpha_x = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
-        let grid_col_x = grid_color_x.to_svg_rgb();
-        let minor_alpha_x = (grid_alpha_x * 0.45).clamp(0.0, 1.0);
-        let minor_lw_x = (grid_lw_x * 0.75).max(0.25);
+    let emit_grid_lines = |out: &mut String, wrap_clip: bool| {
+        if draw_any_x_grid || draw_any_y_grid {
+            let grid_alpha_x = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
+            let grid_col_x = grid_color_x.to_svg_rgb();
+            let minor_alpha_x = (grid_alpha_x * 0.45).clamp(0.0, 1.0);
+            let minor_lw_x = (grid_lw_x * 0.75).max(0.25);
 
-        let grid_alpha_y = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
-        let grid_col_y = grid_color_y.to_svg_rgb();
-        let minor_alpha_y = (grid_alpha_y * 0.45).clamp(0.0, 1.0);
-        let minor_lw_y = (grid_lw_y * 0.75).max(0.25);
+            let grid_alpha_y = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
+            let grid_col_y = grid_color_y.to_svg_rgb();
+            let minor_alpha_y = (grid_alpha_y * 0.45).clamp(0.0, 1.0);
+            let minor_lw_y = (grid_lw_y * 0.75).max(0.25);
 
-        let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        if draw_any_x_grid && show_minor_grid_x && minor_alpha_x > 0.0 {
-            for &mv in &al.x_ticks.minor {
-                let px = mapper.map_x(mv);
-                if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{minor_lw_x:.2}\"",
-                        pb.y,
-                        pb.bottom()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", minor_alpha_x);
-                    push_dash_attr(out, grid_ls_x, minor_lw_x);
-                    out.push_str("/>\n");
+            if wrap_clip {
+                let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
+            }
+            if draw_any_x_grid && show_minor_grid_x && minor_alpha_x > 0.0 {
+                for &mv in &al.x_ticks.minor {
+                    let px = mapper.map_x(mv);
+                    if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
+                        let _ = write!(
+                            out,
+                            "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{minor_lw_x:.2}\"",
+                            pb.y,
+                            pb.bottom()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", minor_alpha_x);
+                        push_dash_attr(out, grid_ls_x, minor_lw_x);
+                        out.push_str("/>\n");
+                    }
                 }
             }
-        }
-        if draw_any_y_grid && show_minor_grid_y && minor_alpha_y > 0.0 {
-            for &mv in &al.y_ticks.minor {
-                let py = mapper.map_y(mv);
-                if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{minor_lw_y:.2}\"",
-                        pb.x,
-                        pb.right()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", minor_alpha_y);
-                    push_dash_attr(out, grid_ls_y, minor_lw_y);
-                    out.push_str("/>\n");
+            if draw_any_y_grid && show_minor_grid_y && minor_alpha_y > 0.0 {
+                for &mv in &al.y_ticks.minor {
+                    let py = mapper.map_y(mv);
+                    if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
+                        let _ = write!(
+                            out,
+                            "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{minor_lw_y:.2}\"",
+                            pb.x,
+                            pb.right()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", minor_alpha_y);
+                        push_dash_attr(out, grid_ls_y, minor_lw_y);
+                        out.push_str("/>\n");
+                    }
                 }
             }
-        }
-        if draw_any_x_grid && show_grid_x {
-            for t in &al.x_ticks.major {
-                let px = mapper.map_x(t.value);
-                if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{grid_lw_x:.2}\"",
-                        pb.y,
-                        pb.bottom()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", grid_alpha_x);
-                    push_dash_attr(out, grid_ls_x, grid_lw_x);
-                    out.push_str("/>\n");
+            if draw_any_x_grid && show_grid_x {
+                for t in &al.x_ticks.major {
+                    let px = mapper.map_x(t.value);
+                    if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
+                        let _ = write!(
+                            out,
+                            "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{grid_lw_x:.2}\"",
+                            pb.y,
+                            pb.bottom()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", grid_alpha_x);
+                        push_dash_attr(out, grid_ls_x, grid_lw_x);
+                        out.push_str("/>\n");
+                    }
                 }
             }
-        }
-        if draw_any_y_grid && show_grid_y {
-            for t in &al.y_ticks.major {
-                let py = mapper.map_y(t.value);
-                if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{grid_lw_y:.2}\"",
-                        pb.x,
-                        pb.right()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", grid_alpha_y);
-                    push_dash_attr(out, grid_ls_y, grid_lw_y);
-                    out.push_str("/>\n");
+            if draw_any_y_grid && show_grid_y {
+                for t in &al.y_ticks.major {
+                    let py = mapper.map_y(t.value);
+                    if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
+                        let _ = write!(
+                            out,
+                            "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{grid_lw_y:.2}\"",
+                            pb.x,
+                            pb.right()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", grid_alpha_y);
+                        push_dash_attr(out, grid_ls_y, grid_lw_y);
+                        out.push_str("/>\n");
+                    }
                 }
             }
+            if wrap_clip {
+                out.push_str("</g>\n");
+            }
         }
-        out.push_str("</g>\n");
+    };
+
+    if ax.config.axisbelow == AxisBelow::Below {
+        emit_grid_lines(out, true);
     }
 
     // 3. Host series + patches + twin_x/twin_y/extra_twins series inside host plot_box clipPath
     let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
     let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
     let has_extra_twins = !ax.extra_twins.is_empty() && !al.extra_twins.is_empty();
+    let need_mid_grid =
+        ax.config.axisbelow == AxisBelow::Line && (draw_any_x_grid || draw_any_y_grid);
     if !ax.series.is_empty()
         || !ax.patches.is_empty()
         || has_twin_x
         || has_twin_y
         || has_extra_twins
+        || need_mid_grid
     {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        render_interleaved_series_and_patches(
-            out,
-            spec,
-            ax,
-            series_order,
-            &mapper,
-            theme,
-            hatches,
-        )?;
+        if need_mid_grid {
+            render_interleaved_series_and_patches_with_grid(
+                out,
+                spec,
+                ax,
+                series_order,
+                &mapper,
+                theme,
+                hatches,
+                Some(|o: &mut String| emit_grid_lines(o, false)),
+            )?;
+        } else {
+            render_interleaved_series_and_patches_with_grid(
+                out,
+                spec,
+                ax,
+                series_order,
+                &mapper,
+                theme,
+                hatches,
+                None::<fn(&mut String)>,
+            )?;
+        }
 
         if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
             let twin_mapper = DataMapper2D {
@@ -310,6 +343,10 @@ pub(super) fn render_axes_2d(
         render_wcs_overlays(out, ax, al, wcs, &mapper, theme, clip_id);
     }
 
+    if ax.config.axisbelow == AxisBelow::Above {
+        emit_grid_lines(out, true);
+    }
+
     // 4. Clean UltraPlot spines (honoring spine bounds, zero/center spine loc, insets, and twins)
     let default_spines = if is_inset {
         SpineVisibility {
@@ -321,7 +358,16 @@ pub(super) fn render_axes_2d(
     } else {
         theme.axes_spines
     };
-    let spines = ax.config.spines.unwrap_or(default_spines);
+    let spines = if ax.config.axis_on && ax.config.frame_on {
+        ax.config.spines.unwrap_or(default_spines)
+    } else {
+        SpineVisibility {
+            left: false,
+            right: false,
+            top: false,
+            bottom: false,
+        }
+    };
     let twin_x_on_default_right = has_twin_x
         && al.twin_x.as_deref().is_some_and(|tl| {
             tl.side.unwrap_or(Side::Right) == Side::Right

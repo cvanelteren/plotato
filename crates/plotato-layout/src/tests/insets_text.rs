@@ -261,6 +261,9 @@ fn interior_zoom_inset_does_not_change_host_plot_box() {
         .push(line_series(vec![2.0, 4.0], vec![20.0, 40.0], None));
     fig_with_zoom.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,
@@ -1108,4 +1111,84 @@ fn share_group_preserves_exact_shared_bounds_with_twins_and_bars_in_unshared_pla
     assert_eq!(comp_layout.axes[0].x_bounds, (-10.0, 210.0));
     // Unrelated sibling keeps independent bounds
     assert_ne!(comp_layout.axes[2].x_bounds, (-10.0, 210.0));
+}
+
+#[test]
+fn inset_title_align_and_extra_titles_use_exact_box_anchors() {
+    let mut fig = FigureSpec::subplots(1, 1).with_size_in(6.0, 4.0);
+    fig.axes[0]
+        .series
+        .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+
+    let cell = fig.axes[0].cell;
+    let make_inset = |id: usize, bounds: [f64; 4], align: TextAlign, title: &str| {
+        let mut ax = AxesSpec::new(id, cell);
+        ax.config.title = Some(title.to_string());
+        ax.config.title_align = align;
+        ax.config.ltitle = Some("L".to_string());
+        ax.config.rtitle = Some("R".to_string());
+        ax.config.ultitle = Some("UL".to_string());
+        InsetSpec {
+            bounds_frac: bounds,
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
+            indicate_zoom: false,
+            indicator_color: plotato_style::Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(ax),
+        }
+    };
+
+    fig.axes[0].insets.push(make_inset(
+        10,
+        [0.05, 0.55, 0.4, 0.35],
+        TextAlign::Left,
+        "Left Inset",
+    ));
+    fig.axes[0].insets.push(make_inset(
+        11,
+        [0.55, 0.55, 0.4, 0.35],
+        TextAlign::Center,
+        "Center Inset",
+    ));
+    fig.axes[0].insets.push(make_inset(
+        12,
+        [0.55, 0.08, 0.4, 0.35],
+        TextAlign::Right,
+        "Right Inset",
+    ));
+
+    let layout = solve_layout(&fig).unwrap();
+    let ins_left = &layout.axes[0].insets[0].axes;
+    let ins_center = &layout.axes[0].insets[1].axes;
+    let ins_right = &layout.axes[0].insets[2].axes;
+
+    let tl = ins_left.title.as_ref().unwrap();
+    assert_eq!(tl.align, TextAlign::Left);
+    assert!(
+        (tl.x - ins_left.plot_box.x).abs() < 1e-6,
+        "left-aligned inset title x={} must equal plot_box.x={}",
+        tl.x,
+        ins_left.plot_box.x
+    );
+
+    let tc = ins_center.title.as_ref().unwrap();
+    assert_eq!(tc.align, TextAlign::Center);
+    assert!((tc.x - ins_center.plot_box.center_x()).abs() < 1e-6);
+
+    let tr = ins_right.title.as_ref().unwrap();
+    assert_eq!(tr.align, TextAlign::Right);
+    assert!((tr.x - ins_right.plot_box.right()).abs() < 1e-6);
+
+    assert_eq!(ins_left.extra_titles.len(), 3);
+    assert_eq!(ins_left.extra_titles[0].text, "L");
+    assert!((ins_left.extra_titles[0].x - ins_left.plot_box.x).abs() < 1e-6);
+    assert_eq!(ins_left.extra_titles[0].align, TextAlign::Left);
+    assert_eq!(ins_left.extra_titles[1].text, "R");
+    assert!((ins_left.extra_titles[1].x - ins_left.plot_box.right()).abs() < 1e-6);
+    assert_eq!(ins_left.extra_titles[1].align, TextAlign::Right);
+    assert_eq!(ins_left.extra_titles[2].text, "UL");
 }

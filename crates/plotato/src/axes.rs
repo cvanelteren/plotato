@@ -152,6 +152,9 @@ impl<'a> AxesHandle<'a> {
         let inset_ax = AxesSpec::new(new_id, cell);
         self.spec_mut().insets.push(InsetSpec {
             bounds_frac,
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
             indicate_zoom: zoom,
             indicator_color,
             indicator_linewidth: None,

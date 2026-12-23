@@ -72,9 +72,16 @@ impl FigureHandle {
             })
             .max()
             .unwrap_or(0);
+        let next_axes = spec
+            .axes
+            .iter()
+            .map(Self::max_axes_id_in_ax)
+            .max()
+            .map_or(0, |m| m + 1);
         Self {
             spec,
             next_colorbar_id: max_id.saturating_add(1).max(1),
+            next_axes_id_counter: next_axes,
         }
     }
 
@@ -90,6 +97,14 @@ impl FigureHandle {
             .max()
             .unwrap_or(0);
         self.next_colorbar_id = self.next_colorbar_id.max(max_id.saturating_add(1)).max(1);
+        let next_axes = self
+            .spec
+            .axes
+            .iter()
+            .map(Self::max_axes_id_in_ax)
+            .max()
+            .map_or(0, |m| m + 1);
+        self.next_axes_id_counter = self.next_axes_id_counter.max(next_axes);
     }
     pub(super) fn axes_ref_recursive(ax: &AxesSpec, id: usize) -> Option<&AxesSpec> {
         if ax.id == id {
@@ -269,13 +284,17 @@ impl FigureHandle {
         max_id
     }
 
-    pub(super) fn next_axes_id(&self) -> usize {
-        self.spec
+    pub(super) fn next_axes_id(&mut self) -> usize {
+        let cur_next = self
+            .spec
             .axes
             .iter()
             .map(Self::max_axes_id_in_ax)
             .max()
-            .map_or(0, |m| m + 1)
+            .map_or(0, |m| m + 1);
+        let id = self.next_axes_id_counter.max(cur_next);
+        self.next_axes_id_counter = id + 1;
+        id
     }
 
     pub(crate) fn axes_ref(&self, axes_id: usize) -> PyResult<&AxesSpec> {

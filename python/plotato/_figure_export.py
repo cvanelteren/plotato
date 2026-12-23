@@ -976,7 +976,104 @@ class _FigureExportMixin:
         # Dry-run passed: commit atomically to the live figure.
         self._flush_guide_queue()
         self._handle.apply_patch(patch_json)
+        self._sync_from_native_spec()
         return self
+
+    def _sync_from_native_spec(self, parsed: dict[str, Any] | None = None) -> None:
+        """Reconcile Python Axes wrapper state from the authoritative native JSON spec."""
+        if parsed is None:
+            try:
+                parsed = json.loads(self._handle.to_json())
+            except Exception:
+                return
+        if not isinstance(parsed, dict):
+            return
+
+        spec_by_id: dict[int, dict[str, Any]] = {}
+
+        def _collect_specs(ax_spec: dict[str, Any]) -> None:
+            if not isinstance(ax_spec, dict) or "id" not in ax_spec:
+                return
+            spec_by_id[int(ax_spec["id"])] = ax_spec
+            for k in ("twin_x", "twin_y"):
+                sub = ax_spec.get(k)
+                if isinstance(sub, dict):
+                    _collect_specs(sub)
+            for sub in ax_spec.get("extra_twins") or ():
+                if isinstance(sub, dict):
+                    _collect_specs(sub)
+            for p in ax_spec.get("panels") or ():
+                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
+                    _collect_specs(p["axes"])
+            for ins in ax_spec.get("insets") or ():
+                if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
+                    _collect_specs(ins["axes"])
+
+        for ax_spec in parsed.get("axes") or ():
+            _collect_specs(ax_spec)
+
+        ab_map = {"below": True, "line": "line", "above": False}
+        title_keys = (
+            "title",
+            "ltitle",
+            "rtitle",
+            "ultitle",
+            "uctitle",
+            "urtitle",
+            "lltitle",
+            "lctitle",
+            "lrtitle",
+        )
+
+        def _sync_wrapper(ax_obj: Axes) -> None:
+            ax_spec = spec_by_id.get(int(ax_obj._id))
+            if ax_spec is None:
+                return
+            cfg = ax_spec.get("config") or {}
+            ax_obj._axis_on = bool(cfg.get("axis_on", True))
+            ax_obj._frame_on = bool(cfg.get("frame_on", True))
+            raw_ab = cfg.get("axisbelow", "below")
+            mapped_ab = ab_map.get(str(raw_ab).strip().lower(), True)
+            ax_obj._axisbelow = mapped_ab
+            ax_obj._format_meta["axisbelow"] = mapped_ab
+
+            for tk in title_keys:
+                val = cfg.get(tk)
+                if val is not None:
+                    ax_obj._format_meta[tk] = str(val)
+                else:
+                    ax_obj._format_meta.pop(tk, None)
+            if "title_align" in cfg and cfg["title_align"] is not None:
+                ax_obj._format_meta["title_align"] = str(cfg["title_align"]).lower()
+            else:
+                ax_obj._format_meta.pop("title_align", None)
+
+            if "facecolor" in cfg:
+                ax_obj._facecolor = cfg["facecolor"]
+            if ax_obj._spines_proxy is not None and isinstance(cfg.get("spines"), dict):
+                sp_cfg = cfg["spines"]
+                for side, proxy in ax_obj._spines_proxy.items():
+                    if side in sp_cfg:
+                        proxy._visible = bool(sp_cfg[side])
+
+        seen: set[int] = set()
+        candidates: list[Axes] = []
+        for group in (
+            getattr(self, "_axes", ()),
+            getattr(self, "_added_axes", ()),
+            getattr(self, "_live_axes_wrappers", ()),
+        ):
+            for a in group:
+                if isinstance(a, Axes) and id(a) not in seen:
+                    seen.add(id(a))
+                    candidates.append(a)
+        if getattr(self, "_figure_patch_axes", None) is not None:
+            fp_ax = self._figure_patch_axes
+            if isinstance(fp_ax, Axes) and id(fp_ax) not in seen:
+                seen.add(id(fp_ax))
+                candidates.append(fp_ax)
+        for a in candidates:
+            _sync_wrapper(a)
 
     def update_series(
         self,
@@ -1362,6 +1459,87 @@ class _FigureExportMixin:
             ax._figure = fig
         return fig
 
+    def _reconstruct_figure_roles_from_spec(
+        self, parsed: dict[str, Any] | None = None
+    ) -> dict[int, Axes]:
+        """Reconstruct internal backing canvas flags, positioned `add_axes`, and
+        full-figure artist overlay wrappers from the authoritative native spec."""
+        if parsed is None:
+            parsed = json.loads(self._handle.to_json())
+        axes_specs = parsed.get("axes") or []
+        reconstructed: dict[int, Axes] = {}
+
+        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+            proj = ax_spec.get("projection", "Cartesian2D")
+            return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
+
+        def _is_full_plate_bounds(bounds: Any) -> bool:
+            return (
+                isinstance(bounds, (list, tuple))
+                and len(bounds) == 4
+                and all(
+                    abs(float(a) - b) < 1e-6
+                    for a, b in zip(bounds, (0.0, 0.0, 1.0, 1.0))
+                )
+            )
+
+        existing_insets: dict[int, Axes] = {}
+        for host_ax in self._axes:
+            for ins in getattr(host_ax, "_insets", ()):
+                existing_insets[int(ins._id)] = ins
+
+        def _walk_insets(parent_ax: Axes, parent_spec: dict[str, Any]) -> None:
+            for ins_spec in parent_spec.get("insets") or ():
+                if not isinstance(ins_spec, dict):
+                    continue
+                ins_ax_spec = ins_spec.get("axes")
+                if not isinstance(ins_ax_spec, dict) or "id" not in ins_ax_spec:
+                    continue
+                ins_id = int(ins_ax_spec["id"])
+                bounds_in_fig = bool(ins_spec.get("bounds_in_figure", False))
+                is_artist_ov = bool(ins_spec.get("is_figure_artist_overlay", False))
+                is_pos_ax = bool(ins_spec.get("is_positioned_axes", False))
+                if not bounds_in_fig and not is_artist_ov and not is_pos_ax:
+                    continue
+                ins_ax = existing_insets.get(ins_id)
+                if ins_ax is None:
+                    ins_ax = Axes(
+                        self,
+                        self._handle,
+                        ins_id,
+                        is_3d=_is_3d_spec(ins_ax_spec),
+                        _sync_rc=False,
+                    )
+                    ins_ax._is_inset = True
+                    ins_ax._bounds_in_figure = bounds_in_fig
+                    parent_ax._insets.append(ins_ax)
+                    existing_insets[ins_id] = ins_ax
+                reconstructed[ins_id] = ins_ax
+                if is_artist_ov and _is_full_plate_bounds(ins_spec.get("bounds_frac")):
+                    ins_ax._is_figure_overlay = True
+                    self._figure_patch_axes = ins_ax
+                elif is_pos_ax:
+                    if not any(int(a._id) == ins_id for a in self._added_axes):
+                        self._added_axes.append(ins_ax)
+                _walk_insets(ins_ax, ins_ax_spec)
+
+        for host_ax, ax_spec in zip(self._axes, axes_specs):
+            cfg = ax_spec.get("config") or {}
+            if bool(cfg.get("internal_backing_canvas", False)):
+                host_ax._is_internal_backing_canvas = True
+            _walk_insets(host_ax, ax_spec)
+
+        # Preserve monotonic creation order in public `fig.axes` regardless of host reparenting.
+        self._added_axes.sort(key=lambda a: int(a._id))
+
+        if len(axes_specs) == 1 and len(self._axes) == 1:
+            if getattr(self._axes[0], "_is_internal_backing_canvas", False):
+                self._implicit_canvas_ax = self._axes[0]
+                self._implicit_canvas_hidden = True
+
+        self._sync_from_native_spec(parsed)
+        return reconstructed
+
     @classmethod
     def from_json(cls, json_str: str) -> Figure:
         """Deserialize a `Figure` from a JSON `FigureSpec` string."""
@@ -1371,12 +1549,17 @@ class _FigureExportMixin:
         nrows = int(grid.get("nrows", 1))
         ncols = int(grid.get("ncols", 1))
         axes_specs = parsed.get("axes", [])
+
+        def _is_3d_spec(ax_spec: dict[str, Any]) -> bool:
+            proj = ax_spec.get("projection", "Cartesian2D")
+            return isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
+
         axes_list = []
         for ax_spec in axes_specs:
             ax_id = int(ax_spec["id"])
-            proj = ax_spec.get("projection", "Cartesian2D")
-            is_3d = isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
-            axes_list.append(Axes(None, handle, ax_id, is_3d=is_3d))
+            axes_list.append(
+                Axes(None, handle, ax_id, is_3d=_is_3d_spec(ax_spec), _sync_rc=False)
+            )
         fig = cls(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
         if "text_mode" in parsed:
             fig._text_mode_explicit = True
@@ -1384,6 +1567,9 @@ class _FigureExportMixin:
             fig._typst_preamble_explicit = True
         for ax in fig._axes:
             ax._figure = fig
+            fig._live_axes_wrappers.add(ax)
+
+        fig._reconstruct_figure_roles_from_spec(parsed)
         return fig
 
     def text(
@@ -1575,6 +1761,20 @@ class _FigureExportMixin:
             fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
         )
+        if eff_col is not None:
+            txt_proxy.set_color(eff_col)
+        if eff_fs is not None:
+            txt_proxy.set_fontsize(eff_fs)
+        if eff_align is not None:
+            txt_proxy.set_ha(eff_align)
+        if eff_valign is not None:
+            txt_proxy.set_va(eff_valign)
+        if eff_weight is not None:
+            txt_proxy.set_fontweight(eff_weight)
+        if rotation is not None or rotation_deg is not None:
+            txt_proxy.set_rotation(
+                rotation_deg if rotation_deg is not None else rotation
+            )
         if not hasattr(self, "texts"):
             self.texts: list[Any] = []
         self.texts.append(txt_proxy)

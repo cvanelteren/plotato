@@ -1084,6 +1084,9 @@ class FacetGrid:
                 if abc and has_unused:
                     ax.format(abc=_format_abc_label(abc, idx))
             else:
+                ax.format(
+                    spines="none", xticks=[], yticks=[], grid=False, gridminor=False
+                )
                 ax.set_axis_off()
                 self._unused_axes.append(ax)
 

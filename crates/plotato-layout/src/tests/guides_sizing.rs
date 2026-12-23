@@ -1171,6 +1171,9 @@ fn inset_target_right_colorbar_aligns_to_inset_plot_box() {
     // Lower 70% of host (mimicking a clustermap heatmap beneath a column dendrogram)
     fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.2, 0.0, 0.8, 0.7],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,

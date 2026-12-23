@@ -428,6 +428,9 @@ fn v03_insets_secondary_axes_abc_hatch_and_series_round_trip() {
     inset_ax.add_line(vec![0.1, 0.2], vec![1.0, 4.0], Some("Zoom"), &theme);
     fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,
@@ -610,6 +613,9 @@ fn v03_validation_errors_and_backward_compat_json() {
     let cell0 = fig.axes[0].cell;
     fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.5, 0.5, 0.0, 0.2],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,
@@ -943,6 +949,9 @@ fn validate_enforces_global_ids_grid_geometry_span_bounds_and_overflow() {
     fig.axes[0].panels.clear();
     fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.5, 0.5, 0.4, 0.4],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,

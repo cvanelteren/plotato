@@ -443,6 +443,9 @@ fn inset_axes_matplotlib_fraction_and_indicate_zoom() {
     // Matplotlib [x0, y0, width, height] from bottom-left: [0.55, 0.55, 0.40, 0.35]
     ax.insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.40, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,

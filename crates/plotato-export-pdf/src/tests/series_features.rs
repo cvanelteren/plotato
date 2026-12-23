@@ -507,6 +507,9 @@ fn v030_barbs_tricolor_tricontour_insets_and_secondary_axes_produce_valid_pdf() 
         nested_ax.add_line(vec![1.0, 1.5], vec![1.4, 2.0], None, &theme);
         inset_ax.insets.push(InsetSpec {
             bounds_frac: [0.55, 0.12, 0.38, 0.35],
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
             indicate_zoom: true,
             indicator_color: Color::from_hex("#c85a32").unwrap(),
             indicator_linewidth: None,
@@ -517,6 +520,9 @@ fn v030_barbs_tricolor_tricontour_insets_and_secondary_axes_produce_valid_pdf() 
 
         ax.insets.push(InsetSpec {
             bounds_frac: [0.52, 0.50, 0.42, 0.42],
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
             indicate_zoom: true,
             indicator_color: Color::from_hex("#2b5b84").unwrap(),
             indicator_linewidth: None,

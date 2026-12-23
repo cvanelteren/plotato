@@ -492,6 +492,9 @@ fn round3_discrete_categorical_lut_and_recursive_nested_pruning() {
     });
     spec.axes[0].insets.push(crate::spec::InsetSpec {
         bounds_frac: [0.1, 0.1, 0.5, 0.5],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: plotato_style::Color::BLACK,
         indicator_linewidth: None,

@@ -616,6 +616,9 @@ pub fn apply_north_arrow(
 
     ax.insets.push(InsetSpec {
         bounds_frac: [x0, y0, size, size],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::TRANSPARENT,
         indicator_linewidth: None,
@@ -902,6 +905,9 @@ pub fn apply_geo_scalebar(
 
     ax.insets.push(InsetSpec {
         bounds_frac: [x0, y0, actual_bar_frac, h],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::TRANSPARENT,
         indicator_linewidth: None,

@@ -680,20 +680,14 @@ class TestAtsLineageParityFixes:
         assert ax.get_anchor() == "NW"
         ax.set_axis_off()
         spec = json.loads(fig._handle.to_json())
-        assert spec["axes"][0]["config"]["spines"] == {
-            "left": False,
-            "right": False,
-            "top": False,
-            "bottom": False,
-        }
+        assert spec["axes"][0]["config"]["axis_on"] is False
+        svg_off = fig.to_svg()
+        assert "<line " not in svg_off
         ax.set_axis_on()
         spec_on = json.loads(fig._handle.to_json())
-        assert spec_on["axes"][0]["config"]["spines"] == {
-            "left": True,
-            "right": True,
-            "top": True,
-            "bottom": True,
-        }
+        assert spec_on["axes"][0]["config"].get("axis_on", True) is True
+        svg_on = fig.to_svg()
+        assert "<line " in svg_on
 
 
 class TestPerturbParityFixes:
