@@ -356,12 +356,16 @@ def _run_payload(payload: dict[str, Any]) -> dict[str, Any]:
         Figure.save = orig_save  # type: ignore[method-assign]
         Figure.show = orig_show  # type: ignore[method-assign]
 
-    # Resolve the target Figure created by the script.
+    # Resolve the target Figure created by the script (including FacetGrid via `.fig`).
     target_fig: Figure | None = None
     for candidate_name in ("result", "fig", "figure"):
         val = exec_globals.get(candidate_name)
         if isinstance(val, Figure):
             target_fig = val
+            break
+        nested_fig = getattr(val, "fig", None)
+        if isinstance(nested_fig, Figure):
+            target_fig = nested_fig
             break
     if target_fig is None and shown_figures:
         target_fig = shown_figures[-1]

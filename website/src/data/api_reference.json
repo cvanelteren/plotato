@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 378,
+    "python_top": 380,
     "python_figure": 53,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 733,
+    "python_total": 735,
     "rust": 281,
     "julia": 131,
     "c_abi": 125,
-    "all": 1270
+    "all": 1272
   },
   "python": {
     "top_level": [
@@ -1566,6 +1566,180 @@
         ],
         "returns": "None",
         "example": "import plotato as plt\nimport numpy as np\n\nfig, ax = plt.subplots()\nx = np.linspace(0, 3, 50)\nax.plot(x, np.log1p(x))\nax.format(yscale=plt.ExpScale(a=2.0))\nfig.show()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-facetgrid",
+        "symbol": "plt.FacetGrid",
+        "name": "FacetGrid",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Figure & layout",
+        "kind": "class",
+        "signature": "plt.FacetGrid(data, row=None, col=None, hue=None, col_wrap=None, row_order=None, col_order=None, hue_or, ...)",
+        "full_signature": "plt.FacetGrid(data, row=None, col=None, hue=None, col_wrap=None, row_order=None, col_order=None, hue_order=None, palette=None, cycle=None, share=True, sharex=None, sharey=None, margin_titles=False, dropna=True, abc=False, suptitle=None, figsize=None, refwidth=None, axwidth=None, axheight=None, aspect=None, subplot_kw=None, gridspec_kw=None, _preextracted=None, **figure_kwargs)",
+        "desc": "Multi-panel figure grid that maps tabular subsets onto Plotato `Axes`.",
+        "full_desc": "Multi-panel figure grid that maps tabular subsets onto Plotato `Axes`.\n\nImperative multi-panel grid for mapping arbitrary Plotato Axes methods or custom callbacks over tabular row, col, and hue subsets.",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Tidy (long-form) tabular data source."
+          },
+          {
+            "name": "row",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col_wrap",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Wrap the column facet variable at this width to form a multi-row grid. Cannot be combined with ``row``."
+          },
+          {
+            "name": "row_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hue_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "palette",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "cycle",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "share",
+            "type": "bool | int | str | None",
+            "default": "True",
+            "desc": "Axis sharing level across subplots (0/False to 4/True)."
+          },
+          {
+            "name": "sharex",
+            "type": "bool | int | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "sharey",
+            "type": "bool | int | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "margin_titles",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, display column titles along the top margin and row titles along the right margin using Plotato's native grid super-labels instead of repeating ``row | col`` titles above every panel."
+          },
+          {
+            "name": "dropna",
+            "type": "bool",
+            "default": "True",
+            "desc": "Drop missing values (``NaN``, ``None``, ``NaT``, ``pd.NA``) from facet and hue levels and plotted variables. When ``False``, missing facet or hue values are grouped into a ``\"NaN\"`` level."
+          },
+          {
+            "name": "abc",
+            "type": "bool | str",
+            "default": "False",
+            "desc": "Panel lettering style (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``). Applied only to active facet panels (never to hidden trailing cells)."
+          },
+          {
+            "name": "suptitle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional figure-level super-title."
+          },
+          {
+            "name": "figsize",
+            "type": "tuple[Any, Any] | None",
+            "default": "None",
+            "desc": "Explicit figure size (inches or Plotato unit strings)."
+          },
+          {
+            "name": "refwidth",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Physical width of the reference subplot panel in inches."
+          },
+          {
+            "name": "axwidth",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "axheight",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "aspect",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Panel aspect ratio (width / height) forwarded to :func:`plotato.subplots`."
+          },
+          {
+            "name": "subplot_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "gridspec_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "_preextracted",
+            "type": "tuple[dict[Any, np.ndarray], int, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "**figure_kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "A FacetGrid instance supporting .map(), .map_dataframe(), .format(), and .add_legend().",
+        "example": "import plotato as plt\n\ndata = {\n    \"x\": [1, 2, 3, 1, 2, 3],\n    \"y\": [1.0, 2.1, 2.9, 1.5, 2.8, 3.7],\n    \"panel\": [\"A\", \"A\", \"A\", \"B\", \"B\", \"B\"],\n    \"group\": [\"ctrl\", \"treat\", \"ctrl\", \"ctrl\", \"treat\", \"treat\"],\n}\ng = plt.FacetGrid(data, col=\"panel\", hue=\"group\").map(\"scatter\", \"x\", \"y\").add_legend()\nsvg = g.to_svg()",
         "icon": ""
       },
       {
@@ -7654,6 +7828,204 @@
         "returns": "Any",
         "example": "import plotato as plt\n\nspikes = [[0.2, 0.9, 1.4, 2.3], [0.5, 1.1, 1.8, 2.6]]\nfig, ax = plt.subplots()\nplt.eventplot(ax, spikes, colors=[\"#4C78A8\", \"#E45756\"], linelengths=0.6)\nax.format(xlabel=\"Time (s)\", ylabel=\"Trial\")\nfig.save(\"eventplot.png\")",
         "icon": "/generated/plot_types/eventplot.svg"
+      },
+      {
+        "slug": "plt-facet",
+        "symbol": "plt.facet",
+        "name": "facet",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Figure & layout",
+        "kind": "function",
+        "signature": "plt.facet(data, x=None, y=None, hue=None, col=None, row=None, kind='scatter', col_wrap=None, row_or, ...)",
+        "full_signature": "plt.facet(data, x=None, y=None, hue=None, col=None, row=None, kind='scatter', col_wrap=None, row_order=None, col_order=None, hue_order=None, palette=None, share=True, sharex=None, sharey=None, legend=True, legend_loc='r', legend_title=None, title_template=None, margin_titles=False, dropna=True, abc=False, suptitle=None, xlabel=None, ylabel=None, refwidth=None, axwidth=None, aspect=None, figsize=None, **plot_kwargs)",
+        "desc": "Create a declarative multi-panel faceted plot directly from tabular data.",
+        "full_desc": "Create a declarative multi-panel faceted plot directly from tabular data.\n\nWorks across `dict` of arrays, `pandas.DataFrame`, `polars.DataFrame`,\n`pyarrow.Table`, `duckdb` relations, `narwhals.DataFrame`, and\n`xarray.Dataset` / `xarray.DataArray` with consistent `hue` colors and\na single shared figure-level legend.\n\nDeclarative DataFrame faceting across dict, pandas, polars, pyarrow, duckdb, narwhals, and xarray with consistent hue colors and a single shared figure-level legend.",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Tidy (long-form) dataset."
+          },
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Column name mapped to consistent colors across every facet."
+          },
+          {
+            "name": "col",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "row",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'scatter'",
+            "desc": "Plot geometry. Supported kinds: ``\"scatter\"``, ``\"line\"``/``\"plot\"``, ``\"bar\"``, ``\"barh\"``, ``\"hist\"``, ``\"kde\"``, ``\"box\"``/``\"boxplot\"``, ``\"violin\"``/``\"violinplot\"``, ``\"strip\"``/``\"stripplot\"``, ``\"ecdf\"``, ``\"hexbin\"``, ``\"reg\"``/``\"regplot\"``, ``\"area\"``, ``\"step\"``, ``\"stem\"``."
+          },
+          {
+            "name": "col_wrap",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Wrap column facets after this many panels per row. Cannot be used with ``row``."
+          },
+          {
+            "name": "row_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hue_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "palette",
+            "type": "Any",
+            "default": "None",
+            "desc": "Color palette for ``hue`` levels."
+          },
+          {
+            "name": "share",
+            "type": "bool | int | str | None",
+            "default": "True",
+            "desc": "Axis sharing level across subplots (0/False to 4/True)."
+          },
+          {
+            "name": "sharex",
+            "type": "bool | int | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "sharey",
+            "type": "bool | int | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "legend",
+            "type": "bool",
+            "default": "True",
+            "desc": "Whether to add a single shared figure-level legend when ``hue`` is set."
+          },
+          {
+            "name": "legend_loc",
+            "type": "str",
+            "default": "'r'",
+            "desc": "Location for the shared figure-level legend (e.g. ``\"r\"``, ``\"b\"``)."
+          },
+          {
+            "name": "legend_title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Custom title for the shared legend (defaults to ``hue``)."
+          },
+          {
+            "name": "title_template",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Custom facet title template supporting ``{row_var}``, ``{row_name}``, ``{col_var}``, and ``{col_name}``."
+          },
+          {
+            "name": "margin_titles",
+            "type": "bool",
+            "default": "False",
+            "desc": "Place row and column titles on the outer margins instead of above every panel."
+          },
+          {
+            "name": "dropna",
+            "type": "bool",
+            "default": "True",
+            "desc": "Drop missing values from facet/hue levels and plotted data."
+          },
+          {
+            "name": "abc",
+            "type": "bool | str",
+            "default": "False",
+            "desc": "Panel lettering style (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``)."
+          },
+          {
+            "name": "suptitle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Figure super-title."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis label string."
+          },
+          {
+            "name": "ylabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis label string."
+          },
+          {
+            "name": "refwidth",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Physical width of the reference subplot panel in inches."
+          },
+          {
+            "name": "axwidth",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "aspect",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Target panel aspect ratio (width / height)."
+          },
+          {
+            "name": "figsize",
+            "type": "tuple[Any, Any] | None",
+            "default": "None",
+            "desc": "Explicit figure size. **plot_kwargs Extra keyword arguments forwarded to the underlying ``Axes`` plotting method."
+          },
+          {
+            "name": "**plot_kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "A populated FacetGrid wrapping the Figure and SubplotGrid.",
+        "example": "import plotato as plt\n\ndata = {\n    \"x\": [1, 2, 3, 1, 2, 3],\n    \"y\": [1.2, 2.4, 3.1, 2.0, 2.9, 4.3],\n    \"panel\": [\"A\", \"A\", \"A\", \"B\", \"B\", \"B\"],\n    \"group\": [\"ctrl\", \"treat\", \"ctrl\", \"ctrl\", \"treat\", \"treat\"],\n}\ng = plt.facet(data, x=\"x\", y=\"y\", col=\"panel\", hue=\"group\", kind=\"scatter\")\nsvg = g.to_svg()",
+        "icon": ""
       },
       {
         "slug": "plt-figure-2",

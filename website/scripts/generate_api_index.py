@@ -762,6 +762,34 @@ fig.format(abc="A.", suptitle="Two-panel layout")
 fig.save("subplots.pdf")""",
         "returns": "(fig, ax) for a single subplot or (fig, axs) SubplotGrid for multiple panels.",
     },
+    "plt.facet": {
+        "notes": "Declarative DataFrame faceting across dict, pandas, polars, pyarrow, duckdb, narwhals, and xarray with consistent hue colors and a single shared figure-level legend.",
+        "example": """import plotato as plt
+
+data = {
+    "x": [1, 2, 3, 1, 2, 3],
+    "y": [1.2, 2.4, 3.1, 2.0, 2.9, 4.3],
+    "panel": ["A", "A", "A", "B", "B", "B"],
+    "group": ["ctrl", "treat", "ctrl", "ctrl", "treat", "treat"],
+}
+g = plt.facet(data, x="x", y="y", col="panel", hue="group", kind="scatter")
+svg = g.to_svg()""",
+        "returns": "A populated FacetGrid wrapping the Figure and SubplotGrid.",
+    },
+    "plt.FacetGrid": {
+        "notes": "Imperative multi-panel grid for mapping arbitrary Plotato Axes methods or custom callbacks over tabular row, col, and hue subsets.",
+        "example": """import plotato as plt
+
+data = {
+    "x": [1, 2, 3, 1, 2, 3],
+    "y": [1.0, 2.1, 2.9, 1.5, 2.8, 3.7],
+    "panel": ["A", "A", "A", "B", "B", "B"],
+    "group": ["ctrl", "treat", "ctrl", "ctrl", "treat", "treat"],
+}
+g = plt.FacetGrid(data, col="panel", hue="group").map("scatter", "x", "y").add_legend()
+svg = g.to_svg()""",
+        "returns": "A FacetGrid instance supporting .map(), .map_dataframe(), .format(), and .add_legend().",
+    },
     "plt.load_plotatorc": {
         "notes": "Plotato auto-loads ~/.ultraplotrc, ~/.config/plotato/plotatorc, ~/.plotatorc, ./plotatorc, and $PLOTATORC on import (skip with PLOTATO_NO_RC=1). Call load_plotatorc(path) to load a specific file at runtime.",
         "example": """import plotato as plt
@@ -2773,7 +2801,7 @@ def default_example(
 
 def classify_python_top(name: str, obj: Any) -> str:
     low = name.lower()
-    if name in ("subplots", "figure", "Figure", "Axes", "SubplotGrid", "Mappable", "Proj", "show", "close"):
+    if name in ("subplots", "figure", "facet", "FacetGrid", "Figure", "Axes", "SubplotGrid", "Mappable", "Proj", "show", "close"):
         return "Figure & layout"
     if "backend" in low or name in ("render_figure", "available_backends", "set_notebook_format", "get_notebook_format", "set_show_mode", "get_show_mode", "load_ipython_extension"):
         return "Backends & runtime"
