@@ -1,0 +1,1552 @@
+//! Specialized statistical/network/dynamical plots, datashade, and geographic layers.
+
+use super::FigureHandle;
+use super::helpers::prelude::*;
+use super::helpers::*;
+
+impl FigureHandle {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_treemap(
+        &mut self,
+        axes_id: usize,
+        labels: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        pad: f64,
+        alpha: f32,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+        fontsize: f64,
+        show_values: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = TreemapConfig {
+            pad,
+            alpha,
+            edgecolor: ec,
+            edgewidth,
+            fontsize,
+            show_values,
+            colors: parsed_colors,
+            ..TreemapConfig::default()
+        };
+        let lbl_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_treemap(ax, &lbl_refs, &vals, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_sankey(
+        &mut self,
+        axes_id: usize,
+        sources: Vec<String>,
+        targets: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        node_width: f64,
+        node_pad: f64,
+        margin: f64,
+        align: &str,
+        flow_alpha: f32,
+        flow_curvature: f64,
+        smooth_steps: usize,
+        show_node_labels: bool,
+        show_flow_labels: bool,
+        show_values: bool,
+        fontsize: f64,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        if sources.len() != targets.len() || sources.len() != vals.len() {
+            return Err(PyValueError::new_err(format!(
+                "sankey length mismatch: sources={}, targets={}, values={}",
+                sources.len(),
+                targets.len(),
+                vals.len()
+            )));
+        }
+        let flows: Vec<SankeyFlow> = sources
+            .into_iter()
+            .zip(targets)
+            .zip(vals)
+            .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+            .collect();
+        let cfg = SankeyConfig {
+            node_width,
+            node_pad,
+            margin,
+            align: parse_sankey_align(align)?,
+            flow_alpha,
+            flow_curvature,
+            smooth_steps,
+            show_node_labels,
+            show_flow_labels,
+            show_values,
+            fontsize,
+            ..SankeyConfig::default()
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        apply_sankey(ax, &flows, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_curved_quiver(
+        &mut self,
+        axes_id: usize,
+        xg: &Bound<'_, PyAny>,
+        yg: &Bound<'_, PyAny>,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+        density: f64,
+        grains: Option<(usize, usize)>,
+        scale: f64,
+        uniform_length: bool,
+        n_steps: usize,
+        integrator: &str,
+        arrow_at_end: bool,
+        arrow_size: f64,
+        linewidth: f64,
+        alpha: f32,
+        color: Option<&str>,
+        cmap: Option<String>,
+        label: Option<String>,
+    ) -> PyResult<()> {
+        let x_vec = extract_1d_f64(xg)?;
+        let y_vec = extract_1d_f64(yg)?;
+        let (u_vec, u_rows, u_cols) = extract_2d_f64(u)?;
+        let (v_vec, v_rows, v_cols) = extract_2d_f64(v)?;
+        if (u_rows, u_cols) != (v_rows, v_cols) || u_rows != y_vec.len() || u_cols != x_vec.len() {
+            return Err(PyValueError::new_err(format!(
+                "curved_quiver shape mismatch: xg={}, yg={}, u=({u_rows},{u_cols}), v=({v_rows},{v_cols})",
+                x_vec.len(),
+                y_vec.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_color = color
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let cfg = CurvedQuiverConfig {
+            density,
+            grains,
+            scale,
+            uniform_length,
+            n_steps,
+            integrator: parse_integrator_kind(integrator)?,
+            arrow_at_end,
+            arrow_size,
+            linewidth,
+            alpha,
+            color: parsed_color,
+            colormap: cmap,
+            label,
+            ..CurvedQuiverConfig::default()
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_curved_quiver(ax, &x_vec, &y_vec, &u_vec, &v_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_volcano(
+        &mut self,
+        axes_id: usize,
+        log2fc: &Bound<'_, PyAny>,
+        pvalues: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        fc_thresh: f64,
+        p_thresh: f64,
+        top_n_labels: usize,
+        up_color: Option<&str>,
+        down_color: Option<&str>,
+        ns_color: Option<&str>,
+        marker_size: f64,
+        ns_marker_size: f64,
+        alpha: f32,
+        ns_alpha: f32,
+        show_thresholds: bool,
+        label_fontsize: f64,
+        up_label: &str,
+        down_label: &str,
+        ns_label: &str,
+    ) -> PyResult<()> {
+        let fcs = extract_1d_f64(log2fc)?;
+        let pvals = extract_1d_f64(pvalues)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = VolcanoConfig {
+            fc_thresh,
+            p_thresh,
+            top_n_labels,
+            up_color: up_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            down_color: down_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            ns_color: ns_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            ns_marker_size,
+            alpha,
+            ns_alpha,
+            show_thresholds,
+            label_fontsize,
+            up_label: up_label.to_string(),
+            down_label: down_label.to_string(),
+            ns_label: ns_label.to_string(),
+        };
+        let lbl_refs: Option<Vec<&str>> = labels
+            .as_ref()
+            .map(|v| v.iter().map(String::as_str).collect());
+        let ax = self.axes_mut(axes_id)?;
+        apply_volcano(ax, &fcs, &pvals, lbl_refs.as_deref(), &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_forest(
+        &mut self,
+        axes_id: usize,
+        labels: Vec<String>,
+        estimates: &Bound<'_, PyAny>,
+        ci_low: &Bound<'_, PyAny>,
+        ci_high: &Bound<'_, PyAny>,
+        weights: Option<&Bound<'_, PyAny>>,
+        is_summary: Option<Vec<bool>>,
+        null_value: f64,
+        show_null_line: bool,
+        show_ci_text: bool,
+        decimals: usize,
+        show_pooled: bool,
+        pooled_label: &str,
+        pooled_override: Option<(f64, f64, f64)>,
+        color: Option<&str>,
+        summary_color: Option<&str>,
+        min_marker_size: f64,
+        max_marker_size: f64,
+        whisker_linewidth: f64,
+        capsize: f64,
+        fontsize: f64,
+        xlabel: Option<String>,
+    ) -> PyResult<()> {
+        let ests = extract_1d_f64(estimates)?;
+        let lows = extract_1d_f64(ci_low)?;
+        let highs = extract_1d_f64(ci_high)?;
+        let n = ests.len();
+        if labels.len() != n || lows.len() != n || highs.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "forest length mismatch: labels={}, estimates={}, ci_low={}, ci_high={}",
+                labels.len(),
+                n,
+                lows.len(),
+                highs.len()
+            )));
+        }
+        let wts = match weights {
+            Some(obj) => {
+                let v = extract_1d_f64(obj)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "forest weights length ({}) != estimates length ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(ref flags) = is_summary
+            && flags.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "forest is_summary length ({}) != estimates length ({n})",
+                flags.len()
+            )));
+        }
+
+        let entries: Vec<ForestEntry> = (0..n)
+            .map(|i| ForestEntry {
+                label: labels[i].clone(),
+                estimate: ests[i],
+                ci_low: lows[i],
+                ci_high: highs[i],
+                weight: wts.as_ref().and_then(|v| {
+                    let w = v[i];
+                    (w.is_finite() && w > 0.0).then_some(w)
+                }),
+                is_summary: is_summary.as_ref().is_some_and(|f| f[i]),
+            })
+            .collect();
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = ForestConfig {
+            null_value,
+            show_null_line,
+            show_ci_text,
+            decimals,
+            show_pooled,
+            pooled_label: pooled_label.to_string(),
+            pooled_override,
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            summary_color: summary_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            min_marker_size,
+            max_marker_size,
+            whisker_linewidth,
+            capsize,
+            fontsize,
+            xlabel,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_forest(ax, &entries, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_qqplot(
+        &mut self,
+        axes_id: usize,
+        samples: &Bound<'_, PyAny>,
+        quartile_line: bool,
+        show_ci: bool,
+        ci_level: f64,
+        point_color: Option<&str>,
+        line_color: Option<&str>,
+        band_color: Option<&str>,
+        marker_size: f64,
+        linewidth: f64,
+        alpha: f32,
+        band_alpha: f32,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(samples)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = QqPlotConfig {
+            quartile_line,
+            show_ci,
+            ci_level,
+            point_color: point_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            line_color: line_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            band_color: band_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            linewidth,
+            alpha,
+            band_alpha,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_qqplot(ax, &vals, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_bland_altman(
+        &mut self,
+        axes_id: usize,
+        m1: &Bound<'_, PyAny>,
+        m2: &Bound<'_, PyAny>,
+        loa_sd: f64,
+        show_band: bool,
+        show_annotations: bool,
+        decimals: usize,
+        point_color: Option<&str>,
+        mean_color: Option<&str>,
+        loa_color: Option<&str>,
+        band_color: Option<&str>,
+        marker_size: f64,
+        alpha: f32,
+        band_alpha: f32,
+        fontsize: f64,
+    ) -> PyResult<()> {
+        let v1 = extract_1d_f64(m1)?;
+        let v2 = extract_1d_f64(m2)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = BlandAltmanConfig {
+            loa_sd,
+            show_band,
+            show_annotations,
+            decimals,
+            point_color: point_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            mean_color: mean_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            loa_color: loa_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            band_color: band_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            alpha,
+            band_alpha,
+            fontsize,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_bland_altman(ax, &v1, &v2, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_chord(
+        &mut self,
+        axes_id: usize,
+        matrix: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        colors: Option<Vec<String>>,
+        gap_deg: f64,
+        alpha: f32,
+        radius: f64,
+        inner_radius: f64,
+        fontsize: f64,
+        show_labels: bool,
+        rotate_labels: bool,
+        start_angle_deg: f64,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(matrix)?;
+        if nrows != ncols {
+            return Err(PyValueError::new_err(format!(
+                "chord expects a square 2D matrix, got ({nrows}, {ncols})"
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ChordConfig {
+            gap_deg,
+            radius,
+            inner_radius,
+            alpha,
+            fontsize,
+            show_labels,
+            rotate_labels,
+            start_angle_deg,
+            colors: parsed_colors,
+            ..ChordConfig::default()
+        };
+        let lbl_owned = labels.unwrap_or_default();
+        let lbl_refs: Vec<&str> = lbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_chord(ax, &flat, nrows, &lbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_parallel_coords(
+        &mut self,
+        axes_id: usize,
+        columns: Vec<String>,
+        rows: &Bound<'_, PyAny>,
+        group_ids: Option<Vec<usize>>,
+        group_labels: Option<Vec<String>>,
+        normalize: bool,
+        curved: bool,
+        curve_steps: usize,
+        linewidth: f64,
+        alpha: f32,
+        show_bounds: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(rows)?;
+        if ncols != columns.len() {
+            return Err(PyValueError::new_err(format!(
+                "parallel_coords columns length ({}) != rows width ({ncols})",
+                columns.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ParallelCoordsConfig {
+            normalize,
+            curved,
+            curve_steps,
+            linewidth,
+            alpha,
+            show_bounds,
+            colors: parsed_colors,
+            ..ParallelCoordsConfig::default()
+        };
+        let col_refs: Vec<&str> = columns.iter().map(String::as_str).collect();
+        let row_slices: Vec<&[f64]> = (0..nrows)
+            .map(|r| &flat[r * ncols..(r + 1) * ncols])
+            .collect();
+        let gids = group_ids.unwrap_or_default();
+        let glbl_owned = group_labels.unwrap_or_default();
+        let glbl_refs: Vec<&str> = glbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_parallel_coords(ax, &col_refs, &row_slices, &gids, &glbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_radar(
+        &mut self,
+        axes_id: usize,
+        axes_labels: Vec<String>,
+        series_values: &Bound<'_, PyAny>,
+        series_labels: Option<Vec<String>>,
+        n_rings: usize,
+        circular: bool,
+        r_lim: Option<(f64, f64)>,
+        fill: bool,
+        fill_alpha: f32,
+        linewidth: f64,
+        marker: &str,
+        markersize: f64,
+        start_angle_deg: f64,
+        show_labels: bool,
+        show_ring_labels: bool,
+        fontsize: f64,
+        bg_color: Option<&str>,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, n_series, n_axes) = extract_2d_f64(series_values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_bg = match bg_color {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let parsed_marker = parse_marker(marker)?;
+        let cfg = RadarConfig {
+            n_rings,
+            circular,
+            r_lim,
+            fill,
+            fill_alpha,
+            linewidth,
+            marker: parsed_marker,
+            markersize,
+            start_angle_deg,
+            show_labels,
+            show_ring_labels,
+            fontsize,
+            bg_color: parsed_bg,
+            colors: parsed_colors,
+            ..RadarConfig::default()
+        };
+        let ax_lbl_refs: Vec<&str> = axes_labels.iter().map(String::as_str).collect();
+        let ser_lbl_owned = series_labels.unwrap_or_else(|| vec![String::new(); n_series]);
+        let series_vec: Vec<(&str, &[f64])> = (0..n_series)
+            .map(|s| {
+                let lbl = ser_lbl_owned.get(s).map(String::as_str).unwrap_or("");
+                (lbl, &flat[s * n_axes..(s + 1) * n_axes])
+            })
+            .collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_radar(ax, &ax_lbl_refs, &series_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_fixed_points(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        stability: &Bound<'_, PyAny>,
+        labels: Option<Vec<Option<String>>>,
+        color: Option<&str>,
+        bifurcation_color: Option<&str>,
+        marker_size: f64,
+        edge_width: f64,
+        label_fontsize: f64,
+        show_legend: bool,
+        stable_label: &str,
+        unstable_label: &str,
+        saddle_label: &str,
+        bifurcation_label: &str,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let n = xs.len();
+        if ys.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "fixed_points length mismatch: x={n}, y={}",
+                ys.len()
+            )));
+        }
+
+        // Parse stability from a single broadcast value or a 1D sequence of str / bool / int.
+        let parse_one_stability = |obj: &Bound<'_, PyAny>| -> PyResult<StabilityKind> {
+            if obj.is_instance_of::<PyBool>() {
+                let b: bool = obj.extract()?;
+                return Ok(if b {
+                    StabilityKind::Stable
+                } else {
+                    StabilityKind::Unstable
+                });
+            }
+            if let Ok(s) = obj.extract::<String>() {
+                return StabilityKind::from_name(&s)
+                    .map_err(|e| PyValueError::new_err(e.to_string()));
+            }
+            if let Ok(code) = obj.extract::<i32>() {
+                return StabilityKind::from_code(code)
+                    .map_err(|e| PyValueError::new_err(e.to_string()));
+            }
+            // Handle numpy scalar bool / int / str via .item()
+            if let Ok(item) = obj.call_method0("item") {
+                if item.is_instance_of::<PyBool>() {
+                    let b: bool = item.extract()?;
+                    return Ok(if b {
+                        StabilityKind::Stable
+                    } else {
+                        StabilityKind::Unstable
+                    });
+                }
+                if let Ok(s) = item.extract::<String>() {
+                    return StabilityKind::from_name(&s)
+                        .map_err(|e| PyValueError::new_err(e.to_string()));
+                }
+                if let Ok(code) = item.extract::<i32>() {
+                    return StabilityKind::from_code(code)
+                        .map_err(|e| PyValueError::new_err(e.to_string()));
+                }
+            }
+            Err(PyValueError::new_err(format!(
+                "invalid stability entry {obj:?}; expected str, bool, or int code (1, -1, 0, 2)"
+            )))
+        };
+
+        let stabilities: Vec<StabilityKind> = if stability.is_instance_of::<PyBool>()
+            || stability.extract::<String>().is_ok()
+            || stability.extract::<i32>().is_ok()
+        {
+            vec![parse_one_stability(stability)?; n]
+        } else {
+            let mut out = Vec::with_capacity(n);
+            for item in stability.try_iter()? {
+                out.push(parse_one_stability(&item?)?);
+            }
+            if out.len() != n {
+                return Err(PyValueError::new_err(format!(
+                    "fixed_points length mismatch: x={n}, stability={}",
+                    out.len()
+                )));
+            }
+            out
+        };
+
+        if let Some(ref lbls) = labels
+            && lbls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "fixed_points length mismatch: x={n}, labels={}",
+                lbls.len()
+            )));
+        }
+
+        let mut points = Vec::with_capacity(n);
+        for i in 0..n {
+            let mut pt = FixedPoint::new(xs[i], ys[i], stabilities[i]);
+            if let Some(ref lbls) = labels
+                && let Some(ref s) = lbls[i]
+                && !s.trim().is_empty()
+            {
+                pt.label = Some(s.clone());
+            }
+            points.push(pt);
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = FixedPointsConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            bifurcation_color: bifurcation_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            edge_width,
+            label_fontsize,
+            show_legend,
+            stable_label: stable_label.to_string(),
+            unstable_label: unstable_label.to_string(),
+            saddle_label: saddle_label.to_string(),
+            bifurcation_label: bifurcation_label.to_string(),
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_fixed_points(ax, &points, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_bifurcation(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        stable: &Bound<'_, PyAny>,
+        color: Option<&str>,
+        unstable_color: Option<&str>,
+        linewidth: f64,
+        unstable_linestyle: &str,
+        mark_bifurcations: bool,
+        bifurcation_color: Option<&str>,
+        bifurcation_size: f64,
+        stable_label: Option<String>,
+        unstable_label: Option<String>,
+        alpha: f32,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let mut stab_vec = Vec::with_capacity(xs.len());
+        for item in stable.try_iter()? {
+            let obj = item?;
+            stab_vec.push(obj.is_truthy()?);
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = BifurcationConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            unstable_color: unstable_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            linewidth,
+            unstable_linestyle: parse_linestyle(unstable_linestyle)?,
+            mark_bifurcations,
+            bifurcation_color: bifurcation_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            bifurcation_size,
+            stable_label,
+            unstable_label,
+            alpha,
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_bifurcation(ax, &xs, &ys, &stab_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_trajectory(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        color: Option<&str>,
+        linewidth: f64,
+        linestyle: &str,
+        alpha: f32,
+        n_arrows: usize,
+        arrow_positions: Option<&Bound<'_, PyAny>>,
+        arrow_size: f64,
+        start_marker: bool,
+        end_marker: bool,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let pos_vec = match arrow_positions {
+            Some(obj) => Some(extract_1d_f64(obj)?),
+            None => None,
+        };
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = TrajectoryConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            linewidth,
+            linestyle: parse_linestyle(linestyle)?,
+            alpha,
+            n_arrows,
+            arrow_positions: pos_vec,
+            arrow_size,
+            start_marker,
+            end_marker,
+            label,
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_trajectory(ax, &xs, &ys, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    pub(super) fn impl_set_basemap(&mut self, axes_id: usize, preset: &str) -> PyResult<()> {
+        let parsed =
+            BasemapPreset::from_name(preset).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let ax = self.axes_mut(axes_id)?;
+        ax.apply_basemap(parsed);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_country_choropleth(
+        &mut self,
+        axes_id: usize,
+        codes: Vec<String>,
+        values: Vec<f64>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        missing_color: Option<&str>,
+        missing_alpha: Option<f64>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        if codes.len() != values.len() {
+            return Err(PyValueError::new_err(format!(
+                "country_choropleth codes ({}) and values ({}) must have equal length",
+                codes.len(),
+                values.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = build_choropleth_config(
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            missing_color,
+            missing_alpha,
+            zorder,
+            &cycle,
+        )?;
+        let pairs: Vec<(&str, f64)> = codes
+            .iter()
+            .map(String::as_str)
+            .zip(values.iter().copied())
+            .collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_country_choropleth(ax, &pairs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geojson_choropleth(
+        &mut self,
+        axes_id: usize,
+        geojson: &str,
+        value_property: &str,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        missing_color: Option<&str>,
+        missing_alpha: Option<f64>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = build_choropleth_config(
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            missing_color,
+            missing_alpha,
+            zorder,
+            &cycle,
+        )?;
+        let ax = self.axes_mut(axes_id)?;
+        apply_geojson_choropleth(ax, geojson, value_property, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geo_raster(
+        &mut self,
+        axes_id: usize,
+        data: &Bound<'_, PyAny>,
+        lon_min: f64,
+        lon_max: f64,
+        lat_min: f64,
+        lat_max: f64,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        interp: &str,
+        nodata: Option<f64>,
+        out_rows: usize,
+        out_cols: usize,
+        alpha: f64,
+        label: Option<String>,
+        zorder: Option<i32>,
+        source_crs: Option<&str>,
+        affine: Option<[f64; 6]>,
+    ) -> PyResult<(f64, f64)> {
+        let (values, nrows, ncols) = extract_2d_f64(data)?;
+        let parsed_interp = RasterInterp::from_name(interp)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let parsed_crs = match source_crs {
+            None => InputCrs::Geographic,
+            Some(s) => InputCrs::parse(s).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unsupported built-in source_crs {s:?}; install `pyproj` for exotic projected CRSs"
+                ))
+            })?,
+        };
+        let mut cfg = GeoRasterConfig {
+            vmin,
+            vmax,
+            interp: parsed_interp,
+            nodata,
+            out_rows,
+            out_cols,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+            zorder: zorder.unwrap_or(1),
+            source_crs: parsed_crs,
+            affine,
+            ..GeoRasterConfig::default()
+        };
+        if let Some(cm) = colormap {
+            cfg.colormap = cm.to_string();
+        }
+        let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_raster(ax, &values, nrows, ncols, extent, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geo_rgba_raster(
+        &mut self,
+        axes_id: usize,
+        rgba: &[u8],
+        nrows: usize,
+        ncols: usize,
+        lon_min: f64,
+        lon_max: f64,
+        lat_min: f64,
+        lat_max: f64,
+        interp: &str,
+        out_rows: usize,
+        out_cols: usize,
+        alpha: f64,
+        label: Option<String>,
+        zorder: Option<i32>,
+        source_crs: Option<&str>,
+        affine: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        let parsed_interp = RasterInterp::from_name(interp)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let parsed_crs = match source_crs {
+            None => InputCrs::Geographic,
+            Some(s) => InputCrs::parse(s).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unsupported built-in source_crs {s:?}; install `pyproj` for exotic projected CRSs"
+                ))
+            })?,
+        };
+        let cfg = GeoRasterConfig {
+            interp: parsed_interp,
+            out_rows,
+            out_cols,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+            zorder: zorder.unwrap_or(1),
+            source_crs: parsed_crs,
+            affine,
+            ..GeoRasterConfig::default()
+        };
+        let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_rgba_raster(ax, rgba, nrows, ncols, extent, &cfg)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_datashade_points(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        values: Option<&Bound<'_, PyAny>>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        agg: &str,
+        how: &str,
+        cmap: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let v_buf = match values {
+            Some(v) => Some(borrow_1d_f64(v)?),
+            None => None,
+        };
+        let agg_parsed = agg
+            .parse::<DatashadeAgg>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            vmin,
+            vmax,
+            agg: agg_parsed,
+            how: how_parsed,
+            cmap: cmap.to_string(),
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_points_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            v_buf.as_ref().map(|b| b.as_slice()),
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_datashade_lines(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        values: Option<&Bound<'_, PyAny>>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        agg: &str,
+        how: &str,
+        cmap: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let v_buf = match values {
+            Some(v) => Some(borrow_1d_f64(v)?),
+            None => None,
+        };
+        let agg_parsed = agg
+            .parse::<DatashadeAgg>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            vmin,
+            vmax,
+            agg: agg_parsed,
+            how: how_parsed,
+            cmap: cmap.to_string(),
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_lines_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            v_buf.as_ref().map(|b| b.as_slice()),
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_datashade_categorical(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        categories: &Bound<'_, PyAny>,
+        colors: Vec<[u8; 4]>,
+        nx: usize,
+        ny: usize,
+        x_range: Option<(f64, f64)>,
+        y_range: Option<(f64, f64)>,
+        how: &str,
+        spread_px: usize,
+        dynspread: bool,
+        max_spread_px: usize,
+        alpha: f64,
+        min_alpha: f64,
+        zorder: Option<i32>,
+        label: Option<String>,
+        replace_idx: Option<usize>,
+        protected_colormaps: Option<Vec<String>>,
+    ) -> PyResult<(f64, f64, u64, String, usize, bool)> {
+        if !alpha.is_finite() || !min_alpha.is_finite() {
+            return Err(PyValueError::new_err(
+                "datashade alpha and min_alpha must be finite",
+            ));
+        }
+        let x_buf = borrow_1d_f64(x)?;
+        let y_buf = borrow_1d_f64(y)?;
+        let cat_buf = borrow_1d_u32(categories)?;
+        let how_parsed = how
+            .parse::<DatashadeHow>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cfg = DatashadeConfig {
+            nx,
+            ny,
+            x_range,
+            y_range,
+            how: how_parsed,
+            spread_px,
+            dynspread,
+            max_spread_px,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            min_alpha: min_alpha.clamp(0.0, 1.0) as f32,
+            zorder,
+            label,
+            ..DatashadeConfig::default()
+        };
+        let res = apply_datashade_categorical_at_protected(
+            &mut self.spec,
+            axes_id,
+            x_buf.as_slice(),
+            y_buf.as_slice(),
+            cat_buf.as_slice(),
+            &colors,
+            &cfg,
+            replace_idx,
+            protected_colormaps.as_deref().unwrap_or(&[]),
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok((
+            res.vmin,
+            res.vmax,
+            res.total_binned,
+            res.cmap,
+            res.series_index,
+            res.colorbar_log_scale,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_great_circle(
+        &mut self,
+        axes_id: usize,
+        lon0: f64,
+        lat0: f64,
+        lon1: f64,
+        lat1: f64,
+        color: Option<&str>,
+        linewidth: Option<f64>,
+        linestyle: Option<&str>,
+        alpha: Option<f64>,
+        n_points: Option<usize>,
+        n_arrows: Option<usize>,
+        arrow_size: Option<f64>,
+        endpoint_markers: Option<bool>,
+        marker_size: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<f64> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = GreatCircleConfig::default();
+        if let Some(c) = color {
+            cfg.color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(lw) = linewidth {
+            ensure_positive_finite(lw, "linewidth")?;
+            cfg.linewidth = lw;
+        }
+        if let Some(ls) = linestyle {
+            cfg.linestyle = parse_linestyle(ls)?;
+        }
+        if let Some(a) = alpha {
+            if !a.is_finite() {
+                return Err(PyValueError::new_err("alpha must be finite"));
+            }
+            cfg.alpha = a as f32;
+        }
+        if let Some(n) = n_points {
+            cfg.n_points = n;
+        }
+        if let Some(n) = n_arrows {
+            cfg.arrows = n;
+        }
+        if let Some(sz) = arrow_size {
+            ensure_positive_finite(sz, "arrow_size")?;
+            cfg.arrow_head_length = sz;
+            cfg.arrow_head_width = sz * (5.5 / 7.5);
+        }
+        if let Some(show) = endpoint_markers {
+            cfg.show_endpoints = show;
+        }
+        if let Some(ms) = marker_size {
+            ensure_positive_finite(ms, "marker_size")?;
+            cfg.endpoint_size = ms;
+        }
+        cfg.label = label;
+        cfg.zorder = zorder;
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_great_circle(ax, lon0, lat0, lon1, lat1, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_tissot(
+        &mut self,
+        axes_id: usize,
+        lons: Vec<f64>,
+        lats: Vec<f64>,
+        radius_km: f64,
+        color: Option<&str>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        n_points: Option<usize>,
+        zorder: Option<i32>,
+    ) -> PyResult<usize> {
+        let _ = zorder;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = TissotConfig::default();
+        if let Some(c) = color {
+            cfg.facecolor = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(ec) = edgecolor {
+            cfg.edgecolor = Some(parse_color_spec(ec, Some(&cycle))?);
+        }
+        if let Some(ew) = edgewidth {
+            ensure_non_negative_finite(ew, "edgewidth")?;
+            cfg.edgewidth = ew;
+        }
+        if let Some(a) = alpha {
+            if !a.is_finite() {
+                return Err(PyValueError::new_err("alpha must be finite"));
+            }
+            cfg.alpha = a as f32;
+        }
+        if let Some(n) = n_points {
+            cfg.n_points = n;
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_tissot(ax, &lons, &lats, radius_km, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_north_arrow(
+        &mut self,
+        axes_id: usize,
+        x_frac: Option<f64>,
+        y_frac: Option<f64>,
+        size_frac: Option<f64>,
+        label: Option<String>,
+        color: Option<&str>,
+        accent_color: Option<&str>,
+    ) -> PyResult<()> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = NorthArrowConfig::default();
+        if let Some(x) = x_frac {
+            cfg.x = x;
+        }
+        if let Some(y) = y_frac {
+            cfg.y = y;
+        }
+        if let Some(sz) = size_frac {
+            cfg.size = sz;
+        }
+        if let Some(lbl) = label {
+            cfg.label = lbl;
+        }
+        if let Some(c) = color {
+            cfg.primary_color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(ac) = accent_color {
+            cfg.secondary_color = Some(parse_color_spec(ac, Some(&cycle))?);
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_north_arrow(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geo_scalebar(
+        &mut self,
+        axes_id: usize,
+        x_frac: Option<f64>,
+        y_frac: Option<f64>,
+        length: Option<f64>,
+        units: Option<&str>,
+        color: Option<&str>,
+        bg_color: Option<&str>,
+        segments: Option<usize>,
+    ) -> PyResult<f64> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = GeoScalebarConfig::default();
+        if let Some(x) = x_frac {
+            cfg.x = x;
+        }
+        if let Some(y) = y_frac {
+            cfg.y = y;
+        }
+        cfg.length = length;
+        if let Some(u) = units {
+            cfg.unit =
+                ScalebarUnit::from_name(u).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        }
+        if let Some(c) = color {
+            cfg.primary_color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(bg) = bg_color {
+            cfg.secondary_color = Some(parse_color_spec(bg, Some(&cycle))?);
+        }
+        if let Some(s) = segments {
+            cfg.segments = s;
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_scalebar(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+}

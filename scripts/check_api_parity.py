@@ -2,7 +2,7 @@
 """Verify 4-language API parity across Rust, Python, C99 FFI, and Julia.
 
 Ensures every scientific plotting entry point in `crates/plotato/src/sci.rs`
-has matching bindings in Python (`plotato`), C99 FFI (`crates/plotato-ffi/src/lib.rs`),
+has matching bindings in Python (`plotato`), C99 FFI (`crates/plotato-ffi/src/**/*.rs`),
 and Julia (`julia/src/Plotato.jl`), outside a small explicit allowlist of
 genuinely language-specific helpers.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -172,15 +173,349 @@ def _count_params(arg_list: str, *, is_c: bool) -> int:
     return len([part for part in cleaned.split(",") if part.strip()])
 
 
-def _extract_ffi_exports(ffi_rs: str) -> dict[str, int]:
-    prod = ffi_rs.split("#[cfg(test)]", 1)[0]
-    exports: dict[str, int] = {}
-    pattern = re.compile(
-        r'pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)',
-        re.DOTALL,
+def _tokenize_rust(src: str) -> list[tuple[str, str]]:
+    """Tokenize Rust source while discarding comments and tagging strings/chars."""
+    n = len(src)
+    tokens: list[tuple[str, str]] = []
+    i = 0
+
+    while i < n:
+        ch = src[i]
+        if ch.isspace():
+            i += 1
+            continue
+        # Line comment
+        if i + 1 < n and src[i : i + 2] == "//":
+            nl = src.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+            continue
+        # Nested block comment
+        if i + 1 < n and src[i : i + 2] == "/*":
+            depth = 1
+            j = i + 2
+            while j < n and depth > 0:
+                if j + 1 < n and src[j : j + 2] == "/*":
+                    depth += 1
+                    j += 2
+                elif j + 1 < n and src[j : j + 2] == "*/":
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            i = j
+            continue
+        # Raw string literal: r#"..."#, br#"..."#, cr#"..."#
+        if ch in ("r", "b", "c"):
+            j = i
+            if ch in ("b", "c") and j + 1 < n and src[j + 1] == "r":
+                j += 1
+            if src[j] == "r":
+                k = j + 1
+                while k < n and src[k] == "#":
+                    k += 1
+                if k < n and src[k] == '"':
+                    hashes = "#" * (k - j - 1)
+                    end_tok = '"' + hashes
+                    end = src.find(end_tok, k + 1)
+                    if end == -1:
+                        tokens.append(("STRING", src[k + 1 :]))
+                        i = n
+                    else:
+                        tokens.append(("STRING", src[k + 1 : end]))
+                        i = end + len(end_tok)
+                    continue
+        # Normal / byte / c-string literal
+        if ch == '"' or (i + 1 < n and ch in ("b", "c") and src[i + 1] == '"'):
+            start = i + (2 if ch != '"' else 1)
+            j = start
+            chars: list[str] = []
+            while j < n:
+                if src[j] == "\\" and j + 1 < n:
+                    esc = src[j + 1]
+                    chars.append({"n": "\n", "r": "\r", "t": "\t"}.get(esc, esc))
+                    j += 2
+                elif src[j] == '"':
+                    j += 1
+                    break
+                else:
+                    chars.append(src[j])
+                    j += 1
+            tokens.append(("STRING", "".join(chars)))
+            i = j
+            continue
+        # Char / byte-char literal (distinguished from lifetime `'a`)
+        if (ch == "'" or (ch == "b" and i + 1 < n and src[i + 1] == "'")) and i + 2 < n:
+            q = i + (1 if ch == "b" else 0)
+            if q + 1 < n and src[q + 1] == "\\":
+                end_ch = src.find("'", q + 2)
+                if end_ch != -1 and end_ch - q <= 10:
+                    tokens.append(("CHAR", src[q : end_ch + 1]))
+                    i = end_ch + 1
+                    continue
+            elif q + 2 < n and src[q + 2] == "'":
+                tokens.append(("CHAR", src[q : q + 3]))
+                i = q + 3
+                continue
+        # Raw identifier `r#ident`
+        if (
+            ch == "r"
+            and i + 2 < n
+            and src[i + 1] == "#"
+            and (src[i + 2].isalpha() or src[i + 2] == "_")
+        ):
+            j = i + 2
+            while j < n and (src[j].isalnum() or src[j] == "_"):
+                j += 1
+            tokens.append(("IDENT", src[i + 2 : j]))
+            i = j
+            continue
+        # Identifier
+        if ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] == "_"):
+                j += 1
+            tokens.append(("IDENT", src[i:j]))
+            i = j
+            continue
+        # Number literal
+        if ch.isdigit():
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] == "_"):
+                j += 1
+            tokens.append(("NUMBER", src[i:j]))
+            i = j
+            continue
+        # Single punctuation character
+        tokens.append(("PUNCT", ch))
+        i += 1
+    return tokens
+
+
+def _find_matching_token(
+    tokens: list[tuple[str, str]], open_idx: int, open_ch: str, close_ch: str
+) -> int:
+    depth = 1
+    j = open_idx + 1
+    n = len(tokens)
+    while j < n and depth > 0:
+        if tokens[j] == ("PUNCT", open_ch):
+            depth += 1
+        elif tokens[j] == ("PUNCT", close_ch):
+            depth -= 1
+        j += 1
+    return j
+
+
+def _parse_attr_tokens(
+    attr_inner: list[tuple[str, str]],
+) -> tuple[bool, str | None]:
+    """Return `(is_cfg_test, path_override)` for the tokens inside `[...]`."""
+    is_cfg_test = (
+        len(attr_inner) == 4
+        and attr_inner[0] == ("IDENT", "cfg")
+        and attr_inner[1] == ("PUNCT", "(")
+        and attr_inner[2] == ("IDENT", "test")
+        and attr_inner[3] == ("PUNCT", ")")
     )
-    for m in pattern.finditer(prod):
-        exports[m.group(1)] = _count_params(m.group(2), is_c=False)
+    path_override: str | None = None
+    if (
+        len(attr_inner) == 3
+        and attr_inner[0] == ("IDENT", "path")
+        and attr_inner[1] == ("PUNCT", "=")
+        and attr_inner[2][0] == "STRING"
+    ):
+        path_override = attr_inner[2][1]
+    return is_cfg_test, path_override
+
+
+def _count_rust_param_tokens(param_tokens: list[tuple[str, str]]) -> int:
+    if not param_tokens:
+        return 0
+    count = 1
+    depth = 0
+    for kind, val in param_tokens:
+        if kind == "PUNCT":
+            if val in ("(", "[", "{", "<"):
+                depth += 1
+            elif val in (")", "]", "}", ">") and depth > 0:
+                depth -= 1
+            elif val == "," and depth == 0:
+                count += 1
+    # Handle trailing comma at top level.
+    if param_tokens[-1] == ("PUNCT", ","):
+        count -= 1
+    return max(count, 0)
+
+
+def _scan_rust_module_tokens(
+    tokens: list[tuple[str, str]],
+    *,
+    search_dir: Path | None,
+    exports: dict[str, int],
+    visit_file: Callable[[Path, Path], None] | None = None,
+) -> None:
+    """Scan a Rust module's token stream, honoring `#[cfg(test)]`, `#![cfg(test)]`, and `#[path]`."""
+    n = len(tokens)
+    i = 0
+
+    # First pass over leading inner attributes `#![...]` (also handled inside loop).
+    while i < n:
+        # Collect outer attributes `#[...]` and handle inner attributes `#![...]`.
+        is_cfg_test = False
+        path_override: str | None = None
+
+        while i < n and tokens[i] == ("PUNCT", "#"):
+            if (
+                i + 2 < n
+                and tokens[i + 1] == ("PUNCT", "!")
+                and tokens[i + 2] == ("PUNCT", "[")
+            ):
+                end = _find_matching_token(tokens, i + 2, "[", "]")
+                inner_cfg_test, _ = _parse_attr_tokens(tokens[i + 3 : end - 1])
+                if inner_cfg_test:
+                    return
+                i = end
+                continue
+            if i + 1 < n and tokens[i + 1] == ("PUNCT", "["):
+                end = _find_matching_token(tokens, i + 1, "[", "]")
+                attr_cfg_test, attr_path = _parse_attr_tokens(tokens[i + 2 : end - 1])
+                if attr_cfg_test:
+                    is_cfg_test = True
+                if attr_path is not None:
+                    path_override = attr_path
+                i = end
+                continue
+            break
+
+        if i >= n:
+            break
+
+        if is_cfg_test:
+            # Skip the single gated item (`;` or balanced `{ ... }`).
+            while i < n:
+                if tokens[i] == ("PUNCT", ";"):
+                    i += 1
+                    break
+                if tokens[i] == ("PUNCT", "{"):
+                    i = _find_matching_token(tokens, i, "{", "}")
+                    break
+                if tokens[i] == ("PUNCT", "("):
+                    i = _find_matching_token(tokens, i, "(", ")")
+                    continue
+                if tokens[i] == ("PUNCT", "["):
+                    i = _find_matching_token(tokens, i, "[", "]")
+                    continue
+                i += 1
+            continue
+
+        # Parse optional visibility: `pub` or `pub(...)`
+        item_start = i
+        has_pub = False
+        is_unrestricted_pub = False
+        if tokens[i] == ("IDENT", "pub"):
+            has_pub = True
+            i += 1
+            if i < n and tokens[i] == ("PUNCT", "("):
+                i = _find_matching_token(tokens, i, "(", ")")
+            else:
+                is_unrestricted_pub = True
+
+        # Check for module declaration: `[pub[(...)]] [unsafe] mod <name> (; | { ... })`
+        j = i
+        if j < n and tokens[j] == ("IDENT", "unsafe"):
+            j += 1
+        if j + 2 < n and tokens[j] == ("IDENT", "mod") and tokens[j + 1][0] == "IDENT":
+            mod_name = tokens[j + 1][1]
+            after_name = j + 2
+            if tokens[after_name] == ("PUNCT", ";"):
+                if search_dir is not None and visit_file is not None:
+                    if path_override is not None:
+                        target = search_dir / path_override
+                        if target.exists():
+                            visit_file(target, target.parent)
+                    else:
+                        cand_file = search_dir / f"{mod_name}.rs"
+                        cand_dir = search_dir / mod_name / "mod.rs"
+                        if cand_file.exists():
+                            visit_file(cand_file, search_dir / mod_name)
+                        elif cand_dir.exists():
+                            visit_file(cand_dir, search_dir / mod_name)
+                i = after_name + 1
+                continue
+            if tokens[after_name] == ("PUNCT", "{"):
+                end = _find_matching_token(tokens, after_name, "{", "}")
+                child_dir: Path | None = None
+                if search_dir is not None:
+                    if path_override is not None:
+                        child_dir = search_dir / path_override
+                    else:
+                        child_dir = search_dir / mod_name
+                _scan_rust_module_tokens(
+                    tokens[after_name + 1 : end - 1],
+                    search_dir=child_dir,
+                    exports=exports,
+                    visit_file=visit_file,
+                )
+                i = end
+                continue
+
+        # Check for `pub [unsafe] extern "C" fn <name>(<params>)`
+        if is_unrestricted_pub:
+            k = i
+            if k < n and tokens[k] == ("IDENT", "unsafe"):
+                k += 1
+            if (
+                k + 4 < n
+                and tokens[k] == ("IDENT", "extern")
+                and tokens[k + 1] == ("STRING", "C")
+                and tokens[k + 2] == ("IDENT", "fn")
+                and tokens[k + 3][0] == "IDENT"
+                and tokens[k + 4] == ("PUNCT", "(")
+            ):
+                fn_name = tokens[k + 3][1]
+                params_end = _find_matching_token(tokens, k + 4, "(", ")")
+                exports[fn_name] = _count_rust_param_tokens(
+                    tokens[k + 5 : params_end - 1]
+                )
+                i = params_end
+                while i < n:
+                    if tokens[i] == ("PUNCT", ";"):
+                        i += 1
+                        break
+                    if tokens[i] == ("PUNCT", "{"):
+                        i = _find_matching_token(tokens, i, "{", "}")
+                        break
+                    if tokens[i] == ("PUNCT", "("):
+                        i = _find_matching_token(tokens, i, "(", ")")
+                        continue
+                    if tokens[i] == ("PUNCT", "["):
+                        i = _find_matching_token(tokens, i, "[", "]")
+                        continue
+                    i += 1
+                continue
+
+        # Skip any other top-level item cleanly (`;` or balanced `{ ... }`).
+        if not has_pub:
+            i = item_start
+        while i < n:
+            if tokens[i] == ("PUNCT", ";"):
+                i += 1
+                break
+            if tokens[i] == ("PUNCT", "{"):
+                i = _find_matching_token(tokens, i, "{", "}")
+                break
+            if tokens[i] == ("PUNCT", "("):
+                i = _find_matching_token(tokens, i, "(", ")")
+                continue
+            if tokens[i] == ("PUNCT", "["):
+                i = _find_matching_token(tokens, i, "[", "]")
+                continue
+            i += 1
+
+
+def _extract_ffi_exports(ffi_rs: str) -> dict[str, int]:
+    exports: dict[str, int] = {}
+    _scan_rust_module_tokens(_tokenize_rust(ffi_rs), search_dir=None, exports=exports)
     return exports
 
 
@@ -195,9 +530,35 @@ def _extract_header_declarations(plotato_h: str) -> dict[str, int]:
     return decls
 
 
+def _extract_ffi_exports_dir(ffi_src_dir: Path) -> dict[str, int]:
+    """Walk production Rust modules reachable from `lib.rs` (skipping `#[cfg(test)]`)."""
+    exports: dict[str, int] = {}
+    lib_rs = ffi_src_dir / "lib.rs"
+    if not lib_rs.exists():
+        return exports
+
+    visited: set[tuple[Path, Path]] = set()
+
+    def _visit(rs_path: Path, search_dir: Path) -> None:
+        key = (rs_path.resolve(), search_dir.resolve())
+        if key in visited or not rs_path.exists():
+            return
+        visited.add(key)
+        tokens = _tokenize_rust(rs_path.read_text(encoding="utf-8"))
+        _scan_rust_module_tokens(
+            tokens,
+            search_dir=search_dir,
+            exports=exports,
+            visit_file=_visit,
+        )
+
+    _visit(lib_rs, lib_rs.parent)
+    return exports
+
+
 def main() -> int:
     sci_rs = (REPO_ROOT / "crates/plotato/src/sci.rs").read_text(encoding="utf-8")
-    ffi_rs = (REPO_ROOT / "crates/plotato-ffi/src/lib.rs").read_text(encoding="utf-8")
+    ffi_src_dir = REPO_ROOT / "crates/plotato-ffi/src"
     plotato_h = (REPO_ROOT / "include/plotato.h").read_text(encoding="utf-8")
     julia_jl = (REPO_ROOT / "julia/src/Plotato.jl").read_text(encoding="utf-8")
     py_init = (REPO_ROOT / "python/plotato/__init__.py").read_text(encoding="utf-8")
@@ -207,7 +568,7 @@ def main() -> int:
     # Strip #[cfg(test)] block from sci.rs before scanning pub fns.
     sci_prod = sci_rs.split("#[cfg(test)]")[0]
     rust_fns = sorted(set(re.findall(r"\bpub\s+fn\s+([a-zA-Z0-9_]+)\s*\(", sci_prod)))
-    ffi_exports = _extract_ffi_exports(ffi_rs)
+    ffi_exports = _extract_ffi_exports_dir(ffi_src_dir)
     ffi_fns = set(ffi_exports)
     header_decls = _extract_header_declarations(plotato_h)
     header_fns = set(header_decls)
@@ -246,11 +607,11 @@ def main() -> int:
     extra_in_header = sorted(header_fns - ffi_fns)
     for fn in missing_from_header:
         errors.append(
-            f"C99 FFI export `{fn}` in crates/plotato-ffi/src/lib.rs is missing from include/plotato.h"
+            f"C99 FFI export `{fn}` in crates/plotato-ffi/src/ is missing from include/plotato.h"
         )
     for fn in extra_in_header:
         errors.append(
-            f"C99 declaration `{fn}` in include/plotato.h is not exported by crates/plotato-ffi/src/lib.rs"
+            f"C99 declaration `{fn}` in include/plotato.h is not exported by crates/plotato-ffi/src/"
         )
     for fn in sorted(ffi_fns & header_fns):
         if ffi_exports[fn] != header_decls[fn]:
@@ -277,7 +638,7 @@ def main() -> int:
             )
         if c_fn not in ffi_fns:
             errors.append(
-                f"C99 FFI function `{c_fn}` (for Rust `sci::{fn}`) not found in crates/plotato-ffi/src/lib.rs"
+                f"C99 FFI function `{c_fn}` (for Rust `sci::{fn}`) not found in crates/plotato-ffi/src/"
             )
         if jl_fn not in julia_fns:
             errors.append(
@@ -301,7 +662,7 @@ def main() -> int:
             )
         if c_fn not in ffi_fns:
             errors.append(
-                f"C99 FFI function `{c_fn}` (for Rust `{rust_sym}`) not found in crates/plotato-ffi/src/lib.rs"
+                f"C99 FFI function `{c_fn}` (for Rust `{rust_sym}`) not found in crates/plotato-ffi/src/"
             )
         if jl_fn not in julia_fns:
             errors.append(
