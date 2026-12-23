@@ -153,6 +153,10 @@ export Figure,
     to_svg,
     to_png,
     to_png_cpu,
+    to_cvd_png,
+    save_cvd_png,
+    check_figure,
+    simulate_cvd,
     to_pdf,
     to_html,
     to_embed_html,
@@ -7010,5 +7014,196 @@ end
 
 Base.:|(a::Union{Figure, Spacer}, b::Union{Figure, Spacer})::Figure = compose_h(Any[a, b])
 Base.:/(a::Union{Figure, Spacer}, b::Union{Figure, Spacer})::Figure = compose_v(Any[a, b])
+
+# ---------------------------------------------------------------------------
+# Color Vision Deficiency (CVD) simulation & Publication Linter
+# ---------------------------------------------------------------------------
+
+function _req_opt_sym(name::Symbol, feature::AbstractString)::Ptr{Cvoid}
+    ptr = _opt_sym(name)
+    if ptr == C_NULL
+        error(
+            "$feature requires symbol `$name`, which is not available in the loaded " *
+            "libplotato_ffi ($(library_path())). Build a newer libplotato_ffi or upgrade plotato_ffi_jll.",
+        )
+    end
+    return ptr
+end
+
+function _cvd_type_code(kind::Union{AbstractString, Symbol})::Int32
+    key = lowercase(strip(String(kind)))
+    if key in ("protanopia", "protan", "protanomaly")
+        return Int32(0)
+    elseif key in ("deuteranopia", "deutan", "deuteranomaly")
+        return Int32(1)
+    elseif key in ("tritanopia", "tritan", "tritanomaly")
+        return Int32(2)
+    elseif key in ("achromatopsia", "achromat", "grayscale", "greyscale", "monochromacy")
+        return Int32(3)
+    else
+        throw(
+            ArgumentError(
+                "unknown CVD type $(repr(kind)); expected \"protanopia\", \"deuteranopia\", \"tritanopia\", or \"achromatopsia\"",
+            ),
+        )
+    end
+end
+
+"""
+    simulate_cvd(r, g, b; kind="deuteranopia", severity=1.0) -> NTuple{3, UInt8}
+    simulate_cvd((r, g, b); kind="deuteranopia", severity=1.0) -> NTuple{3, UInt8}
+
+Simulate how an sRGB `(r, g, b)` color (`0..255`) appears under Color Vision Deficiency
+(`"protanopia"`, `"deuteranopia"`, `"tritanopia"`, or `"achromatopsia"`) at `severity in [0, 1]`.
+"""
+function simulate_cvd(
+    r::Integer,
+    g::Integer,
+    b::Integer;
+    kind::Union{AbstractString, Symbol} = "deuteranopia",
+    severity::Real = 1.0,
+)::NTuple{3, UInt8}
+    (0 <= r <= 255 && 0 <= g <= 255 && 0 <= b <= 255) ||
+        throw(ArgumentError("RGB channels must be in 0..255, got ($r, $g, $b)"))
+    sev = Float64(severity)
+    (isfinite(sev) && 0.0 <= sev <= 1.0) ||
+        throw(ArgumentError("severity must be finite and in [0.0, 1.0], got $severity"))
+    code = _cvd_type_code(kind)
+    fn = _req_opt_sym(:plotato_simulate_cvd_rgb, "simulate_cvd")
+    out_r = Ref{UInt8}(0)
+    out_g = Ref{UInt8}(0)
+    out_b = Ref{UInt8}(0)
+    rc = ccall(
+        fn,
+        Int32,
+        (UInt8, UInt8, UInt8, Int32, Cdouble, Ptr{UInt8}, Ptr{UInt8}, Ptr{UInt8}),
+        UInt8(r),
+        UInt8(g),
+        UInt8(b),
+        code,
+        sev,
+        out_r,
+        out_g,
+        out_b,
+    )
+    _check_rc(rc)
+    return (out_r[], out_g[], out_b[])
+end
+
+function simulate_cvd(
+    rgb::NTuple{3, Integer};
+    kind::Union{AbstractString, Symbol} = "deuteranopia",
+    severity::Real = 1.0,
+)::NTuple{3, UInt8}
+    return simulate_cvd(rgb[1], rgb[2], rgb[3]; kind = kind, severity = severity)
+end
+
+"""
+    check_figure(fig::Figure; journal=nothing, cvd=true, min_font_pt=nothing) -> String
+
+Run Plotato's pure-Rust publication & accessibility linter on `fig` and return the
+structured JSON `CheckReport`.
+"""
+function check_figure(
+    fig::Figure;
+    journal::Union{Nothing, AbstractString, Symbol} = nothing,
+    cvd::Bool = true,
+    min_font_pt::Union{Nothing, Real} = nothing,
+)::String
+    fn_check = _req_opt_sym(:plotato_figure_check_json, "check_figure")
+    fn_free = _req_opt_sym(:plotato_string_free, "check_figure")
+    j_str = isnothing(journal) ? nothing : String(journal)
+    mf = isnothing(min_font_pt) ? 0.0 : Float64(min_font_pt)
+    if !isnothing(min_font_pt) && (!isfinite(mf) || mf <= 0.0)
+        throw(ArgumentError("min_font_pt must be finite and > 0.0, got $min_font_pt"))
+    end
+    ptr = GC.@preserve fig j_str ccall(
+        fn_check,
+        Ptr{Cchar},
+        (Ptr{Cvoid}, Cstring, Bool, Cdouble),
+        fig,
+        _opt_cstr(j_str),
+        cvd,
+        mf,
+    )
+    if ptr == C_NULL
+        error("Plotato check_figure failed: $(_last_error())")
+    end
+    try
+        return unsafe_string(ptr)
+    finally
+        ccall(fn_free, Cvoid, (Ptr{Cchar},), ptr)
+    end
+end
+
+"""
+    to_cvd_png(fig::Figure; kind="deuteranopia", severity=1.0, dpi=nothing) -> Vector{UInt8}
+
+Render `fig` to PNG bytes with physiologically accurate Color Vision Deficiency simulation
+applied directly to the rasterized RGBA pixels.
+"""
+function to_cvd_png(
+    fig::Figure;
+    kind::Union{AbstractString, Symbol} = "deuteranopia",
+    severity::Real = 1.0,
+    dpi::Union{Nothing, Real} = nothing,
+)::Vector{UInt8}
+    sev = Float64(severity)
+    (isfinite(sev) && 0.0 <= sev <= 1.0) ||
+        throw(ArgumentError("severity must be finite and in [0.0, 1.0], got $severity"))
+    eff_dpi = if isnothing(dpi)
+        0.0
+    else
+        d = Float64(dpi)
+        (isfinite(d) && d > 0.0) || throw(ArgumentError("dpi must be finite and > 0.0, got $dpi"))
+        d
+    end
+    code = _cvd_type_code(kind)
+    fn_png = _req_opt_sym(:plotato_figure_to_cvd_png, "to_cvd_png")
+    fn_free = _req_opt_sym(:plotato_bytes_free, "to_cvd_png")
+    out_len = Ref{Csize_t}(0)
+    ptr = GC.@preserve fig ccall(
+        fn_png,
+        Ptr{UInt8},
+        (Ptr{Cvoid}, Int32, Cdouble, Cdouble, Ptr{Csize_t}),
+        fig,
+        code,
+        sev,
+        eff_dpi,
+        out_len,
+    )
+    if ptr == C_NULL
+        error("Plotato to_cvd_png failed: $(_last_error())")
+    end
+    n = Int(out_len[])
+    try
+        out = Vector{UInt8}(undef, n)
+        if n > 0
+            unsafe_copyto!(pointer(out), ptr, n)
+        end
+        return out
+    finally
+        ccall(fn_free, Cvoid, (Ptr{UInt8}, Csize_t), ptr, out_len[])
+    end
+end
+
+"""
+    save_cvd_png(fig::Figure, path::AbstractString; kind="deuteranopia", severity=1.0, dpi=nothing) -> String
+
+Render `fig` under CVD simulation and write the PNG bytes to `path`.
+"""
+function save_cvd_png(
+    fig::Figure,
+    path::AbstractString;
+    kind::Union{AbstractString, Symbol} = "deuteranopia",
+    severity::Real = 1.0,
+    dpi::Union{Nothing, Real} = nothing,
+)::String
+    bytes = to_cvd_png(fig; kind = kind, severity = severity, dpi = dpi)
+    open(path, "w") do io
+        write(io, bytes)
+    end
+    return String(path)
+end
 
 end # module Plotato

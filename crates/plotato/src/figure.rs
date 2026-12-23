@@ -6,8 +6,9 @@ use plotato_core::{
     LegendLocation, ShareMode, Side, TextMode, ThemeOverride, compose_grid as core_compose_grid,
     compose_h as core_compose_h, compose_specs as core_compose_specs, compose_v as core_compose_v,
 };
+use plotato_layout::{CheckOptions, CheckReport};
 use plotato_render_wgpu::RgbaImage;
-use plotato_style::{Color, Theme};
+use plotato_style::{Color, CvdType, Theme};
 
 use crate::axes::AxesHandle;
 use crate::error::PlotatoError;
@@ -536,6 +537,47 @@ impl Figure {
     /// (zero GPU initialization overhead).
     pub fn to_rgba_cpu(&self, dpi: f64) -> Result<RgbaImage, PlotatoError> {
         Ok(plotato_render_wgpu::render_rgba_cpu(&self.spec, dpi)?)
+    }
+
+    /// Run Plotato's pure-Rust publication & accessibility linter with default [`CheckOptions`].
+    pub fn check(&self) -> CheckReport {
+        plotato_layout::check_figure(&self.spec)
+    }
+
+    /// Run Plotato's pure-Rust publication & accessibility linter with custom [`CheckOptions`].
+    pub fn check_with(&self, opts: &CheckOptions) -> CheckReport {
+        plotato_layout::lint::check_figure_or_error(&self.spec, opts)
+    }
+
+    /// Fallibly run Plotato's publication & accessibility linter, returning an error on
+    /// invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).
+    pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError> {
+        Ok(plotato_layout::check_figure_with(&self.spec, opts)?)
+    }
+
+    /// Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically
+    /// accurate Color Vision Deficiency simulation (`cvd`, `severity` in `[0.0, 1.0]`) directly
+    /// to the rendered RGBA pixels before PNG encoding.
+    pub fn to_cvd_png(
+        &self,
+        cvd: CvdType,
+        severity: f64,
+        dpi: f64,
+    ) -> Result<Vec<u8>, PlotatoError> {
+        if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
+            return Err(CoreError::InvalidSpec(format!(
+                "CVD severity must be finite and in [0.0, 1.0], got {severity}"
+            ))
+            .into());
+        }
+        if !dpi.is_finite() || dpi <= 0.0 {
+            return Err(
+                CoreError::InvalidSpec(format!("dpi must be finite and > 0.0, got {dpi}")).into(),
+            );
+        }
+        let mut img = self.to_rgba_cpu(dpi)?;
+        plotato_style::simulate_cvd_rgba_buffer(&mut img.pixels, cvd, severity);
+        Ok(plotato_render_wgpu::encode_png(&img)?)
     }
 
     /// Render this figure to publication vector PDF bytes via `krilla`.

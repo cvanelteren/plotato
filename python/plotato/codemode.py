@@ -204,6 +204,9 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
             ("plt.GridSpec", "top:GridSpec"),
             ("Figure.format", "Figure:format"),
             ("Figure.apply_journal", "Figure:apply_journal"),
+            ("Figure.check", "Figure:check"),
+            ("Figure.simulate_cvd", "Figure:simulate_cvd"),
+            ("Figure.cvd_preview", "Figure:cvd_preview"),
             ("Figure.set_size_inches", "Figure:set_size_inches"),
             ("Figure.save", "Figure:save"),
             ("Figure.to_png", "Figure:to_png"),
@@ -421,6 +424,17 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
             ("plt.ArtistAnimation", "top:ArtistAnimation"),
             ("plt.save_animation", "top:save_animation"),
             ("plt.save_gif", "top:save_gif"),
+        ),
+    ),
+    "accessibility": (
+        "Color Vision Deficiency (CVD) simulation, WCAG contrast, and publication linting",
+        (
+            ("Figure.check", "Figure:check"),
+            ("Figure.simulate_cvd", "Figure:simulate_cvd"),
+            ("Figure.cvd_preview", "Figure:cvd_preview"),
+            ("plt.simulate_cvd", "top:simulate_cvd"),
+            ("plt.wcag_contrast", "top:wcag_contrast"),
+            ("plt.check_palette", "top:check_palette"),
         ),
     ),
 }
@@ -1650,6 +1664,8 @@ def plotato_inspect(
     target: Figure | str | dict[str, Any],
     *,
     check_overlaps: bool = True,
+    cvd: bool = False,
+    journal: str | None = None,
 ) -> dict[str, Any]:
     """Inspect a Plotato ``Figure`` or ``FigureSpec`` JSON via the Rust layout solver.
 
@@ -1661,11 +1677,39 @@ def plotato_inspect(
         through :class:`CodeModeServer` / MCP ``plotato_inspect``.)
     check_overlaps : bool, default True
         When True, checks canvas clipping, axes/guide overlaps, and x-tick crowding.
+    cvd : bool, default False
+        When True, runs the pure-Rust publication & CVD accessibility linter
+        (:meth:`Figure.check`) and attaches the structured ``check`` report.
+    journal : str, optional
+        Optional target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
+        ``"cell"``, ``"ieee"``, ``"aps"``, ``"elsevier"``, ``"agu"``) for width
+        and minimum font size validation via :meth:`Figure.check`.
     """
     chk = _require_bool(check_overlaps, "check_overlaps")
+    cvd_flag = _require_bool(cvd, "cvd")
+    journal_name = _require_str_or_none(journal, "journal")
     if isinstance(target, Figure):
-        fig = target
-        spec_doc = json.loads(fig.to_json())
+        snap = target._snapshot_flushed_handle()
+        spec_doc = json.loads(snap.to_json())
+        layout_doc = json.loads(snap.layout_json())
+        out = _inspect_from_docs(spec_doc, layout_doc, check_overlaps=chk)
+        if cvd_flag or journal_name is not None:
+            from .cvd import CheckReport
+
+            report = CheckReport.from_json(
+                snap.check_json(journal=journal_name, cvd=cvd_flag)
+            )
+            out["check"] = report.to_dict()
+            if not report.ok:
+                out["ok"] = False
+                out["status"] = "errors"
+            elif report.warning_count > 0 and out["status"] == "ok":
+                out["status"] = "warnings"
+            out["summary"] = (
+                f"{out['summary']} Publication check: score={report.score}/100 "
+                f"({report.error_count} errors, {report.warning_count} warnings, {report.info_count} info)."
+            )
+        return out
     elif isinstance(target, dict):
         spec_str = json.dumps(target, separators=(",", ":"))
         if len(spec_str.encode("utf-8")) > _MAX_SPEC_BYTES:
@@ -1686,7 +1730,20 @@ def plotato_inspect(
         )
 
     layout_doc = json.loads(fig.layout_json())
-    return _inspect_from_docs(spec_doc, layout_doc, check_overlaps=chk)
+    out = _inspect_from_docs(spec_doc, layout_doc, check_overlaps=chk)
+    if cvd_flag or journal_name is not None:
+        report = fig.check(journal=journal_name, cvd=cvd_flag)
+        out["check"] = report.to_dict()
+        if not report.ok:
+            out["ok"] = False
+            out["status"] = "errors"
+        elif report.warning_count > 0 and out["status"] == "ok":
+            out["status"] = "warnings"
+        out["summary"] = (
+            f"{out['summary']} Publication check: score={report.score}/100 "
+            f"({report.error_count} errors, {report.warning_count} warnings, {report.info_count} info)."
+        )
+    return out
 
 
 def _png_dimensions(png_bytes: bytes) -> tuple[int | None, int | None]:
@@ -2266,6 +2323,21 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                     "description": "Cached figure_id returned by an earlier plotato_exec call.",
                 },
                 "check_overlaps": {"type": "boolean", "default": True},
+                "cvd": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "When true, runs Plotato's pure-Rust publication & CVD accessibility linter "
+                        "(palette separability, rainbow colormap risk, WCAG contrast, fonts, overlaps)."
+                    ),
+                },
+                "journal": {
+                    "type": ["string", "null"],
+                    "description": (
+                        "Optional target journal preset name (e.g. 'nature', 'science', 'pnas', "
+                        "'cell', 'ieee', 'aps', 'elsevier', 'agu') for width and font size checks."
+                    ),
+                },
             },
             "additionalProperties": False,
         },
@@ -2427,7 +2499,7 @@ class CodeModeServer:
             return res
 
         if name == "plotato_inspect":
-            allowed = {"spec", "figure_id", "check_overlaps"}
+            allowed = {"spec", "figure_id", "check_overlaps", "cvd", "journal"}
             extra = set(args) - allowed
             if extra:
                 raise ValueError(
@@ -2439,6 +2511,8 @@ class CodeModeServer:
                 raise ValueError("Provide exactly one of `spec` or `figure_id`.")
             chk_raw = args.get("check_overlaps")
             chk = True if chk_raw is None else _require_bool(chk_raw, "check_overlaps")
+            cvd_flag = _require_bool(args["cvd"], "cvd") if "cvd" in args else False
+            journal_name = _require_str_or_none(args.get("journal"), "journal")
             if figure_id is not None:
                 cached = self._get_cached_figure(figure_id)
                 out = _inspect_from_docs(
@@ -2447,10 +2521,30 @@ class CodeModeServer:
                     check_overlaps=chk,
                     render_dpi=cached.render_dpi,
                 )
+                if cvd_flag or journal_name is not None:
+                    fig_cached = Figure.from_json(
+                        json.dumps(cached.spec_doc, separators=(",", ":"))
+                    )
+                    report = fig_cached.check(journal=journal_name, cvd=cvd_flag)
+                    out["check"] = report.to_dict()
+                    if not report.ok:
+                        out["ok"] = False
+                        out["status"] = "errors"
+                    elif report.warning_count > 0 and out["status"] == "ok":
+                        out["status"] = "warnings"
+                    out["summary"] = (
+                        f"{out['summary']} Publication check: score={report.score}/100 "
+                        f"({report.error_count} errors, {report.warning_count} warnings, {report.info_count} info)."
+                    )
                 out["figure_id"] = figure_id
                 return out
             assert spec is not None
-            return plotato_inspect(spec, check_overlaps=chk)
+            return plotato_inspect(
+                spec,
+                check_overlaps=chk,
+                cvd=cvd_flag,
+                journal=journal_name,
+            )
 
         raise _UnknownToolError(f"Unknown tool: {name!r}")
 

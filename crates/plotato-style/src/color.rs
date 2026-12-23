@@ -11,6 +11,8 @@ pub enum StyleError {
     UnknownColormap(String),
     #[error("unknown color cycle: {0}")]
     UnknownCycle(String),
+    #[error("unknown CVD type: {0}")]
+    UnknownCvdType(String),
 }
 
 /// RGBA color in sRGB `[0.0, 1.0]`.

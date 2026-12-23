@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
 import os
 import shutil
 import sys
@@ -5864,6 +5865,286 @@ class Figure:
         """Solve and serialize the figure layout geometry to JSON."""
         self._flush_guide_queue()
         return self._handle.layout_json()
+
+    def _snapshot_flushed_handle(self) -> FigureHandle:
+        """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
+        all_axes: list[Axes] = []
+        seen: set[int] = set()
+
+        def _visit(ax_obj: Any) -> None:
+            if ax_obj is None or id(ax_obj) in seen:
+                return
+            seen.add(id(ax_obj))
+            all_axes.append(ax_obj)
+            pdict = getattr(ax_obj, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    for pax in plist:
+                        _visit(pax)
+            for child_attr in (
+                "_insets",
+                "_panels",
+                "_twins",
+                "_twin_axes",
+                "_extra_twins",
+            ):
+                children = getattr(ax_obj, child_attr, None)
+                if isinstance(children, (list, tuple)):
+                    for ch in children:
+                        _visit(ch)
+
+        for ax in self._axes:
+            _visit(ax)
+        for ax in getattr(self, "_fancy_arrow_axes", None) or ():
+            _visit(ax)
+        for ax in getattr(self, "_custom_arrow_axes", None) or ():
+            _visit(ax)
+
+        orig_handle = self._handle
+        tmp_handle = orig_handle.clone_handle()
+        orig_axes_handles = [(a, a._handle) for a in all_axes]
+        orig_guide_queue = self._guide_queue
+        orig_pending_1d = self._pending_1d_colorbars
+        orig_last_legend = self._last_legend_entries
+        orig_stale = self.stale
+        orig_fancy = [
+            (a, a._fancy_arrows) for a in all_axes if getattr(a, "_fancy_arrows", None)
+        ]
+        orig_custom = [
+            (a, a._custom_arrows)
+            for a in all_axes
+            if getattr(a, "_custom_arrows", None)
+        ]
+
+        try:
+            self._handle = tmp_handle
+            for a in all_axes:
+                a._handle = tmp_handle
+
+            self._guide_queue = {
+                k: {
+                    **slot,
+                    "kw": dict(slot.get("kw", {})),
+                    "entries": list(slot.get("entries", ())),
+                    "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
+                    "proxies": [],
+                    "on_flush": [],
+                }
+                for k, slot in orig_guide_queue.items()
+            }
+            self._pending_1d_colorbars = {
+                k: {**slot, "kw": dict(slot.get("kw", {})), "proxies": []}
+                for k, slot in orig_pending_1d.items()
+            }
+            for a, recs in orig_fancy:
+                a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
+            for a, recs in orig_custom:
+                a._custom_arrows = [dict(r) for r in recs]
+
+            self._flush_guide_queue()
+            return self._handle
+        finally:
+            self._handle = orig_handle
+            for a, h in orig_axes_handles:
+                a._handle = h
+            self._guide_queue = orig_guide_queue
+            self._pending_1d_colorbars = orig_pending_1d
+            self._last_legend_entries = orig_last_legend
+            self.stale = orig_stale
+            for a, recs in orig_fancy:
+                a._fancy_arrows = recs
+            for a, recs in orig_custom:
+                a._custom_arrows = recs
+
+    def check(
+        self,
+        *,
+        journal: str | None = None,
+        cvd: bool = True,
+        cvd_severity: float = 1.0,
+        min_font_pt: float | None = None,
+        min_contrast: float = 3.0,
+        min_cvd_delta_e: float = 12.0,
+    ) -> Any:
+        """Audit this figure with Plotato's pure-Rust publication & accessibility linter.
+
+        Checks CVD palette separability, rainbow colormap risk, WCAG 2.1 text contrast,
+        minimum font sizes, journal column width compliance, missing axis labels,
+        overlapping tick labels, canvas clipping, panel/guide overlaps, and legend
+        completeness. Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        journal : str, optional
+            Target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
+            ``"cell"``, ``"ieee"``, ``"aps"``, ``"lancet"``, ``"nejm"``, ``"elsevier"``, ``"agu"``).
+        cvd : bool, default True
+            When True, checks series palettes under Protanopia, Deuteranopia, and
+            Tritanopia and flags non-colorblind-safe rainbow colormaps.
+        cvd_severity : float, default 1.0
+            CVD simulation severity in ``[0.0, 1.0]``.
+        min_font_pt : float, optional
+            Minimum allowed font size in points (defaults to journal minimum or ``5.0`` pt).
+        min_contrast : float, default 3.0
+            Minimum WCAG 2.1 contrast ratio for text elements.
+        min_cvd_delta_e : float, default 12.0
+            Minimum CIEDE2000 ΔE*00 between distinct categorical series colors under CVD.
+
+        Returns
+        -------
+        CheckReport
+            Structured report with ``.ok``, ``.score`` (0–100), ``.findings``,
+            ``.errors``, ``.warnings``, ``.to_dict()``, and ``.to_json()``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0, 1], [0, 1], label="A"); ax.set_xlabel("X"); ax.set_ylabel("Y")
+        >>> report = fig.check(journal="nature")
+        """
+        from .cvd import CheckReport
+
+        if journal is not None and not isinstance(journal, str):
+            raise TypeError(
+                f"journal must be a str or None, got {type(journal).__name__}"
+            )
+        if isinstance(cvd, bool) is False:
+            raise TypeError(f"cvd must be a bool, got {type(cvd).__name__}")
+        if isinstance(cvd_severity, bool) or not isinstance(cvd_severity, (int, float)):
+            raise TypeError(
+                f"cvd_severity must be a float in [0.0, 1.0], got {cvd_severity!r}"
+            )
+        if min_font_pt is not None and (
+            isinstance(min_font_pt, bool) or not isinstance(min_font_pt, (int, float))
+        ):
+            raise TypeError(f"min_font_pt must be a float, got {min_font_pt!r}")
+        if isinstance(min_contrast, bool) or not isinstance(min_contrast, (int, float)):
+            raise TypeError(f"min_contrast must be a float, got {min_contrast!r}")
+        if isinstance(min_cvd_delta_e, bool) or not isinstance(
+            min_cvd_delta_e, (int, float)
+        ):
+            raise TypeError(f"min_cvd_delta_e must be a float, got {min_cvd_delta_e!r}")
+
+        snap = self._snapshot_flushed_handle()
+        payload = snap.check_json(
+            journal=journal,
+            cvd=cvd,
+            cvd_severity=float(cvd_severity),
+            min_font_pt=float(min_font_pt) if min_font_pt is not None else None,
+            min_contrast=float(min_contrast),
+            min_cvd_delta_e=float(min_cvd_delta_e),
+        )
+        return CheckReport.from_json(payload)
+
+    def simulate_cvd(
+        self,
+        kind: str = "deuteranopia",
+        *,
+        severity: float = 1.0,
+        dpi: float = 150.0,
+        save: str | os.PathLike[str] | None = None,
+    ) -> bytes:
+        """Render this figure under physiologically accurate CVD simulation as PNG bytes.
+
+        Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        kind : {"protanopia", "deuteranopia", "tritanopia", "achromatopsia"}, default "deuteranopia"
+            CVD type (also accepts ``"protan"``, ``"deutan"``, ``"tritan"``, ``"grayscale"``).
+        severity : float, default 1.0
+            Deficiency severity in ``[0.0, 1.0]``.
+        dpi : float, default 150.0
+            Output raster resolution in dots per inch.
+        save : str or PathLike, optional
+            When given, writes the simulated PNG bytes to this file path.
+
+        Returns
+        -------
+        bytes
+            PNG-encoded simulated figure image.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], color="#dc1e1e")
+        >>> png = fig.simulate_cvd("deuteranopia", severity=1.0, dpi=120)
+        """
+        from ._plotato import canonical_cvd_name_py
+
+        if not isinstance(kind, str):
+            raise TypeError(f"kind must be a str, got {type(kind).__name__}")
+        canonical_cvd_name_py(kind)
+        if isinstance(severity, bool) or not isinstance(severity, (int, float)):
+            raise TypeError(f"severity must be a float, got {severity!r}")
+        sev = float(severity)
+        if not math.isfinite(sev) or sev < 0.0 or sev > 1.0:
+            raise ValueError(
+                f"severity must be finite and in [0.0, 1.0], got {severity!r}"
+            )
+        if isinstance(dpi, bool) or not isinstance(dpi, (int, float)):
+            raise TypeError(f"dpi must be a float, got {dpi!r}")
+        eff_dpi = float(dpi)
+        if not math.isfinite(eff_dpi) or eff_dpi <= 0.0:
+            raise ValueError(f"dpi must be finite and > 0.0, got {dpi!r}")
+
+        snap = self._snapshot_flushed_handle()
+        png_bytes = snap.to_cvd_png(kind=kind, severity=sev, dpi=eff_dpi)
+        if save is not None:
+            path = Path(os.fspath(save))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(png_bytes)
+        return png_bytes
+
+    def cvd_preview(
+        self,
+        *,
+        severity: float = 1.0,
+        dpi: float = 120.0,
+    ) -> Figure:
+        """Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).
+
+        Renders this figure once in pure Rust, transforms pixels in-place for each
+        dichromacy mode, and returns a new 2x2 :class:`Figure` ready for display or saving.
+        Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        severity : float, default 1.0
+            Deficiency severity in ``[0.0, 1.0]``.
+        dpi : float, default 120.0
+            Raster resolution used for each comparison panel.
+
+        Returns
+        -------
+        Figure
+            A 2x2 comparison figure showing Normal Vision, Protanopia, Deuteranopia,
+            and Tritanopia side by side.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> preview = fig.cvd_preview(dpi=100)
+        """
+        if isinstance(severity, bool) or not isinstance(severity, (int, float)):
+            raise TypeError(f"severity must be a float, got {severity!r}")
+        sev = float(severity)
+        if not math.isfinite(sev) or sev < 0.0 or sev > 1.0:
+            raise ValueError(
+                f"severity must be finite and in [0.0, 1.0], got {severity!r}"
+            )
+        if isinstance(dpi, bool) or not isinstance(dpi, (int, float)):
+            raise TypeError(f"dpi must be a float, got {dpi!r}")
+        eff_dpi = float(dpi)
+        if not math.isfinite(eff_dpi) or eff_dpi <= 0.0:
+            raise ValueError(f"dpi must be finite and > 0.0, got {dpi!r}")
+
+        snap = self._snapshot_flushed_handle()
+        handle = snap.cvd_preview(severity=sev, dpi=eff_dpi)
+        axes_list = [Axes(None, handle, idx, is_3d=False) for idx in range(4)]
+        fig = Figure(handle, nrows=2, ncols=2, axes_list=axes_list)
+        for ax in fig._axes:
+            ax._figure = fig
+        return fig
 
     @classmethod
     def from_json(cls, json_str: str) -> Figure:

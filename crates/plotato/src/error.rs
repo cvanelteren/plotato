@@ -2,7 +2,7 @@ use plotato_core::CoreError;
 use plotato_export_pdf::PdfError;
 use plotato_export_svg::SvgError;
 use plotato_export_typst::TypstError;
-use plotato_layout::LayoutError;
+use plotato_layout::{LayoutError, LintError};
 use plotato_render_wgpu::WgpuError;
 use plotato_style::StyleError;
 use plotato_wasm::WasmError;
@@ -17,6 +17,8 @@ pub enum PlotatoError {
     Style(#[from] StyleError),
     #[error("layout error: {0}")]
     Layout(#[from] LayoutError),
+    #[error("lint error: {0}")]
+    Lint(#[from] LintError),
     #[error("svg export error: {0}")]
     Svg(#[from] SvgError),
     #[error("pdf export error: {0}")]

@@ -144,6 +144,14 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
 # Language-specific Rust helpers that intentionally do not need 1:1 FFI/Julia mirrors.
 RUST_ONLY_EXEMPT: dict[str, str] = {}
 
+# Core figure/accessibility parity entries outside `crates/plotato/src/sci.rs`
+# mapped as `rust_symbol -> (python_symbol, c_ffi_fn, julia_fn)`.
+CORE_PARITY_MAP: dict[str, tuple[str, str, str]] = {
+    "Figure::check": ("check", "plotato_figure_check_json", "check_figure"),
+    "Figure::to_cvd_png": ("simulate_cvd", "plotato_figure_to_cvd_png", "to_cvd_png"),
+    "simulate_cvd_rgb": ("simulate_cvd", "plotato_simulate_cvd_rgb", "simulate_cvd"),
+}
+
 
 def _count_params(arg_list: str, *, is_c: bool) -> int:
     cleaned = arg_list.strip()
@@ -199,11 +207,18 @@ def main() -> int:
             py_init,
             py_axes,
             py_geo,
+            (REPO_ROOT / "python/plotato/cvd.py").read_text(encoding="utf-8"),
             *[
                 p.read_text(encoding="utf-8")
                 for sub in ("sci_proj", "chem", "bio")
                 for p in (REPO_ROOT / "python/plotato" / sub).glob("*.py")
             ],
+        ]
+    )
+    rust_core_corpus = "\n".join(
+        [
+            (REPO_ROOT / "crates/plotato/src/figure.rs").read_text(encoding="utf-8"),
+            (REPO_ROOT / "crates/plotato-style/src/cvd.rs").read_text(encoding="utf-8"),
         ]
     )
 
@@ -250,6 +265,30 @@ def main() -> int:
         if jl_fn not in julia_fns:
             errors.append(
                 f"Julia function `{jl_fn}` (for Rust `sci::{fn}`) not found in julia/src/Plotato.jl"
+            )
+
+    for rust_sym, (py_sym, c_fn, jl_fn) in CORE_PARITY_MAP.items():
+        rust_fn_name = rust_sym.split("::")[-1]
+        if not re.search(
+            rf"\bpub\s+fn\s+{re.escape(rust_fn_name)}\b", rust_core_corpus
+        ):
+            errors.append(
+                f"Rust symbol `{rust_sym}` not found in crates/plotato/src/figure.rs or crates/plotato-style/src/cvd.rs"
+            )
+        if not re.search(
+            rf"\b(?:def|class)\s+{re.escape(py_sym)}\b|\b{re.escape(py_sym)}\b",
+            py_corpus,
+        ):
+            errors.append(
+                f"Python symbol `{py_sym}` (for Rust `{rust_sym}`) not found in python/plotato/"
+            )
+        if c_fn not in ffi_fns:
+            errors.append(
+                f"C99 FFI function `{c_fn}` (for Rust `{rust_sym}`) not found in crates/plotato-ffi/src/lib.rs"
+            )
+        if jl_fn not in julia_fns:
+            errors.append(
+                f"Julia function `{jl_fn}` (for Rust `{rust_sym}`) not found in julia/src/Plotato.jl"
             )
 
     # Ensure every C99 FFI export also has a Julia caller in Plotato.jl.
