@@ -245,11 +245,15 @@ pub(super) fn tessellate_single_annotation(
     });
 }
 
-fn tessellate_interleaved_series_and_patches_2d(
+fn tessellate_interleaved_series_and_patches_2d_with_grid<F>(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
     mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
+    mut mid_grid: Option<F>,
+) -> Result<(), WgpuError>
+where
+    F: FnMut(&mut SceneBuilder<'_>),
+{
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -281,9 +285,12 @@ fn tessellate_interleaved_series_and_patches_2d(
             );
         }
     }
-    if !ax.series.is_empty() || ax.patches.iter().any(|p| p.zorder().is_some()) {
+    if !ax.series.is_empty()
+        || ax.patches.iter().any(|p| p.zorder().is_some())
+        || mid_grid.is_some()
+    {
         let mut items: Vec<(i32, u8, usize)> =
-            Vec::with_capacity(ax.series.len() + ax.patches.len());
+            Vec::with_capacity(ax.series.len() + ax.patches.len() + 1);
         for (i, s) in ax.series.iter().enumerate() {
             items.push((series_zorder(s), 1, i));
         }
@@ -300,6 +307,9 @@ fn tessellate_interleaved_series_and_patches_2d(
                 items.push((bg_z, 2, j));
             }
         }
+        if mid_grid.is_some() {
+            items.push((1, 4, 0));
+        }
         items.sort_by_key(|&(z, kind, _)| (z, kind));
         for (_, kind, idx) in items {
             if kind == 1 {
@@ -310,6 +320,10 @@ fn tessellate_interleaved_series_and_patches_2d(
                     &ax.config.color_norm,
                     ax.config.hatch,
                 )?;
+            } else if kind == 4 {
+                if let Some(ref mut f) = mid_grid {
+                    f(sb);
+                }
             } else {
                 tessellate_v2::tessellate_patches_2d(
                     sb,
@@ -324,6 +338,19 @@ fn tessellate_interleaved_series_and_patches_2d(
         tessellate_v2::tessellate_shape_patches_2d(sb, &ax.patches, mapper, ax.config.hatch);
     }
     Ok(())
+}
+
+fn tessellate_interleaved_series_and_patches_2d(
+    sb: &mut SceneBuilder<'_>,
+    ax: &AxesSpec,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), WgpuError> {
+    tessellate_interleaved_series_and_patches_2d_with_grid(
+        sb,
+        ax,
+        mapper,
+        None::<fn(&mut SceneBuilder<'_>)>,
+    )
 }
 
 pub(super) fn tessellate_axes_2d(
@@ -352,38 +379,70 @@ pub(super) fn tessellate_axes_2d(
     // 1. Axes background + clipped grid + clipped data series + patches + twin series
     sb.begin_2d_kind(Some(pb), Batch2DKind::Static);
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    sb.b2
-        .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
+    if ax.config.axis_on && ax.config.frame_on && bg.a > 0.0 {
+        sb.b2
+            .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
+    }
 
     let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
-    if !is_pie_only && !is_wcs {
-        let minor_alpha_ov = sb
-            .spec
-            .theme_override
-            .as_ref()
-            .and_then(|o| o.grid_minor_alpha);
-        let grid_start = sb.b2.idx_pos();
-        sb.begin_2d_kind(Some(pb), Batch2DKind::Grid(ax.id));
-        tessellate_cartesian_grid(
-            &mut sb.b2,
-            pb,
-            ax,
-            &al.x_ticks,
-            &al.y_ticks,
-            al.grid_minor_x,
-            al.grid_minor_y,
-            theme,
-            minor_alpha_ov,
-            &mapper,
-        );
-        if sb.b2.idx_pos() == grid_start {
-            sb.begin_2d_kind(Some(pb), Batch2DKind::Static);
+    let draw_wgpu_grid = |sb: &mut SceneBuilder<'_>| {
+        if ax.config.axis_on && !is_pie_only && !is_wcs {
+            let minor_alpha_ov = sb
+                .spec
+                .theme_override
+                .as_ref()
+                .and_then(|o| o.grid_minor_alpha);
+            let grid_start = sb.b2.idx_pos();
+            sb.begin_2d_kind(Some(pb), Batch2DKind::Grid(ax.id));
+            tessellate_cartesian_grid(
+                &mut sb.b2,
+                pb,
+                ax,
+                &al.x_ticks,
+                &al.y_ticks,
+                al.grid_minor_x,
+                al.grid_minor_y,
+                theme,
+                minor_alpha_ov,
+                &mapper,
+            );
+            if sb.b2.idx_pos() == grid_start {
+                sb.begin_2d_kind(Some(pb), Batch2DKind::Static);
+            }
         }
+    };
+
+    if ax.config.axisbelow == plotato_core::AxisBelow::Below {
+        draw_wgpu_grid(sb);
     }
 
     sb.set_active_data_axes(Some(ax.id), Some(pb));
-    tessellate_interleaved_series_and_patches_2d(sb, ax, &mapper)?;
+    let any_wgpu_grid = ax.config.axis_on
+        && !is_pie_only
+        && !is_wcs
+        && (ax.config.grid_x.unwrap_or(theme.axes_grid)
+            || ax.config.grid_y.unwrap_or(theme.axes_grid)
+            || al.grid_minor_x
+            || al.grid_minor_y);
+    if ax.config.axisbelow == plotato_core::AxisBelow::Line && any_wgpu_grid {
+        tessellate_interleaved_series_and_patches_2d_with_grid(
+            sb,
+            ax,
+            &mapper,
+            Some(|sb: &mut SceneBuilder<'_>| {
+                sb.set_active_data_axes(None, Some(pb));
+                draw_wgpu_grid(sb);
+                sb.set_active_data_axes(Some(ax.id), Some(pb));
+            }),
+        )?;
+    } else {
+        tessellate_interleaved_series_and_patches_2d(sb, ax, &mapper)?;
+    }
     sb.set_active_data_axes(None, Some(pb));
+
+    if ax.config.axisbelow == plotato_core::AxisBelow::Above {
+        draw_wgpu_grid(sb);
+    }
 
     if let Some(ext) = &ax.external_image {
         let target_rect = if ext.box_outer { al.outer_box } else { pb };
@@ -502,7 +561,16 @@ pub(super) fn tessellate_axes_2d(
     // 2. Spines & ticks (unclipped so outward ticks & spine caps draw cleanly)
     sb.begin_2d(None);
     if !is_pie_only {
-        let spines = ax.config.spines.unwrap_or(theme.axes_spines);
+        let spines = if ax.config.axis_on && ax.config.frame_on {
+            ax.config.spines.unwrap_or(theme.axes_spines)
+        } else {
+            plotato_style::SpineVisibility {
+                left: false,
+                right: false,
+                top: false,
+                bottom: false,
+            }
+        };
         let x_sb = al.spine_x_bounds.or(ax.config.x_bounds);
         let y_sb = al.spine_y_bounds.or(ax.config.y_bounds);
         let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, x_sb, &mapper);

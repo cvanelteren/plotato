@@ -95,7 +95,7 @@ impl FigureHandle {
 
         let ax = self.axes_mut(axes_id)?;
         let idx = ax.series.len();
-        let z = zorder.unwrap_or(idx as i32);
+        let z = zorder.unwrap_or(2);
         ax.series.push(SeriesSpec::Line {
             x: xv,
             y: yv,
@@ -250,7 +250,7 @@ impl FigureHandle {
         let ew = edgewidth.unwrap_or(self.spec.theme.patch_linewidth);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(2);
         ax.series.push(SeriesSpec::Scatter {
             x: xv,
             y: yv,
@@ -330,7 +330,7 @@ impl FigureHandle {
             .unwrap_or(HatchPattern::None);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::Bar {
             positions: pos,
             heights: h,
@@ -384,7 +384,7 @@ impl FigureHandle {
             .transpose()?
             .unwrap_or(HatchPattern::None);
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::Histogram {
             values: vals,
             bins: bins.unwrap_or(0),
@@ -457,7 +457,7 @@ impl FigureHandle {
             .collect();
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::BoxPlot {
             groups: box_groups,
             positions: pos,
@@ -531,7 +531,7 @@ impl FigureHandle {
             None => plotato_core::ViolinSide::Both,
         };
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::ViolinPlot {
             groups: violin_groups,
             positions: pos,
@@ -1092,7 +1092,7 @@ impl FigureHandle {
             .unwrap_or(HatchPattern::None);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(1);
         ax.series.push(SeriesSpec::FillBetween {
             x: xv,
             y1: y1v,
@@ -1212,7 +1212,7 @@ impl FigureHandle {
         let ms = markersize.unwrap_or(self.spec.theme.marker_size);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(2);
         ax.series.push(SeriesSpec::ErrorBar {
             x: xv,
             y: yv,
@@ -1279,7 +1279,7 @@ impl FigureHandle {
         let ms = markersize.unwrap_or(self.spec.theme.marker_size);
 
         let ax = self.axes_mut(axes_id)?;
-        let zo = zorder.unwrap_or(ax.series.len() as i32);
+        let zo = zorder.unwrap_or(2);
         ax.series.push(SeriesSpec::Stem {
             x: xv,
             y: yv,

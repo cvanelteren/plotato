@@ -845,6 +845,9 @@ pub fn apply_molecule2d(
 
             ax.insets.push(InsetSpec {
                 bounds_frac,
+                bounds_in_figure: false,
+                is_figure_artist_overlay: false,
+                is_positioned_axes: false,
                 indicate_zoom: false,
                 indicator_color: Color::TRANSPARENT,
                 indicator_linewidth: None,

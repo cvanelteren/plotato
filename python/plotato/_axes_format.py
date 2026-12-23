@@ -59,15 +59,29 @@ class _AxesFormatMixin:
         """Return the normalized center `(0.5, 0.5)` of the axes."""
         return (0.5, 0.5)
 
-    def cla(self) -> Axes:
+    def cla(self, *, _clear_figure_insets: bool = False) -> Axes:
         """Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes."""
         # Use Rust's authoritative descendant set so stale Python wrapper lists can never
         # touch a reused ID belonging to an unrelated sibling panel.
-        removed_ids: set[int] = {int(self._id)}
-        removed_ids.update(int(i) for i in self._handle.descendant_ids(self._id))
+        fig = getattr(self, "_figure", None)
+        pre_ids: set[int] = {int(self._id)}
+        pre_ids.update(int(i) for i in self._handle.descendant_ids(self._id))
 
         self._datashade_layers.clear()
-        fig = getattr(self, "_figure", None)
+        keep_cmaps = (
+            fig._collect_live_datashade_colormaps() if fig is not None else None
+        )
+        self._handle.clear_axes(
+            self._id,
+            keep_colormaps=keep_cmaps,
+            clear_figure_insets=bool(_clear_figure_insets),
+        )
+        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
+        # Only IDs that were actually removed from Rust (preserving `bounds_in_figure`
+        # overlays on normal `base.cla()`) plus `self._id` itself.
+        removed_ids: set[int] = {int(self._id)} | (pre_ids - valid_ids)
+        destroyed_child_ids: set[int] = pre_ids - valid_ids
+
         if fig is not None:
             if hasattr(fig, "_datashade_axes"):
                 for aid in removed_ids:
@@ -88,8 +102,20 @@ class _AxesFormatMixin:
                             w_ax._transformed_patches.clear()
                         if hasattr(w_ax, "_blended_annotations"):
                             w_ax._blended_annotations.clear()
-                        if w_id != int(self._id):
+                        if w_id in destroyed_child_ids:
+                            w_ax._deleted = True
                             fig._live_axes_wrappers.discard(w_ax)
+            if hasattr(fig, "_added_axes") and destroyed_child_ids:
+                fig._added_axes = [
+                    a
+                    for a in fig._added_axes
+                    if int(getattr(a, "_id", -1)) not in destroyed_child_ids
+                ]
+            if (
+                getattr(fig, "_figure_patch_axes", None) is not None
+                and int(fig._figure_patch_axes._id) in destroyed_child_ids
+            ):
+                fig._figure_patch_axes = None
             if hasattr(fig, "_external_slots"):
                 for rid in removed_ids:
                     fig._external_slots.pop(rid, None)
@@ -130,13 +156,6 @@ class _AxesFormatMixin:
                                 for p in popped.get("proxies", ()):
                                     p._bind_id(None)
 
-        keep_cmaps = (
-            fig._collect_live_datashade_colormaps() if fig is not None else None
-        )
-        self._handle.clear_axes(self._id, keep_colormaps=keep_cmaps)
-        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
-
-        if fig is not None:
             for attr, rec_attr in (
                 ("_custom_arrow_axes", "_custom_arrows"),
                 ("_fancy_arrow_axes", "_fancy_arrows"),
@@ -154,9 +173,19 @@ class _AxesFormatMixin:
                         else:
                             kept.append(a)
                     setattr(fig, attr, kept)
+
+            self._handle.prune_datashade_colormaps(
+                keep_colormaps=fig._collect_live_datashade_colormaps()
+            )
         self._last_mappable = None
-        self._insets.clear()
-        self._data_insets.clear()
+        self._insets = [
+            ins for ins in self._insets if int(getattr(ins, "_id", -1)) in valid_ids
+        ]
+        self._data_insets = [
+            (ins, box)
+            for ins, box in self._data_insets
+            if int(getattr(ins, "_id", -1)) in valid_ids
+        ]
         for plist in self._panel_dict.values():
             plist.clear()
         for attr in ("_panels", "_twins", "_twin_axes", "_extra_twins"):
@@ -186,8 +215,29 @@ class _AxesFormatMixin:
         self._user_ylim = False
         self._xlabel_visible = True
         self._ylabel_visible = True
+        self._axis_on = True
+        self._frame_on = True
+        self._facecolor = None
+        self._axisbelow = rc["axes.axisbelow"]
+        self._pre_axis_off_state = None
+        self._pre_frame_off_state = None
+        rc_ab = self._axisbelow
+        if isinstance(rc_ab, bool):
+            ab_mode = "below" if rc_ab else "above"
+        elif isinstance(rc_ab, str) and rc_ab.strip().lower() == "line":
+            ab_mode = "line"
+            self._axisbelow = "line"
+        else:
+            ab_mode = "below"
+        if ab_mode != "below":
+            try:
+                self._handle.set_axes_axisbelow(self._id, ab_mode)
+            except Exception:
+                pass
         for _meta_k in (
             "title",
+            "title_align",
+            "axisbelow",
             "ltitle",
             "rtitle",
             "xlabel",
@@ -1494,6 +1544,14 @@ class _AxesFormatMixin:
         # Cache formatted metadata for Matplotlib-compatible getters
         if eff_title is not None:
             self._format_meta["title"] = str(eff_title)
+        if eff_title_align is not None:
+            _ta = str(eff_title_align).strip().lower()
+            if _ta in ("l", "left"):
+                self._format_meta["title_align"] = "left"
+            elif _ta in ("r", "right"):
+                self._format_meta["title_align"] = "right"
+            elif _ta in ("c", "center"):
+                self._format_meta["title_align"] = "center"
         if xticklabelloc is not None:
             self._format_meta["xticklabelloc"] = xticklabelloc
         if yticklabelloc is not None:
@@ -1866,24 +1924,44 @@ class _AxesFormatMixin:
         pad: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
-        self._format_meta["title"] = str(label)
+        eff_loc_raw = align if align is not None else loc
+        loc_key = (
+            str(eff_loc_raw).strip().lower() if eff_loc_raw is not None else "center"
+        )
         eff_wt = fontweight if fontweight is not None else weight
         eff_fs = fontsize if fontsize is not None else size
         if eff_fs is not None:
             fs_pt = _coerce_fontsize_pt(eff_fs)
             if fs_pt is not None:
                 self._handle.set_theme_override({"title_size": fs_pt})
-        fmt_kw: dict[str, Any] = {
-            "title": label,
-            "title_align": align or loc,
-        }
+        style_kw: dict[str, Any] = {}
         if eff_wt is not None:
-            fmt_kw["title_weight"] = str(eff_wt)
+            style_kw["title_weight"] = str(eff_wt)
         if color is not None:
-            fmt_kw["title_color"] = _coerce_single_color(color) or str(color)
+            style_kw["title_color"] = _coerce_single_color(color) or str(color)
         if pad is not None:
-            fmt_kw["title_pad_pt"] = _coerce_unit_pt(pad)
-        self._handle.format_axes(self._id, **fmt_kw)
+            style_kw["title_pad_pt"] = _coerce_unit_pt(pad)
+
+        if loc_key in ("l", "left"):
+            self._format_meta["ltitle"] = str(label)
+            self._handle.set_axes_extra_titles(self._id, ltitle=str(label))
+            if style_kw:
+                self._handle.format_axes(self._id, **style_kw)
+        elif loc_key in ("r", "right"):
+            self._format_meta["rtitle"] = str(label)
+            self._handle.set_axes_extra_titles(self._id, rtitle=str(label))
+            if style_kw:
+                self._handle.format_axes(self._id, **style_kw)
+        elif loc_key in ("c", "center"):
+            self._format_meta["title"] = str(label)
+            self._format_meta["title_align"] = "center"
+            self._handle.format_axes(
+                self._id, title=str(label), title_align="center", **style_kw
+            )
+        else:
+            raise ValueError(
+                f"title loc must be 'left', 'center', or 'right', got {eff_loc_raw!r}"
+            )
         return self
 
     def get_title(self, loc: str | None = None) -> str:
@@ -1893,6 +1971,11 @@ class _AxesFormatMixin:
                 return str(self._format_meta.get("ltitle", ""))
             if lk in ("r", "right"):
                 return str(self._format_meta.get("rtitle", ""))
+            if lk in ("c", "center"):
+                return str(self._format_meta.get("title", ""))
+            raise ValueError(
+                f"title loc must be 'left', 'center', or 'right', got {loc!r}"
+            )
         return str(self._format_meta.get("title", ""))
 
     def set_xlabel(
@@ -2396,22 +2479,82 @@ class _AxesFormatMixin:
         """Return the configured anchor position (defaults to ``'C'``)."""
         return getattr(self, "_anchor", "C")
 
+    def set_axisbelow(self, b: bool | str) -> Axes:
+        """Set whether axis ticks and gridlines are drawn below artists.
+
+        Parameters
+        ----------
+        b : bool or {"line"}
+            ``True`` draws gridlines below patches and lines (default);
+            ``"line"`` draws gridlines above patches and below lines/series;
+            ``False`` draws gridlines above both patches and lines/series.
+
+        Returns
+        -------
+        Axes
+            This axes for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.set_axisbelow(True)
+        >>> ax.get_axisbelow()
+        True
+        """
+        if isinstance(b, bool):
+            val: bool | str = b
+            mode = "below" if b else "above"
+        elif isinstance(b, str) and b.strip().lower() == "line":
+            val = "line"
+            mode = "line"
+        else:
+            raise ValueError(f"axisbelow must be True, False, or 'line', got {b!r}")
+        self._axisbelow = val
+        self._format_meta["axisbelow"] = val
+        self._handle.set_axes_axisbelow(self._id, mode)
+        return self
+
+    def get_axisbelow(self) -> bool | str:
+        """Return whether axis ticks and gridlines are drawn below artists."""
+        return getattr(self, "_axisbelow", rc["axes.axisbelow"])
+
+    def _snapshot_spines_from_spec(self) -> list[str] | str | None:
+        """Read currently enabled spine sides from Rust spec without mutating overrides."""
+        try:
+            spec = json.loads(self._handle.to_json())
+            from .patches import _find_axes_spec_and_host
+
+            ax_entry, _, _ = _find_axes_spec_and_host(spec, int(self._id))
+            if ax_entry is not None:
+                sp = (ax_entry.get("config") or {}).get("spines")
+                if isinstance(sp, dict):
+                    sides = [s for s in ("top", "right", "bottom", "left") if sp.get(s)]
+                    return sides if sides else "none"
+        except Exception:
+            pass
+        return None
+
+    def set_frame_on(self, b: bool) -> Axes:
+        """Set whether the axes frame (spines and background patch) is drawn."""
+        flag = bool(b)
+        self._frame_on = flag
+        self._handle.set_axes_visibility(self._id, frame_on=flag)
+        return self
+
+    def get_frame_on(self) -> bool:
+        """Return whether the axes frame (spines and background patch) is visible."""
+        return bool(getattr(self, "_frame_on", True))
+
     def set_axis_off(self) -> Axes:
-        """Turn off axis spines, ticks, tick labels, and grid."""
+        """Turn off axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame."""
         self._axis_on = False
-        self.format(
-            spines="none",
-            xticks=[],
-            yticks=[],
-            grid=False,
-            gridminor=False,
-        )
+        self._handle.set_axes_visibility(self._id, axis_on=False)
         return self
 
     def set_axis_on(self) -> Axes:
-        """Turn axis spines back on."""
+        """Turn axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame back on."""
         self._axis_on = True
-        self.format(spines=["top", "right", "bottom", "left"])
+        self._handle.set_axes_visibility(self._id, axis_on=True)
         return self
 
     def axis(self, arg: Any = None, **kwargs: Any) -> Any:
@@ -2439,18 +2582,30 @@ class _AxesFormatMixin:
         return self.get_xlim() + self.get_ylim()
 
     def set_xticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+        tick_list = [float(t) for t in ticks] if ticks is not None else None
+        lbl_list = [str(s) for s in labels] if labels is not None else None
+        if tick_list is not None:
+            self._format_meta["xticks"] = tick_list
+        if lbl_list is not None:
+            self._format_meta["xticklabels"] = lbl_list
         self._handle.format_axes(
             self._id,
             xticks=ticks,
-            xticklabels=list(labels) if labels is not None else None,
+            xticklabels=lbl_list,
         )
         return self
 
     def set_yticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+        tick_list = [float(t) for t in ticks] if ticks is not None else None
+        lbl_list = [str(s) for s in labels] if labels is not None else None
+        if tick_list is not None:
+            self._format_meta["yticks"] = tick_list
+        if lbl_list is not None:
+            self._format_meta["yticklabels"] = lbl_list
         self._handle.format_axes(
             self._id,
             yticks=ticks,
-            yticklabels=list(labels) if labels is not None else None,
+            yticklabels=lbl_list,
         )
         return self
 
@@ -2545,6 +2700,7 @@ class _AxesFormatMixin:
         return proxies
 
     def set_facecolor(self, color: str) -> Axes:
+        self._facecolor = None if color is None else str(color)
         self._handle.format_axes(self._id, facecolor=color)
         return self
 

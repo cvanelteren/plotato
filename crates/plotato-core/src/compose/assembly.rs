@@ -24,33 +24,107 @@ fn is_outer_legend_loc(loc: LegendLocation) -> bool {
     )
 }
 
-fn remap_axes_recursive(
-    ax: &mut AxesSpec,
-    new_cell: GridCell,
+fn assign_non_figure_ids_recursive(
+    ax: &AxesSpec,
     next_id: &mut usize,
     id_map: &mut HashMap<usize, usize>,
 ) {
-    let old_id = ax.id;
     let new_id = *next_id;
     *next_id += 1;
-    ax.id = new_id;
+    id_map.insert(ax.id, new_id);
+
+    if let Some(tx) = &ax.twin_x {
+        assign_non_figure_ids_recursive(tx, next_id, id_map);
+    }
+    if let Some(ty) = &ax.twin_y {
+        assign_non_figure_ids_recursive(ty, next_id, id_map);
+    }
+    for twin in &ax.extra_twins {
+        assign_non_figure_ids_recursive(twin, next_id, id_map);
+    }
+    for panel in &ax.panels {
+        assign_non_figure_ids_recursive(&panel.axes, next_id, id_map);
+    }
+    for inset in &ax.insets {
+        if !inset.bounds_in_figure {
+            assign_non_figure_ids_recursive(&inset.axes, next_id, id_map);
+        }
+    }
+}
+
+fn collect_figure_inset_roots<'a>(ax: &'a AxesSpec, out: &mut Vec<(usize, &'a AxesSpec)>) {
+    if let Some(tx) = &ax.twin_x {
+        collect_figure_inset_roots(tx, out);
+    }
+    if let Some(ty) = &ax.twin_y {
+        collect_figure_inset_roots(ty, out);
+    }
+    for twin in &ax.extra_twins {
+        collect_figure_inset_roots(twin, out);
+    }
+    for panel in &ax.panels {
+        collect_figure_inset_roots(&panel.axes, out);
+    }
+    for inset in &ax.insets {
+        if inset.bounds_in_figure {
+            out.push((inset.axes.id, &inset.axes));
+        }
+        collect_figure_inset_roots(&inset.axes, out);
+    }
+}
+
+fn build_child_id_map(child_axes: &[AxesSpec], next_id: &mut usize) -> HashMap<usize, usize> {
+    let mut id_map = HashMap::new();
+    // Pass 1: assign IDs to grid hosts, twins, panels, and host-owned insets in DFS order.
+    for ax in child_axes {
+        assign_non_figure_ids_recursive(ax, next_id, &mut id_map);
+    }
+    // Pass 2: assign IDs to all `bounds_in_figure` inset roots in ascending original ID order
+    // so relative overlay stacking order is strictly preserved even after `delaxes`/reparenting.
+    let mut fig_roots = Vec::new();
+    for ax in child_axes {
+        collect_figure_inset_roots(ax, &mut fig_roots);
+    }
+    fig_roots.sort_by_key(|(old_id, _)| *old_id);
+    for (_, root_ax) in fig_roots {
+        assign_non_figure_ids_recursive(root_ax, next_id, &mut id_map);
+    }
+    id_map
+}
+
+fn remap_axes_recursive(
+    ax: &mut AxesSpec,
+    new_cell: GridCell,
+    child_fig_rect: [f64; 4],
+    id_map: &HashMap<usize, usize>,
+) {
+    if let Some(&new_id) = id_map.get(&ax.id) {
+        ax.id = new_id;
+    }
     ax.cell = new_cell;
-    id_map.insert(old_id, new_id);
 
     if let Some(tx) = &mut ax.twin_x {
-        remap_axes_recursive(tx, new_cell, next_id, id_map);
+        remap_axes_recursive(tx, new_cell, child_fig_rect, id_map);
     }
     if let Some(ty) = &mut ax.twin_y {
-        remap_axes_recursive(ty, new_cell, next_id, id_map);
+        remap_axes_recursive(ty, new_cell, child_fig_rect, id_map);
     }
     for twin in &mut ax.extra_twins {
-        remap_axes_recursive(twin, new_cell, next_id, id_map);
+        remap_axes_recursive(twin, new_cell, child_fig_rect, id_map);
     }
     for panel in &mut ax.panels {
-        remap_axes_recursive(&mut panel.axes, new_cell, next_id, id_map);
+        remap_axes_recursive(&mut panel.axes, new_cell, child_fig_rect, id_map);
     }
     for inset in &mut ax.insets {
-        remap_axes_recursive(&mut inset.axes, new_cell, next_id, id_map);
+        if inset.bounds_in_figure {
+            let [bx, by, bw, bh] = inset.bounds_frac;
+            let [cx, cy, cw, ch] = child_fig_rect;
+            inset.bounds_frac = [cx + bx * cw, cy + by * ch, bw * cw, bh * ch];
+            // A composed child's artist overlay covers only that child's sub-plate, not
+            // the full destination figure canvas.
+            inset.is_figure_artist_overlay = false;
+        }
+        remap_axes_recursive(&mut inset.axes, new_cell, child_fig_rect, id_map);
     }
 }
 
@@ -315,7 +389,14 @@ impl ComposeState {
                     }
                 }
 
-                let mut id_map: HashMap<usize, usize> = HashMap::new();
+                let id_map = build_child_id_map(&child.axes, &mut self.next_axes_id);
+                let fx0 = self.col_cum[child_c0];
+                let fx1 = self.col_cum[child_c1];
+                let top0 = self.row_cum[child_r0];
+                let top1 = self.row_cum[child_r1];
+                let fy_bot = 1.0 - top1;
+                let fy_top = 1.0 - top0;
+                let child_fig_rect = [fx0, fy_bot, fx1 - fx0, fy_top - fy_bot];
                 for (ax_idx, orig_ax) in child.axes.iter().enumerate() {
                     let r0 = row_map
                         .get(orig_ax.cell.row)
@@ -350,7 +431,7 @@ impl ComposeState {
                     let mut ax = orig_ax.clone();
                     ax.share_group_x = share_groups_x[ax_idx];
                     ax.share_group_y = share_groups_y[ax_idx];
-                    remap_axes_recursive(&mut ax, new_cell, &mut self.next_axes_id, &mut id_map);
+                    remap_axes_recursive(&mut ax, new_cell, child_fig_rect, &id_map);
                     rewrite_axes_colormaps_recursive(
                         &mut ax,
                         &child.custom_colormaps,

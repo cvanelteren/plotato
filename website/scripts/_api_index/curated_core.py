@@ -50,6 +50,100 @@ fig.text(0.5, 0.97, "Figure-level header", transform=fig.transFigure, ha="center
 fig.save("trans_figure.svg")""",
         "returns": "Cached `_FigureTransformProxy` bound to this figure (`_plotato_coord_system == 'figure'`).",
     },
+    "fig.add_patch": {
+        "notes": "Renders a Plotato or Matplotlib `Patch` (e.g. `Rectangle`, `FancyBboxPatch`, `FancyArrowPatch`) in normalized figure-fraction `[0, 1]^2` coordinates across the full figure canvas without clipping to any subplot box or showing phantom axes chrome.",
+        "example": """import plotato as plt
+from plotato.patches import Rectangle
+
+fig, axs = plt.subplots(1, 2, figsize=(6, 3))
+axs[0].plot([0, 1], [0, 1])
+axs[1].plot([0, 1], [1, 0])
+fig.subplots_adjust(left=0.12, right=0.95, bottom=0.16, top=0.90)
+fig.add_patch(Rectangle((0.02, 0.02), 0.96, 0.96, fc="none", ec="#1f77b4", lw=1.5))
+fig.save("fig_patch.svg")""",
+        "returns": "The added patch instance (also recorded in `fig.patches`).",
+    },
+    "fig.add_artist": {
+        "notes": "Adds a figure-level `Patch`, `Line2D`, or `Text` artist (Plotato or Matplotlib) to the figure in figure-fraction coordinates.",
+        "example": """import plotato as plt
+from plotato.patches import Line2D
+
+fig, ax = plt.subplots()
+ax.plot([0, 1], [0, 1])
+fig.subplots_adjust(top=0.86)
+fig.add_artist(Line2D([0.08, 0.92], [0.94, 0.94], color="#333333", lw=1.2))
+fig.save("fig_artist.svg")""",
+        "returns": "The added artist instance.",
+    },
+    "fig.get_axes": {
+        "notes": "Returns the active list of `Axes` on this figure (equivalent to `fig.axes`, excluding any hidden implicit canvas from `plt.figure()`).",
+        "example": """import plotato as plt
+
+fig = plt.figure(figsize=(6, 3))
+ax1 = fig.add_axes([0.1, 0.15, 0.35, 0.7])
+ax2 = fig.add_axes([0.55, 0.15, 0.35, 0.7])
+assert fig.get_axes() == [ax1, ax2]""",
+        "returns": "List of active `Axes` instances.",
+    },
+    "fig.get_size_inches": {
+        "notes": "Returns the current solved `(width, height)` dimensions of the figure in inches.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(figsize=(6.0, 4.0))
+w, h = fig.get_size_inches()
+assert (round(w, 2), round(h, 2)) == (6.0, 4.0)""",
+        "returns": "Tuple `(width_in, height_in)` of floats.",
+    },
+    "fig.subplots_adjust": {
+        "notes": "Adjusts outer margins (`left`, `right`, `bottom`, `top` in figure fractions `[0, 1]`) and inter-subplot gaps (`wspace`, `hspace` as fractions of average subplot width/height), updating the layout solver directly and disabling automatic tight overrides.",
+        "example": """import plotato as plt
+
+fig, axs = plt.subplots(1, 2, figsize=(7, 3))
+for ax in axs:
+    ax.plot([0, 1], [0, 1])
+fig.subplots_adjust(left=0.12, right=0.95, wspace=0.35)
+fig.save("subplots_adjust.svg")""",
+        "returns": "This `Figure` for method chaining.",
+    },
+    "ax.set_axisbelow": {
+        "notes": "Sets whether gridlines and ticks are drawn below plot artists (`True`, `False`, or `'line'`). Plotato natively renders gridlines below series and patches across SVG, PDF, CPU PNG, and WGPU.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.set_axisbelow(True)
+ax.grid(True)
+ax.bar([0, 1, 2], [3, 5, 2])
+fig.save("axisbelow.svg")""",
+        "returns": "This `Axes` for method chaining.",
+    },
+    "ax.get_axisbelow": {
+        "notes": "Returns the current `axisbelow` setting (`True`, `False`, or `'line'`) for this axes.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.set_axisbelow("line")
+assert ax.get_axisbelow() == "line" """,
+        "returns": "bool or `'line'`.",
+    },
+    "ax.set_frame_on": {
+        "notes": "Toggles visibility of the axes frame (spines and background patch). Setting `False` hides spines and makes the axes facecolor transparent; `True` restores them.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 1], [0, 1])
+ax.set_frame_on(False)
+fig.save("frameless.svg")""",
+        "returns": "This `Axes` for method chaining.",
+    },
+    "ax.get_frame_on": {
+        "notes": "Returns whether the axes frame (spines and background patch) is currently visible.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots()
+ax.set_frame_on(False)
+assert ax.get_frame_on() is False""",
+        "returns": "bool.",
+    },
     "ax.datashade": {
         "notes": "Aggregates millions of 2D points, polylines, or categorical point clouds onto a pixel grid in a single zero-copy Rust pass with perceptual transfer functions (`eq_hist`, `log`, `cbrt`, `linear`, `power`), optional circular spreading (`spread`, `dynspread`), and transparent-background compositing across SVG, PDF, CPU PNG, WGPU, Typst, and HTML backends.",
         "example": """import numpy as np

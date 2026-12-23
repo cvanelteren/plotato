@@ -108,19 +108,21 @@ pub(super) fn render_axes_2d(
 
     // 1. Axes facecolor
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    fill_rect(surface, pb, bg);
+    if ax.config.axis_on && ax.config.frame_on {
+        fill_rect(surface, pb, bg);
+    }
 
-    // 2. Grid lines (inside plot_box, under series; skipped for WCS which draws curved sky grid on top)
+    // 2. Grid lines (inside plot_box, ordered by `axisbelow`; skipped when `!axis_on` or WCS)
     let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
     let default_grid = if pie_only || is_wcs {
         false
     } else {
         theme.axes_grid
     };
-    let grid_x = !is_wcs && ax.config.grid_x.unwrap_or(default_grid);
-    let grid_y = !is_wcs && ax.config.grid_y.unwrap_or(default_grid);
-    let grid_minor_x = !is_wcs && !pie_only && ax_layout.grid_minor_x;
-    let grid_minor_y = !is_wcs && !pie_only && ax_layout.grid_minor_y;
+    let grid_x = ax.config.axis_on && !is_wcs && ax.config.grid_x.unwrap_or(default_grid);
+    let grid_y = ax.config.axis_on && !is_wcs && ax.config.grid_y.unwrap_or(default_grid);
+    let grid_minor_x = ax.config.axis_on && !is_wcs && !pie_only && ax_layout.grid_minor_x;
+    let grid_minor_y = ax.config.axis_on && !is_wcs && !pie_only && ax_layout.grid_minor_y;
     let eff_grid_ls_base = ax_layout
         .grid_linestyle
         .or(ax.config.grid_linestyle)
@@ -178,101 +180,121 @@ pub(super) fn render_axes_2d(
         .or(ax.config.grid_color_y)
         .unwrap_or(eff_grid_color_base);
 
-    if grid_minor_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
-        let gm_color = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x * 0.5);
-        let gm_lw = (grid_lw_x * 0.65).max(0.25);
-        let gm_dash = grid_ls_x.dash_array(gm_lw);
-        for &v in &ax_layout.x_ticks.minor {
-            if let Some(cx) = mapper.map_x(v)
-                && cx >= pb.x - 0.5
-                && cx <= pb.right() + 0.5
-            {
-                stroke_line(
-                    surface,
-                    cx,
-                    pb.y,
-                    cx,
-                    pb.bottom(),
-                    gm_color,
-                    gm_lw,
-                    &gm_dash,
-                    LineCap::Butt,
-                );
+    let draw_pdf_grid = |surface: &mut Surface<'_>| {
+        if grid_minor_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
+            let gm_color = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x * 0.5);
+            let gm_lw = (grid_lw_x * 0.65).max(0.25);
+            let gm_dash = grid_ls_x.dash_array(gm_lw);
+            for &v in &ax_layout.x_ticks.minor {
+                if let Some(cx) = mapper.map_x(v)
+                    && cx >= pb.x - 0.5
+                    && cx <= pb.right() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        cx,
+                        pb.y,
+                        cx,
+                        pb.bottom(),
+                        gm_color,
+                        gm_lw,
+                        &gm_dash,
+                        LineCap::Butt,
+                    );
+                }
             }
         }
-    }
-    if grid_minor_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
-        let gm_color = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y * 0.5);
-        let gm_lw = (grid_lw_y * 0.65).max(0.25);
-        let gm_dash = grid_ls_y.dash_array(gm_lw);
-        for &v in &ax_layout.y_ticks.minor {
-            if let Some(cy) = mapper.map_y(v)
-                && cy >= pb.y - 0.5
-                && cy <= pb.bottom() + 0.5
-            {
-                stroke_line(
-                    surface,
-                    pb.x,
-                    cy,
-                    pb.right(),
-                    cy,
-                    gm_color,
-                    gm_lw,
-                    &gm_dash,
-                    LineCap::Butt,
-                );
+        if grid_minor_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
+            let gm_color = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y * 0.5);
+            let gm_lw = (grid_lw_y * 0.65).max(0.25);
+            let gm_dash = grid_ls_y.dash_array(gm_lw);
+            for &v in &ax_layout.y_ticks.minor {
+                if let Some(cy) = mapper.map_y(v)
+                    && cy >= pb.y - 0.5
+                    && cy <= pb.bottom() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        pb.x,
+                        cy,
+                        pb.right(),
+                        cy,
+                        gm_color,
+                        gm_lw,
+                        &gm_dash,
+                        LineCap::Butt,
+                    );
+                }
             }
         }
-    }
-    if grid_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
-        let gcolor = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x);
-        let gdash = grid_ls_x.dash_array(grid_lw_x);
-        for t in &ax_layout.x_ticks.major {
-            if let Some(cx) = mapper.map_x(t.value)
-                && cx >= pb.x - 0.5
-                && cx <= pb.right() + 0.5
-            {
-                stroke_line(
-                    surface,
-                    cx,
-                    pb.y,
-                    cx,
-                    pb.bottom(),
-                    gcolor,
-                    grid_lw_x,
-                    &gdash,
-                    LineCap::Butt,
-                );
+        if grid_x && grid_ls_x != LineStyle::None && grid_lw_x > 0.0 {
+            let gcolor = grid_color_x.with_alpha(grid_color_x.a * grid_alpha_x);
+            let gdash = grid_ls_x.dash_array(grid_lw_x);
+            for t in &ax_layout.x_ticks.major {
+                if let Some(cx) = mapper.map_x(t.value)
+                    && cx >= pb.x - 0.5
+                    && cx <= pb.right() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        cx,
+                        pb.y,
+                        cx,
+                        pb.bottom(),
+                        gcolor,
+                        grid_lw_x,
+                        &gdash,
+                        LineCap::Butt,
+                    );
+                }
             }
         }
-    }
-    if grid_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
-        let gcolor = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y);
-        let gdash = grid_ls_y.dash_array(grid_lw_y);
-        for t in &ax_layout.y_ticks.major {
-            if let Some(cy) = mapper.map_y(t.value)
-                && cy >= pb.y - 0.5
-                && cy <= pb.bottom() + 0.5
-            {
-                stroke_line(
-                    surface,
-                    pb.x,
-                    cy,
-                    pb.right(),
-                    cy,
-                    gcolor,
-                    grid_lw_y,
-                    &gdash,
-                    LineCap::Butt,
-                );
+        if grid_y && grid_ls_y != LineStyle::None && grid_lw_y > 0.0 {
+            let gcolor = grid_color_y.with_alpha(grid_color_y.a * grid_alpha_y);
+            let gdash = grid_ls_y.dash_array(grid_lw_y);
+            for t in &ax_layout.y_ticks.major {
+                if let Some(cy) = mapper.map_y(t.value)
+                    && cy >= pb.y - 0.5
+                    && cy <= pb.bottom() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        pb.x,
+                        cy,
+                        pb.right(),
+                        cy,
+                        gcolor,
+                        grid_lw_y,
+                        &gdash,
+                        LineCap::Butt,
+                    );
+                }
             }
         }
+    };
+
+    if ax.config.axisbelow == plotato_core::AxisBelow::Below {
+        draw_pdf_grid(surface);
     }
 
     // 3. Series, patches, annotations & twin series clipped to plot_box
+    let need_mid_grid = ax.config.axisbelow == plotato_core::AxisBelow::Line
+        && (grid_x || grid_y || grid_minor_x || grid_minor_y);
     with_rect_clip(surface, pb, |surface| {
         // Host series + patches interleaved by zorder
-        render_interleaved_series_and_patches_2d(surface, spec, ax, &mapper, theme, fonts)?;
+        if need_mid_grid {
+            render_interleaved_series_and_patches_2d_with_grid(
+                surface,
+                spec,
+                ax,
+                &mapper,
+                theme,
+                fonts,
+                Some(&draw_pdf_grid),
+            )?;
+        } else {
+            render_interleaved_series_and_patches_2d(surface, spec, ax, &mapper, theme, fonts)?;
+        }
         render_annotations_2d(surface, &ax.annotations, &mapper, pb, theme, fonts);
         if let AxesProjection::Wcs(wcs) = &ax.projection {
             render_wcs_overlays(surface, ax, ax_layout, wcs, &mapper, theme, fonts);
@@ -362,13 +384,34 @@ pub(super) fn render_axes_2d(
         Ok(())
     })?;
 
+    if ax.config.axisbelow == plotato_core::AxisBelow::Above {
+        draw_pdf_grid(surface);
+    }
+
     // 4. Spines, ticks & tick labels
     if !pie_only || ax.config.spines.is_some() {
-        let mut spines = ax.config.spines.unwrap_or(theme.axes_spines);
-        if ax.twin_x.is_some() && ax.config.spines.is_none() {
+        let mut spines = if ax.config.axis_on && ax.config.frame_on {
+            ax.config.spines.unwrap_or(theme.axes_spines)
+        } else {
+            plotato_style::SpineVisibility {
+                left: false,
+                right: false,
+                top: false,
+                bottom: false,
+            }
+        };
+        if ax.config.axis_on
+            && ax.config.frame_on
+            && ax.twin_x.is_some()
+            && ax.config.spines.is_none()
+        {
             spines.right = true;
         }
-        if ax.twin_y.is_some() && ax.config.spines.is_none() {
+        if ax.config.axis_on
+            && ax.config.frame_on
+            && ax.twin_y.is_some()
+            && ax.config.spines.is_none()
+        {
             spines.top = true;
         }
         let lw = ax_layout

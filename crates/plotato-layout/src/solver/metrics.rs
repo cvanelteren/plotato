@@ -625,6 +625,7 @@ pub(super) fn compute_axes_metrics(
     }
 
     if keep_xlabel
+        && ax.config.axis_on
         && let Some(lbl) = ax
             .config
             .xlabel
@@ -644,6 +645,7 @@ pub(super) fn compute_axes_metrics(
     }
 
     if keep_ylabel
+        && ax.config.axis_on
         && let Some(lbl) = ax
             .config
             .ylabel

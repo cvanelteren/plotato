@@ -667,6 +667,9 @@ fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_clean
         .insets
         .push(plotato_core::InsetSpec {
             bounds_frac: [0.5, 0.5, 0.4, 0.4],
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
             indicate_zoom: false,
             indicator_color: Color::BLACK,
             indicator_linewidth: None,

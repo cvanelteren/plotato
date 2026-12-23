@@ -10,8 +10,8 @@ mod scene3d;
 mod series2d;
 mod util;
 
-use crate::axes::render_axes;
 pub use crate::axes::taylor_diagram_rect;
+use crate::axes::{render_all_figure_insets, render_axes};
 use crate::guides::{render_colorbar, render_legend, write_colorbar_gradient_def};
 use crate::hatch::HatchRegistry;
 use crate::util::{push_opacity_attr, push_positioned_text, write_escaped_xml};
@@ -143,12 +143,17 @@ fn render_svg_with_layout_and_mode(
         body.push_str("/>\n");
     }
 
-    // Axes
+    // Axes (grid hosts, panels, and non-figure insets)
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
             render_axes(&mut body, spec, ax, al, theme, &mut hatches)?;
         }
     }
+
+    // Figure-relative overlays (`bounds_in_figure == true`) rendered AFTER all grid hosts
+    // in global monotonic creation order (`inset.axes.id`) so deleting/reparenting a host
+    // never reverses stacking order between overlays.
+    render_all_figure_insets(&mut body, spec, layout, theme, &mut hatches)?;
 
     // Colorbars & Legends
     for (idx, cb) in layout.colorbars.iter().enumerate() {

@@ -23,6 +23,7 @@ use helpers::prelude::*;
 pub struct FigureHandle {
     pub spec: FigureSpec,
     pub next_colorbar_id: u64,
+    pub next_axes_id_counter: usize,
 }
 
 #[pymethods]
@@ -1152,8 +1153,12 @@ impl FigureHandle {
         indicator_color = None,
         indicator_linewidth = None,
         indicator_facecolor = None,
-        indicator_dashed = false
+        indicator_dashed = false,
+        bounds_in_figure = false,
+        is_figure_artist_overlay = false,
+        is_positioned_axes = false
     ))]
+    #[allow(clippy::too_many_arguments)]
     pub fn create_inset(
         &mut self,
         axes_id: usize,
@@ -1163,6 +1168,9 @@ impl FigureHandle {
         indicator_linewidth: Option<f64>,
         indicator_facecolor: Option<&str>,
         indicator_dashed: bool,
+        bounds_in_figure: bool,
+        is_figure_artist_overlay: bool,
+        is_positioned_axes: bool,
     ) -> PyResult<usize> {
         self.impl_create_inset(
             axes_id,
@@ -1172,7 +1180,26 @@ impl FigureHandle {
             indicator_linewidth,
             indicator_facecolor,
             indicator_dashed,
+            bounds_in_figure,
+            is_figure_artist_overlay,
+            is_positioned_axes,
         )
+    }
+
+    pub fn reparent_figure_insets(
+        &mut self,
+        from_axes_id: usize,
+        to_axes_id: usize,
+    ) -> PyResult<Vec<usize>> {
+        self.impl_reparent_figure_insets(from_axes_id, to_axes_id)
+    }
+
+    pub fn create_hidden_backing_host(&mut self) -> usize {
+        self.impl_create_hidden_backing_host()
+    }
+
+    pub fn clear_figure_annotations(&mut self) {
+        self.spec.annotations.clear();
     }
 
     #[pyo3(signature = (axes_id, side, tick_values, tick_labels = Vec::new(), label = None))]
@@ -1195,13 +1222,14 @@ impl FigureHandle {
         self.impl_descendant_ids(axes_id)
     }
 
-    #[pyo3(signature = (axes_id, keep_colormaps = None))]
+    #[pyo3(signature = (axes_id, keep_colormaps = None, clear_figure_insets = false))]
     pub fn clear_axes(
         &mut self,
         axes_id: usize,
         keep_colormaps: Option<Vec<String>>,
+        clear_figure_insets: bool,
     ) -> PyResult<()> {
-        self.impl_clear_axes(axes_id, keep_colormaps)
+        self.impl_clear_axes(axes_id, keep_colormaps, clear_figure_insets)
     }
 
     #[pyo3(signature = (keep_colormaps = None))]
@@ -1252,6 +1280,48 @@ impl FigureHandle {
         self.impl_set_axes_extra_titles(
             axes_id, ltitle, rtitle, ultitle, uctitle, urtitle, lltitle, lctitle, lrtitle,
         )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        clear_facecolor = false,
+        clear_xticks = false,
+        clear_yticks = false,
+        clear_grid = false,
+        clear_minor_ticks = false
+    ))]
+    pub fn clear_axes_overrides(
+        &mut self,
+        axes_id: usize,
+        clear_facecolor: bool,
+        clear_xticks: bool,
+        clear_yticks: bool,
+        clear_grid: bool,
+        clear_minor_ticks: bool,
+    ) -> PyResult<()> {
+        self.impl_clear_axes_overrides(
+            axes_id,
+            clear_facecolor,
+            clear_xticks,
+            clear_yticks,
+            clear_grid,
+            clear_minor_ticks,
+        )
+    }
+
+    #[pyo3(signature = (axes_id, axis_on = None, frame_on = None, internal_backing_canvas = None))]
+    pub fn set_axes_visibility(
+        &mut self,
+        axes_id: usize,
+        axis_on: Option<bool>,
+        frame_on: Option<bool>,
+        internal_backing_canvas: Option<bool>,
+    ) -> PyResult<()> {
+        self.impl_set_axes_visibility(axes_id, axis_on, frame_on, internal_backing_canvas)
+    }
+
+    pub fn set_axes_axisbelow(&mut self, axes_id: usize, mode: &str) -> PyResult<()> {
+        self.impl_set_axes_axisbelow(axes_id, mode)
     }
 
     #[pyo3(signature = (

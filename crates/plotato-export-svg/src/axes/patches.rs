@@ -10,7 +10,8 @@ use plotato_style::{
 };
 use std::fmt::Write as _;
 
-pub(super) fn render_interleaved_series_and_patches(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_interleaved_series_and_patches_with_grid<F>(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
@@ -18,7 +19,11 @@ pub(super) fn render_interleaved_series_and_patches(
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
     hatches: &mut HatchRegistry,
-) -> Result<(), SvgError> {
+    mut mid_grid: Option<F>,
+) -> Result<(), SvgError>
+where
+    F: FnMut(&mut String),
+{
     let max_bg_raster_z = ax
         .series
         .iter()
@@ -32,9 +37,10 @@ pub(super) fn render_interleaved_series_and_patches(
     }
 
     let has_explicit_z_patch = ax.patches.iter().any(|p| p.zorder().is_some());
-    if max_bg_raster_z.is_some() || has_explicit_z_patch {
+    let has_mid_grid = mid_grid.is_some();
+    if max_bg_raster_z.is_some() || has_explicit_z_patch || has_mid_grid {
         let mut items: Vec<(i32, u8, usize)> =
-            Vec::with_capacity(series_order.len() + ax.patches.len());
+            Vec::with_capacity(series_order.len() + ax.patches.len() + 1);
         for &idx in series_order {
             items.push((series_zorder(&ax.series[idx]), 1, idx));
         }
@@ -47,6 +53,11 @@ pub(super) fn render_interleaved_series_and_patches(
             {
                 items.push((bg_z, 2, pidx));
             }
+        }
+        if has_mid_grid {
+            // `axisbelow == "line"` inserts gridlines after zorder <= 1 (patches) and before
+            // zorder >= 2 (lines) without altering the relative draw order of any artists.
+            items.push((1, 4, 0));
         }
         items.sort_by_key(|&(z, kind, _)| (z, kind));
         for (_, kind, idx) in items {
@@ -61,6 +72,11 @@ pub(super) fn render_interleaved_series_and_patches(
                         ax.config.hatch,
                         hatches,
                     )?;
+                }
+                4 => {
+                    if let Some(ref mut f) = mid_grid {
+                        f(out);
+                    }
                 }
                 0 | 2 => {
                     render_single_ref_patch(
@@ -100,6 +116,27 @@ pub(super) fn render_interleaved_series_and_patches(
 
     render_shape_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
     Ok(())
+}
+
+pub(super) fn render_interleaved_series_and_patches(
+    out: &mut String,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    series_order: &[usize],
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) -> Result<(), SvgError> {
+    render_interleaved_series_and_patches_with_grid(
+        out,
+        spec,
+        ax,
+        series_order,
+        mapper,
+        theme,
+        hatches,
+        None::<fn(&mut String)>,
+    )
 }
 
 pub(super) fn render_axes_series_and_patches(

@@ -1554,6 +1554,8 @@ class _FigureGuidesMixin:
                 sum(float(hrs_g[rr]) for rr in range(r, min(len(hrs_g), r + rs))) or 1.0
             )
             for ins in insets:
+                if isinstance(ins, dict) and ins.get("bounds_in_figure"):
+                    continue
                 bf = ins.get("bounds_frac") if isinstance(ins, dict) else None
                 if not (isinstance(bf, (list, tuple)) and len(bf) == 4):
                     continue

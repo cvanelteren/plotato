@@ -611,6 +611,17 @@ class Figure(_FigureMixinBase):
         self._syncing_live_viewer: bool = False
         self._canvas = _FigureCanvas(self)
         self._trans_figure_proxy: _FigureTransformProxy | None = None
+        self.patches: list[Any] = []
+        self.artists: list[Any] = []
+        self.lines: list[Any] = []
+        self._added_axes: list[Axes] = []
+        self._implicit_canvas_hidden: bool = False
+        self._implicit_canvas_ax: Axes | None = None
+        self._figure_patch_axes: Axes | None = None
+        self._figure_axes_rects: list[
+            tuple[Axes, Axes, tuple[float, float, float, float]]
+        ] = []
+        self._subplots_adjust_params: dict[str, float] = {}
         _CURRENT_FIGURE = self
 
     @property
@@ -794,7 +805,22 @@ class Figure(_FigureMixinBase):
 
     @property
     def axes(self) -> list[Axes]:
-        return list(self._axes)
+        out = [
+            a
+            for a in self._axes
+            if not getattr(a, "_is_internal_backing_canvas", False)
+            and not (self._implicit_canvas_hidden and a is self._implicit_canvas_ax)
+        ]
+        seen = {id(a) for a in out}
+        for a in self._added_axes:
+            if id(a) not in seen:
+                seen.add(id(a))
+                out.append(a)
+        return out
+
+    def get_axes(self) -> list[Axes]:
+        """Return the list of active ``Axes`` belonging to this figure."""
+        return self.axes
 
     @property
     def subplotgrid(self) -> AxesGrid:
@@ -889,9 +915,233 @@ class Figure(_FigureMixinBase):
         self._handle.layout_json()
         return self
 
-    def subplots_adjust(self, *args: Any, **kwargs: Any) -> Figure:
-        """No-op compatibility method (Plotato's layout solver handles spacing automatically)."""
+    def subplots_adjust(
+        self,
+        left: float | None = None,
+        bottom: float | None = None,
+        right: float | None = None,
+        top: float | None = None,
+        wspace: float | None = None,
+        hspace: float | None = None,
+    ) -> Figure:
+        """Adjust subplot outer margins and inter-axes spacing using Matplotlib conventions.
+
+        Parameters
+        ----------
+        left, right, bottom, top : float, optional
+            Subplot region bounds as fractions of figure width/height in ``[0, 1]``
+            (with ``left < right`` and ``bottom < top``).
+        wspace, hspace : float, optional
+            Horizontal/vertical gap between subplots as non-negative fractions of the
+            average subplot width/height.
+
+        Returns
+        -------
+        Figure
+            This figure for method chaining.
+
+        Example
+        -------
+        >>> fig, axs = plt.subplots(1, 2, figsize=(8, 3.5))
+        >>> fig.subplots_adjust(left=0.1, right=0.95, wspace=0.35)
+        """
+        if all(v is None for v in (left, bottom, right, top, wspace, hspace)):
+            return self
+
+        def _check_finite(val: float, name: str) -> float:
+            if isinstance(val, bool):
+                raise TypeError(f"{name} must be a real number, not bool")
+            f = float(val)
+            if not math.isfinite(f):
+                raise ValueError(f"{name} must be finite, got {val!r}")
+            return f
+
+        vals: dict[str, float] = {}
+        if left is not None:
+            lf = _check_finite(left, "left")
+            if not (0.0 <= lf < 1.0):
+                raise ValueError(f"left must be in [0, 1), got {lf}")
+            vals["left"] = lf
+        if right is not None:
+            rf = _check_finite(right, "right")
+            if not (0.0 < rf <= 1.0):
+                raise ValueError(f"right must be in (0, 1], got {rf}")
+            vals["right"] = rf
+        if bottom is not None:
+            bf = _check_finite(bottom, "bottom")
+            if not (0.0 <= bf < 1.0):
+                raise ValueError(f"bottom must be in [0, 1), got {bf}")
+            vals["bottom"] = bf
+        if top is not None:
+            tf = _check_finite(top, "top")
+            if not (0.0 < tf <= 1.0):
+                raise ValueError(f"top must be in (0, 1], got {tf}")
+            vals["top"] = tf
+        if wspace is not None:
+            wf = _check_finite(wspace, "wspace")
+            if wf < 0.0:
+                raise ValueError(f"wspace must be non-negative, got {wf}")
+            vals["wspace"] = wf
+        if hspace is not None:
+            hf = _check_finite(hspace, "hspace")
+            if hf < 0.0:
+                raise ValueError(f"hspace must be non-negative, got {hf}")
+            vals["hspace"] = hf
+
+        eff_left = vals.get("left", self._subplots_adjust_params.get("left"))
+        eff_right = vals.get("right", self._subplots_adjust_params.get("right"))
+        if eff_left is not None and eff_right is not None and eff_left >= eff_right:
+            raise ValueError(f"left ({eff_left}) cannot be >= right ({eff_right})")
+        eff_bottom = vals.get("bottom", self._subplots_adjust_params.get("bottom"))
+        eff_top = vals.get("top", self._subplots_adjust_params.get("top"))
+        if eff_bottom is not None and eff_top is not None and eff_bottom >= eff_top:
+            raise ValueError(f"bottom ({eff_bottom}) cannot be >= top ({eff_top})")
+
+        self._subplots_adjust_params.update(vals)
+        self._apply_subplots_adjust()
         return self
+
+    def get_size_inches(self) -> tuple[float, float]:
+        """Return the current figure size ``(width, height)`` in inches."""
+        try:
+            layout = json.loads(self._handle.layout_json())
+            fw_pt = float(layout.get("figure_width_pt", 0.0))
+            fh_pt = float(layout.get("figure_height_pt", 0.0))
+            if (
+                math.isfinite(fw_pt)
+                and fw_pt > 0.0
+                and math.isfinite(fh_pt)
+                and fh_pt > 0.0
+            ):
+                return (fw_pt / 72.0, fh_pt / 72.0)
+        except Exception:
+            pass
+        try:
+            sz = json.loads(self._handle.to_json()).get("size_in")
+            if isinstance(sz, (list, tuple)) and len(sz) == 2:
+                return (float(sz[0]), float(sz[1]))
+        except Exception:
+            pass
+        return (6.4, 4.8)
+
+    def _apply_subplots_adjust(self) -> None:
+        """Recompute and push all stored Matplotlib ``subplots_adjust`` fractions to the layout solver."""
+        params = self._subplots_adjust_params
+        if not params:
+            return
+        layout_doc: dict[str, Any] = {}
+        try:
+            layout_doc = json.loads(self._handle.layout_json())
+        except Exception:
+            layout_doc = {}
+        fw_pt = float(layout_doc.get("figure_width_pt", 0.0))
+        fh_pt = float(layout_doc.get("figure_height_pt", 0.0))
+        if not (
+            math.isfinite(fw_pt)
+            and fw_pt > 0.0
+            and math.isfinite(fh_pt)
+            and fh_pt > 0.0
+        ):
+            fig_w, fig_h = self.get_size_inches()
+            fw_pt = float(fig_w) * 72.0
+            fh_pt = float(fig_h) * 72.0
+
+        eff_left = params.get("left")
+        eff_right = params.get("right")
+        eff_bottom = params.get("bottom")
+        eff_top = params.get("top")
+
+        l_pt = eff_left * fw_pt if eff_left is not None else None
+        r_pt = (1.0 - eff_right) * fw_pt if eff_right is not None else None
+        b_pt = eff_bottom * fh_pt if eff_bottom is not None else None
+        t_pt = (1.0 - eff_top) * fh_pt if eff_top is not None else None
+
+        # Apply explicit outer margins first when any spacing ratio depends on an omitted
+        # opposite margin so `layout_json()` reports the exact actual solved edges at the
+        # current figure size instead of substituting mismatched fixed fractions.
+        if ("wspace" in params and (eff_left is None or eff_right is None)) or (
+            "hspace" in params and (eff_bottom is None or eff_top is None)
+        ):
+            self._handle.set_grid_spacing(
+                left_pad_pt=l_pt,
+                right_pad_pt=r_pt,
+                bottom_pad_pt=b_pt,
+                top_pad_pt=t_pt,
+            )
+            try:
+                layout_doc = json.loads(self._handle.layout_json())
+                fw_pt = float(layout_doc.get("figure_width_pt") or fw_pt)
+                fh_pt = float(layout_doc.get("figure_height_pt") or fh_pt)
+            except Exception:
+                pass
+
+        ax_lays = layout_doc.get("axes") or []
+
+        ws_pt: float | None = None
+        if "wspace" in params:
+            ncols = max(1, int(self._ncols))
+            left_x_pt = l_pt if l_pt is not None else 0.125 * fw_pt
+            right_x_pt = (fw_pt - r_pt) if r_pt is not None else 0.9 * fw_pt
+            if (eff_left is None or eff_right is None) and ax_lays:
+                xs0 = [
+                    float(a["plot_box"]["x"])
+                    for a in ax_lays
+                    if isinstance(a.get("plot_box"), dict)
+                ]
+                xs1 = [
+                    float(a["plot_box"]["x"]) + float(a["plot_box"]["width"])
+                    for a in ax_lays
+                    if isinstance(a.get("plot_box"), dict)
+                ]
+                if eff_left is None and xs0:
+                    left_x_pt = min(xs0)
+                if eff_right is None and xs1:
+                    right_x_pt = max(xs1)
+            avail_w_pt = max(1.0, right_x_pt - left_x_pt)
+            avg_ax_w_pt = avail_w_pt / (ncols + max(0, ncols - 1) * params["wspace"])
+            ws_pt = params["wspace"] * avg_ax_w_pt
+
+        hs_pt: float | None = None
+        if "hspace" in params:
+            nrows = max(1, int(self._nrows))
+            top_y_pt = t_pt if t_pt is not None else (1.0 - 0.88) * fh_pt
+            bottom_y_pt = (fh_pt - b_pt) if b_pt is not None else (1.0 - 0.11) * fh_pt
+            if (eff_bottom is None or eff_top is None) and ax_lays:
+                ys0 = [
+                    float(a["plot_box"]["y"])
+                    for a in ax_lays
+                    if isinstance(a.get("plot_box"), dict)
+                ]
+                ys1 = [
+                    float(a["plot_box"]["y"]) + float(a["plot_box"]["height"])
+                    for a in ax_lays
+                    if isinstance(a.get("plot_box"), dict)
+                ]
+                if eff_top is None and ys0:
+                    top_y_pt = min(ys0)
+                if eff_bottom is None and ys1:
+                    bottom_y_pt = max(ys1)
+            avail_h_pt = max(1.0, bottom_y_pt - top_y_pt)
+            avg_ax_h_pt = avail_h_pt / (nrows + max(0, nrows - 1) * params["hspace"])
+            hs_pt = params["hspace"] * avg_ax_h_pt
+
+        self._tight_effective = False
+        self._layout_options["tight"] = False
+        if ws_pt is not None:
+            self._wspace_explicit = True
+            self._wspace_derived = False
+        if hs_pt is not None:
+            self._hspace_explicit = True
+            self._hspace_derived = False
+
+        self._handle.set_grid_spacing(
+            wspace_pt=ws_pt,
+            hspace_pt=hs_pt,
+            left_pad_pt=l_pt,
+            right_pad_pt=r_pt,
+            top_pad_pt=t_pt,
+            bottom_pad_pt=b_pt,
+        )
 
     @property
     def handle(self) -> FigureHandle:
@@ -1109,8 +1359,75 @@ class Figure(_FigureMixinBase):
                 "Cannot remove an Axes that does not belong to this Figure"
             )
         ax_id = ax._id if isinstance(ax, Axes) else int(ax)
+
+        # Preserve independent figure-relative overlays (`add_axes(..., transform="figure")`
+        # and the figure-level artist overlay) when a grid subplot is deleted — including
+        # when deleting the sole/last real subplot (by retaining a fresh hidden backing host).
+        surviving_hosts = [a for a in self._axes if a._id != ax_id]
+        deleting_host = any(a._id == ax_id for a in self._axes)
+        if deleting_host:
+            new_host: Axes | None = None
+            if surviving_hosts:
+                new_host = surviving_hosts[-1]
+            elif self._added_axes or self._figure_patch_axes is not None:
+                hidden_id = int(self._handle.create_hidden_backing_host())
+                hidden_ax = Axes(
+                    self, self._handle, hidden_id, is_3d=False, _sync_rc=False
+                )
+                hidden_ax._axis_on = False
+                hidden_ax._frame_on = False
+                hidden_ax._is_internal_backing_canvas = True
+                self._axes.append(hidden_ax)
+                self._implicit_canvas_ax = hidden_ax
+                self._implicit_canvas_hidden = True
+                new_host = hidden_ax
+            if new_host is not None:
+                try:
+                    moved_ids = set(
+                        self._handle.reparent_figure_insets(ax_id, new_host._id)
+                    )
+                except ValueError:
+                    moved_ids = set()
+                if moved_ids and isinstance(ax, Axes):
+                    moved_wrappers = [
+                        ins for ins in ax._insets if int(ins._id) in moved_ids
+                    ]
+                    ax._insets = [
+                        ins for ins in ax._insets if int(ins._id) not in moved_ids
+                    ]
+                    for mw in moved_wrappers:
+                        if not any(existing is mw for existing in new_host._insets):
+                            new_host._insets.append(mw)
+
         self._axes = [a for a in self._axes if a._id != ax_id]
         self._handle.remove_axes(ax_id)
+
+        valid_ids = {int(i) for i in self._handle.all_axes_ids()}
+        self._added_axes = [a for a in self._added_axes if int(a._id) in valid_ids]
+        self._figure_axes_rects = [
+            entry
+            for entry in self._figure_axes_rects
+            if int(entry[0]._id) in valid_ids and int(entry[1]._id) in valid_ids
+        ]
+        if (
+            self._implicit_canvas_ax is not None
+            and int(self._implicit_canvas_ax._id) not in valid_ids
+        ):
+            self._implicit_canvas_ax = None
+            self._implicit_canvas_hidden = False
+        if (
+            self._figure_patch_axes is not None
+            and int(self._figure_patch_axes._id) not in valid_ids
+        ):
+            self._figure_patch_axes = None
+            self.patches.clear()
+            self.lines.clear()
+            self.artists = [
+                art
+                for art in self.artists
+                if callable(getattr(art, "get_text", None))
+                and callable(getattr(art, "get_position", None))
+            ]
 
         candidate_ids: set[int] = {ax_id}
         candidate_ids.update(self._datashade_axes.keys())
@@ -1148,6 +1465,7 @@ class Figure(_FigureMixinBase):
         }
         for cur in visited_axes:
             if cur._id in deleted_ids:
+                cur._deleted = True
                 self._live_axes_wrappers.discard(cur)
                 cur._datashade_layers.clear()
                 cur._insets.clear()
@@ -1368,6 +1686,15 @@ class Figure(_FigureMixinBase):
         self._refaspect_target = new_fig._refaspect_target
         self._refaspect_explicit = new_fig._refaspect_explicit
         self._is_fresh_figure = False
+        self._added_axes = []
+        self._implicit_canvas_hidden = False
+        self._implicit_canvas_ax = None
+        self._figure_patch_axes = None
+        self._figure_axes_rects = []
+        self._subplots_adjust_params = {}
+        self.patches.clear()
+        self.artists.clear()
+        self.lines.clear()
         self._guide_queue.clear()
         self._pending_1d_colorbars.clear()
         for sub_ds_ax in self._datashade_axes.values():
@@ -1797,6 +2124,8 @@ class Figure(_FigureMixinBase):
             self._handle.set_size_in(w_in, h_in)
             self._refwidth_target = None
             self._refheight_target = None
+            if self._subplots_adjust_params:
+                self._apply_subplots_adjust()
 
         eff_leftlabels = leftlabels if leftlabels is not None else rowlabels
         eff_toplabels = toplabels if toplabels is not None else collabels
@@ -1901,7 +2230,7 @@ class Figure(_FigureMixinBase):
 
         if axes_kwargs:
             if axs is None:
-                target_axes = self._axes
+                target_axes = self.axes
             elif isinstance(axs, Axes):
                 target_axes = [axs]
             elif isinstance(axs, AxesGrid):
@@ -1937,6 +2266,8 @@ class Figure(_FigureMixinBase):
         self._handle.set_size_in(width_in, height_in)
         self._refwidth_target = None
         self._refheight_target = None
+        if self._subplots_adjust_params:
+            self._apply_subplots_adjust()
         return self
 
     def apply_journal(
@@ -1984,14 +2315,33 @@ class Figure(_FigureMixinBase):
         return self
 
     def clear(self) -> Figure:
-        """Clear all axes contents, external overlays, guide queues, and suptitle on this figure."""
+        """Clear all axes contents, overlays, figure artists, guide queues, and suptitle on this figure."""
+        was_implicit_canvas = bool(self._implicit_canvas_hidden)
+        internal_backing_ids = {
+            int(a._id)
+            for a in self._axes
+            if getattr(a, "_is_internal_backing_canvas", False)
+        }
         for sub_ax in list(self._datashade_axes.values()):
             if self._axes_id_exists(sub_ax._id):
-                sub_ax.cla()
+                sub_ax.cla(_clear_figure_insets=True)
             elif hasattr(sub_ax, "_datashade_layers"):
                 sub_ax._datashade_layers.clear()
         for ax in self._axes:
-            ax.cla()
+            ax.cla(_clear_figure_insets=True)
+        for ax in self._added_axes:
+            ax._deleted = True
+        if self._figure_patch_axes is not None:
+            self._figure_patch_axes._deleted = True
+        self._added_axes.clear()
+        self._figure_patch_axes = None
+        self._figure_axes_rects.clear()
+        self.patches.clear()
+        self.artists.clear()
+        self.lines.clear()
+        if hasattr(self, "texts"):
+            self.texts.clear()
+        self._handle.clear_figure_annotations()
         for attr, rec_attr in (
             ("_custom_arrow_axes", "_custom_arrows"),
             ("_fancy_arrow_axes", "_fancy_arrows"),
@@ -2010,6 +2360,16 @@ class Figure(_FigureMixinBase):
         self._datashade_axes.clear()
         self._handle.prune_datashade_colormaps(keep_colormaps=[])
         self._handle.set_suptitle(None)
+        if was_implicit_canvas and self._axes:
+            self._hide_implicit_canvas()
+            self._is_fresh_figure = True
+        for ax in self._axes:
+            if int(ax._id) in internal_backing_ids:
+                ax.set_axis_off()
+                ax._is_internal_backing_canvas = True
+                self._handle.set_axes_visibility(
+                    ax._id, axis_on=False, internal_backing_canvas=True
+                )
         return self
 
     def add_subplot(self, *args: Any, **kwargs: Any) -> Axes:
@@ -2181,22 +2541,238 @@ class Figure(_FigureMixinBase):
             self._attach_live_sync()
         return ax
 
+    def _is_untouched_implicit_canvas(self, ax: Axes) -> bool:
+        """Return True when ``ax`` is an untouched implicit canvas created by ``plt.figure()``."""
+        if ax._current_series_count() > 0:
+            return False
+        if ax.patches or ax.lines or ax.texts or ax.collections or ax._format_meta:
+            return False
+        return True
+
+    def _hide_implicit_canvas(self) -> None:
+        """Hide the implicit 1x1 backing axes created by ``plt.figure()`` cleanly."""
+        if not self._axes:
+            return
+        base = self._axes[0]
+        base.set_axis_off()
+        base._is_internal_backing_canvas = True
+        self._handle.set_axes_visibility(
+            base._id, axis_on=False, internal_backing_canvas=True
+        )
+        self._implicit_canvas_hidden = True
+        self._implicit_canvas_ax = base
+        self._is_fresh_figure = False
+
+    def _ensure_figure_overlay_axes(self) -> Axes:
+        """Lazily create a transparent full-canvas [0, 1]^2 overlay axes for figure-level artists."""
+        if self._figure_patch_axes is not None and self._axes_id_exists(
+            self._figure_patch_axes._id
+        ):
+            return self._figure_patch_axes
+        if not self._axes:
+            self.subplots(1, 1)
+            self._hide_implicit_canvas()
+        elif (
+            self._is_fresh_figure
+            and not self._implicit_canvas_hidden
+            and self._is_untouched_implicit_canvas(self._axes[0])
+        ):
+            self._hide_implicit_canvas()
+        host = self._axes[-1]
+        overlay = host.inset_axes(
+            [0.0, 0.0, 1.0, 1.0],
+            transform="figure",
+            indicate_zoom=False,
+            _is_figure_artist_overlay=True,
+        )
+        overlay.format(
+            xlim=(0.0, 1.0),
+            ylim=(0.0, 1.0),
+            xmargin=0.0,
+            ymargin=0.0,
+        )
+        overlay.set_axis_off()
+        overlay._is_figure_overlay = True
+        self._figure_patch_axes = overlay
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(overlay._handle, _LiveSyncHandle)
+        ):
+            self._attach_live_sync()
+        return overlay
+
+    def add_patch(self, patch: Any) -> Any:
+        """Render a Plotato or Matplotlib ``Patch`` in figure-fraction coordinates across the figure.
+
+        Parameters
+        ----------
+        patch : Patch
+            Plotato ``Patch`` or duck-typed ``matplotlib.patches.Patch`` object
+            specified in figure-fraction ``[0, 1]^2`` coordinates (or with an
+            explicit ``transform``).
+
+        Returns
+        -------
+        Any
+            The added patch object.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> from plotato.patches import Rectangle
+        >>> fig.add_patch(Rectangle((0.02, 0.02), 0.96, 0.96, fc="none", ec="#1f77b4", lw=1.5))
+        """
+        from .patches import draw_patch as _draw_patch
+
+        if any(existing is patch for existing in self.patches):
+            return patch
+        self.patches.append(patch)
+        if not any(existing is patch for existing in self.artists):
+            self.artists.append(patch)
+        overlay = self._ensure_figure_overlay_axes()
+        _draw_patch(overlay, patch)
+        return patch
+
+    def add_artist(self, artist: Any) -> Any:
+        """Render a figure-level ``Patch``, ``Line2D``, or ``Text`` artist onto this figure.
+
+        Parameters
+        ----------
+        artist : Any
+            Plotato or Matplotlib ``Patch``, ``Line2D``, or ``Text`` artist.
+
+        Returns
+        -------
+        Any
+            The added artist object.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> from plotato.patches import Line2D
+        >>> fig.add_artist(Line2D([0.05, 0.95], [0.96, 0.96], color="#333333", lw=1.2))
+        """
+        from .patches import Line2D as _Line2D
+        from .patches import Patch as _Patch
+        from .patches import _extract_artist_transform
+        from .patches import draw_artist as _draw_artist
+
+        cls_name = type(artist).__name__
+        if (
+            isinstance(artist, _Patch)
+            or cls_name
+            in {
+                "Rectangle",
+                "Circle",
+                "Ellipse",
+                "Polygon",
+                "RegularPolygon",
+                "Wedge",
+                "Arc",
+                "FancyBboxPatch",
+                "FancyArrowPatch",
+                "Patch",
+            }
+            or callable(getattr(artist, "get_facecolor", None))
+        ):
+            return self.add_patch(artist)
+
+        if any(existing is artist for existing in self.artists):
+            return artist
+        self.artists.append(artist)
+
+        if (
+            isinstance(artist, _Line2D)
+            or cls_name == "Line2D"
+            or (
+                callable(getattr(artist, "get_xdata", None))
+                and callable(getattr(artist, "get_ydata", None))
+            )
+        ):
+            if not any(existing is artist for existing in self.lines):
+                self.lines.append(artist)
+            overlay = self._ensure_figure_overlay_axes()
+            _draw_artist(overlay, artist)
+            return artist
+
+        if callable(getattr(artist, "get_text", None)) and callable(
+            getattr(artist, "get_position", None)
+        ):
+            if (
+                self._axes
+                and self._is_fresh_figure
+                and not self._implicit_canvas_hidden
+                and self._is_untouched_implicit_canvas(self._axes[0])
+            ):
+                self._hide_implicit_canvas()
+            pos = artist.get_position()
+            tx, ty = float(pos[0]), float(pos[1])
+            get_col = getattr(artist, "get_color", None)
+            get_fs = getattr(artist, "get_fontsize", None)
+            get_ha = getattr(artist, "get_ha", None) or getattr(
+                artist, "get_horizontalalignment", None
+            )
+            get_va = getattr(artist, "get_va", None) or getattr(
+                artist, "get_verticalalignment", None
+            )
+            get_wt = getattr(artist, "get_fontweight", None) or getattr(
+                artist, "get_weight", None
+            )
+            get_rot = getattr(artist, "get_rotation", None)
+            self.text(
+                tx,
+                ty,
+                str(artist.get_text()),
+                color=get_col() if callable(get_col) else None,
+                fontsize=get_fs() if callable(get_fs) else None,
+                ha=get_ha() if callable(get_ha) else None,
+                va=get_va() if callable(get_va) else None,
+                weight=get_wt() if callable(get_wt) else None,
+                rotation=get_rot() if callable(get_rot) else None,
+                transform=_extract_artist_transform(artist),
+            )
+            return artist
+
+        return artist
+
     def add_axes(self, rect: Sequence[float], **kwargs: Any) -> Axes:
-        """Create an inset/positioned `Axes` at `rect = [x, y, width, height]` in figure fraction."""
+        """Create a positioned ``Axes`` at ``rect = [left, bottom, width, height]`` in figure fraction."""
         if len(rect) != 4:
             raise ValueError(
                 f"add_axes rect must have 4 elements [x, y, w, h], got {len(rect)}"
             )
+        if not self._axes:
+            self.subplots(1, 1)
+            self._hide_implicit_canvas()
+        elif (
+            self._is_fresh_figure
+            and not self._implicit_canvas_hidden
+            and self._is_untouched_implicit_canvas(self._axes[0])
+        ):
+            self._hide_implicit_canvas()
         proj = kwargs.pop("projection", kwargs.pop("proj", None))
         proj_kw = kwargs.pop("proj_kw", None)
         zoom = kwargs.pop("indicate_zoom", kwargs.pop("zoom", False))
-        ax = self._axes[0].inset_axes(list(rect), indicate_zoom=bool(zoom))
+        transform = kwargs.pop("transform", "figure")
+        frameon = kwargs.pop("frameon", kwargs.pop("frame_on", None))
+        rect_vals = [float(v) for v in rect]
+        host = self._axes[0]
+        ax = host.inset_axes(
+            rect_vals,
+            transform=transform,
+            indicate_zoom=bool(zoom),
+            _is_positioned_axes=True,
+        )
+        self._added_axes.append(ax)
         if proj is not None:
             _apply_axes_projection(
                 ax, self._handle, proj, proj_kw, None, None, None, None, None
             )
         if kwargs:
             ax.format(**kwargs)
+        if frameon is not None:
+            ax.set_frame_on(bool(frameon))
         if (
             self._live_viewer is not None
             and self._live_viewer.is_alive()

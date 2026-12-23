@@ -404,7 +404,9 @@ def _wrap_composed_handle(
     cells: list[tuple[int, int, int, int]] = []
     panels_meta: list[list[tuple[str, int]]] = []
     for ax_id, cell, is_3d, panels in axes_meta:
-        axes_list.append(Axes(None, handle, int(ax_id), is_3d=bool(is_3d)))
+        axes_list.append(
+            Axes(None, handle, int(ax_id), is_3d=bool(is_3d), _sync_rc=False)
+        )
         cells.append((int(cell[0]), int(cell[1]), int(cell[2]), int(cell[3])))
         panels_meta.append([(str(side), int(pid)) for side, pid in panels])
 
@@ -418,9 +420,10 @@ def _wrap_composed_handle(
     dst_axes_by_id: dict[int, Axes] = {}
     for ax, p_list in zip(fig._axes, panels_meta):
         ax._figure = fig
+        fig._live_axes_wrappers.add(ax)
         dst_axes_by_id[int(ax._id)] = ax
         for side, pid in p_list:
-            pax = Axes(fig, handle, pid)
+            pax = Axes(fig, handle, pid, _sync_rc=False)
             pax._panel_side = side
             pax._panel_parent = ax
             ax._panel_dict.setdefault(side, []).append(pax)
@@ -431,6 +434,7 @@ def _wrap_composed_handle(
         fig._text_mode_explicit = True
     if handle.get_typst_preamble() is not None:
         fig._typst_preamble_explicit = True
+    dst_axes_by_id.update(fig._reconstruct_figure_roles_from_spec())
 
     # Rebind live FancyArrowPatch & custom arrow records across ALL source axes
     # (top-level axes, panels, twins, and insets) using exact recursive DFS ID lockstep.

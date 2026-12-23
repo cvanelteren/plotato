@@ -405,6 +405,9 @@ fn exhaustive_nested_id_guide_colormap_and_annotation_remapping() {
     let inset_ax = AxesSpec::new(3, f1.axes[0].cell);
     f1.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,
