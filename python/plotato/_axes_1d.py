@@ -966,6 +966,101 @@ class _Axes1DMixin:
             )
             return _ArtistList(self, created_handles)
 
+        if transform is not None:
+            from .patches import (
+                _needs_point_transform,
+                _register_transformed_patch_record,
+                _transform_points,
+            )
+
+            if _needs_point_transform(self, transform):
+                x_raw_arr = np.asarray(x, dtype=np.float64).ravel()
+                y_raw_arr = (
+                    np.asarray(y, dtype=np.float64).ravel()
+                    if y is not None
+                    else np.arange(x_raw_arr.size, dtype=np.float64)
+                )
+                n_pt = min(x_raw_arr.size, y_raw_arr.size)
+                raw_pts = [
+                    (float(x_raw_arr[i]), float(y_raw_arr[i])) for i in range(n_pt)
+                ]
+                conv_pts = _transform_points(self, raw_pts, transform)
+                use_col = (
+                    resolved_color
+                    if resolved_color is not None
+                    else (
+                        call_colors[0]
+                        if call_colors
+                        else self._handle.next_cycle_color(self._id)
+                    )
+                )
+                lbl_str = (
+                    eff_label
+                    if isinstance(eff_label, str) or eff_label is None
+                    else str(eff_label)
+                )
+                s_idx = self._handle.add_line(
+                    self._id,
+                    np.asarray([p[0] for p in conv_pts], dtype=np.float64),
+                    np.asarray([p[1] for p in conv_pts], dtype=np.float64),
+                    label=lbl_str,
+                    color=use_col,
+                    linewidth=resolved_lw,
+                    linestyle=resolved_ls_str,
+                    marker=resolved_mk,
+                    markersize=resolved_ms,
+                    markerfacecolor=resolved_mfc,
+                    markeredgecolor=resolved_mec,
+                    markeredgewidth=resolved_mew,
+                    dash_pattern=resolved_dash_pattern,
+                    dash_offset=resolved_dash_offset,
+                    capstyle=resolved_capstyle,
+                    alpha=float(alpha),
+                    step=resolved_step,
+                    zorder=zorder,
+                    exclude_from_bounds=True,
+                )
+                if s_idx is not None:
+                    _register_transformed_patch_record(
+                        self,
+                        {
+                            "owner_handle": self._handle,
+                            "layout_key": None,
+                            "raw_pts": raw_pts,
+                            "transform": transform,
+                            "patch_idx": None,
+                            "line_idx": s_idx,
+                            "closed_line": False,
+                        },
+                    )
+                created_handles.append(
+                    _ArtistHandle(
+                        self,
+                        kind="line",
+                        label=lbl_str,
+                        color=use_col,
+                        linewidth=resolved_lw,
+                        linestyle=resolved_ls_str,
+                        marker=resolved_mk,
+                        markersize=resolved_ms,
+                        markerfacecolor=resolved_mfc,
+                        markeredgecolor=resolved_mec,
+                        markeredgewidth=resolved_mew,
+                        drawstyle=resolved_step,
+                        alpha=float(alpha),
+                        series_idx=s_idx,
+                    )
+                )
+                self.lines.extend(created_handles)
+                self._maybe_add_guides(
+                    None,
+                    colorbar=colorbar,
+                    colorbar_kw=colorbar_kw,
+                    legend=legend,
+                    legend_kw=legend_kw,
+                )
+                return _ArtistList(self, created_handles)
+
         has_stat_reduction = bool(eff_means or eff_medians) or any(
             v is not None and v is not False
             for v in (
@@ -1895,6 +1990,112 @@ class _Axes1DMixin:
                     alpha=eff_alpha,
                 )
             )
+
+        if transform is not None:
+            from .patches import (
+                _needs_point_transform,
+                _next_series_idx,
+                _register_transformed_patch_record,
+                _transform_points,
+            )
+
+            if _needs_point_transform(self, transform):
+                x_raw_arr = np.asarray(x, dtype=np.float64).ravel()
+                y_raw_arr = (
+                    np.asarray(y, dtype=np.float64).ravel()
+                    if y is not None
+                    else np.arange(x_raw_arr.size, dtype=np.float64)
+                )
+                n_pt = min(x_raw_arr.size, y_raw_arr.size)
+                raw_pts = [
+                    (float(x_raw_arr[i]), float(y_raw_arr[i])) for i in range(n_pt)
+                ]
+                # Validate transform ownership immediately (e.g., cross-figure checks)
+                _transform_points(self, raw_pts, transform)
+                mappable_tf: Mappable | None = None
+                if c_values is not None:
+                    mappable_tf = _scatter_mappable(c_values)
+                    use_cmap_tf: str | None = mappable_tf.colormap
+                    use_vmin_tf: float | None = mappable_tf.vmin
+                    use_vmax_tf: float | None = mappable_tf.vmax
+                else:
+                    use_cmap_tf = (
+                        self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
+                        if (raw_cmap is not None or cmap_kw)
+                        else None
+                    )
+                    use_vmin_tf, use_vmax_tf = self._apply_norm_and_bounds(
+                        norm, vmin, vmax
+                    )
+                use_col_tf = (
+                    resolved_color
+                    if resolved_color is not None
+                    else (
+                        call_colors[0]
+                        if call_colors
+                        else self._handle.next_cycle_color(self._id)
+                    )
+                )
+                lbl_str_tf = (
+                    eff_label
+                    if isinstance(eff_label, str) or eff_label is None
+                    else str(eff_label)
+                )
+                scatter_idx = _next_series_idx(self)
+                # Emit NaN placeholders so non-data scatter never pollutes autoscaled data bounds;
+                # sync_transformed_patches_in_spec resolves live coordinates before every render.
+                nan_arr = np.full(n_pt, np.nan, dtype=np.float64)
+                self._handle.add_scatter(
+                    self._id,
+                    nan_arr,
+                    nan_arr,
+                    sizes=eff_s,
+                    color=use_col_tf,
+                    c_values=c_values,
+                    colormap=use_cmap_tf,
+                    vmin=use_vmin_tf,
+                    vmax=use_vmax_tf,
+                    marker=marker,
+                    edgecolor=resolved_ec,
+                    edgewidth=resolved_ew,
+                    alpha=eff_alpha,
+                    label=lbl_str_tf,
+                    zorder=zorder,
+                )
+                if scatter_idx is not None:
+                    _register_transformed_patch_record(
+                        self,
+                        {
+                            "owner_handle": self._handle,
+                            "layout_key": None,
+                            "raw_pts": raw_pts,
+                            "transform": transform,
+                            "patch_idx": None,
+                            "line_idx": None,
+                            "scatter_idx": scatter_idx,
+                            "closed_line": False,
+                        },
+                    )
+                self._maybe_add_guides(
+                    mappable_tf,
+                    colorbar=colorbar,
+                    colorbar_kw=colorbar_kw,
+                    legend=legend,
+                    legend_kw=legend_kw,
+                )
+                return (
+                    mappable_tf
+                    if mappable_tf is not None
+                    else _ArtistHandle(
+                        self,
+                        kind="marker",
+                        label=lbl_str_tf,
+                        color=use_col_tf,
+                        edgecolor=resolved_ec,
+                        sizes=eff_s,
+                        alpha=eff_alpha,
+                    )
+                )
 
         has_stat_reduction = bool(eff_means or eff_medians) or any(
             v is not None and v is not False

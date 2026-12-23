@@ -84,6 +84,10 @@ class _AxesFormatMixin:
                             w_ax._custom_arrows.clear()
                         if hasattr(w_ax, "_fancy_arrows"):
                             w_ax._fancy_arrows.clear()
+                        if hasattr(w_ax, "_transformed_patches"):
+                            w_ax._transformed_patches.clear()
+                        if hasattr(w_ax, "_blended_annotations"):
+                            w_ax._blended_annotations.clear()
                         if w_id != int(self._id):
                             fig._live_axes_wrappers.discard(w_ax)
             if hasattr(fig, "_external_slots"):
@@ -136,6 +140,8 @@ class _AxesFormatMixin:
             for attr, rec_attr in (
                 ("_custom_arrow_axes", "_custom_arrows"),
                 ("_fancy_arrow_axes", "_fancy_arrows"),
+                ("_blended_annotation_axes", "_blended_annotations"),
+                ("_transformed_patch_axes", "_transformed_patches"),
             ):
                 tracked = getattr(fig, attr, None)
                 if isinstance(tracked, list):
@@ -159,6 +165,10 @@ class _AxesFormatMixin:
                 lst.clear()
         self._custom_arrows.clear()
         self._fancy_arrows.clear()
+        self._blended_annotations.clear()
+        self._transformed_patches.clear()
+        self._scatter_pinned_xlim = None
+        self._scatter_pinned_ylim = None
         self.lines.clear()
         self.collections.clear()
         self.patches.clear()

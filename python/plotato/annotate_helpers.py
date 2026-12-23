@@ -15,9 +15,11 @@ from .colors import parse_color_rgba, rgba_to_hex
 from .data import coerce_coord_scalar
 
 __all__ = [
+    "_register_blended_annotation_record",
     "_register_custom_arrow_record",
     "draw_styled_arrow",
     "resolve_coord",
+    "sync_blended_annotations_in_spec",
     "sync_custom_arrows_in_spec",
 ]
 
@@ -249,6 +251,77 @@ def _normalize_coord_name(name: Any) -> str:
     return " ".join(str(name).strip().lower().replace("_", " ").split())
 
 
+def _get_axes_scale_and_inversion(ax: Any) -> tuple[Any, Any, bool, bool]:
+    """Return ``(xscale_spec, yscale_spec, invert_x, invert_y)`` for ``ax`` (including twins)."""
+    invert_x = bool(getattr(ax, "_invert_x", False))
+    invert_y = bool(getattr(ax, "_invert_y", False))
+    handle = getattr(ax, "_handle", None)
+    axes_id = getattr(ax, "_id", None)
+    if handle is not None and axes_id is not None and hasattr(handle, "to_json"):
+        with contextlib.suppress(
+            TypeError, ValueError, KeyError, AttributeError, RuntimeError
+        ):
+            from .patches import _find_axes_spec_and_host
+
+            spec_doc = json.loads(handle.to_json())
+            ax_spec, host_spec, tw_kind = _find_axes_spec_and_host(
+                spec_doc, int(axes_id)
+            )
+            if isinstance(ax_spec, Mapping):
+                cfg = ax_spec.get("config") or {}
+                host_cfg = (
+                    (host_spec.get("config") or {})
+                    if isinstance(host_spec, Mapping)
+                    else {}
+                )
+                if isinstance(cfg, Mapping):
+                    if tw_kind == "TwinX" and isinstance(host_cfg, Mapping):
+                        return (
+                            host_cfg.get("xscale", "Linear"),
+                            cfg.get("yscale", "Linear"),
+                            bool(host_cfg.get("invert_x", invert_x)),
+                            bool(cfg.get("invert_y", invert_y)),
+                        )
+                    if tw_kind == "TwinY" and isinstance(host_cfg, Mapping):
+                        return (
+                            cfg.get("xscale", "Linear"),
+                            host_cfg.get("yscale", "Linear"),
+                            bool(cfg.get("invert_x", invert_x)),
+                            bool(host_cfg.get("invert_y", invert_y)),
+                        )
+                    return (
+                        cfg.get("xscale", "Linear"),
+                        cfg.get("yscale", "Linear"),
+                        bool(cfg.get("invert_x", invert_x)),
+                        bool(cfg.get("invert_y", invert_y)),
+                    )
+    return ("Linear", "Linear", invert_x, invert_y)
+
+
+def _frac_to_data_coord(
+    frac: float,
+    lo: float,
+    hi: float,
+    scale_spec: Any = None,
+    inverted: bool = False,
+) -> float:
+    """Convert axes fraction ``frac`` to data coordinate, respecting log/symlog/power/logit scales."""
+    if scale_spec is None or scale_spec == "Linear":
+        return lo + frac * (hi - lo)
+    from .patches import _scale_forward_scalar, _scale_inverse_scalar
+
+    s_lo, s_hi = (hi, lo) if lo > hi else (lo, hi)
+    eff_inv = bool(inverted) or (lo > hi)
+    u = (1.0 - frac) if eff_inv else frac
+    f0 = _scale_forward_scalar(s_lo, scale_spec)
+    f1 = _scale_forward_scalar(s_hi, scale_spec)
+    if math.isfinite(f0) and math.isfinite(f1) and abs(f1 - f0) > 1e-15:
+        out = _scale_inverse_scalar(f0 + u * (f1 - f0), scale_spec)
+        if math.isfinite(out):
+            return out
+    return lo + frac * (hi - lo)
+
+
 def _resolve_axis_coord(
     val: float,
     coord: str,
@@ -260,6 +333,8 @@ def _resolve_axis_coord(
     *,
     box_origin_pt: float = 0.0,
     fig_span_pt: float | None = None,
+    scale_spec: Any = None,
+    inverted: bool = False,
 ) -> float:
     key = _normalize_coord_name(coord)
     span = hi - lo
@@ -267,10 +342,14 @@ def _resolve_axis_coord(
     if key == "data":
         return val
     if key in ("axes fraction", "axes"):
-        return lo + val * span
+        return _frac_to_data_coord(
+            val, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
     if key in ("figure fraction", "figure"):
         ax_frac = (val * eff_fig_span - box_origin_pt) / span_pt
-        return lo + ax_frac * span
+        return _frac_to_data_coord(
+            ax_frac, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
     if key == "offset points":
         return ref_val + val * (span / span_pt)
     if key == "offset pixels":
@@ -279,19 +358,79 @@ def _resolve_axis_coord(
         return lo + val * (span / span_pt)
     if key == "figure points":
         ax_frac = (val - box_origin_pt) / span_pt
-        return lo + ax_frac * span
+        return _frac_to_data_coord(
+            ax_frac, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
     if key == "axes pixels":
         return lo + (val * 72.0 / dpi) * (span / span_pt)
     if key == "figure pixels":
         ax_frac = (val * 72.0 / dpi - box_origin_pt) / span_pt
-        return lo + ax_frac * span
+        return _frac_to_data_coord(
+            ax_frac, lo, hi, scale_spec=scale_spec, inverted=inverted
+        )
     raise ValueError(f"Unsupported coordinate system: {coord!r}")
+
+
+def _coord_spec_for_axis(ax: Any, spec: Any, axis: str) -> tuple[str, Any]:
+    """Normalize a single-axis coordinate spec (str or Transform) to ``(coord_name, owner_ax)``."""
+    if isinstance(spec, str):
+        return (spec, None)
+    from ._axes_helpers import (
+        _classify_transform,
+        _validate_transform_object,
+        _validate_transform_owner,
+    )
+
+    _validate_transform_object(spec, target_ax=ax)
+    kind, owner = _classify_transform(spec, target_ax=ax)
+    _validate_transform_owner(kind, owner, target_ax=ax)
+    if kind == "data":
+        return ("data", owner)
+    if kind == "axes":
+        return ("axes fraction", owner)
+    if kind == "figure":
+        return ("figure fraction", None)
+    if kind == "xaxis":
+        return ("data" if axis == "x" else "axes fraction", owner)
+    if kind == "yaxis":
+        return ("axes fraction" if axis == "x" else "data", owner)
+    raise ValueError(f"Unsupported coordinate system: {spec!r}")
+
+
+def _data_to_axes_frac(
+    val: float,
+    lo: float,
+    hi: float,
+    scale_spec: Any = None,
+    inverted: bool = False,
+) -> float:
+    """Convert a data coordinate ``val`` on ``[lo, hi]`` to axes fraction ``[0, 1]``."""
+    if scale_spec is None or scale_spec == "Linear":
+        span = hi - lo
+        return (val - lo) / span if abs(span) > 1e-12 else 0.0
+    from .patches import _scale_forward_scalar
+
+    s_lo, s_hi = (hi, lo) if lo > hi else (lo, hi)
+    eff_inv = bool(inverted) or (lo > hi)
+    f0 = _scale_forward_scalar(s_lo, scale_spec)
+    f1 = _scale_forward_scalar(s_hi, scale_spec)
+    fv = _scale_forward_scalar(val, scale_spec)
+    if (
+        math.isfinite(f0)
+        and math.isfinite(f1)
+        and math.isfinite(fv)
+        and abs(f1 - f0) > 1e-15
+    ):
+        u = (fv - f0) / (f1 - f0)
+        return (1.0 - u) if eff_inv else u
+    span = hi - lo
+    return (val - lo) / span if abs(span) > 1e-12 else 0.0
 
 
 def resolve_coord(
     ax: Any,
     pt: Sequence[float],
-    coords: str | Sequence[str] = "data",
+    coords: Any = "data",
     *,
     ref_xy: Sequence[float] | None = None,
 ) -> tuple[float, float]:
@@ -304,9 +443,10 @@ def resolve_coord(
     pt
         2-element sequence ``(x, y)`` in the coordinate system specified by ``coords``.
     coords
-        Coordinate system string or a 2-tuple ``(xcoords, ycoords)``. Supported names:
-        ``"data"``, ``"axes fraction"`` / ``"axes"``, ``"figure fraction"``,
-        ``"offset points"``, ``"offset pixels"``, ``"axes points"``, ``"axes pixels"``.
+        Coordinate system string, Plotato Transform proxy (``ax.transData``,
+        ``ax.transAxes``, ``fig.transFigure``, ``ax.get_xaxis_transform()``,
+        ``ax.get_yaxis_transform()``, or any transform with ``.transform()``),
+        or a 2-tuple ``(xcoords, ycoords)``.
     ref_xy
         Reference point ``(x, y)`` in data coordinates used by ``"offset points"`` and
         ``"offset pixels"``. Defaults to ``(0.0, 0.0)`` when omitted.
@@ -314,23 +454,98 @@ def resolve_coord(
     if len(pt) != 2:
         raise ValueError(f"pt must be a 2-element sequence, got length {len(pt)}")
 
+    # Handle single Transform object (Plotato proxy or arbitrary .transform() object)
+    if not isinstance(coords, (str, tuple, list)):
+        from ._axes_helpers import (
+            _classify_transform,
+            _validate_transform_object,
+            _validate_transform_owner,
+        )
+
+        _validate_transform_object(coords, target_ax=ax)
+        tf_kind, tf_owner = _classify_transform(coords, target_ax=ax)
+        _validate_transform_owner(tf_kind, tf_owner, target_ax=ax)
+        if tf_kind is None:
+            tf_fn = getattr(coords, "transform", None)
+            if callable(tf_fn):
+                px = np.asarray(
+                    tf_fn((float(pt[0]), float(pt[1]))), dtype=np.float64
+                ).ravel()
+                inv_pt = np.asarray(
+                    ax.transData.inverted().transform(px[:2]), dtype=np.float64
+                ).ravel()
+                return (float(inv_pt[0]), float(inv_pt[1]))
+            raise ValueError(f"Unsupported coordinate system: {coords!r}")
+
+        # Cross-axes transform on the same Figure: convert owner coords -> figure pt -> target ax data
+        if (
+            tf_owner is not None
+            and tf_owner is not ax
+            and tf_kind in ("data", "axes", "xaxis", "yaxis")
+        ):
+            o_left, o_bot, o_w, o_h, fig_w, fig_h, _ = _get_layout_metrics_pt(tf_owner)
+            (ox0, ox1), (oy0, oy1) = _get_axes_bounds(tf_owner)
+            o_xs, o_ys, o_ix, o_iy = _get_axes_scale_and_inversion(tf_owner)
+            raw_x = (
+                coerce_coord_scalar(pt[0])
+                if tf_kind in ("data", "xaxis")
+                else float(pt[0])
+            )
+            raw_y = (
+                coerce_coord_scalar(pt[1])
+                if tf_kind in ("data", "yaxis")
+                else float(pt[1])
+            )
+            u_o = (
+                _data_to_axes_frac(raw_x, ox0, ox1, o_xs, o_ix)
+                if tf_kind in ("data", "xaxis")
+                else raw_x
+            )
+            v_o = (
+                _data_to_axes_frac(raw_y, oy0, oy1, o_ys, o_iy)
+                if tf_kind in ("data", "yaxis")
+                else raw_y
+            )
+            fig_x = (o_left + u_o * o_w) / fig_w
+            fig_y = (o_bot + v_o * o_h) / fig_h
+            return resolve_coord(ax, (fig_x, fig_y), "figure fraction", ref_xy=ref_xy)
+
+        if tf_kind == "data":
+            return (coerce_coord_scalar(pt[0]), coerce_coord_scalar(pt[1]))
+        if tf_kind == "axes":
+            coords = "axes fraction"
+        elif tf_kind == "figure":
+            coords = "figure fraction"
+        elif tf_kind == "xaxis":
+            coords = ("data", "axes fraction")
+        elif tf_kind == "yaxis":
+            coords = ("axes fraction", "data")
+
     if isinstance(coords, (tuple, list)):
         if len(coords) != 2:
             raise ValueError(
                 f"Mixed coords tuple must have length 2, got length {len(coords)}"
             )
-        x_coord, y_coord = str(coords[0]), str(coords[1])
+        x_coord, x_owner = _coord_spec_for_axis(ax, coords[0], "x")
+        y_coord, y_owner = _coord_spec_for_axis(ax, coords[1], "y")
     else:
         x_coord = y_coord = str(coords)
+        x_owner = y_owner = None
 
     x_key = _normalize_coord_name(x_coord)
     y_key = _normalize_coord_name(y_coord)
     px = coerce_coord_scalar(pt[0]) if x_key == "data" else float(pt[0])
     py = coerce_coord_scalar(pt[1]) if y_key == "data" else float(pt[1])
-    if x_key == "data" and y_key == "data":
+    if (
+        x_key == "data"
+        and y_key == "data"
+        and (x_owner is None or x_owner is ax)
+        and (y_owner is None or y_owner is ax)
+    ):
         return (px, py)
 
     (x0, x1), (y0, y1) = _get_axes_bounds(ax)
+    xscale, yscale, inv_x, inv_y = _get_axes_scale_and_inversion(ax)
     box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, dpi = (
         _get_layout_metrics_pt(ax)
     )
@@ -342,6 +557,22 @@ def resolve_coord(
     else:
         ref_x, ref_y = 0.0, 0.0
 
+    # If a tuple element came from a different axes on the same figure, convert via figure fraction
+    if x_owner is not None and x_owner is not ax:
+        o_left, _, o_w, _, o_fw, _, _ = _get_layout_metrics_pt(x_owner)
+        (ox0, ox1), _ = _get_axes_bounds(x_owner)
+        o_xs, _, o_ix, _ = _get_axes_scale_and_inversion(x_owner)
+        u_o = _data_to_axes_frac(px, ox0, ox1, o_xs, o_ix) if x_key == "data" else px
+        px = (o_left + u_o * o_w) / o_fw
+        x_coord = "figure fraction"
+    if y_owner is not None and y_owner is not ax:
+        _, o_bot, _, o_h, _, o_fh, _ = _get_layout_metrics_pt(y_owner)
+        _, (oy0, oy1) = _get_axes_bounds(y_owner)
+        _, o_ys, _, o_iy = _get_axes_scale_and_inversion(y_owner)
+        v_o = _data_to_axes_frac(py, oy0, oy1, o_ys, o_iy) if y_key == "data" else py
+        py = (o_bot + v_o * o_h) / o_fh
+        y_coord = "figure fraction"
+
     rx = _resolve_axis_coord(
         px,
         x_coord,
@@ -352,6 +583,8 @@ def resolve_coord(
         ref_x,
         box_origin_pt=box_left_pt,
         fig_span_pt=fig_w_pt,
+        scale_spec=xscale,
+        inverted=inv_x,
     )
     ry = _resolve_axis_coord(
         py,
@@ -363,6 +596,8 @@ def resolve_coord(
         ref_y,
         box_origin_pt=box_bottom_pt,
         fig_span_pt=fig_h_pt,
+        scale_spec=yscale,
+        inverted=inv_y,
     )
     return (float(rx), float(ry))
 
@@ -1161,6 +1396,163 @@ def _collect_custom_arrow_axes(fig: Any) -> list[Any]:
                 _visit(a)
         fig._custom_arrow_axes = kept
     return [a for a in live if getattr(a, "_custom_arrows", None)]
+
+
+def _register_blended_annotation_record(ax: Any, record: dict[str, Any]) -> None:
+    """Attach a live blended-transform annotation record on ``ax`` for post-layout sync."""
+    if not hasattr(ax, "_blended_annotations"):
+        ax._blended_annotations = []
+    ax._blended_annotations.append(record)
+    fig = getattr(ax, "_figure", None)
+    if fig is not None:
+        tracked = getattr(fig, "_blended_annotation_axes", None)
+        if tracked is None:
+            tracked = []
+            fig._blended_annotation_axes = tracked
+        if not any(existing is ax for existing in tracked):
+            tracked.append(ax)
+
+
+def _collect_blended_annotation_axes(fig: Any) -> list[Any]:
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return []
+    live: list[Any] = []
+    seen: set[int] = set()
+
+    def _visit(ax_obj: Any) -> None:
+        if ax_obj is None or id(ax_obj) in seen:
+            return
+        if getattr(ax_obj, "_handle", None) is not fig_handle:
+            return
+        seen.add(id(ax_obj))
+        live.append(ax_obj)
+        pdict = getattr(ax_obj, "_panel_dict", None)
+        if isinstance(pdict, dict):
+            for plist in pdict.values():
+                for pax in plist:
+                    _visit(pax)
+        for child_attr in (
+            "_insets",
+            "_panels",
+            "_twins",
+            "_twin_axes",
+            "_extra_twins",
+        ):
+            children = getattr(ax_obj, child_attr, None)
+            if isinstance(children, (list, tuple)):
+                for ch in children:
+                    _visit(ch)
+
+    for a in getattr(fig, "_axes", ()) or ():
+        _visit(a)
+    tracked = getattr(fig, "_blended_annotation_axes", None)
+    if isinstance(tracked, list):
+        kept: list[Any] = []
+        for a in tracked:
+            if (
+                getattr(a, "_handle", None) is fig_handle
+                and getattr(a, "_figure", None) is fig
+                and getattr(a, "_blended_annotations", None)
+            ):
+                kept.append(a)
+                _visit(a)
+        fig._blended_annotation_axes = kept
+    return [a for a in live if getattr(a, "_blended_annotations", None)]
+
+
+def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
+    """Recompute blended-transform (``get_xaxis_transform``/``get_yaxis_transform``) annotations against final limits/scales."""
+    tracked_axes = _collect_blended_annotation_axes(fig)
+    if not tracked_axes:
+        return False
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    try:
+        layout = json.loads(fig_handle.layout_json())
+    except Exception:
+        return False
+
+    from ._axes_helpers import _find_axes_layout_and_bounds
+    from .patches import _extract_cartesian_transform_state
+
+    dirty = False
+    for ax in tracked_axes:
+        records = getattr(ax, "_blended_annotations", None)
+        if not records:
+            continue
+        ax_id = int(ax._id)
+        ax_spec = _find_axes_spec_entry(spec_doc, ax_id)
+        if ax_spec is None:
+            continue
+        anns = ax_spec.get("annotations")
+        if not isinstance(anns, list):
+            continue
+
+        state = _extract_cartesian_transform_state(spec_doc, layout, ax_id)
+        if state is not None:
+            x0, x1 = state["x0"], state["x1"]
+            y0, y1 = state["y0"], state["y1"]
+            xscale, yscale = state["xscale"], state["yscale"]
+            inv_x, inv_y = state["invert_x"], state["invert_y"]
+            cur_key: Any = state["layout_key"]
+        else:
+            found = _find_axes_layout_and_bounds(layout, ax_id)
+            if found is None:
+                continue
+            _, xb, yb = found
+            x0, x1 = float(xb[0]), float(xb[1])
+            y0, y1 = float(yb[0]), float(yb[1])
+            xscale, yscale = "Linear", "Linear"
+            inv_x = bool(getattr(ax, "_invert_x", False))
+            inv_y = bool(getattr(ax, "_invert_y", False))
+            cur_key = (
+                round(x0, 9),
+                round(x1, 9),
+                round(y0, 9),
+                round(y1, 9),
+                inv_x,
+                inv_y,
+            )
+
+        for rec in records:
+            if rec.get("owner_handle") is not fig_handle:
+                continue
+            if rec.get("layout_key") == cur_key:
+                continue
+            ann_idx = rec.get("ann_idx")
+            if not (isinstance(ann_idx, int) and 0 <= ann_idx < len(anns)):
+                continue
+            ann = anns[ann_idx]
+            if not isinstance(ann, dict):
+                continue
+            kind = rec.get("kind")
+            if kind == "xaxis":
+                new_y = _frac_to_data_coord(
+                    float(rec["raw_y"]),
+                    y1 if inv_y else y0,
+                    y0 if inv_y else y1,
+                    scale_spec=yscale,
+                    inverted=inv_y,
+                )
+                if math.isfinite(new_y):
+                    ann["y"] = float(new_y)
+                    dirty = True
+            elif kind == "yaxis":
+                new_x = _frac_to_data_coord(
+                    float(rec["raw_x"]),
+                    x1 if inv_x else x0,
+                    x0 if inv_x else x1,
+                    scale_spec=xscale,
+                    inverted=inv_x,
+                )
+                if math.isfinite(new_x):
+                    ann["x"] = float(new_x)
+                    dirty = True
+            rec["layout_key"] = cur_key
+
+    return dirty
 
 
 def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:

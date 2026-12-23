@@ -133,6 +133,8 @@ from .axes import (  # noqa: F401
     Mappable,
     _Affine2D,
     _ArtistHandle,
+    _Bbox,
+    _CompositeTransform,
     _coerce_colorbar_length,
     _coerce_colorbar_width_pt,
     _coerce_fontsize_pt,
@@ -411,6 +413,96 @@ class _FigureCanvas:
         return self._renderer
 
 
+class _FigureTransformProxy:
+    """Live normalized figure-fraction-to-pixel transform proxy (``fig.transFigure``)."""
+
+    __slots__ = ("_figure", "_inverse")
+
+    def __init__(self, figure: Figure, inverse: bool = False) -> None:
+        self._figure = figure
+        self._inverse = bool(inverse)
+
+    @property
+    def _plotato_coord_system(self) -> str | None:
+        if self._inverse:
+            return None
+        return "figure"
+
+    def _figure_box_px(self) -> tuple[float, float]:
+        dpi = float(getattr(self._figure, "dpi", 150.0))
+        handle = getattr(self._figure, "_handle", None)
+        if handle is not None and hasattr(handle, "layout_json"):
+            try:
+                layout = json.loads(handle.layout_json())
+                raw_dpi = layout.get("dpi")
+                if raw_dpi is not None and float(raw_dpi) > 0.0:
+                    dpi = float(raw_dpi)
+                scale = dpi / 72.0
+                fw_pt = float(layout.get("figure_width_pt", 0.0))
+                fh_pt = float(layout.get("figure_height_pt", 0.0))
+                if (
+                    math.isfinite(fw_pt)
+                    and fw_pt > 0.0
+                    and math.isfinite(fh_pt)
+                    and fh_pt > 0.0
+                ):
+                    return (max(1.0, fw_pt * scale), max(1.0, fh_pt * scale))
+            except Exception:
+                pass
+        get_size = getattr(self._figure, "get_size_inches", None)
+        if callable(get_size):
+            try:
+                w_in, h_in = get_size()
+                return (max(1.0, float(w_in) * dpi), max(1.0, float(h_in) * dpi))
+            except Exception:
+                pass
+        return (6.4 * dpi, 4.8 * dpi)
+
+    def transform(self, values: Any) -> np.ndarray:
+        """Transform 2D point(s) between normalized figure coords ``[0, 1]^2`` and display pixels."""
+        arr = np.asarray(values, dtype=np.float64)
+        is_1d = arr.ndim == 1
+        if arr.size == 0:
+            return np.empty(arr.shape, dtype=np.float64)
+        pts = arr.reshape(1, 2) if is_1d else arr.reshape(-1, 2)
+        fw_px, fh_px = self._figure_box_px()
+        out = np.empty_like(pts, dtype=np.float64)
+        if not self._inverse:
+            out[:, 0] = pts[:, 0] * fw_px
+            out[:, 1] = pts[:, 1] * fh_px
+        else:
+            out[:, 0] = pts[:, 0] / fw_px
+            out[:, 1] = pts[:, 1] / fh_px
+        return out[0] if is_1d else out
+
+    def transform_point(self, point: Sequence[float]) -> np.ndarray:
+        """Transform a single 2D point ``(u, v)``."""
+        pt = np.asarray(point, dtype=np.float64).ravel()
+        return self.transform(pt[:2])
+
+    def transform_bbox(self, bbox: _Bbox) -> _Bbox:
+        """Transform a ``_Bbox`` through this transform."""
+        return bbox.transformed(self)
+
+    def inverted(self) -> _FigureTransformProxy:
+        """Return the inverse figure transform proxy."""
+        return _FigureTransformProxy(self._figure, inverse=not self._inverse)
+
+    def __add__(self, other: Any) -> Any:
+        if hasattr(other, "transform"):
+            return _CompositeTransform(self, other)
+        return NotImplemented
+
+    def __radd__(self, other: Any) -> Any:
+        if hasattr(other, "transform"):
+            return _CompositeTransform(other, self)
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        inv_s = ", inverse=True" if self._inverse else ""
+        return f"_FigureTransformProxy(coord_system='figure'{inv_s})"
+
+
 if TYPE_CHECKING:
     _ColorbarOutlineProxyBase = _ColorbarOutlineProxyMixin
     _ColorbarAxesProxyBase = _ColorbarAxesProxyMixin
@@ -518,6 +610,7 @@ class Figure(_FigureMixinBase):
         self._live_viewer: LiveViewerSession | None = None
         self._syncing_live_viewer: bool = False
         self._canvas = _FigureCanvas(self)
+        self._trans_figure_proxy: _FigureTransformProxy | None = None
         _CURRENT_FIGURE = self
 
     @property
@@ -642,6 +735,31 @@ class Figure(_FigureMixinBase):
     def dpi_scale_trans(self) -> _Affine2D:
         """Inches-to-pixels scale transform for Matplotlib/Seaborn compatibility."""
         return _Affine2D().scale(float(self._dpi))
+
+    @property
+    def transFigure(self) -> _FigureTransformProxy:
+        """Cached normalized figure-fraction-to-pixel transform proxy (``fig.transFigure``).
+
+        Maps normalized figure coordinates ``(u, v) in [0, 1]^2`` to display
+        pixels using the solved figure size from ``layout_json()``. Accepted by
+        ``fig.text(..., transform=fig.transFigure)``, ``ax.text(..., transform=fig.transFigure)``,
+        ``ax.annotate(..., xycoords=fig.transFigure)``, ``ax.add_patch(...)``, and
+        ``ax.inset_axes(..., transform=fig.transFigure)``.
+
+        Returns
+        -------
+        _FigureTransformProxy
+            Cached transform proxy bound to this figure with
+            ``_plotato_coord_system == "figure"``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> fig.text(0.5, 0.97, "Overview", transform=fig.transFigure, ha="center")
+        """
+        if self._trans_figure_proxy is None:
+            self._trans_figure_proxy = _FigureTransformProxy(self)
+        return self._trans_figure_proxy
 
     def __repr__(self) -> str:
         return f"Figure(grid=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
@@ -1211,16 +1329,20 @@ class Figure(_FigureMixinBase):
                 old_a._fancy_arrows.clear()
             if hasattr(old_a, "_custom_arrows"):
                 old_a._custom_arrows.clear()
-        for old_a in getattr(self, "_fancy_arrow_axes", None) or ():
-            if hasattr(old_a, "_fancy_arrows"):
-                old_a._fancy_arrows.clear()
-        self._fancy_arrow_axes = []
-        for old_a in getattr(self, "_custom_arrow_axes", None) or ():
-            if hasattr(old_a, "_custom_arrows"):
-                old_a._custom_arrows.clear()
-        self._custom_arrow_axes = []
-        if hasattr(self, "_custom_arrow_axes"):
-            self._custom_arrow_axes = []
+            if hasattr(old_a, "_transformed_patches"):
+                old_a._transformed_patches.clear()
+            if hasattr(old_a, "_blended_annotations"):
+                old_a._blended_annotations.clear()
+        for attr, rec_attr in (
+            ("_fancy_arrow_axes", "_fancy_arrows"),
+            ("_custom_arrow_axes", "_custom_arrows"),
+            ("_transformed_patch_axes", "_transformed_patches"),
+            ("_blended_annotation_axes", "_blended_annotations"),
+        ):
+            for old_a in getattr(self, attr, None) or ():
+                if hasattr(old_a, rec_attr):
+                    getattr(old_a, rec_attr).clear()
+            setattr(self, attr, [])
         self._handle = new_fig._handle
         self._nrows = new_fig._nrows
         self._ncols = new_fig._ncols
@@ -1873,6 +1995,8 @@ class Figure(_FigureMixinBase):
         for attr, rec_attr in (
             ("_custom_arrow_axes", "_custom_arrows"),
             ("_fancy_arrow_axes", "_fancy_arrows"),
+            ("_transformed_patch_axes", "_transformed_patches"),
+            ("_blended_annotation_axes", "_blended_annotations"),
         ):
             tracked = getattr(self, attr, None)
             if isinstance(tracked, list):

@@ -290,6 +290,465 @@ class _Affine2DMixin:
         return f"_Affine2D({self._mtx.tolist()!r})"
 
 
+def _find_axes_layout_and_bounds(
+    layout: Mapping[str, Any], axes_id: int
+) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
+    """Locate ``(plot_box, x_bounds, y_bounds)`` for ``axes_id`` including twins, panels, and insets."""
+
+    def _walk(
+        entry: Any,
+    ) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
+        if not isinstance(entry, Mapping):
+            return None
+        own_pb = entry.get("plot_box")
+        own_xb = entry.get("x_bounds")
+        own_yb = entry.get("y_bounds")
+        if int(entry.get("axes_id", -1)) == axes_id:
+            if isinstance(own_pb, Mapping):
+                xb = (
+                    own_xb
+                    if isinstance(own_xb, Sequence) and len(own_xb) == 2
+                    else (0.0, 1.0)
+                )
+                yb = (
+                    own_yb
+                    if isinstance(own_yb, Sequence) and len(own_yb) == 2
+                    else (0.0, 1.0)
+                )
+                return (own_pb, xb, yb)
+            return None
+
+        for tw_key, default_kind in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
+            tw = entry.get(tw_key)
+            if isinstance(tw, Mapping) and int(tw.get("axes_id", -1)) == axes_id:
+                pb = (
+                    tw.get("plot_box")
+                    if isinstance(tw.get("plot_box"), Mapping)
+                    else own_pb
+                )
+                if not isinstance(pb, Mapping):
+                    return None
+                kind = str(tw.get("kind") or default_kind)
+                tw_bounds = tw.get("bounds")
+                if kind == "TwinY":
+                    xb = (
+                        tw_bounds
+                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
+                        else (
+                            own_xb
+                            if isinstance(own_xb, Sequence) and len(own_xb) == 2
+                            else (0.0, 1.0)
+                        )
+                    )
+                    yb = (
+                        own_yb
+                        if isinstance(own_yb, Sequence) and len(own_yb) == 2
+                        else (0.0, 1.0)
+                    )
+                else:
+                    xb = (
+                        own_xb
+                        if isinstance(own_xb, Sequence) and len(own_xb) == 2
+                        else (0.0, 1.0)
+                    )
+                    yb = (
+                        tw_bounds
+                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
+                        else (
+                            own_yb
+                            if isinstance(own_yb, Sequence) and len(own_yb) == 2
+                            else (0.0, 1.0)
+                        )
+                    )
+                return (pb, xb, yb)
+
+        for tw in entry.get("extra_twins") or ():
+            if isinstance(tw, Mapping) and int(tw.get("axes_id", -1)) == axes_id:
+                pb = (
+                    tw.get("plot_box")
+                    if isinstance(tw.get("plot_box"), Mapping)
+                    else own_pb
+                )
+                if not isinstance(pb, Mapping):
+                    return None
+                kind = str(tw.get("kind") or "TwinX")
+                tw_bounds = tw.get("bounds")
+                if kind == "TwinY":
+                    xb = (
+                        tw_bounds
+                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
+                        else (
+                            own_xb
+                            if isinstance(own_xb, Sequence) and len(own_xb) == 2
+                            else (0.0, 1.0)
+                        )
+                    )
+                    yb = (
+                        own_yb
+                        if isinstance(own_yb, Sequence) and len(own_yb) == 2
+                        else (0.0, 1.0)
+                    )
+                else:
+                    xb = (
+                        own_xb
+                        if isinstance(own_xb, Sequence) and len(own_xb) == 2
+                        else (0.0, 1.0)
+                    )
+                    yb = (
+                        tw_bounds
+                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
+                        else (
+                            own_yb
+                            if isinstance(own_yb, Sequence) and len(own_yb) == 2
+                            else (0.0, 1.0)
+                        )
+                    )
+                return (pb, xb, yb)
+
+        for container_key in ("panels", "insets"):
+            for wrapper in entry.get(container_key) or ():
+                if isinstance(wrapper, Mapping):
+                    found = _walk(wrapper.get("axes"))
+                    if found is not None:
+                        return found
+        return None
+
+    for ax_item in layout.get("axes") or ():
+        found = _walk(ax_item)
+        if found is not None:
+            return found
+    return None
+
+
+def _classify_transform(
+    transform: Any,
+    *,
+    target_ax: Any = None,
+    target_fig: Any = None,
+) -> tuple[str | None, Any]:
+    """Classify a coordinate transform spec into ``(kind, owner)``.
+
+    ``kind`` is one of ``"data"``, ``"axes"``, ``"figure"``, ``"xaxis"``,
+    ``"yaxis"``, or ``None`` for unrecognized/custom transforms.
+    """
+    if transform is None:
+        return ("data", None)
+    if isinstance(transform, str):
+        key = " ".join(transform.strip().lower().replace("_", " ").split())
+        if key == "data":
+            return ("data", None)
+        if key in ("axes", "ax", "axes fraction"):
+            return ("axes", None)
+        if key in ("figure", "fig", "figure fraction"):
+            return ("figure", None)
+        if key in ("xaxis", "xaxis transform", "blended xaxis"):
+            return ("xaxis", None)
+        if key in ("yaxis", "yaxis transform", "blended yaxis"):
+            return ("yaxis", None)
+        return (None, None)
+
+    cs = getattr(transform, "_plotato_coord_system", None)
+    if isinstance(cs, str) and not getattr(transform, "_inverse", False):
+        cs_norm = cs.strip().lower()
+        if cs_norm in ("data", "axes", "xaxis", "yaxis"):
+            return (cs_norm, getattr(transform, "_ax", None))
+        if cs_norm == "figure":
+            return ("figure", getattr(transform, "_figure", None))
+
+    if target_ax is not None:
+        if transform is getattr(target_ax, "transAxes", None):
+            return ("axes", target_ax)
+        if transform is getattr(target_ax, "transData", None):
+            return ("data", target_ax)
+    eff_fig = (
+        target_fig if target_fig is not None else getattr(target_ax, "_figure", None)
+    )
+    if eff_fig is not None and transform is getattr(eff_fig, "transFigure", None):
+        return ("figure", eff_fig)
+    return (None, None)
+
+
+def _validate_transform_owner(
+    kind: str | None,
+    owner: Any,
+    *,
+    target_ax: Any = None,
+    target_fig: Any = None,
+) -> None:
+    """Raise ``ValueError`` if ``owner`` belongs to a different ``Figure``."""
+    if owner is None or kind is None:
+        return
+    eff_fig = (
+        target_fig if target_fig is not None else getattr(target_ax, "_figure", None)
+    )
+    eff_handle = (
+        getattr(target_ax, "_handle", None)
+        if target_ax is not None
+        else getattr(eff_fig, "_handle", None)
+    )
+    if kind == "figure":
+        if eff_fig is not None and owner is not eff_fig:
+            owner_handle = getattr(owner, "_handle", None)
+            if eff_handle is None or owner_handle is not eff_handle:
+                raise ValueError(
+                    "Transform belongs to a different Figure than the target axes/figure"
+                )
+        return
+    if kind in ("data", "axes", "xaxis", "yaxis"):
+        owner_handle = getattr(owner, "_handle", None)
+        owner_fig = getattr(owner, "_figure", None)
+        if (
+            eff_handle is not None
+            and owner_handle is not None
+            and owner_handle is not eff_handle
+        ):
+            raise ValueError(
+                "Transform belongs to a different Figure than the target axes/figure"
+            )
+        if eff_fig is not None and owner_fig is not None and owner_fig is not eff_fig:
+            if eff_handle is None or owner_handle is not eff_handle:
+                raise ValueError(
+                    "Transform belongs to a different Figure than the target axes/figure"
+                )
+
+
+def _validate_transform_object(
+    transform: Any,
+    *,
+    target_ax: Any = None,
+    target_fig: Any = None,
+    _seen: set[int] | None = None,
+) -> None:
+    """Recursively validate that a transform (including ``_CompositeTransform``) belongs to the same Figure."""
+    if transform is None or isinstance(transform, str):
+        return
+    if _seen is None:
+        _seen = set()
+    tid = id(transform)
+    if tid in _seen:
+        return
+    _seen.add(tid)
+    first = getattr(transform, "_first", None)
+    second = getattr(transform, "_second", None)
+    if first is not None or second is not None:
+        _validate_transform_object(
+            first, target_ax=target_ax, target_fig=target_fig, _seen=_seen
+        )
+        _validate_transform_object(
+            second, target_ax=target_ax, target_fig=target_fig, _seen=_seen
+        )
+        return
+    owner_ax = getattr(transform, "_ax", None)
+    if owner_ax is not None:
+        _validate_transform_owner(
+            "axes", owner_ax, target_ax=target_ax, target_fig=target_fig
+        )
+        return
+    owner_fig = getattr(transform, "_figure", None)
+    if owner_fig is not None:
+        _validate_transform_owner(
+            "figure", owner_fig, target_ax=target_ax, target_fig=target_fig
+        )
+
+
+class _AxesTransformProxyMixin:
+    """Live display-pixel transform proxy for ``ax.transData``, ``ax.transAxes``, and blended axis transforms."""
+
+    def __init__(
+        self,
+        ax: Axes,
+        coord_system: str = "data",
+        inverse: bool = False,
+    ) -> None:
+        self._ax = ax
+        self._coord_system = str(coord_system)
+        self._inverse = bool(inverse)
+
+    @property
+    def _plotato_coord_system(self) -> str | None:
+        if self._inverse:
+            return None
+        return self._coord_system
+
+    def _bounds_and_box(
+        self,
+    ) -> tuple[float, float, float, float, float, float, float, float]:
+        fig = getattr(self._ax, "_figure", None)
+        dpi = float(getattr(fig, "dpi", 150.0))
+        handle = getattr(self._ax, "_handle", None)
+        if handle is None and fig is not None:
+            handle = getattr(fig, "_handle", None)
+        if handle is not None and hasattr(handle, "layout_json"):
+            try:
+                layout = json.loads(handle.layout_json())
+                raw_dpi = layout.get("dpi")
+                if raw_dpi is not None and float(raw_dpi) > 0.0:
+                    dpi = float(raw_dpi)
+                scale = dpi / 72.0
+                fig_h_pt = float(layout.get("figure_height_pt") or 0.0)
+                found = _find_axes_layout_and_bounds(layout, int(self._ax._id))
+                if found is not None:
+                    pb, xb, yb = found
+                    x0, x1 = float(xb[0]), float(xb[1])
+                    y0, y1 = float(yb[0]), float(yb[1])
+                    if getattr(self._ax, "_invert_x", False) and x0 < x1:
+                        x0, x1 = x1, x0
+                    if getattr(self._ax, "_invert_y", False) and y0 < y1:
+                        y0, y1 = y1, y0
+                    pb_x = float(pb.get("x", 0.0))
+                    pb_y = float(pb.get("y", 0.0))
+                    pb_w = float(pb.get("width", 200.0))
+                    pb_h = float(pb.get("height", 150.0))
+                    by_pt = (
+                        fig_h_pt - (pb_y + pb_h)
+                        if math.isfinite(fig_h_pt) and fig_h_pt > 0.0
+                        else pb_y
+                    )
+                    return (
+                        x0,
+                        x1,
+                        y0,
+                        y1,
+                        pb_x * scale,
+                        by_pt * scale,
+                        max(1.0, pb_w * scale),
+                        max(1.0, pb_h * scale),
+                    )
+            except Exception:
+                pass
+        x0, x1 = self._ax.get_xlim()
+        y0, y1 = self._ax.get_ylim()
+        return (x0, x1, y0, y1, 0.0, 0.0, 300.0, 200.0)
+
+    def _axis_scales(self) -> tuple[Any, Any, bool, bool]:
+        from .annotate_helpers import _get_axes_scale_and_inversion
+
+        return _get_axes_scale_and_inversion(self._ax)
+
+    def transform(self, values: Any) -> np.ndarray:
+        """Transform 2D point(s) between this coordinate system and bottom-origin display pixels."""
+        arr = np.asarray(values, dtype=np.float64)
+        is_1d = arr.ndim == 1
+        if arr.size == 0:
+            return np.empty(arr.shape, dtype=np.float64)
+        pts = arr.reshape(1, 2) if is_1d else arr.reshape(-1, 2)
+        x0, x1, y0, y1, bx, by, bw, bh = self._bounds_and_box()
+        x_is_data = self._coord_system in ("data", "xaxis")
+        y_is_data = self._coord_system in ("data", "yaxis")
+        xscale: Any = "Linear"
+        yscale: Any = "Linear"
+        inv_x = x0 > x1
+        inv_y = y0 > y1
+        if x_is_data or y_is_data:
+            xscale, yscale, cfg_inv_x, cfg_inv_y = self._axis_scales()
+            inv_x = inv_x or cfg_inv_x
+            inv_y = inv_y or cfg_inv_y
+
+        out = np.empty_like(pts, dtype=np.float64)
+
+        def _data_to_frac_arr(
+            vals: np.ndarray, lo: float, hi: float, sc: Any, inv: bool
+        ) -> np.ndarray:
+            if sc is None or sc == "Linear":
+                s_lo, s_hi = (hi, lo) if (inv and lo < hi) else (lo, hi)
+                span = (s_hi - s_lo) if abs(s_hi - s_lo) > 1e-12 else 1.0
+                return (vals - s_lo) / span
+            from .patches import _scale_forward_scalar
+
+            s_lo, s_hi = (hi, lo) if lo > hi else (lo, hi)
+            f0 = _scale_forward_scalar(s_lo, sc)
+            f1 = _scale_forward_scalar(s_hi, sc)
+            if not (math.isfinite(f0) and math.isfinite(f1) and abs(f1 - f0) > 1e-15):
+                s_l, s_h = (hi, lo) if (inv and lo < hi) else (lo, hi)
+                span = (s_h - s_l) if abs(s_h - s_l) > 1e-12 else 1.0
+                return (vals - s_l) / span
+            fv = np.array(
+                [_scale_forward_scalar(float(v), sc) for v in vals], dtype=np.float64
+            )
+            u = (fv - f0) / (f1 - f0)
+            return (1.0 - u) if inv else u
+
+        def _frac_to_data_arr(
+            fracs: np.ndarray, lo: float, hi: float, sc: Any, inv: bool
+        ) -> np.ndarray:
+            if sc is None or sc == "Linear":
+                s_lo, s_hi = (hi, lo) if (inv and lo < hi) else (lo, hi)
+                span = (s_hi - s_lo) if abs(s_hi - s_lo) > 1e-12 else 1.0
+                return s_lo + fracs * span
+            from .patches import _scale_forward_scalar, _scale_inverse_scalar
+
+            s_lo, s_hi = (hi, lo) if lo > hi else (lo, hi)
+            f0 = _scale_forward_scalar(s_lo, sc)
+            f1 = _scale_forward_scalar(s_hi, sc)
+            if not (math.isfinite(f0) and math.isfinite(f1) and abs(f1 - f0) > 1e-15):
+                s_l, s_h = (hi, lo) if (inv and lo < hi) else (lo, hi)
+                span = (s_h - s_l) if abs(s_h - s_l) > 1e-12 else 1.0
+                return s_l + fracs * span
+            u_eff = (1.0 - fracs) if inv else fracs
+            return np.array(
+                [_scale_inverse_scalar(f0 + float(u) * (f1 - f0), sc) for u in u_eff],
+                dtype=np.float64,
+            )
+
+        if not self._inverse:
+            if x_is_data:
+                out[:, 0] = (
+                    bx + _data_to_frac_arr(pts[:, 0], x0, x1, xscale, inv_x) * bw
+                )
+            else:
+                out[:, 0] = bx + pts[:, 0] * bw
+            if y_is_data:
+                out[:, 1] = (
+                    by + _data_to_frac_arr(pts[:, 1], y0, y1, yscale, inv_y) * bh
+                )
+            else:
+                out[:, 1] = by + pts[:, 1] * bh
+        else:
+            fx = (pts[:, 0] - bx) / bw
+            fy = (pts[:, 1] - by) / bh
+            if x_is_data:
+                out[:, 0] = _frac_to_data_arr(fx, x0, x1, xscale, inv_x)
+            else:
+                out[:, 0] = fx
+            if y_is_data:
+                out[:, 1] = _frac_to_data_arr(fy, y0, y1, yscale, inv_y)
+            else:
+                out[:, 1] = fy
+        return out[0] if is_1d else out
+
+    def transform_point(self, point: Sequence[float]) -> np.ndarray:
+        """Transform a single 2D point ``(x, y)``."""
+        pt = np.asarray(point, dtype=np.float64).ravel()
+        return self.transform(pt[:2])
+
+    def transform_bbox(self, bbox: _Bbox) -> _Bbox:
+        """Transform a ``_Bbox`` through this transform."""
+        return bbox.transformed(self)
+
+    def inverted(self) -> _AxesTransformProxy:
+        """Return the inverse transform proxy."""
+        return _AxesTransformProxy(
+            self._ax, coord_system=self._coord_system, inverse=not self._inverse
+        )
+
+    def __add__(self, other: Any) -> Any:
+        if hasattr(other, "transform"):
+            return _CompositeTransform(self, other)
+        return NotImplemented
+
+    def __radd__(self, other: Any) -> Any:
+        if hasattr(other, "transform"):
+            return _CompositeTransform(other, self)
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        inv_s = ", inverse=True" if self._inverse else ""
+        return (
+            f"_AxesTransformProxy(axes_id={self._ax._id}, "
+            f"coord_system={self._coord_system!r}{inv_s})"
+        )
+
+
 _INSET_COLORBAR_LOCS = frozenset(
     {"ul", "ur", "ll", "lr", "upper left", "upper right", "lower left", "lower right"}
 )
@@ -3460,6 +3919,7 @@ if TYPE_CHECKING:
         _ArtistBase,
         _ArtistHandle,
         _ArtistList,
+        _AxesTransformProxy,
         _AxisLabelProxy,
         _AxisProxy,
         _Bbox,
@@ -3477,6 +3937,7 @@ else:
     _Bbox: Any = _BboxMixin
     _CompositeTransform: Any = _CompositeTransformMixin
     _Affine2D: Any = _Affine2DMixin
+    _AxesTransformProxy: Any = _AxesTransformProxyMixin
     _StickyEdges: Any = _StickyEdgesMixin
     _ArtistBase: Any = _ArtistBaseMixin
     _ArtistHandle: Any = _ArtistHandleMixin
