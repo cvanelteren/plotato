@@ -1615,6 +1615,14 @@ pub struct AxesSpec {
     pub insets: Vec<InsetSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_image: Option<ExternalImageOverlay>,
+    /// Optional per-axes x-axis sharing group ID (assigned e.g. by patchwork composition to
+    /// preserve a child figure's internal shared x-limits inside an unshared plate).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_group_x: Option<u32>,
+    /// Optional per-axes y-axis sharing group ID (assigned e.g. by patchwork composition to
+    /// preserve a child figure's internal shared y-limits inside an unshared plate).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_group_y: Option<u32>,
 }
 
 impl AxesSpec {
@@ -1634,6 +1642,8 @@ impl AxesSpec {
             patches: Vec::new(),
             insets: Vec::new(),
             external_image: None,
+            share_group_x: None,
+            share_group_y: None,
         }
     }
 

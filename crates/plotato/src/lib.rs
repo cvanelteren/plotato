@@ -37,7 +37,7 @@ pub use animation::{
 };
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
-pub use figure::{Figure, embed_html_runtime_js, subplots};
+pub use figure::{ComposeNodeExt, Figure, embed_html_runtime_js, subplots};
 pub use group::AxesGroup;
 pub use index::AxesIndex;
 #[cfg(feature = "polars")]
@@ -49,30 +49,31 @@ pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
     BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
     BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ChordLayout, ChordSector,
-    ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, CoreError,
-    CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, FIGURE_SPEC_SCHEMA_VERSION,
-    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
-    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
-    GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideAlign,
-    GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind, Interpolation,
-    LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation, LegendSwatchKind,
-    LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout,
-    PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig, RadarConfig, RadarLayout, RaincloudConfig,
-    RasterInterp, RenderBackend, RenderOptions, RenderOutput, ReprojectedRaster,
-    ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow,
-    SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, ScalebarUnit, SecondaryAxisSpec,
-    SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode, TernaryConfig, TextMode,
-    ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind,
-    ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow, add_rounded_rect,
-    apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_choropleth,
-    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
-    apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth,
-    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice, bilinear_sample,
-    cartesian_to_barycentric, cartesian_to_barycentric_slice, collect_axes_obstacles,
+    ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode,
+    ComposeOptions, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
+    FIGURE_SPEC_SCHEMA_VERSION, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
+    ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
+    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind,
+    Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation,
+    LegendSwatchKind, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig,
+    ParallelCoordsLayout, PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig, RadarConfig,
+    RadarLayout, RaincloudConfig, RasterInterp, RenderBackend, RenderOptions, RenderOutput,
+    ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2, SankeyAlign,
+    SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind,
+    ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind,
+    StepMode, TernaryConfig, TextMode, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
+    TreemapConfig, TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec,
+    add_curved_arrow, add_rounded_rect, apply_adjust_text, apply_adjust_text_with_bounds,
+    apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
+    apply_chord, apply_choropleth, apply_country_choropleth, apply_curved_quiver,
+    apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar,
+    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
+    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
+    apply_treemap, apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    bilinear_sample, cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    collect_axes_obstacles, compose_grid, compose_h, compose_specs, compose_v,
     compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_curved_quiver,
     compute_dodged_positions, compute_sankey_layout, is_dark_theme, norm_pdf, norm_ppf,
     place_labels_2d, reproject_rgba_raster, reproject_rgba_raster_crs,
@@ -1699,6 +1700,72 @@ mod tests {
         let html = fig.to_html().expect("to_html");
         assert!(html.contains("\"kind\":\"logicle\""));
         let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn patchwork_compose_operators_and_grid_export() {
+        let mut fig_a = subplots(1, 1);
+        fig_a
+            .axes(0)
+            .plot(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some("Model"))
+            .title("Panel A")
+            .legend(LegendLocation::UpperRight);
+
+        let mut fig_b = subplots(1, 1);
+        fig_b
+            .axes(0)
+            .plot(&[0.0, 1.0, 2.0], &[2.0, 1.0, 2.5], Some("Model"))
+            .title("Panel B")
+            .legend(LegendLocation::UpperLeft);
+
+        let mut fig_c = subplots(1, 1);
+        fig_c
+            .axes(0)
+            .bar(&[0.0, 1.0, 2.0], &[3.0, 4.5, 2.0], Some("Bars"))
+            .title("Panel C");
+
+        let a_before = fig_a.to_svg().expect("a before");
+        let plate = ((&fig_a | &fig_b) / &fig_c)
+            .try_compose()
+            .expect("try_compose");
+        let a_after = fig_a.to_svg().expect("a after");
+        assert_eq!(a_before, a_after, "composition must be non-destructive");
+
+        // Rust `|` and `/` operators build a `ComposeNode` infallibly and never panic on grid cap
+        let over_rows = &subplots(17, 1) | &subplots(19, 1);
+        assert!(over_rows.try_compose().is_err());
+        let over_cols = &subplots(1, 17) / &subplots(1, 19);
+        assert!(over_cols.try_compose().is_err());
+
+        assert_eq!(plate.spec().grid.nrows, 2);
+        assert_eq!(plate.spec().grid.ncols, 2);
+        assert_eq!(plate.spec().axes.len(), 3);
+        assert_eq!(plate.spec().axes[2].cell.colspan, 2);
+
+        let grid_plate = Figure::compose_grid(
+            &[vec![Some(&fig_a), None, Some(&fig_b)], vec![Some(&fig_c)]],
+            Some(&[2.0, 0.5, 1.0]),
+            Some(&[1.0, 1.2]),
+            &ComposeOptions::new()
+                .with_abc("(a)")
+                .with_suptitle("Composed Rust Plate")
+                .with_collect_legends(Side::Bottom),
+        )
+        .expect("compose_grid");
+
+        let svg = grid_plate.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Composed Rust Plate"));
+        assert!(svg.contains("(a)"));
+        assert!(svg.contains("Panel A"));
+        assert!(svg.contains("Panel C"));
+
+        let pdf = grid_plate.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        let typst = grid_plate.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        let png = grid_plate.to_png_cpu(96.0).expect("to_png_cpu");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 }
