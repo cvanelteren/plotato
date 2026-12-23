@@ -4055,6 +4055,7 @@ dependencies = [
  "plotato-geo",
  "plotato-style",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

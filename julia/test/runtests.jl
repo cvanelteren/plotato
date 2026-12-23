@@ -1117,3 +1117,44 @@ end
     free!(fb)
     free!(fc)
 end
+
+@testset "Plotato.jl CVD simulation and publication linter" begin
+    # 1. Single-color CVD simulation
+    @test simulate_cvd(220, 30, 30; kind="deuteranopia", severity=0.0) == (0xdc, 0x1e, 0x1e)
+    @test simulate_cvd((128, 128, 128); kind="protanopia", severity=1.0) == (0x80, 0x80, 0x80)
+    @test simulate_cvd(255, 0, 0; kind="protanopia", severity=0.5) == (0xb4, 0x56, 0x00)
+    @test simulate_cvd(255, 0, 0; kind="deuteranopia", severity=0.5) == (0xc3, 0x76, 0x00)
+    @test simulate_cvd(255, 0, 0; kind="tritanopia", severity=0.5) == (0xff, 0x00, 0x13)
+    sim_red = simulate_cvd(220, 30, 30; kind="deuteranopia", severity=1.0)
+    @test sim_red != (0xdc, 0x1e, 0x1e)
+    @test_throws ArgumentError simulate_cvd(220, 30, 30; kind="invalid_cvd")
+    @test_throws ArgumentError simulate_cvd(220, 30, 30; severity=1.5)
+    @test_throws ArgumentError simulate_cvd(220, 30, 30; severity=NaN)
+
+    # 2. Publication linter (check_figure)
+    fig, ax = subplots(1, 1; figsize=(12.0, 4.0), dpi=120.0)
+    plot!(ax, [0.0, 1.0, 2.0], [0.0, 1.0, 2.0]; label="Red", color="#dc1e1e")
+    plot!(ax, [0.0, 1.0, 2.0], [0.5, 1.5, 2.5]; label="Green", color="#1ea028")
+    report_json = check_figure(fig; journal="nature", cvd=true)
+    @test occursin("cvd_palette_conflict", report_json)
+    @test occursin("journal_width_mismatch", report_json)
+    @test occursin("missing_axis_labels", report_json)
+    @test_throws ErrorException check_figure(fig; journal="bogus_journal")
+
+    # 3. CVD PNG rendering & saving
+    png = to_cvd_png(fig; kind="deuteranopia", severity=1.0, dpi=96.0)
+    @test length(png) > 500
+    @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+    @test_throws ArgumentError to_cvd_png(fig; kind="bad_kind")
+    @test_throws ArgumentError to_cvd_png(fig; severity=-0.1)
+    @test_throws ArgumentError to_cvd_png(fig; dpi=0.0)
+
+    tmp_png = joinpath(mktempdir(), "cvd_out.png")
+    saved = save_cvd_png(fig, tmp_png; kind="protanopia", severity=0.8, dpi=96.0)
+    @test saved == tmp_png
+    @test isfile(tmp_png)
+    @test filesize(tmp_png) > 500
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+end

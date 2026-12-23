@@ -17,6 +17,7 @@
 #ifndef PLOTATO_H
 #define PLOTATO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -1949,6 +1950,66 @@ PlotatoBuffer plotato_render_embed_html(const PlotatoFigure *fig);
 
 /** Release a `PlotatoBuffer` returned by Plotato. Safe no-op on empty/null buffers. */
 void plotato_free_buffer(PlotatoBuffer buf);
+
+/** CVD type discriminators for `plotato_figure_to_cvd_png` and `plotato_simulate_cvd_rgb`. */
+#define PLOTATO_CVD_PROTANOPIA    0
+#define PLOTATO_CVD_DEUTERANOPIA  1
+#define PLOTATO_CVD_TRITANOPIA    2
+#define PLOTATO_CVD_ACHROMATOPSIA 3
+
+/**
+ * Lint `fig` with Plotato's pure-Rust publication & accessibility linter and return a
+ * newly allocated NUL-terminated UTF-8 JSON `CheckReport`, or `NULL` on error.
+ *
+ * Pass `journal = NULL` for general publication checks.
+ * Pass `min_font_pt == 0.0` or `NaN` to use the journal/default minimum font size.
+ * Release with `plotato_string_free()`.
+ */
+char *plotato_figure_check_json(
+    const PlotatoFigure *fig,
+    const char *journal,
+    bool check_cvd,
+    double min_font_pt
+);
+
+/** Release a NUL-terminated string returned by `plotato_figure_check_json()`. Safe no-op on `NULL`. */
+void plotato_string_free(char *s);
+
+/**
+ * Render `fig` at `dpi` (`0.0` uses figure DPI) via the CPU rasterizer and apply
+ * physiologically accurate CVD simulation (`cvd_type` in `0..=3`, `severity` in `[0.0, 1.0]`).
+ *
+ * Writes PNG byte length to `*out_len` and returns heap-allocated PNG bytes, or `NULL` on error.
+ * Release with `plotato_bytes_free(ptr, out_len)`.
+ */
+uint8_t *plotato_figure_to_cvd_png(
+    const PlotatoFigure *fig,
+    int32_t cvd_type,
+    double severity,
+    double dpi,
+    size_t *out_len
+);
+
+/** Release a byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on `NULL` or `len == 0`. */
+void plotato_bytes_free(uint8_t *ptr, size_t len);
+
+/**
+ * Simulate Color Vision Deficiency on a single sRGB `(r, g, b)` color.
+ *
+ * `cvd_type`: `0=protanopia`, `1=deuteranopia`, `2=tritanopia`, `3=achromatopsia`.
+ * `severity`: finite value in `[0.0, 1.0]`.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_simulate_cvd_rgb(
+    uint8_t r,
+    uint8_t g,
+    uint8_t b,
+    int32_t cvd_type,
+    double severity,
+    uint8_t *out_r,
+    uint8_t *out_g,
+    uint8_t *out_b
+);
 
 #ifdef __cplusplus
 } /* extern "C" */

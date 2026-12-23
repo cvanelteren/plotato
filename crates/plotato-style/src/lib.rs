@@ -3,6 +3,7 @@
 pub(crate) mod catalog;
 pub mod color;
 pub mod colormap;
+pub mod cvd;
 pub mod cycle;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod font_metrics;
@@ -17,6 +18,13 @@ pub mod typst_metrics;
 
 pub use color::{Color, StyleError, parse_color, parse_color_with_cycle};
 pub use colormap::Colormap;
+pub use cvd::{
+    CvdPairConflict, CvdType, check_palette_cvd, ciede2000, cvd_linear_matrix, linear_to_srgb,
+    perceptual_delta_e, rgb_to_lab, simulate_cvd_hex, simulate_cvd_rgb, simulate_cvd_rgb_f64,
+    simulate_cvd_rgba_buffer, srgb_to_linear, try_simulate_cvd_hex, try_simulate_cvd_rgb,
+    try_simulate_cvd_rgb_f64, try_simulate_cvd_rgba_buffer, wcag_contrast_ratio,
+    wcag_contrast_ratio_f64, wcag_contrast_ratio_rgba_f64,
+};
 pub use cycle::ColorCycle;
 pub use fonts::{
     clear_registered_fonts, font_registry_generation, register_font_bytes, register_font_dir,

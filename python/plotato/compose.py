@@ -219,6 +219,7 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
                 "entries": list(slot.get("entries", ())),
                 "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
                 "proxies": [],
+                "on_flush": [],
             }
             for k, slot in orig_guide_queue.items()
         }

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 392,
-    "python_figure": 53,
+    "python_top": 398,
+    "python_figure": 56,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 747,
-    "rust": 289,
-    "julia": 136,
-    "c_abi": 129,
-    "all": 1301
+    "python_total": 756,
+    "rust": 293,
+    "julia": 140,
+    "c_abi": 134,
+    "all": 1323
   },
   "python": {
     "top_level": [
@@ -727,6 +727,132 @@
         ],
         "returns": "None",
         "example": "import plotato as plt\nimport numpy as np\n\ngrid = np.linspace(-3, 5, 100).reshape(10, 10)\nnorm = plt.CenteredNorm(vcenter=0.0, halfrange=5.0)\nfig, ax = plt.subplots(figsize=(4, 3))\nax.imshow(grid, cmap=\"RdBu_r\", norm=norm, colorbar=\"r\")\nfig.save(\"centerednorm.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-checkfinding",
+        "symbol": "plt.CheckFinding",
+        "name": "CheckFinding",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
+        "full_signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
+        "desc": "Single publication or accessibility finding emitted by :meth:`Figure.check`.",
+        "full_desc": "Single publication or accessibility finding emitted by :meth:`Figure.check`.\n\nIndividual publication lint diagnostic inside `CheckReport.findings` with `code`, `severity`, `category`, `message`, `axes_index`, `suggestion`, and `details`.",
+        "params": [
+          {
+            "name": "code",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "severity",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "category",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "message",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "axes_index",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "suggestion",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "details",
+            "type": "dict[str, Any]",
+            "default": "<factory>",
+            "desc": ""
+          }
+        ],
+        "returns": "Immutable CheckFinding dataclass.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1], color=\"#dc1e1e\")\nax.plot([0, 1], [1, 0], color=\"#1ea028\")\nfor finding in fig.check().findings:\n    print(finding.code, finding.severity, finding.message)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-checkreport",
+        "symbol": "plt.CheckReport",
+        "name": "CheckReport",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
+        "full_signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
+        "desc": "Structured publication & accessibility audit report returned by :meth:`Figure.check`.",
+        "full_desc": "Structured publication & accessibility audit report returned by :meth:`Figure.check`.\n\nStructured publication & accessibility audit report returned by `fig.check(...)`, featuring `.ok`, `.score`, `.findings`, `.errors`, `.warnings`, `.to_dict()`, `.to_json()`, and rich Jupyter HTML rendering.",
+        "params": [
+          {
+            "name": "ok",
+            "type": "bool",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "score",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "error_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "warning_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "info_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "journal",
+            "type": "str | None",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "findings",
+            "type": "list[CheckFinding]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "summary",
+            "type": "dict[str, Any]",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Immutable CheckReport dataclass.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1])\nax.format(xlabel=\"X\", ylabel=\"Y\")\nreport: plt.CheckReport = fig.check()\nprint(report.score, report.ok)",
         "icon": ""
       },
       {
@@ -6519,6 +6645,48 @@
         "icon": "/generated/plot_types/molecule2d.svg"
       },
       {
+        "slug": "plt-check_palette",
+        "symbol": "plt.check_palette",
+        "name": "check_palette",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.check_palette(colors, severity=1.0, min_delta_e=12.0, kinds=('protanopia', 'deuteranopia', 't...)",
+        "full_signature": "plt.check_palette(colors, severity=1.0, min_delta_e=12.0, kinds=('protanopia', 'deuteranopia', 't...)",
+        "desc": "Audit a categorical color palette for pairwise CVD perceptual collapse.",
+        "full_desc": "Audit a categorical color palette for pairwise CVD perceptual collapse.\n\nAudits a categorical color palette or Plotato color cycle name for pairwise perceptual collapse under Protanopia, Deuteranopia, and Tritanopia.",
+        "params": [
+          {
+            "name": "colors",
+            "type": "Sequence[Any] | str",
+            "default": "",
+            "desc": "List of hex/named/RGB colors, or a built-in Plotato color cycle name (e.g. ``\"okabe_ito\"``, ``\"colorblind\"``, ``\"tab10\"``)."
+          },
+          {
+            "name": "severity",
+            "type": "float",
+            "default": "1.0",
+            "desc": "CVD severity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "min_delta_e",
+            "type": "float",
+            "default": "12.0",
+            "desc": "Minimum CIEDE2000 \u0394E*00 required for distinct pairs under CVD."
+          },
+          {
+            "name": "kinds",
+            "type": "Sequence[str]",
+            "default": "('protanopia', 'deuteranopia', 't...",
+            "desc": "CVD types to test (duplicates/aliases are deduplicated by canonical type)."
+          }
+        ],
+        "returns": "Audit dictionary with `ok`, `colors`, `conflicts` per CVD type, and `total_conflicts`.",
+        "example": "import plotato as plt\n\naudit = plt.check_palette(\"colorblind\", severity=1.0, min_delta_e=12.0)\nassert audit[\"ok\"] is True\nbad = plt.check_palette([\"#dc1e1e\", \"#1ea028\"])\nprint(bad[\"total_conflicts\"])",
+        "icon": ""
+      },
+      {
         "slug": "plt-chem",
         "symbol": "plt.chem",
         "name": "chem",
@@ -9900,6 +10068,36 @@
         "icon": ""
       },
       {
+        "slug": "plt-perceptual_delta_e",
+        "symbol": "plt.perceptual_delta_e",
+        "name": "perceptual_delta_e",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Config & rc",
+        "kind": "function",
+        "signature": "plt.perceptual_delta_e(color_a, color_b)",
+        "full_signature": "plt.perceptual_delta_e(color_a, color_b)",
+        "desc": "Compute exact CIEDE2000 perceptual color difference (\u0394E*00) between two colors.",
+        "full_desc": "Compute exact CIEDE2000 perceptual color difference (\u0394E*00) between two colors.\n\nComputes the exact CIE D65 L*a*b* CIEDE2000 perceptual color difference (\u0394E*00) between two colors.",
+        "params": [
+          {
+            "name": "color_a",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "color_b",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Perceptual color difference float in CIEDE2000 units.",
+        "example": "import plotato as plt\n\nde = plt.perceptual_delta_e(\"#0072b2\", \"#e69f00\")\nprint(f\"CIEDE2000 \u0394E*00 = {de:.2f}\")",
+        "icon": ""
+      },
+      {
         "slug": "plt-phase_spectrum",
         "symbol": "plt.phase_spectrum",
         "name": "phase_spectrum",
@@ -11505,6 +11703,54 @@
         ],
         "returns": "tuple[Figure, AxesGrid]",
         "example": "import plotato as plt\n\nfig = plt.show_fonts(\"DejaVu Sans\", \"DejaVu Serif\", \"DejaVu Sans Mono\")\nfig.savefig(\"fonts_preview.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-simulate_cvd",
+        "symbol": "plt.simulate_cvd",
+        "name": "simulate_cvd",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.simulate_cvd(color_or_image, kind='deuteranopia', severity=1.0, dpi=150.0, save=None)",
+        "full_signature": "plt.simulate_cvd(color_or_image, kind='deuteranopia', severity=1.0, dpi=150.0, save=None)",
+        "desc": "Simulate Color Vision Deficiency (CVD) on a color, RGB/RGBA image array, or Figure.",
+        "full_desc": "Simulate Color Vision Deficiency (CVD) on a color, RGB/RGBA image array, or Figure.\n\nUses exact IEC 61966-2-1 sRGB linearization and Machado, Oliveira & Fernandes (2009)\n0.1-spaced severity matrices (or ITU-R BT.709 luminance for `\"achromatopsia\"`).\n\nSimulates Color Vision Deficiency (`protanopia`, `deuteranopia`, `tritanopia`, `achromatopsia`) on a hex/named color string, RGB/RGBA tuple, `(H, W, 3|4)` NumPy image array, or Plotato `Figure` using exact IEC 61966-2-1 linearization and Machado (2009) matrices.",
+        "params": [
+          {
+            "name": "color_or_image",
+            "type": "Any",
+            "default": "",
+            "desc": "- Hex / named / cycle color string (e.g. ``\"#dc1e1e\"``, ``\"crimson\"``) -> returns simulated hex ``str``. - RGB / RGBA tuple (int ``0..255`` or float ``0..1``) -> returns simulated tuple of matching type. - ``(H, W, 3)`` or ``(H, W, 4)`` NumPy array (``uint8`` or float ``[0, 1]``) -> returns simulated array. - :class:`plotato.Figure` -> returns simulated PNG ``bytes`` (and writes to ``save`` if provided)."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'deuteranopia'",
+            "desc": "CVD type (also accepts ``\"protan\"``, ``\"deutan\"``, ``\"tritan\"``, ``\"grayscale\"``)."
+          },
+          {
+            "name": "severity",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Deficiency severity in ``[0.0, 1.0]`` (``0.0`` = normal vision, ``1.0`` = full dichromacy)."
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "150.0",
+            "desc": "Raster resolution when ``color_or_image`` is a :class:`plotato.Figure`."
+          },
+          {
+            "name": "save",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Output PNG file path when ``color_or_image`` is a :class:`plotato.Figure`."
+          }
+        ],
+        "returns": "Simulated hex string, RGB/RGBA tuple, NumPy array, or PNG bytes matching the input type.",
+        "example": "import plotato as plt\n\nsim_hex = plt.simulate_cvd(\"#dc1e1e\", kind=\"deuteranopia\", severity=1.0)\nsim_rgb = plt.simulate_cvd((220, 30, 30), kind=\"protanopia\", severity=0.8)\nprint(sim_hex, sim_rgb)",
         "icon": ""
       },
       {
@@ -13237,6 +13483,36 @@
         "params": [],
         "returns": "Module-like warnings wrapper exposing UltraPlotWarning.",
         "example": "import plotato as plt\n\nplt.warnings.simplefilter(\"ignore\", plt.warnings.UltraPlotWarning)\nfig, ax = plt.subplots(figsize=(5, 3.5))\nax.plot([1, 2, 3], [2, 4, 3])\nax.format(title=\"Filtered Warnings\")\nfig.savefig(\"warnings.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-wcag_contrast",
+        "symbol": "plt.wcag_contrast",
+        "name": "wcag_contrast",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.wcag_contrast(fg, bg)",
+        "full_signature": "plt.wcag_contrast(fg, bg)",
+        "desc": "Compute the exact WCAG 2.1 contrast ratio `(L1 + 0.05) / (L2 + 0.05)` in `[1.0, 21.0]`.",
+        "full_desc": "Compute the exact WCAG 2.1 contrast ratio `(L1 + 0.05) / (L2 + 0.05)` in `[1.0, 21.0]`.\n\nSemi-transparent foreground colors are alpha-composited over `bg` prior to\ncomputing relative luminance (and translucent `bg` is composited over white).\n\nComputes the exact WCAG 2.1 relative luminance contrast ratio `(L1 + 0.05) / (L2 + 0.05)` in `[1.0, 21.0]` using exact IEC 61966-2-1 sRGB linearization.",
+        "params": [
+          {
+            "name": "fg",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "bg",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Contrast ratio float in `[1.0, 21.0]`.",
+        "example": "import plotato as plt\n\nratio = plt.wcag_contrast(\"#111827\", \"#ffffff\")\nprint(f\"WCAG contrast ratio: {ratio:.2f}:1\")",
         "icon": ""
       },
       {
@@ -24138,6 +24414,60 @@
         "icon": "/generated/plot_types/legend.svg"
       },
       {
+        "slug": "fig-check",
+        "symbol": "fig.check",
+        "name": "check",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.check(journal=None, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3.0, min_cvd_del, ...)",
+        "full_signature": "fig.check(journal=None, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3.0, min_cvd_delta_e=12.0)",
+        "desc": "Audit this figure with Plotato's pure-Rust publication & accessibility linter.",
+        "full_desc": "Audit this figure with Plotato's pure-Rust publication & accessibility linter.\n\nChecks CVD palette separability, rainbow colormap risk, WCAG 2.1 text contrast,\nminimum font sizes, journal column width compliance, missing axis labels,\noverlapping tick labels, canvas clipping, panel/guide overlaps, and legend\ncompleteness. Does not mutate the live figure or flush pending guide queues.\n\nRuns Plotato's pure-Rust publication & accessibility linter directly against the FigureSpec and solved LayoutResult: CVD palette separability (Protanopia/Deuteranopia/Tritanopia), rainbow colormap risks, WCAG 2.1 text contrast, minimum font sizes, journal column widths, missing axis labels, overlapping tick labels, canvas clipping, panel/guide overlaps, and legend completeness.",
+        "params": [
+          {
+            "name": "journal",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Target journal name (e.g. ``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"cell\"``, ``\"ieee\"``, ``\"aps\"``, ``\"lancet\"``, ``\"nejm\"``, ``\"elsevier\"``, ``\"agu\"``)."
+          },
+          {
+            "name": "cvd",
+            "type": "bool",
+            "default": "True",
+            "desc": "When True, checks series palettes under Protanopia, Deuteranopia, and Tritanopia and flags non-colorblind-safe rainbow colormaps."
+          },
+          {
+            "name": "cvd_severity",
+            "type": "float",
+            "default": "1.0",
+            "desc": "CVD simulation severity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "min_font_pt",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Minimum allowed font size in points (defaults to journal minimum or ``5.0`` pt)."
+          },
+          {
+            "name": "min_contrast",
+            "type": "float",
+            "default": "3.0",
+            "desc": "Minimum WCAG 2.1 contrast ratio for text elements."
+          },
+          {
+            "name": "min_cvd_delta_e",
+            "type": "float",
+            "default": "12.0",
+            "desc": "Minimum CIEDE2000 \u0394E*00 between distinct categorical series colors under CVD."
+          }
+        ],
+        "returns": "CheckReport with `.ok`, `.score` (0-100), `.findings`, `.errors`, `.warnings`, `.to_dict()`, and `.to_json()`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(journal=\"nature\", columns=1)\nax.plot([0, 1, 2, 3], [0.2, 1.1, 0.9, 1.8], label=\"Control\")\nax.plot([0, 1, 2, 3], [0.4, 0.8, 1.5, 1.2], label=\"Treatment\")\nax.format(xlabel=\"Time (s)\", ylabel=\"Signal (mV)\", title=\"Dose Response\")\nax.legend()\n\nreport = fig.check(journal=\"nature\", cvd=True)\nprint(report)\nassert report.ok",
+        "icon": ""
+      },
+      {
         "slug": "fig-clear",
         "symbol": "fig.clear",
         "name": "clear",
@@ -24488,6 +24818,36 @@
         "returns": "Figure or Any This figure (or colorbar proxy when ``cax``/proxy attributes are accessed). Example >>> m = ax.pcolormesh(z, cmap=\"viridis\") >>> fig.colorbar(m, loc=\"r\", label=\"Temperature (K)\")",
         "example": "import numpy as np\nimport plotato as plt\n\ndata = np.outer(np.linspace(0, 1, 20), np.linspace(0.2, 1.0, 20))\nfig, axs = plt.subplots(ncols=2, figsize=(7, 3.2))\nm0 = axs[0].imshow(data, cmap=\"Viridis\")\naxs[1].imshow(data.T, cmap=\"Viridis\")\nfig.colorbar(m0, loc=\"r\", label=\"Intensity\")\nfig.savefig(\"fig_colorbar.png\")",
         "icon": "/generated/plot_types/colorbar.svg"
+      },
+      {
+        "slug": "fig-cvd_preview",
+        "symbol": "fig.cvd_preview",
+        "name": "cvd_preview",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.cvd_preview(severity=1.0, dpi=120.0)",
+        "full_signature": "fig.cvd_preview(severity=1.0, dpi=120.0)",
+        "desc": "Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).",
+        "full_desc": "Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).\n\nRenders this figure once in pure Rust, transforms pixels in-place for each\ndichromacy mode, and returns a new 2x2 :class:`Figure` ready for display or saving.\nDoes not mutate the live figure or flush pending guide queues.\n\nRenders the figure once in pure Rust and composes a 2x2 side-by-side comparison plate showing Normal Vision, Protanopia, Deuteranopia, and Tritanopia.",
+        "params": [
+          {
+            "name": "severity",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Deficiency severity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "120.0",
+            "desc": "Raster resolution used for each comparison panel."
+          }
+        ],
+        "returns": "A 2x2 comparison Figure ready for display or saving.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [1.0, 2.2, 1.8, 2.9], label=\"Series A\")\nax.plot([0, 1, 2, 3], [0.6, 1.3, 2.4, 2.1], label=\"Series B\")\nax.format(xlabel=\"Time (s)\", ylabel=\"Response\")\nax.legend()\n\npreview = fig.cvd_preview(severity=1.0, dpi=120)\npreview.save(\"cvd_preview.png\")",
+        "icon": ""
       },
       {
         "slug": "fig-delaxes",
@@ -25637,6 +25997,48 @@
         ],
         "returns": "Figure This figure for chaining. Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4]); fig.show()",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6.28, 120)\nfig, ax = plt.subplots()\nax.plot(x, np.cos(x), label=\"cos(x)\")\nax.legend()\nfig.show(title=\"Cosine Wave\", window=False)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-simulate_cvd",
+        "symbol": "fig.simulate_cvd",
+        "name": "simulate_cvd",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.simulate_cvd(kind='deuteranopia', severity=1.0, dpi=150.0, save=None)",
+        "full_signature": "fig.simulate_cvd(kind='deuteranopia', severity=1.0, dpi=150.0, save=None)",
+        "desc": "Render this figure under physiologically accurate CVD simulation as PNG bytes.",
+        "full_desc": "Render this figure under physiologically accurate CVD simulation as PNG bytes.\n\nDoes not mutate the live figure or flush pending guide queues.\n\nRenders the figure via the pure-Rust CPU rasterizer and applies physiologically accurate Machado et al. (2009) linearized-sRGB Color Vision Deficiency simulation (or ITU-R BT.709 achromatopsia) directly to the RGBA pixels before PNG encoding.",
+        "params": [
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'deuteranopia'",
+            "desc": "CVD type (also accepts ``\"protan\"``, ``\"deutan\"``, ``\"tritan\"``, ``\"grayscale\"``)."
+          },
+          {
+            "name": "severity",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Deficiency severity in ``[0.0, 1.0]``."
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "150.0",
+            "desc": "Output raster resolution in dots per inch."
+          },
+          {
+            "name": "save",
+            "type": "str | os.PathLike[str] | None",
+            "default": "None",
+            "desc": "When given, writes the simulated PNG bytes to this file path."
+          }
+        ],
+        "returns": "PNG-encoded image bytes of the simulated figure.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.5, 1.5, 1.0], color=\"#dc1e1e\", label=\"Red\")\nax.plot([0, 1, 2], [0.8, 1.1, 1.7], color=\"#1ea028\", label=\"Green\")\nax.legend()\n\npng_bytes = fig.simulate_cvd(\"deuteranopia\", severity=1.0, dpi=150)",
         "icon": ""
       },
       {
@@ -51584,6 +51986,74 @@
       "icon": ""
     },
     {
+      "slug": "rust-figure-check",
+      "symbol": "Figure::check",
+      "name": "check",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn check(&self) -> CheckReport",
+      "full_signature": "pub fn check(&self) -> CheckReport",
+      "desc": "Run Plotato's pure-Rust publication & accessibility linter with default [`CheckOptions`].",
+      "full_desc": "Run Plotato's pure-Rust publication & accessibility linter with default [`CheckOptions`].\n\nRuns Plotato's pure-Rust publication & accessibility linter with default `CheckOptions`.",
+      "params": [],
+      "returns": "CheckReport with ok, score, counts, findings, and summary.",
+      "example": "use plotato::{LegendLocation, subplots};\n\nlet mut fig = subplots(1, 1);\nfig.axes(0)\n    .plot(&[0.0, 1.0, 2.0], &[0.2, 1.4, 0.9], Some(\"Control\"))\n    .xlabel(\"Time (s)\")\n    .ylabel(\"Signal (mV)\")\n    .legend(LegendLocation::UpperLeft);\nlet report = fig.check();\nassert!(report.ok);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-check_with",
+      "symbol": "Figure::check_with",
+      "name": "check_with",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn check_with(&self, opts: &CheckOptions) -> CheckReport",
+      "full_signature": "pub fn check_with(&self, opts: &CheckOptions) -> CheckReport",
+      "desc": "Run Plotato's pure-Rust publication & accessibility linter with custom [`CheckOptions`].",
+      "full_desc": "Run Plotato's pure-Rust publication & accessibility linter with custom [`CheckOptions`].\n\nRuns Plotato's pure-Rust publication & accessibility linter with custom `CheckOptions` (journal target, CVD toggle/severity, minimum font size, contrast, \u0394E*00).",
+      "params": [],
+      "returns": "CheckReport.",
+      "example": "use plotato::{CheckOptions, LegendLocation, subplots};\n\nlet mut fig = subplots(1, 1);\nfig.journal_preset(\"nature\", 1.0, None).unwrap();\nfig.axes(0)\n    .plot(&[0.0, 1.0, 2.0], &[0.2, 1.4, 0.9], Some(\"Control\"))\n    .xlabel(\"Time (s)\")\n    .ylabel(\"Signal (mV)\")\n    .legend(LegendLocation::UpperLeft);\nlet opts = CheckOptions {\n    journal: Some(\"nature\".to_string()),\n    ..CheckOptions::default()\n};\nlet report = fig.check_with(&opts);\nassert!(report.ok);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-try_check_with",
+      "symbol": "Figure::try_check_with",
+      "name": "try_check_with",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError>",
+      "full_signature": "pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError>",
+      "desc": "Fallibly run Plotato's publication & accessibility linter, returning an error on invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).",
+      "full_desc": "Fallibly run Plotato's publication & accessibility linter, returning an error on invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).\n\nFallible variant of `Figure::check_with` that returns `Err(PlotatoError)` when `CheckOptions` are invalid (unknown journal name or out-of-range severity/thresholds).",
+      "params": [],
+      "returns": "Result<CheckReport, PlotatoError>.",
+      "example": "use plotato::{CheckOptions, subplots};\n\nlet mut fig = subplots(1, 1);\nfig.axes(0)\n    .plot(&[0.0, 1.0, 2.0], &[0.5, 1.2, 1.8], Some(\"Series\"))\n    .xlabel(\"X\")\n    .ylabel(\"Y\");\nlet report = fig.try_check_with(&CheckOptions::default()).unwrap();\nassert!(report.score <= 100);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-to_cvd_png",
+      "symbol": "Figure::to_cvd_png",
+      "name": "to_cvd_png",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_cvd_png( &self, cvd: CvdType, severity: f64, dpi: f64, ) -> Result<Vec<u8>, PlotatoError>",
+      "full_signature": "pub fn to_cvd_png( &self, cvd: CvdType, severity: f64, dpi: f64, ) -> Result<Vec<u8>, PlotatoError>",
+      "desc": "Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically accurate Color Vision Deficiency simulation (`cvd`, `severity` in `[0.0, 1.0]`) directly to the rendered RGBA pixels before PNG encoding.",
+      "full_desc": "Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically accurate Color Vision Deficiency simulation (`cvd`, `severity` in `[0.0, 1.0]`) directly to the rendered RGBA pixels before PNG encoding.\n\nRenders the figure via the pure-Rust CPU rasterizer and applies physiologically accurate Machado (2009) CVD simulation directly to RGBA pixels before PNG encoding.",
+      "params": [],
+      "returns": "Result<Vec<u8>, PlotatoError> containing PNG bytes.",
+      "example": "use plotato::{CvdType, subplots};\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).plot(&[0.0, 1.0, 2.0], &[0.5, 1.5, 1.0], Some(\"Signal\"));\nlet png_bytes = fig.to_cvd_png(CvdType::Deuteranopia, 1.0, 96.0).unwrap();\nassert_eq!(&png_bytes[..8], b\"\\x89PNG\\r\\n\\x1a\\n\");",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-to_pdf",
       "symbol": "Figure::to_pdf",
       "name": "to_pdf",
@@ -59158,6 +59628,74 @@
       "icon": ""
     },
     {
+      "slug": "julia-to_cvd_png",
+      "symbol": "Plotato.to_cvd_png",
+      "name": "to_cvd_png",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "to_cvd_png(fig::Figure; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0, dpi::Union{Nothing, Real} = nothing,)",
+      "full_signature": "to_cvd_png(fig::Figure; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0, dpi::Union{Nothing, Real} = nothing,)",
+      "desc": "Render `fig` to PNG bytes with physiologically accurate Color Vision Deficiency simulation",
+      "full_desc": "Render `fig` to PNG bytes with physiologically accurate Color Vision Deficiency simulation\n\nRenders a Julia `Figure` to PNG bytes with Machado (2009) CVD simulation applied to the rasterized RGBA pixels.",
+      "params": [],
+      "returns": "Vector{UInt8} of PNG-encoded bytes.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(4.0, 3.0), dpi=96.0)\nplot!(ax, [0.0, 1.0, 2.0], [0.2, 1.4, 0.9]; label=\"Series\", color=\"#dc1e1e\")\npng_bytes = to_cvd_png(fig; kind=\"deuteranopia\", severity=1.0, dpi=96.0)\nfree!(fig)",
+      "icon": ""
+    },
+    {
+      "slug": "julia-save_cvd_png",
+      "symbol": "Plotato.save_cvd_png",
+      "name": "save_cvd_png",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "save_cvd_png(fig::Figure, path::AbstractString; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0, dpi::Union{Nothing, Real} = nothing,)",
+      "full_signature": "save_cvd_png(fig::Figure, path::AbstractString; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0, dpi::Union{Nothing, Real} = nothing,)",
+      "desc": "Render `fig` under CVD simulation and write the PNG bytes to `path`.",
+      "full_desc": "Render `fig` under CVD simulation and write the PNG bytes to `path`.\n\nRenders a Julia `Figure` under CVD simulation and writes the PNG bytes to disk.",
+      "params": [],
+      "returns": "String path written to disk.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(4.0, 3.0), dpi=96.0)\nplot!(ax, [0.0, 1.0, 2.0], [0.2, 1.4, 0.9]; label=\"Series\", color=\"#dc1e1e\")\nout_path = joinpath(mktempdir(), \"cvd_deutan.png\")\nsave_cvd_png(fig, out_path; kind=\"deuteranopia\", severity=1.0, dpi=96.0)\nfree!(fig)",
+      "icon": ""
+    },
+    {
+      "slug": "julia-check_figure",
+      "symbol": "Plotato.check_figure",
+      "name": "check_figure",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "check_figure(fig::Figure; journal::Union{Nothing, AbstractString, Symbol} = nothing, cvd::Bool = true, min_font_pt::Union{Nothing, Real} = nothing,)",
+      "full_signature": "check_figure(fig::Figure; journal::Union{Nothing, AbstractString, Symbol} = nothing, cvd::Bool = true, min_font_pt::Union{Nothing, Real} = nothing,)",
+      "desc": "Run Plotato's pure-Rust publication & accessibility linter on `fig` and return the",
+      "full_desc": "Run Plotato's pure-Rust publication & accessibility linter on `fig` and return the\n\nRuns Plotato's pure-Rust publication & accessibility linter on a Julia `Figure` and returns the JSON `CheckReport`.",
+      "params": [],
+      "returns": "UTF-8 JSON String of the CheckReport.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(3.5, 2.6), dpi=150.0)\nplot!(ax, [0.0, 1.0, 2.0], [0.4, 1.5, 1.1]; label=\"Control\")\nformat!(ax; xlabel=\"Time (s)\", ylabel=\"Signal (mV)\")\nreport_json = check_figure(fig; journal=\"nature\", cvd=true)\nfree!(fig)",
+      "icon": ""
+    },
+    {
+      "slug": "julia-simulate_cvd",
+      "symbol": "Plotato.simulate_cvd",
+      "name": "simulate_cvd",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "simulate_cvd(r::Integer, g::Integer, b::Integer; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0,)",
+      "full_signature": "simulate_cvd(r::Integer, g::Integer, b::Integer; kind::Union{AbstractString, Symbol} = \"deuteranopia\", severity::Real = 1.0,)",
+      "desc": "Simulate how an sRGB `(r, g, b)` color (`0..255`) appears under Color Vision Deficiency",
+      "full_desc": "Simulate how an sRGB `(r, g, b)` color (`0..255`) appears under Color Vision Deficiency\n\nSimulates how an sRGB `(r, g, b)` color (`0..255`) appears under Protanopia, Deuteranopia, Tritanopia, or Achromatopsia at `severity` in `[0.0, 1.0]`.",
+      "params": [],
+      "returns": "NTuple{3, UInt8} simulated sRGB color.",
+      "example": "using Plotato\n\nr, g, b = simulate_cvd(220, 30, 30; kind=\"deuteranopia\", severity=1.0)\nr50, g50, b50 = simulate_cvd((255, 0, 0); kind=\"protanopia\", severity=0.5)",
+      "icon": ""
+    },
+    {
       "slug": "julia-to_pdf",
       "symbol": "Plotato.to_pdf",
       "name": "to_pdf",
@@ -62437,6 +62975,91 @@
       ],
       "returns": "void (no return value).",
       "example": "#include \"plotato.h\"\n\nint main(void) {\n    double xs[3] = {0.0, 1.0, 2.0}, ys[3] = {1.0, 3.0, 2.0};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, xs, ys, 3, NULL, NULL, 0.0);\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_figure_check_json",
+      "symbol": "plotato_figure_check_json",
+      "name": "plotato_figure_check_json",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "char * plotato_figure_check_json(const PlotatoFigure *fig, const char *journal, bool check_cvd, double min_font_pt)",
+      "full_signature": "char * plotato_figure_check_json(const PlotatoFigure *fig, const char *journal, bool check_cvd, double min_font_pt)",
+      "desc": "Lint `fig` with Plotato's pure-Rust publication & accessibility linter and return a",
+      "full_desc": "Lint `fig` with Plotato's pure-Rust publication & accessibility linter and return a\n\nLints a `PlotatoFigure *` and returns a heap-allocated NUL-terminated JSON `CheckReport` string released with `plotato_string_free()`.",
+      "params": [],
+      "returns": "Heap-allocated NUL-terminated UTF-8 JSON string or NULL on error.",
+      "example": "#include <stdbool.h>\n#include <stddef.h>\n#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.0, 3.0, 150.0);\n    double x[3] = {0.0, 1.0, 2.0};\n    double y[3] = {0.5, 1.5, 1.0};\n    plotato_add_line(fig, 0, x, y, 3, \"Series\", \"#0072b2\", 1.5);\n    char *report_json = plotato_figure_check_json(fig, \"nature\", true, 0.0);\n    plotato_string_free(report_json);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_string_free",
+      "symbol": "plotato_string_free",
+      "name": "plotato_string_free",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Memory & errors",
+      "kind": "c-fn",
+      "signature": "void plotato_string_free(char *s)",
+      "full_signature": "void plotato_string_free(char *s)",
+      "desc": "Release a NUL-terminated string returned by `plotato_figure_check_json()`. Safe no-op on `NULL`.",
+      "full_desc": "Release a NUL-terminated string returned by `plotato_figure_check_json()`. Safe no-op on `NULL`.\n\nReleases a NUL-terminated UTF-8 string returned by `plotato_figure_check_json()`. Safe no-op on NULL.",
+      "params": [],
+      "returns": "void.",
+      "example": "#include <stdbool.h>\n#include <stddef.h>\n#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.0, 3.0, 150.0);\n    char *report_json = plotato_figure_check_json(fig, NULL, true, 0.0);\n    plotato_string_free(report_json);\n    plotato_string_free(NULL);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_figure_to_cvd_png",
+      "symbol": "plotato_figure_to_cvd_png",
+      "name": "plotato_figure_to_cvd_png",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "uint8_t * plotato_figure_to_cvd_png(const PlotatoFigure *fig, int32_t cvd_type, double severity, double dpi, size_t *out_len)",
+      "full_signature": "uint8_t * plotato_figure_to_cvd_png(const PlotatoFigure *fig, int32_t cvd_type, double severity, double dpi, size_t *out_len)",
+      "desc": "Render `fig` at `dpi` (`0.0` uses figure DPI) via the CPU rasterizer and apply",
+      "full_desc": "Render `fig` at `dpi` (`0.0` uses figure DPI) via the CPU rasterizer and apply\n\nRenders a `PlotatoFigure *` under Machado (2009) CVD simulation into heap-allocated PNG bytes freed with `plotato_bytes_free()`.",
+      "params": [],
+      "returns": "Heap-allocated PNG byte pointer or NULL on error.",
+      "example": "#include <stddef.h>\n#include <stdint.h>\n#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.0, 3.0, 120.0);\n    double x[3] = {0.0, 1.0, 2.0};\n    double y[3] = {0.5, 1.5, 1.0};\n    plotato_add_line(fig, 0, x, y, 3, \"Red\", \"#dc1e1e\", 1.5);\n    size_t png_len = 0;\n    uint8_t *png = plotato_figure_to_cvd_png(\n        fig, PLOTATO_CVD_DEUTERANOPIA, 1.0, 96.0, &png_len\n    );\n    plotato_bytes_free(png, png_len);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_bytes_free",
+      "symbol": "plotato_bytes_free",
+      "name": "plotato_bytes_free",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Memory & errors",
+      "kind": "c-fn",
+      "signature": "void plotato_bytes_free(uint8_t *ptr, size_t len)",
+      "full_signature": "void plotato_bytes_free(uint8_t *ptr, size_t len)",
+      "desc": "Release a byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on `NULL` or `len == 0`.",
+      "full_desc": "Release a byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on `NULL` or `len == 0`.\n\nReleases a `(ptr, len)` byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on NULL or zero length.",
+      "params": [],
+      "returns": "void.",
+      "example": "#include <stddef.h>\n#include <stdint.h>\n#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.0, 3.0, 120.0);\n    size_t png_len = 0;\n    uint8_t *png = plotato_figure_to_cvd_png(\n        fig, PLOTATO_CVD_PROTANOPIA, 0.5, 96.0, &png_len\n    );\n    plotato_bytes_free(png, png_len);\n    plotato_bytes_free(NULL, 0);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_simulate_cvd_rgb",
+      "symbol": "plotato_simulate_cvd_rgb",
+      "name": "plotato_simulate_cvd_rgb",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_simulate_cvd_rgb(uint8_t r, uint8_t g, uint8_t b, int32_t cvd_type, double severity, uint8_t *out_r, uint8_t *out_g, uint8_t *out_b)",
+      "full_signature": "int32_t plotato_simulate_cvd_rgb(uint8_t r, uint8_t g, uint8_t b, int32_t cvd_type, double severity, uint8_t *out_r, uint8_t *out_g, uint8_t *out_b)",
+      "desc": "Simulate Color Vision Deficiency on a single sRGB `(r, g, b)` color.",
+      "full_desc": "Simulate Color Vision Deficiency on a single sRGB `(r, g, b)` color.\n\nSimulates Color Vision Deficiency on a single sRGB `(r, g, b)` triplet (`0..255`) using Machado (2009) 0.1-spaced severity matrices.",
+      "params": [],
+      "returns": "0 on success, -1 on error.",
+      "example": "#include <stdint.h>\n#include \"plotato.h\"\n\nint main(void) {\n    uint8_t out_r = 0, out_g = 0, out_b = 0;\n    int32_t rc = plotato_simulate_cvd_rgb(\n        255, 0, 0, PLOTATO_CVD_DEUTERANOPIA, 0.5, &out_r, &out_g, &out_b\n    );\n    return rc == 0 ? 0 : 1;\n}",
       "icon": ""
     }
   ]
