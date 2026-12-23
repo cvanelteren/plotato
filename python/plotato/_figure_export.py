@@ -1,0 +1,1811 @@
+"""Export, serialization, patching, and notebook display mixin for Plotato Figure."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import math
+import os
+import shutil
+import sys
+from collections.abc import Iterator, Mapping, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from . import axes as _axes_mod
+from ._figure_helpers import _coerce_color_arg
+from ._plotato import FigureHandle
+from ._plotato import embed_html_runtime_js as _rust_embed_html_runtime_js
+from ._typing import BackendName
+from .axes import Axes
+from .legends import _rgba_dict_to_hex
+from .rc import rc
+
+if TYPE_CHECKING:
+    from .figure import Figure
+
+_SERDE_MARKER_TO_SPEC: dict[str, str] = {
+    "None": "none",
+    "Circle": "o",
+    "Square": "s",
+    "TriangleUp": "^",
+    "TriangleDown": "v",
+    "Diamond": "D",
+    "Plus": "+",
+    "Cross": "x",
+    "Star": "*",
+    "Hexagon": "h",
+}
+
+
+def _list_has_none(seq: Any) -> bool:
+    return isinstance(seq, list) and any(item is None for item in seq)
+
+
+def _restore_nan_1d(seq: Sequence[Any]) -> np.ndarray:
+    return np.array(
+        [float("nan") if v is None else float(v) for v in seq], dtype=np.float64
+    )
+
+
+def _restore_nan_2d(seq: Sequence[Any], nrows: int, ncols: int) -> np.ndarray:
+    return _restore_nan_1d(seq).reshape((int(nrows), int(ncols)))
+
+
+def _split_finite_runs(
+    body: dict[str, Any], keys: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    """Split a contiguous curve/band series at `None` (`NaN`) gaps without inventing `0.0`."""
+    arrays = [body.get(k) for k in keys]
+    if not all(isinstance(a, list) for a in arrays):
+        return [body]
+    n = min(len(a) for a in arrays)
+    runs: list[tuple[int, int]] = []
+    start: int | None = None
+    for i in range(n):
+        valid = all(a[i] is not None for a in arrays)
+        if valid:
+            if start is None:
+                start = i
+        elif start is not None:
+            runs.append((start, i))
+            start = None
+    if start is not None:
+        runs.append((start, n))
+    if not runs:
+        empty_body = dict(body)
+        for k in keys:
+            empty_body[k] = []
+        return [empty_body]
+    out: list[dict[str, Any]] = []
+    for seg_idx, (s0, s1) in enumerate(runs):
+        seg = dict(body)
+        for k in keys:
+            seg[k] = body[k][s0:s1]
+        if seg_idx > 0 and "label" in seg:
+            seg["label"] = None
+        out.append(seg)
+    return out
+
+
+def _filter_indices(
+    body: dict[str, Any],
+    required_keys: tuple[str, ...],
+    optional_aligned_keys: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Drop entries where any required coordinate is `None`, keeping aligned arrays in lockstep."""
+    req_lists = [body.get(k) for k in required_keys]
+    if not all(isinstance(a, list) for a in req_lists):
+        return body
+    n = min(len(a) for a in req_lists)
+    keep: list[int] = []
+    for i in range(n):
+        if any(a[i] is None for a in req_lists):
+            continue
+        ok = True
+        for ok_key in optional_aligned_keys:
+            opt = body.get(ok_key)
+            if (
+                isinstance(opt, list)
+                and len(opt) == n
+                and ok_key not in ("category_labels", "labels", "colors")
+                and opt[i] is None
+            ):
+                ok = False
+                break
+        if ok:
+            keep.append(i)
+    cleaned = dict(body)
+    for k in required_keys:
+        src = body[k]
+        cleaned[k] = [src[i] for i in keep]
+    for ok_key in optional_aligned_keys:
+        opt = body.get(ok_key)
+        if isinstance(opt, list):
+            if len(opt) == n:
+                cleaned[ok_key] = [opt[i] for i in keep]
+            elif ok_key not in ("category_labels", "labels", "colors"):
+                cleaned[ok_key] = [v for v in opt if v is not None]
+    return cleaned
+
+
+def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
+    """Round-trip a mutated `FigureSpec` dict through `FigureHandle.from_json` preserving `NaN` semantics."""
+    deferred_readds: list[tuple[int, str, dict[str, Any]]] = []
+
+    def _sanitize_series_list(axes_id: int, series_list: list[Any]) -> list[Any]:
+        new_series: list[Any] = []
+        for item in series_list:
+            if not (isinstance(item, dict) and len(item) == 1):
+                new_series.append(item)
+                continue
+            variant, body = next(iter(item.items()))
+            if not isinstance(body, dict):
+                new_series.append(item)
+                continue
+
+            if variant == "Line":
+                if _list_has_none(body.get("x")) or _list_has_none(body.get("y")):
+                    for seg in _split_finite_runs(body, ("x", "y")):
+                        new_series.append({"Line": seg})
+                else:
+                    new_series.append(item)
+            elif variant == "Line3D":
+                if (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("z"))
+                ):
+                    for seg in _split_finite_runs(body, ("x", "y", "z")):
+                        new_series.append({"Line3D": seg})
+                else:
+                    new_series.append(item)
+            elif variant == "FillBetween":
+                if (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y1"))
+                    or _list_has_none(body.get("y2"))
+                ):
+                    for seg in _split_finite_runs(body, ("x", "y1", "y2")):
+                        new_series.append({"FillBetween": seg})
+                else:
+                    new_series.append(item)
+            elif variant == "Scatter":
+                if (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("sizes"))
+                    or _list_has_none(body.get("c_values"))
+                ):
+                    new_series.append(
+                        {
+                            "Scatter": _filter_indices(
+                                body, ("x", "y"), ("sizes", "c_values")
+                            )
+                        }
+                    )
+                else:
+                    new_series.append(item)
+            elif variant == "Scatter3D":
+                if (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("z"))
+                    or _list_has_none(body.get("sizes"))
+                    or _list_has_none(body.get("c_values"))
+                ):
+                    new_series.append(
+                        {
+                            "Scatter3D": _filter_indices(
+                                body, ("x", "y", "z"), ("sizes", "c_values")
+                            )
+                        }
+                    )
+                else:
+                    new_series.append(item)
+            elif variant == "Bar":
+                if (
+                    _list_has_none(body.get("positions"))
+                    or _list_has_none(body.get("heights"))
+                    or _list_has_none(body.get("bottoms"))
+                ):
+                    new_series.append(
+                        {
+                            "Bar": _filter_indices(
+                                body,
+                                ("positions", "heights"),
+                                ("bottoms", "category_labels"),
+                            )
+                        }
+                    )
+                else:
+                    new_series.append(item)
+            elif variant == "ErrorBar":
+                has_xy_none = _list_has_none(body.get("x")) or _list_has_none(
+                    body.get("y")
+                )
+                has_err_none = _list_has_none(body.get("xerr")) or _list_has_none(
+                    body.get("yerr")
+                )
+                if has_err_none:
+                    deferred_readds.append((axes_id, "ErrorBar", body))
+                elif has_xy_none:
+                    new_series.append(
+                        {
+                            "ErrorBar": _filter_indices(
+                                body, ("x", "y"), ("xerr", "yerr")
+                            )
+                        }
+                    )
+                else:
+                    new_series.append(item)
+            elif variant in ("Stem", "HexBin"):
+                if _list_has_none(body.get("x")) or _list_has_none(body.get("y")):
+                    new_series.append({variant: _filter_indices(body, ("x", "y"))})
+                else:
+                    new_series.append(item)
+            elif variant in ("Quiver", "Barbs"):
+                if (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("u"))
+                    or _list_has_none(body.get("v"))
+                ):
+                    new_series.append(
+                        {variant: _filter_indices(body, ("x", "y", "u", "v"))}
+                    )
+                else:
+                    new_series.append(item)
+            elif variant == "Histogram":
+                if _list_has_none(body.get("values")):
+                    cleaned = dict(body)
+                    cleaned["values"] = [v for v in body["values"] if v is not None]
+                    new_series.append({"Histogram": cleaned})
+                else:
+                    new_series.append(item)
+            elif variant in ("BoxPlot", "ViolinPlot"):
+                pos = body.get("positions")
+                grps = body.get("groups")
+                needs_clean = _list_has_none(pos) or (
+                    isinstance(grps, list)
+                    and any(
+                        isinstance(g, dict) and _list_has_none(g.get("values"))
+                        for g in grps
+                    )
+                )
+                if needs_clean and isinstance(pos, list) and isinstance(grps, list):
+                    keep_p: list[Any] = []
+                    keep_g: list[Any] = []
+                    for p_val, g_val in zip(pos, grps):
+                        if p_val is None:
+                            continue
+                        if isinstance(g_val, dict) and isinstance(
+                            g_val.get("values"), list
+                        ):
+                            g_clean = dict(g_val)
+                            g_clean["values"] = [
+                                v for v in g_val["values"] if v is not None
+                            ]
+                            keep_g.append(g_clean)
+                        else:
+                            keep_g.append(g_val)
+                        keep_p.append(p_val)
+                    cleaned = dict(body)
+                    cleaned["positions"] = keep_p
+                    cleaned["groups"] = keep_g
+                    new_series.append({variant: cleaned})
+                else:
+                    new_series.append(item)
+            elif variant == "Pie":
+                if _list_has_none(body.get("values")) or _list_has_none(
+                    body.get("explode")
+                ):
+                    new_series.append(
+                        {
+                            "Pie": _filter_indices(
+                                body, ("values",), ("labels", "colors", "explode")
+                            )
+                        }
+                    )
+                else:
+                    new_series.append(item)
+            elif variant == "Image":
+                if _list_has_none(body.get("data")):
+                    deferred_readds.append((axes_id, "Image", body))
+                else:
+                    new_series.append(item)
+            elif variant == "QuadMesh":
+                if (
+                    _list_has_none(body.get("z"))
+                    or _list_has_none(body.get("x_edges"))
+                    or _list_has_none(body.get("y_edges"))
+                ):
+                    deferred_readds.append((axes_id, "QuadMesh", body))
+                else:
+                    new_series.append(item)
+            elif variant == "Contour":
+                if (
+                    _list_has_none(body.get("z"))
+                    or _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("levels"))
+                ):
+                    deferred_readds.append((axes_id, "Contour", body))
+                else:
+                    new_series.append(item)
+            elif variant == "Surface3D":
+                if (
+                    _list_has_none(body.get("z"))
+                    or _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                ):
+                    deferred_readds.append((axes_id, "Surface3D", body))
+                else:
+                    new_series.append(item)
+            elif variant == "StreamPlot":
+                if (
+                    _list_has_none(body.get("u"))
+                    or _list_has_none(body.get("v"))
+                    or _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                ):
+                    deferred_readds.append((axes_id, "StreamPlot", body))
+                else:
+                    new_series.append(item)
+            elif variant in ("TriColor", "TriContour"):
+                has_xyz_none = (
+                    _list_has_none(body.get("x"))
+                    or _list_has_none(body.get("y"))
+                    or _list_has_none(body.get("z"))
+                )
+                has_lvl_none = _list_has_none(body.get("levels"))
+                if has_xyz_none or has_lvl_none:
+                    cleaned = dict(body)
+                    if has_lvl_none and isinstance(body.get("levels"), list):
+                        cleaned["levels"] = [v for v in body["levels"] if v is not None]
+                    if has_xyz_none:
+                        xs_v = body.get("x") or []
+                        ys_v = body.get("y") or []
+                        zs_v = body.get("z") or []
+                        n_v = min(len(xs_v), len(ys_v), len(zs_v))
+                        old_to_new: dict[int, int] = {}
+                        nx, ny, nz = [], [], []
+                        for idx in range(n_v):
+                            if (
+                                xs_v[idx] is not None
+                                and ys_v[idx] is not None
+                                and zs_v[idx] is not None
+                            ):
+                                old_to_new[idx] = len(nx)
+                                nx.append(xs_v[idx])
+                                ny.append(ys_v[idx])
+                                nz.append(zs_v[idx])
+                        cleaned["x"] = nx
+                        cleaned["y"] = ny
+                        cleaned["z"] = nz
+                        tris = body.get("triangles")
+                        if isinstance(tris, list):
+                            cleaned["triangles"] = [
+                                [old_to_new[t[0]], old_to_new[t[1]], old_to_new[t[2]]]
+                                for t in tris
+                                if len(t) == 3
+                                and t[0] in old_to_new
+                                and t[1] in old_to_new
+                                and t[2] in old_to_new
+                            ]
+                    new_series.append({variant: cleaned})
+                else:
+                    new_series.append(item)
+            else:
+                new_series.append(item)
+        return new_series
+
+    def _walk_axes(ax_dict: Any) -> None:
+        if not isinstance(ax_dict, dict):
+            return
+        aid = int(ax_dict.get("id", -1))
+        if isinstance(ax_dict.get("series"), list) and aid >= 0:
+            ax_dict["series"] = _sanitize_series_list(aid, ax_dict["series"])
+        for twin_k in ("twin_x", "twin_y"):
+            _walk_axes(ax_dict.get(twin_k))
+        for list_k in ("extra_twins", "secondary_axes"):
+            for child in ax_dict.get(list_k) or ():
+                _walk_axes(child)
+        for wrap_k in ("panels", "insets"):
+            for wrapper in ax_dict.get(wrap_k) or ():
+                if isinstance(wrapper, dict):
+                    _walk_axes(wrapper.get("axes"))
+
+    for ax_item in spec_doc.get("axes") or ():
+        _walk_axes(ax_item)
+
+    new_handle = FigureHandle.from_json(json.dumps(spec_doc))
+
+    for aid, variant, body in deferred_readds:
+        if variant == "Image":
+            nrows, ncols = int(body["nrows"]), int(body["ncols"])
+            interp = body.get("interpolation")
+            interp_str = str(interp).lower() if isinstance(interp, str) else None
+            new_handle.add_image(
+                aid,
+                _restore_nan_2d(body["data"], nrows, ncols),
+                extent=body.get("extent"),
+                colormap=body.get("colormap"),
+                vmin=body.get("vmin"),
+                vmax=body.get("vmax"),
+                origin_lower=bool(body.get("origin_lower", False)),
+                interpolation=interp_str,
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+                zorder=body.get("zorder"),
+            )
+        elif variant == "QuadMesh":
+            nrows, ncols = int(body["nrows"]), int(body["ncols"])
+            new_handle.add_quadmesh(
+                aid,
+                _restore_nan_1d(body["x_edges"]),
+                _restore_nan_1d(body["y_edges"]),
+                _restore_nan_2d(body["z"], nrows, ncols),
+                colormap=body.get("colormap"),
+                vmin=body.get("vmin"),
+                vmax=body.get("vmax"),
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+                zorder=body.get("zorder"),
+            )
+        elif variant == "Contour":
+            nrows, ncols = int(body["nrows"]), int(body["ncols"])
+            lvls_raw = body.get("levels")
+            lvls = (
+                [float(v) for v in lvls_raw if v is not None]
+                if isinstance(lvls_raw, list)
+                else None
+            )
+            new_handle.add_contour(
+                aid,
+                _restore_nan_1d(body["x"]),
+                _restore_nan_1d(body["y"]),
+                _restore_nan_2d(body["z"], nrows, ncols),
+                levels=lvls if lvls else None,
+                filled=bool(body.get("filled", False)),
+                colormap=body.get("colormap"),
+                vmin=body.get("vmin"),
+                vmax=body.get("vmax"),
+                linewidth=float(body.get("linewidth", 1.0)),
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+                zorder=body.get("zorder"),
+                extend=body.get("extend"),
+            )
+        elif variant == "Surface3D":
+            nrows, ncols = int(body["nrows"]), int(body["ncols"])
+            new_handle.add_surface3d(
+                aid,
+                _restore_nan_1d(body["x"]),
+                _restore_nan_1d(body["y"]),
+                _restore_nan_2d(body["z"], nrows, ncols),
+                colormap=body.get("colormap"),
+                vmin=body.get("vmin"),
+                vmax=body.get("vmax"),
+                wireframe=bool(body.get("wireframe", False)),
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+            )
+        elif variant == "StreamPlot":
+            nrows, ncols = int(body["nrows"]), int(body["ncols"])
+            col_hex = (
+                _rgba_dict_to_hex(body["color"])
+                if isinstance(body.get("color"), dict)
+                else None
+            )
+            new_handle.add_streamplot(
+                aid,
+                _restore_nan_1d(body["x"]),
+                _restore_nan_1d(body["y"]),
+                _restore_nan_2d(body["u"], nrows, ncols),
+                _restore_nan_2d(body["v"], nrows, ncols),
+                density=float(body.get("density", 1.0)),
+                color=col_hex,
+                colormap=body.get("colormap"),
+                linewidth=float(body.get("linewidth", 1.0)),
+                arrow_size=float(body.get("arrow_size", 1.0)),
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+                zorder=body.get("zorder"),
+            )
+        elif variant == "ErrorBar":
+            col_hex = (
+                _rgba_dict_to_hex(body["color"])
+                if isinstance(body.get("color"), dict)
+                else None
+            )
+            mk_raw = body.get("marker")
+            mk_spec = _SERDE_MARKER_TO_SPEC.get(str(mk_raw), None) if mk_raw else None
+            xerr_raw = body.get("xerr")
+            yerr_raw = body.get("yerr")
+            new_handle.add_errorbar(
+                aid,
+                _restore_nan_1d(body["x"]),
+                _restore_nan_1d(body["y"]),
+                xerr=_restore_nan_1d(xerr_raw) if isinstance(xerr_raw, list) else None,
+                yerr=_restore_nan_1d(yerr_raw) if isinstance(yerr_raw, list) else None,
+                color=col_hex,
+                linewidth=float(body.get("linewidth", 1.0)),
+                capsize=float(body.get("capsize", 3.0)),
+                marker=mk_spec,
+                markersize=float(body.get("markersize", 4.0)),
+                alpha=float(body.get("alpha", 1.0)),
+                label=body.get("label"),
+                zorder=body.get("zorder"),
+            )
+
+    return new_handle
+
+
+def embed_html_runtime_js() -> str:
+    """Return the shared JS runtime defining `window.__plotatoInitEmbed(embedId)`.
+
+    Include this script once per HTML page when rendering multiple figures with
+    `fig.to_embed_html(include_js=False)`.
+    """
+    return _rust_embed_html_runtime_js()
+
+
+def embed_html_script_tag() -> str:
+    """Return a `<script>...</script>` tag wrapping `embed_html_runtime_js()`."""
+    return f"<script>\n{embed_html_runtime_js()}\n</script>"
+
+
+class _FigureExportMixin:
+    """Export, serialization, CVD/linting, live patching, and rich-repr methods for Plotato Figure."""
+
+    def _should_route_typst(self) -> bool:
+        if self._handle.get_text_mode() == "typst":
+            return True
+        if not self._text_mode_explicit and bool(rc.get("text.usetypst", False)):
+            return True
+        return False
+
+    @contextlib.contextmanager
+    def _export_text_mode_context(self, backend: str | None = None) -> Iterator[str]:
+        """Resolve the effective export backend and temporarily synchronize `text_mode` /
+        `typst_preamble` for the duration of the export, restoring the original spec state
+        even on error.
+
+        - When routing to Typst (`eff_b == "typst"`), syncs late `rc["text.usetypst"]` and
+          (if non-empty and the figure has no captured/explicit preamble) `rc["text.typst.preamble"]`.
+        - When explicitly exporting a `text_mode="typst"` figure through a non-Typst native
+          backend (`cpu`, `wgpu`, `svg`, `pdf`, `html`), temporarily aligns `text_mode` to
+          `"plain"` so layout, boxes, curved arrows, and glyphs all match the literal string.
+        """
+        eff_b = self._effective_backend(backend)
+        orig_mode: str | None = None
+        orig_preamble: str | None = None
+        changed_mode = False
+        changed_preamble = False
+        cur_mode = self._handle.get_text_mode()
+        if eff_b == "typst":
+            if not self._text_mode_explicit and bool(rc.get("text.usetypst", False)):
+                if cur_mode != "typst":
+                    orig_mode = cur_mode
+                    self._handle.set_text_mode("typst")
+                    changed_mode = True
+                if not self._typst_preamble_explicit:
+                    rc_pre = rc.get("text.typst.preamble", "")
+                    rc_pre_clean = (
+                        rc_pre if (isinstance(rc_pre, str) and rc_pre.strip()) else None
+                    )
+                    cur_pre = self._handle.get_typst_preamble()
+                    if rc_pre_clean is not None and not cur_pre:
+                        orig_preamble = cur_pre
+                        self._handle.set_typst_preamble(rc_pre_clean)
+                        changed_preamble = True
+        elif cur_mode == "typst":
+            orig_mode = cur_mode
+            self._handle.set_text_mode("plain")
+            changed_mode = True
+        try:
+            yield eff_b
+        finally:
+            if changed_mode and orig_mode is not None:
+                self._handle.set_text_mode(orig_mode)
+            if changed_preamble:
+                self._handle.set_typst_preamble(orig_preamble)
+
+    @staticmethod
+    def _decode_png_bytes_to_rgba(png_bytes: bytes) -> np.ndarray:
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(png_bytes)) as img:
+                return np.asarray(img.convert("RGBA"), dtype=np.uint8)
+        except ImportError:
+            from matplotlib import image as _mpimg
+
+            arr = _mpimg.imread(io.BytesIO(png_bytes), format="png")
+            if arr.dtype != np.uint8:
+                arr = np.clip(np.rint(arr * 255.0), 0, 255).astype(np.uint8)
+            if arr.ndim == 2:
+                rgb = np.repeat(arr[:, :, None], 3, axis=2)
+                alpha = np.full(arr.shape + (1,), 255, dtype=np.uint8)
+                return np.concatenate([rgb, alpha], axis=2)
+            if arr.shape[2] == 3:
+                alpha = np.full(arr.shape[:2] + (1,), 255, dtype=np.uint8)
+                return np.concatenate([arr, alpha], axis=2)
+            return np.ascontiguousarray(arr[:, :, :4], dtype=np.uint8)
+
+    @staticmethod
+    def _ensure_typst_cli() -> None:
+        explicit_bin = os.environ.get("PLOTATO_TYPST_BIN", "").strip()
+        found = shutil.which(explicit_bin) if explicit_bin else shutil.which("typst")
+        if found is None:
+            raise RuntimeError(
+                "Typst CLI (`typst`) not found on PATH. Install Typst from "
+                "https://typst.app or via `cargo install typst-cli`. "
+                "Note: `fig.to_typst()` works without the `typst` CLI."
+            )
+
+    def _effective_backend(self, backend: str | None) -> str:
+        from .figure import _normalize_backend, get_backend
+
+        if backend is not None:
+            return _normalize_backend(backend)
+        if self._backend is not None:
+            return self._backend
+        if self._should_route_typst():
+            return "typst"
+        return get_backend()
+
+    def to_typst(self) -> str:
+        """Render the figure to a self-contained Typst source string."""
+        with self._export_text_mode_context(backend="typst"):
+            self._flush_guide_queue()
+            return self._handle.to_typst()
+
+    def to_svg(self, backend: BackendName | str | None = None) -> str:
+        """Render the figure to a vector SVG markup string.
+
+        Parameters
+        ----------
+        backend : BackendName, optional
+            Override the active rendering backend (e.g. ``"svg"`` or ``"typst"``).
+
+        Returns
+        -------
+        str
+            UTF-8 SVG document string.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> svg_text = fig.to_svg()
+        """
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                svg = self._handle.to_svg_with_backend(backend=eff_b)
+            else:
+                svg = self._handle.to_svg()
+            if self._external_slots:
+                from .external import composite_svg
+
+                return composite_svg(
+                    svg, self._external_slots, self._handle.layout_json()
+                )
+            return svg
+
+    def to_pdf(
+        self,
+        backend: BackendName | str | None = None,
+        compress: bool = True,
+    ) -> bytes:
+        """Render the figure to vector PDF bytes.
+
+        Parameters
+        ----------
+        backend : BackendName, optional
+            Override the active rendering backend (e.g. ``"pdf"`` or ``"typst"``).
+        compress : bool, default True
+            Whether to Flate-compress PDF content streams. Set ``False`` for faster
+            PDF export at the cost of larger output file size.
+
+        Returns
+        -------
+        bytes
+            Raw PDF document bytes.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> pdf_bytes = fig.to_pdf()
+        """
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if self._external_slots:
+                from .external import encode_rgba_to_pdf
+
+                pdf_dpi = 300.0
+                return encode_rgba_to_pdf(
+                    self.to_rgba(dpi=pdf_dpi, fast=False, backend=eff_b), dpi=pdf_dpi
+                )
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                return self._handle.to_pdf_with_backend(
+                    backend=eff_b, compress=bool(compress)
+                )
+            return self._handle.to_pdf(compress=bool(compress))
+
+    def to_rgba(
+        self,
+        dpi: float | None = None,
+        fast: bool | None = None,
+        backend: str | None = None,
+    ) -> np.ndarray:
+        """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            eff_fast = fast
+            if eff_fast is None:
+                if eff_b == "wgpu-quality":
+                    eff_fast = False
+                elif eff_b == "wgpu-fast":
+                    eff_fast = True
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+                png_bytes = self._handle.to_png_with_backend(dpi=dpi, backend="typst")
+                rgba = self._decode_png_bytes_to_rgba(png_bytes)
+            elif eff_b == "cpu":
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
+            else:
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
+            if self._external_slots:
+                from .external import composite_rgba
+
+                eff_dpi = float(dpi) if dpi is not None else float(self._handle.dpi())
+                return composite_rgba(
+                    rgba,
+                    self._external_slots,
+                    self._handle.layout_json(),
+                    dpi=eff_dpi,
+                )
+            return rgba
+
+    def to_png(
+        self, dpi: float | None = None, backend: BackendName | str | None = None
+    ) -> bytes:
+        """Render the figure to PNG bytes using the active or specified backend.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to figure DPI).
+        backend : BackendName, optional
+            Raster backend (``"wgpu"``, ``"cpu"``, ``"wgpu-quality"``, ``"wgpu-fast"``).
+
+        Returns
+        -------
+        bytes
+            PNG-encoded image bytes.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> png_bytes = fig.to_png(dpi=300)
+        """
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if eff_b in ("svg", "pdf", "html"):
+                eff_b = "wgpu-quality"
+            if eff_b == "typst":
+                self._ensure_typst_cli()
+            if self._external_slots:
+                from .external import encode_rgba_to_png
+
+                fast_flag = eff_b == "wgpu-fast"
+                return encode_rgba_to_png(
+                    self.to_rgba(dpi=dpi, fast=fast_flag, backend=eff_b)
+                )
+            return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
+
+    def render(
+        self, backend: BackendName | str | None = None, dpi: float | None = None
+    ) -> bytes | str:
+        """Render the figure using the specified or active global backend."""
+        eff_b = self._effective_backend(backend)
+        if eff_b == "svg":
+            return self.to_svg()
+        if eff_b == "pdf":
+            return self.to_pdf()
+        if eff_b == "html":
+            return self.to_html()
+        if eff_b == "typst":
+            return self.to_typst()
+        return self.to_png(dpi=dpi, backend=eff_b)
+
+    def to_html(self) -> str:
+        """Render the figure to a standalone interactive HTML document."""
+        with self._export_text_mode_context(backend="html"):
+            self._flush_guide_queue()
+            html = self._handle.to_html()
+            if self._external_slots:
+                from .external import composite_html
+
+                return composite_html(
+                    html, self._external_slots, self._handle.layout_json()
+                )
+            return html
+
+    def to_embed_html(
+        self,
+        include_js: bool = True,
+        facecolor: str | None = None,
+        linked_brush: bool = False,
+    ) -> str:
+        """Render the figure to a self-contained, collision-free embeddable HTML fragment.
+
+        Designed for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts
+        without CSS/JS ID collisions across multiple figures on the same page.
+
+        Parameters
+        ----------
+        include_js : bool, default True
+            When ``True``, inline the interactive JS runtime inside the fragment.
+            Set ``False`` on multi-figure pages and emit ``plotato.embed_html_script_tag()``
+            once to share the runtime across all figures.
+        facecolor : str or color, optional
+            Override the HTML embed stage background color (use ``"none"`` or
+            ``"transparent"`` for a transparent container background).
+        linked_brush : bool, default False
+            When ``True``, enable linked cross-panel brushing by default so box-select
+            and freehand lasso selections in one subplot highlight matching point
+            indices across all matching-length series in other subplots.
+
+        Returns
+        -------
+        str
+            Embeddable HTML ``<div>`` snippet with scoped CSS and interactive hover/zoom.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> html_fragment = fig.to_embed_html()
+        """
+        with self._export_text_mode_context(backend="html"):
+            self._flush_guide_queue()
+            eff_fc = _coerce_color_arg(facecolor) if facecolor is not None else None
+            html = self._handle.to_embed_html(
+                include_js=bool(include_js),
+                facecolor=eff_fc,
+                linked_brush=bool(linked_brush),
+            )
+            if self._external_slots:
+                from .external import composite_html
+
+                return composite_html(
+                    html, self._external_slots, self._handle.layout_json()
+                )
+            return html
+
+    def to_widget(
+        self,
+        *,
+        width: int | float | str | None = None,
+        height: int | float | str | None = None,
+        dpi: float = 144,
+        interactive: bool = True,
+        linked_brush: bool = False,
+    ) -> Any:
+        """Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).
+
+        Requires `anywidget` and `traitlets` (`pip install anywidget`). Supports
+        live callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,
+        `on_camera_change`), in-place re-rendering via `widget.update(fig)`,
+        and atomic incremental updates via `widget.patch_spec(patch)` /
+        `widget.update_series(...)`.
+        """
+        from .widget import PlotatoWidget
+
+        return PlotatoWidget(
+            self,
+            width=width,
+            height=height,
+            dpi=dpi,
+            interactive=interactive,
+            linked_brush=linked_brush,
+        )
+
+    @property
+    def schema_version(self) -> int:
+        """Return the ``FigureSpec`` JSON schema version for this figure."""
+        return int(self._handle.schema_version)
+
+    def to_json(self) -> str:
+        """Serialize the figure specification to JSON."""
+        self._flush_guide_queue()
+        return self._handle.to_json()
+
+    def apply_patch(
+        self,
+        patch: str | Sequence[Mapping[str, Any]],
+    ) -> Figure:
+        """Atomically apply an RFC 6902 JSON Patch in place to this figure.
+
+        Every patch operation (``add``, ``remove``, ``replace``, ``move``, ``copy``,
+        ``test``) is validated on a detached snapshot (including deferred guide
+        flushing, ``FigureSpec`` schema/invariants, and live ``Axes`` ID
+        preservation across main axes, twins, panels, and insets) before mutating
+        the live figure or flushing queued guides. On any failure, the figure and
+        its guide queue are left completely untouched and ``ValueError`` is raised.
+
+        Parameters
+        ----------
+        patch : str or list of dict
+            RFC 6902 JSON Patch array as a JSON string or Python sequence of op dicts.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
+        if isinstance(patch, str):
+            patch_json = patch
+        elif isinstance(patch, Sequence) and not isinstance(patch, (bytes, bytearray)):
+            patch_json = json.dumps(list(patch))
+        else:
+            raise TypeError(
+                f"patch must be a JSON string or sequence of op dicts, got {type(patch).__name__}"
+            )
+
+        # Dry-run on a detached flushed snapshot before mutating _guide_queue or _handle.
+        before_ids = set(self._handle.all_axes_ids())
+        snapshot = self._snapshot_flushed_handle()
+        snapshot.apply_patch(patch_json)
+
+        after_ids = set(snapshot.all_axes_ids())
+        if not before_ids.issubset(after_ids):
+            missing_ids = sorted(before_ids - after_ids)
+            raise ValueError(
+                f"apply_patch cannot remove or renumber live Axes IDs {missing_ids}; "
+                "use Figure.from_json() to construct a figure with a different axes topology"
+            )
+
+        # Dry-run passed: commit atomically to the live figure.
+        self._flush_guide_queue()
+        self._handle.apply_patch(patch_json)
+        return self
+
+    def update_series(
+        self,
+        axes_idx: int | Axes,
+        series_idx: int,
+        *,
+        x: Any | None = None,
+        y: Any | None = None,
+        z: Any | None = None,
+    ) -> Figure:
+        """Update series data arrays in place in Rust with zero JSON round-trips.
+
+        Designed for ultra-low-latency 60 FPS interactive slider and streaming
+        callbacks. Validates ownership, finite numeric inputs, and matching array
+        lengths atomically before mutating.
+
+        Parameters
+        ----------
+        axes_idx : int or Axes
+            Target subplot index (0-based flat index, explicit axes ID, or ``Axes`` instance
+            belonging to this figure).
+        series_idx : int
+            0-based index of the series on the target axes.
+        x, y, z : array-like, optional
+            Replacement 1D (or 2D for image/surface ``z``) finite numeric arrays.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
+        if isinstance(axes_idx, Axes):
+            if getattr(axes_idx, "_figure", None) is not self:
+                raise ValueError(
+                    "Axes passed to Figure.update_series does not belong to this Figure"
+                )
+            resolved_ax_id = int(axes_idx._id)
+        else:
+            if isinstance(axes_idx, bool):
+                raise TypeError("axes_idx must be an int or Axes, not bool")
+            idx_int = int(axes_idx)
+            if idx_int < 0:
+                raise ValueError(f"axes_idx must be non-negative, got {idx_int}")
+            if idx_int < len(self._axes):
+                resolved_ax_id = int(self._axes[idx_int]._id)
+            else:
+                resolved_ax_id = idx_int
+        if isinstance(series_idx, bool):
+            raise TypeError("series_idx must be an int, not bool")
+        s_idx = int(series_idx)
+        if s_idx < 0:
+            raise IndexError(f"series_idx must be non-negative, got {s_idx}")
+        self._handle.patch_series_data(
+            resolved_ax_id,
+            s_idx,
+            x=x,
+            y=y,
+            z=z,
+        )
+        return self
+
+    def layout_json(self) -> str:
+        """Solve and serialize the figure layout geometry to JSON."""
+        self._flush_guide_queue()
+        return self._handle.layout_json()
+
+    def _snapshot_flushed_handle(self) -> FigureHandle:
+        """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
+        all_axes: list[Axes] = []
+        seen: set[int] = set()
+
+        def _visit(ax_obj: Any) -> None:
+            if ax_obj is None or id(ax_obj) in seen:
+                return
+            seen.add(id(ax_obj))
+            all_axes.append(ax_obj)
+            pdict = getattr(ax_obj, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    for pax in plist:
+                        _visit(pax)
+            for child_attr in (
+                "_insets",
+                "_panels",
+                "_twins",
+                "_twin_axes",
+                "_extra_twins",
+            ):
+                children = getattr(ax_obj, child_attr, None)
+                if isinstance(children, (list, tuple)):
+                    for ch in children:
+                        _visit(ch)
+
+        for ax in self._axes:
+            _visit(ax)
+        for ax in getattr(self, "_fancy_arrow_axes", None) or ():
+            _visit(ax)
+        for ax in getattr(self, "_custom_arrow_axes", None) or ():
+            _visit(ax)
+
+        orig_handle = self._handle
+        tmp_handle = orig_handle.clone_handle()
+        orig_axes_handles = [(a, a._handle) for a in all_axes]
+        orig_guide_queue = self._guide_queue
+        orig_pending_1d = self._pending_1d_colorbars
+        orig_last_legend = self._last_legend_entries
+        orig_stale = self.stale
+        orig_fancy = [
+            (a, a._fancy_arrows) for a in all_axes if getattr(a, "_fancy_arrows", None)
+        ]
+        orig_custom = [
+            (a, a._custom_arrows)
+            for a in all_axes
+            if getattr(a, "_custom_arrows", None)
+        ]
+
+        try:
+            self._handle = tmp_handle
+            for a in all_axes:
+                a._handle = tmp_handle
+
+            self._guide_queue = {
+                k: {
+                    **slot,
+                    "kw": dict(slot.get("kw", {})),
+                    "entries": list(slot.get("entries", ())),
+                    "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
+                    "proxies": [],
+                    "on_flush": [],
+                }
+                for k, slot in orig_guide_queue.items()
+            }
+            self._pending_1d_colorbars = {
+                k: {**slot, "kw": dict(slot.get("kw", {})), "proxies": []}
+                for k, slot in orig_pending_1d.items()
+            }
+            for a, recs in orig_fancy:
+                a._fancy_arrows = [{**r, "owner_handle": tmp_handle} for r in recs]
+            for a, recs in orig_custom:
+                a._custom_arrows = [dict(r) for r in recs]
+
+            self._flush_guide_queue()
+            return self._handle
+        finally:
+            self._handle = orig_handle
+            for a, h in orig_axes_handles:
+                a._handle = h
+            self._guide_queue = orig_guide_queue
+            self._pending_1d_colorbars = orig_pending_1d
+            self._last_legend_entries = orig_last_legend
+            self.stale = orig_stale
+            for a, recs in orig_fancy:
+                a._fancy_arrows = recs
+            for a, recs in orig_custom:
+                a._custom_arrows = recs
+
+    def check(
+        self,
+        *,
+        journal: str | None = None,
+        cvd: bool = True,
+        cvd_severity: float = 1.0,
+        min_font_pt: float | None = None,
+        min_contrast: float = 3.0,
+        min_cvd_delta_e: float = 12.0,
+    ) -> Any:
+        """Audit this figure with Plotato's pure-Rust publication & accessibility linter.
+
+        Checks CVD palette separability, rainbow colormap risk, WCAG 2.1 text contrast,
+        minimum font sizes, journal column width compliance, missing axis labels,
+        overlapping tick labels, canvas clipping, panel/guide overlaps, and legend
+        completeness. Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        journal : str, optional
+            Target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
+            ``"cell"``, ``"ieee"``, ``"aps"``, ``"lancet"``, ``"nejm"``, ``"elsevier"``, ``"agu"``).
+        cvd : bool, default True
+            When True, checks series palettes under Protanopia, Deuteranopia, and
+            Tritanopia and flags non-colorblind-safe rainbow colormaps.
+        cvd_severity : float, default 1.0
+            CVD simulation severity in ``[0.0, 1.0]``.
+        min_font_pt : float, optional
+            Minimum allowed font size in points (defaults to journal minimum or ``5.0`` pt).
+        min_contrast : float, default 3.0
+            Minimum WCAG 2.1 contrast ratio for text elements.
+        min_cvd_delta_e : float, default 12.0
+            Minimum CIEDE2000 ΔE*00 between distinct categorical series colors under CVD.
+
+        Returns
+        -------
+        CheckReport
+            Structured report with ``.ok``, ``.score`` (0–100), ``.findings``,
+            ``.errors``, ``.warnings``, ``.to_dict()``, and ``.to_json()``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0, 1], [0, 1], label="A"); ax.set_xlabel("X"); ax.set_ylabel("Y")
+        >>> report = fig.check(journal="nature")
+        """
+        from .cvd import CheckReport
+
+        if journal is not None and not isinstance(journal, str):
+            raise TypeError(
+                f"journal must be a str or None, got {type(journal).__name__}"
+            )
+        if isinstance(cvd, bool) is False:
+            raise TypeError(f"cvd must be a bool, got {type(cvd).__name__}")
+        if isinstance(cvd_severity, bool) or not isinstance(cvd_severity, (int, float)):
+            raise TypeError(
+                f"cvd_severity must be a float in [0.0, 1.0], got {cvd_severity!r}"
+            )
+        if min_font_pt is not None and (
+            isinstance(min_font_pt, bool) or not isinstance(min_font_pt, (int, float))
+        ):
+            raise TypeError(f"min_font_pt must be a float, got {min_font_pt!r}")
+        if isinstance(min_contrast, bool) or not isinstance(min_contrast, (int, float)):
+            raise TypeError(f"min_contrast must be a float, got {min_contrast!r}")
+        if isinstance(min_cvd_delta_e, bool) or not isinstance(
+            min_cvd_delta_e, (int, float)
+        ):
+            raise TypeError(f"min_cvd_delta_e must be a float, got {min_cvd_delta_e!r}")
+
+        snap = self._snapshot_flushed_handle()
+        payload = snap.check_json(
+            journal=journal,
+            cvd=cvd,
+            cvd_severity=float(cvd_severity),
+            min_font_pt=float(min_font_pt) if min_font_pt is not None else None,
+            min_contrast=float(min_contrast),
+            min_cvd_delta_e=float(min_cvd_delta_e),
+        )
+        return CheckReport.from_json(payload)
+
+    def simulate_cvd(
+        self,
+        kind: str = "deuteranopia",
+        *,
+        severity: float = 1.0,
+        dpi: float = 150.0,
+        save: str | os.PathLike[str] | None = None,
+    ) -> bytes:
+        """Render this figure under physiologically accurate CVD simulation as PNG bytes.
+
+        Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        kind : {"protanopia", "deuteranopia", "tritanopia", "achromatopsia"}, default "deuteranopia"
+            CVD type (also accepts ``"protan"``, ``"deutan"``, ``"tritan"``, ``"grayscale"``).
+        severity : float, default 1.0
+            Deficiency severity in ``[0.0, 1.0]``.
+        dpi : float, default 150.0
+            Output raster resolution in dots per inch.
+        save : str or PathLike, optional
+            When given, writes the simulated PNG bytes to this file path.
+
+        Returns
+        -------
+        bytes
+            PNG-encoded simulated figure image.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], color="#dc1e1e")
+        >>> png = fig.simulate_cvd("deuteranopia", severity=1.0, dpi=120)
+        """
+        from ._plotato import canonical_cvd_name_py
+
+        if not isinstance(kind, str):
+            raise TypeError(f"kind must be a str, got {type(kind).__name__}")
+        canonical_cvd_name_py(kind)
+        if isinstance(severity, bool) or not isinstance(severity, (int, float)):
+            raise TypeError(f"severity must be a float, got {severity!r}")
+        sev = float(severity)
+        if not math.isfinite(sev) or sev < 0.0 or sev > 1.0:
+            raise ValueError(
+                f"severity must be finite and in [0.0, 1.0], got {severity!r}"
+            )
+        if isinstance(dpi, bool) or not isinstance(dpi, (int, float)):
+            raise TypeError(f"dpi must be a float, got {dpi!r}")
+        eff_dpi = float(dpi)
+        if not math.isfinite(eff_dpi) or eff_dpi <= 0.0:
+            raise ValueError(f"dpi must be finite and > 0.0, got {dpi!r}")
+
+        snap = self._snapshot_flushed_handle()
+        png_bytes = snap.to_cvd_png(kind=kind, severity=sev, dpi=eff_dpi)
+        if save is not None:
+            path = Path(os.fspath(save))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(png_bytes)
+        return png_bytes
+
+    def cvd_preview(
+        self,
+        *,
+        severity: float = 1.0,
+        dpi: float = 120.0,
+    ) -> Figure:
+        """Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).
+
+        Renders this figure once in pure Rust, transforms pixels in-place for each
+        dichromacy mode, and returns a new 2x2 :class:`Figure` ready for display or saving.
+        Does not mutate the live figure or flush pending guide queues.
+
+        Parameters
+        ----------
+        severity : float, default 1.0
+            Deficiency severity in ``[0.0, 1.0]``.
+        dpi : float, default 120.0
+            Raster resolution used for each comparison panel.
+
+        Returns
+        -------
+        Figure
+            A 2x2 comparison figure showing Normal Vision, Protanopia, Deuteranopia,
+            and Tritanopia side by side.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> preview = fig.cvd_preview(dpi=100)
+        """
+        if isinstance(severity, bool) or not isinstance(severity, (int, float)):
+            raise TypeError(f"severity must be a float, got {severity!r}")
+        sev = float(severity)
+        if not math.isfinite(sev) or sev < 0.0 or sev > 1.0:
+            raise ValueError(
+                f"severity must be finite and in [0.0, 1.0], got {severity!r}"
+            )
+        if isinstance(dpi, bool) or not isinstance(dpi, (int, float)):
+            raise TypeError(f"dpi must be a float, got {dpi!r}")
+        eff_dpi = float(dpi)
+        if not math.isfinite(eff_dpi) or eff_dpi <= 0.0:
+            raise ValueError(f"dpi must be finite and > 0.0, got {dpi!r}")
+
+        snap = self._snapshot_flushed_handle()
+        handle = snap.cvd_preview(severity=sev, dpi=eff_dpi)
+        axes_list = [Axes(None, handle, idx, is_3d=False) for idx in range(4)]
+        from .figure import Figure
+
+        fig = Figure(handle, nrows=2, ncols=2, axes_list=axes_list)
+        for ax in fig._axes:
+            ax._figure = fig
+        return fig
+
+    @classmethod
+    def from_json(cls, json_str: str) -> Figure:
+        """Deserialize a `Figure` from a JSON `FigureSpec` string."""
+        handle = FigureHandle.from_json(json_str)
+        parsed = json.loads(json_str)
+        grid = parsed.get("grid", {})
+        nrows = int(grid.get("nrows", 1))
+        ncols = int(grid.get("ncols", 1))
+        axes_specs = parsed.get("axes", [])
+        axes_list = []
+        for ax_spec in axes_specs:
+            ax_id = int(ax_spec["id"])
+            proj = ax_spec.get("projection", "Cartesian2D")
+            is_3d = isinstance(proj, dict) and ("ThreeD" in proj or "Globe3D" in proj)
+            axes_list.append(Axes(None, handle, ax_id, is_3d=is_3d))
+        fig = cls(handle, nrows=nrows, ncols=ncols, axes_list=axes_list)
+        if "text_mode" in parsed:
+            fig._text_mode_explicit = True
+        if "typst_preamble" in parsed:
+            fig._typst_preamble_explicit = True
+        for ax in fig._axes:
+            ax._figure = fig
+        return fig
+
+    def text(
+        self,
+        x: float,
+        y: float,
+        s: str,
+        *,
+        color: Any = None,
+        c: Any = None,
+        fontsize: float | str | None = None,
+        font_size: float | str | None = None,
+        size: float | str | None = None,
+        ha: str | None = None,
+        horizontalalignment: str | None = None,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        weight: str | None = None,
+        fontweight: str | None = None,
+        fontstyle: str | None = None,
+        style: str | None = None,
+        linespacing: float | None = None,
+        align: str | None = None,
+        rotation: float | str | None = None,
+        rotation_deg: float | None = None,
+        alpha: float | None = None,
+        border: bool | None = None,
+        bordercolor: str | None = None,
+        borderwidth: float | None = None,
+        bbox: bool | dict[str, Any] | None = None,
+        bboxcolor: str | None = None,
+        bboxalpha: float | None = None,
+        bboxpad: float | None = None,
+        transform: Any = None,
+        zorder: float | None = None,
+        **extra_kwargs: Any,
+    ) -> Any:
+        """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``."""
+        eff_col = _axes_mod._coerce_single_color(color if color is not None else c)
+        if eff_col is not None and alpha is not None and float(alpha) < 0.999:
+            from .colors import rgba_to_hex, to_rgba
+
+            r, g, b, base_a = to_rgba(eff_col)
+            eff_col = rgba_to_hex(
+                (r, g, b, max(0.0, min(1.0, base_a * float(alpha)))),
+                include_alpha=True,
+            )
+        eff_fs_raw = (
+            font_size
+            if font_size is not None
+            else (fontsize if fontsize is not None else size)
+        )
+        eff_fs = _axes_mod._coerce_fontsize_pt(eff_fs_raw)
+        eff_align = (
+            align
+            if align is not None
+            else (ha if ha is not None else horizontalalignment)
+        )
+        eff_valign = va if va is not None else verticalalignment
+        eff_weight = fontweight if fontweight is not None else weight
+        style_kw = _axes_mod._resolve_text_style(
+            rotation=rotation,
+            rotation_deg=rotation_deg,
+            fontstyle=fontstyle,
+            style=style,
+            border=border,
+            bordercolor=bordercolor,
+            borderwidth=borderwidth,
+            bbox=bbox,
+            bboxcolor=bboxcolor,
+            bboxalpha=bboxalpha,
+            bboxpad=bboxpad,
+            fontsize=eff_fs,
+        )
+        fig_style_kw = {
+            k: v
+            for k, v in style_kw.items()
+            if k not in ("bbox_radius_pt", "bbox_linewidth")
+        }
+        self._handle.add_figure_annotation(
+            str(s),
+            float(x),
+            float(y),
+            color=eff_col,
+            font_size=eff_fs,
+            align=eff_align,
+            valign=eff_valign,
+            font_weight=str(eff_weight) if eff_weight is not None else None,
+            linespacing=float(linespacing) if linespacing is not None else None,
+            **fig_style_kw,
+        )
+        txt_proxy = _axes_mod._TextProxy(
+            str(s),
+            position=(float(x), float(y)),
+            fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
+            fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+        )
+        if not hasattr(self, "texts"):
+            self.texts: list[Any] = []
+        self.texts.append(txt_proxy)
+        return txt_proxy
+
+    def save(
+        self,
+        path: str | os.PathLike[str] | Any,
+        dpi: float | None = None,
+        backend: BackendName | str | None = None,
+        format: str | None = None,
+        *,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        transparent: bool | None = None,
+        bbox_inches: Any = None,
+        pad_inches: float | None = None,
+        compress: bool = True,
+        **extra_kwargs: Any,
+    ) -> Path | None:
+        """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
+
+        Parameters
+        ----------
+        path : str, os.PathLike, or file-like
+            Destination path (``.svg``, ``.pdf``, ``.png``, ``.html``, ``.typ``, ``.json``)
+            or writable file-like object.
+        dpi : float, optional
+            Raster resolution in dots per inch for PNG output.
+        backend : BackendName, optional
+            Override rendering backend (``"wgpu"``, ``"cpu"``, ``"svg"``, ``"pdf"``, ``"typst"``, ``"html"``).
+        format : str, optional
+            Explicit output format when saving to a buffer or non-standard filename.
+        facecolor : color or ``"auto"`` or ``"none"``, optional
+            Temporary figure background color override for this export.
+        transparent : bool, optional
+            When ``True``, export with a transparent figure background.
+        compress : bool, default True
+            When exporting to ``.pdf``, whether to Flate-compress PDF content streams.
+
+        Returns
+        -------
+        Path or None
+            Resolved output ``Path`` when writing to disk, or ``None`` for buffers.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> fig.save("figure.png", dpi=300)
+        """
+        is_file_like = (
+            hasattr(path, "write")
+            and callable(path.write)
+            and not isinstance(path, (str, bytes, os.PathLike))
+        )
+        fmt = format.strip().lower().lstrip(".") if format is not None else None
+
+        if is_file_like:
+            if fmt is None:
+                buf_name = getattr(path, "name", None)
+                if isinstance(buf_name, (str, os.PathLike)):
+                    suffix = Path(buf_name).suffix.lower().lstrip(".")
+                    if suffix:
+                        fmt = suffix
+            if fmt is None:
+                fmt = "svg" if isinstance(path, io.TextIOBase) else "png"
+            out: Path | None = None
+        else:
+            out = Path(path)
+            if fmt is None:
+                fmt = out.suffix.lower().lstrip(".")
+
+        # Apply optional per-export facecolor / transparent override and restore afterwards.
+        override_fc: str | None = None
+        has_fc_override = False
+        if transparent is True:
+            override_fc = "none"
+            has_fc_override = True
+        elif facecolor is not None:
+            if not (isinstance(facecolor, str) and facecolor.strip().lower() == "auto"):
+                coerced_fc = _axes_mod._coerce_single_color(facecolor)
+                if coerced_fc is not None:
+                    override_fc = str(coerced_fc)
+                    has_fc_override = True
+
+        is_tight_bbox = (
+            isinstance(bbox_inches, str) and bbox_inches.strip().lower() == "tight"
+        )
+        orig_spec_json: str | None = None
+        prev_fc_override: str | None = None
+        if is_tight_bbox:
+            self._flush_guide_queue()
+            orig_spec_json = self._handle.to_json()
+        if has_fc_override:
+            prev_fc_override = self._handle.get_figure_facecolor_override()
+
+        try:
+            if is_tight_bbox:
+                pad_pt = max(
+                    0.0,
+                    (0.1 if pad_inches is None else float(pad_inches)) * 72.0,
+                )
+                self._handle.set_grid_spacing(
+                    left_pad_pt=pad_pt,
+                    right_pad_pt=pad_pt,
+                    top_pad_pt=pad_pt,
+                    bottom_pad_pt=pad_pt,
+                    outer_pad_pt=pad_pt,
+                )
+            if has_fc_override:
+                self._handle.set_figure_facecolor_override(override_fc)
+            if fmt == "svg":
+                payload: str | bytes = self.to_svg(backend=backend)
+            elif fmt == "pdf":
+                payload = self.to_pdf(backend=backend, compress=compress)
+            elif fmt == "png":
+                payload = self.to_png(dpi=dpi, backend=backend)
+            elif fmt in ("html", "htm"):
+                payload = self.to_html()
+            elif fmt in ("typ", "typst"):
+                payload = self.to_typst()
+            elif fmt == "json":
+                payload = self.to_json()
+            else:
+                label = (
+                    f"format {format!r}"
+                    if format is not None
+                    else f"extension {Path(path).suffix!r}"
+                )
+                raise ValueError(
+                    f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
+                )
+        finally:
+            if orig_spec_json is not None:
+                self._handle.restore_from_json(orig_spec_json)
+            if has_fc_override:
+                self._handle.set_figure_facecolor_override(prev_fc_override)
+
+        if is_file_like:
+            if isinstance(payload, str):
+                try:
+                    path.write(payload)
+                except TypeError:
+                    path.write(payload.encode("utf-8"))
+            else:
+                path.write(payload)
+            return None
+
+        assert out is not None
+        if isinstance(payload, str):
+            out.write_text(payload, encoding="utf-8")
+        else:
+            out.write_bytes(payload)
+        return out
+
+    savefig = save
+
+    # Zed REPL / Jupytext / Jupyter / Marimo rich display protocol
+    def _effective_repr_dpi(self, dpi: float | None = None) -> float:
+        if dpi is not None:
+            return float(dpi)
+        if rc.is_explicit("dpi"):
+            return float(rc["dpi"])
+        return float(self._handle.dpi())
+
+    def _render_repr_html_direct(self) -> str:
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and quarto_mod._should_use_quarto_html_once():
+            return quarto_mod._render_figure_html_with_once_runtime(self)
+        return self.to_embed_html()
+
+    def _repr_png_(self) -> bytes | None:
+        """Render a crisp GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime("image/png"):
+            return None
+        return self.to_png(dpi=self._effective_repr_dpi())
+
+    def _repr_svg_(self) -> str | None:
+        """Render a vector SVG string for notebook frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "image/svg+xml"
+        ):
+            return None
+        return self.to_svg()
+
+    def _repr_pdf_(self) -> bytes | None:
+        """Render vector PDF bytes for Quarto / Jupyter LaTeX/PDF frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "application/pdf"
+        ):
+            return None
+        return self.to_pdf()
+
+    def _repr_html_(self) -> str | None:
+        """Render a self-contained, collision-free interactive HTML fragment for notebook frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "text/html",
+            is_3d_or_html_backend=(
+                self._effective_backend(None) == "html"
+                or any(ax._is_3d for ax in self._axes)
+            ),
+        ):
+            return None
+        return self._render_repr_html_direct()
+
+    def _repr_mimebundle_(
+        self,
+        include: Sequence[str] | set[str] | str | None = None,
+        exclude: Sequence[str] | set[str] | str | None = None,
+        dpi: float | None = None,
+    ) -> dict[str, Any] | tuple[dict[str, Any], dict[str, Any]]:
+        """Return a MIME bundle (or `(bundle, metadata)` for retina) for Jupyter, Jupytext, Marimo, and Zed REPL."""
+        include_set: set[str] | None = (
+            {include}
+            if isinstance(include, str)
+            else (set(include) if include is not None else None)
+        )
+        exclude_set: set[str] = (
+            {exclude}
+            if isinstance(exclude, str)
+            else (set(exclude) if exclude is not None else set())
+        )
+
+        def _allowed(mime: str) -> bool:
+            if mime in exclude_set:
+                return False
+            if include_set is not None and mime not in include_set:
+                return False
+            return True
+
+        raw_rc_fmt = rc.get("inlineformat", None)
+        if raw_rc_fmt is not None:
+            if not isinstance(raw_rc_fmt, str):
+                raise TypeError(
+                    f"rc['inlineformat'] must be a str, got {type(raw_rc_fmt).__name__}"
+                )
+            fmt = raw_rc_fmt.strip().lower()
+            using_rc_fmt = True
+        else:
+            from .figure import get_notebook_format
+
+            fmt = get_notebook_format()
+            using_rc_fmt = False
+
+        if fmt in ("retina", "png2x"):
+            import struct
+
+            bundle: dict[str, Any] = {}
+            metadata: dict[str, Any] = {}
+            if _allowed("image/png"):
+                eff_dpi = self._effective_repr_dpi(dpi)
+                png_bytes = self.to_png(dpi=2.0 * eff_dpi)
+                if len(png_bytes) >= 24 and png_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+                    img_w, img_h = struct.unpack(">II", png_bytes[16:24])
+                    w_px = max(1, img_w // 2)
+                    h_px = max(1, img_h // 2)
+                else:
+                    layout = json.loads(self._handle.layout_json())
+                    w_px = max(
+                        1, round(float(layout["figure_width_pt"]) / 72.0 * eff_dpi)
+                    )
+                    h_px = max(
+                        1, round(float(layout["figure_height_pt"]) / 72.0 * eff_dpi)
+                    )
+                bundle["image/png"] = png_bytes
+                metadata["image/png"] = {"width": w_px, "height": h_px}
+            if _allowed("text/plain"):
+                bundle["text/plain"] = repr(self)
+            return bundle, metadata
+
+        quarto_mod = sys.modules.get("plotato.quarto")
+        quarto_active = bool(quarto_mod is not None and quarto_mod.is_quarto_enabled())
+
+        if using_rc_fmt:
+            if fmt == "svg":
+                candidates = ["image/svg+xml", "text/plain"]
+            elif fmt == "png":
+                candidates = ["image/png", "text/plain"]
+            elif fmt == "pdf":
+                candidates = (
+                    ["application/pdf", "text/plain"]
+                    if quarto_active
+                    else ["application/pdf", "image/png", "text/plain"]
+                )
+            elif fmt in ("html", "wasm", "interactive"):
+                if quarto_active:
+                    candidates = [
+                        "text/html",
+                        "image/svg+xml",
+                        "image/png",
+                        "text/plain",
+                    ]
+                else:
+                    candidates = ["text/html", "text/plain"]
+            elif fmt == "auto":
+                candidates = ["image/svg+xml", "image/png", "text/plain"]
+                if (
+                    self._effective_backend(None) == "html"
+                    or any(ax._is_3d for ax in self._axes)
+                    or (include_set is not None and "text/html" in include_set)
+                ):
+                    candidates.append("text/html")
+            else:
+                raise ValueError(
+                    f"Unknown rc['inlineformat'] {raw_rc_fmt!r}; expected one of "
+                    "'svg', 'png', 'pdf', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
+                )
+        else:
+            if fmt == "png":
+                candidates = ["image/png"]
+            elif fmt == "svg":
+                candidates = ["image/svg+xml", "image/png"]
+            elif fmt == "pdf":
+                candidates = (
+                    ["application/pdf", "text/plain"]
+                    if quarto_active
+                    else ["application/pdf", "image/png"]
+                )
+            elif fmt == "html":
+                if quarto_active:
+                    candidates = [
+                        "text/html",
+                        "image/svg+xml",
+                        "image/png",
+                        "text/plain",
+                    ]
+                else:
+                    candidates = ["text/html", "image/png"]
+            else:
+                candidates = ["image/svg+xml", "image/png", "text/plain"]
+                if (
+                    self._effective_backend(None) == "html"
+                    or any(ax._is_3d for ax in self._axes)
+                    or (include_set is not None and "text/html" in include_set)
+                ):
+                    candidates.append("text/html")
+
+        bundle = {}
+        eff_dpi = (
+            self._effective_repr_dpi(dpi)
+            if (dpi is not None or rc.is_explicit("dpi"))
+            else None
+        )
+        for mime in candidates:
+            if not _allowed(mime):
+                continue
+            if mime == "image/png":
+                bundle[mime] = (
+                    self.to_png(dpi=eff_dpi)
+                    if eff_dpi is not None
+                    else self.to_png(dpi=self._effective_repr_dpi())
+                )
+            elif mime == "image/svg+xml":
+                bundle[mime] = self.to_svg()
+            elif mime == "application/pdf":
+                bundle[mime] = self.to_pdf()
+            elif mime == "text/html":
+                bundle[mime] = self._render_repr_html_direct()
+            elif mime == "text/plain":
+                bundle[mime] = repr(self)
+        return bundle
