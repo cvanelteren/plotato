@@ -112,7 +112,9 @@ def test_to_embed_html_fragment_contract_and_repr_html() -> None:
         uid = payload["container_id"]
         assert f'id="plotato-embed-{uid}"' in frag
         assert f'data-plotato-uid="{uid}"' in frag
-        assert 'data-plotato-theme="light"' in frag
+        # Default light figures use the adaptive host theme (transparent, light/dark aware).
+        assert 'data-plotato-theme="auto"' in frag
+        assert 'data-adaptive="1"' in frag
         _assert_css_strictly_scoped(frag, f"#plotato-embed-{uid}")
 
         # Interactive controls (pan/box-zoom/reset/hover-snap/SVG+PNG downloads)
@@ -134,8 +136,11 @@ def test_two_embedded_figures_have_zero_id_collisions_and_theme_adaptation() -> 
     embed1 = fig_light.to_embed_html()
     embed2 = fig_dark.to_embed_html()
 
-    assert 'data-plotato-theme="light"' in embed1
+    assert 'data-plotato-theme="auto"' in embed1
     assert 'data-plotato-theme="dark"' in embed2
+    assert 'data-adaptive="1"' not in embed2
+    # Explicit opaque opt-in keeps the classic fixed light theme.
+    assert 'data-plotato-theme="light"' in fig_light.to_embed_html(facecolor="white")
 
     for frag in (embed1, embed2):
         assert 'id="clip-ax-' not in frag

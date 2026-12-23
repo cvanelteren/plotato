@@ -340,6 +340,12 @@ pub struct LegendLayout {
     pub frameon: bool,
     pub facecolor: Color,
     pub edgecolor: Color,
+    /// `true` when the user set the legend `facecolor` explicitly.
+    #[serde(default)]
+    pub explicit_facecolor: bool,
+    /// `true` when the user set the legend `edgecolor` explicitly.
+    #[serde(default)]
+    pub explicit_edgecolor: bool,
     pub framealpha: f32,
     pub fontsize: f64,
     #[serde(default)]

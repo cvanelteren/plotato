@@ -342,6 +342,19 @@ pub fn write_colorbar_gradient_def(
     Ok(())
 }
 
+/// Per-role adaptive tagging for an outer colorbar (each role is gated independently).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ColorbarChrome {
+    /// Outline / frame stroke (`axes.edgecolor` role).
+    pub edge: bool,
+    /// Major and minor tick marks (tick ink role, outward ticks only).
+    pub ticks: bool,
+    /// Tick labels (tick ink role).
+    pub tick_labels: bool,
+    /// Colorbar title (label ink role).
+    pub label: bool,
+}
+
 pub fn render_colorbar(
     out: &mut String,
     idx: usize,
@@ -350,7 +363,9 @@ pub fn render_colorbar(
     theme: &Theme,
     fig_w: f64,
     fig_h: f64,
+    roles: ColorbarChrome,
 ) {
+    use crate::util::{ChromeKind, chrome_mark, chrome_tag_since};
     if let Some(fr) = cb.frame_rect {
         let _ = write!(
             out,
@@ -460,6 +475,7 @@ pub fn render_colorbar(
             out.push_str(" stroke=\"none\"/>\n");
         }
         out.push_str("</g>\n");
+        let om = chrome_mark(out, roles.edge);
         if theme.colorbar_frameon && theme.axes_linewidth > 0.0 && !has_min && !has_max {
             let _ = writeln!(
                 out,
@@ -472,7 +488,9 @@ pub fn render_colorbar(
                 theme.axes_linewidth
             );
         }
+        chrome_tag_since(out, om, ChromeKind::Stroke);
     } else {
+        let om = chrome_mark(out, roles.edge);
         let _ = write!(
             out,
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\"",
@@ -489,6 +507,7 @@ pub fn render_colorbar(
             out.push_str(" stroke=\"none\"");
         }
         out.push_str("/>\n");
+        chrome_tag_since(out, om, ChromeKind::Stroke);
     }
 
     if (has_min || has_max)
@@ -549,6 +568,7 @@ pub fn render_colorbar(
                     );
                 }
             }
+            let om = chrome_mark(out, roles.edge);
             if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
                 let _ = writeln!(
                     out,
@@ -561,6 +581,7 @@ pub fn render_colorbar(
                     theme.axes_linewidth
                 );
             }
+            chrome_tag_since(out, om, ChromeKind::Stroke);
         } else {
             let push_fill_cap = |out: &mut String, pts: [(f64, f64); 3], fill: Color| {
                 let _ = write!(
@@ -624,6 +645,7 @@ pub fn render_colorbar(
                     );
                 }
             }
+            let om = chrome_mark(out, roles.edge);
             if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
                 // Single seamless outer perimeter polygon (no internal seam across cap bases)
                 let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
@@ -664,6 +686,7 @@ pub fn render_colorbar(
                     theme.axes_linewidth
                 );
             }
+            chrome_tag_since(out, om, ChromeKind::Stroke);
         }
     }
 
@@ -756,6 +779,7 @@ pub fn render_colorbar(
         match tick_side {
             Side::Right => {
                 let ty = body.bottom() - u * body.height;
+                let tm = chrome_mark(out, roles.ticks);
                 if tick_len > 0.0 {
                     let (x1, x2) = cb_tick_endpoints(body.right(), tick_len, true);
                     let _ = writeln!(
@@ -764,10 +788,12 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
+                chrome_tag_since(out, tm, ChromeKind::Stroke);
                 if !lbl_text.is_empty()
                     && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
                 {
                     last_vert_top = ty - 0.5 * th;
+                    let lm = chrome_mark(out, roles.tick_labels);
                     push_text(
                         out,
                         lbl_text,
@@ -779,10 +805,12 @@ pub fn render_colorbar(
                         TextAlign::Left,
                         0.0,
                     );
+                    chrome_tag_since(out, lm, ChromeKind::Text);
                 }
             }
             Side::Left => {
                 let ty = body.bottom() - u * body.height;
+                let tm = chrome_mark(out, roles.ticks);
                 if tick_len > 0.0 {
                     let (x1, x2) = cb_tick_endpoints(body.x, tick_len, false);
                     let _ = writeln!(
@@ -791,10 +819,12 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
+                chrome_tag_since(out, tm, ChromeKind::Stroke);
                 if !lbl_text.is_empty()
                     && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
                 {
                     last_vert_top = ty - 0.5 * th;
+                    let lm = chrome_mark(out, roles.tick_labels);
                     push_text(
                         out,
                         lbl_text,
@@ -806,10 +836,12 @@ pub fn render_colorbar(
                         TextAlign::Right,
                         0.0,
                     );
+                    chrome_tag_since(out, lm, ChromeKind::Text);
                 }
             }
             Side::Bottom => {
                 let tx = body.x + u * body.width;
+                let tm = chrome_mark(out, roles.ticks);
                 if tick_len > 0.0 {
                     let (y1, y2) = cb_tick_endpoints(body.bottom(), tick_len, true);
                     let _ = writeln!(
@@ -818,10 +850,12 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
+                chrome_tag_since(out, tm, ChromeKind::Stroke);
                 if !lbl_text.is_empty()
                     && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
                 {
                     last_horiz_right = tx + 0.5 * tw;
+                    let lm = chrome_mark(out, roles.tick_labels);
                     push_text(
                         out,
                         lbl_text,
@@ -833,10 +867,12 @@ pub fn render_colorbar(
                         TextAlign::Center,
                         0.0,
                     );
+                    chrome_tag_since(out, lm, ChromeKind::Text);
                 }
             }
             Side::Top => {
                 let tx = body.x + u * body.width;
+                let tm = chrome_mark(out, roles.ticks);
                 if tick_len > 0.0 {
                     let (y1, y2) = cb_tick_endpoints(body.y, tick_len, false);
                     let _ = writeln!(
@@ -845,10 +881,12 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
+                chrome_tag_since(out, tm, ChromeKind::Stroke);
                 if !lbl_text.is_empty()
                     && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
                 {
                     last_horiz_right = tx + 0.5 * tw;
+                    let lm = chrome_mark(out, roles.tick_labels);
                     push_text(
                         out,
                         lbl_text,
@@ -860,6 +898,7 @@ pub fn render_colorbar(
                         TextAlign::Center,
                         0.0,
                     );
+                    chrome_tag_since(out, lm, ChromeKind::Text);
                 }
             }
         }
@@ -876,45 +915,55 @@ pub fn render_colorbar(
                 Side::Right => {
                     let ty = body.bottom() - u * body.height;
                     let (x1, x2) = cb_tick_endpoints(body.right(), minor_len, true);
+                    let tm = chrome_mark(out, roles.ticks);
                     let _ = writeln!(
                         out,
                         "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
                         tick_col.to_svg_rgb()
                     );
+                    chrome_tag_since(out, tm, ChromeKind::Stroke);
                 }
                 Side::Left => {
                     let ty = body.bottom() - u * body.height;
                     let (x1, x2) = cb_tick_endpoints(body.x, minor_len, false);
+                    let tm = chrome_mark(out, roles.ticks);
                     let _ = writeln!(
                         out,
                         "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
                         tick_col.to_svg_rgb()
                     );
+                    chrome_tag_since(out, tm, ChromeKind::Stroke);
                 }
                 Side::Bottom => {
                     let tx = body.x + u * body.width;
                     let (y1, y2) = cb_tick_endpoints(body.bottom(), minor_len, true);
+                    let tm = chrome_mark(out, roles.ticks);
                     let _ = writeln!(
                         out,
                         "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
                         tick_col.to_svg_rgb()
                     );
+                    chrome_tag_since(out, tm, ChromeKind::Stroke);
                 }
                 Side::Top => {
                     let tx = body.x + u * body.width;
                     let (y1, y2) = cb_tick_endpoints(body.y, minor_len, false);
+                    let tm = chrome_mark(out, roles.ticks);
                     let _ = writeln!(
                         out,
                         "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
                         tick_col.to_svg_rgb()
                     );
+                    chrome_tag_since(out, tm, ChromeKind::Stroke);
                 }
             }
         }
     }
 
     if let Some(label) = &adjusted_label {
+        let lm = chrome_mark(out, roles.label);
         push_positioned_text(out, label);
+        chrome_tag_since(out, lm, ChromeKind::Text);
     }
 }
 
@@ -1078,15 +1127,25 @@ fn render_legend_swatch(
     }
 }
 
+/// Render a legend; when `outer` (legend sits on the host background) and an adaptive
+/// embed render is active, tag only the default frame and the default-ink text labels at
+/// their emission sites. Series samples (markers, lines, bars, patches) are never tagged.
 pub fn render_legend(
     out: &mut String,
     legend: &LegendLayout,
     theme: &Theme,
     hatches: &mut HatchRegistry,
+    outer: bool,
 ) {
     if legend.items.is_empty() && legend.title.is_none() {
         return;
     }
+    // An explicit user face or edge is a deliberate frame: keep it painted as requested. Text
+    // adapts only when it sits on the host (no painted frame) or on the adaptive default frame;
+    // on a user-painted frame it keeps its original ink for contrast against that frame.
+    let painted = legend.frameon && legend.facecolor.a * legend.framealpha > 0.0;
+    let frame_ok = outer && !legend.explicit_facecolor && !legend.explicit_edgecolor;
+    let text_ok = outer && crate::chrome::label_ink_adaptive(theme) && (!painted || frame_ok);
 
     if legend.frameon {
         let r = legend.box_rect;
@@ -1110,28 +1169,32 @@ pub fn render_legend(
             out.push_str(" fill=\"rgb(0,0,0)\" fill-opacity=\"0.18\" stroke=\"none\"/>\n");
         }
         let fill_alpha = (legend.facecolor.a * legend.framealpha).clamp(0.0, 1.0);
-        let _ = write!(
-            out,
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
-            r.x, r.y, r.width, r.height,
-        );
-        if rx > 0.0 {
-            let _ = write!(out, " rx=\"{rx:.2}\" ry=\"{rx:.2}\"");
-        }
-        let _ = write!(out, " fill=\"{}\"", legend.facecolor.to_svg_rgb());
-        push_opacity_attr(out, "fill-opacity", fill_alpha);
-        let _ = write!(
-            out,
-            " stroke=\"{}\" stroke-width=\"{:.2}\"",
-            legend.edgecolor.to_svg_rgb(),
-            theme.axes_linewidth
-        );
-        push_opacity_attr(out, "stroke-opacity", legend.edgecolor.a);
-        out.push_str("/>\n");
+        crate::util::emit_chrome(out, crate::util::ChromeKind::Frame, frame_ok, |out| {
+            let _ = write!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+                r.x, r.y, r.width, r.height,
+            );
+            if rx > 0.0 {
+                let _ = write!(out, " rx=\"{rx:.2}\" ry=\"{rx:.2}\"");
+            }
+            let _ = write!(out, " fill=\"{}\"", legend.facecolor.to_svg_rgb());
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                legend.edgecolor.to_svg_rgb(),
+                theme.axes_linewidth
+            );
+            push_opacity_attr(out, "stroke-opacity", legend.edgecolor.a);
+            out.push_str("/>\n");
+        });
     }
 
     if let Some(title) = &legend.title {
-        push_positioned_text(out, title);
+        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, text_ok, |out| {
+            push_positioned_text(out, title);
+        });
     }
 
     for item in &legend.items {
@@ -1154,55 +1217,57 @@ pub fn render_legend(
             hatches,
         );
 
-        if crate::util::svg_has_rich_mathtext(&item.entry.label) {
-            let font_stack = theme.font_family_stack();
-            crate::util::push_rich_mathtext_svg(
-                out,
-                &item.entry.label,
-                item.label_x,
-                item.label_y,
-                legend.fontsize,
-                FontWeight::Normal,
-                theme.label_color,
-                TextAlign::Left,
-                0.0,
-                None,
-                None,
-                font_stack.as_ref(),
-            );
-        } else if crate::util::svg_text_needs_chunk_isolation(&item.entry.label) {
-            let font_stack = theme.font_family_stack();
-            crate::util::push_chunk_isolated_text_with_pivot_styled(
-                out,
-                &item.entry.label,
-                item.label_x,
-                item.label_y,
-                item.label_x,
-                item.label_y,
-                legend.fontsize,
-                FontWeight::Normal,
-                false,
-                theme.label_color,
-                TextAlign::Left,
-                0.0,
-                None,
-                None,
-                font_stack.as_ref(),
-            );
-        } else {
-            let _ = write!(
-                out,
-                "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{}\"",
-                item.label_x,
-                item.label_y,
-                legend.fontsize,
-                theme.label_color.to_svg_rgb()
-            );
-            push_opacity_attr(out, "fill-opacity", theme.label_color.a);
-            out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
-            write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
-            out.push_str("</text>\n");
-        }
+        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, text_ok, |out| {
+            if crate::util::svg_has_rich_mathtext(&item.entry.label) {
+                let font_stack = theme.font_family_stack();
+                crate::util::push_rich_mathtext_svg(
+                    out,
+                    &item.entry.label,
+                    item.label_x,
+                    item.label_y,
+                    legend.fontsize,
+                    FontWeight::Normal,
+                    theme.label_color,
+                    TextAlign::Left,
+                    0.0,
+                    None,
+                    None,
+                    font_stack.as_ref(),
+                );
+            } else if crate::util::svg_text_needs_chunk_isolation(&item.entry.label) {
+                let font_stack = theme.font_family_stack();
+                crate::util::push_chunk_isolated_text_with_pivot_styled(
+                    out,
+                    &item.entry.label,
+                    item.label_x,
+                    item.label_y,
+                    item.label_x,
+                    item.label_y,
+                    legend.fontsize,
+                    FontWeight::Normal,
+                    false,
+                    theme.label_color,
+                    TextAlign::Left,
+                    0.0,
+                    None,
+                    None,
+                    font_stack.as_ref(),
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{}\"",
+                    item.label_x,
+                    item.label_y,
+                    legend.fontsize,
+                    theme.label_color.to_svg_rgb()
+                );
+                push_opacity_attr(out, "fill-opacity", theme.label_color.a);
+                out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
+                write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
+                out.push_str("</text>\n");
+            }
+        });
     }
 }
 

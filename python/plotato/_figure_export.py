@@ -858,7 +858,17 @@ class _FigureExportMixin:
             once to share the runtime across all figures.
         facecolor : str or color, optional
             Override the HTML embed stage background color (use ``"none"`` or
-            ``"transparent"`` for a transparent container background).
+            ``"transparent"`` for a transparent container background). When omitted
+            (default), the embed uses the **adaptive host theme**: the outer
+            background is transparent and default-ink outer chrome (spines, ticks,
+            tick/axis labels, outer titles, suptitle, outer colorbars and legends) plus
+            the toolbar, HUD, and tooltips follow the host page's light/dark mode, while
+            inner plot content keeps its exact colors. Adaptive mode is skipped when the
+            figure has an explicit facecolor (``fig.set_facecolor``, ``facecolor=`` at
+            creation, or a modified ``rc["figure.facecolor"]``), a dark or tinted theme,
+            or a geo/Taylor/3D projection. Pass e.g. ``facecolor="white"`` to force the
+            classic opaque stage. Static exports (``to_svg``/``to_png``/``to_pdf``) are
+            never affected.
         linked_brush : bool, default False
             When ``True``, enable linked cross-panel brushing by default so box-select
             and freehand lasso selections in one subplot highlight matching point
@@ -898,6 +908,7 @@ class _FigureExportMixin:
         dpi: float = 144,
         interactive: bool = True,
         linked_brush: bool = False,
+        facecolor: str | None = None,
     ) -> Any:
         """Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).
 
@@ -905,7 +916,24 @@ class _FigureExportMixin:
         live callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,
         `on_camera_change`), in-place re-rendering via `widget.update(fig)`,
         and atomic incremental updates via `widget.patch_spec(patch)` /
-        `widget.update_series(...)`.
+        `widget.update_series(...)`. With ``facecolor=None`` (default) the widget
+        uses the adaptive host theme of :meth:`to_embed_html` (transparent outer
+        background, light/dark-aware chrome and toolbar); pass a color such as
+        ``"white"`` to force an opaque stage.
+
+        Parameters
+        ----------
+        width, height : int, float, or str, optional
+            CSS size of the widget frame (numbers are pixels).
+        dpi : float, default 144
+            Raster resolution for the static (``interactive=False``) PNG fallback.
+        interactive : bool, default True
+            Render the interactive HTML embed instead of a static PNG.
+        linked_brush : bool, default False
+            Enable linked cross-panel brushing by default.
+        facecolor : str or color, optional
+            Embed stage background override. ``None`` (default) uses the adaptive
+            host theme; e.g. ``"white"`` forces an opaque stage.
         """
         from .widget import PlotatoWidget
 
@@ -916,6 +944,7 @@ class _FigureExportMixin:
             dpi=dpi,
             interactive=interactive,
             linked_brush=linked_brush,
+            facecolor=facecolor,
         )
 
     @property

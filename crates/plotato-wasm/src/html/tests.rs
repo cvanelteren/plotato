@@ -412,6 +412,7 @@ fn embed_html_options_include_js_false_and_facecolor_overrides() {
             include_js: false,
             facecolor: None,
             linked_brush: true,
+            ..EmbedHtmlOptions::default()
         },
     )
     .expect("linked brush embed html");
@@ -745,4 +746,183 @@ fn scatter_source_len_and_indices_preserved_for_linked_brushing() {
     let s1 = &payload["axes"][1]["series_2d"][0];
     assert!(s1.get("orig_len").is_none());
     assert!(s1.get("point_indices").is_none());
+}
+
+fn adaptive_test_figure() -> FigureSpec {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("Line"))
+        .unwrap();
+    fig.suptitle = Some("Adaptive Suptitle".into());
+    let ax = fig.axes_mut(0).unwrap();
+    ax.config.title = Some("Outer Title".into());
+    ax.config.xlabel = Some("Time".into());
+    ax.config.ylabel = Some("Value".into());
+    fig
+}
+
+fn svg_part(html: &str) -> &str {
+    let start = html.find("<svg").expect("svg start");
+    let end = html[start..].find("</svg>").expect("svg end") + start;
+    &html[start..end]
+}
+
+#[test]
+fn adaptive_embed_default_is_transparent_and_tags_outer_chrome() {
+    let fig = adaptive_test_figure();
+    let html = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default())
+        .expect("adaptive embed");
+    assert!(html.contains("data-adaptive=\"1\""));
+    assert!(html.contains("data-plotato-theme=\"auto\""));
+    assert!(html.contains("background: transparent;"));
+    assert!(html.contains("color: inherit;"));
+    assert!(html.contains("prefers-color-scheme: dark"));
+    assert!(html.contains("[data-jp-theme-light=\"false\"]"));
+    assert!(html.contains("[data-plotato-host-theme=\"dark\"]"));
+    assert!(html.contains(".plt-chrome-text"));
+    let svg = svg_part(&html);
+    // No opaque full-figure background rect.
+    assert!(
+        !svg.contains("<rect x=\"0.00\" y=\"0.00\""),
+        "adaptive embed must not paint a figure background rect"
+    );
+    assert!(svg.contains("class=\"plt-chrome-text\""));
+    assert!(svg.contains("class=\"plt-chrome-stroke\""));
+    // Presentation attributes are preserved so exports without CSS keep their ink.
+    assert!(svg.contains("fill=\"#000000\""));
+    let payload = extract_embedded_json(&html);
+    assert_eq!(payload["adaptive_theme"], true);
+    assert_eq!(payload["figure_facecolor"], "#ffffff");
+    assert_eq!(payload["axes"][0]["adaptive_x_labels"], true);
+    assert_eq!(payload["axes"][0]["adaptive_y_ticks"], true);
+}
+
+#[test]
+fn adaptive_embed_respects_explicit_overrides() {
+    let fig = adaptive_test_figure();
+    // Explicit facecolor option.
+    let white = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            facecolor: Some(Color::WHITE),
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(!white.contains("data-adaptive=\"1\""));
+    assert!(!svg_part(&white).contains("plt-chrome-"));
+    assert!(white.contains("background: #ffffff;"));
+    assert!(svg_part(&white).contains("<rect x=\"0.00\" y=\"0.00\""));
+
+    // adaptive_theme = false
+    let off = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            adaptive_theme: false,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(!off.contains("data-adaptive=\"1\""));
+    assert!(!svg_part(&off).contains("plt-chrome-"));
+
+    // Explicit figure facecolor override on the spec.
+    let mut tinted = adaptive_test_figure();
+    tinted.theme_override = Some(plotato_core::ThemeOverride {
+        figure_facecolor: Some(Color::WHITE),
+        ..Default::default()
+    });
+    let html = render_embed_html_with_options_impl(&tinted, &EmbedHtmlOptions::default()).unwrap();
+    assert!(!html.contains("data-adaptive=\"1\""));
+    assert!(svg_part(&html).contains("<rect x=\"0.00\" y=\"0.00\""));
+
+    // Tinted theme background (non-white) is respected.
+    let mut warm = adaptive_test_figure();
+    warm.theme.figure_facecolor = Color::from_hex("#faf4ec").unwrap();
+    let html = render_embed_html_with_options_impl(&warm, &EmbedHtmlOptions::default()).unwrap();
+    assert!(!html.contains("data-adaptive=\"1\""));
+    assert!(svg_part(&html).contains("fill=\"#faf4ec\""));
+
+    // Dark theme kept as-is.
+    let mut dark = adaptive_test_figure();
+    dark.theme.axes_facecolor = Color::from_hex("#121418").unwrap();
+    let html = render_embed_html_with_options_impl(&dark, &EmbedHtmlOptions::default()).unwrap();
+    assert!(!html.contains("data-adaptive=\"1\""));
+    assert!(html.contains("data-plotato-theme=\"dark\""));
+}
+
+#[test]
+fn adaptive_embed_never_tags_explicit_colors_or_inner_text() {
+    let mut fig = adaptive_test_figure();
+    fig.axes_mut(0).unwrap().config.y_color = Some(Color::from_hex("#dc143c").unwrap());
+    fig.axes_mut(0)
+        .unwrap()
+        .add_annotation(plotato_core::AnnotationSpec {
+            text: "inner note".into(),
+            x: 0.5,
+            y: 0.5,
+            color: None,
+            font_size: None,
+            align: plotato_style::TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            italic: false,
+        });
+    let html = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default()).unwrap();
+    let svg = svg_part(&html);
+    for el in svg.split('<').filter(|e| e.contains("#dc143c")) {
+        assert!(!el.contains("plt-chrome"), "explicit color tagged: <{el}");
+    }
+    let note = svg
+        .split('<')
+        .find(|e| e.starts_with("text") && e.contains(">inner note"))
+        .expect("inner annotation text");
+    assert!(
+        !note.contains("plt-chrome"),
+        "inner annotation tagged: <{note}"
+    );
+}
+
+#[test]
+fn standalone_interactive_html_stays_non_adaptive() {
+    let fig = adaptive_test_figure();
+    let html = render_interactive_html_impl(&fig).unwrap();
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(!html.contains("data-adaptive=\"1\""));
+    assert!(!svg_part(&html).contains("plt-chrome-"));
+    assert!(svg_part(&html).contains("<rect x=\"0.00\" y=\"0.00\""));
+}
+
+#[test]
+fn adaptive_embed_tags_outer_legend_but_not_inner_legend() {
+    use plotato_core::{GuideTarget, LegendLocation};
+    let legend_text = |loc: LegendLocation| {
+        let mut fig = adaptive_test_figure();
+        fig.add_legend(GuideTarget::Axes(0), loc, None, Some("Legend"));
+        let html = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default()).unwrap();
+        let svg = svg_part(&html).to_string();
+        svg.split('<')
+            .find(|e| e.starts_with("text") && e.contains(">Line"))
+            .map(str::to_string)
+            .expect("legend label")
+    };
+    let inner = legend_text(LegendLocation::UpperRight);
+    assert!(
+        !inner.contains("plt-chrome"),
+        "inner legend tagged: <{inner}"
+    );
+    let outer = legend_text(LegendLocation::OuterRight);
+    assert!(
+        outer.contains("plt-chrome-text"),
+        "outer legend untagged: <{outer}"
+    );
 }

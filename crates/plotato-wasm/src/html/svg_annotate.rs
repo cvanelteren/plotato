@@ -1102,11 +1102,22 @@ pub(super) fn annotate_and_scope_svg(
         }
     }
 
-    // Advance past figure background rect
+    // Advance past the root font group and the (optional) figure background rect. Transparent
+    // figures (explicit `facecolor="none"` or adaptive embeds) emit no background rect, so only
+    // skip a rect that actually starts right after the font group.
     let mut cursor = raw_svg
         .find("<g font-family=")
-        .and_then(|p| raw_svg[p..].find("/>\n").map(|e| p + e + 3))
+        .and_then(|p| raw_svg[p..].find(">\n").map(|e| p + e + 2))
         .unwrap_or(0);
+    let fig_bg_prefix = format!(
+        "<rect x=\"0.00\" y=\"0.00\" width=\"{:.2}\" height=\"{:.2}\" ",
+        layout.figure_width_pt, layout.figure_height_pt
+    );
+    if raw_svg[cursor..].starts_with(&fig_bg_prefix)
+        && let Some(e) = raw_svg[cursor..].find("/>\n")
+    {
+        cursor += e + 3;
+    }
 
     // 1. Annotate 2D zoom/series layers and 3D SVG wrappers per axes (panels and insets recursively)
     for (al_idx, al) in layout.axes.iter().enumerate() {

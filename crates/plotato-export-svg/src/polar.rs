@@ -379,6 +379,13 @@ pub fn render_axes_polar(
 
     // 4. Outer border spine (honoring show_r_border & x_color/y_color)
     let polar_accent = ax.config.x_color.or(ax.config.y_color);
+    let chrome_ctx = crate::util::adaptive_chrome_ctx();
+    let border_chrome_ok = polar_accent.is_none()
+        && chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
+    let theta_label_chrome_ok = polar_accent.is_none()
+        && crate::chrome::label_ink_adaptive(theme)
+        && crate::chrome::tick_ink_adaptive(theme);
+    let border_chrome_mark = crate::util::chrome_mark(out, border_chrome_ok);
     let edge_col = polar_accent.unwrap_or(theme.axes_edgecolor);
     let theta_tick_col = polar_accent.unwrap_or(theme.tick_color);
     let r_tick_col = ax
@@ -410,6 +417,8 @@ pub fn render_axes_polar(
         push_opacity_attr(out, "stroke-opacity", edge_col.a);
         out.push_str("/>\n");
     }
+
+    crate::util::chrome_tag_since(out, border_chrome_mark, crate::util::ChromeKind::Stroke);
 
     // 5. Radial tick labels: for partial sectors, place outside start spoke into open cutout
     let dir_sign = if polar.theta_dir < 0.0 { -1.0 } else { 1.0 };
@@ -485,7 +494,8 @@ pub fn render_axes_polar(
         }
     }
 
-    // 6. Outer theta degree labels
+    // 6. Outer theta degree labels (adaptive embed chrome; radial labels above sit inside)
+    let label_chrome_mark = crate::util::chrome_mark(out, theta_label_chrome_ok);
     let label_pad = 4.0;
     for (idx, &deg) in spoke_degs.iter().enumerate() {
         let lbl = match ax.config.x_formatter.as_ref() {
@@ -532,7 +542,9 @@ pub fn render_axes_polar(
         );
     }
 
-    // 7. Optional r_label and theta_label
+    crate::util::chrome_tag_since(out, label_chrome_mark, crate::util::ChromeKind::Text);
+
+    // 7. Optional r_label (inside the face: never adaptive) and outer theta_label
     if let Some(rlbl) = polar
         .r_label
         .as_deref()
@@ -572,6 +584,7 @@ pub fn render_axes_polar(
                 (cy + radius + theme.tick_label_size + 12.0).min(al.outer_box.bottom() - 4.0),
             )
         };
+        let theta_label_mark = crate::util::chrome_mark(out, theta_label_chrome_ok);
         push_text(
             out,
             tlbl,
@@ -583,6 +596,7 @@ pub fn render_axes_polar(
             TextAlign::Center,
             0.0,
         );
+        crate::util::chrome_tag_since(out, theta_label_mark, crate::util::ChromeKind::Text);
     }
 
     Ok(())

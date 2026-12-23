@@ -4114,8 +4114,8 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, **kwargs)",
-        "full_signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, **kwargs)",
+        "signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecol, ...)",
+        "full_signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecolor=None, **kwargs)",
         "desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
         "full_desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
         "params": [
@@ -4154,6 +4154,12 @@
             "type": "bool",
             "default": "False",
             "desc": ""
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Embed stage background override. ``None`` (default) uses the adaptive host theme (transparent outer background, light/dark-aware chrome and toolbar); e.g. ``\"white\"`` forces an opaque stage."
           },
           {
             "name": "**kwargs",
@@ -26777,7 +26783,7 @@
         "signature": "fig.to_embed_html(include_js=True, facecolor=None, linked_brush=False)",
         "full_signature": "fig.to_embed_html(include_js=True, facecolor=None, linked_brush=False)",
         "desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.",
-        "full_desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.\n\nDesigned for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts\nwithout CSS/JS ID collisions across multiple figures on the same page.\n\nRenders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True.",
+        "full_desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.\n\nDesigned for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts\nwithout CSS/JS ID collisions across multiple figures on the same page.\n\nRenders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True. By default the embed adapts to its host page: the outer background is transparent and outer chrome (ticks, labels, titles, outer legends/colorbars) plus the toolbar follow light/dark mode while inner plot content keeps its colors; pass facecolor='white' (or set an explicit figure facecolor/dark theme) for a fixed opaque look.",
         "params": [
           {
             "name": "include_js",
@@ -26789,7 +26795,7 @@
             "name": "facecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Override the HTML embed stage background color (use ``\"none\"`` or ``\"transparent\"`` for a transparent container background)."
+            "desc": "Override the HTML embed stage background color (use ``\"none\"`` or ``\"transparent\"`` for a transparent container background). When omitted (default), the embed uses the **adaptive host theme**: the outer background is transparent and default-ink outer chrome (spines, ticks, tick/axis labels, outer titles, suptitle, outer colorbars and legends) plus the toolbar, HUD, and tooltips follow the host page's light/dark mode, while inner plot content keeps its exact colors. Adaptive mode is skipped when the figure has an explicit facecolor (``fig.set_facecolor``, ``facecolor=`` at creation, or a modified ``rc[\"figure.facecolor\"]``), a dark or tinted theme, or a geo/Taylor/3D projection. Pass e.g. ``facecolor=\"white\"`` to force the classic opaque stage. Static exports (``to_svg``/``to_png``/``to_pdf``) are never affected."
           },
           {
             "name": "linked_brush",
@@ -26981,10 +26987,10 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False)",
-        "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False)",
+        "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecolor=None)",
+        "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecolor=None)",
         "desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).",
-        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,\n`on_camera_change`), in-place re-rendering via `widget.update(fig)`,\nand atomic incremental updates via `widget.patch_spec(patch)` /\n`widget.update_series(...)`.",
+        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,\n`on_camera_change`), in-place re-rendering via `widget.update(fig)`,\nand atomic incremental updates via `widget.patch_spec(patch)` /\n`widget.update_series(...)`. With `facecolor=None` (default) the widget\nuses the adaptive host theme of :meth:`to_embed_html` (transparent outer\nbackground, light/dark-aware chrome and toolbar); pass a color such as\n`\"white\"` to force an opaque stage.",
         "params": [
           {
             "name": "width",
@@ -27002,19 +27008,25 @@
             "name": "dpi",
             "type": "float",
             "default": "144",
-            "desc": "Raster output resolution in dots per inch (default 150)."
+            "desc": "Raster resolution for the static (``interactive=False``) PNG fallback."
           },
           {
             "name": "interactive",
             "type": "bool",
             "default": "True",
-            "desc": ""
+            "desc": "Render the interactive HTML embed instead of a static PNG."
           },
           {
             "name": "linked_brush",
             "type": "bool",
             "default": "False",
-            "desc": ""
+            "desc": "Enable linked cross-panel brushing by default."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Embed stage background override. ``None`` (default) uses the adaptive host theme; e.g. ``\"white\"`` forces an opaque stage."
           }
         ],
         "returns": "Any",
@@ -52843,7 +52855,7 @@
       "signature": "pub fn to_embed_html_configured( &self, opts: &plotato_wasm::EmbedHtmlOptions, ) -> Result<String, PlotatoError>",
       "full_signature": "pub fn to_embed_html_configured( &self, opts: &plotato_wasm::EmbedHtmlOptions, ) -> Result<String, PlotatoError>",
       "desc": "Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`] (including `linked_brush` cross-panel selection).",
-      "full_desc": "Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`] (including `linked_brush` cross-panel selection).\n\nRenders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, and linked_brush cross-panel selection).",
+      "full_desc": "Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`] (including `linked_brush` cross-panel selection).\n\nRenders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, linked_brush cross-panel selection, and adaptive_theme host light/dark adaptation, enabled by default).",
       "params": [],
       "returns": "Result<String, PlotatoError> with scoped interactive HTML fragment.",
       "example": "use plotato::{EmbedHtmlOptions, PlotatoError, subplots};\n\nfn main() -> Result<(), PlotatoError> {\n    let mut fig = subplots(1, 2);\n    fig.axes(0).scatter(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some(\"A\"));\n    fig.axes(1).scatter(&[2.0, 1.0, 0.0], &[0.5, 1.5, 2.5], Some(\"B\"));\n    let opts = EmbedHtmlOptions {\n        linked_brush: true,\n        ..EmbedHtmlOptions::default()\n    };\n    let fragment = fig.to_embed_html_configured(&opts)?;\n    assert!(fragment.contains(\"plotato-embed\"));\n    Ok(())\n}",

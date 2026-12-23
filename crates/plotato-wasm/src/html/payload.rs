@@ -15,6 +15,8 @@ pub(super) struct InteractionPayload {
     pub(super) figure_height_pt: f64,
     pub(super) figure_facecolor: String,
     pub(super) linked_brush: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) adaptive_theme: bool,
     pub(super) axes: Vec<AxesMeta>,
     pub(super) legends: Vec<LegendMeta>,
 }
@@ -373,8 +375,8 @@ pub(super) struct AxesMeta {
     pub(super) y_date_fmt: Option<String>,
     pub(super) x_tz_offset: i32,
     pub(super) y_tz_offset: i32,
-    pub(super) x_tick_color: String,
-    pub(super) y_tick_color: String,
+    #[serde(flatten)]
+    pub(super) tick_ink: TickInkMeta,
     pub(super) x_tick_font_size: f64,
     pub(super) y_tick_font_size: f64,
     pub(super) x_tick_font_family: String,
@@ -428,4 +430,24 @@ pub(super) struct LegendItemMeta {
 pub(super) struct LegendMeta {
     pub(super) legend_idx: usize,
     pub(super) items: Vec<LegendItemMeta>,
+}
+
+/// Resolved tick mark / tick label colors (matching the static SVG resolver) plus the
+/// per-axis adaptive chrome decisions shared with `plotato_export_svg::chrome`, so ticks
+/// regenerated on zoom/pan keep exact explicit colors and never adapt on insets or on the
+/// axes face.
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct TickInkMeta {
+    pub(super) x_tick_color: String,
+    pub(super) y_tick_color: String,
+    pub(super) x_tick_label_color: String,
+    pub(super) y_tick_label_color: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) adaptive_x_ticks: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) adaptive_x_labels: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) adaptive_y_ticks: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) adaptive_y_labels: bool,
 }
