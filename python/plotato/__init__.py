@@ -61,9 +61,11 @@ if TYPE_CHECKING:
     from . import patches as patches
     from . import plot3d as plot3d
     from . import plot_types as plot_types
+    from . import quarto as quarto
     from . import rosti as rosti
     from . import scales as scales
     from . import sci_proj as sci_proj
+    from . import sphinx_ext as sphinx_ext
     from . import ternary as ternary
     from . import tickers as tickers
     from . import viewer as viewer
@@ -235,6 +237,15 @@ if TYPE_CHECKING:
     from .magic import (
         load_ipython_extension as load_ipython_extension,
         try_auto_register_magic as try_auto_register_magic,
+    )
+    from .quarto import (
+        QuartoEmbed as QuartoEmbed,
+        disable_quarto as disable_quarto,
+        enable_quarto as enable_quarto,
+        is_quarto_enabled as is_quarto_enabled,
+        quarto_embed as quarto_embed,
+        quarto_figure_options as quarto_figure_options,
+        reset_quarto_runtime as reset_quarto_runtime,
     )
     from .patches import (
         Arc as Arc,
@@ -595,6 +606,14 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "xarray_plot": (".xarray_accessor", "xarray_plot"),
     "load_ipython_extension": (".magic", "load_ipython_extension"),
     "try_auto_register_magic": (".magic", "try_auto_register_magic"),
+    # Quarto integration
+    "QuartoEmbed": (".quarto", "QuartoEmbed"),
+    "disable_quarto": (".quarto", "disable_quarto"),
+    "enable_quarto": (".quarto", "enable_quarto"),
+    "is_quarto_enabled": (".quarto", "is_quarto_enabled"),
+    "quarto_embed": (".quarto", "quarto_embed"),
+    "quarto_figure_options": (".quarto", "quarto_figure_options"),
+    "reset_quarto_runtime": (".quarto", "reset_quarto_runtime"),
     # Scales & norms
     "AsinhScale": (".scales", "AsinhScale"),
     "BaseScale": (".scales", "BaseScale"),
@@ -718,9 +737,11 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "patches",
         "plot3d",
         "plot_types",
+        "quarto",
         "rosti",
         "scales",
         "sci_proj",
+        "sphinx_ext",
         "ternary",
         "tickers",
         "viewer",
@@ -1024,6 +1045,14 @@ __all__ = [
     "set_show_mode",
     "get_show_mode",
     "load_ipython_extension",
+    "quarto",
+    "QuartoEmbed",
+    "enable_quarto",
+    "disable_quarto",
+    "is_quarto_enabled",
+    "quarto_embed",
+    "quarto_figure_options",
+    "reset_quarto_runtime",
     "available_backends",
     "available_basemaps",
     "available_geo_projections",

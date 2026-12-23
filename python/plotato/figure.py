@@ -1051,7 +1051,7 @@ if rc.is_explicit("backend"):
     if isinstance(_rc_backend, str) and _rc_backend.strip():
         _CURRENT_BACKEND = _rc_backend.strip()
 
-_NOTEBOOK_FORMATS: frozenset[str] = frozenset({"auto", "png", "svg", "html"})
+_NOTEBOOK_FORMATS: frozenset[str] = frozenset({"auto", "png", "svg", "html", "pdf"})
 _CURRENT_NOTEBOOK_FORMAT: str = "auto"
 
 _SHOW_MODES: frozenset[str] = frozenset({"auto", "inline", "gpui"})
@@ -6149,17 +6149,49 @@ class Figure:
             return float(rc["dpi"])
         return float(self._handle.dpi())
 
-    def _repr_png_(self) -> bytes:
+    def _render_repr_html_direct(self) -> str:
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and quarto_mod._should_use_quarto_html_once():
+            return quarto_mod._render_figure_html_with_once_runtime(self)
+        return self.to_embed_html()
+
+    def _repr_png_(self) -> bytes | None:
         """Render a crisp GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime("image/png"):
+            return None
         return self.to_png(dpi=self._effective_repr_dpi())
 
-    def _repr_svg_(self) -> str:
+    def _repr_svg_(self) -> str | None:
         """Render a vector SVG string for notebook frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "image/svg+xml"
+        ):
+            return None
         return self.to_svg()
 
-    def _repr_html_(self) -> str:
+    def _repr_pdf_(self) -> bytes | None:
+        """Render vector PDF bytes for Quarto / Jupyter LaTeX/PDF frontends."""
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "application/pdf"
+        ):
+            return None
+        return self.to_pdf()
+
+    def _repr_html_(self) -> str | None:
         """Render a self-contained, collision-free interactive HTML fragment for notebook frontends."""
-        return self.to_embed_html()
+        quarto_mod = sys.modules.get("plotato.quarto")
+        if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
+            "text/html",
+            is_3d_or_html_backend=(
+                self._effective_backend(None) == "html"
+                or any(ax._is_3d for ax in self._axes)
+            ),
+        ):
+            return None
+        return self._render_repr_html_direct()
 
     def _repr_mimebundle_(
         self,
@@ -6224,13 +6256,30 @@ class Figure:
                 bundle["text/plain"] = repr(self)
             return bundle, metadata
 
+        quarto_mod = sys.modules.get("plotato.quarto")
+        quarto_active = bool(quarto_mod is not None and quarto_mod.is_quarto_enabled())
+
         if using_rc_fmt:
             if fmt == "svg":
                 candidates = ["image/svg+xml", "text/plain"]
             elif fmt == "png":
                 candidates = ["image/png", "text/plain"]
+            elif fmt == "pdf":
+                candidates = (
+                    ["application/pdf", "text/plain"]
+                    if quarto_active
+                    else ["application/pdf", "image/png", "text/plain"]
+                )
             elif fmt in ("html", "wasm", "interactive"):
-                candidates = ["text/html", "text/plain"]
+                if quarto_active:
+                    candidates = [
+                        "text/html",
+                        "image/svg+xml",
+                        "image/png",
+                        "text/plain",
+                    ]
+                else:
+                    candidates = ["text/html", "text/plain"]
             elif fmt == "auto":
                 candidates = ["image/svg+xml", "image/png", "text/plain"]
                 if (
@@ -6242,15 +6291,29 @@ class Figure:
             else:
                 raise ValueError(
                     f"Unknown rc['inlineformat'] {raw_rc_fmt!r}; expected one of "
-                    "'svg', 'png', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
+                    "'svg', 'png', 'pdf', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
                 )
         else:
             if fmt == "png":
                 candidates = ["image/png"]
             elif fmt == "svg":
                 candidates = ["image/svg+xml", "image/png"]
+            elif fmt == "pdf":
+                candidates = (
+                    ["application/pdf", "text/plain"]
+                    if quarto_active
+                    else ["application/pdf", "image/png"]
+                )
             elif fmt == "html":
-                candidates = ["text/html", "image/png"]
+                if quarto_active:
+                    candidates = [
+                        "text/html",
+                        "image/svg+xml",
+                        "image/png",
+                        "text/plain",
+                    ]
+                else:
+                    candidates = ["text/html", "image/png"]
             else:
                 candidates = ["image/svg+xml", "image/png", "text/plain"]
                 if (
@@ -6273,12 +6336,14 @@ class Figure:
                 bundle[mime] = (
                     self.to_png(dpi=eff_dpi)
                     if eff_dpi is not None
-                    else self._repr_png_()
+                    else self.to_png(dpi=self._effective_repr_dpi())
                 )
             elif mime == "image/svg+xml":
-                bundle[mime] = self._repr_svg_()
+                bundle[mime] = self.to_svg()
+            elif mime == "application/pdf":
+                bundle[mime] = self.to_pdf()
             elif mime == "text/html":
-                bundle[mime] = self._repr_html_()
+                bundle[mime] = self._render_repr_html_direct()
             elif mime == "text/plain":
                 bundle[mime] = repr(self)
         return bundle
@@ -8309,6 +8374,28 @@ def subplots(
     sz_raw = size_in if size_in is not None else figsize
     sz_w = _coerce_unit_in(sz_raw[0]) if sz_raw is not None else None
     sz_h = _coerce_unit_in(sz_raw[1]) if sz_raw is not None else None
+    if (
+        sz_raw is None
+        and figwidth is None
+        and figheight is None
+        and rw_in is None
+        and rh_in is None
+        and journal is None
+    ):
+        quarto_mod = sys.modules.get("plotato.quarto")
+        q_w, q_h = (
+            quarto_mod._quarto_figure_size() if quarto_mod is not None else (None, None)
+        )
+        if q_w is not None or q_h is not None:
+            if q_w is not None:
+                sz_w = _coerce_unit_in(q_w)
+            if q_h is not None:
+                sz_h = _coerce_unit_in(q_h)
+        elif rc.is_explicit("figure.figsize"):
+            rc_fs = rc.get("figure.figsize")
+            if isinstance(rc_fs, (list, tuple)) and len(rc_fs) == 2:
+                sz_w = _coerce_unit_in(rc_fs[0])
+                sz_h = _coerce_unit_in(rc_fs[1])
     rust_journal_preset: tuple[str, float, float | None] | None = None
     if journal is not None:
         jkey = str(journal).strip().lower()

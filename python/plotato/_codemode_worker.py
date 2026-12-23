@@ -121,6 +121,7 @@ BLOCKED_SUBMODULES: frozenset[str] = frozenset(
         "plotato.viewer",
         "plotato.geo_io",
         "plotato.magic",
+        "plotato.sphinx_ext",
         "plotato.external",
         "scipy.io",
         "pandas.io",
