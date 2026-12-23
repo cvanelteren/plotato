@@ -1,0 +1,748 @@
+use super::payload::{MAX_LINE_3D_POINTS, MAX_MESH_3D_TRIS};
+use super::svg_annotate::{find_clip_open_in, write_scoped_svg_fragment};
+use super::template::INTERACTIVE_JS;
+use super::*;
+use plotato_core::{AxesProjection, Camera3D, FormatterSpec, ScaleKind, SeriesSpec, Side};
+
+#[test]
+fn write_scoped_svg_fragment_rewrites_ids_and_refs_without_touching_text_or_labels() {
+    let input = concat!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\">",
+        "<defs>",
+        "<clipPath id=\"clip-ax-0\"><rect x=\"0\" y=\"0\" width=\"10\" height=\"10\"/></clipPath>",
+        "<linearGradient id=\"cb-grad-0\"></linearGradient>",
+        "<pattern id=\"hatch-slash-1\"></pattern>",
+        "<radialGradient id=\"clip-ax-0-globe-ocean\"></radialGradient>",
+        "</defs>",
+        "<g clip-path=\"url(#clip-ax-0)\" data-mp-label=\"check url(#clip-ax-0)\">",
+        "<rect fill=\"url(#cb-grad-0)\" stroke=\"url(#hatch-slash-1)\"/>",
+        "<use href=\"#sym-a\" xlink:href=\"#sym-b\"/>",
+        "<text x=\"1\" y=\"2\">id=\"clip-ax-0\" url(#cb-grad-0)</text>",
+        "</g></svg>"
+    );
+    let mut out = String::new();
+    write_scoped_svg_fragment(&mut out, input, "u42");
+
+    assert!(out.contains("id=\"u42-clip-ax-0\""));
+    assert!(out.contains("id=\"u42-cb-grad-0\""));
+    assert!(out.contains("id=\"u42-hatch-slash-1\""));
+    assert!(out.contains("id=\"u42-clip-ax-0-globe-ocean\""));
+    assert!(out.contains("clip-path=\"url(#u42-clip-ax-0)\""));
+    assert!(out.contains("fill=\"url(#u42-cb-grad-0)\""));
+    assert!(out.contains("stroke=\"url(#u42-hatch-slash-1)\""));
+    assert!(out.contains("href=\"#u42-sym-a\""));
+    assert!(out.contains("xlink:href=\"#u42-sym-b\""));
+    // Label attribute and text node must remain untouched
+    assert!(out.contains("data-mp-label=\"check url(#clip-ax-0)\""));
+    assert!(out.contains("<text x=\"1\" y=\"2\">id=\"clip-ax-0\" url(#cb-grad-0)</text>"));
+
+    // Idempotent if already scoped
+    let mut out2 = String::new();
+    write_scoped_svg_fragment(&mut out2, &out, "u42");
+    assert_eq!(out, out2);
+}
+
+#[test]
+fn find_clip_open_in_respects_limit_and_never_bleeds_into_later_axes() {
+    let synthetic = concat!(
+        "<rect x=\"10.00\" y=\"10.00\" width=\"50.00\" height=\"50.00\" fill=\"#fff\"/>\n",
+        "<!-- axes 0 intentionally missing its clip group -->\n",
+        "<rect x=\"80.00\" y=\"10.00\" width=\"50.00\" height=\"50.00\" fill=\"#fff\"/>\n",
+        "<g clip-path=\"url(#clip-ax-1)\">\n<path d=\"M0,0\"/>\n</g>\n",
+    );
+    let ax1_pos = synthetic.find("x=\"80.00\"").unwrap();
+    // Searching axes 0 bounded to `0..ax1_pos` must return None
+    assert!(find_clip_open_in(synthetic, 0, ax1_pos, "clip-ax-0", 0).is_none());
+    // Even with an unbounded limit, clip-ax-1 must never be matched as clip-ax-0
+    assert!(find_clip_open_in(synthetic, 0, synthetic.len(), "clip-ax-0", 0).is_none());
+    // Searching axes 1 finds clip-ax-1 cleanly
+    assert!(find_clip_open_in(synthetic, ax1_pos, synthetic.len(), "clip-ax-1", 1).is_some());
+}
+
+fn extract_embedded_json(html: &str) -> serde_json::Value {
+    let marker = "<script type=\"application/json\"";
+    let start = html.find(marker).expect("missing application/json script");
+    let gt = html[start..].find('>').expect("unclosed script tag") + start + 1;
+    let end = html[gt..]
+        .find("</script>")
+        .expect("missing closing </script>")
+        + gt;
+    serde_json::from_str(&html[gt..end]).expect("valid embedded interaction JSON")
+}
+
+fn collect_dom_and_svg_ids(html: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if html[i..].starts_with("<style")
+                && let Some(end) = html[i..].find("</style>")
+            {
+                i += end + "</style>".len();
+                continue;
+            }
+            if html[i..].starts_with("<script")
+                && let Some(gt) = html[i..].find('>')
+            {
+                let tag = &html[i..i + gt];
+                if let Some(id_pos) = tag.find(" id=\"") {
+                    let rest = &tag[id_pos + 5..];
+                    if let Some(q) = rest.find('"') {
+                        ids.push(rest[..q].to_string());
+                    }
+                }
+                if let Some(end) = html[i + gt..].find("</script>") {
+                    i += gt + end + "</script>".len();
+                    continue;
+                }
+            }
+            if let Some(gt) = html[i..].find('>') {
+                let tag = &html[i..i + gt];
+                let mut search = tag;
+                while let Some(id_pos) = search.find(" id=\"") {
+                    let rest = &search[id_pos + 5..];
+                    if let Some(q) = rest.find('"') {
+                        ids.push(rest[..q].to_string());
+                        search = &rest[q + 1..];
+                    } else {
+                        break;
+                    }
+                }
+                i += gt + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    ids
+}
+
+#[test]
+fn live_tick_js_helpers_emitted_in_interactive_and_embed_html() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(
+        0,
+        vec![0.0, 1.0, 2.0, 3.0],
+        vec![1.0, 4.0, 2.0, 5.0],
+        Some("Series A"),
+    )
+    .unwrap();
+    fig.axes[0].config.grid_x = Some(true);
+    fig.axes[0].config.grid_y = Some(true);
+
+    let interactive = render_interactive_html_impl(&fig).expect("interactive html");
+    let embed = render_embed_html_impl(&fig).expect("embed html");
+
+    for (label, html) in [("interactive", &interactive), ("embed", &embed)] {
+        for helper in [
+            "function niceStep(",
+            "function fmtNum(",
+            "function computeNiceTicks(",
+            "function computeDateTicks(",
+            "function formatStrftime(",
+            "function updateDynamicTicks(",
+        ] {
+            assert!(
+                html.contains(helper),
+                "{label} HTML missing live tick JS helper `{helper}`"
+            );
+        }
+        assert!(
+            html.contains("data-mp-static-ticks-x=\"0\""),
+            "{label} HTML missing static X ticks wrapper"
+        );
+        assert!(
+            html.contains("data-mp-static-ticks-y=\"0\""),
+            "{label} HTML missing static Y ticks wrapper"
+        );
+        assert!(
+            html.contains("class=\"mp-dyn-ticks\" data-mp-dyn-ax=\"0\""),
+            "{label} HTML missing dynamic ticks SVG overlay group"
+        );
+        assert!(
+            html.contains("data-mp-static-grid=\"0\""),
+            "{label} HTML missing static grid wrapper"
+        );
+        assert!(
+            html.contains("class=\"mp-dyn-grid\" data-mp-dyn-grid=\"0\""),
+            "{label} HTML missing dynamic grid SVG overlay group"
+        );
+    }
+}
+
+#[test]
+fn datetime_axis_metadata_serialized_in_embed_json() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    let t0 = 1_704_067_200.0; // 2024-01-01 00:00:00 UTC
+    fig.add_line(
+        0,
+        vec![t0, t0 + 86400.0, t0 + 2.0 * 86400.0, t0 + 3.0 * 86400.0],
+        vec![10.0, 12.5, 11.0, 14.0],
+        Some("Temperature"),
+    )
+    .unwrap();
+    let ax = fig.axes_mut(0).unwrap();
+    ax.config.xscale = ScaleKind::DateTime;
+    ax.config.x_formatter = Some(FormatterSpec::DateTime {
+        format: Some("%b %d %H:%M".to_string()),
+        tz_offset_secs: 3600,
+    });
+    ax.config.x_tick_loc = Some(Side::Top);
+    ax.config.y_tick_loc = Some(Side::Right);
+    ax.config.x_color = Some(Color::from_hex("#1F4E79").unwrap());
+    ax.config.tick_label_size_x = Some(9.5);
+
+    let embed = render_embed_html_impl(&fig).expect("datetime embed html");
+    let payload = extract_embedded_json(&embed);
+    let ax0 = &payload["axes"][0];
+
+    assert_eq!(ax0["xscale"]["kind"], "datetime");
+    assert_eq!(ax0["yscale"]["kind"], "linear");
+    assert_eq!(ax0["x_date_fmt"], "%b %d %H:%M");
+    assert_eq!(ax0["x_tz_offset"], 3600);
+    assert_eq!(ax0["y_tz_offset"], 0);
+    assert!(ax0["y_date_fmt"].is_null());
+    assert_eq!(ax0["x_tick_color"], "#1f4e79");
+    assert_eq!(ax0["x_tick_font_size"], 9.5);
+    assert!(
+        !ax0["x_tick_font_family"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty()
+    );
+    assert_eq!(ax0["x_tick_side"], "top");
+    assert_eq!(ax0["y_tick_side"], "right");
+    assert_eq!(ax0["show_x_ticklabels"], true);
+    assert_eq!(ax0["show_y_ticklabels"], true);
+    assert_eq!(ax0["dynamic_ticks"], true);
+    assert!(ax0["tick_geom"].is_object());
+}
+
+#[test]
+fn dual_render_embed_html_has_zero_duplicate_ids_with_dynamic_ticks() {
+    use std::collections::HashSet;
+
+    let mut fig1 = FigureSpec::subplots(1, 1);
+    let t0 = 1_704_067_200.0;
+    fig1.add_line(
+        0,
+        vec![t0, t0 + 3600.0, t0 + 7200.0],
+        vec![1.0, 10.0, 100.0],
+        Some("LogDate"),
+    )
+    .unwrap();
+    fig1.axes[0].config.xscale = ScaleKind::DateTime;
+    fig1.axes[0].config.yscale = ScaleKind::Log { base: 10.0 };
+    fig1.axes[0].config.grid_x = Some(true);
+    fig1.axes[0].config.grid_y = Some(true);
+
+    let mut fig2 = FigureSpec::subplots(1, 2);
+    fig2.add_line(0, vec![0.0, 5.0, 10.0], vec![2.0, 4.0, 3.0], Some("A"))
+        .unwrap();
+    fig2.add_line(1, vec![0.0, 5.0, 10.0], vec![1.0, 3.0, 5.0], Some("B"))
+        .unwrap();
+    fig2.axes[0].config.grid_x = Some(true);
+    fig2.axes[1].config.grid_y = Some(true);
+
+    let embed1 = render_embed_html_impl(&fig1).expect("first embed");
+    let embed2 = render_embed_html_impl(&fig2).expect("second embed");
+    let combined = format!("{embed1}\n{embed2}");
+
+    assert!(!combined.contains("id=\"clip-ax-"));
+    assert!(!combined.contains("url(#clip-ax-"));
+
+    let ids = collect_dom_and_svg_ids(&combined);
+    assert!(ids.len() >= 6, "expected multiple scoped IDs, got {ids:?}");
+    let mut seen = HashSet::new();
+    for id in &ids {
+        assert!(
+            seen.insert(id.as_str()),
+            "duplicate DOM/SVG id `{id}` collided across dual render_embed_html() embeds"
+        );
+    }
+
+    // Verify each embed invokes window.__plotatoInitEmbed with its own unique quoted embed ID
+    let uid1 = extract_embedded_json(&embed1)["container_id"]
+        .as_str()
+        .expect("uid1")
+        .to_string();
+    let uid2 = extract_embedded_json(&embed2)["container_id"]
+        .as_str()
+        .expect("uid2")
+        .to_string();
+    assert_ne!(uid1, uid2, "dual embeds must get distinct container IDs");
+    assert!(embed1.contains(&format!(
+        "window.__plotatoInitEmbed(\"plotato-embed-{uid1}\");"
+    )));
+    assert!(embed2.contains(&format!(
+        "window.__plotatoInitEmbed(\"plotato-embed-{uid2}\");"
+    )));
+}
+
+#[test]
+fn embed_html_includes_touch_controls_multitouch_pinch_and_iife_invocation() {
+    let mut fig2d = FigureSpec::subplots(1, 1);
+    fig2d
+        .add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Wave"))
+        .unwrap();
+    let embed2d = render_embed_html_impl(&fig2d).expect("2D embed html");
+
+    let mut fig3d = FigureSpec::subplots(1, 1);
+    fig3d.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+    let embed3d = render_embed_html_impl(&fig3d).expect("3D embed html");
+
+    assert!(
+        INTERACTIVE_JS.trim_start().starts_with(
+            "window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {"
+        ),
+        "embed.js must define idempotent window.__plotatoInitEmbed"
+    );
+    assert!(
+        INTERACTIVE_JS.contains("window.__plotatoEmbedQueue"),
+        "embed.js must drain window.__plotatoEmbedQueue for runtime-last embeds"
+    );
+    assert!(
+        INTERACTIVE_JS.contains("plotatoEmbedInit"),
+        "embed.js must guard against duplicate initialization listeners"
+    );
+
+    for (label, html) in [("2D", &embed2d), ("3D", &embed3d)] {
+        let uid = extract_embedded_json(html)["container_id"]
+            .as_str()
+            .expect("container_id")
+            .to_string();
+        assert!(
+            html.contains("<script>\n(function(){if(!window.__plotatoInitEmbed){\n"),
+            "{label} embed HTML missing guarded runtime script header"
+        );
+        assert!(
+            html.contains(&format!(
+                "window.__plotatoInitEmbed(\"plotato-embed-{uid}\");"
+            )),
+            "{label} embed HTML missing __plotatoInitEmbed invocation with scoped embed ID"
+        );
+        for needle in [
+            "data-mp-action=\"zoom-in\"",
+            "data-mp-action=\"zoom-out\"",
+            "pointer: coarse",
+            "touch-action: none",
+            "pointercancel",
+            "active2dPointers",
+            "pinch2d",
+            "active3dPointers",
+            "pinch3d",
+            "function inspect2dAt(",
+            "function zoomByFactor(",
+            "isCoarsePointer",
+        ] {
+            assert!(
+                html.contains(needle),
+                "{label} embed HTML missing touch feature `{needle}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn embed_html_options_include_js_false_and_facecolor_overrides() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("Line"))
+        .unwrap();
+
+    let full = render_embed_html_with_options_impl(&fig, &EmbedHtmlOptions::default())
+        .expect("default embed html");
+    let slim = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("slim embed html");
+
+    assert!(
+        full.len() > slim.len() + 40_000,
+        "expected include_js=false to save >40KB (full={}, slim={})",
+        full.len(),
+        slim.len()
+    );
+    assert!(slim.contains("window.__plotatoInitEmbed(id)"));
+    assert!(slim.contains("window.__plotatoEmbedQueue"));
+    assert!(!slim.contains("function computeNiceTicks("));
+    assert!(embed_runtime_js().contains("window.__plotatoInitEmbed"));
+
+    // facecolor = TRANSPARENT -> CSS `transparent`, never `#000000`
+    let transparent = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: Some(Color::TRANSPARENT),
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("transparent embed html");
+    assert!(transparent.contains("background: transparent;"));
+    assert!(!transparent.contains("background: #000000;"));
+
+    // custom hex facecolor -> appears in CSS
+    let custom = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: Some(Color::from_hex("#123456").unwrap()),
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("custom facecolor embed html");
+    assert!(custom.contains("background: #123456;"));
+
+    // linked_brush = true emits linked_brush metadata and toolbar controls
+    let mut fig_multi = FigureSpec::subplots(1, 2);
+    fig_multi
+        .add_scatter(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], Some("A"))
+        .unwrap();
+    fig_multi
+        .add_scatter(1, vec![3.0, 2.0, 1.0], vec![0.5, 1.5, 2.5], Some("B"))
+        .unwrap();
+    let linked = render_embed_html_with_options_impl(
+        &fig_multi,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            linked_brush: true,
+        },
+    )
+    .expect("linked brush embed html");
+    let linked_payload = extract_embedded_json(&linked);
+    assert_eq!(linked_payload["linked_brush"], true);
+    assert!(linked.contains("data-mp-action=\"lasso\""));
+    assert!(linked.contains("data-mp-action=\"box-select\""));
+    assert!(linked.contains("data-mp-action=\"linked-brush\" aria-pressed=\"true\""));
+}
+
+#[test]
+fn embed_html_3d_scene_payload_hud_events_and_zero_2d_overhead() {
+    // 2D-only figure must have zero 3D payload keys or 3D CSS rules
+    let mut fig2d = FigureSpec::subplots(1, 1);
+    fig2d
+        .add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("2D"))
+        .unwrap();
+    let html2d = render_embed_html_with_options_impl(
+        &fig2d,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("2d embed");
+    let payload2d = extract_embedded_json(&html2d);
+    let ax2d = payload2d["axes"][0].as_object().expect("axes object");
+    assert!(!ax2d.contains_key("z_bounds"));
+    assert!(!ax2d.contains_key("camera"));
+    assert!(!ax2d.contains_key("ticks_3d"));
+    assert!(!ax2d.contains_key("series_3d"));
+    assert!(!html2d.contains(".mp-3d-hud"));
+    assert!(!html2d.contains(".mp-3d-canvas"));
+
+    // 3D figure emits compact 3D scene payload, HUD CSS, static SVG fallback, and CustomEvents
+    let mut fig3d = FigureSpec::subplots(1, 1);
+    fig3d.axes[0].projection = AxesProjection::ThreeD(Camera3D {
+        elev_deg: 28.0,
+        azim_deg: -50.0,
+        distance: 2.6,
+        fov_deg: 35.0,
+        orthographic: false,
+    });
+    fig3d.axes[0].config.xlabel = Some("X Axis".to_string());
+    fig3d.axes[0].config.ylabel = Some("Y Axis".to_string());
+    fig3d.axes[0].config.zlabel = Some("Z Axis".to_string());
+    fig3d.axes[0].add_series(SeriesSpec::Surface3D {
+        x: vec![0.0, 1.0, 2.0],
+        y: vec![0.0, 1.0, 2.0],
+        z: vec![0.0, 0.5, 1.0, 0.5, 1.0, 0.5, 1.0, 0.5, 0.0],
+        nrows: 3,
+        ncols: 3,
+        colormap: "Viridis".to_string(),
+        vmin: None,
+        vmax: None,
+        wireframe: true,
+        alpha: 0.9,
+        label: Some("Surf".to_string()),
+    });
+    fig3d.axes[0].add_series(SeriesSpec::Scatter3D {
+        x: vec![0.2, 1.0, 1.8],
+        y: vec![0.3, 1.1, 1.7],
+        z: vec![0.4, 0.9, 0.2],
+        sizes: vec![24.0],
+        color: Color::from_hex("#d62728").unwrap(),
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
+        alpha: 1.0,
+        label: Some("Pts".to_string()),
+    });
+    fig3d.axes[0].add_series(SeriesSpec::Line3D {
+        x: vec![0.0, 1.0, 2.0],
+        y: vec![0.0, 1.0, 2.0],
+        z: vec![0.1, 0.8, 0.3],
+        color: Color::from_hex("#1f77b4").unwrap(),
+        linewidth: 1.5,
+        alpha: 1.0,
+        label: Some("Curve".to_string()),
+    });
+
+    let html3d = render_embed_html_impl(&fig3d).expect("3d embed");
+    let payload3d = extract_embedded_json(&html3d);
+    let ax3d = &payload3d["axes"][0];
+    assert_eq!(ax3d["is_3d"], true);
+    assert_eq!(ax3d["camera"]["elev_deg"], 28.0);
+    assert_eq!(ax3d["camera"]["azim_deg"], -50.0);
+    assert_eq!(ax3d["ticks_3d"]["xlabel"], "X Axis");
+    assert_eq!(ax3d["ticks_3d"]["ylabel"], "Y Axis");
+    assert_eq!(ax3d["ticks_3d"]["zlabel"], "Z Axis");
+    let s3d = ax3d["series_3d"].as_array().expect("series_3d array");
+    assert_eq!(s3d.len(), 3);
+    assert_eq!(s3d[0]["kind"], "surface");
+    assert_eq!(s3d[1]["kind"], "scatter");
+    assert_eq!(s3d[2]["kind"], "line");
+    assert!(html3d.contains(".mp-3d-hud"));
+    assert!(html3d.contains("data-mp-3d-svg=\"0\""));
+    for ev in [
+        "plotato:camera3d",
+        "plotato:zoom",
+        "plotato:click",
+        "plotato:select",
+    ] {
+        assert!(html3d.contains(ev), "missing CustomEvent {ev} in embed JS");
+    }
+}
+
+#[test]
+fn dense_mesh3d_preserves_area_line3d_preserves_nan_break_and_2d_preserves_source_indices() {
+    // 1. Planar 111x111 grid split into 24,200 equal-area triangles
+    let nr = 111usize;
+    let nc = 111usize;
+    let mut verts = Vec::with_capacity(nr * nc);
+    for r in 0..nr {
+        for c in 0..nc {
+            verts.push([
+                (c as f64) / ((nc - 1) as f64),
+                (r as f64) / ((nr - 1) as f64),
+                0.5,
+            ]);
+        }
+    }
+    let mut indices = Vec::with_capacity(2 * (nr - 1) * (nc - 1));
+    for r in 0..(nr - 1) {
+        for c in 0..(nc - 1) {
+            let v00 = (r * nc + c) as u32;
+            let v01 = (r * nc + c + 1) as u32;
+            let v10 = ((r + 1) * nc + c) as u32;
+            let v11 = ((r + 1) * nc + c + 1) as u32;
+            indices.push([v00, v01, v11]);
+            indices.push([v00, v11, v10]);
+        }
+    }
+    let mut fig_mesh = FigureSpec::subplots(1, 1);
+    fig_mesh.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+    fig_mesh.axes[0].add_series(SeriesSpec::Mesh3D {
+        vertices: verts,
+        indices,
+        vertex_colors: None,
+        face_color: Color::from_hex("#2b5b84").unwrap(),
+        alpha: 1.0,
+        label: None,
+    });
+    let html_mesh = render_embed_html_with_options_impl(
+        &fig_mesh,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("dense mesh3d embed");
+    let p_mesh = extract_embedded_json(&html_mesh);
+    let s_mesh = &p_mesh["axes"][0]["series_3d"][0];
+    let out_verts = s_mesh["vertices"].as_array().unwrap();
+    let out_tris = s_mesh["tris"].as_array().unwrap();
+    assert!(out_tris.len() <= MAX_MESH_3D_TRIS);
+    assert!(out_tris.len() >= 8000);
+    // Sum projected XY area across all emitted triangles: must cover full [min_x..max_x] x [min_y..max_y] with zero holes
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for v in out_verts {
+        let x = v[0].as_f64().unwrap();
+        let y = v[1].as_f64().unwrap();
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let mut total_area = 0.0;
+    for tr in out_tris {
+        let i0 = tr["i"][0].as_u64().unwrap() as usize;
+        let i1 = tr["i"][1].as_u64().unwrap() as usize;
+        let i2 = tr["i"][2].as_u64().unwrap() as usize;
+        let (x0, y0) = (
+            out_verts[i0][0].as_f64().unwrap(),
+            out_verts[i0][1].as_f64().unwrap(),
+        );
+        let (x1, y1) = (
+            out_verts[i1][0].as_f64().unwrap(),
+            out_verts[i1][1].as_f64().unwrap(),
+        );
+        let (x2, y2) = (
+            out_verts[i2][0].as_f64().unwrap(),
+            out_verts[i2][1].as_f64().unwrap(),
+        );
+        total_area += 0.5 * ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)).abs();
+    }
+    let bbox_area = (max_x - min_x) * (max_y - min_y);
+    assert!(
+        (total_area - bbox_area).abs() < 1e-3 * bbox_area,
+        "dense mesh lost coverage: area={total_area} vs bbox={bbox_area}"
+    );
+
+    // 2. 19,999-point Line3D with y[9999] = NaN must NEVER bridge across the NaN break
+    let n_line = 19_999usize;
+    let lx: Vec<f64> = (0..n_line)
+        .map(|i| (i as f64) / ((n_line - 1) as f64))
+        .collect();
+    let mut ly: Vec<f64> = (0..n_line)
+        .map(|i| if i < 9999 { 0.0 } else { 1.0 })
+        .collect();
+    ly[9999] = f64::NAN;
+    let lz = vec![0.5; n_line];
+    let mut fig_line = FigureSpec::subplots(1, 1);
+    fig_line.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+    fig_line.axes[0].add_series(SeriesSpec::Line3D {
+        x: lx,
+        y: ly,
+        z: lz,
+        color: Color::from_hex("#d62728").unwrap(),
+        linewidth: 1.5,
+        alpha: 1.0,
+        label: None,
+    });
+    let html_line = render_embed_html_with_options_impl(
+        &fig_line,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("dense line3d embed");
+    let p_line = extract_embedded_json(&html_line);
+    let s_line = &p_line["axes"][0]["series_3d"][0];
+    let l_pts = s_line["points"].as_array().unwrap();
+    let l_segs = s_line["segments"].as_array().unwrap();
+    assert!(l_pts.len() <= MAX_LINE_3D_POINTS);
+    // No segment may jump from y ~ -0.5 (first half) to y ~ +0.5 (second half)
+    for seg in l_segs {
+        let a = seg[0].as_u64().unwrap() as usize;
+        let b = seg[1].as_u64().unwrap() as usize;
+        let ya = l_pts[a][1].as_f64().unwrap();
+        let yb = l_pts[b][1].as_f64().unwrap();
+        assert!(
+            (ya - yb).abs() < 0.1,
+            "Line3D bridged across NaN break: seg [{a}, {b}] jumped y={ya} -> y={yb}"
+        );
+    }
+
+    // 3. 20,000-point 2D diagonal preserves exact source point_indices (ending at 19999)
+    let n2d = 20_000usize;
+    let x2d: Vec<f64> = (0..n2d).map(|i| (i as f64) / ((n2d - 1) as f64)).collect();
+    let y2d = x2d.clone();
+    let mut fig2d = FigureSpec::subplots(1, 1);
+    fig2d.add_line(0, x2d, y2d, Some("Diag")).unwrap();
+    let html2d = render_embed_html_with_options_impl(
+        &fig2d,
+        &EmbedHtmlOptions {
+            include_js: false,
+            facecolor: None,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("20k 2d embed");
+    let p2d = extract_embedded_json(&html2d);
+    let s2d = &p2d["axes"][0]["series_2d"][0];
+    let p_idxs = s2d["point_indices"]
+        .as_array()
+        .expect("point_indices present");
+    assert_eq!(p_idxs.first().unwrap().as_u64().unwrap(), 0);
+    assert_eq!(p_idxs.last().unwrap().as_u64().unwrap(), 19_999);
+    assert_eq!(s2d["total_points"].as_u64().unwrap(), 20_000);
+}
+
+#[test]
+fn scatter_source_len_and_indices_preserved_for_linked_brushing() {
+    let mut fig = FigureSpec::subplots(1, 2);
+    fig.axes[0].add_series(SeriesSpec::Scatter {
+        x: vec![3.0, 7.0, 7.0],
+        y: vec![3.0, 3.0, 7.0],
+        sizes: vec![25.0],
+        color: Color::rgb(0.2, 0.4, 0.8),
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
+        marker: plotato_style::MarkerShape::Circle,
+        edgecolor: None,
+        edgewidth: 0.5,
+        alpha: 1.0,
+        label: Some("filtered".into()),
+        zorder: 0,
+        source_len: Some(4),
+        source_indices: Some(vec![0, 2, 3]),
+    });
+    fig.axes[1].add_series(SeriesSpec::Scatter {
+        x: vec![1.0, 2.0, 3.0, 4.0],
+        y: vec![2.0, 3.0, 4.0, 5.0],
+        sizes: vec![25.0],
+        color: Color::rgb(0.8, 0.2, 0.2),
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
+        marker: plotato_style::MarkerShape::Circle,
+        edgecolor: None,
+        edgewidth: 0.5,
+        alpha: 1.0,
+        label: Some("plain".into()),
+        zorder: 0,
+        source_len: None,
+        source_indices: None,
+    });
+
+    let html = render_embed_html_with_options_impl(
+        &fig,
+        &EmbedHtmlOptions {
+            include_js: false,
+            linked_brush: true,
+            ..EmbedHtmlOptions::default()
+        },
+    )
+    .expect("scatter embed");
+    let payload = extract_embedded_json(&html);
+    let s0 = &payload["axes"][0]["series_2d"][0];
+    assert_eq!(s0["orig_len"].as_u64(), Some(4));
+    let idxs0: Vec<u64> = s0["point_indices"]
+        .as_array()
+        .expect("point_indices present")
+        .iter()
+        .map(|v| v.as_u64().unwrap())
+        .collect();
+    assert_eq!(idxs0, vec![0, 2, 3]);
+
+    let s1 = &payload["axes"][1]["series_2d"][0];
+    assert!(s1.get("orig_len").is_none());
+    assert!(s1.get("point_indices").is_none());
+}

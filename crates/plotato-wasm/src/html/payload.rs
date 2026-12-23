@@ -1,0 +1,431 @@
+use plotato_core::{Camera3D, ScaleKind, Side};
+use plotato_layout::Rect;
+use serde::Serialize;
+
+pub(super) const MAX_HOVER_POINTS: usize = 2000;
+pub(super) const MAX_SURFACE_CELLS: usize = 10_000;
+pub(super) const MAX_SCATTER_3D_POINTS: usize = 5000;
+pub(super) const MAX_MESH_3D_TRIS: usize = 12_000;
+pub(super) const MAX_LINE_3D_POINTS: usize = 10_000;
+
+#[derive(Debug, Serialize)]
+pub(super) struct InteractionPayload {
+    pub(super) container_id: String,
+    pub(super) figure_width_pt: f64,
+    pub(super) figure_height_pt: f64,
+    pub(super) figure_facecolor: String,
+    pub(super) linked_brush: bool,
+    pub(super) axes: Vec<AxesMeta>,
+    pub(super) legends: Vec<LegendMeta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct RectMeta {
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+}
+
+impl From<Rect> for RectMeta {
+    fn from(r: Rect) -> Self {
+        Self {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(super) enum ScaleMeta {
+    Linear,
+    Log {
+        base: f64,
+    },
+    Symlog {
+        linthresh: f64,
+        linscale: f64,
+        base: f64,
+    },
+    Categorical {
+        labels: Vec<String>,
+    },
+    #[serde(rename = "datetime")]
+    DateTime,
+    Logit,
+    Power {
+        gamma: f64,
+        inverse: bool,
+    },
+    Inverse,
+    SineLat,
+    MercatorLat {
+        thresh: f64,
+    },
+    Exp {
+        a: f64,
+        b: f64,
+        c: f64,
+        inverse: bool,
+    },
+    Cutoff {
+        ts: Vec<f64>,
+        pre: f64,
+        segs: Vec<f64>,
+        post: f64,
+        ys: Vec<f64>,
+    },
+    Asinh {
+        linear_width: f64,
+    },
+    Logicle {
+        t: f64,
+        w: f64,
+        m: f64,
+        a: f64,
+    },
+}
+
+fn build_cutoff_meta(thresholds: &[f64], scales: &[f64]) -> ScaleMeta {
+    let mut ts: Vec<f64> = thresholds
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
+    if ts.is_empty() {
+        return ScaleMeta::Cutoff {
+            ts: Vec::new(),
+            pre: 1.0,
+            segs: Vec::new(),
+            post: 1.0,
+            ys: Vec::new(),
+        };
+    }
+    if !ts.windows(2).all(|w| w[0] <= w[1]) {
+        ts.sort_by(|a, b| a.total_cmp(b));
+    }
+    let m = ts.len();
+    let finite_pos = |s: f64| if s.is_finite() && s > 0.0 { s } else { 1.0 };
+    let seg_slope = |s: f64| {
+        if s.is_infinite() {
+            0.0
+        } else if s.is_finite() && s > 0.0 {
+            s
+        } else {
+            1.0
+        }
+    };
+    let (pre, segs, post): (f64, Vec<f64>, f64) = if scales.len() == m + 1 {
+        (
+            finite_pos(scales[0]),
+            (0..m.saturating_sub(1))
+                .map(|i| seg_slope(scales[i + 1]))
+                .collect(),
+            finite_pos(scales[m]),
+        )
+    } else {
+        (
+            1.0,
+            (0..m.saturating_sub(1))
+                .map(|i| seg_slope(scales.get(i).copied().unwrap_or(1.0)))
+                .collect(),
+            finite_pos(scales.get(m.saturating_sub(1)).copied().unwrap_or(1.0)),
+        )
+    };
+    let mut ys = Vec::with_capacity(m);
+    ys.push(ts[0]);
+    for i in 0..m.saturating_sub(1) {
+        let prev = ys[i];
+        ys.push(prev + (ts[i + 1] - ts[i]) * segs[i]);
+    }
+    ScaleMeta::Cutoff {
+        ts,
+        pre,
+        segs,
+        post,
+        ys,
+    }
+}
+
+impl From<&ScaleKind> for ScaleMeta {
+    fn from(s: &ScaleKind) -> Self {
+        match s {
+            ScaleKind::Linear => Self::Linear,
+            ScaleKind::Log { base } => Self::Log { base: *base },
+            ScaleKind::Symlog {
+                linthresh,
+                linscale,
+                base,
+            } => Self::Symlog {
+                linthresh: *linthresh,
+                linscale: *linscale,
+                base: *base,
+            },
+            ScaleKind::Categorical(labels) => Self::Categorical {
+                labels: labels.clone(),
+            },
+            ScaleKind::DateTime => Self::DateTime,
+            ScaleKind::Logit => Self::Logit,
+            ScaleKind::Power { gamma, inverse } => Self::Power {
+                gamma: *gamma,
+                inverse: *inverse,
+            },
+            ScaleKind::Inverse => Self::Inverse,
+            ScaleKind::SineLat => Self::SineLat,
+            ScaleKind::MercatorLat { thresh } => Self::MercatorLat { thresh: *thresh },
+            ScaleKind::Exp { a, b, c, inverse } => Self::Exp {
+                a: *a,
+                b: *b,
+                c: *c,
+                inverse: *inverse,
+            },
+            ScaleKind::Cutoff { thresholds, scales } => build_cutoff_meta(thresholds, scales),
+            ScaleKind::Asinh { linear_width } => Self::Asinh {
+                linear_width: *linear_width,
+            },
+            ScaleKind::Logicle { t, w, m, a } => Self::Logicle {
+                t: *t,
+                w: *w,
+                m: *m,
+                a: *a,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct CameraMeta {
+    pub(super) elev_deg: f64,
+    pub(super) azim_deg: f64,
+    pub(super) distance: f64,
+    pub(super) fov_deg: f64,
+    pub(super) orthographic: bool,
+}
+
+impl From<&Camera3D> for CameraMeta {
+    fn from(c: &Camera3D) -> Self {
+        Self {
+            elev_deg: c.elev_deg,
+            azim_deg: c.azim_deg,
+            distance: c.distance,
+            fov_deg: c.fov_deg,
+            orthographic: c.orthographic,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct SeriesHoverMeta {
+    pub(super) series_idx: usize,
+    pub(super) label: Option<String>,
+    pub(super) color: String,
+    pub(super) points: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) point_indices: Option<Vec<usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) total_points: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) orig_len: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct TickEntryMeta {
+    pub(super) norm: f32,
+    pub(super) label: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Ticks3DMeta {
+    pub(super) x: Vec<TickEntryMeta>,
+    pub(super) y: Vec<TickEntryMeta>,
+    pub(super) z: Vec<TickEntryMeta>,
+    pub(super) xlabel: Option<String>,
+    pub(super) ylabel: Option<String>,
+    pub(super) zlabel: Option<String>,
+    pub(super) facecolor: String,
+    pub(super) edgecolor: String,
+    pub(super) grid_color: String,
+    pub(super) grid_alpha: f32,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Quad3DMeta {
+    pub(super) i: [u32; 4],
+    pub(super) c: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Tri3DMeta {
+    pub(super) i: [u32; 3],
+    pub(super) c: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(super) enum Series3DKind {
+    Surface {
+        vertices: Vec<[f32; 3]>,
+        quads: Vec<Quad3DMeta>,
+        wireframe: bool,
+    },
+    Mesh {
+        vertices: Vec<[f32; 3]>,
+        tris: Vec<Tri3DMeta>,
+    },
+    Scatter {
+        points: Vec<[f32; 3]>,
+        radii: Vec<f32>,
+        colors: Vec<String>,
+    },
+    Line {
+        points: Vec<[f32; 3]>,
+        segments: Vec<[u32; 2]>,
+        color: String,
+        linewidth: f64,
+    },
+}
+
+#[inline]
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ProjectionKindMeta {
+    Cartesian,
+    Polar,
+    Geo,
+    ThreeD,
+    Globe3d,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct TwinAxisMeta {
+    pub(super) axes_id: usize,
+    pub(super) bounds: [f64; 2],
+    pub(super) scale: ScaleMeta,
+    pub(super) invert: bool,
+    pub(super) label: Option<String>,
+    pub(super) series_2d: Vec<SeriesHoverMeta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct SecondaryAxisMeta {
+    pub(super) side: Side,
+    pub(super) ticks: Vec<(f64, String)>,
+    pub(super) label: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Series3DMeta {
+    pub(super) series_idx: usize,
+    pub(super) alpha: f32,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) basemap: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) cull_backface: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) hemisphere_cull: bool,
+    #[serde(flatten)]
+    pub(super) data: Series3DKind,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct TickGeomMeta {
+    pub(super) x_tick_y: f64,
+    pub(super) y_tick_x: f64,
+    pub(super) x_tick_len: f64,
+    pub(super) y_tick_len: f64,
+    pub(super) x_tick_width: f64,
+    pub(super) y_tick_width: f64,
+    pub(super) x_tick_dir: &'static str,
+    pub(super) y_tick_dir: &'static str,
+    pub(super) tick_pad: f64,
+    pub(super) tick_rotation_x: f64,
+    pub(super) tick_rotation_y: f64,
+    pub(super) grid_x: bool,
+    pub(super) grid_y: bool,
+    pub(super) grid_color: String,
+    pub(super) grid_alpha: f32,
+    pub(super) grid_linewidth: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) grid_dasharray: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct AxesMeta {
+    pub(super) axes_id: usize,
+    pub(super) projection: ProjectionKindMeta,
+    pub(super) plot_box: RectMeta,
+    pub(super) x_bounds: [f64; 2],
+    pub(super) y_bounds: [f64; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) z_bounds: Option<[f64; 2]>,
+    pub(super) xscale: ScaleMeta,
+    pub(super) yscale: ScaleMeta,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) x_date_fmt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) y_date_fmt: Option<String>,
+    pub(super) x_tz_offset: i32,
+    pub(super) y_tz_offset: i32,
+    pub(super) x_tick_color: String,
+    pub(super) y_tick_color: String,
+    pub(super) x_tick_font_size: f64,
+    pub(super) y_tick_font_size: f64,
+    pub(super) x_tick_font_family: String,
+    pub(super) x_tick_side: &'static str,
+    pub(super) y_tick_side: &'static str,
+    pub(super) show_x_ticklabels: bool,
+    pub(super) show_y_ticklabels: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) dynamic_ticks: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) tick_geom: Option<TickGeomMeta>,
+    pub(super) invert_x: bool,
+    pub(super) invert_y: bool,
+    pub(super) is_3d: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) is_globe: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) camera: Option<CameraMeta>,
+    pub(super) series_2d: Vec<SeriesHoverMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ticks_3d: Option<Ticks3DMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) series_3d: Vec<Series3DMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) twin_x: Option<TwinAxisMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) twin_y: Option<TwinAxisMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) panels: Vec<AxesMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) insets: Vec<AxesMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) secondary_axes: Vec<SecondaryAxisMeta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct SeriesTargetMeta {
+    pub(super) axes_id: usize,
+    pub(super) series_idx: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct LegendItemMeta {
+    pub(super) item_idx: usize,
+    pub(super) label: String,
+    pub(super) color: String,
+    pub(super) targets: Vec<SeriesTargetMeta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct LegendMeta {
+    pub(super) legend_idx: usize,
+    pub(super) items: Vec<LegendItemMeta>,
+}
