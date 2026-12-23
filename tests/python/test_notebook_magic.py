@@ -82,6 +82,8 @@ def test_repr_svg_png_html_consistency() -> None:
     png_100 = fig._repr_png_()
     assert _png_dimensions(png_100) == (400, 300)
 
+    assert fig._repr_html_() is None
+    mp.rc["inlineformat"] = "html"
     html = fig._repr_html_()
     assert isinstance(html, str)
     assert html.lstrip().startswith('<div class="plotato-embed"')
@@ -195,6 +197,55 @@ def test_repr_mimebundle_include_and_exclude_spec() -> None:
     mp.rc["inlineformat"] = "bogus_format"
     with pytest.raises(ValueError, match="inlineformat"):
         fig._repr_mimebundle_()
+
+
+@pytest.mark.parametrize(
+    "fmt, expected",
+    [
+        ("auto", {"image/svg+xml", "image/png"}),
+        ("retina", {"image/png"}),
+        ("png", {"image/png"}),
+        ("svg", {"image/svg+xml"}),
+        ("html", {"text/html"}),
+    ],
+)
+def test_ipython_respects_selected_formats(fmt: str, expected: set[str]) -> None:
+    formatter = pytest.importorskip("IPython.core.formatters").DisplayFormatter()
+    mp.rc["inlineformat"] = fmt
+    fig = _sample_figure()
+    data, _ = formatter.format(fig)
+    assert set(data) == expected | {"text/plain"}
+    if fmt == "auto":
+        requested, _ = formatter.format(fig, include=["text/html"])
+        assert set(requested) == {"text/html"}
+
+
+def test_figure_result_respects_png_mode() -> None:
+    formatter = pytest.importorskip("IPython.core.formatters").DisplayFormatter()
+    mp.rc["inlineformat"] = "png"
+    result = mp.upset([1, 2, 3], set_names=["A", "B"])
+    data, _ = formatter.format(result)
+    assert set(data) == {"image/png", "text/plain"}
+
+
+def test_inline_show_publishes_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    ipython = pytest.importorskip("IPython.core.interactiveshell")
+    shell = ipython.InteractiveShell.instance()
+    fig = _sample_figure()
+    events = []
+    monkeypatch.setitem(shell.user_ns, "plotato_test_figure", fig)
+    monkeypatch.setattr(
+        shell.display_pub, "publish", lambda data, **kw: events.append(set(data))
+    )
+    monkeypatch.setattr(
+        shell.displayhook,
+        "write_format_data",
+        lambda data, *args: events.append(set(data)),
+    )
+    mp.set_show_mode("inline")
+    result = shell.run_cell("plotato_test_figure.show()", store_history=False)
+    assert result.success
+    assert events == [{"image/svg+xml", "image/png", "text/plain"}]
 
 
 def test_ipython_display_formatter_integration() -> None:

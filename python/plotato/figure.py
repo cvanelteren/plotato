@@ -1719,7 +1719,7 @@ class Figure(_FigureMixinBase):
         title: str | None = None,
         window: bool | None = None,
         block: bool | None = None,
-    ) -> Figure:
+    ) -> Figure | None:
         """Display the figure either inline (Zed REPL / Jupyter ZMQ kernel) or in a native `gpui` window.
 
         Parameters
@@ -1741,13 +1741,15 @@ class Figure(_FigureMixinBase):
 
         Returns
         -------
-        Figure
-            This figure for chaining.
+        Figure or None
+            Inline display returns None so the notebook displays the figure once.
+            Native window display returns the figure for chaining.
 
-        Example
-        -------
+        Examples
+        --------
         >>> fig, ax = plt.subplots()
-        >>> ax.plot([0, 1, 2], [0, 1, 4]); fig.show()
+        >>> ax.plot([0, 1, 2], [0, 1, 4])
+        >>> fig.show()
         """
         in_zmq = _is_zmq_notebook_kernel()
         mode = get_show_mode()
@@ -1762,12 +1764,12 @@ class Figure(_FigureMixinBase):
         if not want_window:
             try:
                 from IPython.display import display
-
-                display(self)
-                return self
             except ImportError:
                 if window is False or mode == "inline":
                     return self
+            else:
+                display(self)
+                return None
 
         should_block = (
             (not (in_zmq or _is_interactive_terminal() or isinteractive()))

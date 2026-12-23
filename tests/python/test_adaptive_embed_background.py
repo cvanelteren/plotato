@@ -124,7 +124,10 @@ def test_default_embed_is_transparent_and_host_adaptive() -> None:
 
 def test_repr_html_and_quarto_embed_use_adaptive_default() -> None:
     fig = _figure()
-    _assert_adaptive(fig._repr_html_())
+    with plt.rc.context(inlineformat="html"):
+        html = fig._repr_html_()
+    assert html is not None
+    _assert_adaptive(html)
 
 
 def test_outer_chrome_tagged_inner_content_untouched() -> None:

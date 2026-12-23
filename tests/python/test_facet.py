@@ -617,7 +617,8 @@ def test_export_and_notebook_repr_delegation(tmp_path: Path) -> None:
     assert svg_path.exists() and svg_path.read_text(encoding="utf-8").startswith("<svg")
 
     assert g._repr_svg_().startswith("<svg")
-    assert "<" in g._repr_html_()
+    with plt.rc.context(inlineformat="html"):
+        assert "<" in g._repr_html_()
     assert len(g.to_pdf()) > 100
     assert "<html" in g.to_embed_html().lower() or "<svg" in g.to_embed_html().lower()
 

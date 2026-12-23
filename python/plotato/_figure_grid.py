@@ -39,7 +39,6 @@ _MultiPanelCount = Literal[
 _GEO_2_TO_1_PROJECTIONS = frozenset(
     {
         "platecarree",
-        "mercator",
         "robinson",
         "mollweide",
         "equal_earth",
@@ -1515,8 +1514,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -1612,8 +1611,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -1709,8 +1708,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -1806,8 +1805,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -1903,8 +1902,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -2000,8 +1999,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -2097,8 +2096,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -2194,8 +2193,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -2290,8 +2289,8 @@ def subplots(
     shareylabels: Any = None,
     shareyticklabels: Any = None,
     span: bool | int | None = None,
-    spanx: bool | int = True,
-    spany: bool | int = True,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
     span_x: bool | int | None = None,
     span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
@@ -2352,6 +2351,13 @@ def subplots(
         Sizing controls (e.g. ``refwidth=3.0``, ``journal="nat2"``).
     share, sharex, sharey : bool, int (0..4), or str, optional
         Axis sharing level across rows/columns.
+    span : bool, optional
+        Combine identical axis labels across panels. Defaults to
+        ``rc["subplots.span"]``, which is False.
+    spanx : bool, optional
+        Override spanning for x labels only.
+    spany : bool, optional
+        Override spanning for y labels only.
     proj : str, Proj, dict, or sequence, optional
         Projection(s) such as ``"polar"``, ``"3d"``, ``"ternary"``, ``"robinson"``, ``"ortho"``.
     abc : bool or str, optional
@@ -2452,16 +2458,11 @@ def subplots(
     sx_mode, sx_lvl = _parse_share_arg(raw_sx)
     sy_mode, sy_lvl = _parse_share_arg(raw_sy)
 
-    spx = (
-        bool(span_x)
-        if span_x is not None
-        else (bool(span) if span is not None else bool(spanx))
-    )
-    spy = (
-        bool(span_y)
-        if span_y is not None
-        else (bool(span) if span is not None else bool(spany))
-    )
+    default_span = bool(rc["subplots.span"] if span is None else span)
+    x_override = span_x if span_x is not None else spanx
+    y_override = span_y if span_y is not None else spany
+    spx = default_span if x_override is None else bool(x_override)
+    spy = default_span if y_override is None else bool(y_override)
     eff_abc = abc if abc is not None else rc["abc"]
     eff_abcloc = (
         abcloc
@@ -3230,8 +3231,8 @@ def figure(
         share_x=share_x,
         share_y=share_y,
         span=span,
-        spanx=True if spanx is None else spanx,
-        spany=True if spany is None else spany,
+        spanx=spanx,
+        spany=spany,
         span_x=span_x,
         span_y=span_y,
         align=align,

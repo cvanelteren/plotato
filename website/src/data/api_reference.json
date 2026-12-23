@@ -12215,7 +12215,7 @@
         "group": "Figure & layout",
         "kind": "function",
         "signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratio, ...)",
-        "full_signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratios=None, hratios=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, refnum=None, ref=None, journal=None, columns=1.0, figwidth=None, figheight=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, sharexlimits=None, sharexlabels=None, sharexticklabels=None, shareylimits=None, shareylabels=None, shareyticklabels=None, span=None, spanx=True, spany=True, span_x=None, span_y=None, figsize=None, size_in=None, dpi=None, theme=N, ...)",
+        "full_signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratios=None, hratios=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, refnum=None, ref=None, journal=None, columns=1.0, figwidth=None, figheight=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, sharexlimits=None, sharexlabels=None, sharexticklabels=None, shareylimits=None, shareylabels=None, shareyticklabels=None, span=None, spanx=None, spany=None, span_x=None, span_y=None, figsize=None, size_in=None, dpi=None, theme=N, ...)",
         "desc": "Create a figure and a grid (or mosaic array) of subplots with UltraPlot defaults.",
         "full_desc": "Create a figure and a grid (or integer/string mosaic array) of subplots with UltraPlot defaults.\n\nReturns `(fig, ax)` for a single subplot, or `(fig, axs)` (`AxesGrid`) otherwise.\n\nCreates a Figure and grid (or irregular mosaic array) sized in physical inches via refwidth/refheight. Supports 42 pure-Rust geo projections ('robin', 'ortho', 'moll', ...) and Astropy WCS objects directly via proj= / projection=.",
         "params": [
@@ -12499,19 +12499,19 @@
             "name": "span",
             "type": "bool | int | None",
             "default": "None",
-            "desc": ""
+            "desc": "Combine identical axis labels across panels. Defaults to ``rc[\"subplots.span\"]``, which is False."
           },
           {
             "name": "spanx",
-            "type": "bool | int",
-            "default": "True",
-            "desc": ""
+            "type": "bool | int | None",
+            "default": "None",
+            "desc": "Override spanning for x labels only."
           },
           {
             "name": "spany",
-            "type": "bool | int",
-            "default": "True",
-            "desc": ""
+            "type": "bool | int | None",
+            "default": "None",
+            "desc": "Override spanning for y labels only."
           },
           {
             "name": "span_x",
@@ -26212,7 +26212,7 @@
             "desc": "When opening a `gpui` window, ``False`` spawns a live-updating detached viewer subprocess so interactive terminals, ``plt.ion()`` sessions, and Zed REPL / Jupyter kernels remain non-blocking and automatically reflect subsequent mutations (default ``False`` inside ZMQ kernels, interactive terminals, or when ``plt.ion()`` is enabled; ``True`` in non-interactive standalone scripts)."
           }
         ],
-        "returns": "Figure This figure for chaining. Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4]); fig.show()",
+        "returns": "Figure or None Inline display returns None so the notebook displays the figure once. Native window display returns the figure for chaining.",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6.28, 120)\nfig, ax = plt.subplots()\nax.plot(x, np.cos(x), label=\"cos(x)\")\nax.legend()\nfig.show(title=\"Cosine Wave\", window=False)",
         "icon": ""
       },

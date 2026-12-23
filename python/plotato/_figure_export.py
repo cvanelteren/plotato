@@ -1996,8 +1996,67 @@ class _FigureExportMixin:
             return quarto_mod._render_figure_html_with_once_runtime(self)
         return self.to_embed_html()
 
+    def _notebook_formats(self, *, request_html: bool = False) -> tuple[str, list[str]]:
+        # IPython probes individual hooks for every format omitted by the bundle.
+        # Apply the same selection there to avoid unwanted HTML and extra renders.
+        raw_rc_fmt = rc.get("inlineformat", None)
+        if raw_rc_fmt is not None:
+            if not isinstance(raw_rc_fmt, str):
+                raise TypeError(
+                    f"rc['inlineformat'] must be a str, got {type(raw_rc_fmt).__name__}"
+                )
+            fmt = raw_rc_fmt.strip().lower()
+            using_rc_fmt = True
+        else:
+            from .figure import get_notebook_format
+
+            fmt = get_notebook_format()
+            using_rc_fmt = False
+
+        if fmt in ("retina", "png2x"):
+            return fmt, ["image/png", "text/plain"]
+
+        quarto_mod = sys.modules.get("plotato.quarto")
+        quarto_active = bool(quarto_mod is not None and quarto_mod.is_quarto_enabled())
+
+        if fmt == "auto":
+            candidates = ["image/svg+xml", "image/png", "text/plain"]
+            if (
+                request_html
+                or self._effective_backend(None) == "html"
+                or any(ax._is_3d for ax in self._axes)
+            ):
+                candidates.append("text/html")
+        elif fmt == "png":
+            candidates = ["image/png"]
+        elif fmt == "svg":
+            candidates = ["image/svg+xml"]
+            if not using_rc_fmt:
+                candidates.append("image/png")
+        elif fmt == "pdf":
+            candidates = ["application/pdf"]
+            if not quarto_active:
+                candidates.append("image/png")
+        elif fmt in ("html", "wasm", "interactive"):
+            candidates = ["text/html"]
+            if quarto_active:
+                candidates.extend(["image/svg+xml", "image/png"])
+            elif not using_rc_fmt:
+                candidates.append("image/png")
+        else:
+            raise ValueError(
+                f"Unknown rc['inlineformat'] {raw_rc_fmt!r}; expected one of "
+                "'svg', 'png', 'pdf', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
+            )
+
+        if fmt != "auto" and (using_rc_fmt or quarto_active):
+            candidates.append("text/plain")
+        return fmt, candidates
+
     def _repr_png_(self) -> bytes | None:
         """Render a crisp GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
+        if "image/png" not in self._notebook_formats()[1]:
+            return None
         quarto_mod = sys.modules.get("plotato.quarto")
         if quarto_mod is not None and not quarto_mod._quarto_allows_mime("image/png"):
             return None
@@ -2005,6 +2064,8 @@ class _FigureExportMixin:
 
     def _repr_svg_(self) -> str | None:
         """Render a vector SVG string for notebook frontends."""
+        if "image/svg+xml" not in self._notebook_formats()[1]:
+            return None
         quarto_mod = sys.modules.get("plotato.quarto")
         if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
             "image/svg+xml"
@@ -2014,6 +2075,8 @@ class _FigureExportMixin:
 
     def _repr_pdf_(self) -> bytes | None:
         """Render vector PDF bytes for Quarto / Jupyter LaTeX/PDF frontends."""
+        if "application/pdf" not in self._notebook_formats()[1]:
+            return None
         quarto_mod = sys.modules.get("plotato.quarto")
         if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
             "application/pdf"
@@ -2023,6 +2086,8 @@ class _FigureExportMixin:
 
     def _repr_html_(self) -> str | None:
         """Render a self-contained, collision-free interactive HTML fragment for notebook frontends."""
+        if "text/html" not in self._notebook_formats()[1]:
+            return None
         quarto_mod = sys.modules.get("plotato.quarto")
         if quarto_mod is not None and not quarto_mod._quarto_allows_mime(
             "text/html",
@@ -2059,20 +2124,9 @@ class _FigureExportMixin:
                 return False
             return True
 
-        raw_rc_fmt = rc.get("inlineformat", None)
-        if raw_rc_fmt is not None:
-            if not isinstance(raw_rc_fmt, str):
-                raise TypeError(
-                    f"rc['inlineformat'] must be a str, got {type(raw_rc_fmt).__name__}"
-                )
-            fmt = raw_rc_fmt.strip().lower()
-            using_rc_fmt = True
-        else:
-            from .figure import get_notebook_format
-
-            fmt = get_notebook_format()
-            using_rc_fmt = False
-
+        fmt, candidates = self._notebook_formats(
+            request_html=include_set is not None and "text/html" in include_set
+        )
         if fmt in ("retina", "png2x"):
             import struct
 
@@ -2098,73 +2152,6 @@ class _FigureExportMixin:
             if _allowed("text/plain"):
                 bundle["text/plain"] = repr(self)
             return bundle, metadata
-
-        quarto_mod = sys.modules.get("plotato.quarto")
-        quarto_active = bool(quarto_mod is not None and quarto_mod.is_quarto_enabled())
-
-        if using_rc_fmt:
-            if fmt == "svg":
-                candidates = ["image/svg+xml", "text/plain"]
-            elif fmt == "png":
-                candidates = ["image/png", "text/plain"]
-            elif fmt == "pdf":
-                candidates = (
-                    ["application/pdf", "text/plain"]
-                    if quarto_active
-                    else ["application/pdf", "image/png", "text/plain"]
-                )
-            elif fmt in ("html", "wasm", "interactive"):
-                if quarto_active:
-                    candidates = [
-                        "text/html",
-                        "image/svg+xml",
-                        "image/png",
-                        "text/plain",
-                    ]
-                else:
-                    candidates = ["text/html", "text/plain"]
-            elif fmt == "auto":
-                candidates = ["image/svg+xml", "image/png", "text/plain"]
-                if (
-                    self._effective_backend(None) == "html"
-                    or any(ax._is_3d for ax in self._axes)
-                    or (include_set is not None and "text/html" in include_set)
-                ):
-                    candidates.append("text/html")
-            else:
-                raise ValueError(
-                    f"Unknown rc['inlineformat'] {raw_rc_fmt!r}; expected one of "
-                    "'svg', 'png', 'pdf', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
-                )
-        else:
-            if fmt == "png":
-                candidates = ["image/png"]
-            elif fmt == "svg":
-                candidates = ["image/svg+xml", "image/png"]
-            elif fmt == "pdf":
-                candidates = (
-                    ["application/pdf", "text/plain"]
-                    if quarto_active
-                    else ["application/pdf", "image/png"]
-                )
-            elif fmt == "html":
-                if quarto_active:
-                    candidates = [
-                        "text/html",
-                        "image/svg+xml",
-                        "image/png",
-                        "text/plain",
-                    ]
-                else:
-                    candidates = ["text/html", "image/png"]
-            else:
-                candidates = ["image/svg+xml", "image/png", "text/plain"]
-                if (
-                    self._effective_backend(None) == "html"
-                    or any(ax._is_3d for ax in self._axes)
-                    or (include_set is not None and "text/html" in include_set)
-                ):
-                    candidates.append("text/html")
 
         bundle = {}
         eff_dpi = (
