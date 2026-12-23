@@ -517,6 +517,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 pad_pt,
                 bbox_to_anchor,
                 bbox_to_anchor_size,
+                label_color,
+                title_color,
+                id: _,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -542,6 +545,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *pad_pt,
                     *bbox_to_anchor,
                     *bbox_to_anchor_size,
+                    *label_color,
+                    *title_color,
                     theme,
                 );
                 if ml.bbox_to_anchor.is_some() && (ml.box_width > 0.0 || ml.box_height > 0.0) {

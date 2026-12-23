@@ -61,6 +61,9 @@ fn single_1x1_with_labels_colorbar_and_inner_legend() {
             hatch: None,
             markerfacecolor: None,
             markeredgewidth: None,
+            text_color: None,
+            entry_id: None,
+            source: None,
         }],
         title: None,
         ncols: None,
@@ -80,6 +83,9 @@ fn single_1x1_with_labels_colorbar_and_inner_legend() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).expect("1x1 layout should succeed");
@@ -352,6 +358,9 @@ fn outer_bottom_legend_and_right_spanning_colorbar() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Model B".to_string(),
@@ -362,6 +371,9 @@ fn outer_bottom_legend_and_right_spanning_colorbar() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Obs".to_string(),
@@ -374,6 +386,9 @@ fn outer_bottom_legend_and_right_spanning_colorbar() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
         ],
         title: Some("Datasets".to_string()),
@@ -394,6 +409,9 @@ fn outer_bottom_legend_and_right_spanning_colorbar() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).expect("spanning guides layout should succeed");
@@ -877,6 +895,9 @@ fn all_legend_locations_and_colorbar_sides() {
         hatch: None,
         markerfacecolor: None,
         markeredgewidth: None,
+        text_color: None,
+        entry_id: None,
+        source: None,
     };
     let locs = [
         LegendLocation::UpperRight,
@@ -913,6 +934,9 @@ fn all_legend_locations_and_colorbar_sides() {
             pad_pt: None,
             bbox_to_anchor: None,
             bbox_to_anchor_size: None,
+            label_color: None,
+            title_color: None,
+            id: None,
         });
     }
     for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
@@ -1119,6 +1143,9 @@ fn symlog_categorical_datetime_and_stacked_right_guides() {
             hatch: None,
             markerfacecolor: None,
             markeredgewidth: None,
+            text_color: None,
+            entry_id: None,
+            source: None,
         }],
         title: None,
         ncols: None,
@@ -1138,6 +1165,9 @@ fn symlog_categorical_datetime_and_stacked_right_guides() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();

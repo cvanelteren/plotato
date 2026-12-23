@@ -754,3 +754,166 @@ fn cancelled_modifier_suffixes_resolve_to_builtins_not_renamed_custom() {
         assert_eq!(cm_b, expected_b, "suffix={suffix}");
     }
 }
+
+#[test]
+fn compose_preserves_and_collects_legend_text_colors() {
+    let pink = Color::from_hex("#ff00aa").unwrap();
+    let teal = Color::from_hex("#00aabb").unwrap();
+    let gold = Color::from_hex("#ddaa00").unwrap();
+    let c1 = Color::from_rgba8(31, 119, 180, 255);
+    let c2 = Color::from_rgba8(214, 39, 40, 255);
+
+    let mut f1 = line_fig("Left", "Model", c1);
+    f1.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperRight,
+        None,
+        Some("T"),
+    );
+    let mut f2 = line_fig("Right", "Control", c2);
+    f2.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
+    if let Some(GuideSpec::Legend {
+        label_color,
+        title_color,
+        ..
+    }) = f1.guides.last_mut()
+    {
+        *label_color = Some(pink);
+        *title_color = Some(gold);
+    }
+    if let Some(GuideSpec::Legend { entries, .. }) = f2.guides.last_mut() {
+        entries[0].text_color = Some(teal);
+    }
+
+    // Plain composition: legend guides are cloned with their colors.
+    let comp = compose_h(&[&f1, &f2], None, &ComposeOptions::default()).unwrap();
+    let legends: Vec<_> = comp
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Legend {
+                entries,
+                label_color,
+                title_color,
+                ..
+            } => Some((entries.clone(), *label_color, *title_color)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(legends.len(), 2);
+    assert_eq!(legends[0].1, Some(pink));
+    assert_eq!(legends[0].2, Some(gold));
+    assert_eq!(legends[1].0[0].text_color, Some(teal));
+
+    // collect_legends: child legend label_color propagates onto collected entries.
+    let opts = ComposeOptions::new().with_collect_legends(Side::Bottom);
+    let comp = compose_h(&[&f1, &f2], None, &opts).unwrap();
+    assert_eq!(comp.guides.len(), 1);
+    match &comp.guides[0] {
+        GuideSpec::Legend {
+            entries,
+            label_color,
+            ..
+        } => {
+            assert_eq!(*label_color, None);
+            let got: Vec<_> = entries
+                .iter()
+                .map(|e| (e.label.as_str(), e.text_color))
+                .collect();
+            assert_eq!(got, vec![("Model", Some(pink)), ("Control", Some(teal))]);
+        }
+        _ => panic!("expected collected legend"),
+    }
+}
+
+#[test]
+fn composed_child_legends_get_unique_ids() {
+    let mut a = line_fig("A", "a", Color::BLACK);
+    a.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    let mut b = line_fig("B", "b", Color::BLACK);
+    b.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    // Both children carry legend id 1; the plate must remap them uniquely.
+    let plate = compose_h(&[&a, &b], None, &ComposeOptions::default()).unwrap();
+    let ids: Vec<u64> = plate
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Legend { id, .. } => *id,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn collected_auto_entries_get_remapped_sources_and_unique_ids() {
+    let a = line_fig("A", "Left", Color::BLACK);
+    let b = line_fig("B", "Right", Color::BLACK);
+    let opts = ComposeOptions {
+        collect_legends: Some(crate::spec::Side::Right),
+        ..ComposeOptions::default()
+    };
+    let plate = compose_h(&[&a, &b], None, &opts).unwrap();
+    let entries = plate
+        .guides
+        .iter()
+        .find_map(|g| match g {
+            GuideSpec::Legend { entries, .. } => Some(entries.clone()),
+            _ => None,
+        })
+        .expect("collected legend");
+    assert_eq!(entries.len(), 2);
+    let ids: std::collections::HashSet<_> = entries.iter().map(|e| e.entry_id).collect();
+    let sources: std::collections::HashSet<_> = entries.iter().map(|e| e.source.clone()).collect();
+    assert_eq!(ids.len(), 2, "{entries:?}");
+    assert_eq!(sources.len(), 2, "{entries:?}");
+    assert!(entries.iter().all(|e| e.entry_id.is_some()));
+    plate.validate().unwrap();
+}
+
+#[test]
+fn child_legend_entry_ids_are_unique_across_the_plate() {
+    use crate::spec::{GuideTarget, LegendLocation};
+    let child = |labels: &[&str]| {
+        let mut f = line_fig("T", "L", Color::BLACK);
+        let entries = labels
+            .iter()
+            .enumerate()
+            .map(|(i, l)| crate::LegendEntry {
+                label: l.to_string(),
+                color: Color::BLACK,
+                kind: crate::LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
+                hatch: None,
+                text_color: None,
+                entry_id: Some(i as u64 + 1),
+                source: None,
+            })
+            .collect();
+        f.guides.clear();
+        f.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperRight,
+            Some(entries),
+            None,
+        );
+        f
+    };
+    let a = child(&["Remove", "Keep"]);
+    let b = child(&["Other"]);
+    let plate = compose_h(&[&a, &b], None, &ComposeOptions::default()).unwrap();
+    let per_legend: Vec<Vec<Option<u64>>> = plate
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Legend { entries, .. } => Some(entries.iter().map(|e| e.entry_id).collect()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(per_legend, vec![vec![Some(1), Some(2)], vec![Some(3)]]);
+    plate.validate().unwrap();
+}

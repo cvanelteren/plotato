@@ -114,6 +114,9 @@ fn build_scientific_figure() -> FigureSpec {
             hatch: None,
             markerfacecolor: None,
             markeredgewidth: None,
+            text_color: None,
+            entry_id: None,
+            source: None,
         }],
         title: Some(r"Params ($\mathbf{k}$)".to_string()),
         ncols: None,
@@ -133,6 +136,9 @@ fn build_scientific_figure() -> FigureSpec {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     fig
@@ -1016,4 +1022,28 @@ fn text_mode_typst_plain_and_mhchem_compile_with_typst_cli() {
             assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "{name} PNG header");
         }
     }
+}
+
+#[test]
+fn legend_text_colors_reach_typst_labels() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Alpha"))
+        .unwrap();
+    fig.add_line(0, vec![0.0, 1.0], vec![1.0, 0.0], Some("Beta"))
+        .unwrap();
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    let base = render_typst(&fig).unwrap();
+    assert!(!base.contains("#FF00AA") && !base.contains("#00AABB"));
+    if let Some(GuideSpec::Legend {
+        entries,
+        label_color,
+        ..
+    }) = fig.guides.last_mut()
+    {
+        *label_color = Some(Color::from_hex("#ff00aa").unwrap());
+        entries[1].text_color = Some(Color::from_hex("#00aabb").unwrap());
+    }
+    let out = render_typst(&fig).unwrap();
+    assert!(out.contains("rgb(\"#FF00AA"), "legend label_color missing");
+    assert!(out.contains("rgb(\"#00AABB"), "entry text_color missing");
 }

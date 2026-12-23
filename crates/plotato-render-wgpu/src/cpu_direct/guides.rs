@@ -1222,7 +1222,7 @@ pub(super) fn render_legend_direct(
                 y_pt: item.label_y,
                 font_size_pt: legend.fontsize,
                 weight: FontWeight::Normal,
-                color: theme.label_color,
+                color: legend.item_text_color(item, theme),
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
                 border_color: None,

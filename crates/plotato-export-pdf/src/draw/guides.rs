@@ -807,7 +807,7 @@ pub(super) fn render_legend(
             item.label_y,
             leg.fontsize,
             FontWeight::Normal,
-            theme.label_color,
+            leg.item_text_color(item, theme),
             TextAlign::Left,
             0.0,
         );

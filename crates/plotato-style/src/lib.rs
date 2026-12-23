@@ -674,6 +674,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hatch_parser_accepts_serialized_variant_names() {
+        let cases = [
+            ("Slash", HatchPattern::Slash),
+            ("BackSlash", HatchPattern::BackSlash),
+            ("Cross", HatchPattern::Cross),
+            ("Plus", HatchPattern::Plus),
+            ("Horizontal", HatchPattern::Horizontal),
+            ("Vertical", HatchPattern::Vertical),
+            ("Dots", HatchPattern::Dots),
+        ];
+        for (name, want) in cases {
+            assert_eq!(HatchPattern::from_str_spec(name), Some(want), "{name}");
+            // Round trip: the serde name of every variant parses back to it.
+            let ser = serde_json::to_value(want).unwrap();
+            assert_eq!(
+                HatchPattern::from_str_spec(ser.as_str().unwrap()),
+                Some(want)
+            );
+        }
+        assert_eq!(HatchPattern::from_str_spec("x"), Some(HatchPattern::Cross));
+        assert_eq!(HatchPattern::from_str_spec("bogus"), None);
+    }
+
+    #[test]
     fn clip_arrow_tail_respects_rotation_and_style() {
         let (tw, th) = measure_text_size_for_family_styled(
             "WWWWWW",

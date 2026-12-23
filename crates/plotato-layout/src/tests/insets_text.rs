@@ -450,6 +450,9 @@ fn legend_columnspacing_pad_and_bbox_to_anchor() {
         pad_pt: Some(3.0),
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
     fig.guides.push(GuideSpec::Legend {
         target: GuideTarget::Axes(0),
@@ -473,6 +476,9 @@ fn legend_columnspacing_pad_and_bbox_to_anchor() {
         pad_pt: Some(10.0),
         bbox_to_anchor: Some([0.5, 0.25]),
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();
@@ -600,6 +606,9 @@ fn anchored_legend_reserves_overhang_and_honors_4_tuple_size() {
         pad_pt: None,
         bbox_to_anchor: Some([1.02, 1.0]),
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
     let layout = solve_layout(&fig).unwrap();
     let leg = &layout.legends[0];
@@ -641,6 +650,9 @@ fn anchored_legend_reserves_overhang_and_honors_4_tuple_size() {
         pad_pt: None,
         bbox_to_anchor: Some([0.1, 0.2]),
         bbox_to_anchor_size: Some([0.6, 0.5]),
+        label_color: None,
+        title_color: None,
+        id: None,
     });
     let lay4 = solve_layout(&fig4).unwrap();
     let pb4 = lay4.axes[0].plot_box;

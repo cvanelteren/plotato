@@ -1096,6 +1096,45 @@ def to_hex(
     return f"#{ri:02x}{gi:02x}{bi:02x}"
 
 
+def _normalize_color_string(color: Any) -> str:
+    """Validate any color specification and return `'#rrggbb'` (or `'#rrggbbaa'` if translucent).
+
+    Raises `ValueError` for unparseable colors (including unsupported types, 0-D arrays,
+    and numeric RGB(A) channels that are non-finite or outside `[0, 1]`).
+    """
+    if isinstance(color, np.ndarray):
+        if color.ndim != 1:
+            raise ValueError(f"Invalid color specification: {color!r}")
+        color = tuple(color.tolist())
+    if isinstance(color, (tuple, list)):
+        if len(color) not in (3, 4):
+            raise ValueError(f"Invalid color specification: {color!r}")
+        if all(
+            isinstance(v, (int, float, np.integer, np.floating))
+            and not isinstance(v, bool)
+            for v in color
+        ):
+            if not all(
+                math.isfinite(float(v)) and 0.0 <= float(v) <= 1.0 for v in color
+            ):
+                raise ValueError(
+                    f"Invalid color specification: {color!r} "
+                    "(RGB(A) channels must be finite and within [0, 1])"
+                )
+    try:
+        r, g, b, a = parse_color_rgba(color)
+    except (TypeError, KeyError, IndexError) as exc:
+        raise ValueError(f"Invalid color specification: {color!r}") from exc
+    except ValueError as exc:
+        raise ValueError(f"Invalid color specification: {color!r}") from exc
+    vals = (r, g, b, a)
+    if not all(math.isfinite(float(v)) for v in vals):
+        raise ValueError(f"Invalid color specification: {color!r}")
+    return rgba_to_hex(
+        (_clamp01(r), _clamp01(g), _clamp01(b), _clamp01(a)), include_alpha=a < 1.0
+    )
+
+
 def to_xyza(
     color: Any,
     space: str = "hcl",

@@ -330,10 +330,37 @@ fn assign_child_share_groups(
     out
 }
 
+/// Push `entry` unless an entry with identical appearance is already collected (identity
+/// metadata — `entry_id` / `source` — never makes two otherwise equal handles distinct).
 fn push_unique_legend_entry(out: &mut Vec<LegendEntry>, entry: LegendEntry) {
-    if !out.iter().any(|e| e == &entry) {
+    let look = |e: &LegendEntry| LegendEntry {
+        entry_id: None,
+        source: None,
+        ..e.clone()
+    };
+    let probe = look(&entry);
+    if !out.iter().any(|e| look(e) == probe) {
         out.push(entry);
     }
+}
+
+/// Rewrite a child entry's provenance key (`"s:<axes>:<idx>"` / `"p:<axes>:<idx>"`) to the
+/// plate's remapped axes id; keys that cannot be remapped are cleared so two children can
+/// never alias on the same key.
+fn remap_entry_source(entry: &mut LegendEntry, id_map: &HashMap<usize, usize>) {
+    let Some(src) = entry.source.as_deref() else {
+        return;
+    };
+    let mut parts = src.splitn(3, ':');
+    let remapped = match (parts.next(), parts.next(), parts.next()) {
+        (Some(kind @ ("s" | "p")), Some(aid), Some(idx)) => aid
+            .parse::<usize>()
+            .ok()
+            .and_then(|a| id_map.get(&a))
+            .map(|new| format!("{kind}:{new}:{idx}")),
+        _ => None,
+    };
+    entry.source = remapped;
 }
 
 impl ComposeState {
@@ -448,7 +475,10 @@ impl ComposeState {
                 for orig_guide in &child.guides {
                     if self.collect_legends
                         && let GuideSpec::Legend {
-                            target, entries, ..
+                            target,
+                            entries,
+                            label_color,
+                            ..
                         } = orig_guide
                     {
                         match target {
@@ -480,7 +510,13 @@ impl ComposeState {
                         } else {
                             entries.clone()
                         };
-                        for entry in source_entries {
+                        for mut entry in source_entries {
+                            // Preserve an explicit child legend-wide label color on the
+                            // collected entries (the unified legend has no single owner).
+                            if entry.text_color.is_none() {
+                                entry.text_color = *label_color;
+                            }
+                            remap_entry_source(&mut entry, &id_map);
                             push_unique_legend_entry(&mut self.collected_legend_entries, entry);
                         }
                         continue;
@@ -506,8 +542,23 @@ impl ComposeState {
                             loc,
                             facecolor,
                             edgecolor,
+                            id,
+                            entries,
                             ..
                         } => {
+                            for e in entries.iter_mut() {
+                                remap_entry_source(e, &id_map);
+                                // Child entry ids are per-figure too: renumber them uniquely
+                                // across the whole plate (ids from a single counter, so no
+                                // two legends of the plate ever share an entry id).
+                                if e.entry_id.is_some() {
+                                    e.entry_id = Some(self.next_entry_id);
+                                    self.next_entry_id = self.next_entry_id.saturating_add(1);
+                                }
+                            }
+                            // Child legend ids are per-figure: reassign uniquely in the plate.
+                            *id = Some(self.next_legend_id);
+                            self.next_legend_id = self.next_legend_id.saturating_add(1);
                             // Legend labels render using `base_theme.label_color`, so only carry
                             // child legend box colors when child & plate share light/dark polarity.
                             let same_polarity =
@@ -570,7 +621,8 @@ impl ComposeState {
                 if self.collect_legends && !child_has_figure_legend {
                     for orig_ax in &child.axes {
                         if !child_legend_covered_ids.contains(&orig_ax.id) {
-                            for entry in orig_ax.auto_legend_entries() {
+                            for mut entry in orig_ax.auto_legend_entries() {
+                                remap_entry_source(&mut entry, &id_map);
                                 push_unique_legend_entry(&mut self.collected_legend_entries, entry);
                             }
                         }
@@ -743,6 +795,8 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
         row_cum,
         next_axes_id: 0,
         next_colorbar_id: 1,
+        next_legend_id: 1,
+        next_entry_id: 1,
         next_share_group_x: 1,
         next_share_group_y: 1,
         child_idx: 0,
@@ -763,6 +817,13 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
     if let Some(side) = opts.collect_legends
         && !state.collected_legend_entries.is_empty()
     {
+        // Entries gathered from several children may share child-local entry ids: give the
+        // unified legend fresh ids (from the plate-wide entry counter) so every collected entry
+        // stays individually addressable and distinct from any child legend's entries.
+        for e in state.collected_legend_entries.iter_mut() {
+            e.entry_id = Some(state.next_entry_id);
+            state.next_entry_id = state.next_entry_id.saturating_add(1);
+        }
         state.guides.push(GuideSpec::Legend {
             target: GuideTarget::Figure,
             loc: side_to_outer_legend_loc(side),
@@ -785,6 +846,9 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
             pad_pt: None,
             bbox_to_anchor: None,
             bbox_to_anchor_size: None,
+            label_color: None,
+            title_color: None,
+            id: Some(state.next_legend_id),
         });
     }
 

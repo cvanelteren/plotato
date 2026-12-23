@@ -1359,6 +1359,8 @@ impl FigureHandle {
         pad: Option<f64>,
         bbox_to_anchor: Option<(f64, f64)>,
         bbox_to_anchor_size: Option<(f64, f64)>,
+        label_color: Option<&str>,
+        title_color: Option<&str>,
     ) -> PyResult<()> {
         if let Some(cs) = columnspacing {
             ensure_non_negative_finite(cs, "columnspacing")?;
@@ -1405,6 +1407,12 @@ impl FigureHandle {
         let parsed_edgecolor = edgecolor
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
+        let parsed_label_color = label_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_title_color = title_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
         let resolved_entries = match entries {
             Some(seq) => parse_legend_entries(seq, active_cycle, self.spec.theme.line_width)?,
             None => match auto_entries_from_axes_ids {
@@ -1446,6 +1454,13 @@ impl FigureHandle {
             None => GuideAlign::Center,
         };
 
+        self.check_legend_capacity(
+            resolved_entries
+                .iter()
+                .filter(|e| e.entry_id.is_none())
+                .count(),
+        )?;
+        let legend_id = self.alloc_legend_id()?;
         self.spec.guides.push(GuideSpec::Legend {
             target,
             loc: loc_val,
@@ -1468,7 +1483,12 @@ impl FigureHandle {
             pad_pt: pad,
             bbox_to_anchor: bbox_to_anchor.map(|(x, y)| [x, y]),
             bbox_to_anchor_size: bbox_to_anchor_size.map(|(w, h)| [w, h]),
+            label_color: parsed_label_color,
+            title_color: parsed_title_color,
+            id: Some(legend_id),
         });
+        self.sync_next_legend_id();
+        self.assign_entry_ids(self.spec.guides.len() - 1)?;
         Ok(())
     }
 
@@ -2047,5 +2067,246 @@ impl FigureHandle {
             }
         }
         Ok(removed)
+    }
+}
+
+/// Target filter of a [`LegendQuery`].
+pub(super) enum LegendTargetFilter {
+    Any,
+    Exact(GuideTarget),
+    /// Figure-level legends: `GuideTarget::Figure` or `GuideTarget::GridSpan`.
+    FigureOrSpan,
+}
+
+/// Locates a legend guide from Python.
+///
+/// With `legend_id`, only the legend carrying that stable id matches (no fallback, so a
+/// removed legend's proxy becomes a no-op instead of retargeting another legend). With
+/// `guide_index`, only a matching legend at that exact index matches. Otherwise the last
+/// legend matching the target / `loc` filters is used (discovery).
+pub(super) struct LegendQuery {
+    pub legend_id: Option<u64>,
+    pub guide_index: Option<usize>,
+    pub target: LegendTargetFilter,
+    pub loc: Option<plotato_core::LegendLocation>,
+}
+
+impl LegendQuery {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn parse(
+        legend_id: Option<u64>,
+        guide_index: Option<usize>,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+        row_start: Option<usize>,
+        row_end: Option<usize>,
+        col_start: Option<usize>,
+        col_end: Option<usize>,
+        loc: Option<&str>,
+    ) -> PyResult<Self> {
+        let target = match target_kind.map(|k| k.trim().to_ascii_lowercase()) {
+            None => LegendTargetFilter::Any,
+            Some(k) if matches!(k.as_str(), "figure_or_span" | "figure_any") => {
+                LegendTargetFilter::FigureOrSpan
+            }
+            Some(k) => LegendTargetFilter::Exact(parse_guide_target(
+                &k, axes_id, row_start, row_end, col_start, col_end,
+            )?),
+        };
+        let loc = loc.map(parse_legend_location).transpose()?;
+        Ok(Self {
+            legend_id,
+            guide_index,
+            target,
+            loc,
+        })
+    }
+
+    pub(super) fn matches_filters(&self, guide: &GuideSpec) -> bool {
+        match guide {
+            GuideSpec::Legend { target, loc, .. } => {
+                let target_ok = match &self.target {
+                    LegendTargetFilter::Any => true,
+                    LegendTargetFilter::Exact(t) => t == target,
+                    LegendTargetFilter::FigureOrSpan => {
+                        matches!(target, GuideTarget::Figure | GuideTarget::GridSpan { .. })
+                    }
+                };
+                target_ok && self.loc.is_none_or(|l| l == *loc)
+            }
+            _ => false,
+        }
+    }
+}
+
+impl FigureHandle {
+    /// Index of the legend guide addressed by `q` (see [`LegendQuery`]).
+    pub(super) fn find_legend_guide(&self, q: &LegendQuery) -> Option<usize> {
+        if let Some(want) = q.legend_id {
+            return self
+                .spec
+                .guides
+                .iter()
+                .position(|g| matches!(g, GuideSpec::Legend { id: Some(id), .. } if *id == want));
+        }
+        if let Some(gi) = q.guide_index {
+            return self
+                .spec
+                .guides
+                .get(gi)
+                .is_some_and(|g| q.matches_filters(g))
+                .then_some(gi);
+        }
+        self.spec.guides.iter().rposition(|g| q.matches_filters(g))
+    }
+
+    /// Remove the legend carrying stable id `legend_id`; `false` when it no longer exists.
+    pub(super) fn impl_remove_legend(&mut self, legend_id: u64) -> bool {
+        let before = self.spec.guides.len();
+        self.spec
+            .guides
+            .retain(|g| !matches!(g, GuideSpec::Legend { id: Some(id), .. } if *id == legend_id));
+        self.spec.guides.len() != before
+    }
+
+    /// Remove every figure-level (`Figure` / `GridSpan`) legend; returns how many were removed.
+    pub(super) fn impl_remove_figure_legends(&mut self) -> usize {
+        let before = self.spec.guides.len();
+        self.spec.guides.retain(|g| {
+            !matches!(
+                g,
+                GuideSpec::Legend {
+                    target: GuideTarget::Figure | GuideTarget::GridSpan { .. },
+                    ..
+                }
+            )
+        });
+        before - self.spec.guides.len()
+    }
+
+    /// Stable id of the most recently added legend still present.
+    pub(super) fn impl_last_legend_id(&self) -> Option<u64> {
+        self.spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Legend { id, .. } => *id,
+                _ => None,
+            })
+            .max()
+    }
+
+    pub(super) fn impl_legend_text_info(
+        &self,
+        py: Python<'_>,
+        q: &LegendQuery,
+    ) -> PyResult<Option<Py<PyAny>>> {
+        let Some(gi) = self.find_legend_guide(q) else {
+            return Ok(None);
+        };
+        let GuideSpec::Legend {
+            entries,
+            title,
+            alphabetize,
+            reverse,
+            label_color,
+            title_color,
+            id,
+            ..
+        } = &self.spec.guides[gi]
+        else {
+            return Ok(None);
+        };
+        let order = plotato_core::legend_display_order(entries, *alphabetize, *reverse);
+        let labels = PyList::empty(py);
+        let text_colors = PyList::empty(py);
+        let entry_colors = PyList::empty(py);
+        let entry_mfcs = PyList::empty(py);
+        let entry_edgecolors = PyList::empty(py);
+        let entry_kinds = PyList::empty(py);
+        let entry_ids = PyList::empty(py);
+        let entry_sources = PyList::empty(py);
+        for &i in &order {
+            let e = &entries[i];
+            entry_ids.append(e.entry_id)?;
+            entry_sources.append(e.source.clone())?;
+            labels.append(&e.label)?;
+            text_colors.append(e.text_color.map(|c| c.to_hex()))?;
+            entry_colors.append(e.color.to_hex())?;
+            entry_mfcs.append(e.markerfacecolor.map(|c| c.to_hex()))?;
+            entry_edgecolors.append(e.edgecolor.map(|c| c.to_hex()))?;
+            entry_kinds.append(match &e.kind {
+                plotato_core::LegendSwatchKind::Line { .. } => "line",
+                plotato_core::LegendSwatchKind::Marker { .. } => "marker",
+                plotato_core::LegendSwatchKind::Patch => "patch",
+                plotato_core::LegendSwatchKind::Tuple(_) => "tuple",
+            })?;
+        }
+        let out = PyDict::new(py);
+        out.set_item("guide_index", gi)?;
+        out.set_item("legend_id", *id)?;
+        out.set_item("labels", labels)?;
+        out.set_item("order", order)?;
+        out.set_item("title", title.clone())?;
+        out.set_item("label_color", label_color.map(|c| c.to_hex()))?;
+        out.set_item("title_color", title_color.map(|c| c.to_hex()))?;
+        out.set_item("text_colors", text_colors)?;
+        out.set_item("entry_colors", entry_colors)?;
+        out.set_item("entry_markerfacecolors", entry_mfcs)?;
+        out.set_item("entry_edgecolors", entry_edgecolors)?;
+        out.set_item("entry_kinds", entry_kinds)?;
+        out.set_item("entry_ids", entry_ids)?;
+        out.set_item("entry_sources", entry_sources)?;
+        Ok(Some(out.into_any().unbind()))
+    }
+
+    pub(super) fn impl_set_legend_text_color(
+        &mut self,
+        color: &str,
+        q: &LegendQuery,
+        item_index: Option<usize>,
+        entry_id: Option<u64>,
+        is_title: bool,
+    ) -> PyResult<bool> {
+        let col = parse_color_spec(color, Some(&self.spec.theme.cycle))?;
+        let Some(gi) = self.find_legend_guide(q) else {
+            return Ok(false);
+        };
+        let GuideSpec::Legend {
+            entries,
+            alphabetize,
+            reverse,
+            label_color,
+            title_color,
+            ..
+        } = &mut self.spec.guides[gi]
+        else {
+            return Ok(false);
+        };
+        if is_title {
+            *title_color = Some(col);
+            return Ok(true);
+        }
+        if let Some(want) = entry_id {
+            let Some(e) = entries.iter_mut().find(|e| e.entry_id == Some(want)) else {
+                return Ok(false);
+            };
+            e.text_color = Some(col);
+            return Ok(true);
+        }
+        match item_index {
+            Some(disp_idx) => {
+                let order = plotato_core::legend_display_order(entries, *alphabetize, *reverse);
+                let Some(&orig_idx) = order.get(disp_idx) else {
+                    return Err(PyIndexError::new_err(format!(
+                        "legend item index {disp_idx} out of range for {} entries",
+                        order.len()
+                    )));
+                };
+                entries[orig_idx].text_color = Some(col);
+            }
+            None => *label_color = Some(col),
+        }
+        Ok(true)
     }
 }

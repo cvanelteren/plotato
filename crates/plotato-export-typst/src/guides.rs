@@ -455,7 +455,7 @@ pub(super) fn collect_legend_labels<'a>(
             y: item.label_y,
             font_size: legend.fontsize,
             weight: FontWeight::Normal,
-            color: theme.label_color,
+            color: legend.item_text_color(item, theme),
             align: TextAlign::Left,
             rotation_deg: 0.0,
             italic: false,
