@@ -46,6 +46,76 @@ impl FigureHandle {
         Ok(())
     }
 
+    pub(super) fn impl_clear_axes_overrides(
+        &mut self,
+        axes_id: usize,
+        clear_facecolor: bool,
+        clear_xticks: bool,
+        clear_yticks: bool,
+        clear_grid: bool,
+        clear_minor_ticks: bool,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        if clear_facecolor {
+            ax.config.facecolor = None;
+        }
+        if clear_xticks {
+            ax.config.xticks = None;
+            ax.config.xticklabels = None;
+        }
+        if clear_yticks {
+            ax.config.yticks = None;
+            ax.config.yticklabels = None;
+        }
+        if clear_grid {
+            ax.config.grid_x = None;
+            ax.config.grid_y = None;
+            ax.config.grid_minor_x = None;
+            ax.config.grid_minor_y = None;
+        }
+        if clear_minor_ticks {
+            ax.config.minor_ticks_x = None;
+            ax.config.minor_ticks_y = None;
+        }
+        Ok(())
+    }
+
+    pub(super) fn impl_set_axes_visibility(
+        &mut self,
+        axes_id: usize,
+        axis_on: Option<bool>,
+        frame_on: Option<bool>,
+        internal_backing_canvas: Option<bool>,
+    ) -> PyResult<()> {
+        let ax = self.axes_mut(axes_id)?;
+        if let Some(v) = axis_on {
+            ax.config.axis_on = v;
+        }
+        if let Some(v) = frame_on {
+            ax.config.frame_on = v;
+        }
+        if let Some(v) = internal_backing_canvas {
+            ax.config.internal_backing_canvas = v;
+        }
+        Ok(())
+    }
+
+    pub(super) fn impl_set_axes_axisbelow(&mut self, axes_id: usize, mode: &str) -> PyResult<()> {
+        let parsed = match mode.trim().to_ascii_lowercase().as_str() {
+            "below" | "true" => plotato_core::AxisBelow::Below,
+            "line" => plotato_core::AxisBelow::Line,
+            "above" | "false" => plotato_core::AxisBelow::Above,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "axisbelow must be 'below', 'line', or 'above', got {mode:?}"
+                )));
+            }
+        };
+        let ax = self.axes_mut(axes_id)?;
+        ax.config.axisbelow = parsed;
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn impl_format_axes(
         &mut self,

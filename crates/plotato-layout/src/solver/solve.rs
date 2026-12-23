@@ -157,6 +157,19 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     step: 1.0,
                 },
             )
+        } else if !ax.config.axis_on {
+            (
+                TickResult {
+                    major: Vec::new(),
+                    minor: Vec::new(),
+                    step: 1.0,
+                },
+                TickResult {
+                    major: Vec::new(),
+                    minor: Vec::new(),
+                    step: 1.0,
+                },
+            )
         } else {
             let mut xt = build_ticks(
                 rb.x_bounds,
@@ -1389,7 +1402,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let bottom_spine_y = resolve_spine_coord(plot_box, Side::Bottom, &ax.config.spine_offsets);
         let left_spine_x = resolve_spine_coord(plot_box, Side::Left, &ax.config.spine_offsets);
 
-        let xlabel = if keep_xlabel[i] {
+        let xlabel = if keep_xlabel[i] && ax.config.axis_on {
             ax.config
                 .xlabel
                 .as_deref()
@@ -1426,7 +1439,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             None
         };
 
-        let ylabel = if keep_ylabel[i] {
+        let ylabel = if keep_ylabel[i] && ax.config.axis_on {
             ax.config
                 .ylabel
                 .as_deref()
@@ -1669,12 +1682,21 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 has_shared_bottom_panels
             });
 
+        let figure_rect = Rect::new(0.0, 0.0, figure_width_pt, figure_height_pt);
         let inset_layouts: Vec<InsetLayout> = ax
             .insets
             .iter()
             .enumerate()
             .map(|(ins_idx, inset)| {
-                build_inset_layout(ax, plot_box, rb, inset, &rb.inset_bounds[ins_idx], theme)
+                build_inset_layout(
+                    ax,
+                    plot_box,
+                    rb,
+                    inset,
+                    &rb.inset_bounds[ins_idx],
+                    figure_rect,
+                    theme,
+                )
             })
             .collect();
 

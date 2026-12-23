@@ -441,6 +441,9 @@ fn insets_with_zoom_indicators_and_secondary_axes_all_sides() {
     inset_ax.add_line(vec![1.0, 2.0], vec![1.0, 2.0], None, &theme);
     inset_ax.insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.35, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::rgb(0.8, 0.2, 0.2),
         indicator_linewidth: None,
@@ -451,6 +454,9 @@ fn insets_with_zoom_indicators_and_secondary_axes_all_sides() {
 
     ax.insets.push(InsetSpec {
         bounds_frac: [0.52, 0.50, 0.42, 0.42],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::rgb(0.2, 0.4, 0.8),
         indicator_linewidth: None,

@@ -367,6 +367,9 @@ fn make_inset(id: usize, cell: GridCell, bounds_frac: [f64; 4], ax: AxesSpec) ->
     ax.cell = cell;
     InsetSpec {
         bounds_frac,
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,

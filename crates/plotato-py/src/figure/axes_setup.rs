@@ -1733,6 +1733,7 @@ impl FigureHandle {
         Ok(new_id)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn impl_create_inset(
         &mut self,
         axes_id: usize,
@@ -1742,6 +1743,9 @@ impl FigureHandle {
         indicator_linewidth: Option<f64>,
         indicator_facecolor: Option<&str>,
         indicator_dashed: bool,
+        bounds_in_figure: bool,
+        is_figure_artist_overlay: bool,
+        is_positioned_axes: bool,
     ) -> PyResult<usize> {
         if bounds.iter().any(|v| !v.is_finite()) || bounds[2] <= 0.0 || bounds[3] <= 0.0 {
             return Err(PyValueError::new_err(
@@ -1766,6 +1770,9 @@ impl FigureHandle {
         let inset_ax = AxesSpec::new(new_id, ax.cell);
         ax.insets.push(InsetSpec {
             bounds_frac: bounds,
+            bounds_in_figure,
+            is_figure_artist_overlay,
+            is_positioned_axes,
             indicate_zoom,
             indicator_color: ind_col,
             indicator_linewidth,
@@ -1774,6 +1781,102 @@ impl FigureHandle {
             axes: Box::new(inset_ax),
         });
         Ok(new_id)
+    }
+
+    pub(super) fn impl_reparent_figure_insets(
+        &mut self,
+        from_axes_id: usize,
+        to_axes_id: usize,
+    ) -> PyResult<Vec<usize>> {
+        if from_axes_id == to_axes_id {
+            return Ok(Vec::new());
+        }
+        // Validate both source and target exist, and reject cycles (destination inside any
+        // moved `bounds_in_figure` inset subtree) atomically BEFORE draining `from_axes_id`.
+        fn collect_subtree(ax: &AxesSpec, out: &mut Vec<usize>) {
+            out.push(ax.id);
+            if let Some(tx) = &ax.twin_x {
+                collect_subtree(tx, out);
+            }
+            if let Some(ty) = &ax.twin_y {
+                collect_subtree(ty, out);
+            }
+            for twin in &ax.extra_twins {
+                collect_subtree(twin, out);
+            }
+            for panel in &ax.panels {
+                collect_subtree(&panel.axes, out);
+            }
+            for inset in &ax.insets {
+                collect_subtree(&inset.axes, out);
+            }
+        }
+        let _ = self.axes_ref(to_axes_id)?;
+        {
+            let src = self.axes_ref(from_axes_id)?;
+            let mut forbidden = Vec::new();
+            for ins in &src.insets {
+                if ins.bounds_in_figure {
+                    collect_subtree(&ins.axes, &mut forbidden);
+                }
+            }
+            if forbidden.contains(&to_axes_id) {
+                return Err(PyValueError::new_err(format!(
+                    "cannot reparent figure insets from axes {from_axes_id} into its own moved inset subtree (target {to_axes_id})"
+                )));
+            }
+        }
+        let mut moved = Vec::new();
+        let mut moved_ids = Vec::new();
+        {
+            let src = self.axes_mut(from_axes_id)?;
+            let mut keep = Vec::with_capacity(src.insets.len());
+            for ins in src.insets.drain(..) {
+                if ins.bounds_in_figure {
+                    moved_ids.push(ins.axes.id);
+                    moved.push(ins);
+                } else {
+                    keep.push(ins);
+                }
+            }
+            src.insets = keep;
+        }
+        if !moved.is_empty() {
+            let dst = self.axes_mut(to_axes_id)?;
+            dst.insets.extend(moved);
+        }
+        Ok(moved_ids)
+    }
+
+    pub(super) fn impl_create_hidden_backing_host(&mut self) -> usize {
+        let new_id = self.next_axes_id();
+        let mut ax = AxesSpec::new(
+            new_id,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax.config.axis_on = false;
+        ax.config.frame_on = false;
+        ax.config.internal_backing_canvas = true;
+        ax.config.spines = Some(plotato_style::SpineVisibility {
+            left: false,
+            right: false,
+            top: false,
+            bottom: false,
+        });
+        ax.config.xticks = Some(Vec::new());
+        ax.config.yticks = Some(Vec::new());
+        ax.config.grid_x = Some(false);
+        ax.config.grid_y = Some(false);
+        ax.config.minor_ticks_x = Some(false);
+        ax.config.minor_ticks_y = Some(false);
+        ax.config.facecolor = Some(Color::rgba(0.0, 0.0, 0.0, 0.0));
+        self.spec.axes.push(ax);
+        new_id
     }
 
     pub(super) fn impl_add_secondary_axis(
@@ -1867,7 +1970,41 @@ impl FigureHandle {
         &mut self,
         axes_id: usize,
         keep_colormaps: Option<Vec<String>>,
+        clear_figure_insets: bool,
     ) -> PyResult<()> {
+        let mut preserved_fig_insets: Vec<InsetSpec> = Vec::new();
+        let mut preserved_ids: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        if !clear_figure_insets {
+            let ax = self.axes_mut(axes_id)?;
+            let mut rest = Vec::with_capacity(ax.insets.len());
+            for ins in ax.insets.drain(..) {
+                if ins.bounds_in_figure {
+                    fn collect_ids_rec(a: &AxesSpec, out: &mut std::collections::HashSet<usize>) {
+                        out.insert(a.id);
+                        if let Some(tx) = &a.twin_x {
+                            collect_ids_rec(tx, out);
+                        }
+                        if let Some(ty) = &a.twin_y {
+                            collect_ids_rec(ty, out);
+                        }
+                        for tw in &a.extra_twins {
+                            collect_ids_rec(tw, out);
+                        }
+                        for p in &a.panels {
+                            collect_ids_rec(&p.axes, out);
+                        }
+                        for child in &a.insets {
+                            collect_ids_rec(&child.axes, out);
+                        }
+                    }
+                    collect_ids_rec(&ins.axes, &mut preserved_ids);
+                    preserved_fig_insets.push(ins);
+                } else {
+                    rest.push(ins);
+                }
+            }
+            ax.insets = rest;
+        }
         let mut cleared_ids = self.descendant_ids(axes_id)?;
         cleared_ids.push(axes_id);
         {
@@ -1875,7 +2012,7 @@ impl FigureHandle {
             ax.series.clear();
             ax.annotations.clear();
             ax.patches.clear();
-            ax.insets.clear();
+            ax.insets = preserved_fig_insets;
             ax.panels.clear();
             ax.twin_x = None;
             ax.twin_y = None;
@@ -1892,7 +2029,7 @@ impl FigureHandle {
                 } | GuideSpec::Legend {
                     target: GuideTarget::Axes(id),
                     ..
-                } if cleared_ids.contains(id)
+                } if cleared_ids.contains(id) && !preserved_ids.contains(id)
             )
         });
         prune_unused_datashade_colormaps_with_protected(

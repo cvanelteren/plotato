@@ -214,7 +214,11 @@ pub fn render_axes_with_clip(
                 TextAlign::Right => t.x - tw - pad_x,
             };
             let by = t.y - 0.5 * th - pad_y;
-            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+            let bg = ax
+                .config
+                .facecolor
+                .filter(|c| c.a > 0.0)
+                .unwrap_or(theme.axes_facecolor);
             let _ = writeln!(
                 out,
                 "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"{}\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
@@ -225,7 +229,11 @@ pub fn render_axes_with_clip(
             );
         }
         if border {
-            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+            let bg = ax
+                .config
+                .facecolor
+                .filter(|c| c.a > 0.0)
+                .unwrap_or(theme.axes_facecolor);
             push_positioned_text_halo(out, t, bg, 2.5);
         } else {
             push_positioned_text(out, t);
@@ -285,71 +293,157 @@ pub fn render_axes_with_clip(
         )?;
     }
 
-    // Inset zoom indicators, connectors, and recursive inset axes
+    // Non-figure inset zoom indicators, connectors, and recursive inset axes.
+    // `bounds_in_figure` insets are deferred to `render_figure_insets` after all grid hosts.
     for (i_idx, (inset_spec, inset_layout)) in ax.insets.iter().zip(al.insets.iter()).enumerate() {
-        let ind_col = inset_spec.indicator_color;
-        let ind_lw = inset_spec
-            .indicator_linewidth
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .unwrap_or(0.9);
-        let ind_fc = inset_spec.indicator_facecolor.filter(|fc| fc.a > 0.0);
-        if let Some(ind) = inset_layout.indicator_rect {
-            if ind_fc.is_some() || ind_col.a > 0.0 {
-                let _ = write!(
-                    out,
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
-                    ind.x, ind.y, ind.width, ind.height
-                );
-                if let Some(fc) = ind_fc {
-                    let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fc.a);
-                } else {
-                    out.push_str(" fill=\"none\"");
-                }
-                if ind_col.a > 0.0 {
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
-                        ind_col.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", ind_col.a);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-            }
+        if inset_spec.bounds_in_figure {
+            continue;
         }
-        if ind_col.a > 0.0 {
-            for &(p0, p1) in &inset_layout.connectors {
-                let _ = write!(
-                    out,
-                    "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
-                    p0[0],
-                    p0[1],
-                    p1[0],
-                    p1[1],
-                    ind_col.to_svg_rgb()
-                );
-                if inset_spec.indicator_dashed {
-                    out.push_str(" stroke-dasharray=\"2.50,2.00\"");
-                }
-                push_opacity_attr(out, "stroke-opacity", ind_col.a);
-                out.push_str("/>\n");
-            }
-        }
-        let inset_clip = format!("{clip_id}-i{i_idx}");
-        render_axes_with_clip(
+        render_single_inset_svg(
             out,
             spec,
-            &inset_spec.axes,
-            &inset_layout.axes,
+            inset_spec,
+            inset_layout,
             theme,
-            &inset_clip,
-            true,
+            &format!("{clip_id}-i{i_idx}"),
             hatches,
         )?;
     }
 
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_single_inset_svg(
+    out: &mut String,
+    spec: &FigureSpec,
+    inset_spec: &plotato_core::InsetSpec,
+    inset_layout: &plotato_layout::InsetLayout,
+    theme: &Theme,
+    inset_clip: &str,
+    hatches: &mut HatchRegistry,
+) -> Result<(), SvgError> {
+    let ind_col = inset_spec.indicator_color;
+    let ind_lw = inset_spec
+        .indicator_linewidth
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(0.9);
+    let ind_fc = inset_spec.indicator_facecolor.filter(|fc| fc.a > 0.0);
+    if let Some(ind) = inset_layout.indicator_rect {
+        if ind_fc.is_some() || ind_col.a > 0.0 {
+            let _ = write!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+                ind.x, ind.y, ind.width, ind.height
+            );
+            if let Some(fc) = ind_fc {
+                let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fc.a);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if ind_col.a > 0.0 {
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
+                    ind_col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", ind_col.a);
+            } else {
+                out.push_str(" stroke=\"none\"");
+            }
+            out.push_str("/>\n");
+        }
+    }
+    if ind_col.a > 0.0 {
+        for &(p0, p1) in &inset_layout.connectors {
+            let _ = write!(
+                out,
+                "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{ind_lw:.2}\"",
+                p0[0],
+                p0[1],
+                p1[0],
+                p1[1],
+                ind_col.to_svg_rgb()
+            );
+            if inset_spec.indicator_dashed {
+                out.push_str(" stroke-dasharray=\"2.50,2.00\"");
+            }
+            push_opacity_attr(out, "stroke-opacity", ind_col.a);
+            out.push_str("/>\n");
+        }
+    }
+    render_axes_with_clip(
+        out,
+        spec,
+        &inset_spec.axes,
+        &inset_layout.axes,
+        theme,
+        inset_clip,
+        true,
+        hatches,
+    )
+}
+
+pub(crate) fn render_all_figure_insets(
+    out: &mut String,
+    spec: &FigureSpec,
+    layout: &plotato_layout::LayoutResult,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) -> Result<(), SvgError> {
+    fn collect<'a>(
+        ax: &'a AxesSpec,
+        al: &'a AxesLayout,
+        clip_id: &str,
+        out_list: &mut Vec<(
+            usize,
+            &'a plotato_core::InsetSpec,
+            &'a plotato_layout::InsetLayout,
+            String,
+        )>,
+    ) {
+        for (p_idx, (panel_spec, panel_layout)) in
+            ax.panels.iter().zip(al.panels.iter()).enumerate()
+        {
+            let panel_clip = format!("{clip_id}-p{p_idx}");
+            collect(&panel_spec.axes, &panel_layout.axes, &panel_clip, out_list);
+        }
+        for (i_idx, (inset_spec, inset_layout)) in
+            ax.insets.iter().zip(al.insets.iter()).enumerate()
+        {
+            let inset_clip = format!("{clip_id}-i{i_idx}");
+            if inset_spec.bounds_in_figure {
+                out_list.push((
+                    inset_spec.axes.id,
+                    inset_spec,
+                    inset_layout,
+                    inset_clip.clone(),
+                ));
+            }
+            collect(&inset_spec.axes, &inset_layout.axes, &inset_clip, out_list);
+        }
+    }
+
+    let mut fig_insets = Vec::new();
+    for al in &layout.axes {
+        if let Some(ax) = spec.axes_ref(al.axes_id) {
+            let clip_id = format!("ax-{}", al.axes_id);
+            collect(ax, al, &clip_id, &mut fig_insets);
+        }
+    }
+    fig_insets.sort_by_key(|(id, _, _, _)| *id);
+    for (_, inset_spec, inset_layout, inset_clip) in fig_insets {
+        render_single_inset_svg(
+            out,
+            spec,
+            inset_spec,
+            inset_layout,
+            theme,
+            &inset_clip,
+            hatches,
+        )?;
+    }
     Ok(())
 }
 

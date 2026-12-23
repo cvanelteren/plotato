@@ -424,6 +424,9 @@ fn compiles_inset_secondary_axis_tricontour_and_barbs_with_typst() {
     });
     ax0.insets.push(InsetSpec {
         bounds_frac: [0.55, 0.55, 0.38, 0.35],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: true,
         indicator_color: Color::from_hex("#22252A").unwrap(),
         indicator_linewidth: None,

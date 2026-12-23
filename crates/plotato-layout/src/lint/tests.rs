@@ -323,6 +323,9 @@ fn nested_twin_panel_inset_rotated_y_pie_and_marker_differentiation() {
     });
     fig.axes[0].insets.push(InsetSpec {
         bounds_frac: [0.1, 0.1, 0.3, 0.3],
+        bounds_in_figure: false,
+        is_figure_artist_overlay: false,
+        is_positioned_axes: false,
         indicate_zoom: false,
         indicator_color: Color::BLACK,
         indicator_linewidth: None,

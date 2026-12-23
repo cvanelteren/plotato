@@ -923,6 +923,9 @@ fn visual_parity_five_fixes_pdf() {
         ax0.add_line(vec![0.0, 3.0], vec![0.0, 3.0], None, &theme);
         ax0.insets.push(InsetSpec {
             bounds_frac: [0.55, 0.55, 0.35, 0.35],
+            bounds_in_figure: false,
+            is_figure_artist_overlay: false,
+            is_positioned_axes: false,
             indicate_zoom: true,
             indicator_color: Color::from_hex("#cc4411").unwrap(),
             indicator_linewidth: Some(1.6),

@@ -407,6 +407,20 @@ class _AxesGuidesMixin:
             fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
             fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
         )
+        if color is not None:
+            txt_proxy.set_color(color)
+        if eff_fs is not None:
+            txt_proxy.set_fontsize(eff_fs)
+        if eff_align is not None:
+            txt_proxy.set_ha(eff_align)
+        if eff_valign is not None:
+            txt_proxy.set_va(eff_valign)
+        if eff_weight is not None:
+            txt_proxy.set_fontweight(eff_weight)
+        if rotation is not None or rotation_deg is not None:
+            txt_proxy.set_rotation(
+                rotation_deg if rotation_deg is not None else rotation
+            )
         self.texts.append(txt_proxy)
         return self
 
@@ -1144,6 +1158,10 @@ class _AxesGuidesMixin:
         >>> fig, ax = plt.subplots(); ax.plot(x, y)
         >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))
         """
+        is_figure_artist_overlay = bool(
+            extra_kwargs.pop("_is_figure_artist_overlay", False)
+        )
+        is_positioned_axes = bool(extra_kwargs.pop("_is_positioned_axes", False))
         # Support packaged ((x, y, w, h), transform) anchor tuple
         if (
             isinstance(bounds, (tuple, list))
@@ -1175,6 +1193,7 @@ class _AxesGuidesMixin:
             )
         is_data_tx = tf_kind == "data" and (tf_owner is None or tf_owner is self)
         is_geo_host = self._is_geo_projection()
+        is_figure_tx = tf_kind == "figure"
         if is_data_tx:
             if is_geo_host:
                 _, g_lonlim, g_latlim = self._geo_projection_info()
@@ -1195,16 +1214,10 @@ class _AxesGuidesMixin:
             by = max(0.0, min(0.98, by))
             bw = max(0.005, min(1.0 - bx, bw))
             bh = max(0.005, min(1.0 - by, bh))
-        elif tf_kind == "figure":
-            from .annotate_helpers import _get_layout_metrics_pt
-
-            box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, _ = (
-                _get_layout_metrics_pt(self)
-            )
-            bx = (raw_bx * fig_w_pt - box_left_pt) / width_pt
-            by = (raw_by * fig_h_pt - box_bottom_pt) / height_pt
-            bw = (raw_bw * fig_w_pt) / width_pt
-            bh = (raw_bh * fig_h_pt) / height_pt
+        elif is_figure_tx:
+            # Store exact figure-fraction bounds natively in Rust (`bounds_in_figure=True`)
+            # so layout resolves directly against the final figure rect with zero host overhang.
+            bx, by, bw, bh = raw_bx, raw_by, raw_bw, raw_bh
         elif tf_kind == "axes" and tf_owner is not None and tf_owner is not self:
             from .annotate_helpers import _get_layout_metrics_pt
 
@@ -1281,11 +1294,15 @@ class _AxesGuidesMixin:
             indicator_linewidth=eff_ind_lw,
             indicator_facecolor=eff_ind_fc,
             indicator_dashed=eff_ind_dashed,
+            bounds_in_figure=is_figure_tx,
+            is_figure_artist_overlay=is_figure_artist_overlay,
+            is_positioned_axes=is_positioned_axes,
         )
         from .axes import Axes
 
         inset_ax = Axes(self._figure, self._handle, inset_id)
         inset_ax._is_inset = True
+        inset_ax._bounds_in_figure = is_figure_tx
         self._insets.append(inset_ax)
         if is_data_tx and not is_geo_host:
             self._data_insets.append((inset_ax, (raw_bx, raw_by, raw_bw, raw_bh)))

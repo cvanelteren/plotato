@@ -395,9 +395,40 @@ impl Default for PolarConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AxisBelow {
+    /// Gridlines drawn below both patches and data series (default).
+    #[default]
+    Below,
+    /// Gridlines drawn above patches and below lines/data series (`"line"`).
+    Line,
+    /// Gridlines drawn above both patches and data series (`False`).
+    Above,
+}
+
+impl AxisBelow {
+    pub fn is_default(&self) -> bool {
+        *self == Self::Below
+    }
+}
+
+pub(super) fn is_true(v: &bool) -> bool {
+    *v
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InsetSpec {
     pub bounds_frac: [f64; 4],
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bounds_in_figure: bool,
+    /// Internal marker for the hidden full-canvas figure artist overlay (`fig.patches`/`fig.lines`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_figure_artist_overlay: bool,
+    /// Explicit marker distinguishing user-created `fig.add_axes(...)` positioned axes
+    /// (exposed in public `Figure.axes`) from host-owned `ax.inset_axes(..., transform="figure")`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_positioned_axes: bool,
     pub indicate_zoom: bool,
     pub indicator_color: Color,
     #[serde(default)]
@@ -1127,6 +1158,20 @@ pub struct AxesConfig {
     pub tick_label_color_x: Option<Color>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_label_color_y: Option<Color>,
+    /// Whether axis chrome (spines, ticks, tick labels, gridlines, xlabel/ylabel, and axes frame)
+    /// is visible. Toggling `axis_on` preserves all underlying styling overrides.
+    #[serde(default = "default_true_flag", skip_serializing_if = "is_true")]
+    pub axis_on: bool,
+    /// Whether the axes frame (spines and background patch) is visible.
+    #[serde(default = "default_true_flag", skip_serializing_if = "is_true")]
+    pub frame_on: bool,
+    /// Controls gridline z-order relative to patches and series (`Below`, `Line`, or `Above`).
+    #[serde(default, skip_serializing_if = "AxisBelow::is_default")]
+    pub axisbelow: AxisBelow,
+    /// Internal marker for a hidden implicit backing canvas created by `plt.figure()`
+    /// or last-host `delaxes` (excluded from public `Figure.axes` on JSON round-trip).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub internal_backing_canvas: bool,
 }
 
 impl Default for AxesConfig {
@@ -1254,6 +1299,10 @@ impl Default for AxesConfig {
             tick_minor_color_y: None,
             tick_label_color_x: None,
             tick_label_color_y: None,
+            axis_on: true,
+            frame_on: true,
+            axisbelow: AxisBelow::Below,
+            internal_backing_canvas: false,
         }
     }
 }

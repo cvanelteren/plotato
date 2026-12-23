@@ -77,13 +77,17 @@ pub(crate) fn render_page(
         );
     }
 
-    // 2. Render each axes (and recursively attached panels)
+    // 2. Render each axes (and recursively attached panels and non-figure insets)
     for ax_layout in &layout.axes {
         let Some(ax_spec) = spec.axes_ref(ax_layout.axes_id) else {
             continue;
         };
         render_axes(surface, spec, ax_spec, ax_layout, theme, fonts)?;
     }
+
+    // 2b. Render figure-relative overlays (`bounds_in_figure == true`) AFTER all grid hosts
+    // in global monotonic creation order (`inset.axes.id`).
+    render_all_figure_insets(surface, spec, layout, theme, fonts)?;
 
     // 3. Suptitle & spanning labels
     if let Some(ref sup) = layout.suptitle {
@@ -242,47 +246,10 @@ fn render_axes(
     }
 
     for (inset_spec, inset_layout) in ax_spec.insets.iter().zip(ax_layout.insets.iter()) {
-        let ind_lw = inset_spec
-            .indicator_linewidth
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .unwrap_or(0.9);
-        let ind_fc = inset_spec.indicator_facecolor.filter(|fc| fc.a > 0.0);
-        if let Some(ind_rect) = inset_layout.indicator_rect {
-            let stroke = (inset_spec.indicator_color.a > 0.0)
-                .then_some((inset_spec.indicator_color, ind_lw));
-            if ind_fc.is_some() || stroke.is_some() {
-                fill_stroke_rect(surface, ind_rect, ind_fc, stroke);
-            }
+        if inset_spec.bounds_in_figure {
+            continue;
         }
-        if !inset_layout.connectors.is_empty() && inset_spec.indicator_color.a > 0.0 {
-            let conn_col = inset_spec.indicator_color;
-            let dash: Vec<f64> = if inset_spec.indicator_dashed {
-                LineStyle::Dashed.dash_array(ind_lw)
-            } else {
-                Vec::new()
-            };
-            for &(p0, p1) in &inset_layout.connectors {
-                stroke_line(
-                    surface,
-                    p0[0],
-                    p0[1],
-                    p1[0],
-                    p1[1],
-                    conn_col,
-                    ind_lw,
-                    &dash,
-                    LineCap::Butt,
-                );
-            }
-        }
-        render_axes(
-            surface,
-            spec,
-            &inset_spec.axes,
-            &inset_layout.axes,
-            theme,
-            fonts,
-        )?;
+        render_single_inset_pdf(surface, spec, inset_spec, inset_layout, theme, fonts)?;
     }
 
     for (panel_spec, panel_layout) in ax_spec.panels.iter().zip(ax_layout.panels.iter()) {
@@ -296,6 +263,97 @@ fn render_axes(
         )?;
     }
 
+    Ok(())
+}
+
+fn render_single_inset_pdf(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    inset_spec: &plotato_core::InsetSpec,
+    inset_layout: &plotato_layout::InsetLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let ind_lw = inset_spec
+        .indicator_linewidth
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(0.9);
+    let ind_fc = inset_spec.indicator_facecolor.filter(|fc| fc.a > 0.0);
+    if let Some(ind_rect) = inset_layout.indicator_rect {
+        let stroke =
+            (inset_spec.indicator_color.a > 0.0).then_some((inset_spec.indicator_color, ind_lw));
+        if ind_fc.is_some() || stroke.is_some() {
+            fill_stroke_rect(surface, ind_rect, ind_fc, stroke);
+        }
+    }
+    if !inset_layout.connectors.is_empty() && inset_spec.indicator_color.a > 0.0 {
+        let conn_col = inset_spec.indicator_color;
+        let dash: Vec<f64> = if inset_spec.indicator_dashed {
+            LineStyle::Dashed.dash_array(ind_lw)
+        } else {
+            Vec::new()
+        };
+        for &(p0, p1) in &inset_layout.connectors {
+            stroke_line(
+                surface,
+                p0[0],
+                p0[1],
+                p1[0],
+                p1[1],
+                conn_col,
+                ind_lw,
+                &dash,
+                LineCap::Butt,
+            );
+        }
+    }
+    render_axes(
+        surface,
+        spec,
+        &inset_spec.axes,
+        &inset_layout.axes,
+        theme,
+        fonts,
+    )
+}
+
+fn render_all_figure_insets(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    fn collect<'a>(
+        ax_spec: &'a AxesSpec,
+        ax_layout: &'a AxesLayout,
+        out_list: &mut Vec<(
+            usize,
+            &'a plotato_core::InsetSpec,
+            &'a plotato_layout::InsetLayout,
+        )>,
+    ) {
+        for (panel_spec, panel_layout) in ax_spec.panels.iter().zip(ax_layout.panels.iter()) {
+            collect(&panel_spec.axes, &panel_layout.axes, out_list);
+        }
+        for (inset_spec, inset_layout) in ax_spec.insets.iter().zip(ax_layout.insets.iter()) {
+            if inset_spec.bounds_in_figure {
+                out_list.push((inset_spec.axes.id, inset_spec, inset_layout));
+            }
+            collect(&inset_spec.axes, &inset_layout.axes, out_list);
+        }
+    }
+
+    let mut fig_insets = Vec::new();
+    for ax_layout in &layout.axes {
+        if let Some(ax_spec) = spec.axes_ref(ax_layout.axes_id) {
+            collect(ax_spec, ax_layout, &mut fig_insets);
+        }
+    }
+    fig_insets.sort_by_key(|(id, _, _)| *id);
+    for (_, inset_spec, inset_layout) in fig_insets {
+        render_single_inset_pdf(surface, spec, inset_spec, inset_layout, theme, fonts)?;
+    }
     Ok(())
 }
 
