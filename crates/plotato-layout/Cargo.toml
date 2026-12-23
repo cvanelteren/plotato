@@ -12,4 +12,5 @@ plotato-style.workspace = true
 plotato-geo.workspace = true
 plotato-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true

@@ -10182,6 +10182,178 @@ impl FigureHandle {
         .map_err(PyRuntimeError::new_err)
     }
 
+    #[pyo3(signature = (
+        journal = None,
+        cvd = true,
+        cvd_severity = 1.0,
+        min_font_pt = None,
+        min_contrast = 3.0,
+        min_cvd_delta_e = 12.0,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn check_json(
+        &self,
+        py: Python<'_>,
+        journal: Option<String>,
+        cvd: bool,
+        cvd_severity: f64,
+        min_font_pt: Option<f64>,
+        min_contrast: f64,
+        min_cvd_delta_e: f64,
+    ) -> PyResult<String> {
+        let opts = plotato_layout::CheckOptions {
+            journal,
+            cvd,
+            cvd_severity,
+            min_font_pt,
+            min_contrast,
+            min_cvd_delta_e,
+        };
+        let spec = &self.spec;
+        let res = py.detach(|| plotato_layout::check_figure_with(spec, &opts));
+        match res {
+            Ok(report) => {
+                serde_json::to_string(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+            }
+            Err(plotato_layout::LintError::UnknownJournal(msg))
+            | Err(plotato_layout::LintError::InvalidOption(msg)) => Err(PyValueError::new_err(msg)),
+            Err(plotato_layout::LintError::Layout(e)) => {
+                Err(PyRuntimeError::new_err(e.to_string()))
+            }
+        }
+    }
+
+    #[pyo3(signature = (kind = "deuteranopia", severity = 1.0, dpi = None))]
+    pub fn to_cvd_png<'py>(
+        &self,
+        py: Python<'py>,
+        kind: &str,
+        severity: f64,
+        dpi: Option<f64>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let cvd = kind
+            .parse::<plotato_style::CvdType>()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
+            return Err(PyValueError::new_err(format!(
+                "severity must be finite and in [0.0, 1.0], got {severity}"
+            )));
+        }
+        let eff_dpi = match dpi {
+            Some(d) => {
+                if !d.is_finite() || d <= 0.0 {
+                    return Err(PyValueError::new_err(format!(
+                        "dpi must be finite and > 0.0, got {d}"
+                    )));
+                }
+                d
+            }
+            None => self.spec.dpi,
+        };
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| -> Result<Vec<u8>, String> {
+                let mut img = plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi)
+                    .map_err(|e| e.to_string())?;
+                plotato_style::simulate_cvd_rgba_buffer(&mut img.pixels, cvd, severity);
+                plotato_render_wgpu::encode_png(&img).map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    #[pyo3(signature = (severity = 1.0, dpi = 120.0))]
+    pub fn cvd_preview(&self, py: Python<'_>, severity: f64, dpi: f64) -> PyResult<FigureHandle> {
+        if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
+            return Err(PyValueError::new_err(format!(
+                "severity must be finite and in [0.0, 1.0], got {severity}"
+            )));
+        }
+        if !dpi.is_finite() || dpi <= 0.0 {
+            return Err(PyValueError::new_err(format!(
+                "dpi must be finite and > 0.0, got {dpi}"
+            )));
+        }
+        let spec = &self.spec;
+        let preview_spec = py
+            .detach(|| -> Result<FigureSpec, String> {
+                let base_img =
+                    plotato_render_wgpu::render_rgba_cpu(spec, dpi).map_err(|e| e.to_string())?;
+                let w = base_img.width as usize;
+                let h = base_img.height as usize;
+                if w == 0 || h == 0 {
+                    return Err("rendered figure has zero dimensions".to_string());
+                }
+
+                let mut preview = FigureSpec::subplots(2, 2);
+                preview.dpi = dpi;
+                preview.grid.share_x = ShareMode::None;
+                preview.grid.share_y = ShareMode::None;
+                preview.grid.span_x = false;
+                preview.grid.span_y = false;
+                let aspect = (w as f64 / h as f64).clamp(0.25, 4.0);
+                preview.grid.ref_aspect = aspect;
+                let panel_w_in = (w as f64 / dpi).clamp(2.4, 5.5);
+                preview.grid.ref_width_in = panel_w_in;
+                preview.suptitle = Some(if (severity - 1.0).abs() < 1e-6 {
+                    "Color Vision Deficiency (CVD) Preview".to_string()
+                } else {
+                    format!("Color Vision Deficiency (CVD) Preview (severity={severity:.2})")
+                });
+
+                let panels: [(&str, Option<plotato_style::CvdType>); 4] = [
+                    ("Normal Vision", None),
+                    ("Protanopia", Some(plotato_style::CvdType::Protanopia)),
+                    ("Deuteranopia", Some(plotato_style::CvdType::Deuteranopia)),
+                    ("Tritanopia", Some(plotato_style::CvdType::Tritanopia)),
+                ];
+
+                for (idx, (title, cvd_opt)) in panels.into_iter().enumerate() {
+                    let mut pixels = base_img.pixels.clone();
+                    if let Some(cvd) = cvd_opt {
+                        plotato_style::simulate_cvd_rgba_buffer(&mut pixels, cvd, severity);
+                    }
+                    let ax = &mut preview.axes[idx];
+                    ax.config.title = Some(title.to_string());
+                    ax.config.spines = Some(plotato_style::SpineVisibility {
+                        left: false,
+                        right: false,
+                        top: false,
+                        bottom: false,
+                    });
+                    ax.config.xtick_loc = Some(TickLoc::Neither);
+                    ax.config.ytick_loc = Some(TickLoc::Neither);
+                    ax.config.xtick_label_loc = Some(TickLoc::Neither);
+                    ax.config.ytick_label_loc = Some(TickLoc::Neither);
+                    ax.config.grid_x = Some(false);
+                    ax.config.grid_y = Some(false);
+                    ax.config.margin_x = Some(0.0);
+                    ax.config.margin_y = Some(0.0);
+                    ax.config.aspect = Some(1.0);
+                    ax.series.push(SeriesSpec::GeoRaster {
+                        values: Vec::new(),
+                        rgba: Some(pixels),
+                        nrows: h,
+                        ncols: w,
+                        x_bounds: (0.0, w as f64),
+                        y_bounds: (0.0, h as f64),
+                        colormap: "Viridis".to_string(),
+                        vmin: None,
+                        vmax: None,
+                        interpolation: plotato_core::Interpolation::Bilinear,
+                        alpha: 1.0,
+                        label: None,
+                        zorder: 0,
+                        source_crs: None,
+                        affine: None,
+                    });
+                }
+                Ok(preview)
+            })
+            .map_err(PyRuntimeError::new_err)?;
+        Ok(FigureHandle::from_spec(preview_spec))
+    }
+
     #[pyo3(signature = (title = None))]
     pub fn show(&self, py: Python<'_>, title: Option<&str>) -> PyResult<()> {
         #[cfg(feature = "in-process-window")]

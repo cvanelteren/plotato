@@ -2,9 +2,14 @@
 
 pub mod bounds;
 pub mod guides;
+pub mod lint;
 pub mod solver;
 pub mod types;
 
+pub use lint::{
+    CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
+    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LintError, check_figure, check_figure_with,
+};
 pub use types::*;
 
 use plotato_core::{FigureSpec, TextMode};

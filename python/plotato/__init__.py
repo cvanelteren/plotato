@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from . import chem as chem
     from . import codemode as codemode
     from . import colors as colors
+    from . import cvd as cvd
     from . import data as data
     from . import demos as demos
     from . import external as external
@@ -133,6 +134,14 @@ if TYPE_CHECKING:
         Spacer as Spacer,
         compose as compose,
         spacer as spacer,
+    )
+    from .cvd import (
+        CheckFinding as CheckFinding,
+        CheckReport as CheckReport,
+        check_palette as check_palette,
+        perceptual_delta_e as perceptual_delta_e,
+        simulate_cvd as simulate_cvd,
+        wcag_contrast as wcag_contrast,
     )
     from .demos import (
         register_fonts as register_fonts,
@@ -465,6 +474,13 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "spacer": (".compose", "spacer"),
     "Spacer": (".compose", "Spacer"),
     "ComposeGroup": (".compose", "ComposeGroup"),
+    # Color Vision Deficiency (CVD) & publication linter
+    "CheckFinding": (".cvd", "CheckFinding"),
+    "CheckReport": (".cvd", "CheckReport"),
+    "check_palette": (".cvd", "check_palette"),
+    "perceptual_delta_e": (".cvd", "perceptual_delta_e"),
+    "simulate_cvd": (".cvd", "simulate_cvd"),
+    "wcag_contrast": (".cvd", "wcag_contrast"),
     # Backends
     "BackendSpec": (".backends", "BackendSpec"),
     "backend_context": (".backends", "backend_context"),
@@ -925,6 +941,12 @@ __all__ = [
     "rgba_to_hex",
     "relative_luminance",
     "contrasting_text_color",
+    "simulate_cvd",
+    "wcag_contrast",
+    "perceptual_delta_e",
+    "check_palette",
+    "CheckFinding",
+    "CheckReport",
     "resolve_cmap_name",
     "resolve_cycle_spec",
     "colormaps",

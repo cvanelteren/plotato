@@ -84,15 +84,23 @@ pub use plotato_core::{
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError};
-pub use plotato_layout::{LayoutError, LayoutResult, Rect, solve_layout};
+pub use plotato_layout::{
+    CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
+    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LayoutError, LayoutResult, LintError, Rect,
+    check_figure, check_figure_with, solve_layout,
+};
 pub use plotato_render_wgpu::{
     CpuRasterBackend, RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend,
 };
 pub use plotato_style::{
-    Color, ColorCycle, Colormap, FontWeight, HatchPattern, JOURNAL_PRESET_NAMES, JournalPreset,
-    LineStyle, MM_PER_INCH, MarkerShape, SpineVisibility, StyleError, TextAlign, Theme,
-    TickDirection, parse_color, parse_color_with_cycle, register_font_bytes, register_font_dir,
-    register_font_file, registered_font_paths,
+    Color, ColorCycle, Colormap, CvdPairConflict, CvdType, FontWeight, HatchPattern,
+    JOURNAL_PRESET_NAMES, JournalPreset, LineStyle, MM_PER_INCH, MarkerShape, SpineVisibility,
+    StyleError, TextAlign, Theme, TickDirection, check_palette_cvd, parse_color,
+    parse_color_with_cycle, perceptual_delta_e, register_font_bytes, register_font_dir,
+    register_font_file, registered_font_paths, simulate_cvd_hex, simulate_cvd_rgb,
+    simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, try_simulate_cvd_hex, try_simulate_cvd_rgb,
+    try_simulate_cvd_rgb_f64, try_simulate_cvd_rgba_buffer, wcag_contrast_ratio,
+    wcag_contrast_ratio_f64, wcag_contrast_ratio_rgba_f64,
 };
 pub use plotato_wasm::{HtmlBackend, WasmError};
 #[cfg(feature = "polars")]
@@ -1767,5 +1775,51 @@ mod tests {
         assert!(typst.contains("#set page("));
         let png = grid_plate.to_png_cpu(96.0).expect("to_png_cpu");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn figure_check_and_cvd_png_facade() {
+        let mut fig = subplots(1, 1);
+        fig.journal_preset("nature", 1.0, None).unwrap();
+        fig.axes(0)
+            .plot(
+                &[0.0, 1.0, 2.0, 3.0],
+                &[0.5, 1.5, 1.2, 2.4],
+                Some("Control"),
+            )
+            .plot(&[0.0, 1.0, 2.0, 3.0], &[0.8, 1.1, 1.9, 1.7], Some("Drug"))
+            .title("Dose Response")
+            .xlabel("Time (s)")
+            .ylabel("Signal (mV)")
+            .legend(LegendLocation::UpperLeft);
+
+        let report = fig.check_with(&CheckOptions {
+            journal: Some("nature".to_string()),
+            ..CheckOptions::default()
+        });
+        assert!(report.ok, "findings: {:?}", report.findings);
+        assert_eq!(report.score, 100);
+
+        let report_default = fig.check();
+        assert!(report_default.ok);
+
+        assert!(
+            fig.try_check_with(&CheckOptions {
+                journal: Some("invalid_journal".to_string()),
+                ..CheckOptions::default()
+            })
+            .is_err()
+        );
+
+        let png = fig
+            .to_cvd_png(CvdType::Deuteranopia, 1.0, 96.0)
+            .expect("to_cvd_png");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert!(png.len() > 200);
+
+        assert!(fig.to_cvd_png(CvdType::Protanopia, -0.1, 96.0).is_err());
+        assert!(fig.to_cvd_png(CvdType::Protanopia, 1.2, 96.0).is_err());
+        assert!(fig.to_cvd_png(CvdType::Protanopia, f64::NAN, 96.0).is_err());
+        assert!(fig.to_cvd_png(CvdType::Protanopia, 1.0, 0.0).is_err());
     }
 }

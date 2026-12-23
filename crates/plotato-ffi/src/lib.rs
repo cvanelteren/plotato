@@ -59,10 +59,10 @@ use plotato_core::{
         configure_broken_y_axes,
     },
 };
-use plotato_layout::{AxesLayout, Rect, solve_layout};
+use plotato_layout::{AxesLayout, CheckOptions, Rect, check_figure_with, solve_layout};
 use plotato_style::{
-    Color, HatchPattern, JournalPreset, LineStyle, MarkerShape, TextAlign, Theme,
-    format_chem_formula, parse_color_with_cycle,
+    Color, CvdType, HatchPattern, JournalPreset, LineStyle, MarkerShape, TextAlign, Theme,
+    format_chem_formula, parse_color_with_cycle, simulate_cvd_rgb, simulate_cvd_rgba_buffer,
 };
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char};
@@ -8148,6 +8148,192 @@ pub unsafe extern "C" fn plotato_figure_axes_at_cell(
     })
 }
 
+/// Lint `fig` with Plotato's pure-Rust publication & accessibility linter and return a
+/// newly allocated NUL-terminated UTF-8 JSON `CheckReport` string, or `NULL` on error.
+///
+/// Pass `journal = NULL` for general publication checks, or a journal name (e.g. `"nature"`,
+/// `"science"`, `"pnas"`, `"cell"`, `"ieee"`, `"aps"`, `"elsevier"`, `"agu"`).
+/// Pass `min_font_pt == 0.0` or `NaN` to use the journal/default minimum font threshold.
+/// Free the returned string with [`plotato_string_free`].
+///
+/// # Safety
+/// `fig` and `journal` (when non-null) must be valid pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_check_json(
+    fig: *const PlotatoFigure,
+    journal: *const c_char,
+    check_cvd: bool,
+    min_font_pt: f64,
+) -> *mut c_char {
+    run_ptr(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let journal_opt = if journal.is_null() {
+            None
+        } else {
+            let s = unsafe { CStr::from_ptr(journal) }
+                .to_str()
+                .map_err(|_| "journal string is not valid UTF-8".to_string())?
+                .trim();
+            if s.is_empty() {
+                None
+            } else {
+                Some(s.to_string())
+            }
+        };
+        let min_font_opt = if min_font_pt.is_nan() || min_font_pt == 0.0 {
+            None
+        } else if min_font_pt.is_finite() && min_font_pt > 0.0 {
+            Some(min_font_pt)
+        } else {
+            return Err(format!(
+                "min_font_pt must be > 0.0, 0.0, or NaN, got {min_font_pt}"
+            ));
+        };
+        let opts = CheckOptions {
+            journal: journal_opt,
+            cvd: check_cvd,
+            min_font_pt: min_font_opt,
+            ..CheckOptions::default()
+        };
+        let report = check_figure_with(&fig.spec, &opts).map_err(|e| e.to_string())?;
+        let json = report.to_json().map_err(|e| e.to_string())?;
+        let cstr = CString::new(json).map_err(|e| e.to_string())?;
+        Ok(cstr.into_raw())
+    })
+}
+
+/// Free a NUL-terminated UTF-8 string returned by [`plotato_figure_check_json`].
+///
+/// Safe no-op on `NULL`.
+///
+/// # Safety
+/// `s` must be `NULL` or a pointer previously returned by [`plotato_figure_check_json`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_string_free(s: *mut c_char) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if s.is_null() {
+            return;
+        }
+        unsafe {
+            let _ = CString::from_raw(s);
+        }
+    }));
+}
+
+/// Render `fig` at `dpi` (or `fig.spec.dpi` when `dpi == 0.0`) via the pure-Rust CPU
+/// rasterizer and apply physiologically accurate CVD simulation (`cvd_type`:
+/// `0=protanopia`, `1=deuteranopia`, `2=tritanopia`, `3=achromatopsia`; `severity` in `[0, 1]`).
+///
+/// Writes the PNG byte length to `*out_len` and returns a heap pointer freed with
+/// [`plotato_bytes_free`], or `NULL` on error (`*out_len = 0`).
+///
+/// # Safety
+/// `fig` and `out_len` must be valid non-null pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_to_cvd_png(
+    fig: *const PlotatoFigure,
+    cvd_type: i32,
+    severity: f64,
+    dpi: f64,
+    out_len: *mut usize,
+) -> *mut u8 {
+    if !out_len.is_null() {
+        unsafe {
+            *out_len = 0;
+        }
+    }
+    run_ptr(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if out_len.is_null() {
+            return Err("out_len pointer is null".to_string());
+        }
+        let cvd = CvdType::from_c_int(cvd_type).ok_or_else(|| {
+            format!("invalid cvd_type {cvd_type}; expected 0..=3 (protanopia, deuteranopia, tritanopia, achromatopsia)")
+        })?;
+        if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
+            return Err(format!(
+                "CVD severity must be finite and in [0.0, 1.0], got {severity}"
+            ));
+        }
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+        let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let mut img = plotato_render_wgpu::render_rgba_cpu(&fig.spec, effective_dpi)
+            .map_err(|e| e.to_string())?;
+        simulate_cvd_rgba_buffer(&mut img.pixels, cvd, severity);
+        let png = plotato_render_wgpu::encode_png(&img).map_err(|e| e.to_string())?;
+        let boxed = png.into_boxed_slice();
+        let len = boxed.len();
+        let ptr = Box::into_raw(boxed) as *mut u8;
+        unsafe {
+            *out_len = len;
+        }
+        Ok(ptr)
+    })
+}
+
+/// Free a byte buffer previously returned by [`plotato_figure_to_cvd_png`].
+///
+/// Safe no-op on `NULL` or `len == 0`.
+///
+/// # Safety
+/// `(ptr, len)` must be `(NULL, _)` or an exact `(ptr, out_len)` pair returned by
+/// [`plotato_figure_to_cvd_png`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_bytes_free(ptr: *mut u8, len: usize) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if ptr.is_null() || len == 0 {
+            return;
+        }
+        unsafe {
+            let slice_ptr = ptr::slice_from_raw_parts_mut(ptr, len);
+            let _ = Box::from_raw(slice_ptr);
+        }
+    }));
+}
+
+/// Simulate Color Vision Deficiency on a single sRGB `(r, g, b)` color.
+///
+/// `cvd_type`: `0=protanopia`, `1=deuteranopia`, `2=tritanopia`, `3=achromatopsia`.
+/// `severity`: finite value in `[0.0, 1.0]`.
+/// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// `out_r`, `out_g`, and `out_b` must be valid non-null pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_simulate_cvd_rgb(
+    r: u8,
+    g: u8,
+    b: u8,
+    cvd_type: i32,
+    severity: f64,
+    out_r: *mut u8,
+    out_g: *mut u8,
+    out_b: *mut u8,
+) -> i32 {
+    run_status(|| {
+        if out_r.is_null() || out_g.is_null() || out_b.is_null() {
+            return Err("output channel pointer is null".to_string());
+        }
+        let cvd = CvdType::from_c_int(cvd_type).ok_or_else(|| {
+            format!("invalid cvd_type {cvd_type}; expected 0..=3 (protanopia, deuteranopia, tritanopia, achromatopsia)")
+        })?;
+        if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
+            return Err(format!(
+                "CVD severity must be finite and in [0.0, 1.0], got {severity}"
+            ));
+        }
+        let [sr, sg, sb] = simulate_cvd_rgb([r, g, b], cvd, severity);
+        unsafe {
+            *out_r = sr;
+            *out_g = sg;
+            *out_b = sb;
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11492,5 +11678,131 @@ mod tests {
             plotato_figure_free(f2);
             plotato_figure_free(f3);
         }
+    }
+
+    #[test]
+    fn ffi_cvd_simulation_and_publication_linter_roundtrip_and_safety() {
+        let fig = plotato_figure_new(1, 1, 5.0, 3.5, 120.0);
+        assert!(!fig.is_null());
+        let x = [0.0, 1.0, 2.0, 3.0];
+        let y1 = [0.0, 1.0, 0.5, 2.0];
+        let y2 = [0.5, 1.5, 1.0, 2.5];
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    0,
+                    x.as_ptr(),
+                    y1.as_ptr(),
+                    x.len(),
+                    cstr("Red").as_ptr(),
+                    cstr("#dc1e1e").as_ptr(),
+                    1.5,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    0,
+                    x.as_ptr(),
+                    y2.as_ptr(),
+                    x.len(),
+                    cstr("Green").as_ptr(),
+                    cstr("#1ea028").as_ptr(),
+                    1.5,
+                )
+            },
+            0
+        );
+
+        // 1. plotato_figure_check_json flags cvd_palette_conflict
+        let report_ptr = unsafe { plotato_figure_check_json(fig, ptr::null(), true, 0.0) };
+        assert!(!report_ptr.is_null());
+        let report_str = unsafe { CStr::from_ptr(report_ptr) }
+            .to_str()
+            .unwrap()
+            .to_string();
+        unsafe { plotato_string_free(report_ptr) };
+        assert!(
+            report_str.contains("cvd_palette_conflict"),
+            "report={report_str}"
+        );
+
+        // Invalid journal returns NULL
+        assert!(
+            unsafe { plotato_figure_check_json(fig, cstr("unknown_journal").as_ptr(), true, 0.0) }
+                .is_null()
+        );
+        // Null fig returns NULL
+        assert!(
+            unsafe { plotato_figure_check_json(ptr::null(), ptr::null(), true, 0.0) }.is_null()
+        );
+        // Negative min_font_pt returns NULL
+        assert!(unsafe { plotato_figure_check_json(fig, ptr::null(), true, -2.0) }.is_null());
+        // Null free is safe no-op
+        unsafe { plotato_string_free(ptr::null_mut()) };
+
+        // 2. plotato_figure_to_cvd_png produces valid PNG bytes
+        let mut out_len: usize = 0;
+        let png_ptr = unsafe { plotato_figure_to_cvd_png(fig, 1, 1.0, 96.0, &mut out_len) };
+        assert!(!png_ptr.is_null());
+        assert!(out_len > 200);
+        let png_slice = unsafe { slice::from_raw_parts(png_ptr, out_len) };
+        assert_eq!(&png_slice[..8], b"\x89PNG\r\n\x1a\n");
+        unsafe { plotato_bytes_free(png_ptr, out_len) };
+
+        // Error guards on plotato_figure_to_cvd_png
+        assert!(
+            unsafe { plotato_figure_to_cvd_png(ptr::null(), 1, 1.0, 96.0, &mut out_len) }.is_null()
+        );
+        assert_eq!(out_len, 0);
+        assert!(unsafe { plotato_figure_to_cvd_png(fig, 99, 1.0, 96.0, &mut out_len) }.is_null());
+        assert!(unsafe { plotato_figure_to_cvd_png(fig, 1, 1.5, 96.0, &mut out_len) }.is_null());
+        assert!(
+            unsafe { plotato_figure_to_cvd_png(fig, 1, f64::NAN, 96.0, &mut out_len) }.is_null()
+        );
+        assert!(unsafe { plotato_figure_to_cvd_png(fig, 1, 1.0, -5.0, &mut out_len) }.is_null());
+        assert!(unsafe { plotato_figure_to_cvd_png(fig, 1, 1.0, 96.0, ptr::null_mut()) }.is_null());
+        unsafe { plotato_bytes_free(ptr::null_mut(), 0) };
+
+        // 3. plotato_simulate_cvd_rgb
+        let (mut r, mut g, mut b) = (0u8, 0u8, 0u8);
+        assert_eq!(
+            unsafe { plotato_simulate_cvd_rgb(220, 30, 30, 1, 0.0, &mut r, &mut g, &mut b) },
+            0
+        );
+        assert_eq!((r, g, b), (220, 30, 30));
+        assert_eq!(
+            unsafe { plotato_simulate_cvd_rgb(220, 30, 30, 1, 1.0, &mut r, &mut g, &mut b) },
+            0
+        );
+        assert_ne!((r, g, b), (220, 30, 30));
+        // Exact Machado (2009) 50% severity samples for pure red (255, 0, 0)
+        for (code, expected) in [(0, (180, 86, 0)), (1, (195, 118, 0)), (2, (255, 0, 19))] {
+            assert_eq!(
+                unsafe { plotato_simulate_cvd_rgb(255, 0, 0, code, 0.5, &mut r, &mut g, &mut b) },
+                0
+            );
+            assert_eq!((r, g, b), expected);
+        }
+        assert_eq!(
+            unsafe { plotato_simulate_cvd_rgb(220, 30, 30, 9, 1.0, &mut r, &mut g, &mut b) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_simulate_cvd_rgb(220, 30, 30, 1, -0.1, &mut r, &mut g, &mut b) },
+            -1
+        );
+        assert_eq!(
+            unsafe {
+                plotato_simulate_cvd_rgb(220, 30, 30, 1, 1.0, ptr::null_mut(), &mut g, &mut b)
+            },
+            -1
+        );
+
+        unsafe { plotato_figure_free(fig) };
     }
 }
