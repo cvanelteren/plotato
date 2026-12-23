@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 384,
+    "python_top": 392,
     "python_figure": 53,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 739,
+    "python_total": 747,
     "rust": 289,
     "julia": 136,
     "c_abi": 129,
-    "all": 1293
+    "all": 1301
   },
   "python": {
     "top_level": [
@@ -4173,6 +4173,60 @@
         "icon": ""
       },
       {
+        "slug": "plt-quartoembed",
+        "symbol": "plt.QuartoEmbed",
+        "name": "QuartoEmbed",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "class",
+        "signature": "plt.QuartoEmbed(fig, include_js=None, facecolor=None, width=None, height=None, dpi=None)",
+        "full_signature": "plt.QuartoEmbed(fig, include_js=None, facecolor=None, width=None, height=None, dpi=None)",
+        "desc": "IPython/Quarto display wrapper with single-runtime HTML and vector fallbacks.",
+        "full_desc": "IPython/Quarto display wrapper with single-runtime HTML and vector fallbacks.\n\nIPython/Quarto rich display wrapper returned by plt.quarto_embed(), emitting the shared interactive JS runtime once per HTML document while preserving SVG, PDF, and PNG fallbacks.",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "include_js",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Interior fill color."
+          },
+          {
+            "name": "width",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Bar, box, or violin width in data units."
+          },
+          {
+            "name": "height",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Horizontal bar height in data units."
+          },
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Raster output resolution in dots per inch (default 150)."
+          }
+        ],
+        "returns": "A QuartoEmbed display wrapper.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nembed = plt.QuartoEmbed(fig, width=\"100%\")",
+        "icon": ""
+      },
+      {
         "slug": "plt-rectangle",
         "symbol": "plt.Rectangle",
         "name": "Rectangle",
@@ -7429,6 +7483,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-disable_quarto",
+        "symbol": "plt.disable_quarto",
+        "name": "disable_quarto",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.disable_quarto()",
+        "full_signature": "plt.disable_quarto()",
+        "desc": "Disable Quarto display mode and restore the pre-`enable_quarto` `rc` state.",
+        "full_desc": "Disable Quarto display mode and restore the pre-`enable_quarto` `rc` state.\n\nDisable Quarto display mode and restore the prior plotato.rc, notebook format, and show mode snapshot saved by enable_quarto().",
+        "params": [],
+        "returns": "None.",
+        "example": "import plotato as plt\n\nplt.enable_quarto(format=\"svg\")\nplt.disable_quarto()",
+        "icon": ""
+      },
+      {
         "slug": "plt-draw_card",
         "symbol": "plt.draw_card",
         "name": "draw_card",
@@ -7760,6 +7831,78 @@
         "params": [],
         "returns": "str",
         "example": "import plotato as plt\n\nresult = plt.embed_html_script_tag()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-enable_quarto",
+        "symbol": "plt.enable_quarto",
+        "name": "enable_quarto",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.enable_quarto(format=None, dpi=None, interactive=False, include_js_once=True, journal=None, columns=1.0, ...)",
+        "full_signature": "plt.enable_quarto(format=None, dpi=None, interactive=False, include_js_once=True, journal=None, columns=1.0, width=None, height=None, env=None)",
+        "desc": "Configure Plotato's rich display and default figure sizing for Quarto.",
+        "full_desc": "Configure Plotato's rich display and default figure sizing for Quarto.\n\nAutomatically reads `QUARTO_FIG_FORMAT`, `QUARTO_FIG_DPI`,\n`QUARTO_FIG_WIDTH`, and `QUARTO_FIG_HEIGHT` from the environment when\nnot overridden by explicit arguments.\n\nConfigure Plotato display format, DPI, sizing, and optional journal presets for Quarto documents, automatically honoring QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT.",
+        "params": [
+          {
+            "name": "format",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Display format (``\"svg\"``, ``\"png\"``, ``\"retina\"``, ``\"pdf\"``, ``\"html\"``, ``\"auto\"``). Defaults to ``\"html\"`` when ``interactive=True``, else ``QUARTO_FIG_FORMAT``, else ``\"svg\"``."
+          },
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Output DPI override (defaults to ``QUARTO_FIG_DPI`` or journal DPI)."
+          },
+          {
+            "name": "interactive",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, emit interactive HTML embeds (with vector SVG and PNG fallbacks in ``_repr_mimebundle_`` for PDF/Typst/DOCX targets)."
+          },
+          {
+            "name": "include_js_once",
+            "type": "bool",
+            "default": "True",
+            "desc": "When ``True`` in interactive mode, emit the shared Plotato JS runtime once per rendered document instead of duplicating it in every figure."
+          },
+          {
+            "name": "journal",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional Plotato journal preset name (e.g. ``\"nature\"``, ``\"ieee\"``, ``\"science\"``) applied to ``rc`` typography and sizing defaults."
+          },
+          {
+            "name": "columns",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Column span passed to :func:`plotato.journal_preset` when ``journal`` is specified."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Bar, box, or violin width in data units."
+          },
+          {
+            "name": "height",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Horizontal bar height in data units."
+          },
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None",
+            "desc": "Optional environment mapping used instead of ``os.environ`` (useful for testing)."
+          }
+        ],
+        "returns": "Summary dict of resolved Quarto configuration values.",
+        "example": "import plotato as plt\n\nplt.enable_quarto(interactive=True, journal=\"nature\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.2, 1.1, 0.8])\nplt.disable_quarto()",
         "icon": ""
       },
       {
@@ -9012,6 +9155,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-is_quarto_enabled",
+        "symbol": "plt.is_quarto_enabled",
+        "name": "is_quarto_enabled",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.is_quarto_enabled()",
+        "full_signature": "plt.is_quarto_enabled()",
+        "desc": "Return `True` when :func:`enable_quarto` is currently active.",
+        "full_desc": "Return `True` when :func:`enable_quarto` is currently active.\n\nReturn True while enable_quarto() is active in the current Python session.",
+        "params": [],
+        "returns": "bool indicating whether Quarto mode is enabled.",
+        "example": "import plotato as plt\n\nactive = plt.is_quarto_enabled()",
+        "icon": ""
+      },
+      {
         "slug": "plt-isinteractive",
         "symbol": "plt.isinteractive",
         "name": "isinteractive",
@@ -9902,6 +10062,101 @@
         "icon": "/generated/plot_types/psd.svg"
       },
       {
+        "slug": "plt-quarto",
+        "symbol": "plt.quarto",
+        "name": "quarto",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "module",
+        "signature": "plt.quarto",
+        "full_signature": "plt.quarto",
+        "desc": "Native Quarto integration for Plotato figures and `FacetGrid` objects.",
+        "full_desc": "Native Quarto integration for Plotato figures and `FacetGrid` objects.\n\nSupports:\n- Automatic parsing and strict validation of Quarto's `QUARTO_FIG_WIDTH`,\n  `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`, and `QUARTO_FIG_FORMAT`\n  environment variables (:func:`quarto_figure_options`).\n- One-line Quarto session setup (:func:`enable_quarto`) with optional journal\n  presets and interactive HTML mode.\n- Multi-target rich MIME display (:func:`quarto_embed`) that emits the shared\n  interactive JS runtime (:func:`plotato.embed_html_runtime_js`) once per\n  rendered Quarto HTML document while falling back cleanly to vector PDF/SVG\n  or raster PNG for PDF, Typst, and DOCX outputs.\n\nSubmodule containing Plotato's native Quarto helpers: enable_quarto, disable_quarto, is_quarto_enabled, quarto_embed, QuartoEmbed, quarto_figure_options, and reset_quarto_runtime.",
+        "params": [],
+        "returns": "The plotato.quarto module.",
+        "example": "import plotato as plt\n\nopts = plt.quarto.quarto_figure_options()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-quarto_embed",
+        "symbol": "plt.quarto_embed",
+        "name": "quarto_embed",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.quarto_embed(fig, include_js=None, facecolor=None, width=None, height=None, dpi=None)",
+        "full_signature": "plt.quarto_embed(fig, include_js=None, facecolor=None, width=None, height=None, dpi=None)",
+        "desc": "Wrap a Plotato `Figure` or `FacetGrid` for multi-target Quarto display.",
+        "full_desc": "Wrap a Plotato `Figure` or `FacetGrid` for multi-target Quarto display.\n\nEmits `plotato.embed_html_runtime_js()` once per Quarto HTML document\n(when `include_js=None`) and provides vector SVG, PDF, and raster PNG\nrepresentations for PDF, Typst, and DOCX renders.\n\nWrap a Figure or FacetGrid for Quarto rich display, emitting the shared interactive JS runtime once per HTML document while keeping SVG, PDF, and PNG fallbacks for print outputs.",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Any",
+            "default": "",
+            "desc": "Plotato figure or facet grid to display."
+          },
+          {
+            "name": "include_js",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "``None`` (default) emits the shared JS runtime on the first embed in the session and skips it on subsequent embeds. Pass ``True`` to always inline the runtime or ``False`` to omit it."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional container background color override (e.g. ``\"transparent\"``)."
+          },
+          {
+            "name": "width",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Bar, box, or violin width in data units."
+          },
+          {
+            "name": "height",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Horizontal bar height in data units."
+          },
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "DPI used for raster PNG fallbacks (defaults to ``QUARTO_FIG_DPI`` or the figure DPI)."
+          }
+        ],
+        "returns": "A QuartoEmbed wrapper exposing _repr_mimebundle_, _repr_html_, _repr_svg_, _repr_png_, and _repr_pdf_.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nembed = plt.quarto_embed(fig, width=\"100%\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-quarto_figure_options",
+        "symbol": "plt.quarto_figure_options",
+        "name": "quarto_figure_options",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.quarto_figure_options(env=None)",
+        "full_signature": "plt.quarto_figure_options(env=None)",
+        "desc": "Read and validate active Quarto figure environment variables.",
+        "full_desc": "Read and validate active Quarto figure environment variables.\n\nInspects `QUARTO_FIG_WIDTH`, `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`,\nand `QUARTO_FIG_FORMAT` from `os.environ` (or the provided `env`\nmapping). Empty strings are treated as unset. Invalid, non-positive, or\nnon-finite values raise :class:`ValueError`.\n\nRead and strictly validate QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT environment variables.",
+        "params": [
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Dict with width, height, dpi, format, and figsize keys.",
+        "example": "import plotato as plt\n\nopts = plt.quarto_figure_options()",
+        "icon": ""
+      },
+      {
         "slug": "plt-quiver3d",
         "symbol": "plt.quiver3d",
         "name": "quiver3d",
@@ -10376,6 +10631,23 @@
         ],
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 4, 40)\nfig, ax = plt.subplots(figsize=(4.5, 3))\nax.plot(x, np.sin(x), color=\"#2563EB\")\nax.format(title=\"Rendered Figure\")\noutput = plt.render_figure(fig, dpi=150)\nprint(type(output))",
+        "icon": ""
+      },
+      {
+        "slug": "plt-reset_quarto_runtime",
+        "symbol": "plt.reset_quarto_runtime",
+        "name": "reset_quarto_runtime",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "signature": "plt.reset_quarto_runtime()",
+        "full_signature": "plt.reset_quarto_runtime()",
+        "desc": "Reset the per-document interactive JS runtime emission flag.",
+        "full_desc": "Reset the per-document interactive JS runtime emission flag.\n\nCall this between rendered documents (or in tests) so the next\n:func:`quarto_embed` or interactive Quarto figure emits the shared\n`plotato.embed_html_runtime_js()` script tag once again.\n\nReset the per-document shared JS runtime emission flag so the next interactive Quarto figure emits the runtime script tag once again.",
+        "params": [],
+        "returns": "None.",
+        "example": "import plotato as plt\n\nplt.reset_quarto_runtime()",
         "icon": ""
       },
       {

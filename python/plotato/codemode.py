@@ -410,6 +410,8 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
             ("Figure.to_pdf", "Figure:to_pdf"),
             ("Figure.to_embed_html", "Figure:to_embed_html"),
             ("Figure.to_typst", "Figure:to_typst"),
+            ("plt.enable_quarto", "top:enable_quarto"),
+            ("plt.quarto_embed", "top:quarto_embed"),
         ),
     ),
     "animation": (

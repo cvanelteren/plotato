@@ -2176,11 +2176,26 @@ class FacetGrid:
         """Display the facet figure (delegates to :meth:`Figure.show`)."""
         return self.fig.show(**kwargs)
 
-    def _repr_svg_(self) -> str:
+    def _repr_png_(self) -> bytes | None:
+        return self.fig._repr_png_()
+
+    def _repr_svg_(self) -> str | None:
         return self.fig._repr_svg_()
 
-    def _repr_html_(self) -> str:
+    def _repr_pdf_(self) -> bytes | None:
+        return self.fig._repr_pdf_()
+
+    def _repr_html_(self) -> str | None:
         return self.fig._repr_html_()
+
+    def _repr_mimebundle_(
+        self,
+        include: Sequence[str] | set[str] | str | None = None,
+        exclude: Sequence[str] | set[str] | str | None = None,
+        dpi: float | None = None,
+    ) -> dict[str, Any] | tuple[dict[str, Any], dict[str, Any]]:
+        """Delegate rich notebook / Quarto MIME bundle rendering to ``self.fig``."""
+        return self.fig._repr_mimebundle_(include=include, exclude=exclude, dpi=dpi)
 
     def __repr__(self) -> str:
         parts = [f"nrows={self.nrows}", f"ncols={self.ncols}"]
