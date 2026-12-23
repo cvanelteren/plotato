@@ -14,6 +14,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   }
   if (root.dataset) root.dataset.plotatoEmbedInit = "1";
   const disposers = [];
+  const disposedFlag = { value: false };
   let meta;
   try { meta = JSON.parse(dataEl.textContent || "{}"); } catch (e) { return null; }
 
@@ -63,6 +64,136 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       defaultHint = "Pinch: zoom · Drag: pan · Tap: inspect · Double-tap: reset";
     }
     if (statusEl && defaultHint) statusEl.textContent = defaultHint;
+  }
+
+  // Adaptive host theme: probe the nearest opaque host background luminance and expose it as
+  // data-plotato-host-theme="dark"|"light" so the scoped CSS can switch chrome/toolbar inks,
+  // even inside custom dark apps without standard theme class names. Re-checks on live theme
+  // toggles (class / data-theme / data-jp-theme-light / style changes) and OS scheme changes.
+  const adaptiveTheme = !!(meta.adaptive_theme && root.getAttribute && root.getAttribute("data-adaptive") === "1");
+  function parseCssRgba(str) {
+    const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)/i.exec(str || "");
+    if (!m) return null;
+    let a = 1;
+    if (m[4] !== undefined) a = m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    return { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: a };
+  }
+  function relLuminance(c) {
+    const lin = function(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  }
+  function hostParent(el) {
+    if (el.parentElement) return el.parentElement;
+    const rn = el.getRootNode ? el.getRootNode() : null;
+    return rn && rn.host ? rn.host : null;
+  }
+  function detectHostTheme() {
+    if (!adaptiveTheme || typeof getComputedStyle !== "function") return;
+    let el = hostParent(root);
+    let mode = null;
+    while (el && el.nodeType === 1) {
+      const bg = parseCssRgba(getComputedStyle(el).backgroundColor);
+      if (bg && bg.a > 0.5) {
+        mode = relLuminance(bg) < 0.18 ? "dark" : "light";
+        break;
+      }
+      el = hostParent(el);
+    }
+    if (!mode) {
+      // No painted host background: the visible canvas follows the user agent scheme, so a
+      // dark OS preference wins over unpainted light hints; otherwise light inherited text
+      // implies a dark UI, and dark text is left to the CSS rules.
+      const prefersDark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const fg = parseCssRgba(getComputedStyle(root).color);
+      if (prefersDark) mode = "dark";
+      else if (fg && fg.a > 0.5 && relLuminance(fg) > 0.5) mode = "dark";
+    }
+    if (mode) root.setAttribute("data-plotato-host-theme", mode);
+    else root.removeAttribute("data-plotato-host-theme");
+  }
+  // Adaptive classes for regenerated ticks come from per-axis metadata decided by the same
+  // policy as the static SVG (never for insets, inward ticks, interior spines, or explicit
+  // colors), so static and dynamic ticks always agree.
+  function tickChromeClass(flag, kind) {
+    if (!adaptiveTheme || !flag) return null;
+    return kind === "stroke" ? "plt-chrome-stroke" : "plt-chrome-text";
+  }
+  if (adaptiveTheme) {
+    let themeRaf = 0;
+    let themeMo = null;
+    // Auto-disposal on removal applies only to embeds that were attached at some point, so an
+    // embed rendered into a detached container is kept until it is mounted.
+    let wasConnected = !!root.isConnected;
+    const observed = typeof WeakSet === "function" ? new WeakSet() : null;
+    const themeAttrs = ["class", "style", "data-theme", "data-bs-theme", "data-color-mode", "data-jp-theme-light", "data-vscode-theme-kind"];
+    // Observe the whole host ancestor chain (crossing shadow roots) up to the document element, so toggling
+    // any containing element's theme class/style updates the probe immediately. Each ancestor's children
+    // are observed too (and any shadow root on the way), so removing the embed or any containing subtree
+    // fires the callback at once and releases every registration without a later event.
+    const observeNode = function(node, opts) {
+      if (!node || (observed && observed.has(node))) return;
+      try { themeMo.observe(node, opts); } catch (_) {}
+      if (observed) observed.add(node);
+    };
+    const observeAncestors = function() {
+      if (!themeMo) return;
+      let node = root;
+      while (node) {
+        const parent = node.parentNode;
+        if (!parent) break;
+        if (parent.nodeType === 1) {
+          observeNode(parent, { attributes: true, attributeFilter: themeAttrs, childList: true });
+          node = parent;
+        } else if (parent.nodeType === 11) {
+          observeNode(parent, { childList: true });
+          if (!parent.host) break;
+          node = parent.host;
+          observeNode(node, { attributes: true, attributeFilter: themeAttrs });
+        } else {
+          // Document node: watching its children catches removal of the document element.
+          observeNode(parent, { childList: true });
+          break;
+        }
+      }
+    };
+    const runThemeCheck = function() {
+      themeRaf = 0;
+      if (disposedFlag.value) return;
+      if (root.isConnected) wasConnected = true;
+      else if (wasConnected) {
+        // Host removed the embed without calling dispose(): release all registrations.
+        if (typeof root.__plotatoDispose === "function") root.__plotatoDispose();
+        return;
+      }
+      observeAncestors();
+      detectHostTheme();
+    };
+    const scheduleThemeCheck = function() {
+      if (!root.isConnected) { runThemeCheck(); return; }
+      wasConnected = true;
+      if (themeRaf) return;
+      const raf = window.requestAnimationFrame || function(cb) { return setTimeout(cb, 16); };
+      themeRaf = raf(runThemeCheck);
+    };
+    if (typeof MutationObserver === "function") {
+      themeMo = new MutationObserver(scheduleThemeCheck);
+      if (document.documentElement) {
+        observeNode(document.documentElement, { attributes: true, attributeFilter: themeAttrs, childList: true });
+      }
+      observeAncestors();
+      disposers.push(function() { if (themeMo) { themeMo.disconnect(); themeMo = null; } });
+    }
+    if (window.matchMedia) {
+      const mql = window.matchMedia("(prefers-color-scheme: dark)");
+      if (mql && mql.addEventListener) {
+        mql.addEventListener("change", scheduleThemeCheck);
+        disposers.push(function() { mql.removeEventListener("change", scheduleThemeCheck); });
+      }
+    }
+    detectHostTheme();
+    // The host element's background may only be styled after insertion (e.g. widget mounts).
+    const lateCheck = setTimeout(function() { if (!disposedFlag.value) runThemeCheck(); }, 60);
+    disposers.push(function() { clearTimeout(lateCheck); });
   }
 
   // Per-2D-axes zoom/pan state: svg' = t + z * svg0
@@ -1298,7 +1429,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           tickFrag.appendChild(svgEl("line", {
             x1: item.px.toFixed(2), y1: ends[0].toFixed(2),
             x2: item.px.toFixed(2), y2: ends[1].toFixed(2),
-            stroke: ax.x_tick_color, "stroke-width": g.x_tick_width.toFixed(2)
+            stroke: ax.x_tick_color, "stroke-width": g.x_tick_width.toFixed(2),
+            class: tickChromeClass(ax.adaptive_x_ticks, "stroke")
           }));
         }
         if (ax.show_x_ticklabels && item.label) {
@@ -1308,7 +1440,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
             const attrs = {
               x: item.px.toFixed(2), y: anchorY.toFixed(2),
               "font-size": fsX.toFixed(2), "font-family": ax.x_tick_font_family,
-              fill: ax.x_tick_color, "text-anchor": xAnchor, "dominant-baseline": "central"
+              fill: ax.x_tick_label_color || ax.x_tick_color, "text-anchor": xAnchor, "dominant-baseline": "central",
+              class: tickChromeClass(ax.adaptive_x_labels, "text")
             };
             if (Math.abs(rotX) > 1e-6) {
               attrs.transform = "rotate(" + rotX.toFixed(2) + ", " + item.px.toFixed(2) + ", " + anchorY.toFixed(2) + ")";
@@ -1336,6 +1469,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const fsY = ax.y_tick_font_size || ax.x_tick_font_size || 8;
     const rotY = g.tick_rotation_y || 0;
     const yColor = ax.y_tick_color || ax.x_tick_color;
+    const yLabelColor = ax.y_tick_label_color || yColor;
     const labelX = yOnRight ? (g.y_tick_x + yTickOut + g.tick_pad) : (g.y_tick_x - yTickOut - g.tick_pad);
     const yAnchor = yOnRight ? "start" : "end";
 
@@ -1357,7 +1491,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           tickFrag.appendChild(svgEl("line", {
             x1: ends[0].toFixed(2), y1: item.py.toFixed(2),
             x2: ends[1].toFixed(2), y2: item.py.toFixed(2),
-            stroke: yColor, "stroke-width": g.y_tick_width.toFixed(2)
+            stroke: yColor, "stroke-width": g.y_tick_width.toFixed(2),
+            class: tickChromeClass(ax.adaptive_y_ticks, "stroke")
           }));
         }
         if (ax.show_y_ticklabels && item.label) {
@@ -1366,7 +1501,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
             const attrs = {
               x: labelX.toFixed(2), y: item.py.toFixed(2),
               "font-size": fsY.toFixed(2), "font-family": ax.x_tick_font_family,
-              fill: yColor, "text-anchor": yAnchor, "dominant-baseline": "central"
+              fill: yLabelColor, "text-anchor": yAnchor, "dominant-baseline": "central",
+              class: tickChromeClass(ax.adaptive_y_labels, "text")
             };
             if (Math.abs(rotY) > 1e-6) {
               attrs.transform = "rotate(" + rotY.toFixed(2) + ", " + labelX.toFixed(2) + ", " + item.py.toFixed(2) + ")";
@@ -2948,6 +3084,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    disposedFlag.value = true;
     for (let i = 0; i < disposers.length; i++) {
       try { disposers[i](); } catch (_) {}
     }

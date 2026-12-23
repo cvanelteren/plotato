@@ -7,7 +7,8 @@ use crate::SvgError;
 use crate::hatch::HatchRegistry;
 use crate::series2d::render_series_2d;
 use crate::util::{
-    DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text, push_text,
+    ChromeKind, DataMapper2D, adaptive_chrome_ctx, chrome_mark, chrome_tag_since, push_dash_attr,
+    push_opacity_attr, push_positioned_text, push_text,
 };
 use plotato_core::{
     AxesProjection, AxesSpec, AxisBelow, FigureSpec, SeriesSpec, Side, TickLoc, TwinKind,
@@ -471,6 +472,10 @@ pub(super) fn render_axes_2d(
         _ => pb.x,
     };
 
+    // Adaptive embed chrome decisions (outer default-ink elements only; see `crate::chrome`).
+    let chrome = adaptive_chrome_ctx()
+        .map(|ctx| crate::chrome::cartesian_chrome_flags(&ctx, theme, ax, al, is_inset))
+        .unwrap_or_default();
     let edge_col = theme.axes_edgecolor;
     let max_spine_lw = (pb.width.min(pb.height) * 0.2).max(1.0);
     let raw_spine_lw = al
@@ -560,10 +565,15 @@ pub(super) fn render_axes_2d(
             if y_spine_centered && !has_left_offset {
                 let c = ax.config.spine_color_left.unwrap_or(y_edge_col);
                 if spines.left && c.a > 0.0 {
+                    // Centered/zero spine: adaptive only when clamped to the face edge.
+                    let cm = chrome_mark(out, chrome.spine_left);
                     push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, c, lw_left);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
             } else if spines.left && left_c.a > 0.0 {
+                let cm = chrome_mark(out, chrome.spine_left);
                 push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, lw_left);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
         if sx1 > sx0 {
@@ -571,9 +581,12 @@ pub(super) fn render_axes_2d(
                 if x_spine_centered && !has_bottom_offset {
                     let c = ax.config.spine_color_bottom.unwrap_or(x_edge_col);
                     if spines.bottom && c.a > 0.0 {
+                        let cm = chrome_mark(out, chrome.spine_bottom);
                         push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, c, lw_bottom);
+                        chrome_tag_since(out, cm, ChromeKind::Stroke);
                     }
                 } else if spines.bottom && bottom_c.a > 0.0 {
+                    let cm = chrome_mark(out, chrome.spine_bottom);
                     push_spine_line(
                         out,
                         sx0,
@@ -583,13 +596,17 @@ pub(super) fn render_axes_2d(
                         bottom_c,
                         lw_bottom,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
             }
             if draw_top && lw_top > 0.0 && top_c.a > 0.0 {
+                let cm = chrome_mark(out, chrome.spine_top);
                 push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, lw_top);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
         if sy1 > sy0 && draw_right && lw_right > 0.0 && right_c.a > 0.0 {
+            let cm = chrome_mark(out, chrome.spine_right);
             push_spine_line(
                 out,
                 right_spine_x,
@@ -599,6 +616,7 @@ pub(super) fn render_axes_2d(
                 right_c,
                 lw_right,
             );
+            chrome_tag_since(out, cm, ChromeKind::Stroke);
         }
     }
 
@@ -744,11 +762,15 @@ pub(super) fn render_axes_2d(
         if major_len_x > 0.0 && major_w_x > 0.0 {
             if x_ticks_bot {
                 let (y1, y2) = tick_endpoints(x_bot_y, major_len_x, dir_x, true);
+                let cm = chrome_mark(out, chrome.x_ticks);
                 push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             if x_ticks_top {
                 let (y1, y2) = tick_endpoints(x_top_y, major_len_x, dir_x, false);
+                let cm = chrome_mark(out, chrome.x_ticks_top);
                 push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
 
@@ -766,6 +788,7 @@ pub(super) fn render_axes_2d(
                 } else {
                     TextAlign::Center
                 };
+                let cm = chrome_mark(out, chrome.x_labels);
                 push_text(
                     out,
                     &t.label,
@@ -777,6 +800,7 @@ pub(super) fn render_axes_2d(
                     aln,
                     rot,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
             if x_lbls_top {
                 let out_off = if x_ticks_top { tick_out_x } else { 0.0 };
@@ -788,6 +812,7 @@ pub(super) fn render_axes_2d(
                 } else {
                     TextAlign::Center
                 };
+                let cm = chrome_mark(out, chrome.x_labels_top);
                 push_text(
                     out,
                     &t.label,
@@ -799,6 +824,7 @@ pub(super) fn render_axes_2d(
                     aln,
                     rot,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
         }
     }
@@ -816,11 +842,15 @@ pub(super) fn render_axes_2d(
             }
             if x_ticks_bot {
                 let (y1, y2) = tick_endpoints(x_bot_y, minor_len_x, dir_x, true);
+                let cm = chrome_mark(out, chrome.x_minor_ticks);
                 push_tick_line(out, px, y1, px, y2, x_minor_tick_col, minor_w_x);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             if x_ticks_top {
                 let (y1, y2) = tick_endpoints(x_top_y, minor_len_x, dir_x, false);
+                let cm = chrome_mark(out, chrome.x_minor_ticks_top);
                 push_tick_line(out, px, y1, px, y2, x_minor_tick_col, minor_w_x);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
     }
@@ -848,17 +878,22 @@ pub(super) fn render_axes_2d(
         if major_len_y > 0.0 && major_w_y > 0.0 {
             if y_ticks_left {
                 let (x1, x2) = tick_endpoints(y_left_x, major_len_y, dir_y, false);
+                let cm = chrome_mark(out, chrome.y_ticks);
                 push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             if y_ticks_right {
                 let (x1, x2) = tick_endpoints(y_right_x, major_len_y, dir_y, true);
+                let cm = chrome_mark(out, chrome.y_ticks_right);
                 push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
 
         if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
             if y_lbls_left {
                 let out_off = if y_ticks_left { tick_out_y } else { 0.0 };
+                let cm = chrome_mark(out, chrome.y_labels);
                 push_text(
                     out,
                     &t.label,
@@ -870,9 +905,11 @@ pub(super) fn render_axes_2d(
                     TextAlign::Right,
                     al.tick_rotation_y,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
             if y_lbls_right {
                 let out_off = if y_ticks_right { tick_out_y } else { 0.0 };
+                let cm = chrome_mark(out, chrome.y_labels_right);
                 push_text(
                     out,
                     &t.label,
@@ -884,6 +921,7 @@ pub(super) fn render_axes_2d(
                     TextAlign::Left,
                     al.tick_rotation_y,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
         }
     }
@@ -901,11 +939,15 @@ pub(super) fn render_axes_2d(
             }
             if y_ticks_left {
                 let (x1, x2) = tick_endpoints(y_left_x, minor_len_y, dir_y, false);
+                let cm = chrome_mark(out, chrome.y_minor_ticks);
                 push_tick_line(out, x1, py, x2, py, y_minor_tick_col, minor_w_y);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             if y_ticks_right {
                 let (x1, x2) = tick_endpoints(y_right_x, minor_len_y, dir_y, true);
+                let cm = chrome_mark(out, chrome.y_minor_ticks_right);
                 push_tick_line(out, x1, py, x2, py, y_minor_tick_col, minor_w_y);
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
         }
     }
@@ -993,6 +1035,44 @@ fn render_twin_chrome(
     host_bottom_drawn: bool,
 ) {
     let pb = al.plot_box;
+    // Adaptive embed chrome flags for this twin (explicit colors / inward ticks stay fixed).
+    let tc = &twin.config;
+    let (twin_axis_col, twin_tick_ov, twin_minor_ov, twin_lbl_ov, twin_axlabel_ov, twin_dir) =
+        match kind {
+            TwinKind::TwinX => (
+                tc.y_color,
+                tc.tick_color_y,
+                tc.tick_minor_color_y,
+                tc.tick_label_color_y,
+                tc.ylabel_color,
+                tc.tick_dir_y,
+            ),
+            TwinKind::TwinY => (
+                tc.x_color,
+                tc.tick_color_x,
+                tc.tick_minor_color_x,
+                tc.tick_label_color_x,
+                tc.xlabel_color,
+                tc.tick_dir_x,
+            ),
+        };
+    let chrome_ctx = adaptive_chrome_ctx();
+    let twin_edge_ok = twin_axis_col.is_none()
+        && chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
+    let twin_ticks_ok = chrome_ctx.is_some()
+        && twin_axis_col.is_none()
+        && twin_tick_ov.is_none()
+        && twin_dir.unwrap_or(theme.tick_direction) == TickDirection::Out
+        && crate::chrome::tick_ink_adaptive(theme);
+    let twin_minor_ok = twin_ticks_ok && twin_minor_ov.is_none();
+    let twin_labels_ok = chrome_ctx.is_some()
+        && twin_axis_col.is_none()
+        && twin_lbl_ov.is_none()
+        && crate::chrome::tick_ink_adaptive(theme);
+    let twin_axlabel_ok = chrome_ctx.is_some()
+        && twin_axis_col.is_none()
+        && twin_axlabel_ov.is_none()
+        && crate::chrome::label_ink_adaptive(theme);
     match kind {
         TwinKind::TwinX => {
             let twin_mapper = DataMapper2D {
@@ -1038,6 +1118,7 @@ fn render_twin_chrome(
                 && theme.axes_linewidth > 0.0
                 && spine_col.a > 0.0
             {
+                let cm = chrome_mark(out, twin_edge_ok && side_spine_ov.is_none());
                 push_spine_line(
                     out,
                     spine_x,
@@ -1047,6 +1128,7 @@ fn render_twin_chrome(
                     spine_col,
                     theme.axes_linewidth,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             let tick_col = twin
                 .config
@@ -1100,7 +1182,9 @@ fn render_twin_chrome(
                 }
                 if major_len > 0.0 && major_w > 0.0 {
                     let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
+                    let cm = chrome_mark(out, twin_ticks_ok);
                     push_tick_line(out, x1, py, x2, py, tick_col, major_w);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 if !t.label.is_empty() {
                     let (label_x, align) = if is_left {
@@ -1108,6 +1192,7 @@ fn render_twin_chrome(
                     } else {
                         (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
                     };
+                    let cm = chrome_mark(out, twin_labels_ok);
                     push_text(
                         out,
                         &t.label,
@@ -1119,6 +1204,7 @@ fn render_twin_chrome(
                         align,
                         twin.config.tick_rotation_y,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Text);
                 }
             }
             if twin
@@ -1134,11 +1220,15 @@ fn render_twin_chrome(
                         continue;
                     }
                     let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
+                    let cm = chrome_mark(out, twin_minor_ok);
                     push_tick_line(out, x1, py, x2, py, minor_tick_col, minor_w);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
             }
             if let Some(lbl) = &tl.label {
+                let cm = chrome_mark(out, twin_axlabel_ok);
                 push_positioned_text(out, lbl);
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
         }
         TwinKind::TwinY => {
@@ -1185,6 +1275,7 @@ fn render_twin_chrome(
                 && theme.axes_linewidth > 0.0
                 && spine_col.a > 0.0
             {
+                let cm = chrome_mark(out, twin_edge_ok && side_spine_ov.is_none());
                 push_spine_line(
                     out,
                     pb.x,
@@ -1194,6 +1285,7 @@ fn render_twin_chrome(
                     spine_col,
                     theme.axes_linewidth,
                 );
+                chrome_tag_since(out, cm, ChromeKind::Stroke);
             }
             let tick_col = twin
                 .config
@@ -1247,7 +1339,9 @@ fn render_twin_chrome(
                 }
                 if major_len > 0.0 && major_w > 0.0 {
                     let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
+                    let cm = chrome_mark(out, twin_ticks_ok);
                     push_tick_line(out, px, y1, px, y2, tick_col, major_w);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 if !t.label.is_empty() {
                     let (_, th) = estimate_text_size(&t.label, tick_fs, false);
@@ -1256,6 +1350,7 @@ fn render_twin_chrome(
                     } else {
                         spine_y - tick_out - theme.tick_major_pad - 0.5 * th
                     };
+                    let cm = chrome_mark(out, twin_labels_ok);
                     push_text(
                         out,
                         &t.label,
@@ -1267,6 +1362,7 @@ fn render_twin_chrome(
                         TextAlign::Center,
                         twin.config.tick_rotation_x,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Text);
                 }
             }
             if twin
@@ -1282,11 +1378,15 @@ fn render_twin_chrome(
                         continue;
                     }
                     let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
+                    let cm = chrome_mark(out, twin_minor_ok);
                     push_tick_line(out, px, y1, px, y2, minor_tick_col, minor_w);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
             }
             if let Some(lbl) = &tl.label {
+                let cm = chrome_mark(out, twin_axlabel_ok);
                 push_positioned_text(out, lbl);
+                chrome_tag_since(out, cm, ChromeKind::Text);
             }
         }
     }
@@ -1311,6 +1411,14 @@ fn render_secondary_axes(
     };
     let edge_col = theme.axes_edgecolor;
     let edge_lw = theme.axes_linewidth;
+    // Secondary axes always use theme ink: adapt when the roles are default and outward.
+    let chrome_ctx = adaptive_chrome_ctx();
+    let sec_edge_ok = chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
+    let sec_ticks_ok = chrome_ctx.is_some()
+        && theme.tick_direction == TickDirection::Out
+        && crate::chrome::tick_ink_adaptive(theme);
+    let sec_labels_ok = chrome_ctx.is_some() && crate::chrome::tick_ink_adaptive(theme);
+    let sec_axlabel_ok = chrome_ctx.is_some() && crate::chrome::label_ink_adaptive(theme);
 
     let mut top_off = if let Some(ty) = al.twin_y.as_deref() {
         let ts = if !ty.ticks.major.is_empty() {
@@ -1431,7 +1539,9 @@ fn render_secondary_axes(
             Side::Top => {
                 let spine_y = pb.y - top_off;
                 if (top_off > 1e-6 || !host_top_drawn) && edge_lw > 0.0 && edge_col.a > 0.0 {
+                    let cm = chrome_mark(out, sec_edge_ok);
                     push_spine_line(out, pb.x, spine_y, pb.right(), spine_y, edge_col, edge_lw);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 for (val, lbl) in &sec.ticks {
                     let px = mapper.map_x(*val);
@@ -1440,6 +1550,7 @@ fn render_secondary_axes(
                     }
                     let (y1, y2) =
                         tick_endpoints(spine_y, theme.tick_major_size, theme.tick_direction, false);
+                    let cm = chrome_mark(out, sec_ticks_ok);
                     push_tick_line(
                         out,
                         px,
@@ -1449,9 +1560,11 @@ fn render_secondary_axes(
                         theme.tick_color,
                         theme.tick_major_width,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                     if !lbl.is_empty() {
                         let (_, th) = estimate_text_size(lbl, theme.tick_label_size, false);
                         let anchor_y = spine_y - tick_out - theme.tick_major_pad - 0.5 * th;
+                        let cm = chrome_mark(out, sec_labels_ok);
                         push_text(
                             out,
                             lbl,
@@ -1463,6 +1576,7 @@ fn render_secondary_axes(
                             TextAlign::Center,
                             0.0,
                         );
+                        chrome_tag_since(out, cm, ChromeKind::Text);
                     }
                 }
                 top_off += sec_tick_space + sec_label_space;
@@ -1470,7 +1584,9 @@ fn render_secondary_axes(
             Side::Bottom => {
                 let spine_y = pb.bottom() + bottom_off;
                 if (bottom_off > 1e-6 || !host_bottom_drawn) && edge_lw > 0.0 && edge_col.a > 0.0 {
+                    let cm = chrome_mark(out, sec_edge_ok);
                     push_spine_line(out, pb.x, spine_y, pb.right(), spine_y, edge_col, edge_lw);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 for (val, lbl) in &sec.ticks {
                     let px = mapper.map_x(*val);
@@ -1479,6 +1595,7 @@ fn render_secondary_axes(
                     }
                     let (y1, y2) =
                         tick_endpoints(spine_y, theme.tick_major_size, theme.tick_direction, true);
+                    let cm = chrome_mark(out, sec_ticks_ok);
                     push_tick_line(
                         out,
                         px,
@@ -1488,9 +1605,11 @@ fn render_secondary_axes(
                         theme.tick_color,
                         theme.tick_major_width,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                     if !lbl.is_empty() {
                         let (_, th) = estimate_text_size(lbl, theme.tick_label_size, false);
                         let anchor_y = spine_y + tick_out + theme.tick_major_pad + 0.5 * th;
+                        let cm = chrome_mark(out, sec_labels_ok);
                         push_text(
                             out,
                             lbl,
@@ -1502,6 +1621,7 @@ fn render_secondary_axes(
                             TextAlign::Center,
                             0.0,
                         );
+                        chrome_tag_since(out, cm, ChromeKind::Text);
                     }
                 }
                 bottom_off += sec_tick_space + sec_label_space;
@@ -1509,7 +1629,9 @@ fn render_secondary_axes(
             Side::Right => {
                 let spine_x = pb.right() + right_off;
                 if (right_off > 1e-6 || !host_right_drawn) && edge_lw > 0.0 && edge_col.a > 0.0 {
+                    let cm = chrome_mark(out, sec_edge_ok);
                     push_spine_line(out, spine_x, pb.y, spine_x, pb.bottom(), edge_col, edge_lw);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 for (val, lbl) in &sec.ticks {
                     let py = mapper.map_y(*val);
@@ -1518,6 +1640,7 @@ fn render_secondary_axes(
                     }
                     let (x1, x2) =
                         tick_endpoints(spine_x, theme.tick_major_size, theme.tick_direction, true);
+                    let cm = chrome_mark(out, sec_ticks_ok);
                     push_tick_line(
                         out,
                         x1,
@@ -1527,8 +1650,10 @@ fn render_secondary_axes(
                         theme.tick_color,
                         theme.tick_major_width,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                     if !lbl.is_empty() {
                         let label_x = spine_x + tick_out + theme.tick_major_pad;
+                        let cm = chrome_mark(out, sec_labels_ok);
                         push_text(
                             out,
                             lbl,
@@ -1540,6 +1665,7 @@ fn render_secondary_axes(
                             TextAlign::Left,
                             0.0,
                         );
+                        chrome_tag_since(out, cm, ChromeKind::Text);
                     }
                 }
                 right_off += sec_tick_space + sec_label_space;
@@ -1547,7 +1673,9 @@ fn render_secondary_axes(
             Side::Left => {
                 let spine_x = pb.x - left_off;
                 if (left_off > 1e-6 || !host_left_drawn) && edge_lw > 0.0 && edge_col.a > 0.0 {
+                    let cm = chrome_mark(out, sec_edge_ok);
                     push_spine_line(out, spine_x, pb.y, spine_x, pb.bottom(), edge_col, edge_lw);
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 for (val, lbl) in &sec.ticks {
                     let py = mapper.map_y(*val);
@@ -1556,6 +1684,7 @@ fn render_secondary_axes(
                     }
                     let (x1, x2) =
                         tick_endpoints(spine_x, theme.tick_major_size, theme.tick_direction, false);
+                    let cm = chrome_mark(out, sec_ticks_ok);
                     push_tick_line(
                         out,
                         x1,
@@ -1565,8 +1694,10 @@ fn render_secondary_axes(
                         theme.tick_color,
                         theme.tick_major_width,
                     );
+                    chrome_tag_since(out, cm, ChromeKind::Stroke);
                     if !lbl.is_empty() {
                         let label_x = spine_x - tick_out - theme.tick_major_pad;
+                        let cm = chrome_mark(out, sec_labels_ok);
                         push_text(
                             out,
                             lbl,
@@ -1578,6 +1709,7 @@ fn render_secondary_axes(
                             TextAlign::Right,
                             0.0,
                         );
+                        chrome_tag_since(out, cm, ChromeKind::Text);
                     }
                 }
                 left_off += sec_tick_space + sec_label_space;
@@ -1585,7 +1717,9 @@ fn render_secondary_axes(
         }
 
         if let Some(lbl) = &sec.label {
+            let cm = chrome_mark(out, sec_axlabel_ok);
             push_positioned_text(out, lbl);
+            chrome_tag_since(out, cm, ChromeKind::Text);
         }
     }
 }

@@ -1007,3 +1007,89 @@ fn quadmesh_edgecolor_and_horizontal_ylabel_and_explicit_colorbar_ticks_svg() {
         );
     }
 }
+
+#[test]
+fn adaptive_chrome_svg_only_adds_classes_to_outer_default_ink() {
+    use crate::{render_svg_with_layout, render_svg_with_layout_adaptive_chrome};
+    let mut fig = FigureSpec::subplots(1, 2).with_suptitle("Adaptive $x^2$ suptitle");
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Signal"))
+        .unwrap();
+    fig.add_line(1, vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 3.0], Some("Other"))
+        .unwrap();
+    {
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_title("Outer title")
+            .set_xlabel("Time ($t$)")
+            .set_ylabel("Value");
+        ax.config.y_color = Some(Color::from_hex("#dc143c").unwrap());
+        ax.add_annotation(AnnotationSpec {
+            text: "inner note".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: None,
+            font_size: None,
+            align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            italic: false,
+        });
+    }
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    fig.add_legend(GuideTarget::Axes(1), LegendLocation::OuterRight, None, None);
+    let layout = plotato_layout::solve_layout(&fig).unwrap();
+
+    let plain = render_svg_with_layout(&fig, &layout).unwrap();
+    let adaptive = render_svg_with_layout_adaptive_chrome(&fig, &layout).unwrap();
+    assert_valid_svg_xml(&adaptive);
+    // Plain rendering is unaffected by a previous adaptive render (thread-local reset).
+    assert_eq!(plain, render_svg_with_layout(&fig, &layout).unwrap());
+
+    // Removing the classes yields exactly the plain SVG: presentation attributes untouched.
+    let mut stripped = adaptive.clone();
+    for cls in [
+        " class=\"plt-chrome-face plt-chrome-stroke\"",
+        " class=\"plt-chrome-text\"",
+        " class=\"plt-chrome-stroke\"",
+        " class=\"plt-chrome-face\"",
+    ] {
+        stripped = stripped.replace(cls, "");
+    }
+    assert_eq!(stripped, plain);
+    assert!(adaptive.contains("class=\"plt-chrome-text\""));
+    assert!(adaptive.contains("class=\"plt-chrome-stroke\""));
+    assert!(adaptive.contains("plt-chrome-face"));
+
+    for el in adaptive.split('<') {
+        if el.contains("#dc143c") {
+            assert!(!el.contains("plt-chrome"), "explicit color tagged: <{el}");
+        }
+        if el.starts_with("text") && el.contains(">inner note") {
+            assert!(!el.contains("plt-chrome"), "inner annotation tagged: <{el}");
+        }
+        if el.starts_with("text") && el.contains(">Signal") {
+            assert!(!el.contains("plt-chrome"), "inner legend tagged: <{el}");
+        }
+        if el.starts_with("text") && el.contains(">Other") {
+            assert!(
+                el.contains("plt-chrome-text"),
+                "outer legend untagged: <{el}"
+            );
+        }
+        if el.starts_with("text") && el.contains(">Outer title") {
+            assert!(
+                el.contains("plt-chrome-text"),
+                "outer title untagged: <{el}"
+            );
+        }
+    }
+}

@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -1051,8 +1052,9 @@ def test_audit6_and_audit8_widget_dual_mount_dispose_and_raf_cancel_in_node() ->
 
     test_js = r"""
 const vm = require("vm");
-const esmCode = process.argv[1];
-const htmlSnippet = process.argv[2];
+// Sources are passed as file paths: the ESM exceeds Linux's per-argument limit.
+const esmCode = require("fs").readFileSync(process.argv[1], "utf8");
+const htmlSnippet = require("fs").readFileSync(process.argv[2], "utf8");
 
 function makeDOM(docKeyListeners) {
   function parseEmbedHtml(html, parent) {
@@ -1237,12 +1239,17 @@ console.log(JSON.stringify({
   listenersAfterUnmount
 }));
 """
-    proc = subprocess.run(
-        ["node", "-e", test_js, esm_src, widget_html],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    with tempfile.TemporaryDirectory() as tmp:
+        esm_path = Path(tmp) / "widget_esm.js"
+        html_path = Path(tmp) / "widget.html"
+        esm_path.write_text(esm_src, encoding="utf-8")
+        html_path.write_text(widget_html, encoding="utf-8")
+        proc = subprocess.run(
+            ["node", "-e", test_js, str(esm_path), str(html_path)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
     out = json.loads(proc.stdout)
     assert out["c1Count"] == 1
     assert out["c2Count"] == 1

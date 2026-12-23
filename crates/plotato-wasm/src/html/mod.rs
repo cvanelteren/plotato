@@ -22,9 +22,9 @@ mod unit_tests;
 
 use crate::WasmError;
 use metadata::extract_metadata;
-use plotato_core::FigureSpec;
-use plotato_export_svg::render_svg_with_layout;
-use plotato_layout::{LayoutResult, solve_layout};
+use plotato_core::{FigureSpec, is_dark_theme};
+use plotato_export_svg::{render_svg_with_layout, render_svg_with_layout_adaptive_chrome};
+use plotato_layout::{AxesLayout as LayoutAxes, LayoutResult, solve_layout};
 use plotato_style::Color;
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -47,6 +47,21 @@ pub struct EmbedHtmlOptions {
     /// box/lasso selections in one subplot highlight matching point indices across
     /// all matching-length series in other subplots.
     pub linked_brush: bool,
+    /// When `true` (default), enable the **adaptive host theme**: if neither `facecolor`
+    /// nor an explicit figure facecolor (`FigureSpec::theme_override.figure_facecolor`)
+    /// is set, the theme is light, and its figure facecolor is the stock opaque white,
+    /// the embed renders with a transparent outer background, tags default-ink outer
+    /// chrome (spines, ticks, tick/axis labels, outer titles, suptitle, outer colorbars
+    /// and legends) so it follows the host's `currentColor` / dark mode, and makes the
+    /// toolbar, HUD, and tooltips dark-mode aware. Inner plot content is never restyled.
+    /// Set `false` to always render the theme's opaque figure background (as the
+    /// standalone [`render_interactive_html_impl`] document does).
+    ///
+    /// **Migration:** this field was added after `include_js` / `facecolor` /
+    /// `linked_brush`; build options with struct update syntax
+    /// (`EmbedHtmlOptions { linked_brush: true, ..EmbedHtmlOptions::default() }`) so
+    /// future fields never break downstream code.
+    pub adaptive_theme: bool,
 }
 
 impl Default for EmbedHtmlOptions {
@@ -55,6 +70,7 @@ impl Default for EmbedHtmlOptions {
             include_js: true,
             facecolor: None,
             linked_brush: false,
+            adaptive_theme: true,
         }
     }
 }
@@ -109,17 +125,31 @@ pub fn render_embed_html_with_options_and_layout_impl(
     layout: &LayoutResult,
     options: &EmbedHtmlOptions,
 ) -> Result<String, WasmError> {
+    let adaptive = is_adaptive_embed(spec, layout, options);
     let eff_layout: Cow<'_, LayoutResult> = if let Some(fc) = options.facecolor {
         let mut cloned = layout.clone();
         cloned.theme.figure_facecolor = fc;
         Cow::Owned(cloned)
+    } else if adaptive {
+        let mut cloned = layout.clone();
+        cloned.theme.figure_facecolor = Color::TRANSPARENT;
+        Cow::Owned(cloned)
     } else {
         Cow::Borrowed(layout)
     };
-    let raw_svg = render_svg_with_layout(spec, &eff_layout)?;
+    let raw_svg = if adaptive {
+        render_svg_with_layout_adaptive_chrome(spec, &eff_layout)?
+    } else {
+        render_svg_with_layout(spec, &eff_layout)?
+    };
     let uid = make_unique_container_id(spec, &eff_layout);
 
-    let payload = extract_metadata(spec, &eff_layout, &uid, options.linked_brush)?;
+    let chrome_ctx = adaptive.then(|| plotato_export_svg::AdaptiveChromeCtx::from_spec(spec));
+    let mut payload = extract_metadata(spec, &eff_layout, &uid, options.linked_brush, chrome_ctx)?;
+    if adaptive {
+        // Keep publication-white PNG downloads for the adaptive (transparent) stage.
+        payload.figure_facecolor = layout.theme.figure_facecolor.to_svg_rgb();
+    }
     let annotated_svg = annotate_and_scope_svg(spec, &eff_layout, &raw_svg, &uid)?;
 
     let raw_json = serde_json::to_string(&payload)?;
@@ -139,7 +169,105 @@ pub fn render_embed_html_with_options_and_layout_impl(
         has_3d,
         count_2d > 1,
         options,
+        adaptive,
     ))
+}
+
+/// Decide whether an embed uses the adaptive host theme (see [`EmbedHtmlOptions::adaptive_theme`]).
+pub(crate) fn is_adaptive_embed(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &EmbedHtmlOptions,
+) -> bool {
+    if !options.adaptive_theme || options.facecolor.is_some() {
+        return false;
+    }
+    if spec
+        .theme_override
+        .as_ref()
+        .is_some_and(|ov| ov.figure_facecolor.is_some())
+    {
+        return false;
+    }
+    let theme = &layout.theme;
+    // Respect intentionally tinted / transparent / dark theme backgrounds, and only adapt
+    // projections whose outer chrome is tagged (Cartesian / WCS / polar); geo, Taylor,
+    // and 3D figures keep the opaque theme background so their labels stay legible.
+    theme.figure_facecolor == Color::WHITE
+        && !is_dark_theme(theme)
+        && spec.axes.iter().all(axes_tree_supports_adaptive_chrome)
+        && layout
+            .axes
+            .iter()
+            .all(|al| insets_stay_on_host_face(spec, al, theme))
+        && layout
+            .axes
+            .iter()
+            .all(|al| interior_chrome_stays_on_face(spec, al, theme))
+}
+
+/// `false` when a Cartesian axes (or one of its panels) has an active tick/label side anchored
+/// inside the plot box (centered or interior `zero` spine, active side moved onto the face):
+/// zoom/pan can regenerate those interior labels across the face edge onto the host page, so
+/// keep the opaque embed.
+fn interior_chrome_stays_on_face(
+    spec: &FigureSpec,
+    al: &LayoutAxes,
+    theme: &plotato_style::Theme,
+) -> bool {
+    let own = match spec.axes_ref(al.axes_id) {
+        Some(ax) if matches!(ax.projection, plotato_core::AxesProjection::Cartesian2D) => {
+            !plotato_export_svg::chrome::has_interior_active_side(ax, al, theme)
+        }
+        _ => true,
+    };
+    own && al
+        .panels
+        .iter()
+        .all(|p| interior_chrome_stays_on_face(spec, &p.axes, theme))
+}
+
+/// `true` when every inset (recursively, including panels) and its outer tick/axis labels
+/// sit inside its host's plot face. Insets whose chrome overhangs onto the host background
+/// (e.g. `broken_axis` segments) have inner (fixed-ink) labels on the page, so such
+/// figures fall back to the classic opaque embed rather than risk low-contrast labels.
+fn insets_stay_on_host_face(
+    spec: &FigureSpec,
+    al: &LayoutAxes,
+    theme: &plotato_style::Theme,
+) -> bool {
+    const TOL: f64 = 0.5;
+    let pb = al.plot_box;
+    let inside = |r: plotato_layout::Rect| {
+        r.x >= pb.x - TOL
+            && r.y >= pb.y - TOL
+            && r.x + r.width <= pb.right() + TOL
+            && r.y + r.height <= pb.bottom() + TOL
+    };
+    al.insets.iter().all(|inset| {
+        let ia = &inset.axes;
+        // Measure the inset's actual chrome (resolved tick anchors, measured tick-label
+        // strings, titles, axis labels); anything unmodelled falls back conservatively.
+        let extent = spec
+            .axes_ref(ia.axes_id)
+            .and_then(|ax| plotato_export_svg::chrome::cartesian_chrome_extent(ax, ia, theme));
+        extent.is_some_and(|ext| inside(ext) && inside(ia.plot_box) && inside(ia.outer_box))
+            && insets_stay_on_host_face(spec, ia, theme)
+    }) && al
+        .panels
+        .iter()
+        .all(|p| insets_stay_on_host_face(spec, &p.axes, theme))
+}
+
+fn axes_tree_supports_adaptive_chrome(ax: &plotato_core::AxesSpec) -> bool {
+    use plotato_core::AxesProjection;
+    matches!(
+        ax.projection,
+        AxesProjection::Cartesian2D | AxesProjection::Wcs(_) | AxesProjection::Polar
+    ) && ax
+        .panels
+        .iter()
+        .all(|p| axes_tree_supports_adaptive_chrome(&p.axes))
 }
 
 /// Render a `FigureSpec` into a self-contained zero-dependency interactive HTML5 document.
@@ -153,7 +281,16 @@ pub fn render_interactive_html_with_layout_impl(
     spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Result<String, WasmError> {
-    let fragment = render_embed_html_with_layout_impl(spec, layout)?;
+    // Standalone documents own their page background, so keep the theme's opaque figure
+    // background and non-adaptive chrome.
+    let fragment = render_embed_html_with_options_and_layout_impl(
+        spec,
+        layout,
+        &EmbedHtmlOptions {
+            adaptive_theme: false,
+            ..EmbedHtmlOptions::default()
+        },
+    )?;
     Ok(wrap_html_document(spec, layout, &fragment))
 }
 

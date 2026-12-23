@@ -10,7 +10,10 @@ use crate::geo::{GeoRenderOptions, render_axes_geo, render_axes_globe_3d};
 use crate::hatch::HatchRegistry;
 use crate::polar::render_axes_polar;
 use crate::scene3d::render_axes_3d;
-use crate::util::{push_opacity_attr, push_positioned_text, push_positioned_text_halo};
+use crate::util::{
+    AdaptiveChromeGuard, ChromeKind, adaptive_chrome_ctx, emit_chrome, push_opacity_attr,
+    push_positioned_text, push_positioned_text_halo,
+};
 use cartesian::render_axes_2d;
 use overlays::render_annotations;
 pub(crate) use overlays::render_single_annotation;
@@ -44,6 +47,10 @@ pub fn render_axes_with_clip(
     is_inset: bool,
     hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
+    // Inset axes sit on top of their host's plot area: their chrome is inner content,
+    // so suspend adaptive chrome tagging (no-op unless an adaptive embed render is active).
+    let _inset_chrome_guard =
+        (is_inset && crate::util::adaptive_chrome_active()).then(|| AdaptiveChromeGuard::set(None));
     let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
     series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
 
@@ -239,27 +246,44 @@ pub fn render_axes_with_clip(
             push_positioned_text(out, t);
         }
     };
+    // Adaptive embed chrome: outer axis labels / titles / abc in default ink only.
+    let chrome = adaptive_chrome_ctx()
+        .map(|ctx| crate::chrome::cartesian_chrome_flags(&ctx, theme, ax, al, false))
+        .unwrap_or_default();
     if let Some(xlabel) = &al.xlabel {
-        push_positioned_text(out, xlabel);
+        emit_chrome(out, ChromeKind::Text, chrome.xlabel, |out| {
+            push_positioned_text(out, xlabel);
+        });
     }
     if let Some(ylabel) = &al.ylabel {
-        push_positioned_text(out, ylabel);
+        emit_chrome(out, ChromeKind::Text, chrome.ylabel, |out| {
+            push_positioned_text(out, ylabel);
+        });
     }
-    // Outer titles and outer abc first
+    // Outer titles and outer abc first (bordered / boxed titles keep fixed ink: their halo
+    // or box is painted in the axes face color)
+    let title_ok = chrome.title && !al.title_border && !al.title_bbox;
     if let Some(title) = &al.title
         && !is_inside_plot(title)
     {
-        push_styled_text(out, title, al.title_border, al.title_bbox);
+        emit_chrome(out, ChromeKind::Text, title_ok, |out| {
+            push_styled_text(out, title, al.title_border, al.title_bbox);
+        });
     }
     for t in &al.extra_titles {
         if !is_inside_plot(t) {
-            push_styled_text(out, t, al.title_border, al.title_bbox);
+            emit_chrome(out, ChromeKind::Text, title_ok, |out| {
+                push_styled_text(out, t, al.title_border, al.title_bbox);
+            });
         }
     }
     if let Some(abc) = &al.abc_label
         && !is_inside_plot(abc)
     {
-        push_styled_text(out, abc, al.abc_border, al.abc_bbox);
+        let abc_ok = chrome.abc && !al.abc_border && !al.abc_bbox;
+        emit_chrome(out, ChromeKind::Text, abc_ok, |out| {
+            push_styled_text(out, abc, al.abc_border, al.abc_bbox);
+        });
     }
     // Inner titles and inner abc drawn LAST so they sit cleanly above all series & annotations
     if let Some(title) = &al.title

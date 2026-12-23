@@ -1,6 +1,7 @@
 //! Publication vector SVG exporter for Plotato.
 
 mod axes;
+pub mod chrome;
 mod geo;
 mod guides;
 mod hatch;
@@ -14,9 +15,13 @@ pub use crate::axes::taylor_diagram_rect;
 use crate::axes::{render_all_figure_insets, render_axes};
 use crate::guides::{render_colorbar, render_legend, write_colorbar_gradient_def};
 use crate::hatch::HatchRegistry;
-use crate::util::{push_opacity_attr, push_positioned_text, write_escaped_xml};
+pub use crate::util::{AdaptiveChromeCtx, is_neutral_dark_ink};
+use crate::util::{
+    AdaptiveChromeGuard, ChromeKind, adaptive_chrome_ctx, emit_chrome, push_opacity_attr,
+    push_positioned_text, write_escaped_xml,
+};
 use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
-use plotato_layout::{AxesLayout, LayoutError, LayoutResult, solve_layout_with_text_mode};
+use plotato_layout::{AxesLayout, LayoutError, LayoutResult, Rect, solve_layout_with_text_mode};
 use std::fmt::Write as _;
 use thiserror::Error;
 
@@ -98,6 +103,35 @@ pub fn render_svg_with_layout(
     render_svg_with_layout_and_mode(spec, layout, native_fallback_text_mode(spec.text_mode))
 }
 
+/// Render SVG for adaptive (host-themed) HTML embeds.
+///
+/// Identical to [`render_svg_with_layout`] except that **outer chrome** drawn in the
+/// theme's default ink (spines, outward ticks, tick labels, axis labels, outer titles/abc,
+/// spanning labels, suptitle, outer colorbars, and outer legends) carries
+/// `class="plt-chrome-text"` / `class="plt-chrome-stroke"` / `class="plt-chrome-face"`
+/// attributes so host CSS can restyle it (e.g. `currentColor` on dark pages). Inner
+/// plot content, inset axes, and any explicit user color are never tagged. Presentation
+/// attributes are unchanged, so the SVG still renders identically without CSS.
+pub fn render_svg_with_layout_adaptive_chrome(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, SvgError> {
+    let _guard = AdaptiveChromeGuard::set(Some(AdaptiveChromeCtx::from_spec(spec)));
+    render_svg_with_layout_and_mode(spec, layout, native_fallback_text_mode(spec.text_mode))
+}
+
+/// `true` when `r` lies (within a small tolerance) inside some top-level axes plot box.
+fn rect_inside_any_axes(layout: &LayoutResult, r: Rect) -> bool {
+    const TOL: f64 = 0.5;
+    layout.axes.iter().any(|al| {
+        let pb = al.plot_box;
+        r.x >= pb.x - TOL
+            && r.y >= pb.y - TOL
+            && r.x + r.width <= pb.right() + TOL
+            && r.y + r.height <= pb.bottom() + TOL
+    })
+}
+
 /// Render SVG vector geometry for `plotato-export-typst`'s underlay, preserving
 /// `spec.text_mode` (including `TextMode::Typst`) while omitting annotation bbox
 /// `<rect>` elements so Typst draws annotation boxes natively around its own measured math/text.
@@ -156,7 +190,23 @@ fn render_svg_with_layout_and_mode(
     render_all_figure_insets(&mut body, spec, layout, theme, &mut hatches)?;
 
     // Colorbars & Legends
+    let chrome_ctx = adaptive_chrome_ctx();
     for (idx, cb) in layout.colorbars.iter().enumerate() {
+        let outer = !rect_inside_any_axes(layout, cb.frame_rect.unwrap_or(cb.bar_rect));
+        let outward = cb.tick_dir.unwrap_or(plotato_style::TickDirection::Out)
+            == plotato_style::TickDirection::Out;
+        // Outline, tick marks, tick labels and title are gated independently by their own
+        // ink role, so e.g. an rc edge color keeps the outline fixed while text still adapts.
+        // A framed (inset-style) colorbar sits on its own painted frame and never adapts.
+        let roles = match chrome_ctx {
+            Some(ctx) if outer && cb.frame_rect.is_none() => guides::ColorbarChrome {
+                edge: chrome::edge_ink_adaptive(&ctx, theme),
+                ticks: outward && chrome::tick_ink_adaptive(theme),
+                tick_labels: chrome::tick_ink_adaptive(theme),
+                label: chrome::label_ink_adaptive(theme),
+            },
+            _ => guides::ColorbarChrome::default(),
+        };
         render_colorbar(
             &mut body,
             idx,
@@ -165,18 +215,26 @@ fn render_svg_with_layout_and_mode(
             theme,
             layout.figure_width_pt,
             layout.figure_height_pt,
+            roles,
         );
     }
     for leg in &layout.legends {
-        render_legend(&mut body, leg, theme, &mut hatches);
+        let outer = chrome_ctx.is_some() && !rect_inside_any_axes(layout, leg.box_rect);
+        render_legend(&mut body, leg, theme, &mut hatches, outer);
     }
 
     // Spanning labels & Suptitle
+    let span_ok = chrome_ctx.is_some() && chrome::label_ink_adaptive(theme);
     for span_lbl in &layout.span_labels {
-        push_positioned_text(&mut body, span_lbl);
+        emit_chrome(&mut body, ChromeKind::Text, span_ok, |body| {
+            push_positioned_text(body, span_lbl);
+        });
     }
     if let Some(suptitle) = &layout.suptitle {
-        push_positioned_text(&mut body, suptitle);
+        let ok = chrome_ctx.is_some_and(|ctx| chrome::title_ink_adaptive(&ctx, theme));
+        emit_chrome(&mut body, ChromeKind::Text, ok, |body| {
+            push_positioned_text(body, suptitle);
+        });
     }
     for ann in &spec.annotations {
         axes::render_single_annotation(&mut body, ann, ann.x * w, (1.0 - ann.y) * h, theme);

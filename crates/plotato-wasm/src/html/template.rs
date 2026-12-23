@@ -44,6 +44,7 @@ pub(super) fn build_embed_fragment(
     has_3d: bool,
     has_multi_2d: bool,
     options: &EmbedHtmlOptions,
+    adaptive: bool,
 ) -> String {
     let embed_id = format!("plotato-embed-{uid}");
     let fig_w = layout.figure_width_pt;
@@ -51,40 +52,47 @@ pub(super) fn build_embed_fragment(
     let max_w_px = (fig_w * 96.0 / 72.0).max(320.0);
     let bg_color = options.facecolor.unwrap_or(layout.theme.figure_facecolor);
     let bg_css = color_to_css(bg_color);
+    let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
+    let dark = is_dark_theme(&spec.effective_theme());
+    let theme_mode = if adaptive {
+        "auto"
+    } else if dark {
+        "dark"
+    } else {
+        "light"
+    };
+    let palette = if adaptive {
+        UiPalette::adaptive_vars()
+    } else {
+        UiPalette::fixed(dark)
+    };
+    let UiPalette {
+        ui_bg,
+        ui_text,
+        ui_border,
+        ui_btn_bg,
+        ui_btn_hover,
+        ui_accent,
+        ui_accent_text,
+        tooltip_bg,
+        tooltip_shadow,
+        zoom_fill,
+        hud_bg,
+    } = palette;
     let wrapper_bg_rule = if options.facecolor.is_some() {
         format!("\n  background: {bg_css};")
+    } else if adaptive {
+        "\n  background: transparent;".to_string()
     } else {
         String::new()
     };
-    let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
-    let dark = is_dark_theme(&spec.effective_theme());
-    let theme_mode = if dark { "dark" } else { "light" };
-    let ui_bg = if dark { "#1b1f27" } else { "#f7f8fa" };
-    let ui_text = if dark { "#e6edf3" } else { "#1f2328" };
-    let ui_border = if dark { "#343b46" } else { "#d0d7de" };
-    let ui_btn_bg = if dark { "#242a35" } else { "#ffffff" };
-    let ui_btn_hover = if dark { "#2e3644" } else { "#eef2f6" };
-    let ui_accent = if dark { "#58a6ff" } else { "#2b5b84" };
-    let ui_accent_text = if dark { "#0d1117" } else { "#ffffff" };
-    let tooltip_bg = if dark {
-        "rgba(22, 27, 34, 0.95)"
+    let root_color = if adaptive { "inherit" } else { ui_text };
+    let snap_bg = if adaptive { ui_btn_bg } else { bg_css.as_str() };
+    let adaptive_attr = if adaptive { " data-adaptive=\"1\"" } else { "" };
+    let adaptive_css = if adaptive {
+        adaptive_theme_css(&embed_id)
     } else {
-        "rgba(255, 255, 255, 0.96)"
-    };
-    let tooltip_shadow = if dark {
-        "0 4px 12px rgba(0, 0, 0, 0.45)"
-    } else {
-        "0 2px 8px rgba(0, 0, 0, 0.14)"
-    };
-    let zoom_fill = if dark {
-        "rgba(88, 166, 255, 0.18)"
-    } else {
-        "rgba(43, 91, 132, 0.14)"
-    };
-    let hud_bg = if dark {
-        "rgba(22, 27, 34, 0.82)"
-    } else {
-        "rgba(255, 255, 255, 0.86)"
+        String::new()
     };
     let css_3d = if has_3d {
         format!(
@@ -141,7 +149,7 @@ pub(super) fn build_embed_fragment(
     // Self-contained embeddable fragment root (safe for Jupyter, Marimo, Quarto, Astro, dashboards)
     let _ = writeln!(
         out,
-        "<div class=\"plotato-embed\" id=\"{embed_id}\" data-plotato-uid=\"{uid}\" data-plotato-theme=\"{theme_mode}\" data-mp-root=\"1\" tabindex=\"0\" style=\"max-width:{max_w_px:.1}px;\">"
+        "<div class=\"plotato-embed\" id=\"{embed_id}\" data-plotato-uid=\"{uid}\" data-plotato-theme=\"{theme_mode}\"{adaptive_attr} data-mp-root=\"1\" tabindex=\"0\" style=\"max-width:{max_w_px:.1}px;\">"
     );
 
     // Strictly scoped CSS — every rule is anchored to #{embed_id} so host pages are never affected
@@ -150,7 +158,7 @@ pub(super) fn build_embed_fragment(
         r#"<style>
 #{embed_id} {{
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "DejaVu Sans", sans-serif;
-  color: {ui_text};{wrapper_bg_rule}
+  color: {root_color};{wrapper_bg_rule}
   position: relative;
   margin: 0 auto;
   box-sizing: border-box;
@@ -289,7 +297,7 @@ pub(super) fn build_embed_fragment(
   margin-top: -4.5px;
   border-radius: 50%;
   border: 2px solid {ui_accent};
-  background: {bg_css};
+  background: {snap_bg};
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
 }}
 #{embed_id} .mp-zoom-box {{
@@ -352,7 +360,7 @@ pub(super) fn build_embed_fragment(
 #{embed_id} svg [data-mp-brush-dimmed="1"] {{
   opacity: 0.2;
 }}
-{css_3d}</style>
+{css_3d}{adaptive_css}</style>
 "#
     );
 
@@ -445,3 +453,152 @@ pub(super) fn build_embed_fragment(
 }
 
 pub(super) const INTERACTIVE_JS: &str = include_str!("../embed.js");
+
+/// Toolbar / HUD / tooltip colors: literal values for fixed themes, CSS custom properties
+/// (resolved by [`adaptive_theme_css`]) for adaptive host-themed embeds.
+struct UiPalette {
+    ui_bg: &'static str,
+    ui_text: &'static str,
+    ui_border: &'static str,
+    ui_btn_bg: &'static str,
+    ui_btn_hover: &'static str,
+    ui_accent: &'static str,
+    ui_accent_text: &'static str,
+    tooltip_bg: &'static str,
+    tooltip_shadow: &'static str,
+    zoom_fill: &'static str,
+    hud_bg: &'static str,
+}
+
+const LIGHT_UI: UiPalette = UiPalette {
+    ui_bg: "#f7f8fa",
+    ui_text: "#1f2328",
+    ui_border: "#d0d7de",
+    ui_btn_bg: "#ffffff",
+    ui_btn_hover: "#eef2f6",
+    ui_accent: "#2b5b84",
+    ui_accent_text: "#ffffff",
+    tooltip_bg: "rgba(255, 255, 255, 0.96)",
+    tooltip_shadow: "0 2px 8px rgba(0, 0, 0, 0.14)",
+    zoom_fill: "rgba(43, 91, 132, 0.14)",
+    hud_bg: "rgba(255, 255, 255, 0.86)",
+};
+
+const DARK_UI: UiPalette = UiPalette {
+    ui_bg: "#1b1f27",
+    ui_text: "#e6edf3",
+    ui_border: "#343b46",
+    ui_btn_bg: "#242a35",
+    ui_btn_hover: "#2e3644",
+    ui_accent: "#58a6ff",
+    ui_accent_text: "#0d1117",
+    tooltip_bg: "rgba(22, 27, 34, 0.95)",
+    tooltip_shadow: "0 4px 12px rgba(0, 0, 0, 0.45)",
+    zoom_fill: "rgba(88, 166, 255, 0.18)",
+    hud_bg: "rgba(22, 27, 34, 0.82)",
+};
+
+/// Dark-mode outer chrome ink (text / strokes) used when the host is detected as dark.
+const DARK_CHROME_FG: &str = "#e6edf3";
+const DARK_CHROME_STROKE: &str = "#c9d1d9";
+
+impl UiPalette {
+    fn fixed(dark: bool) -> Self {
+        if dark { DARK_UI } else { LIGHT_UI }
+    }
+
+    fn adaptive_vars() -> Self {
+        Self {
+            ui_bg: "var(--plt-ui-bg)",
+            ui_text: "var(--plt-ui-text)",
+            ui_border: "var(--plt-ui-border)",
+            ui_btn_bg: "var(--plt-ui-btn-bg)",
+            ui_btn_hover: "var(--plt-ui-btn-hover)",
+            ui_accent: "var(--plt-ui-accent)",
+            ui_accent_text: "var(--plt-ui-accent-text)",
+            tooltip_bg: "var(--plt-tooltip-bg)",
+            tooltip_shadow: "var(--plt-tooltip-shadow)",
+            zoom_fill: "var(--plt-zoom-fill)",
+            hud_bg: "var(--plt-hud-bg)",
+        }
+    }
+}
+
+fn palette_vars(p: &UiPalette, chrome_fg: &str, chrome_stroke: &str) -> String {
+    format!(
+        "--plt-ui-bg: {}; --plt-ui-text: {}; --plt-ui-border: {}; --plt-ui-btn-bg: {}; \
+         --plt-ui-btn-hover: {}; --plt-ui-accent: {}; --plt-ui-accent-text: {}; \
+         --plt-tooltip-bg: {}; --plt-tooltip-shadow: {}; --plt-zoom-fill: {}; --plt-hud-bg: {}; \
+         --plt-chrome-fg: {chrome_fg}; --plt-chrome-stroke: {chrome_stroke};",
+        p.ui_bg,
+        p.ui_text,
+        p.ui_border,
+        p.ui_btn_bg,
+        p.ui_btn_hover,
+        p.ui_accent,
+        p.ui_accent_text,
+        p.tooltip_bg,
+        p.tooltip_shadow,
+        p.zoom_fill,
+        p.hud_bg,
+    )
+}
+
+/// Host-adaptive CSS for adaptive embeds: light defaults that follow the host's
+/// `currentColor`, dark overrides for `prefers-color-scheme: dark` (unless an explicit
+/// light host ancestor is present), common dark host classes / attributes, and the
+/// runtime `data-plotato-host-theme` luminance probe set by `embed.js` (which wins).
+pub(super) fn adaptive_theme_css(embed_id: &str) -> String {
+    // Host ancestors (as `X *` descendant forms usable inside `#id:is(...)`), so every rule
+    // stays anchored to `#{embed_id}` and never styles the host page.
+    const LIGHT_HOSTS: &str = ".light *, .theme-light *, [data-theme=\"light\"] *, \
+         [data-bs-theme=\"light\"] *, [data-color-mode=\"light\"] *, .vscode-light *, \
+         [data-jp-theme-light=\"true\"] *, .jp-mod-light *, .quarto-light *";
+    const DARK_HOSTS: &str = ".dark *, .theme-dark *, [data-theme=\"dark\"] *, \
+         [data-bs-theme=\"dark\"] *, [data-color-mode=\"dark\"] *, .vscode-dark *, \
+         .vscode-high-contrast:not(.vscode-high-contrast-light) *, \
+         [data-jp-theme-light=\"false\"] *, .jp-mod-dark *, .quarto-dark *";
+    let light = palette_vars(&LIGHT_UI, "currentColor", "currentColor");
+    let dark = palette_vars(&DARK_UI, DARK_CHROME_FG, DARK_CHROME_STROKE);
+    let id = embed_id;
+    format!(
+        r#"#{id} {{
+  color-scheme: light dark;
+  {light}
+  --plt-chrome-face: transparent;
+}}
+#{id} {{
+  @media (prefers-color-scheme: dark) {{
+    &:not(:is({LIGHT_HOSTS})) {{
+      {dark}
+    }}
+  }}
+}}
+#{id} {{
+  &:is({LIGHT_HOSTS}) {{
+    {light}
+  }}
+}}
+#{id} {{
+  &:is({DARK_HOSTS}) {{
+    {dark}
+  }}
+}}
+#{id}#{id}[data-plotato-host-theme="light"] {{
+  {light}
+}}
+#{id}#{id}[data-plotato-host-theme="dark"] {{
+  {dark}
+}}
+#{id} svg .plt-chrome-text {{
+  fill: var(--plt-chrome-fg, currentColor);
+}}
+#{id} svg .plt-chrome-stroke {{
+  stroke: var(--plt-chrome-stroke, currentColor);
+}}
+#{id} svg .plt-chrome-face {{
+  fill: var(--plt-chrome-face, transparent);
+}}
+"#
+    )
+}

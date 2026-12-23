@@ -158,6 +158,7 @@ impl FigureHandle {
             include_js,
             facecolor: parsed_fc,
             linked_brush,
+            ..plotato_wasm::EmbedHtmlOptions::default()
         };
         let spec = &self.spec;
         py.detach(|| {

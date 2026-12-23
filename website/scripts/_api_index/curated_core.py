@@ -1305,7 +1305,7 @@ fig.save("parallel_coords.svg")""",
         "returns": "Axes with normalized parallel trajectories and vertical feature axes.",
     },
     "fig.to_embed_html": {
-        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True.",
+        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True. By default the embed adapts to its host page: the outer background is transparent and outer chrome (ticks, labels, titles, outer legends/colorbars) plus the toolbar follow light/dark mode while inner plot content keeps its colors; pass facecolor='white' (or set an explicit figure facecolor/dark theme) for a fixed opaque look.",
         "example": """import numpy as np
 import plotato as plt
 
@@ -1372,7 +1372,7 @@ apply_patch!(fig, \"\"\"[{"op":"replace","path":"/suptitle","value":"Patched"}]\
         "returns": "The mutated Figure.",
     },
     "Figure::to_embed_html_configured": {
-        "notes": "Renders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, and linked_brush cross-panel selection).",
+        "notes": "Renders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, linked_brush cross-panel selection, and adaptive_theme host light/dark adaptation, enabled by default).",
         "example": """use plotato::{EmbedHtmlOptions, PlotatoError, subplots};
 
 fn main() -> Result<(), PlotatoError> {

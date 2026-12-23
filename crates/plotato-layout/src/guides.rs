@@ -643,6 +643,10 @@ pub struct MeasuredLegend {
     pub frameon: bool,
     pub facecolor: Color,
     pub edgecolor: Color,
+    /// `true` when the legend spec set `facecolor` explicitly (not the theme default).
+    pub explicit_facecolor: bool,
+    /// `true` when the legend spec set `edgecolor` explicitly (not the theme default).
+    pub explicit_edgecolor: bool,
     pub framealpha: f32,
     pub fontsize: f64,
     pub fancybox: bool,
@@ -804,6 +808,8 @@ pub fn measure_legend(
         frameon: frameon_val,
         facecolor: facecolor.unwrap_or(theme.legend_facecolor),
         edgecolor: edgecolor.unwrap_or(theme.legend_edgecolor),
+        explicit_facecolor: facecolor.is_some(),
+        explicit_edgecolor: edgecolor.is_some(),
         framealpha: frame_alpha
             .map(|a| a.clamp(0.0, 1.0))
             .unwrap_or(theme.legend_framealpha),
@@ -1030,6 +1036,8 @@ pub fn layout_legend_in_box(
         frameon: measured.frameon,
         facecolor: measured.facecolor,
         edgecolor: measured.edgecolor,
+        explicit_facecolor: measured.explicit_facecolor,
+        explicit_edgecolor: measured.explicit_edgecolor,
         framealpha: measured.framealpha,
         fontsize: measured.fontsize,
         fancybox: measured.fancybox,

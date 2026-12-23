@@ -32,6 +32,8 @@ except ImportError:  # pragma: no cover - depends on optional environment packag
     HAS_ANYWIDGET = False
 
 
+_UNSET: object = object()
+
 _SAFE_CSS_DIM_RE = re.compile(
     r"^(?:auto|inherit|initial|fit-content|max-content|min-content|"
     r"\d+(?:\.\d+)?(?:px|%|em|rem|vw|vh|vmin|vmax|pt|pc|cm|mm|in|ch|ex))$",
@@ -268,6 +270,8 @@ _CSS: str = """\
   display: block;
   width: 100%;
   box-sizing: border-box;
+  background: transparent;
+  color: inherit;
 }
 .plotato-anywidget-root .plotato-widget-static img {
   display: block;
@@ -310,8 +314,15 @@ def render_widget_html(
     dpi: float = 144,
     interactive: bool = True,
     linked_brush: bool = False,
+    facecolor: str | None = None,
 ) -> str:
-    """Render a Plotato `Figure` into trusted HTML suitable for `PlotatoWidget`."""
+    """Render a Plotato `Figure` into trusted HTML suitable for `PlotatoWidget`.
+
+    With ``facecolor=None`` (default) the interactive embed uses the adaptive host
+    theme (transparent outer background, host-aware chrome and toolbar) unless the
+    figure has an explicit facecolor or a dark/tinted theme. Pass a color (e.g.
+    ``"white"``) to force an opaque stage background.
+    """
     style_parts: list[str] = []
     w_css = _format_css_dim(width, name="width")
     h_css = _format_css_dim(height, name="height")
@@ -324,6 +335,7 @@ def render_widget_html(
         # Omit inline JS runtime and strip bootstrap <script>; the widget ESM runs the trusted runtime.
         raw_embed = fig.to_embed_html(
             include_js=False,
+            facecolor=facecolor,
             linked_brush=bool(linked_brush),
         )
         inner = _NON_JSON_SCRIPT_RE.sub("", raw_embed)
@@ -369,8 +381,10 @@ class _PlotatoWidgetMixin:
         dpi: float = 144,
         interactive: bool = True,
         linked_brush: bool = False,
+        facecolor: str | None = None,
     ) -> None:
         self._fig = fig
+        self._facecolor = facecolor
         self._width = _format_css_dim(width, name="width")
         self._height = _format_css_dim(height, name="height")
         self._dpi = float(dpi)
@@ -558,8 +572,13 @@ class _PlotatoWidgetMixin:
         dpi: float | None = None,
         interactive: bool | None = None,
         linked_brush: bool | None = None,
+        facecolor: str | None | object = _UNSET,
     ) -> None:
-        """Re-render `fig`, reset stale interaction state, and push updated HTML in place."""
+        """Re-render `fig`, reset stale interaction state, and push updated HTML in place.
+
+        ``facecolor`` replaces the stage background override when given (``None``
+        restores the adaptive host-theme default); omit it to keep the current one.
+        """
         self._fig = fig
         if width is not None:
             self._width = _format_css_dim(width, name="width")
@@ -571,6 +590,8 @@ class _PlotatoWidgetMixin:
             self._interactive = bool(interactive)
         if linked_brush is not None:
             self._linked_brush = bool(linked_brush)
+        if facecolor is not _UNSET:
+            self._facecolor = facecolor  # type: ignore[assignment]
         new_html = render_widget_html(
             fig,
             width=self._width,
@@ -578,6 +599,7 @@ class _PlotatoWidgetMixin:
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
+            facecolor=self._facecolor,
         )
         self._resetting_state = True
         try:
@@ -613,6 +635,7 @@ class _PlotatoWidgetMixin:
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
+            facecolor=self._facecolor,
         )
         self._patch_counter += 1
         seq = self._patch_counter
@@ -648,6 +671,7 @@ class _PlotatoWidgetMixin:
             dpi=self._dpi,
             interactive=self._interactive,
             linked_brush=self._linked_brush,
+            facecolor=self._facecolor,
         )
         self._patch_counter += 1
         seq = self._patch_counter
@@ -730,6 +754,7 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
         dpi: float = 144,
         interactive: bool = True,
         linked_brush: bool = False,
+        facecolor: str | None = None,
     ) -> None:
         self._init_widget_state(
             fig=fig,
@@ -738,6 +763,7 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
             dpi=dpi,
             interactive=interactive,
             linked_brush=linked_brush,
+            facecolor=facecolor,
         )
         self.html: str = ""
         self.selected_points: list[dict[str, Any]] = []
@@ -758,7 +784,15 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
 
 def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
     class _LivePlotatoWidget(_PlotatoWidgetMixin, anywidget_mod.AnyWidget):
-        """Bidirectional Jupyter `anywidget` wrapping an interactive Plotato figure."""
+        """Bidirectional Jupyter `anywidget` wrapping an interactive Plotato figure.
+
+        Parameters
+        ----------
+        facecolor : str or color, optional
+            Embed stage background override. ``None`` (default) uses the adaptive
+            host theme (transparent outer background, light/dark-aware chrome and
+            toolbar); e.g. ``"white"`` forces an opaque stage.
+        """
 
         HAS_ANYWIDGET: bool = True
         _esm = _ESM
@@ -784,6 +818,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             dpi: float = 144,
             interactive: bool = True,
             linked_brush: bool = False,
+            facecolor: str | None = None,
             **kwargs: Any,
         ) -> None:
             self._init_widget_state(
@@ -793,6 +828,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
                 dpi=dpi,
                 interactive=interactive,
                 linked_brush=linked_brush,
+                facecolor=facecolor,
             )
             if fig is not None and "html" not in kwargs:
                 kwargs["html"] = render_widget_html(
@@ -802,6 +838,7 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
                     dpi=self._dpi,
                     interactive=self._interactive,
                     linked_brush=self._linked_brush,
+                    facecolor=self._facecolor,
                 )
             super().__init__(**kwargs)
             self.observe(self._on_event_change, names=["_event"])
@@ -889,7 +926,15 @@ if HAS_ANYWIDGET:  # pragma: no cover
 else:
 
     class PlotatoWidget(_PlotatoWidgetMixin):  # type: ignore[no-redef]
-        """Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`)."""
+        """Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).
+
+        Parameters
+        ----------
+        facecolor : str or color, optional
+            Embed stage background override. ``None`` (default) uses the adaptive
+            host theme (transparent outer background, light/dark-aware chrome and
+            toolbar); e.g. ``"white"`` forces an opaque stage.
+        """
 
         HAS_ANYWIDGET: bool = False
         _esm: str = _ESM
@@ -904,6 +949,7 @@ else:
             dpi: float = 144,
             interactive: bool = True,
             linked_brush: bool = False,
+            facecolor: str | None = None,
             **kwargs: Any,
         ) -> None:
             raise ImportError(

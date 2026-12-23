@@ -625,6 +625,7 @@ impl Figure {
             include_js,
             facecolor,
             linked_brush: false,
+            ..plotato_wasm::EmbedHtmlOptions::default()
         };
         Ok(plotato_wasm::render_embed_html_with_options(
             &self.spec, &opts,
