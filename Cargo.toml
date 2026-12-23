@@ -13,6 +13,7 @@ members = [
     "crates/plotato-window",
     "crates/plotato-ffi",
     "crates/plotato",
+    "crates/plotato-mcp",
     "crates/plotato-py",
 ]
 default-members = [
@@ -28,6 +29,7 @@ default-members = [
     "crates/plotato-window",
     "crates/plotato-ffi",
     "crates/plotato",
+    "crates/plotato-mcp",
 ]
 
 [workspace.package]

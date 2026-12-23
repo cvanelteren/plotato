@@ -85,3 +85,47 @@ In default restricted mode (`allow_unsafe=False`), `plotato_exec(code=...)` comb
 - Host-side `output_path` resolution that enforces `--output-dir` and blocks symlink escapes and directory targets.
 
 This design provides defense-in-depth for agent plotting workflows and protects host `plt.rc` state. It is not an OS-level VM or container sandbox for hostile multi-tenant code. For untrusted external input, prefer declarative `plotato_exec(spec=...)` or run the server inside a container.
+
+## Standalone native Rust MCP binary (`plotato-mcp`)
+
+You can run Plotato as a single native Rust MCP binary with no Python installation. The binary implements MCP JSON-RPC 2.0 over stdio and renders figures directly in Rust.
+
+Build the release binary from the workspace root:
+
+```bash
+cargo build --release -p plotato-mcp
+```
+
+The release binary is at `target/release/plotato-mcp`.
+
+### Native Rust MCP tools
+
+The standalone binary exposes four tools:
+
+1. `plotato_schema`: Return live `FigureSpec` v1 fields, series variants, scales, themes, journals, colormaps, compose options, datashade settings, CVD modes, and all 10 lint rules.
+2. `plotato_render`: Render a `FigureSpec` JSON or cached `figure_id` to `png`, `svg`, `pdf`, `html`, `embed`, `typst`, or `json`. PNG output returns a native MCP `image` block.
+3. `plotato_compose`: Combine cached `figure_id` handles, inline `FigureSpec` objects, and `null` spacers into one multi-panel plate and cache the new `figure_id`.
+4. `plotato_inspect`: Solve layout geometry, run all 10 publication and CVD lint rules, and return an optional simulated CVD PNG `image` block.
+
+### CLI flags and MCP client setup
+
+Disk writes through `output_path` stay off by default. Pass `--allow-output-dir DIR` to permit atomic writes inside one existing directory. The server rejects path traversal, symlinks, and writes to the root directory itself.
+
+- `--allow-output-dir DIR`: Allow sandboxed file writes inside `DIR`. The directory `DIR` must already exist.
+- `--max-figures N`: Set the LRU figure cache limit (default `64`, minimum `1`).
+- `--max-line-bytes N`: Set the maximum stdio frame size in bytes (default `33554432`, minimum `1024`).
+- `-V`, `--version`: Print the server version and exit.
+- `-h`, `--help`: Print usage text and exit.
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "plotato-native": {
+      "command": "/path/to/plotato/target/release/plotato-mcp",
+      "args": ["--allow-output-dir", "./figures"]
+    }
+  }
+}
+```
