@@ -1,0 +1,426 @@
+use super::*;
+use plotato_core::{AnnotationSpec, FigureSpec, Interpolation, SeriesSpec, StepMode};
+use plotato_style::{Color, JournalPreset, LineStyle, MarkerShape, TextAlign};
+
+fn make_line(color: Color, label: Option<&str>, ls: LineStyle) -> SeriesSpec {
+    SeriesSpec::Line {
+        x: vec![0.0, 1.0, 2.0, 3.0],
+        y: vec![0.0, 1.0, 0.5, 2.0],
+        label: label.map(ToString::to_string),
+        color,
+        linewidth: 1.5,
+        linestyle: ls,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
+        marker: MarkerShape::None,
+        markersize: 4.0,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
+        alpha: 1.0,
+        step: StepMode::None,
+        zorder: 1,
+        bounds_override: None,
+        exclude_from_bounds: false,
+    }
+}
+
+#[test]
+fn clean_okabe_ito_nature_figure_scores_100() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    let nature = JournalPreset::nature();
+    fig.theme = nature.to_theme();
+    fig.size_in = Some((nature.width_in(1.0), nature.height_in(1.0, None)));
+    fig.dpi = nature.dpi;
+
+    let ax = &mut fig.axes[0];
+    ax.series.push(make_line(
+        Color::from_srgb_u8(0, 114, 178),
+        Some("Control"),
+        LineStyle::Solid,
+    ));
+    ax.series.push(make_line(
+        Color::from_srgb_u8(230, 159, 0),
+        Some("Treatment"),
+        LineStyle::Solid,
+    ));
+    ax.config.title = Some("Response".to_string());
+    ax.config.xlabel = Some("Time (s)".to_string());
+    ax.config.ylabel = Some("Signal (mV)".to_string());
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
+
+    let opts = CheckOptions {
+        journal: Some("nature".to_string()),
+        ..CheckOptions::default()
+    };
+    let report = check_figure_with(&fig, &opts).expect("check should succeed");
+    assert!(report.ok, "expected ok, findings: {:?}", report.findings);
+    assert_eq!(report.error_count, 0);
+    assert_eq!(report.warning_count, 0);
+    assert_eq!(report.score, 100, "findings: {:?}", report.findings);
+}
+
+#[test]
+fn flags_cvd_red_green_and_skips_distinct_linestyle() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].config.xlabel = Some("X".to_string());
+    fig.axes[0].config.ylabel = Some("Y".to_string());
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(220, 30, 30),
+        Some("Red"),
+        LineStyle::Solid,
+    ));
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(30, 160, 40),
+        Some("Green"),
+        LineStyle::Solid,
+    ));
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
+
+    let report = check_figure(&fig);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == "cvd_palette_conflict"),
+        "expected cvd_palette_conflict, got {:?}",
+        report.findings
+    );
+
+    // Changing second series linestyle differentiates redundantly -> clears CVD conflict
+    if let SeriesSpec::Line { linestyle, .. } = &mut fig.axes[0].series[1] {
+        *linestyle = LineStyle::Dashed;
+    }
+    let report_dashed = check_figure(&fig);
+    assert!(
+        !report_dashed
+            .findings
+            .iter()
+            .any(|f| f.code == "cvd_palette_conflict"),
+        "distinct linestyle should clear cvd_palette_conflict, got {:?}",
+        report_dashed.findings
+    );
+}
+
+#[test]
+fn flags_rainbow_colormap_low_contrast_small_font_and_journal_width() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((12.0, 4.0)); // ~304.8 mm >> Nature 183 mm
+    fig.theme.font_size = 3.5;
+    fig.theme.title_size = 3.5;
+    fig.theme.title_color = Color::from_srgb_u8(230, 230, 230); // very low contrast on white
+    fig.axes[0].config.title = Some("Tiny Pale Title".to_string());
+    fig.axes[0].series.push(SeriesSpec::Image {
+        data: vec![0.0, 1.0, 2.0, 3.0],
+        nrows: 2,
+        ncols: 2,
+        extent: Some([0.0, 1.0, 0.0, 1.0]),
+        colormap: "jet".to_string(),
+        vmin: Some(0.0),
+        vmax: Some(3.0),
+        origin_lower: true,
+        interpolation: Interpolation::Nearest,
+        alpha: 1.0,
+        label: None,
+        zorder: 0,
+    });
+    fig.axes[0].annotations.push(AnnotationSpec {
+        text: "Tiny".to_string(),
+        x: 0.5,
+        y: 0.5,
+        color: Some(Color::from_srgb_u8(240, 240, 240)),
+        font_size: Some(3.0),
+        align: TextAlign::Center,
+        valign: plotato_style::TextVAlign::Center,
+        font_weight: FontWeight::Normal,
+        italic: false,
+        linespacing: None,
+        in_axes_fraction: true,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: None,
+        bbox_edgecolor: None,
+        bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
+    });
+
+    let opts = CheckOptions {
+        journal: Some("nature".to_string()),
+        ..CheckOptions::default()
+    };
+    let report = check_figure_with(&fig, &opts).unwrap();
+    let codes: HashSet<&str> = report.findings.iter().map(|f| f.code.as_str()).collect();
+    assert!(codes.contains("cvd_colormap_risk"), "codes={codes:?}");
+    assert!(codes.contains("low_text_contrast"), "codes={codes:?}");
+    assert!(codes.contains("font_too_small"), "codes={codes:?}");
+    assert!(codes.contains("journal_width_mismatch"), "codes={codes:?}");
+    assert!(codes.contains("missing_axis_labels"), "codes={codes:?}");
+    assert!(!report.ok);
+}
+
+#[test]
+fn rejects_invalid_options() {
+    let fig = FigureSpec::subplots(1, 1);
+    assert!(
+        check_figure_with(
+            &fig,
+            &CheckOptions {
+                journal: Some("not_a_journal".to_string()),
+                ..CheckOptions::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        check_figure_with(
+            &fig,
+            &CheckOptions {
+                cvd_severity: 1.5,
+                ..CheckOptions::default()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        check_figure_with(
+            &fig,
+            &CheckOptions {
+                cvd_severity: f64::NAN,
+                ..CheckOptions::default()
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn heatmap_annotations_resolve_actual_cell_backdrop() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].config.xlabel = Some("Col".to_string());
+    fig.axes[0].config.ylabel = Some("Row".to_string());
+    fig.axes[0].series.push(SeriesSpec::Image {
+        data: vec![0.0, 1.0, 1.0, 0.0],
+        nrows: 2,
+        ncols: 2,
+        extent: Some([-0.5, 1.5, -0.5, 1.5]),
+        colormap: "gray".to_string(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        origin_lower: true,
+        interpolation: Interpolation::Nearest,
+        alpha: 1.0,
+        label: None,
+        zorder: 0,
+    });
+    // White text on black cell (0,0), black text on white cell (1,0) -> high contrast!
+    for &(x, y, txt, col) in &[
+        (0.0, 0.0, "0", Color::WHITE),
+        (1.0, 0.0, "1", Color::BLACK),
+        (0.0, 1.0, "1", Color::BLACK),
+        (1.0, 1.0, "0", Color::WHITE),
+    ] {
+        fig.axes[0].annotations.push(AnnotationSpec {
+            text: txt.to_string(),
+            x,
+            y,
+            color: Some(col),
+            font_size: Some(8.0),
+            align: TextAlign::Center,
+            valign: plotato_style::TextVAlign::Center,
+            font_weight: FontWeight::Normal,
+            italic: false,
+            linespacing: None,
+            in_axes_fraction: false,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+        });
+    }
+    let report = check_figure(&fig);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.code == "low_text_contrast"),
+        "heatmap white-on-black cell text should not trigger low_text_contrast: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn nested_twin_panel_inset_rotated_y_pie_and_marker_differentiation() {
+    use plotato_core::{GridCell, InsetSpec, PanelSpec, Side};
+
+    // 1. Nested twin_x, panel, and inset are linted recursively
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].config.xlabel = Some("X".to_string());
+    fig.axes[0].config.ylabel = Some("Y".to_string());
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(0, 114, 178),
+        Some("Main"),
+        LineStyle::Solid,
+    ));
+
+    let make_bad_child = |id: usize| {
+        let mut child = AxesSpec::new(
+            id,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        child.series.push(make_line(
+            Color::from_srgb_u8(220, 30, 30),
+            Some("R"),
+            LineStyle::Solid,
+        ));
+        child.series.push(make_line(
+            Color::from_srgb_u8(30, 160, 40),
+            Some("G"),
+            LineStyle::Solid,
+        ));
+        child.annotations.push(AnnotationSpec {
+            text: "Tiny".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: Some(Color::WHITE),
+            font_size: Some(2.0),
+            align: TextAlign::Center,
+            valign: plotato_style::TextVAlign::Center,
+            font_weight: FontWeight::Normal,
+            italic: false,
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+        });
+        child
+    };
+
+    fig.axes[0].twin_x = Some(Box::new(make_bad_child(10)));
+    fig.axes[0].panels.push(PanelSpec {
+        side: Side::Right,
+        width_pt: 72.0,
+        pad_pt: 8.0,
+        share: false,
+        axes: Box::new(make_bad_child(11)),
+    });
+    fig.axes[0].insets.push(InsetSpec {
+        bounds_frac: [0.1, 0.1, 0.3, 0.3],
+        indicate_zoom: false,
+        indicator_color: Color::BLACK,
+        indicator_linewidth: None,
+        indicator_facecolor: None,
+        indicator_dashed: false,
+        axes: Box::new(make_bad_child(12)),
+    });
+
+    let report = check_figure(&fig);
+    let codes: HashSet<&str> = report.findings.iter().map(|f| f.code.as_str()).collect();
+    assert!(codes.contains("cvd_palette_conflict"));
+    assert!(codes.contains("font_too_small"));
+    assert!(codes.contains("low_text_contrast"));
+    assert_eq!(report.summary["series_count"], 7);
+
+    // 2. Rotated 90-degree y-tick labels trigger tick_label_overlap
+    let mut fig_y = FigureSpec::subplots(1, 1);
+    fig_y.size_in = Some((4.0, 2.5));
+    fig_y.axes[0].config.xlabel = Some("X".to_string());
+    fig_y.axes[0].config.ylabel = Some("Y".to_string());
+    fig_y.axes[0].config.tick_rotation_y = 90.0;
+    let ys: Vec<f64> = (0..10).map(|i| i as f64).collect();
+    fig_y.axes[0].config.yticks = Some(ys.clone());
+    fig_y.axes[0].config.yticklabels = Some((0..10).map(|i| format!("Long label {i}")).collect());
+    fig_y.axes[0].series.push(SeriesSpec::Line {
+        x: ys.clone(),
+        y: ys,
+        label: None,
+        color: Color::from_srgb_u8(0, 114, 178),
+        linewidth: 1.5,
+        linestyle: LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
+        marker: MarkerShape::None,
+        markersize: 4.0,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
+        alpha: 1.0,
+        step: StepMode::None,
+        zorder: 1,
+        bounds_override: None,
+        exclude_from_bounds: false,
+    });
+    assert!(
+        check_figure(&fig_y)
+            .findings
+            .iter()
+            .any(|f| f.code == "tick_label_overlap")
+    );
+
+    // 3. Directly labeled pie does NOT trigger legend_duplicate_or_unlabeled
+    let mut fig_pie = FigureSpec::subplots(1, 1);
+    fig_pie.axes[0].series.push(SeriesSpec::Pie {
+        values: vec![1.0, 2.0, 3.0],
+        labels: vec!["Apple".into(), "Berry".into(), "Cherry".into()],
+        colors: vec![
+            Color::from_srgb_u8(0, 114, 178),
+            Color::from_srgb_u8(230, 159, 0),
+            Color::from_srgb_u8(0, 158, 115),
+        ],
+        explode: vec![],
+        start_angle_deg: 0.0,
+        show_pct: false,
+        alpha: 1.0,
+        zorder: 1,
+    });
+    assert!(
+        !check_figure(&fig_pie)
+            .findings
+            .iter()
+            .any(|f| f.code == "legend_duplicate_or_unlabeled")
+    );
+
+    // 4. Marked line vs unmarked line clears cvd_palette_conflict
+    let mut fig_mk = FigureSpec::subplots(1, 1);
+    fig_mk.axes[0].config.xlabel = Some("X".to_string());
+    fig_mk.axes[0].config.ylabel = Some("Y".to_string());
+    let mut marked = make_line(
+        Color::from_srgb_u8(220, 30, 30),
+        Some("A"),
+        LineStyle::Solid,
+    );
+    if let SeriesSpec::Line { marker, .. } = &mut marked {
+        *marker = MarkerShape::Circle;
+    }
+    fig_mk.axes[0].series.push(marked);
+    fig_mk.axes[0].series.push(make_line(
+        Color::from_srgb_u8(30, 160, 40),
+        Some("B"),
+        LineStyle::Solid,
+    ));
+    fig_mk.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
+    assert!(
+        !check_figure(&fig_mk)
+            .findings
+            .iter()
+            .any(|f| f.code == "cvd_palette_conflict")
+    );
+}
