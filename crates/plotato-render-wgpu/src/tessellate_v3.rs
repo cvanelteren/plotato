@@ -1820,17 +1820,27 @@ fn push_taylor_marker(
         && let Some(shape_id) = marker_shape_id(marker)
     {
         let inst_start = sb.marker_instances.len() as u32;
-        let ec = edgecolor
-            .filter(|_| edgewidth.is_finite() && edgewidth > 0.0)
+        let explicit_ec = edgecolor
             .map(|c| color_to_arr(c, alpha))
+            .filter(|arr| arr[3] > 0.0);
+        let ec = explicit_ec
+            .filter(|_| edgewidth.is_finite() && edgewidth > 0.0)
             .unwrap_or([0.0; 4]);
         let ew = if ec[3] > 0.0 { edgewidth as f32 } else { 0.0 };
+        let raw_fill = color_to_arr(fill, alpha);
+        let eff_fill = if marker.is_stroke_only()
+            && let Some(ec_col) = explicit_ec
+        {
+            ec_col
+        } else {
+            raw_fill
+        };
         sb.marker_instances.push(MarkerInstance {
             cx: px as f32,
             cy: py as f32,
             radius: (0.5 * size) as f32,
             shape_id,
-            fill_color: color_to_arr(fill, alpha),
+            fill_color: eff_fill,
             edge_color: ec,
             edge_width: ew,
         });
@@ -2216,6 +2226,9 @@ pub(crate) fn tessellate_axes_taylor(
                 linestyle,
                 marker,
                 markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
                 alpha,
                 ..
             } => {
@@ -2262,6 +2275,13 @@ pub(crate) fn tessellate_axes_taylor(
                     }
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
+                    let m_fill = markerfacecolor.unwrap_or(*color);
+                    let m_edge = markeredgecolor.filter(|ec| ec.a > 0.0);
+                    let m_ew = match (m_edge, *markeredgewidth) {
+                        (Some(_), Some(w)) if w.is_finite() && w >= 0.0 => w,
+                        (Some(_), _) => sb.theme.patch_linewidth.max(0.8),
+                        (None, _) => 0.0,
+                    };
                     for i in 0..n {
                         if tm.contains_data(x[i], y[i])
                             && let Some((px, py)) = tm.map_xy(x[i], y[i])
@@ -2273,9 +2293,9 @@ pub(crate) fn tessellate_axes_taylor(
                                 px,
                                 py,
                                 *markersize,
-                                *color,
-                                None,
-                                0.0,
+                                m_fill,
+                                m_edge,
+                                m_ew,
                                 *alpha,
                             );
                         }

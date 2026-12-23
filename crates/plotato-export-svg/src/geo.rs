@@ -1428,6 +1428,9 @@ fn render_geo_series(
             capstyle,
             marker,
             markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
             alpha,
             ..
         } => {
@@ -1480,12 +1483,17 @@ fn render_geo_series(
                 }
             }
             if *marker != MarkerShape::None && *markersize > 0.0 {
+                let mfc = markerfacecolor.unwrap_or(*color);
+                let mec = *markeredgecolor;
+                let mew = markeredgewidth
+                    .filter(|w| w.is_finite() && *w >= 0.0)
+                    .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
                 for i in 0..n {
                     if let Some([px, py]) =
                         project_lonlat_shifted(x[i], y[i], projection, center_lon)
                         && let Some((sx, sy)) = mapper.map_point(px, py)
                     {
-                        push_marker(out, *marker, sx, sy, *markersize, *color, None, 0.0, *alpha);
+                        push_marker(out, *marker, sx, sy, *markersize, mfc, mec, mew, *alpha);
                     }
                 }
             }

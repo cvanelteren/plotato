@@ -1638,6 +1638,9 @@ pub(super) fn render_polar_series(
             linestyle,
             marker,
             markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
             alpha,
             ..
         } => {
@@ -1667,8 +1670,16 @@ pub(super) fn render_polar_series(
             }
             if *marker != MarkerShape::None && *markersize > 0.0 {
                 let r = 0.5 * *markersize;
+                let mfc_base = markerfacecolor.unwrap_or(*color);
+                let mfc = mfc_base.with_alpha(mfc_base.a * *alpha);
+                let mew = markeredgewidth
+                    .filter(|w| w.is_finite() && *w >= 0.0)
+                    .unwrap_or(if markeredgecolor.is_some() { 0.8 } else { 0.0 });
+                let medge = markeredgecolor
+                    .filter(|ec| ec.a > 0.0 && (mew > 0.0 || marker.is_stroke_only()))
+                    .map(|ec| (ec.with_alpha(ec.a * *alpha), mew));
                 for pt in mapped_pts {
-                    draw_marker(surface, pt[0], pt[1], r, *marker, c, None);
+                    draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
                 }
             }
         }
@@ -1701,63 +1712,100 @@ pub(super) fn render_polar_series(
             };
             let default_area = theme.marker_size * theme.marker_size;
             let edge = edgecolor
-                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
-                .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
+                .filter(|ec| ec.a > 0.0 && (*edgewidth > 0.0 || marker.is_stroke_only()))
+                .map(|ec| (ec.with_alpha(ec.a * *alpha), (*edgewidth).max(0.0)));
 
             if *marker != MarkerShape::None {
-                let is_stroke_only = matches!(
-                    marker,
-                    MarkerShape::Plus
-                        | MarkerShape::Cross
-                        | MarkerShape::TriDown
-                        | MarkerShape::TriUp
-                        | MarkerShape::TriLeft
-                        | MarkerShape::TriRight
-                );
-                let mut batcher =
-                    ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
-                for i in 0..n {
-                    let Some([px, py]) = polar_mapper.map_point(x[i], y[i]) else {
-                        continue;
-                    };
-                    let area = if sizes.is_empty() {
-                        default_area
-                    } else if sizes.len() == 1 {
-                        sizes[0]
-                    } else {
-                        sizes.get(i).copied().unwrap_or(default_area)
-                    };
-                    if !area.is_finite() || area <= 0.0 {
-                        continue;
-                    }
-                    let r = 0.5 * area.sqrt();
-                    let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
-                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                        if !val.is_finite() {
+                if marker.is_stroke_only() {
+                    let is_hv_line = matches!(marker, MarkerShape::HLine | MarkerShape::VLine);
+                    let mut batcher =
+                        StrokePathBatcher::with_capacity(if c_values.is_some() { 256 } else { 4 });
+                    let edge_w = edge.map(|(_, w)| w).unwrap_or(0.0);
+                    for i in 0..n {
+                        let Some([px, py]) = polar_mapper.map_point(x[i], y[i]) else {
+                            continue;
+                        };
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
                             continue;
                         }
-                        let base = cm.sample(color_norm.normalize(val, cmin, cmax));
-                        base.with_alpha(base.a * *alpha)
+                        let r = 0.5 * area.sqrt();
+                        let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                            let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                            if !val.is_finite() {
+                                continue;
+                            }
+                            let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                            base.with_alpha(base.a * *alpha)
+                        } else {
+                            color.with_alpha(color.a * *alpha)
+                        };
+                        let bucket_col =
+                            edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill);
+                        let sw = if is_hv_line {
+                            (r * 0.45).max(edge_w).max(0.8)
+                        } else {
+                            edge.filter(|(_, w)| *w > 0.0)
+                                .map(|(_, w)| w)
+                                .unwrap_or(1.1)
+                                .max(0.8)
+                        };
+                        push_marker_to_builder(
+                            batcher.bucket_mut(bucket_col, sw),
+                            px as f32,
+                            py as f32,
+                            r as f32,
+                            *marker,
+                        );
+                    }
+                    let cap = if is_hv_line {
+                        LineCap::Butt
                     } else {
-                        color.with_alpha(color.a * *alpha)
+                        LineCap::Round
                     };
-                    let bucket_col = if is_stroke_only {
-                        edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill)
-                    } else {
-                        fill
-                    };
-                    push_marker_to_builder(
-                        batcher.bucket_mut(bucket_col),
-                        px as f32,
-                        py as f32,
-                        r as f32,
-                        *marker,
-                    );
-                }
-                if is_stroke_only {
-                    let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
-                    batcher.flush_stroke(surface, sw);
+                    batcher.flush_stroke_cap(surface, cap);
                 } else {
+                    let mut batcher =
+                        ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                    for i in 0..n {
+                        let Some([px, py]) = polar_mapper.map_point(x[i], y[i]) else {
+                            continue;
+                        };
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let r = 0.5 * area.sqrt();
+                        let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                            let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                            if !val.is_finite() {
+                                continue;
+                            }
+                            let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                            base.with_alpha(base.a * *alpha)
+                        } else {
+                            color.with_alpha(color.a * *alpha)
+                        };
+                        push_marker_to_builder(
+                            batcher.bucket_mut(fill),
+                            px as f32,
+                            py as f32,
+                            r as f32,
+                            *marker,
+                        );
+                    }
                     batcher.flush_fill_stroke(surface, edge, None);
                 }
             }

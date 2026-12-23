@@ -606,6 +606,9 @@ fn render_polar_series(
             linestyle,
             marker,
             markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
             alpha,
             step,
             ..
@@ -619,6 +622,9 @@ fn render_polar_series(
                 *linestyle,
                 *marker,
                 *markersize,
+                *markerfacecolor,
+                *markeredgecolor,
+                *markeredgewidth,
                 *alpha,
                 *step,
                 mapper,
@@ -830,6 +836,9 @@ fn render_polar_line(
     linestyle: LineStyle,
     marker: MarkerShape,
     markersize: f64,
+    markerfacecolor: Option<Color>,
+    markeredgecolor: Option<Color>,
+    markeredgewidth: Option<f64>,
     alpha: f32,
     step: StepMode,
     mapper: &PolarMapper,
@@ -911,9 +920,14 @@ fn render_polar_line(
     }
 
     if marker != MarkerShape::None && markersize > 0.0 {
+        let mfc = markerfacecolor.unwrap_or(color);
+        let mec = markeredgecolor;
+        let mew = markeredgewidth
+            .filter(|w| w.is_finite() && *w >= 0.0)
+            .unwrap_or(if mec.is_some() { 0.8 } else { 0.0 });
         for i in 0..n {
             if let Some((px, py)) = mapper.map_point(theta[i], r[i]) {
-                push_marker(out, marker, px, py, markersize, color, None, 0.0, alpha);
+                push_marker(out, marker, px, py, markersize, mfc, mec, mew, alpha);
             }
         }
     }
@@ -1292,6 +1306,9 @@ fn render_polar_errorbar(
             LineStyle::Solid,
             MarkerShape::None,
             0.0,
+            None,
+            None,
+            None,
             alpha,
             StepMode::None,
             mapper,

@@ -85,6 +85,10 @@ const TOPIC_CATALOG: &[TopicEntry] = &[
             "barbs",
             "tricolor",
             "tricontour",
+            "marker",
+            "markershape",
+            "hline",
+            "vline",
         ],
     },
     TopicEntry {
@@ -411,6 +415,33 @@ fn topic_series() -> Value {
             {"name": "Barbs", "key_fields": ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder"]},
             {"name": "TriColor", "key_fields": ["x", "y", "z", "triangles", "colormap", "vmin", "vmax", "edgecolor", "edgewidth", "alpha", "label", "zorder"]},
             {"name": "TriContour", "key_fields": ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"]}
+        ],
+        "marker_shapes": [
+            {"json": "None", "aliases": ["", "none"], "stroke_only": false},
+            {"json": "Circle", "aliases": ["o", "circle"], "stroke_only": false},
+            {"json": "Square", "aliases": ["s", "square"], "stroke_only": false},
+            {"json": "TriangleUp", "aliases": ["^", "triangle_up"], "stroke_only": false},
+            {"json": "TriangleDown", "aliases": ["v", "triangle_down"], "stroke_only": false},
+            {"json": "TriangleRight", "aliases": [">", "triangle_right"], "stroke_only": false},
+            {"json": "TriangleLeft", "aliases": ["<", "triangle_left"], "stroke_only": false},
+            {"json": "Diamond", "aliases": ["D", "d", "diamond"], "stroke_only": false},
+            {"json": "Plus", "aliases": ["+", "plus"], "stroke_only": true},
+            {"json": "PlusFilled", "aliases": ["P", "plus_filled"], "stroke_only": false},
+            {"json": "Cross", "aliases": ["x", "cross"], "stroke_only": true},
+            {"json": "XFilled", "aliases": ["X", "x_filled"], "stroke_only": false},
+            {"json": "Star", "aliases": ["*", "star"], "stroke_only": false},
+            {"json": "Pentagon", "aliases": ["p", "pentagon"], "stroke_only": false},
+            {"json": "Hexagon", "aliases": ["h", "H", "hexagon"], "stroke_only": false},
+            {"json": "Octagon", "aliases": ["8", "octagon"], "stroke_only": false},
+            {"json": "Point", "aliases": [".", "point"], "stroke_only": false},
+            {"json": "Pixel", "aliases": [",", "pixel"], "stroke_only": false},
+            {"json": "HalfCircleLeft", "aliases": ["half", "half_circle_left"], "stroke_only": false},
+            {"json": "HLine", "aliases": ["_", "hline", "h_line", "h-line"], "stroke_only": true},
+            {"json": "VLine", "aliases": ["|", "vline", "v_line", "v-line"], "stroke_only": true},
+            {"json": "TriDown", "aliases": ["1", "tri_down"], "stroke_only": true},
+            {"json": "TriUp", "aliases": ["2", "tri_up"], "stroke_only": true},
+            {"json": "TriLeft", "aliases": ["3", "tri_left"], "stroke_only": true},
+            {"json": "TriRight", "aliases": ["4", "tri_right"], "stroke_only": true}
         ],
         "color_format": {"r": 0.0, "g": 0.447, "b": 0.698, "a": 1.0}
     })
@@ -869,5 +900,28 @@ mod tests {
             fig.validate()
                 .unwrap_or_else(|e| panic!("SeriesSpec::{name} failed FigureSpec::validate: {e}"));
         }
+
+        let marker_shapes = doc["marker_shapes"].as_array().unwrap();
+        assert_eq!(marker_shapes.len(), 25);
+        for ms in marker_shapes {
+            let parsed: MarkerShape =
+                serde_json::from_value(ms["json"].clone()).unwrap_or_else(|e| {
+                    panic!("MarkerShape {:?} failed deserialization: {e}", ms["json"])
+                });
+            assert_eq!(
+                parsed.is_stroke_only(),
+                ms["stroke_only"].as_bool().unwrap()
+            );
+            for alias in ms["aliases"].as_array().unwrap() {
+                let a = alias.as_str().unwrap();
+                assert_eq!(
+                    MarkerShape::from_str_spec(a),
+                    Some(parsed),
+                    "alias {a:?} did not resolve to {parsed:?}"
+                );
+            }
+        }
+        assert!(marker_shapes.iter().any(|m| m["json"] == "HLine"));
+        assert!(marker_shapes.iter().any(|m| m["json"] == "VLine"));
     }
 }

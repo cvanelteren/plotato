@@ -962,7 +962,7 @@ def test_v02_color_norms_and_mathtext() -> None:
     assert '<tspan font-style="italic">β</tspan>₀' in svg
     assert "≤" in svg
     assert "∞" in svg
-    assert 'Δ <tspan font-style="italic">T</tspan>' in svg
+    assert 'Δ<tspan font-style="italic">T</tspan>' in svg
     assert "±" in svg
     assert "°C" in svg
     assert '<tspan font-style="italic">σᵢ</tspan>' in svg

@@ -1912,6 +1912,9 @@ pub(crate) fn tessellate_axes_polar(
                 linestyle,
                 marker,
                 markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
                 alpha,
                 ..
             } => {
@@ -1941,11 +1944,26 @@ pub(crate) fn tessellate_axes_polar(
                     }
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
+                    let m_fill = markerfacecolor.unwrap_or(*color);
+                    let m_edge = markeredgecolor.filter(|ec| ec.a > 0.0);
+                    let m_ew = match (m_edge, *markeredgewidth) {
+                        (Some(_), Some(w)) if w.is_finite() && w >= 0.0 => w,
+                        (Some(_), _) => sb.theme.patch_linewidth.max(0.8),
+                        (None, _) => 0.0,
+                    };
                     if sb.options.instanced_markers
                         && let Some(shape_id) = marker_shape_id(*marker)
                     {
                         let inst_start = sb.marker_instances.len() as u32;
-                        let fill = color_to_arr(*color, *alpha);
+                        let raw_fill = color_to_arr(m_fill, *alpha);
+                        let edge = m_edge
+                            .map(|ec| color_to_arr(ec, *alpha))
+                            .unwrap_or([0.0; 4]);
+                        let fill = if marker.is_stroke_only() && edge[3] > 0.0 {
+                            edge
+                        } else {
+                            raw_fill
+                        };
                         let rad = (0.5 * *markersize) as f32;
                         for i in 0..n {
                             if (is_full_circle || theta_in_sector(x[i], th_lo_rad, th_hi_rad))
@@ -1957,8 +1975,8 @@ pub(crate) fn tessellate_axes_polar(
                                     radius: rad,
                                     shape_id,
                                     fill_color: fill,
-                                    edge_color: [0.0; 4],
-                                    edge_width: 0.0,
+                                    edge_color: edge,
+                                    edge_width: m_ew as f32,
                                 });
                             }
                         }
@@ -1974,9 +1992,9 @@ pub(crate) fn tessellate_axes_polar(
                                     px,
                                     py,
                                     *markersize,
-                                    *color,
-                                    None,
-                                    0.0,
+                                    m_fill,
+                                    m_edge,
+                                    m_ew,
                                     *alpha,
                                 );
                             }
@@ -2018,9 +2036,11 @@ pub(crate) fn tessellate_axes_polar(
                     && let Some(shape_id) = marker_shape_id(*marker)
                 {
                     let inst_start = sb.marker_instances.len() as u32;
-                    let ec_arr = edgecolor
-                        .filter(|_| edgewidth.is_finite() && *edgewidth > 0.0)
+                    let explicit_ec = edgecolor
                         .map(|ec| color_to_arr(ec, *alpha))
+                        .filter(|arr| arr[3] > 0.0);
+                    let ec_arr = explicit_ec
+                        .filter(|_| edgewidth.is_finite() && *edgewidth > 0.0)
                         .unwrap_or([0.0; 4]);
                     let ew = if ec_arr[3] > 0.0 {
                         *edgewidth as f32
@@ -2053,12 +2073,20 @@ pub(crate) fn tessellate_axes_polar(
                         } else {
                             *color
                         };
+                        let raw_fill = color_to_arr(pt_col, *alpha);
+                        let eff_fill = if marker.is_stroke_only()
+                            && let Some(ec) = explicit_ec
+                        {
+                            ec
+                        } else {
+                            raw_fill
+                        };
                         sb.marker_instances.push(MarkerInstance {
                             cx: px as f32,
                             cy: py as f32,
                             radius: (0.5 * area.sqrt()) as f32,
                             shape_id,
-                            fill_color: color_to_arr(pt_col, *alpha),
+                            fill_color: eff_fill,
                             edge_color: ec_arr,
                             edge_width: ew,
                         });
@@ -3770,6 +3798,9 @@ pub(crate) fn tessellate_axes_geo(
                 linestyle,
                 marker,
                 markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
                 alpha,
                 ..
             } => {
@@ -3789,6 +3820,13 @@ pub(crate) fn tessellate_axes_geo(
                     }
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
+                    let m_fill = markerfacecolor.unwrap_or(*color);
+                    let m_edge = markeredgecolor.filter(|ec| ec.a > 0.0);
+                    let m_ew = match (m_edge, *markeredgewidth) {
+                        (Some(_), Some(w)) if w.is_finite() && w >= 0.0 => w,
+                        (Some(_), _) => sb.theme.patch_linewidth.max(0.8),
+                        (None, _) => 0.0,
+                    };
                     for &(lon, lat) in &lonlat_pts {
                         if let Some([mx, my]) =
                             project_lonlat_shifted(lon, lat, projection, center_lon)
@@ -3799,9 +3837,9 @@ pub(crate) fn tessellate_axes_geo(
                                 px,
                                 py,
                                 *markersize,
-                                *color,
-                                None,
-                                0.0,
+                                m_fill,
+                                m_edge,
+                                m_ew,
                                 *alpha,
                             );
                         }
@@ -3842,9 +3880,11 @@ pub(crate) fn tessellate_axes_geo(
                     && let Some(shape_id) = marker_shape_id(*marker)
                 {
                     let inst_start = sb.marker_instances.len() as u32;
-                    let ec_arr = edgecolor
-                        .filter(|_| edgewidth.is_finite() && *edgewidth > 0.0)
+                    let explicit_ec = edgecolor
                         .map(|ec| color_to_arr(ec, *alpha))
+                        .filter(|arr| arr[3] > 0.0);
+                    let ec_arr = explicit_ec
+                        .filter(|_| edgewidth.is_finite() && *edgewidth > 0.0)
                         .unwrap_or([0.0; 4]);
                     let ew = if ec_arr[3] > 0.0 {
                         *edgewidth as f32
@@ -3879,12 +3919,20 @@ pub(crate) fn tessellate_axes_geo(
                         } else {
                             *color
                         };
+                        let raw_fill = color_to_arr(pt_col, *alpha);
+                        let eff_fill = if marker.is_stroke_only()
+                            && let Some(ec) = explicit_ec
+                        {
+                            ec
+                        } else {
+                            raw_fill
+                        };
                         sb.marker_instances.push(MarkerInstance {
                             cx: px as f32,
                             cy: py as f32,
                             radius: (0.5 * area.sqrt()) as f32,
                             shape_id,
-                            fill_color: color_to_arr(pt_col, *alpha),
+                            fill_color: eff_fill,
                             edge_color: ec_arr,
                             edge_width: ew,
                         });

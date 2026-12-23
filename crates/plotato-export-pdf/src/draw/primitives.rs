@@ -340,11 +340,43 @@ impl ColorPathBatcher {
             }
         }
     }
+}
 
-    pub(super) fn flush_stroke(self, surface: &mut Surface<'_>, width: f64) {
-        for (color, pb) in self.buckets {
+/// Groups stroke-only paths by `(color, quantized_width)` so mixed-size scatter markers
+/// (e.g. `s=[36, 1600]` with `HLine`/`VLine`) each stroke with their own width while
+/// uniform-size series still collapse into a single PDF draw call per color.
+pub(super) struct StrokePathBatcher {
+    index: std::collections::HashMap<([u8; 4], u32), usize>,
+    buckets: Vec<(Color, f64, PathBuilder)>,
+}
+
+impl StrokePathBatcher {
+    pub(super) fn with_capacity(cap: usize) -> Self {
+        Self {
+            index: std::collections::HashMap::with_capacity(cap),
+            buckets: Vec::with_capacity(cap),
+        }
+    }
+
+    #[inline]
+    pub(super) fn bucket_mut(&mut self, color: Color, width: f64) -> &mut PathBuilder {
+        let w_q = (width.max(0.0) * 100.0).round() as u32;
+        let key = (color.to_rgba8(), w_q);
+        if let Some(&idx) = self.index.get(&key) {
+            &mut self.buckets[idx].2
+        } else {
+            let idx = self.buckets.len();
+            self.index.insert(key, idx);
+            self.buckets
+                .push((color, (w_q as f64) * 0.01, PathBuilder::new()));
+            &mut self.buckets[idx].2
+        }
+    }
+
+    pub(super) fn flush_stroke_cap(self, surface: &mut Surface<'_>, cap: LineCap) {
+        for (color, width, pb) in self.buckets {
             if let Some(path) = pb.finish()
-                && let Some(s) = make_stroke(color, width, &[], LineCap::Round, LineJoin::Round)
+                && let Some(s) = make_stroke(color, width, &[], cap, LineJoin::Round)
             {
                 surface.set_fill(None);
                 surface.set_stroke(Some(s));
@@ -410,13 +442,12 @@ pub(super) fn rasterize_dense_scatter_to_pdf<I>(
     let mut buf = vec![0_u8; w * h * 4];
     let edge_rgba = edge.map(|(ec, ew)| {
         let [er, eg, eb, ea] = ec.to_rgba8();
-        (
-            er as u32,
-            eg as u32,
-            eb as u32,
-            ea as u32,
-            (ew * s_avg).max(0.75) as f32,
-        )
+        let ew_px = if ew > 0.0 {
+            (ew * s_avg).max(0.75) as f32
+        } else {
+            0.0
+        };
+        (er as u32, eg as u32, eb as u32, ea as u32, ew_px)
     });
 
     let mut any_drawn = false;
@@ -428,7 +459,8 @@ pub(super) fn rasterize_dense_scatter_to_pdf<I>(
         let px = ((cx - plot_box.x) * sx) as f32;
         let py = ((cy - plot_box.y) * sy) as f32;
         let rp = (r_pt * s_avg).max(0.5) as f32;
-        let pad = rp + edge_rgba.map(|e| e.4).unwrap_or(0.0) + 1.5;
+        let min_stroke_half = 0.5 * (rp * 0.45).max((0.8 * s_avg) as f32);
+        let pad = rp.max(min_stroke_half) + edge_rgba.map(|e| e.4).unwrap_or(0.0) + 1.5;
 
         let x0 = ((px - pad).floor() as isize).max(0) as usize;
         let x1 = ((px + pad).ceil() as isize).min((w - 1) as isize);
@@ -580,10 +612,9 @@ pub(super) fn rasterize_dense_scatter_to_pdf<I>(
                     .filter(|e| e.3 > 0)
                     .map(|(er, eg, eb, ea, _)| (er, eg, eb, ea))
                     .unwrap_or((fr, fg, fb, fa));
-                let half_t = edge_rgba
-                    .map(|e| 0.5 * e.4)
-                    .unwrap_or((0.55 * s_avg) as f32)
-                    .max(0.6);
+                let edge_w_px = edge_rgba.map(|e| e.4).unwrap_or(0.0);
+                let stroke_w_px = (rp * 0.45).max(edge_w_px).max((0.8 * s_avg) as f32);
+                let half_t = 0.5 * stroke_w_px;
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
                     let row = iy * w;
@@ -893,16 +924,12 @@ pub(super) fn push_marker_to_builder(
         }
         MarkerShape::HalfCircleLeft => push_half_circle_left_path(pb, x, y, r),
         MarkerShape::HLine => {
-            let hh = (r * 0.22).max(0.4);
-            if let Some(kr) = KRect::from_xywh(x - r, y - hh, 2.0 * r, 2.0 * hh) {
-                pb.push_rect(kr);
-            }
+            pb.move_to(x - r, y);
+            pb.line_to(x + r, y);
         }
         MarkerShape::VLine => {
-            let hw = (r * 0.22).max(0.4);
-            if let Some(kr) = KRect::from_xywh(x - hw, y - r, 2.0 * hw, 2.0 * r) {
-                pb.push_rect(kr);
-            }
+            pb.move_to(x, y - r);
+            pb.line_to(x, y + r);
         }
         MarkerShape::XFilled => {
             let h = r * 0.5;
@@ -1208,9 +1235,8 @@ pub(super) fn draw_marker(
             );
         }
         MarkerShape::HLine => {
-            let sw = edge
-                .map(|(_, w)| w)
-                .unwrap_or((radius * 0.45).max(1.1))
+            let sw = (radius * 0.45)
+                .max(edge.map(|(_, w)| w).unwrap_or(0.0))
                 .max(0.8);
             let col = edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill);
             stroke_line(
@@ -1226,9 +1252,8 @@ pub(super) fn draw_marker(
             );
         }
         MarkerShape::VLine => {
-            let sw = edge
-                .map(|(_, w)| w)
-                .unwrap_or((radius * 0.45).max(1.1))
+            let sw = (radius * 0.45)
+                .max(edge.map(|(_, w)| w).unwrap_or(0.0))
                 .max(0.8);
             let col = edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill);
             stroke_line(

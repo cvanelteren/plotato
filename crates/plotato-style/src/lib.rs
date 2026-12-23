@@ -33,6 +33,8 @@ pub use fonts::{
 #[doc(hidden)]
 pub use heros_metrics::CanonicalFontMetricsGuard;
 pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
+#[doc(hidden)]
+pub use mathtext::command_terminating_space_len;
 pub use mathtext::{
     MathRun, MathRunStyle, format_mathtext, is_combining_mark, is_math_alphanumeric_char,
     is_math_symbol_fallback_char, parse_mathtext_lines, parse_mathtext_runs,
