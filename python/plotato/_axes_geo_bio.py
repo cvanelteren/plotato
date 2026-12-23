@@ -1,0 +1,1843 @@
+"""Cartographic, WCS astronomy, dynamical systems, scientific projection, chemistry, and biosciences methods for Plotato Axes."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from ._axes_helpers import Mappable, _coerce_single_color, _format_xarray_label
+from ._typing import BasemapName, ScalebarUnits, StabilityKind
+from .colors import Colormap, parse_color_rgba, rgba_to_hex
+from .wcs import WcsCoordsProxy, WcsOverlayProxy, WcsTransform, _to_deg
+
+if TYPE_CHECKING:
+    from .axes import Axes
+
+
+class _AxesGeoBioMixin:
+    """Cartographic, WCS astronomy, dynamical systems, scientific projection, chemistry, and biosciences methods for Plotato Axes."""
+
+    def _is_geo_projection(self) -> bool:
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
+            proj = ax_d.get("projection") if isinstance(ax_d, dict) else None
+            return isinstance(proj, dict) and "Geo" in proj
+        except Exception:
+            pass
+        p = self.projection
+        return p not in (
+            "2d",
+            "twod",
+            "3d",
+            "threed",
+            "polar",
+            "cartesian",
+            "rectilinear",
+            "ternary",
+            "taylor",
+        )
+
+    def _geo_projection_info(
+        self,
+    ) -> tuple[str, tuple[float, float] | None, tuple[float, float] | None]:
+        """Return `(geo_projection_kind, lonlim, latlim)` from this axes' Rust spec."""
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
+            proj = ax_d.get("projection") if isinstance(ax_d, dict) else None
+            if isinstance(proj, dict) and "Geo" in proj:
+                g = proj["Geo"]
+                pk = g.get("projection", "Equirectangular")
+                if isinstance(pk, dict) and pk:
+                    kind = next(iter(pk.keys())).lower()
+                else:
+                    kind = str(pk).lower()
+                ll = g.get("lonlim")
+                la = g.get("latlim")
+                lonlim = (
+                    (float(ll[0]), float(ll[1]))
+                    if (isinstance(ll, (list, tuple)) and len(ll) == 2)
+                    else None
+                )
+                latlim = (
+                    (float(la[0]), float(la[1]))
+                    if (isinstance(la, (list, tuple)) and len(la) == 2)
+                    else None
+                )
+                return (kind, lonlim, latlim)
+        except Exception:
+            pass
+        return ("", None, None)
+
+    def coastlines(self, resolution: str = "110m", **kwargs: Any) -> Axes:
+        """Draw geographic coastlines (Cartopy-compatible alias for `ax.format(coast=True)`)."""
+        self.format(coast=True)
+        return self
+
+    def fixed_points(
+        self,
+        x: Any,
+        y: Any,
+        stability: StabilityKind | Sequence[StabilityKind] | Any,
+        *,
+        labels: Sequence[str | None] | None = None,
+        color: Any = None,
+        bifurcation_color: Any = None,
+        s: float = 48.0,
+        size: float | None = None,
+        edgewidth: float = 1.6,
+        fontsize: float = 8.5,
+        show_legend: bool | None = None,
+        stable_label: str = "Stable",
+        unstable_label: str = "Unstable",
+        saddle_label: str = "Saddle / half-stable",
+        bifurcation_label: str = "Bifurcation",
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot Strogatz-style equilibrium and bifurcation markers on a phase portrait.
+
+        Parameters
+        ----------
+        x, y : array-like
+            Equilibrium point coordinates.
+        stability : sequence of {"stable", "unstable", "saddle", "bifurcation"}
+            Stability classification drawn as filled circle, open circle, half-filled
+            circle, or diamond respectively.
+        labels : sequence of str or None, optional
+            Optional inline point labels.
+        s : float, default 48.0
+            Marker area in ``pt**2``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.fixed_points([-1, 0, 1], [0, 0, 0], ["stable", "unstable", "stable"])
+        """
+        eff_size = float(size) if size is not None else float(s)
+        want_legend = legend is not None and legend is not False
+        eff_show_legend = (
+            bool(show_legend) if show_legend is not None else bool(want_legend)
+        )
+        lbl_list = (
+            [None if item is None else str(item) for item in labels]
+            if labels is not None
+            else None
+        )
+        self._handle.add_fixed_points(
+            self._id,
+            x,
+            y,
+            stability,
+            labels=lbl_list,
+            color=_coerce_single_color(color),
+            bifurcation_color=_coerce_single_color(bifurcation_color),
+            marker_size=eff_size,
+            edge_width=float(edgewidth),
+            label_fontsize=float(fontsize),
+            show_legend=eff_show_legend,
+            stable_label=str(stable_label),
+            unstable_label=str(unstable_label),
+            saddle_label=str(saddle_label),
+            bifurcation_label=str(bifurcation_label),
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if want_legend:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
+    equilibria = fixed_points
+
+    def bifurcation(
+        self,
+        x: Any,
+        y: Any,
+        stable: Any,
+        *,
+        color: Any = None,
+        unstable_color: Any = None,
+        lw: float = 2.0,
+        linewidth: float | None = None,
+        unstable_ls: str = "--",
+        unstable_linestyle: str | None = None,
+        mark_bifurcations: bool = True,
+        bifurcation_color: Any = None,
+        bifurcation_size: float = 48.0,
+        label: str | None = None,
+        stable_label: str | None = "Stable",
+        unstable_label: str | None = "Unstable",
+        alpha: float = 1.0,
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot a bifurcation diagram branch split into solid (stable) and dashed (unstable) curves.
+
+        Parameters
+        ----------
+        x : array-like
+            Control / bifurcation parameter values.
+        y : array-like
+            Equilibrium branch values along ``x``.
+        stable : array-like of bool
+            Boolean mask indicating stable (solid) vs unstable (dashed) segments.
+        mark_bifurcations : bool, default True
+            Automatically highlight stability-change transitions with diamond markers.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.bifurcation(r, x_star, stable=(r < 0))
+        """
+        eff_lw = float(linewidth) if linewidth is not None else float(lw)
+        eff_uls = (
+            str(unstable_linestyle)
+            if unstable_linestyle is not None
+            else str(unstable_ls)
+        )
+        eff_stable_label = (
+            str(label)
+            if (label is not None and stable_label == "Stable")
+            else (str(stable_label) if stable_label is not None else None)
+        )
+        eff_unstable_label = str(unstable_label) if unstable_label is not None else None
+        self._handle.add_bifurcation(
+            self._id,
+            x,
+            y,
+            stable,
+            color=_coerce_single_color(color),
+            unstable_color=_coerce_single_color(unstable_color),
+            linewidth=eff_lw,
+            unstable_linestyle=eff_uls,
+            mark_bifurcations=bool(mark_bifurcations),
+            bifurcation_color=_coerce_single_color(bifurcation_color),
+            bifurcation_size=float(bifurcation_size),
+            stable_label=eff_stable_label,
+            unstable_label=eff_unstable_label,
+            alpha=float(alpha),
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if legend is not None and legend is not False:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
+    def trajectory(
+        self,
+        x: Any,
+        y: Any,
+        *,
+        color: Any = None,
+        lw: float = 1.6,
+        linewidth: float | None = None,
+        ls: str = "-",
+        linestyle: str | None = None,
+        alpha: float = 0.9,
+        arrows: int = 3,
+        n_arrows: int | None = None,
+        arrow_positions: Any = None,
+        arrow_size: float = 7.0,
+        start_marker: bool = False,
+        end_marker: bool = False,
+        label: str | None = None,
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot a NaN-safe phase-space trajectory with arc-length-spaced directional arrows.
+
+        Parameters
+        ----------
+        x, y : array-like
+            Ordered state-space trajectory coordinates (NaNs split discontinuous segments).
+        arrows : int, default 3
+            Number of evenly spaced directional arrowheads along the curve.
+        start_marker, end_marker : bool, default False
+            Mark the initial and/or terminal point of the trajectory.
+        color, lw, ls, label : Any, optional
+            Line styling and legend label.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.trajectory(x_t, y_t, arrows=4, start_marker=True)
+        """
+        eff_lw = float(linewidth) if linewidth is not None else float(lw)
+        eff_ls = str(linestyle) if linestyle is not None else str(ls)
+        eff_n_arrows = int(n_arrows) if n_arrows is not None else int(arrows)
+        self._handle.add_trajectory(
+            self._id,
+            x,
+            y,
+            color=_coerce_single_color(color),
+            linewidth=eff_lw,
+            linestyle=eff_ls,
+            alpha=float(alpha),
+            n_arrows=eff_n_arrows,
+            arrow_positions=arrow_positions,
+            arrow_size=float(arrow_size),
+            start_marker=bool(start_marker),
+            end_marker=bool(end_marker),
+            label=str(label) if label is not None else None,
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if legend is not None and legend is not False:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
+    def choropleth(
+        self,
+        geometries: Any,
+        values: Any = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Draw color-mapped geographic polygons on Cartesian or projected geo axes.
+
+        Supports pure-Rust Natural Earth 110m country choropleths (``country=True``),
+        pure-Rust GeoJSON choropleths (GeoJSON string/path + property name),
+        GeoDataFrames, and raw polygon rings.
+
+        Parameters
+        ----------
+        geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon specs
+            Country value mapping/codes (with ``country=True``), GeoJSON string/path,
+            GeoDataFrame, or polygon rings.
+        values : array-like or str, optional
+            Scalar values per geometry, a GeoJSON/GeoDataFrame property name, or
+            omitted when ``geometries`` is a country-to-value mapping.
+        **kwargs : Any
+            Optional ``country``, ``cmap``, ``vmin``, ``vmax``, ``edgecolor``,
+            ``edgewidth``, ``alpha``, ``missing_kw``, ``colorbar``, ``colorbar_kw``,
+            ``label``, and ``zorder``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.choropleth({"USA": 82, "FRA": 74, "NOR": 91}, country=True, cmap="Viridis")
+        """
+        from . import extra_plots as _extra_plots
+
+        return _extra_plots.choropleth(self, geometries, values, **kwargs)
+
+    def geo_raster(
+        self,
+        data: Any,
+        *,
+        extent: Sequence[float] | None = None,
+        lon: Any = None,
+        lat: Any = None,
+        crs: Any = None,
+        affine: Sequence[float] | None = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        interp: str = "bilinear",
+        nodata: float | None = None,
+        out_shape: tuple[int, int] = (256, 512),
+        alpha: float = 1.0,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Reproject and display a geospatial raster across all 51 built-in projections.
+
+        Accepts a 2D scalar NumPy array, 3D RGB/RGBA NumPy array, ``xarray.DataArray``
+        (with automatic lon/lat coordinate, CRS/CF ``grid_mapping``, and nodata detection),
+        or a path to a ``.tif``/``.tiff`` GeoTIFF file. Outside-projection, outside-limb,
+        and nodata pixels render 100% transparently across SVG, PDF, CPU PNG, and WGPU.
+
+        Parameters
+        ----------
+        data : 2D/3D array-like, xarray.DataArray, or str/Path
+            Scalar raster ``(nrows, ncols)``, RGB/RGBA raster ``(nrows, ncols, 3|4)``,
+            ``xarray.DataArray``, or path to a GeoTIFF file.
+        extent : tuple of 4 floats, optional
+            Source raster bounds ``(xmin, xmax, ymin, ymax)`` in source CRS units
+            (degrees for geographic CRS; meters for projected CRS such as UTM, Web
+            Mercator, or Polar Stereographic). Supports both ``[-180, 180]`` and
+            ``[0, 360]`` longitudes and descending latitude rows.
+        lon, lat : 1D array-like, optional
+            1D x/longitude and y/latitude coordinate center arrays (in source CRS units)
+            used to infer ``extent`` and north-up row orientation when ``extent`` is omitted.
+        crs : str, Mapping, or CRS-like, optional
+            Source Coordinate Reference System (e.g. ``"EPSG:4326"``, ``"EPSG:32631"``,
+            ``"EPSG:3857"``, ``"EPSG:3413"``, ``"EPSG:3031"``, WKT, PROJ4, CF dict, or
+            ``pyproj.CRS``). Overrides any CRS embedded in a GeoTIFF or ``xarray.DataArray``.
+            Built-in CRSs run single-pass in pure Rust; exotic CRSs use ``pyproj`` when installed.
+        affine : sequence of 6 floats, optional
+            6-element GDAL/GeoTIFF affine geotransform
+            ``[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`` in source CRS units
+            (mapping pixel corner ``(col, row)`` via
+            ``x = origin_x + col*px_x + row*rot_x``, ``y = origin_y + col*rot_y + row*px_y``).
+            Handles north-up, south-up, westward, and rotated/sheared rasters directly.
+        cmap : str or Colormap, default "Viridis"
+            Colormap applied to scalar rasters.
+        vmin, vmax : float, optional
+            Explicit normalization limits for scalar rasters.
+        interp : {"bilinear", "nearest"}, default "bilinear"
+            Resampling kernel used by the pure-Rust inverse-projection reprojector.
+        nodata : float, optional
+            Sentinel nodata value masked to transparent alongside ``NaN``/``Inf``.
+        out_shape : tuple of (int, int), default (256, 512)
+            Output projected raster resolution ``(out_rows, out_cols)``.
+        alpha : float, default 1.0
+            Global raster opacity in ``[0, 1]``.
+        colorbar : bool or str, default False
+            If truthy, attach a colorbar (or place at the specified side string).
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional series label.
+        zorder : int, optional
+            Drawing layer order.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.geo_raster(grid, extent=(-180, 180, -90, 90), cmap="Viridis")
+        >>> ax.colorbar(m)
+        """
+        import os
+
+        from . import geo_io as _geo_io
+
+        auto_cbar_label: str | None = None
+        detected_extent: tuple[float, float, float, float] | None = None
+        detected_nodata: float | None = None
+        detected_crs: Any = None
+        detected_source_crs: str | None = None
+        detected_affine: list[float] | None = None
+        detected_rotated = False
+
+        band = kwargs.pop("band", None)
+        prefer_rasterio = kwargs.pop("prefer_rasterio", True)
+
+        if isinstance(data, (str, os.PathLike)):
+            arr, detected_extent, meta = _geo_io.load_geotiff(
+                data,
+                band=band,
+                prefer_rasterio=bool(prefer_rasterio),
+                allow_projected=True,
+            )
+            detected_nodata = meta.get("nodata")
+            detected_crs = meta.get("crs")
+            detected_source_crs = meta.get("source_crs")
+            detected_rotated = bool(meta.get("is_rotated", False))
+            if detected_rotated and meta.get("affine") is not None:
+                detected_affine = [float(v) for v in meta["affine"]]
+        elif _geo_io._is_xarray_dataarray(data):
+            meta_xr = _geo_io.detect_xarray_geo_metadata(
+                data,
+                orient_lon=(lon is None),
+                orient_lat=(lat is None),
+                crs=crs,
+                affine=affine,
+            )
+            arr = meta_xr["data"]
+            detected_extent = meta_xr["extent"]
+            detected_nodata = meta_xr["nodata"]
+            detected_crs = meta_xr["crs"]
+            detected_source_crs = meta_xr.get("source_crs")
+            detected_rotated = bool(meta_xr.get("is_rotated", False))
+            if detected_rotated and meta_xr.get("affine") is not None:
+                detected_affine = [float(v) for v in meta_xr["affine"]]
+            auto_cbar_label = _format_xarray_label(data)
+        else:
+            arr = np.asarray(data)
+
+        if arr.ndim not in (2, 3):
+            raise ValueError(
+                f"geo_raster() expects a 2D scalar or 3D RGB/RGBA array, got {arr.ndim}D"
+            )
+
+        eff_crs = crs if crs is not None else detected_crs
+        eff_is_geo = _geo_io._is_geographic_crs(eff_crs)
+        if crs is not None:
+            eff_source_crs = _geo_io.parse_builtin_crs(crs)
+        elif eff_crs is not None:
+            eff_source_crs = (
+                detected_source_crs
+                if detected_source_crs is not None
+                else _geo_io.parse_builtin_crs(eff_crs)
+            )
+        else:
+            eff_source_crs = "EPSG:4326"
+        if not eff_is_geo and eff_source_crs == "EPSG:4326":
+            eff_source_crs = None
+
+        eff_affine: list[float] | None = None
+        if affine is not None:
+            if len(affine) != 6:
+                raise ValueError(
+                    f"affine must have 6 elements [origin_x, px_x, rot_x, origin_y, rot_y, px_y], got {len(affine)}"
+                )
+            eff_affine = [float(v) for v in affine]
+        elif detected_affine is not None:
+            eff_affine = detected_affine
+
+        # Infer extent & north-up orientation from explicit 1D lon/lat arrays if given.
+        if lon is not None and lat is not None:
+            raw_lon = np.asarray(lon, dtype=np.float64).ravel()
+            lon_arr = _geo_io._unwrap_lon_centers(raw_lon) if eff_is_geo else raw_lon
+            lat_arr = np.asarray(lat, dtype=np.float64).ravel()
+            if lon_arr.size < 2 or lat_arr.size < 2:
+                raise ValueError("lon and lat arrays must have at least 2 elements")
+            if lon_arr[0] > lon_arr[-1]:
+                arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
+                lon_arr = lon_arr[::-1]
+            if lat_arr[0] < lat_arr[-1]:
+                arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
+                lat_arr = lat_arr[::-1]
+            lon_lo, lon_hi = _geo_io._centers_to_extent_1d(lon_arr)
+            lat_lo, lat_hi = _geo_io._centers_to_extent_1d(lat_arr)
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
+        elif lon is not None:
+            raw_lon = np.asarray(lon, dtype=np.float64).ravel()
+            lon_arr = _geo_io._unwrap_lon_centers(raw_lon) if eff_is_geo else raw_lon
+            if lon_arr.size < 2:
+                raise ValueError("lon array must have at least 2 elements")
+            if lon_arr[0] > lon_arr[-1]:
+                arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
+                lon_arr = lon_arr[::-1]
+            lon_lo, lon_hi = _geo_io._centers_to_extent_1d(lon_arr)
+            lat_lo, lat_hi = (
+                (detected_extent[2], detected_extent[3])
+                if detected_extent is not None
+                else (-90.0, 90.0)
+            )
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
+        elif lat is not None:
+            lat_arr = np.asarray(lat, dtype=np.float64).ravel()
+            if lat_arr.size < 2:
+                raise ValueError("lat array must have at least 2 elements")
+            if lat_arr[0] < lat_arr[-1]:
+                arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
+                lat_arr = lat_arr[::-1]
+            lat_lo, lat_hi = _geo_io._centers_to_extent_1d(lat_arr)
+            lon_lo, lon_hi = (
+                (detected_extent[0], detected_extent[1])
+                if detected_extent is not None
+                else (-180.0, 180.0)
+            )
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+            eff_affine = None
+
+        if extent is not None:
+            if len(extent) != 4:
+                raise ValueError(
+                    f"extent must have 4 elements (lon_min, lon_max, lat_min, lat_max), got {len(extent)}"
+                )
+            lon_min, lon_max, lat_min, lat_max = (float(v) for v in extent)
+            if affine is None:
+                eff_affine = None
+        elif detected_extent is not None:
+            lon_min, lon_max, lat_min, lat_max = detected_extent
+        else:
+            lon_min, lon_max, lat_min, lat_max = (-180.0, 180.0, -90.0, 90.0)
+
+        out_rows, out_cols = int(out_shape[0]), int(out_shape[1])
+        if out_rows <= 0 or out_cols <= 0:
+            raise ValueError(f"out_shape must be positive, got {out_shape}")
+
+        # Exotic projected CRS (outside pure-Rust built-in set): use pyproj fallback or raise ValueError
+        warped_rgba_already_masked = False
+        if eff_crs is not None and not eff_is_geo and eff_source_crs is None:
+            eff_nd_warp = nodata if nodata is not None else detected_nodata
+            if arr.ndim == 3:
+                warp_nd: Any = eff_nd_warp
+            else:
+                warp_nd = (
+                    float(eff_nd_warp)
+                    if eff_nd_warp is not None
+                    and not isinstance(eff_nd_warp, (tuple, list, np.ndarray))
+                    and np.isfinite(float(eff_nd_warp))
+                    else None
+                )
+            arr, (lon_min, lon_max, lat_min, lat_max) = (
+                _geo_io.warp_raster_to_wgs84_pyproj(
+                    arr,
+                    crs=eff_crs,
+                    extent=(lon_min, lon_max, lat_min, lat_max),
+                    affine=eff_affine,
+                    interp=str(interp),
+                    nodata=warp_nd,
+                    out_shape=(out_rows, out_cols),
+                    context="geo_raster",
+                )
+            )
+            eff_source_crs = "EPSG:4326"
+            eff_affine = None
+            if arr.ndim == 3:
+                warped_rgba_already_masked = True
+
+        rust_source_crs = (
+            eff_source_crs
+            if eff_source_crs is not None and eff_source_crs != "EPSG:4326"
+            else None
+        )
+
+        # 3D RGB / RGBA raster branch
+        if arr.ndim == 3:
+            if arr.shape[2] not in (3, 4):
+                raise ValueError(
+                    f"3D geo_raster expects 3 (RGB) or 4 (RGBA) channels, got shape {arr.shape}"
+                )
+            nrows_im, ncols_im, nch = arr.shape
+            if warped_rgba_already_masked and arr.dtype == np.uint8 and nch == 4:
+                rgba_u8 = np.ascontiguousarray(arr, dtype=np.uint8)
+            else:
+                raw_f = arr.astype(np.float64, copy=False)
+                invalid_mask = np.any(~np.isfinite(raw_f), axis=2)
+
+                rgb_nodata = nodata if nodata is not None else detected_nodata
+                if rgb_nodata is not None:
+                    if isinstance(rgb_nodata, (tuple, list, np.ndarray)):
+                        nd_vec = np.asarray(rgb_nodata, dtype=np.float64).ravel()
+                        if nd_vec.size not in (3, 4):
+                            raise ValueError(
+                                f"RGB/RGBA nodata sequence must have 3 or 4 values, got {nd_vec.size}"
+                            )
+                        ch_n = min(nch, nd_vec.size)
+                        tol = 1e-6 * np.maximum(np.abs(nd_vec[:ch_n]), 1.0)
+                        nd_match = np.all(
+                            np.abs(raw_f[:, :, :ch_n] - nd_vec[:ch_n]) <= tol, axis=2
+                        )
+                        invalid_mask |= nd_match
+                    else:
+                        nd_scalar = float(rgb_nodata)
+                        if np.isfinite(nd_scalar):
+                            tol = 1e-6 * max(abs(nd_scalar), 1.0)
+                            nd_match = np.all(
+                                np.abs(raw_f[:, :, :3] - nd_scalar) <= tol, axis=2
+                            )
+                            invalid_mask |= nd_match
+
+                if arr.dtype.kind == "f":
+                    safe_f = np.where(np.isfinite(raw_f), raw_f, 0.0)
+                    rgb_u8 = np.clip(np.round(safe_f * 255.0), 0.0, 255.0).astype(
+                        np.uint8
+                    )
+                else:
+                    rgb_u8 = np.clip(arr, 0, 255).astype(np.uint8)
+                if nch == 3:
+                    rgba_u8 = np.empty((nrows_im, ncols_im, 4), dtype=np.uint8)
+                    rgba_u8[:, :, :3] = rgb_u8
+                    rgba_u8[:, :, 3] = 255
+                else:
+                    rgba_u8 = np.array(rgb_u8, dtype=np.uint8, copy=True)
+                if np.any(invalid_mask):
+                    rgba_u8[invalid_mask] = 0
+            self._handle.add_geo_rgba_raster(
+                self._id,
+                rgba_u8.tobytes(),
+                nrows_im,
+                ncols_im,
+                lon_min=lon_min,
+                lon_max=lon_max,
+                lat_min=lat_min,
+                lat_max=lat_max,
+                interp=str(interp),
+                out_rows=out_rows,
+                out_cols=out_cols,
+                alpha=float(alpha),
+                label=label,
+                zorder=int(zorder) if zorder is not None else None,
+                source_crs=rust_source_crs,
+                affine=eff_affine,
+            )
+            mappable = Mappable("Viridis", 0.0, 1.0, self._id)
+            self._last_mappable = mappable
+            return mappable
+
+        eff_nodata = float(nodata) if nodata is not None else detected_nodata
+
+        # 2D scalar raster branch
+        arr_f64 = np.ascontiguousarray(arr, dtype=np.float64)
+        arr_for_style = arr_f64
+        if eff_nodata is not None and np.isfinite(eff_nodata):
+            tol = 1e-12 * max(abs(eff_nodata), 1.0)
+            arr_for_style = np.where(
+                np.abs(arr_f64 - eff_nodata) <= tol, np.nan, arr_f64
+            )
+
+        mappable = self._resolve_2d_style(
+            arr_for_style,
+            cmap=cmap,
+            colormap=kwargs.pop("colormap", None),
+            colors=kwargs.pop("colors", None),
+            cmap_kw=kwargs.pop("cmap_kw", None),
+            sequential=bool(kwargs.pop("sequential", False)),
+            cyclic=bool(kwargs.pop("cyclic", False)),
+            diverging=kwargs.pop("diverging", None),
+            qualitative=bool(kwargs.pop("qualitative", False)),
+            norm=kwargs.pop("norm", None),
+            norm_kw=kwargs.pop("norm_kw", None),
+            levels=kwargs.pop("levels", None),
+            values_centers=kwargs.pop("values", None),
+            discrete=kwargs.pop("discrete", None),
+            vmin=vmin,
+            vmax=vmax,
+            vcenter=kwargs.pop("vcenter", None),
+            robust=kwargs.pop("robust", None),
+            symmetric=bool(kwargs.pop("symmetric", False)),
+            positive=bool(kwargs.pop("positive", False)),
+            negative=bool(kwargs.pop("negative", False)),
+            nozero=bool(kwargs.pop("nozero", False)),
+            extend=kwargs.pop("extend", None),
+            default_discrete=False,
+        )
+        if auto_cbar_label is not None:
+            mappable.cbar_label = auto_cbar_label
+
+        lo, hi = self._handle.add_geo_raster(
+            self._id,
+            arr_f64,
+            lon_min=lon_min,
+            lon_max=lon_max,
+            lat_min=lat_min,
+            lat_max=lat_max,
+            colormap=mappable.colormap,
+            vmin=mappable.vmin,
+            vmax=mappable.vmax,
+            interp=str(interp),
+            nodata=eff_nodata,
+            out_rows=out_rows,
+            out_cols=out_cols,
+            alpha=float(alpha),
+            label=label,
+            zorder=int(zorder) if zorder is not None else None,
+            source_crs=rust_source_crs,
+            affine=eff_affine,
+        )
+        mappable.vmin = float(lo)
+        mappable.vmax = float(hi)
+        self._last_mappable = mappable
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
+        return mappable
+
+    def geo_vector(
+        self,
+        source: Any,
+        *,
+        crs: Any = None,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        linewidth: float = 0.8,
+        alpha: float | None = None,
+        color: Any = None,
+        size: float = 24.0,
+        marker: str = "o",
+        column: str | None = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        missing_color: Any = None,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+        **kwargs: Any,
+    ) -> Mappable | Axes:
+        """Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or ``__geo_interface__``).
+
+        Projects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and
+        MultiPoints cleanly across all 51 built-in geographic projections with antimeridian
+        seam handling and zero mandatory ``geopandas``/``shapely``/``fiona`` dependency.
+
+        Parameters
+        ----------
+        source : Path, str, dict, or __geo_interface__ object
+            Path to ``.geojson``/``.json``, ``.shp`` (ESRI Shapefile), or
+            ``.parquet``/``.geoparquet`` (GeoParquet); a GeoJSON dict or string;
+            or any object implementing ``__geo_interface__`` (e.g. ``GeoDataFrame``,
+            ``shapely`` geometries).
+        crs : str, Mapping, or CRS-like, optional
+            Explicit source CRS overriding any CRS embedded in a Shapefile ``.prj``,
+            GeoParquet metadata, or ``__geo_interface__`` object. Coordinates are
+            reprojected exactly once from ``crs`` to WGS84 (built-in CRSs in pure Rust;
+            exotic CRSs via ``pyproj`` when installed).
+        facecolor, edgecolor : color-like, optional
+            Fill and stroke colors for polygon geometries.
+        linewidth : float, default 0.8
+            Stroke width in points for polygon edges and polylines.
+        alpha : float, optional
+            Opacity in ``[0, 1]``.
+        color : color-like, optional
+            Convenience uniform color for lines/points (and polygon fill if ``facecolor``
+            is omitted).
+        size : float, default 24.0
+            Marker area in points² for Point/MultiPoint geometries.
+        marker : str, default "o"
+            Marker shape for Point/MultiPoint geometries.
+        column : str, optional
+            Feature attribute column name for continuous choropleth coloring.
+        cmap : str or Colormap, default "Viridis"
+            Colormap used when ``column`` is specified.
+        vmin, vmax : float, optional
+            Explicit normalization bounds when ``column`` is specified.
+        missing_color : color-like, optional
+            Fallback color for features with missing / ``NaN`` attribute values.
+        colorbar : bool or str, default False
+            If truthy and ``column`` is specified, attach a colorbar.
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional legend label.
+        zorder : int, optional
+            Drawing layer order.
+
+        Returns
+        -------
+        Mappable or Axes
+            Returns a ``Mappable`` when ``column`` is provided, otherwise ``self``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.geo_vector("regions.geojson", column="score", cmap="Plasma", colorbar=True)
+        """
+        import json as _json
+
+        from . import geo_io as _geo_io
+
+        fc = _geo_io.load_geo_vector(source, crs=crs)
+        raw_features = fc.get("features", [])
+
+        def _coerce_hex(col_val: Any) -> str | None:
+            if col_val is None:
+                return None
+            if isinstance(col_val, str):
+                low = col_val.strip().lower()
+                if low in ("none", "transparent", ""):
+                    return "none"
+                return col_val
+            return rgba_to_hex(parse_color_rgba(col_val), include_alpha=True)
+
+        def _extract_val(props: Mapping[str, Any], col_name: str) -> float:
+            raw_v = props.get(col_name)
+            if raw_v is None or isinstance(raw_v, bool):
+                return float("nan")
+            try:
+                v = float(raw_v)
+                return v if np.isfinite(v) else float("nan")
+            except (TypeError, ValueError):
+                return float("nan")
+
+        def _iter_atomic_geoms(geom: Any) -> list[dict[str, Any]]:
+            if not isinstance(geom, Mapping):
+                return []
+            gt = geom.get("type")
+            if gt == "GeometryCollection":
+                out_g: list[dict[str, Any]] = []
+                for sub in geom.get("geometries", []):
+                    out_g.extend(_iter_atomic_geoms(sub))
+                return out_g
+            return [dict(geom)]
+
+        poly_features: list[dict[str, Any]] = []
+        line_entries: list[tuple[list[list[float]], float]] = []
+        point_xs: list[float] = []
+        point_ys: list[float] = []
+        point_vals: list[float] = []
+        all_col_vals: list[float] = []
+
+        for feat in raw_features:
+            props = feat.get("properties") or {}
+            geom = feat.get("geometry")
+            if geom is None:
+                continue
+            val = _extract_val(props, column) if column is not None else float("nan")
+            if column is not None and np.isfinite(val):
+                all_col_vals.append(val)
+
+            for ag in _iter_atomic_geoms(geom):
+                gt = ag.get("type")
+                coords = ag.get("coordinates")
+                if not coords:
+                    continue
+                if gt in ("Polygon", "MultiPolygon"):
+                    poly_features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": ag,
+                            "properties": {
+                                "__plotato_val__": (val if np.isfinite(val) else None)
+                            },
+                        }
+                    )
+                elif gt == "LineString":
+                    line_entries.append((coords, val))
+                elif gt == "MultiLineString":
+                    for sub_line in coords:
+                        if sub_line:
+                            line_entries.append((sub_line, val))
+                elif gt == "Point":
+                    if len(coords) >= 2:
+                        point_xs.append(float(coords[0]))
+                        point_ys.append(float(coords[1]))
+                        point_vals.append(val)
+                elif gt == "MultiPoint":
+                    for pt in coords:
+                        if len(pt) >= 2:
+                            point_xs.append(float(pt[0]))
+                            point_ys.append(float(pt[1]))
+                            point_vals.append(val)
+
+        eff_edge = _coerce_hex(edgecolor)
+        eff_missing = _coerce_hex(missing_color)
+        eff_zorder = int(zorder) if zorder is not None else None
+
+        if column is not None:
+            val_arr = np.asarray(all_col_vals, dtype=np.float64)
+            mappable = self._resolve_2d_style(
+                val_arr if val_arr.size > 0 else np.asarray([0.0, 1.0]),
+                cmap=cmap,
+                colormap=kwargs.pop("colormap", None),
+                vmin=vmin,
+                vmax=vmax,
+                norm=kwargs.pop("norm", None),
+                default_discrete=False,
+            )
+            mappable.cbar_label = str(column)
+            lo, hi = float(mappable.vmin), float(mappable.vmax)
+            cm_obj = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+            span = (hi - lo) if abs(hi - lo) > 1e-15 else 1.0
+            miss_hex = (
+                eff_missing
+                if (eff_missing is not None and eff_missing != "none")
+                else "#d1d5db"
+            )
+
+            if poly_features:
+                poly_fc = {
+                    "type": "FeatureCollection",
+                    "features": poly_features,
+                }
+                self._handle.add_geojson_choropleth(
+                    self._id,
+                    _json.dumps(poly_fc),
+                    "__plotato_val__",
+                    colormap=mappable.colormap,
+                    vmin=lo,
+                    vmax=hi,
+                    edgecolor=None if eff_edge == "none" else eff_edge,
+                    edgewidth=0.0 if eff_edge == "none" else float(linewidth),
+                    alpha=float(alpha) if alpha is not None else 0.9,
+                    missing_color=miss_hex,
+                    zorder=eff_zorder,
+                )
+
+            if line_entries:
+                line_alpha = float(alpha) if alpha is not None else 0.9
+                for idx_l, (coords_l, v_l) in enumerate(line_entries):
+                    xs = [float(p[0]) for p in coords_l if len(p) >= 2]
+                    ys = [float(p[1]) for p in coords_l if len(p) >= 2]
+                    if len(xs) < 2:
+                        continue
+                    if np.isfinite(v_l):
+                        t = float(np.clip((v_l - lo) / span, 0.0, 1.0))
+                        c_hex = rgba_to_hex(cm_obj.sample_rgba(t), include_alpha=False)
+                    else:
+                        c_hex = miss_hex
+                    self.plot(
+                        xs,
+                        ys,
+                        color=c_hex,
+                        linewidth=float(linewidth),
+                        alpha=line_alpha,
+                        label=label if (idx_l == 0 and not poly_features) else None,
+                        zorder=eff_zorder,
+                    )
+
+            if point_xs:
+                pt_alpha = float(alpha) if alpha is not None else 0.95
+                self.scatter(
+                    point_xs,
+                    point_ys,
+                    c=point_vals,
+                    cmap=cmap,
+                    vmin=lo,
+                    vmax=hi,
+                    s=float(size),
+                    marker=marker,
+                    edgecolor=None if eff_edge == "none" else eff_edge,
+                    alpha=pt_alpha,
+                    label=label if (not poly_features and not line_entries) else None,
+                    zorder=eff_zorder,
+                )
+
+            self._last_mappable = mappable
+            self._maybe_add_guides(
+                mappable,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+            )
+            return mappable
+
+        # Uniform styling mode (column is None)
+        if poly_features:
+            eff_face = _coerce_hex(facecolor if facecolor is not None else color)
+            if eff_face is None:
+                eff_face = "#4c78a8"
+            poly_alpha = float(alpha) if alpha is not None else 0.65
+            if eff_face == "none":
+                fill_col = "#000000"
+                fill_alpha = 0.0
+            else:
+                fill_col = eff_face
+                fill_alpha = poly_alpha
+            poly_edge = eff_edge if eff_edge is not None else "#1f2937"
+            poly_fc = {
+                "type": "FeatureCollection",
+                "features": poly_features,
+            }
+            self._handle.add_geojson_choropleth(
+                self._id,
+                _json.dumps(poly_fc),
+                "__plotato_missing_prop__",
+                colormap="Viridis",
+                edgecolor=None if poly_edge == "none" else poly_edge,
+                edgewidth=0.0 if poly_edge == "none" else float(linewidth),
+                alpha=fill_alpha,
+                missing_color=fill_col,
+                missing_alpha=fill_alpha,
+                zorder=eff_zorder,
+            )
+
+        if line_entries:
+            eff_line = _coerce_hex(
+                color
+                if color is not None
+                else (edgecolor if edgecolor is not None else "#1f2937")
+            )
+            if eff_line is None or eff_line == "none":
+                eff_line = "#1f2937"
+            line_alpha = float(alpha) if alpha is not None else 0.9
+            # Batch polylines with NaN separators into a single line series for speed
+            bx: list[float] = []
+            by: list[float] = []
+            for coords_l, _ in line_entries:
+                pts = [(float(p[0]), float(p[1])) for p in coords_l if len(p) >= 2]
+                if len(pts) < 2:
+                    continue
+                if bx:
+                    bx.append(float("nan"))
+                    by.append(float("nan"))
+                for px, py in pts:
+                    bx.append(px)
+                    by.append(py)
+            if bx:
+                self.plot(
+                    bx,
+                    by,
+                    color=eff_line,
+                    linewidth=float(linewidth),
+                    alpha=line_alpha,
+                    label=label if not poly_features else None,
+                    zorder=eff_zorder,
+                )
+
+        if point_xs:
+            eff_pt = _coerce_hex(
+                color
+                if color is not None
+                else (facecolor if facecolor is not None else "#e45756")
+            )
+            if eff_pt is None or eff_pt == "none":
+                eff_pt = "#e45756"
+            pt_alpha = float(alpha) if alpha is not None else 0.92
+            self.scatter(
+                point_xs,
+                point_ys,
+                color=eff_pt,
+                s=float(size),
+                marker=marker,
+                edgecolor=None if eff_edge == "none" else eff_edge,
+                alpha=pt_alpha,
+                label=label if (not poly_features and not line_entries) else None,
+                zorder=eff_zorder,
+            )
+
+        return self
+
+    def basemap(self, preset: BasemapName | str = "physical") -> Axes:
+        """Apply a curated cartographic basemap theme to a geographic axes.
+
+        Coordinates land, ocean, coastlines, borders, lakes, rivers, graticules,
+        canvas facecolor, and frame contrast in a single call.
+
+        Parameters
+        ----------
+        preset : {"physical", "dark", "minimal", "voyager", "ocean", "blueprint"} or str, default "physical"
+            Named basemap preset (also accepts common aliases).
+
+        Returns
+        -------
+        Axes
+            This axes for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="eqearth")
+        >>> ax.basemap("dark")
+        """
+        self._handle.set_basemap(self._id, str(preset))
+        return self
+
+    def great_circle(
+        self,
+        lon0: float,
+        lat0: float,
+        lon1: float,
+        lat1: float,
+        *,
+        color: Any = None,
+        lw: float = 1.8,
+        linewidth: float | None = None,
+        ls: str = "-",
+        linestyle: str | None = None,
+        alpha: float = 0.9,
+        n_points: int = 96,
+        n_arrows: int = 1,
+        arrow_size: float = 6.5,
+        endpoint_markers: bool = True,
+        marker_size: float = 28.0,
+        label: str | None = None,
+        zorder: int | None = None,
+    ) -> float:
+        """Draw a geodesic great-circle route with antimeridian splitting and directional arrows.
+
+        Parameters
+        ----------
+        lon0, lat0 : float
+            Origin longitude and latitude in degrees.
+        lon1, lat1 : float
+            Destination longitude and latitude in degrees.
+        color : str or RGB(A), optional
+            Route line and marker color (defaults to the next axes cycle color).
+        lw, linewidth : float, default 1.8
+            Route stroke width in points (``linewidth`` overrides ``lw``).
+        ls, linestyle : str, default "-"
+            Line style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        alpha : float, default 0.9
+            Stroke opacity in ``[0, 1]``.
+        n_points : int, default 96
+            Number of spherical interpolation samples along the geodesic.
+        n_arrows : int, default 1
+            Number of evenly spaced directional arrowheads along the route.
+        arrow_size : float, default 6.5
+            Arrowhead size in points.
+        endpoint_markers : bool, default True
+            Draw circular markers at the origin and destination.
+        marker_size : float, default 28.0
+            Endpoint marker area in ``pt**2``.
+        label : str, optional
+            Legend label for the route.
+        zorder : int, optional
+            Layering priority.
+
+        Returns
+        -------
+        float
+            Great-circle distance between origin and destination in kilometers.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="eqearth")
+        >>> dist_km = ax.great_circle(139.69, 35.69, -122.42, 37.77, color="#38bdf8")
+        """
+        eff_lw = float(linewidth if linewidth is not None else lw)
+        eff_ls = str(linestyle if linestyle is not None else ls)
+        eff_color = _coerce_single_color(color)
+        return float(
+            self._handle.add_great_circle(
+                self._id,
+                float(lon0),
+                float(lat0),
+                float(lon1),
+                float(lat1),
+                color=str(eff_color) if eff_color is not None else None,
+                linewidth=eff_lw,
+                linestyle=eff_ls,
+                alpha=float(alpha),
+                n_points=int(n_points),
+                n_arrows=int(n_arrows),
+                arrow_size=float(arrow_size),
+                endpoint_markers=bool(endpoint_markers),
+                marker_size=float(marker_size),
+                label=str(label) if label is not None else None,
+                zorder=int(zorder) if zorder is not None else None,
+            )
+        )
+
+    def tissot(
+        self,
+        lons: Any,
+        lats: Any,
+        *,
+        radius_km: float = 500.0,
+        color: Any = None,
+        edgecolor: Any = None,
+        edgewidth: float = 0.8,
+        alpha: float = 0.35,
+        n_points: int = 64,
+        zorder: int | None = None,
+    ) -> int:
+        """Draw Tissot's indicatrix geodesic circles to visualize projection distortion.
+
+        Parameters
+        ----------
+        lons, lats : array-like of float
+            Paired center longitudes and latitudes in degrees (1D sequences or matching
+            2D meshgrid arrays).
+        radius_km : float, default 500.0
+            True geodesic radius of each spherical circle in kilometers.
+        color : str or RGB(A), optional
+            Fill color for the indicatrices (defaults to the next axes cycle color).
+        edgecolor : str or RGB(A), optional
+            Outline stroke color (defaults to ``color``).
+        edgewidth : float, default 0.8
+            Outline stroke width in points.
+        alpha : float, default 0.35
+            Fill opacity in ``[0, 1]``.
+        n_points : int, default 64
+            Number of vertices sampled per circle.
+        zorder : int, optional
+            Layering priority.
+
+        Returns
+        -------
+        int
+            Number of projected polygon patches emitted.
+
+        Example
+        -------
+        >>> import numpy as np
+        >>> lon, lat = np.meshgrid(np.arange(-150, 180, 60), np.arange(-60, 90, 30))
+        >>> n_patches = ax.tissot(lon, lat, radius_km=450.0)
+        """
+        lon_list = [
+            float(v) for v in np.atleast_1d(np.asarray(lons, dtype=np.float64)).ravel()
+        ]
+        lat_list = [
+            float(v) for v in np.atleast_1d(np.asarray(lats, dtype=np.float64)).ravel()
+        ]
+        eff_color = _coerce_single_color(color)
+        eff_edgecolor = _coerce_single_color(edgecolor)
+        return int(
+            self._handle.add_tissot(
+                self._id,
+                lon_list,
+                lat_list,
+                float(radius_km),
+                color=str(eff_color) if eff_color is not None else None,
+                edgecolor=str(eff_edgecolor) if eff_edgecolor is not None else None,
+                edgewidth=float(edgewidth),
+                alpha=float(alpha),
+                n_points=int(n_points),
+                zorder=int(zorder) if zorder is not None else None,
+            )
+        )
+
+    def north_arrow(
+        self,
+        *,
+        x: float = 0.92,
+        y: float = 0.86,
+        size: float = 0.10,
+        label: str = "N",
+        color: Any = None,
+        accent_color: Any = None,
+    ) -> Axes:
+        """Add a two-tone cartographic compass north arrow in axes-fraction coordinates.
+
+        Parameters
+        ----------
+        x, y : float, default 0.92, 0.86
+            Center position in axes-fraction coordinates ``[0, 1]``.
+        size : float, default 0.10
+            Arrow height as a fraction of the axes height.
+        label : str, default "N"
+            Label placed above the compass tip (pass ``""`` to hide).
+        color : str or RGB(A), optional
+            Primary dark/foreground facet color (auto-contrasted if omitted).
+        accent_color : str or RGB(A), optional
+            Secondary light/accent facet color (auto-contrasted if omitted).
+
+        Returns
+        -------
+        Axes
+            This axes for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robin")
+        >>> ax.basemap("physical").north_arrow()
+        """
+        eff_color = _coerce_single_color(color)
+        eff_accent = _coerce_single_color(accent_color)
+        self._handle.add_north_arrow(
+            self._id,
+            x_frac=float(x),
+            y_frac=float(y),
+            size_frac=float(size),
+            label=str(label),
+            color=str(eff_color) if eff_color is not None else None,
+            accent_color=str(eff_accent) if eff_accent is not None else None,
+        )
+        return self
+
+    def geo_scalebar(
+        self,
+        *,
+        x: float = 0.08,
+        y: float = 0.08,
+        length: float | None = None,
+        units: ScalebarUnits | str = "km",
+        color: Any = None,
+        bg_color: Any = None,
+        segments: int = 4,
+    ) -> float:
+        """Add an alternating-segment geodesic scale bar calibrated at the map center.
+
+        Parameters
+        ----------
+        x, y : float, default 0.08, 0.08
+            Lower-left anchor in axes-fraction coordinates ``[0, 1]``.
+        length : float, optional
+            Explicit scale bar length in ``units``; when omitted, a clean rounded
+            length is chosen automatically from the map's geodesic span.
+        units : {"km", "mi"} or str, default "km"
+            Distance units for the scale bar ticks and label.
+        color : str or RGB(A), optional
+            Primary bar and tick color (auto-contrasted if omitted).
+        bg_color : str or RGB(A), optional
+            Alternating segment fill color (auto-contrasted if omitted).
+        segments : int, default 4
+            Number of alternating light/dark segments.
+
+        Returns
+        -------
+        float
+            Rendered geodesic length of the scale bar in ``units``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robin")
+        >>> km = ax.geo_scalebar(units="km")
+        """
+        eff_color = _coerce_single_color(color)
+        eff_bg = _coerce_single_color(bg_color)
+        return float(
+            self._handle.add_geo_scalebar(
+                self._id,
+                x_frac=float(x),
+                y_frac=float(y),
+                length=float(length) if length is not None else None,
+                units=str(units),
+                color=str(eff_color) if eff_color is not None else None,
+                bg_color=str(eff_bg) if eff_bg is not None else None,
+                segments=int(segments),
+            )
+        )
+
+    @property
+    def coords(self) -> WcsCoordsProxy:
+        """Return the drop-in Astropy `WCSAxes.coords` proxy for this axes."""
+        if self._coords_proxy is None:
+            self._coords_proxy = WcsCoordsProxy(self)
+        return self._coords_proxy
+
+    def get_transform(self, frame: str = "world") -> WcsTransform:
+        """Return a `WcsTransform` token for `frame` (`'world'`, `'galactic'`, `'icrs'`, `'fk5'`, `'ecliptic'`)."""
+        return WcsTransform(self, frame=frame)
+
+    def get_coords_overlay(
+        self,
+        frame: str,
+        *,
+        show_grid: bool = True,
+        grid_color: str | None = None,
+        grid_alpha: float = 0.65,
+        grid_linestyle: str = ":",
+        grid_linewidth: float = 0.6,
+        spacing_lon_deg: float | None = None,
+        spacing_lat_deg: float | None = None,
+        formatter_lon: str | None = None,
+        formatter_lat: str | None = None,
+        show_top_ticks: bool = True,
+        show_right_ticks: bool = True,
+        label_lon: str | None = None,
+        label_lat: str | None = None,
+    ) -> WcsOverlayProxy:
+        """Add and return a `WcsOverlayProxy` for a secondary sky coordinate frame."""
+        overlay_idx = self._handle.add_wcs_overlay(
+            self._id,
+            str(frame),
+            show_grid=bool(show_grid),
+            grid_color=grid_color,
+            grid_alpha=float(grid_alpha),
+            grid_linestyle=str(grid_linestyle),
+            grid_linewidth=float(grid_linewidth),
+            spacing_lon_deg=spacing_lon_deg,
+            spacing_lat_deg=spacing_lat_deg,
+            formatter_lon=formatter_lon,
+            formatter_lat=formatter_lat,
+            show_top_ticks=bool(show_top_ticks),
+            show_right_ticks=bool(show_right_ticks),
+            label_lon=label_lon,
+            label_lat=label_lat,
+        )
+        return WcsOverlayProxy(self, overlay_idx, str(frame))
+
+    def add_beam(
+        self,
+        major: Any,
+        minor: Any,
+        pa: float = 0.0,
+        corner: str = "bottom left",
+        *,
+        facecolor: str | None = None,
+        edgecolor: str | None = None,
+        frame: bool = True,
+        pad: float = 0.05,
+    ) -> Axes:
+        """Draw a synthesized radio/sub-mm beam ellipse (`major`, `minor` in deg or `astropy.units.Quantity`)."""
+        self._handle.set_wcs_beam(
+            self._id,
+            float(_to_deg(major)),  # type: ignore[arg-type]
+            float(_to_deg(minor)),  # type: ignore[arg-type]
+            pa_deg=float(pa),
+            corner=str(corner),
+            facecolor=facecolor,
+            edgecolor=edgecolor,
+            frame=bool(frame),
+            pad_frac=float(pad),
+        )
+        return self
+
+    def add_scalebar(
+        self,
+        length: Any,
+        label: str | None = None,
+        corner: str = "bottom right",
+        *,
+        color: str | None = None,
+        linewidth: float = 1.8,
+        frame: bool = True,
+        pad: float = 0.05,
+    ) -> Axes:
+        """Draw an angular scalebar (`length` in deg or `astropy.units.Quantity`)."""
+        self._handle.set_wcs_scalebar(
+            self._id,
+            float(_to_deg(length)),  # type: ignore[arg-type]
+            label=str(label) if label is not None else None,
+            corner=str(corner),
+            color=color,
+            linewidth=float(linewidth),
+            frame=bool(frame),
+            pad_frac=float(pad),
+        )
+        return self
+
+    def pixel_to_world(self, px: float, py: float) -> tuple[float, float] | None:
+        """Convert 0-indexed pixel `(px, py)` to sky `(ra_deg, dec_deg)` on a native WCS axes."""
+        return self._handle.wcs_pixel_to_world(self._id, float(px), float(py))
+
+    def world_to_pixel(
+        self, ra_deg: float, dec_deg: float
+    ) -> tuple[float, float] | None:
+        """Convert sky `(ra_deg, dec_deg)` to 0-indexed pixel `(px, py)` on a native WCS axes."""
+        return self._handle.wcs_world_to_pixel(self._id, float(ra_deg), float(dec_deg))
+
+    def stereonet(self, kind: str = "schmidt", **kwargs: Any) -> Axes:
+        """Configure this axes as a lower-hemisphere Wulff or Schmidt stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_grid(self, kind=kind, **kwargs)
+
+    def stereonet_planes(self, strikes: Any, dips: Any = None, **kwargs: Any) -> Any:
+        """Plot planar features as lower-hemisphere stereonet great-circle traces."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_planes(self, strikes, dips, **kwargs)
+
+    def stereonet_poles(
+        self,
+        trends_or_strikes: Any,
+        plunges_or_dips: Any = None,
+        from_planes: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot lower-hemisphere lineations or plane normal poles on a stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_poles(
+            self,
+            trends_or_strikes,
+            plunges_or_dips,
+            from_planes=from_planes,
+            **kwargs,
+        )
+
+    def stereonet_small_circle(
+        self, trend: float, plunge: float, half_angle: float, **kwargs: Any
+    ) -> Any:
+        """Plot a conical small circle around ``(trend, plunge)`` on a stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_small_circle(
+            self, trend, plunge, half_angle, **kwargs
+        )
+
+    def ipf_triangle(self, orientations: Any = None, **kwargs: Any) -> Any:
+        """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.ipf_triangle(self, orientations, **kwargs)
+
+    def smith(self, admittance: bool = False, vswr: Any = None, **kwargs: Any) -> Axes:
+        """Configure this axes as a Smith chart and render its impedance grid."""
+        from .sci_proj import smith as _smith
+
+        return _smith.smith_grid(self, admittance=admittance, vswr=vswr, **kwargs)
+
+    def smith_impedance(
+        self,
+        z: Any,
+        z0: float = 50.0,
+        freqs: Any = None,
+        **kwargs: Any,
+    ) -> np.ndarray:
+        """Plot a complex impedance sweep ``z`` normalized by ``z0`` on a Smith chart."""
+        from .sci_proj import smith as _smith
+
+        return _smith.smith_impedance(self, z, z0=z0, freqs=freqs, **kwargs)
+
+    def skewt(self, p_min: float = 100.0, p_max: float = 1050.0, **kwargs: Any) -> Axes:
+        """Configure this axes as a Skew-T log-P atmospheric thermodynamic diagram."""
+        from .sci_proj import skewt as _skewt
+
+        return _skewt.skewt_grid(self, p_min=p_min, p_max=p_max, **kwargs)
+
+    def skewt_sounding(
+        self,
+        pressure: Any,
+        temperature: Any,
+        dewpoint: Any = None,
+        parcel: bool = False,
+        shade_cape: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot an atmospheric sounding profile on a Skew-T log-P diagram."""
+        from .sci_proj import skewt as _skewt
+
+        return _skewt.skewt_sounding(
+            self,
+            pressure,
+            temperature,
+            dewpoint=dewpoint,
+            parcel=parcel,
+            shade_cape=shade_cape,
+            **kwargs,
+        )
+
+    def poincare(self, distance_rings: Any = None, **kwargs: Any) -> Axes:
+        """Configure this axes as a Poincare disk and draw its hyperbolic grid."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_grid(self, distance_rings=distance_rings, **kwargs)
+
+    def poincare_geodesics(self, edges: Any, **kwargs: Any) -> Axes:
+        """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_geodesics(self, edges, **kwargs)
+
+    def poincare_nodes(self, points: Any, labels: Any = None, **kwargs: Any) -> Axes:
+        """Plot hyperbolic nodes and optional annotations in the Poincare disk."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_nodes(self, points, labels=labels, **kwargs)
+
+    def quaternary(
+        self,
+        labels: Sequence[str] | None = ("A", "B", "C", "D"),
+        azim: float = 35.0,
+        elev: float = 22.0,
+        **kwargs: Any,
+    ) -> Axes:
+        """Configure this axes as a 4-component quaternary tetrahedral diagram."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_frame(
+            self, labels=labels, azim=azim, elev=elev, **kwargs
+        )
+
+    def quaternary_scatter(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+        """Plot 4-component quaternary compositions as depth-sorted scatter points."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_scatter(self, a, b, c, d, **kwargs)
+
+    def quaternary_line(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+        """Plot a 4-component quaternary composition path inside the tetrahedron."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_line(self, a, b, c, d, **kwargs)
+
+    def broken_axis(
+        self,
+        xlims: Sequence[Any] | np.ndarray | None = None,
+        ylims: Sequence[Any] | np.ndarray | None = None,
+        *,
+        wspace: float | str = 0.05,
+        hspace: float | str = 0.05,
+        d: float | None = 0.015,
+        diag_size: float | None = None,
+        tilt: float | None = None,
+        width_ratios: Sequence[float] | None = None,
+        height_ratios: Sequence[float] | None = None,
+        despine: bool | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        title: str | None = None,
+        grid: bool | None = None,
+        xscale: Any = None,
+        yscale: Any = None,
+        apply_ratios: bool = True,
+        **format_kw: Any,
+    ) -> Any:
+        """Convert this empty axes slot into an embedded :class:`BrokenAxes`.
+
+        Subdivides only this axes' local ``[0..1, 0..1]`` slot into isolated
+        broken-axis child sub-axes without disturbing the parent figure handle,
+        sibling axes, parent grid ratios, or existing guide queues.
+        """
+        from .sci_proj import broken_axis as _broken_axis
+
+        return _broken_axis.broken_axes_in_axes(
+            self,
+            xlims=xlims,
+            ylims=ylims,
+            wspace=wspace,
+            hspace=hspace,
+            d=d,
+            diag_size=diag_size,
+            tilt=tilt,
+            width_ratios=width_ratios,
+            height_ratios=height_ratios,
+            despine=despine,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            title=title,
+            grid=grid,
+            xscale=xscale,
+            yscale=yscale,
+            apply_ratios=apply_ratios,
+            **format_kw,
+        )
+
+    broken_axes = broken_axis
+
+    def energy_diagram(self, states_or_pathways: Any, **kwargs: Any) -> Axes:
+        """Draw a reaction coordinate energy-level diagram."""
+        from .chem import energy as _energy
+
+        return _energy.energy_diagram(self, states_or_pathways, **kwargs)
+
+    def spectrum(self, x: Any, y: Any, kind: str = "nmr", **kwargs: Any) -> Any:
+        """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic)."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.spectrum(self, x, y, kind=kind, **kwargs)
+
+    def nmr_spectrum(self, ppm: Any, intensity: Any, **kwargs: Any) -> Any:
+        """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.nmr_spectrum(self, ppm, intensity, **kwargs)
+
+    def ir_spectrum(self, wavenumber: Any, signal: Any, **kwargs: Any) -> Any:
+        """Plot an IR spectrum with diagnostic functional-group bands."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.ir_spectrum(self, wavenumber, signal, **kwargs)
+
+    def ms_mirror(
+        self,
+        mz_top: Any,
+        int_top: Any,
+        mz_bot: Any,
+        int_bot: Any,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot a head-to-tail mass spectrum mirror comparison with cosine similarity."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.ms_mirror(self, mz_top, int_top, mz_bot, int_bot, **kwargs)
+
+    def cyclic_voltammetry(self, potential: Any, current: Any, **kwargs: Any) -> Any:
+        """Plot a cyclic voltammogram with sweep arrows and peak annotations."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.cyclic_voltammetry(self, potential, current, **kwargs)
+
+    def nyquist(self, z_real: Any, z_imag: Any = None, **kwargs: Any) -> Any:
+        """Plot an electrochemical impedance spectroscopy (EIS) Nyquist plot."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.nyquist(self, z_real, z_imag=z_imag, **kwargs)
+
+    def arrhenius(self, temp_k: Any, rate_k: Any, **kwargs: Any) -> Any:
+        """Plot an Arrhenius or Eyring kinetics fit with activation-energy badge."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.arrhenius(self, temp_k, rate_k, **kwargs)
+
+    def tie_line(
+        self, p1: Any, p2: Any, x0: Any = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        """Draw a binary or ternary phase-diagram tie line with lever-rule fractions."""
+        from .chem import phase_mol as _phase_mol
+
+        return _phase_mol.tie_line(self, p1, p2, x0=x0, **kwargs)
+
+    def molecule2d(self, atoms_or_preset: Any, bonds: Any = None, **kwargs: Any) -> Any:
+        """Render a 2D skeletal chemical structure on this axes or as an inset."""
+        from .chem import phase_mol as _phase_mol
+
+        return _phase_mol.molecule2d(self, atoms_or_preset, bonds=bonds, **kwargs)
+
+    def stat_annotate(self, pairs: Any, **kwargs: Any) -> list[Any]:
+        """Add publication-grade statistical significance brackets to this axes."""
+        from .bio import stat_brackets as _stat_brackets
+
+        return _stat_brackets.stat_annotate(self, pairs, **kwargs)
+
+    def kaplan_meier(self, *args: Any, **kwargs: Any) -> Any:
+        """Plot Kaplan-Meier survival curves with Greenwood CI bands and log-rank test."""
+        from .bio import survival_dose as _survival_dose
+
+        return _survival_dose.kaplan_meier(self, *args, **kwargs)
+
+    def dose_response(
+        self, doses: Any = None, responses: Any = None, **kwargs: Any
+    ) -> Any:
+        """Plot 4-parameter logistic (Hill) dose-response curves on a log10 dose axis."""
+        from .bio import survival_dose as _survival_dose
+
+        return _survival_dose.dose_response(self, doses, responses, **kwargs)
+
+    def manhattan(
+        self, chroms: Any, positions: Any, pvalues: Any, **kwargs: Any
+    ) -> Axes:
+        """Plot a GWAS Manhattan plot across chromosomes."""
+        from .bio import genomics as _genomics
+
+        return _genomics.manhattan(self, chroms, positions, pvalues, **kwargs)
+
+    def miami(
+        self,
+        chroms: Any,
+        positions: Any,
+        p_top: Any,
+        p_bottom: Any,
+        **kwargs: Any,
+    ) -> Axes:
+        """Plot a mirrored GWAS Miami plot comparing two traits across chromosomes."""
+        from .bio import genomics as _genomics
+
+        return _genomics.miami(self, chroms, positions, p_top, p_bottom, **kwargs)
+
+    def dotplot(self, pct_expressed: Any, mean_expr: Any, **kwargs: Any) -> Mappable:
+        """Plot a single-cell gene expression dot plot."""
+        from .bio import genomics as _genomics
+
+        return _genomics.dotplot(self, pct_expressed, mean_expr, **kwargs)
+
+    def gene_track(self, exons: Any, **kwargs: Any) -> Axes:
+        """Plot a genomic exon/intron gene model with optional splice junctions and coverage."""
+        from .bio import genomics as _genomics
+
+        return _genomics.gene_track(self, exons, **kwargs)
+
+    def seqlogo(self, matrix: Any, **kwargs: Any) -> Axes:
+        """Plot a DNA, RNA, or protein information-content sequence logo."""
+        from .bio import genomics as _genomics
+
+        return _genomics.seqlogo(self, matrix, **kwargs)
+
+    def phylo_tree(self, newick: Any, **kwargs: Any) -> dict[str, tuple[float, float]]:
+        """Render a phylogenetic tree from a Newick string or file."""
+        from .bio import phylogeny as _phylogeny
+
+        return _phylogeny.phylo_tree(self, newick, **kwargs)
+
+    def waterfall(self, changes: Any, **kwargs: Any) -> Any:
+        """Plot an oncology RECIST tumor-response waterfall chart."""
+        from .bio import clinical as _clinical
+
+        return _clinical.waterfall(self, changes, **kwargs)
+
+    def swimmer(self, durations: Any, **kwargs: Any) -> Any:
+        """Plot a clinical patient-trajectory swimmer plot."""
+        from .bio import clinical as _clinical
+
+        return _clinical.swimmer(self, durations, **kwargs)
+
+    def oncoprint(self, alterations: Any, **kwargs: Any) -> Any:
+        """Plot a multi-layer genomic alteration OncoPrint matrix."""
+        from .bio import clinical as _clinical
+
+        return _clinical.oncoprint(self, alterations, **kwargs)
+
+    def ramachandran(self, phi: Any, psi: Any = None, **kwargs: Any) -> Any:
+        """Plot protein backbone torsion angles on a Ramachandran plot."""
+        from .bio import clinical as _clinical
+
+        return _clinical.ramachandran(self, phi, psi=psi, **kwargs)
+
+    def cytometry_gate(self, x: Any, y: Any, polygon: Any, **kwargs: Any) -> Any:
+        """Plot flow cytometry events with a polygon gate and inside/outside statistics."""
+        from .bio import cytometry_circos as _cytometry_circos
+
+        return _cytometry_circos.cytometry_gate(self, x, y, polygon, **kwargs)

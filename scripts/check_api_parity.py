@@ -222,6 +222,11 @@ def main() -> int:
             (REPO_ROOT / "python/plotato/cvd.py").read_text(encoding="utf-8"),
             *[
                 p.read_text(encoding="utf-8")
+                for pattern in ("_axes_*.py", "_figure_*.py")
+                for p in sorted((REPO_ROOT / "python/plotato").glob(pattern))
+            ],
+            *[
+                p.read_text(encoding="utf-8")
                 for sub in ("sci_proj", "chem", "bio")
                 for p in (REPO_ROOT / "python/plotato" / sub).glob("*.py")
             ],
