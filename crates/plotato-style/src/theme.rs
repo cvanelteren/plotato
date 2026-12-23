@@ -139,8 +139,8 @@ impl MarkerShape {
             "half" | "half_circle" | "half_circle_left" | "half-circle" | "half-circle-left" => {
                 Some(Self::HalfCircleLeft)
             }
-            "_" | "hline" | "h_line" | "h-line" => Some(Self::HLine),
-            "|" | "vline" | "v_line" | "v-line" => Some(Self::VLine),
+            "_" | "hline" | "h_line" | "h-line" | "HLine" => Some(Self::HLine),
+            "|" | "vline" | "v_line" | "v-line" | "VLine" => Some(Self::VLine),
             _ => None,
         }
     }
@@ -705,6 +705,26 @@ mod tests {
         assert_eq!(MarkerShape::from_str_spec("8"), Some(MarkerShape::Octagon));
         assert!(MarkerShape::Cross.is_stroke_only());
         assert!(MarkerShape::TriDown.is_stroke_only());
+        assert!(MarkerShape::HLine.is_stroke_only());
+        assert!(MarkerShape::VLine.is_stroke_only());
+        assert_eq!(MarkerShape::from_str_spec("_"), Some(MarkerShape::HLine));
+        assert_eq!(
+            MarkerShape::from_str_spec("hline"),
+            Some(MarkerShape::HLine)
+        );
+        assert_eq!(
+            MarkerShape::from_str_spec("HLine"),
+            Some(MarkerShape::HLine)
+        );
+        assert_eq!(MarkerShape::from_str_spec("|"), Some(MarkerShape::VLine));
+        assert_eq!(
+            MarkerShape::from_str_spec("vline"),
+            Some(MarkerShape::VLine)
+        );
+        assert_eq!(
+            MarkerShape::from_str_spec("VLine"),
+            Some(MarkerShape::VLine)
+        );
         assert!(!MarkerShape::XFilled.is_stroke_only());
         assert!(!MarkerShape::PlusFilled.is_stroke_only());
         assert_eq!(MarkerShape::from_str_spec("unknown"), None);

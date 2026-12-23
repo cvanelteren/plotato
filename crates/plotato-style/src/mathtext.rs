@@ -50,6 +50,157 @@ pub(crate) fn is_math_italic_char(ch: char) -> bool {
         )
 }
 
+/// Returns `true` for Greek letter LaTeX control words (`\alpha`, `\Delta`, ...).
+#[inline]
+fn is_greek_cmd(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "alpha"
+            | "beta"
+            | "gamma"
+            | "delta"
+            | "epsilon"
+            | "varepsilon"
+            | "zeta"
+            | "eta"
+            | "theta"
+            | "vartheta"
+            | "iota"
+            | "kappa"
+            | "varkappa"
+            | "lambda"
+            | "mu"
+            | "nu"
+            | "xi"
+            | "omicron"
+            | "pi"
+            | "varpi"
+            | "rho"
+            | "varrho"
+            | "sigma"
+            | "varsigma"
+            | "tau"
+            | "upsilon"
+            | "phi"
+            | "varphi"
+            | "chi"
+            | "psi"
+            | "omega"
+            | "Gamma"
+            | "Delta"
+            | "Theta"
+            | "Lambda"
+            | "Xi"
+            | "Pi"
+            | "Sigma"
+            | "Upsilon"
+            | "Phi"
+            | "Psi"
+            | "Omega"
+    )
+}
+
+/// Returns `true` for symbol/letter/prefix control words whose immediately following
+/// ASCII space/tab acts purely as a TeX control-word terminator before a variable,
+/// digit, group, or Greek/accented symbol (e.g. `\Delta x` -> `Δx`, `\partial t` -> `∂t`,
+/// `\hbar \omega` -> `ℏω`), rather than a binary operator/relation or named function.
+#[inline]
+fn is_tight_symbol_cmd(cmd: &str) -> bool {
+    is_greek_cmd(cmd)
+        || matches!(
+            cmd,
+            "partial"
+                | "nabla"
+                | "ell"
+                | "hbar"
+                | "infty"
+                | "Re"
+                | "Im"
+                | "aleph"
+                | "wp"
+                | "emptyset"
+                | "varnothing"
+                | "neg"
+                | "prime"
+        )
+}
+
+#[inline]
+fn is_tight_following_cmd(next_cmd: &str) -> bool {
+    is_greek_cmd(next_cmd)
+        || matches!(
+            next_cmd,
+            "ell"
+                | "mathrm"
+                | "mathbf"
+                | "boldsymbol"
+                | "mathit"
+                | "mathsf"
+                | "mathtt"
+                | "mathbb"
+                | "mathcal"
+                | "hat"
+                | "widehat"
+                | "tilde"
+                | "widetilde"
+                | "bar"
+                | "overline"
+                | "underline"
+                | "dot"
+                | "ddot"
+                | "vec"
+                | "check"
+                | "breve"
+                | "acute"
+                | "grave"
+                | "mathring"
+        )
+}
+
+/// Returns the number of leading ASCII space/tab bytes in `rest` that should be
+/// swallowed as TeX control-word terminating whitespace after `\cmd`.
+///
+/// Swallows space when `\cmd` is a letter/Greek/prefix symbol followed by an
+/// alphanumeric, opening delimiter (`{`, `(`, `[`), or another variable/Greek/
+/// font/accent command (`\hbar \omega`, `-\gamma \Phi`, `\Delta \hat{x}`), while
+/// preserving semantic spacing around binary operators/relations/arrows (`\theta + 1`,
+/// `\lambda \ge 500`, `\mathbb{E}[X] \in \mathbb{R}`, `$a \times b$`), named upright
+/// operators (`\sin x`), explicit spacing commands (`\Delta\ x`), and `\text{...}`.
+pub fn command_terminating_space_len(cmd: &str, rest: &str) -> usize {
+    if !is_tight_symbol_cmd(cmd) {
+        return 0;
+    }
+    let bytes = rest.as_bytes();
+    let mut ws = 0;
+    while ws < bytes.len() && matches!(bytes[ws], b' ' | b'\t') {
+        ws += 1;
+    }
+    if ws == 0 || ws >= bytes.len() {
+        return 0;
+    }
+    let after = &rest[ws..];
+    let Some(first_ch) = after.chars().next() else {
+        return 0;
+    };
+    if first_ch.is_alphanumeric() || matches!(first_ch, '{' | '(' | '[') {
+        return ws;
+    }
+    if first_ch == '\\' {
+        let cmd_start = 1;
+        let mut cmd_end = cmd_start;
+        while cmd_end < after.len() && after.as_bytes()[cmd_end].is_ascii_alphabetic() {
+            cmd_end += 1;
+        }
+        if cmd_end > cmd_start && is_tight_following_cmd(&after[cmd_start..cmd_end]) {
+            return ws;
+        }
+        if cmd_end == cmd_start && matches!(after[1..].chars().next(), Some('{' | '}' | '|')) {
+            return ws;
+        }
+    }
+    0
+}
+
 /// Returns `true` for standard upright TeX math operator/function names (`\sin`, `\cos`, ...).
 #[inline]
 pub(crate) fn is_upright_math_function(cmd: &str) -> bool {
@@ -615,6 +766,10 @@ impl<'a> MathParser<'a> {
                 break;
             }
         }
+    }
+
+    fn skip_command_terminating_space(&mut self, cmd: &str) {
+        self.pos += command_terminating_space_len(cmd, self.rest());
     }
 
     /// Parse math tokens until end of input or `}` (when `stop_at_brace` is true).
@@ -1190,6 +1345,7 @@ impl<'a> MathParser<'a> {
             } else {
                 push_run_str_with_mode(runs, MathRunStyle::Normal, italic_mode, sym);
             }
+            self.skip_command_terminating_space(cmd);
         } else {
             push_run(runs, MathRunStyle::Normal, false, true, &format!("\\{cmd}"));
         }
@@ -1551,6 +1707,7 @@ impl<'a> MathParser<'a> {
         flush_space(out, pending_space);
         if let Some(sym) = lookup_latex_symbol(cmd) {
             out.push_str(sym);
+            self.skip_command_terminating_space(cmd);
         } else {
             // Preserve unrecognized command literally so nothing is silently lost.
             out.push('\\');
@@ -2824,5 +2981,138 @@ mod tests {
         let _guard = crate::heros_metrics::CanonicalFontMetricsGuard::enter();
         assert!(crate::heros_metrics::dejavu_fallback_char_advance_em('⟶').unwrap() > 1.2);
         assert!(crate::heros_metrics::dejavu_fallback_char_advance_em('⋄').unwrap() > 0.5);
+    }
+
+    #[test]
+    fn tex_command_terminating_space_semantics_flat_runs_and_rich() {
+        // Control-word terminating whitespace after Greek/prefix/letterlike symbols is swallowed
+        assert_eq!(format_mathtext(r"$\Delta x$"), "Δx");
+        assert_eq!(format_mathtext(r"$\alpha y$"), "αy");
+        assert_eq!(format_mathtext(r"$\partial t$"), "∂t");
+        assert_eq!(format_mathtext(r"$\nabla f$"), "∇f");
+        assert_eq!(format_mathtext(r"$\hbar \omega$"), "ℏω");
+        assert_eq!(format_mathtext(r"$\Delta x_i$"), "Δxᵢ");
+        assert_eq!(format_mathtext(r"$\ell_1$"), "ℓ₁");
+        assert_eq!(format_mathtext(r"$\frac{\Delta x}{\Delta t}$"), "Δx/Δt");
+        assert_eq!(format_mathtext(r"$\Delta x + \Delta y$"), "Δx + Δy");
+        assert_eq!(format_mathtext(r"$-\gamma \Phi$"), "-γΦ");
+        assert_eq!(format_mathtext(r"$\Delta \hat{x}$"), "Δx\u{0302}");
+        assert_eq!(format_mathtext(r"$\Delta \{x\}$"), "Δ{x}");
+        assert_eq!(format_mathtext(r"$\Delta\{x\}$"), "Δ{x}");
+        assert_eq!(format_mathtext(r"$\Delta \|x\|$"), "Δ|x|");
+        let brace_runs: String = parse_mathtext_runs(r"$\Delta \{x\}$")
+            .into_iter()
+            .map(|r| r.text)
+            .collect();
+        assert_eq!(brace_runs, "Δ{x}");
+        let brace_rich = crate::layout_mathtext(r"$\Delta \{x\}$", 12.0, false, "");
+        let brace_rich_txt: String = brace_rich.lines[0]
+            .spans
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect();
+        assert_eq!(brace_rich_txt, "Δ{x}");
+
+        // Positioned runs have zero stray space between symbol and following variable
+        assert_eq!(
+            parse_mathtext_runs(r"$\Delta x$"),
+            vec![
+                MathRun {
+                    text: "Δ".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\alpha y$"),
+            vec![MathRun {
+                text: "αy".into(),
+                style: MathRunStyle::Normal,
+                italic: true,
+                in_math: true,
+            }]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\partial t$"),
+            vec![
+                MathRun {
+                    text: "∂".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "t".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+            ]
+        );
+
+        // Explicit spacing commands MUST still emit spacing
+        assert_eq!(format_mathtext(r"$\Delta\ x$"), "Δ x");
+        assert_eq!(
+            parse_mathtext_runs(r"$\Delta\ x$"),
+            vec![
+                MathRun {
+                    text: "Δ ".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+            ]
+        );
+
+        // Binary operators, relations, named functions, and \text{...} preserve spacing
+        assert_eq!(format_mathtext(r"$\theta + 1$"), "θ + 1");
+        assert_eq!(format_mathtext(r"$\sin x$"), "sin x");
+        assert_eq!(format_mathtext(r"$\cos \theta$"), "cos θ");
+        assert_eq!(format_mathtext(r"$\log x$"), "log x");
+        assert_eq!(
+            format_mathtext(r"$\mathbb{E}[X] \in \mathbb{R}$"),
+            "𝔼[X] ∈ ℝ"
+        );
+        assert_eq!(format_mathtext(r"$a \times b$"), "a × b");
+        assert_eq!(format_mathtext(r"$x \to y$"), "x → y");
+        assert_eq!(format_mathtext(r"$\text{hello world}$"), "hello world");
+        assert_eq!(format_mathtext(r"$\alpha \text{ vs } \beta$"), "α vs β");
+
+        // Rich 2D layout also swallows command-terminating space inside fractions & expressions
+        let frac = crate::layout_mathtext(r"$\frac{\Delta x}{\Delta t}$", 12.0, false, "");
+        let frac_spans: Vec<&str> = frac.lines[0]
+            .spans
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect();
+        assert!(
+            !frac_spans.iter().any(|t| t.contains(' ')),
+            "rich fraction \\frac{{\\Delta x}}{{\\Delta t}} must not contain stray spaces: {frac_spans:?}"
+        );
+        assert_eq!(frac_spans, vec!["Δ", "x", "Δ", "t"]);
+
+        // Rich 2D layout preserves explicit `\ ` spacing
+        let spaced = crate::layout_mathtext(r"$\Delta\ x$", 12.0, false, "");
+        let tight = crate::layout_mathtext(r"$\Delta x$", 12.0, false, "");
+        assert!(
+            spaced.width_pt > tight.width_pt + 2.0,
+            "explicit \\  space ({}) must be wider than tight \\Delta x ({})",
+            spaced.width_pt,
+            tight.width_pt
+        );
     }
 }

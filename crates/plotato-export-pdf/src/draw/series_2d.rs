@@ -82,7 +82,7 @@ pub(super) fn render_series_2d(
                     .filter(|w| w.is_finite() && *w >= 0.0)
                     .unwrap_or(if markeredgecolor.is_some() { 0.8 } else { 0.0 });
                 let medge = markeredgecolor
-                    .filter(|ec| ec.a > 0.0 && mew > 0.0)
+                    .filter(|ec| ec.a > 0.0 && (mew > 0.0 || marker.is_stroke_only()))
                     .map(|ec| (ec.with_alpha(ec.a * alpha), mew));
                 for pt in mapped_pts {
                     draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
@@ -118,8 +118,8 @@ pub(super) fn render_series_2d(
             };
             let default_area = theme.marker_size * theme.marker_size;
             let edge = edgecolor
-                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
-                .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
+                .filter(|ec| ec.a > 0.0 && (*edgewidth > 0.0 || marker.is_stroke_only()))
+                .map(|ec| (ec.with_alpha(ec.a * alpha), (*edgewidth).max(0.0)));
 
             if *marker != MarkerShape::None {
                 let sample_fill = |i: usize| -> Option<Color> {
@@ -153,16 +153,49 @@ pub(super) fn render_series_2d(
                         Some((cx, cy, 0.5 * area.sqrt(), fill))
                     });
                     rasterize_dense_scatter_to_pdf(surface, mapper.plot_box, *marker, edge, pts);
+                } else if marker.is_stroke_only() {
+                    let is_hv_line = matches!(marker, MarkerShape::HLine | MarkerShape::VLine);
+                    let mut batcher =
+                        StrokePathBatcher::with_capacity(if c_values.is_some() { 256 } else { 4 });
+                    let edge_w = edge.map(|(_, w)| w).unwrap_or(0.0);
+                    for i in 0..n {
+                        let Some([cx, cy]) = mapper.map_point(x[i], y[i]) else {
+                            continue;
+                        };
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let Some(fill) = sample_fill(i) else {
+                            continue;
+                        };
+                        let r = 0.5 * area.sqrt();
+                        let bucket_col =
+                            edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill);
+                        let sw = if is_hv_line {
+                            (r * 0.45).max(edge_w).max(0.8)
+                        } else {
+                            edge.filter(|(_, w)| *w > 0.0)
+                                .map(|(_, w)| w)
+                                .unwrap_or(1.1)
+                                .max(0.8)
+                        };
+                        let pb = batcher.bucket_mut(bucket_col, sw);
+                        push_marker_to_builder(pb, cx as f32, cy as f32, r as f32, *marker);
+                    }
+                    let cap = if is_hv_line {
+                        LineCap::Butt
+                    } else {
+                        LineCap::Round
+                    };
+                    batcher.flush_stroke_cap(surface, cap);
                 } else {
-                    let is_stroke_only = matches!(
-                        marker,
-                        MarkerShape::Plus
-                            | MarkerShape::Cross
-                            | MarkerShape::TriDown
-                            | MarkerShape::TriUp
-                            | MarkerShape::TriLeft
-                            | MarkerShape::TriRight
-                    );
                     let is_half_circle = *marker == MarkerShape::HalfCircleLeft;
                     let mut batcher =
                         ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
@@ -185,21 +218,13 @@ pub(super) fn render_series_2d(
                             continue;
                         };
                         let r = 0.5 * area.sqrt();
-                        let bucket_col = if is_stroke_only {
-                            edge.map(|(ec, _)| ec).filter(|c| c.a > 0.0).unwrap_or(fill)
-                        } else {
-                            fill
-                        };
-                        let pb = batcher.bucket_mut(bucket_col);
+                        let pb = batcher.bucket_mut(fill);
                         push_marker_to_builder(pb, cx as f32, cy as f32, r as f32, *marker);
                         if let Some(ref mut rpb) = ring_pb {
                             push_circle_path(rpb, cx as f32, cy as f32, r as f32);
                         }
                     }
-                    if is_stroke_only {
-                        let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
-                        batcher.flush_stroke(surface, sw);
-                    } else if is_half_circle {
+                    if is_half_circle {
                         batcher.flush_fill_stroke(surface, None, None);
                         if let (Some(rpb), Some((ec, ew))) = (ring_pb, edge)
                             && let Some(path) = rpb.finish()

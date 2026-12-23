@@ -1473,7 +1473,7 @@ mod tests {
         assert!(svg.contains("45.0%"));
         assert!(svg.contains("><tspan font-style=\"italic\">α</tspan></text>"));
         assert!(svg.contains("><tspan font-style=\"italic\">γ</tspan></text>"));
-        assert!(svg.contains("Peak Δ <tspan font-style=\"italic\">E</tspan>"));
+        assert!(svg.contains("Peak Δ<tspan font-style=\"italic\">E</tspan>"));
     }
 
     #[test]
@@ -1646,7 +1646,7 @@ mod tests {
         let svg = render_svg(&fig).unwrap();
         assert_valid_svg_xml(&svg);
         assert!(svg.contains(
-            "Energy Δ <tspan font-style=\"italic\">E</tspan> = <tspan font-style=\"italic\">hν</tspan> &amp; <tspan font-style=\"italic\">x</tspan> &lt; 2"
+            "Energy Δ<tspan font-style=\"italic\">E</tspan> = <tspan font-style=\"italic\">hν</tspan> &amp; <tspan font-style=\"italic\">x</tspan> &lt; 2"
         ));
         assert!(svg.contains("><tspan font-style=\"italic\">α</tspan></text>"));
         assert!(svg.contains("Spectrum <tspan font-style=\"italic\">λ</tspan> ≥ 500 nm"));
