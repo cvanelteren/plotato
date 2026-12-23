@@ -157,6 +157,11 @@ CORE_PARITY_MAP: dict[str, tuple[str, str, str]] = {
     "Figure::check": ("check", "plotato_figure_check_json", "check_figure"),
     "Figure::to_cvd_png": ("simulate_cvd", "plotato_figure_to_cvd_png", "to_cvd_png"),
     "simulate_cvd_rgb": ("simulate_cvd", "plotato_simulate_cvd_rgb", "simulate_cvd"),
+    "Figure::apply_patch": (
+        "apply_patch",
+        "plotato_figure_apply_patch",
+        "apply_patch!",
+    ),
 }
 
 

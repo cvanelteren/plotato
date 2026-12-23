@@ -16,6 +16,7 @@ pub mod flow;
 pub mod geo_plots;
 pub mod label_placement;
 pub mod norm;
+pub mod patch;
 pub mod scale;
 pub mod sci_proj;
 pub mod spec;
@@ -74,6 +75,9 @@ pub use label_placement::{
     apply_adjust_text_with_bounds, collect_axes_obstacles, place_labels_2d,
 };
 pub use norm::ColorNorm;
+pub use patch::{
+    apply_json_patch, apply_json_patch_spec, apply_json_patch_str, parse_json_pointer,
+};
 pub use plotato_geo::{
     GeoRasterExtent, InputCrs, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,
     reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,

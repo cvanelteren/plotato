@@ -216,6 +216,8 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
             ("Figure.to_typst", "Figure:to_typst"),
             ("Figure.to_json", "Figure:to_json"),
             ("Figure.from_json", "Figure:from_json"),
+            ("Figure.apply_patch", "Figure:apply_patch"),
+            ("Figure.update_series", "Figure:update_series"),
             ("Figure.layout_json", "Figure:layout_json"),
             ("Figure.to_widget", "Figure:to_widget"),
             ("Figure.colorbar", "Figure:colorbar"),
@@ -419,10 +421,13 @@ _TOPIC_SPECS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ),
     ),
     "animation": (
-        "Native Rust APNG, GIF, and MP4 animations",
+        "Native Rust APNG, GIF, MP4, and interactive HTML5 frame-scrubber animations",
         (
+            ("plt.Animation", "top:Animation"),
             ("plt.FuncAnimation", "top:FuncAnimation"),
             ("plt.ArtistAnimation", "top:ArtistAnimation"),
+            ("plt.animation_runtime_js", "top:animation_runtime_js"),
+            ("plt.animation_script_tag", "top:animation_script_tag"),
             ("plt.save_animation", "top:save_animation"),
             ("plt.save_gif", "top:save_gif"),
         ),

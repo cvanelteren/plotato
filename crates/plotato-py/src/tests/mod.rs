@@ -458,6 +458,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             0.8,
             Some("S".into()),
             None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -6948,13 +6950,14 @@ fn pyo3_colorbar_update_theme_minor_tick_and_embed_html_options() {
         let ov = crate::parse::parse_theme_override(ov_dict.as_any()).unwrap();
         assert_eq!(ov.tick_minor_size, Some(0.0));
 
-        let full = h.to_embed_html(py, true, None).unwrap();
-        let slim = h.to_embed_html(py, false, Some("none")).unwrap();
+        let full = h.to_embed_html(py, true, None, false).unwrap();
+        let slim = h.to_embed_html(py, false, Some("none"), false).unwrap();
         assert!(full.len() > slim.len() + 40_000);
         assert!(slim.contains("background: transparent;"));
         assert!(!slim.contains("background: #000000;"));
-        let custom = h.to_embed_html(py, false, Some("#20242a")).unwrap();
+        let custom = h.to_embed_html(py, false, Some("#20242a"), true).unwrap();
         assert!(custom.contains("background: #20242a;"));
+        assert!(custom.contains("\"linked_brush\":true"));
         assert!(crate::embed_html_runtime_js().contains("window.__plotatoInitEmbed"));
     });
 }

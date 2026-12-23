@@ -160,6 +160,7 @@ export Figure,
     save_cvd_png,
     check_figure,
     simulate_cvd,
+    apply_patch!,
     to_pdf,
     to_html,
     to_embed_html,
@@ -7517,6 +7518,27 @@ function save_cvd_png(
         write(io, bytes)
     end
     return String(path)
+end
+
+"""
+    apply_patch!(fig::Figure, patch_json::AbstractString) -> Figure
+
+Atomically apply an RFC 6902 JSON Patch string to `fig` in place.
+If any operation or post-patch validation fails, `fig` is left completely untouched
+and an error is thrown.
+"""
+function apply_patch!(fig::Figure, patch_json::AbstractString)::Figure
+    fn = _req_opt_sym(:plotato_figure_apply_patch, "apply_patch!")
+    patch_str = String(patch_json)
+    rc = GC.@preserve fig patch_str ccall(
+        fn,
+        Int32,
+        (Ptr{Cvoid}, Cstring),
+        fig,
+        patch_str,
+    )
+    _check_rc(rc)
+    return fig
 end
 
 end # module Plotato

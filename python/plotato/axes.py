@@ -7518,9 +7518,14 @@ class Axes:
                 )
                 use_vmin, use_vmax = self._apply_norm_and_bounds(norm, vmin, vmax)
 
-            # Filter NaN pairs so NaN points don't bloat auto limits
+            # Filter NaN pairs so NaN points don't bloat auto limits or serialize as null,
+            # while recording original row count/indices for NaN-aware linked brushing.
             fin_xy = np.isfinite(x_arr_f) & np.isfinite(y_arr_f)
+            scatter_source_len: int | None = None
+            scatter_source_indices: list[int] | None = None
             if x_arr_f.size > 0 and not np.all(fin_xy):
+                scatter_source_len = int(x_arr_f.size)
+                scatter_source_indices = [int(i) for i in np.flatnonzero(fin_xy)]
                 x_emit = x_arr_f[fin_xy]
                 y_emit = y_arr_f[fin_xy]
                 c_emit = (
@@ -7569,6 +7574,8 @@ class Axes:
                 alpha=eff_alpha_f,
                 label=grp_label,
                 zorder=zorder,
+                source_len=scatter_source_len,
+                source_indices=scatter_source_indices,
             )
 
         self._maybe_add_guides(

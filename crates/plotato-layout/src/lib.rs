@@ -639,6 +639,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
         let l = solve_layout(&fig).unwrap();
         // raw x=[0,5], y=[2,12] -> 5% margin: x=[-0.25, 5.25], y=[1.5, 12.5]
@@ -3928,6 +3930,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
         fig_scatter.axes[0].config.xlim = Some((1.0, 3.0));
         fig_scatter.axes[0].config.inbounds = true;

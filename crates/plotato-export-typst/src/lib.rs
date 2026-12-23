@@ -3741,6 +3741,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
+                source_len: None,
+                source_indices: None,
             });
             ax1.annotations.push(plotato_core::AnnotationSpec {
                 text: "Model A".to_string(),

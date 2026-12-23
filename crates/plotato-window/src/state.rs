@@ -1616,6 +1616,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         fig.axes[0].add_series(SeriesSpec::Bar {
             positions: vec![6.0],

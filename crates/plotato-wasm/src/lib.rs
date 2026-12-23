@@ -902,6 +902,8 @@ mod tests {
                 alpha: 1.0,
                 label: Some("Stations".to_string()),
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
         }
 

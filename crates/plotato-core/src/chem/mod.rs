@@ -233,6 +233,8 @@ pub(crate) fn make_scatter_series(
         alpha: alpha.clamp(0.0, 1.0),
         label,
         zorder,
+        source_len: None,
+        source_indices: None,
     }
 }
 

@@ -293,6 +293,8 @@ pub(super) fn bio_push_scatter(
         alpha,
         label,
         zorder,
+        source_len: None,
+        source_indices: None,
     });
 }
 

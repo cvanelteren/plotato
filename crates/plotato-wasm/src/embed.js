@@ -33,6 +33,10 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
 
   let crosshairEnabled = true;
   let boxZoomMode = false;
+  let boxSelectMode = false;
+  let lassoMode = false;
+  let linkedBrushEnabled = !!meta.linked_brush;
+  let activeSelection = null;
   let pointerInside = false;
   let lastActive2dId = null;
   const hiddenSeries = new Set(); // "axId:seriesIdx"
@@ -156,8 +160,271 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     });
   }
 
-  function emit2dSelectBox(ax, xMinSvg, xMaxSvg, yMinSvg, yMaxSvg) {
+  function pointInPolygon(px, py, poly) {
+    if (!poly || poly.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > py) !== (yj > py)) &&
+        (px < ((xj - xi) * (py - yi)) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function removeLassoPolygon() {
+    const oldPolys = svg.querySelectorAll('[data-mp-lasso="1"],[data-mp-lasso-draft="1"]');
+    for (let i = 0; i < oldPolys.length; i++) {
+      if (oldPolys[i].parentNode) oldPolys[i].parentNode.removeChild(oldPolys[i]);
+    }
+  }
+
+  function removeDraftLassoPolygon() {
+    const drafts = svg.querySelectorAll('[data-mp-lasso-draft="1"]');
+    for (let i = 0; i < drafts.length; i++) {
+      if (drafts[i].parentNode) drafts[i].parentNode.removeChild(drafts[i]);
+    }
+  }
+
+  function clearBrushVisuals() {
+    const dimmed = svg.querySelectorAll('[data-mp-brush-dimmed="1"]');
+    for (let i = 0; i < dimmed.length; i++) {
+      dimmed[i].removeAttribute("data-mp-brush-dimmed");
+      dimmed[i].style.opacity = "";
+    }
+    const layers = svg.querySelectorAll("[data-mp-brush-highlights]");
+    for (let i = 0; i < layers.length; i++) {
+      while (layers[i].firstChild) layers[i].removeChild(layers[i].firstChild);
+    }
+    const clearBtn = root.querySelector('[data-mp-action="clear-selection"]');
+    if (clearBtn) clearBtn.style.display = "none";
+  }
+
+  function getOrCreateBrushLayer(axesId) {
+    let layer = svg.querySelector('[data-mp-brush-highlights="' + axesId + '"]');
+    if (layer) return layer;
+    const zoomLayer = svg.querySelector('[data-mp-zoom-layer="' + axesId + '"]');
+    if (!zoomLayer) return null;
+    layer = svgEl("g", {
+      "class": "plotato-brush-highlights",
+      "data-mp-brush-highlights": String(axesId)
+    });
+    zoomLayer.appendChild(layer);
+    return layer;
+  }
+
+  function seriesOrigLen(ser) {
+    if (!ser) return 0;
+    if (ser.orig_len != null) return ser.orig_len;
+    if (ser.total_points != null) return ser.total_points;
+    return (ser.points || []).length;
+  }
+
+  function applyBrushHighlights(activeAx, selectedPoints) {
+    clearBrushVisuals();
+    if (!selectedPoints || selectedPoints.length === 0) {
+      return [];
+    }
+    // Group selected indices strictly by (source series_idx) on the source subplot
+    // and by (true original series length) for cross-panel linked brushing.
+    const sourceBySeries = new Map();
+    const indicesByOrigLen = new Map();
+    const allIdxSet = new Set();
+    const srcSeriesByIdx = new Map();
+    for (const s of (activeAx.series_2d || [])) {
+      srcSeriesByIdx.set(s.series_idx, s);
+    }
+    for (let i = 0; i < selectedPoints.length; i++) {
+      const sp = selectedPoints[i];
+      allIdxSet.add(sp.point_idx);
+      let sSet = sourceBySeries.get(sp.series_idx);
+      if (!sSet) {
+        sSet = new Set();
+        sourceBySeries.set(sp.series_idx, sSet);
+      }
+      sSet.add(sp.point_idx);
+      const srcSer = srcSeriesByIdx.get(sp.series_idx);
+      const origLen = seriesOrigLen(srcSer);
+      if (origLen > 0) {
+        let lenSet = indicesByOrigLen.get(origLen);
+        if (!lenSet) {
+          lenSet = new Set();
+          indicesByOrigLen.set(origLen, lenSet);
+        }
+        lenSet.add(sp.point_idx);
+      }
+    }
+
+    const linkedAxes = [];
+    const targetAxes = linkedBrushEnabled ? all2dAxes : [activeAx];
+    const isDark = root.getAttribute("data-plotato-theme") === "dark";
+    const ringColor = isDark ? "#ffffff" : "#111827";
+
+    for (let a = 0; a < targetAxes.length; a++) {
+      const targetAx = targetAxes[a];
+      const isSource = targetAx.axes_id === activeAx.axes_id;
+      const matchedPairs = [];
+      for (const ser of (targetAx.series_2d || [])) {
+        if (hiddenSeries.has(targetAx.axes_id + ":" + ser.series_idx)) continue;
+        const origLen = seriesOrigLen(ser);
+        if (origLen <= 0) continue;
+        if (isSource) {
+          matchedPairs.push({ ser: ser, idxSet: sourceBySeries.get(ser.series_idx) || null });
+        } else {
+          const lenSet = indicesByOrigLen.get(origLen);
+          if (lenSet && lenSet.size > 0) {
+            matchedPairs.push({ ser: ser, idxSet: lenSet });
+          }
+        }
+      }
+      if (matchedPairs.length === 0) continue;
+      linkedAxes.push(targetAx.axes_id);
+
+      const brushLayer = getOrCreateBrushLayer(targetAx.axes_id);
+      for (let s = 0; s < matchedPairs.length; s++) {
+        const ser = matchedPairs[s].ser;
+        const idxSet = matchedPairs[s].idxSet;
+        const serEl = svg.querySelector(
+          '[data-mp-series-ax="' + targetAx.axes_id + '"][data-mp-series-idx="' + ser.series_idx + '"]'
+        );
+        if (serEl) {
+          serEl.setAttribute("data-mp-brush-dimmed", "1");
+          serEl.style.opacity = "0.2";
+        }
+        if (!brushLayer || !idxSet || idxSet.size === 0) continue;
+        const pts = ser.points || [];
+        const fillCol = ser.color || "#2b5b84";
+        for (let i = 0; i < pts.length; i++) {
+          const ptIdx = sourcePointIdx(ser, i);
+          if (!idxSet.has(ptIdx)) continue;
+          const sp0 = dataToSvg0(targetAx, pts[i][0], pts[i][1]);
+          if (!Number.isFinite(sp0.x) || !Number.isFinite(sp0.y)) continue;
+          brushLayer.appendChild(svgEl("circle", {
+            "class": "plotato-brush-point",
+            cx: sp0.x.toFixed(2),
+            cy: sp0.y.toFixed(2),
+            r: "4.2",
+            fill: fillCol,
+            stroke: ringColor,
+            "stroke-width": "1.35",
+            opacity: "1",
+            "data-mp-brush-ax": String(targetAx.axes_id),
+            "data-mp-brush-series": String(ser.series_idx),
+            "data-mp-point-idx": String(ptIdx)
+          }));
+        }
+      }
+    }
+
+    const clearBtn = root.querySelector('[data-mp-action="clear-selection"]');
+    if (clearBtn) clearBtn.style.display = "";
+    if (statusEl) {
+      if (linkedAxes.length > 1) {
+        statusEl.textContent = "Selected " + allIdxSet.size + " point" + (allIdxSet.size === 1 ? "" : "s") +
+          " linked across " + linkedAxes.length + " panels (Esc/dblclick to clear)";
+      } else {
+        statusEl.textContent = "Selected " + allIdxSet.size + " point" + (allIdxSet.size === 1 ? "" : "s") +
+          " (Esc/dblclick to clear)";
+      }
+    }
+    return linkedAxes;
+  }
+
+  function clearBrushSelection(emitEvent) {
+    removeLassoPolygon();
+    clearBrushVisuals();
+    const prevAx = activeSelection ? activeSelection.axes_index : lastActive2dId;
+    const hadSelection = activeSelection !== null;
+    activeSelection = null;
+    if (emitEvent && hadSelection) {
+      const clearDetail = {
+        container_id: meta.container_id,
+        mode: "clear",
+        axes_index: prevAx,
+        axes_id: prevAx,
+        indices: [],
+        linked_axes: [],
+        points: [],
+        x_range: null,
+        y_range: null,
+        polygon: []
+      };
+      dispatchPlotatoEvent("plotato:selection", clearDetail);
+      dispatchPlotatoEvent("plotato:select", {
+        container_id: meta.container_id,
+        axes_id: prevAx,
+        mode: "clear",
+        indices: [],
+        linked_axes: [],
+        points: [],
+        sampled: false,
+        complete: true,
+        total_points: 0,
+        sampled_points: 0,
+        bounds: null,
+        _from_selection: true
+      });
+      if (statusEl) statusEl.textContent = defaultHint;
+    }
+  }
+
+  function commitSelection(ax, mode, selected, bounds, polygonData, stats, keepBrushVisuals) {
+    const idxSet = new Set();
+    for (let i = 0; i < selected.length; i++) {
+      idxSet.add(selected[i].point_idx);
+    }
+    const indices = Array.from(idxSet).sort(function(a, b) { return a - b; });
+    const shouldHighlight = keepBrushVisuals && indices.length > 0;
+    const linkedAxes = shouldHighlight
+      ? applyBrushHighlights(ax, selected)
+      : (clearBrushVisuals(), []);
+    if (!shouldHighlight) {
+      removeLassoPolygon();
+    }
+    const xRange = bounds ? [bounds.xmin, bounds.xmax] : null;
+    const yRange = bounds ? [bounds.ymin, bounds.ymax] : null;
+    const polyOut = Array.isArray(polygonData) ? polygonData : [];
+
+    const selectionDetail = {
+      container_id: meta.container_id,
+      mode: mode,
+      axes_index: ax.axes_id,
+      axes_id: ax.axes_id,
+      indices: indices,
+      linked_axes: linkedAxes,
+      points: selected,
+      x_range: xRange,
+      y_range: yRange,
+      polygon: polyOut,
+      sampled: stats.anySampled,
+      complete: !stats.anySampled,
+      total_points: stats.totalPoints,
+      sampled_points: stats.sampledPoints
+    };
+    activeSelection = shouldHighlight ? selectionDetail : null;
+
+    dispatchPlotatoEvent("plotato:selection", selectionDetail);
+    dispatchPlotatoEvent("plotato:select", {
+      container_id: meta.container_id,
+      axes_id: ax.axes_id,
+      mode: mode,
+      indices: indices,
+      linked_axes: linkedAxes,
+      points: selected,
+      polygon: polyOut,
+      sampled: stats.anySampled,
+      complete: !stats.anySampled,
+      total_points: stats.totalPoints,
+      sampled_points: stats.sampledPoints,
+      bounds: bounds,
+      _from_selection: true
+    });
+  }
+
+  function emit2dSelectBox(ax, xMinSvg, xMaxSvg, yMinSvg, yMaxSvg, keepBrushVisuals) {
     if (!ax) return;
+    removeLassoPolygon();
     const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
     const pBL = svg0ToData(ax, (xMinSvg - v.tx) / v.zx, (yMaxSvg - v.ty) / v.zy);
     const pTR = svg0ToData(ax, (xMaxSvg - v.tx) / v.zx, (yMinSvg - v.ty) / v.zy);
@@ -188,21 +455,79 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         }
       }
     }
-    dispatchPlotatoEvent("plotato:select", {
-      container_id: meta.container_id,
-      axes_id: ax.axes_id,
-      points: selected,
-      sampled: anySampled,
-      complete: !anySampled,
-      total_points: totalPoints,
-      sampled_points: sampledPoints,
-      bounds: {
-        xmin: Math.min(pBL.x, pTR.x),
-        xmax: Math.max(pBL.x, pTR.x),
-        ymin: Math.min(pBL.y, pTR.y),
-        ymax: Math.max(pBL.y, pTR.y)
+    const bounds = {
+      xmin: Math.min(pBL.x, pTR.x),
+      xmax: Math.max(pBL.x, pTR.x),
+      ymin: Math.min(pBL.y, pTR.y),
+      ymax: Math.max(pBL.y, pTR.y)
+    };
+    commitSelection(
+      ax,
+      "box",
+      selected,
+      bounds,
+      [],
+      { anySampled: anySampled, totalPoints: totalPoints, sampledPoints: sampledPoints },
+      !!keepBrushVisuals
+    );
+  }
+
+  function emit2dSelectLasso(ax, svgPoly) {
+    if (!ax || !svgPoly || svgPoly.length < 3) return;
+    const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+    let xMinD = Infinity, xMaxD = -Infinity, yMinD = Infinity, yMaxD = -Infinity;
+    const dataPoly = [];
+    for (let k = 0; k < svgPoly.length; k++) {
+      const dp = svg0ToData(ax, (svgPoly[k][0] - v.tx) / v.zx, (svgPoly[k][1] - v.ty) / v.zy);
+      dataPoly.push([dp.x, dp.y]);
+      if (Number.isFinite(dp.x)) {
+        if (dp.x < xMinD) xMinD = dp.x;
+        if (dp.x > xMaxD) xMaxD = dp.x;
       }
-    });
+      if (Number.isFinite(dp.y)) {
+        if (dp.y < yMinD) yMinD = dp.y;
+        if (dp.y > yMaxD) yMaxD = dp.y;
+      }
+    }
+    const selected = [];
+    let anySampled = false;
+    let totalPoints = 0;
+    let sampledPoints = 0;
+    for (const ser of (ax.series_2d || [])) {
+      if (hiddenSeries.has(ax.axes_id + ":" + ser.series_idx)) continue;
+      const pts = ser.points || [];
+      const serTotal = (ser.total_points != null) ? ser.total_points : pts.length;
+      totalPoints += serTotal;
+      sampledPoints += pts.length;
+      if (serTotal > pts.length) anySampled = true;
+      for (let i = 0; i < pts.length; i++) {
+        const sp0 = dataToSvg0(ax, pts[i][0], pts[i][1]);
+        const spx = v.tx + v.zx * sp0.x;
+        const spy = v.ty + v.zy * sp0.y;
+        if (pointInPolygon(spx, spy, svgPoly)) {
+          selected.push({
+            axes_id: ax.axes_id,
+            series_idx: ser.series_idx,
+            point_idx: sourcePointIdx(ser, i),
+            label: ser.label || null,
+            x: pts[i][0],
+            y: pts[i][1]
+          });
+        }
+      }
+    }
+    const bounds = (Number.isFinite(xMinD) && Number.isFinite(yMinD))
+      ? { xmin: xMinD, xmax: xMaxD, ymin: yMinD, ymax: yMaxD }
+      : null;
+    commitSelection(
+      ax,
+      "lasso",
+      selected,
+      bounds,
+      dataPoly,
+      { anySampled: anySampled, totalPoints: totalPoints, sampledPoints: sampledPoints },
+      true
+    );
   }
 
   function clientToSvg(clientX, clientY) {
@@ -1134,10 +1459,11 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     if (zoomBox) zoomBox.style.display = "none";
   }
 
-  // 2D Hover, Tap-to-Inspect, Pan, Pinch-Zoom, Box-Zoom, Wheel-Zoom, Double-Click/Double-Tap Reset
+  // 2D Hover, Tap-to-Inspect, Pan, Pinch-Zoom, Box-Zoom, Box-Select, Lasso, Wheel-Zoom, Double-Click/Double-Tap Reset
   const active2dPointers = new Map();
   let panState = null;
   let boxState = null;
+  let lassoState = null;
   let pinch2d = null;
   let wasPinch2d = false;
   let touchDown2d = null;
@@ -1281,6 +1607,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   svg.addEventListener("pointerdown", function(e) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (e.target && e.target.closest && e.target.closest("[data-mp-legend-item]")) return;
+    if (root && typeof root.focus === "function") {
+      try { root.focus({ preventScroll: true }); } catch (_) { try { root.focus(); } catch (__) {} }
+    }
     const p = clientToSvg(e.clientX, e.clientY);
     active2dPointers.set(e.pointerId, {
       clientX: e.clientX,
@@ -1293,6 +1622,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     if (active2dPointers.size === 2) {
       panState = null;
       boxState = null;
+      if (lassoState) { removeDraftLassoPolygon(); lassoState = null; }
       touchDown2d = null;
       wasPinch2d = true;
       hideZoomBox();
@@ -1343,8 +1673,36 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       return;
     }
     lastActive2dId = ax.axes_id;
+    if (lassoMode) {
+      removeDraftLassoPolygon();
+      const pb = ax.plot_box;
+      const cx0 = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
+      const cy0 = Math.min(pb.y + pb.height, Math.max(pb.y, p.y));
+      const polyEl = svgEl("polygon", {
+        "class": "plotato-lasso",
+        "data-mp-lasso-draft": "1",
+        points: cx0.toFixed(2) + "," + cy0.toFixed(2)
+      });
+      svg.appendChild(polyEl);
+      lassoState = {
+        axesId: ax.axes_id,
+        ax: ax,
+        pointerId: e.pointerId,
+        svgPts: [[cx0, cy0]],
+        polyEl: polyEl
+      };
+      hideHover();
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
+    if (boxSelectMode) {
+      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y, zoomOnRelease: false };
+      hideHover();
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
     if (boxZoomMode || e.shiftKey) {
-      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y, zoomOnRelease: true };
       hideHover();
       if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
       return;
@@ -1401,6 +1759,24 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       return;
     }
 
+    if (lassoState && lassoState.pointerId === e.pointerId) {
+      const pb = lassoState.ax.plot_box;
+      const cx = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
+      const cy = Math.min(pb.y + pb.height, Math.max(pb.y, p.y));
+      const last = lassoState.svgPts[lassoState.svgPts.length - 1];
+      if (!last || Math.hypot(cx - last[0], cy - last[1]) >= 1.5) {
+        lassoState.svgPts.push([cx, cy]);
+        if (lassoState.polyEl) {
+          lassoState.polyEl.setAttribute(
+            "points",
+            lassoState.svgPts.map(function(q) { return q[0].toFixed(2) + "," + q[1].toFixed(2); }).join(" ")
+          );
+        }
+      }
+      hideHover();
+      return;
+    }
+
     if (boxState) {
       const pb = boxState.ax.plot_box;
       boxState.x1 = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
@@ -1450,6 +1826,25 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       if (active2dPointers.size === 0) wasPinch2d = false;
       return;
     }
+    if (lassoState && lassoState.pointerId === e.pointerId) {
+      const finished = lassoState;
+      lassoState = null;
+      if (finished.svgPts.length >= 3) {
+        const oldPolys = svg.querySelectorAll('[data-mp-lasso="1"]');
+        for (let i = 0; i < oldPolys.length; i++) {
+          if (oldPolys[i].parentNode) oldPolys[i].parentNode.removeChild(oldPolys[i]);
+        }
+        if (finished.polyEl) {
+          finished.polyEl.removeAttribute("data-mp-lasso-draft");
+          finished.polyEl.setAttribute("data-mp-lasso", "1");
+        }
+        emit2dSelectLasso(finished.ax, finished.svgPts);
+      } else {
+        removeDraftLassoPolygon();
+      }
+      if (active2dPointers.size === 0) wasPinch2d = false;
+      return;
+    }
     if (boxState) {
       hideZoomBox();
       const pb = boxState.ax.plot_box;
@@ -1458,21 +1853,23 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       const yMin = Math.min(boxState.y0, boxState.y1);
       const yMax = Math.max(boxState.y0, boxState.y1);
       if ((xMax - xMin) >= 4 && (yMax - yMin) >= 4) {
-        emit2dSelectBox(boxState.ax, xMin, xMax, yMin, yMax);
-        const v = view2d.get(boxState.axesId);
-        const u0 = (xMin - v.tx) / v.zx;
-        const u1 = (xMax - v.tx) / v.zx;
-        const w0 = (yMin - v.ty) / v.zy;
-        const w1 = (yMax - v.ty) / v.zy;
-        const nextZx = Math.min(200, Math.max(0.2, pb.width / Math.max(1e-6, u1 - u0)));
-        const nextZy = Math.min(200, Math.max(0.2, pb.height / Math.max(1e-6, w1 - w0)));
-        v.zx = nextZx;
-        v.zy = nextZy;
-        v.tx = pb.x - nextZx * u0;
-        v.ty = pb.y - nextZy * w0;
-        apply2dTransform(boxState.axesId);
-        update2dStatus(boxState.ax);
-        emit2dZoom(boxState.ax, false);
+        emit2dSelectBox(boxState.ax, xMin, xMax, yMin, yMax, !boxState.zoomOnRelease || linkedBrushEnabled);
+        if (boxState.zoomOnRelease) {
+          const v = view2d.get(boxState.axesId);
+          const u0 = (xMin - v.tx) / v.zx;
+          const u1 = (xMax - v.tx) / v.zx;
+          const w0 = (yMin - v.ty) / v.zy;
+          const w1 = (yMax - v.ty) / v.zy;
+          const nextZx = Math.min(200, Math.max(0.2, pb.width / Math.max(1e-6, u1 - u0)));
+          const nextZy = Math.min(200, Math.max(0.2, pb.height / Math.max(1e-6, w1 - w0)));
+          v.zx = nextZx;
+          v.zy = nextZy;
+          v.tx = pb.x - nextZx * u0;
+          v.ty = pb.y - nextZy * w0;
+          apply2dTransform(boxState.axesId);
+          update2dStatus(boxState.ax);
+          emit2dZoom(boxState.ax, false);
+        }
       }
       boxState = null;
       if (active2dPointers.size === 0) wasPinch2d = false;
@@ -1527,6 +1924,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     pinch2d = null;
     panState = null;
     boxState = null;
+    if (lassoState) { removeDraftLassoPolygon(); lassoState = null; }
     touchDown2d = null;
     if (active2dPointers.size === 0) wasPinch2d = false;
     hideZoomBox();
@@ -1534,9 +1932,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
 
   svg.addEventListener("pointerleave", function(e) {
     if (e.pointerType === "touch") return;
-    if (!panState && !boxState && !pinch2d) {
+    if (!panState && !boxState && !lassoState && !pinch2d) {
       hideHover();
-      if (statusEl) statusEl.textContent = defaultHint;
+      if (statusEl && !activeSelection) statusEl.textContent = defaultHint;
     }
   });
 
@@ -1564,6 +1962,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   svg.addEventListener("dblclick", function(e) {
     const p = clientToSvg(e.clientX, e.clientY);
     const ax = findAxes2dAt(p.x, p.y);
+    if (activeSelection !== null) {
+      clearBrushSelection(true);
+    }
     if (!ax) return;
     lastActive2dId = ax.axes_id;
     const v = view2d.get(ax.axes_id);
@@ -2296,6 +2697,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   }
 
   function resetAllViews() {
+    clearBrushSelection(true);
     for (const [id, v] of view2d.entries()) {
       v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
       apply2dTransform(id);
@@ -2317,7 +2719,15 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) {
       return;
     }
-    if (pointerInside || root.contains(active)) {
+    const isFocused = (active === root) || !!(active && root.contains(active));
+    if (e.key === "Escape") {
+      if (isFocused && (activeSelection !== null || lassoState !== null)) {
+        if (lassoState) { removeDraftLassoPolygon(); lassoState = null; }
+        clearBrushSelection(true);
+      }
+      return;
+    }
+    if (pointerInside || isFocused) {
       if (e.key === "r" || e.key === "R") {
         resetAllViews();
       } else if (e.key === "+" || e.key === "=") {
@@ -2347,11 +2757,59 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   }
 
   const boxZoomBtn = root.querySelector('[data-mp-action="box-zoom"]');
+  const boxSelectBtn = root.querySelector('[data-mp-action="box-select"]');
+  const lassoBtn = root.querySelector('[data-mp-action="lasso"]');
+  const linkedBrushBtn = root.querySelector('[data-mp-action="linked-brush"]');
+  const clearSelBtn = root.querySelector('[data-mp-action="clear-selection"]');
+
+  function syncDragModeButtons() {
+    if (boxZoomBtn) boxZoomBtn.setAttribute("aria-pressed", boxZoomMode ? "true" : "false");
+    if (boxSelectBtn) boxSelectBtn.setAttribute("aria-pressed", boxSelectMode ? "true" : "false");
+    if (lassoBtn) lassoBtn.setAttribute("aria-pressed", lassoMode ? "true" : "false");
+    stage.style.cursor = (boxZoomMode || boxSelectMode || lassoMode) ? "crosshair" : "";
+  }
+
   if (boxZoomBtn) {
     boxZoomBtn.addEventListener("click", function() {
       boxZoomMode = !boxZoomMode;
-      boxZoomBtn.setAttribute("aria-pressed", boxZoomMode ? "true" : "false");
-      stage.style.cursor = boxZoomMode ? "crosshair" : "";
+      if (boxZoomMode) { boxSelectMode = false; lassoMode = false; }
+      syncDragModeButtons();
+    });
+  }
+
+  if (boxSelectBtn) {
+    boxSelectBtn.addEventListener("click", function() {
+      boxSelectMode = !boxSelectMode;
+      if (boxSelectMode) { boxZoomMode = false; lassoMode = false; }
+      syncDragModeButtons();
+    });
+  }
+
+  if (lassoBtn) {
+    lassoBtn.addEventListener("click", function() {
+      lassoMode = !lassoMode;
+      if (lassoMode) { boxZoomMode = false; boxSelectMode = false; }
+      syncDragModeButtons();
+    });
+  }
+
+  if (linkedBrushBtn) {
+    linkedBrushBtn.setAttribute("aria-pressed", linkedBrushEnabled ? "true" : "false");
+    linkedBrushBtn.addEventListener("click", function() {
+      linkedBrushEnabled = !linkedBrushEnabled;
+      linkedBrushBtn.setAttribute("aria-pressed", linkedBrushEnabled ? "true" : "false");
+      if (activeSelection && activeSelection.points && activeSelection.points.length > 0) {
+        const srcAx = axes2dById.get(activeSelection.axes_index);
+        if (srcAx) {
+          activeSelection.linked_axes = applyBrushHighlights(srcAx, activeSelection.points);
+        }
+      }
+    });
+  }
+
+  if (clearSelBtn) {
+    clearSelBtn.addEventListener("click", function() {
+      clearBrushSelection(true);
     });
   }
 
@@ -2375,9 +2833,18 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     clone.removeAttribute("data-mp-svg");
     const zoomLayers = clone.querySelectorAll("[data-mp-zoom-layer]");
     for (let i = 0; i < zoomLayers.length; i++) zoomLayers[i].removeAttribute("transform");
-    const dynGroups = clone.querySelectorAll("[data-mp-dyn-ax],[data-mp-dyn-grid]");
+    const dynGroups = clone.querySelectorAll("[data-mp-dyn-ax],[data-mp-dyn-grid],[data-mp-brush-highlights],[data-mp-lasso],[data-mp-lasso-draft]");
     for (let i = 0; i < dynGroups.length; i++) {
-      while (dynGroups[i].firstChild) dynGroups[i].removeChild(dynGroups[i].firstChild);
+      if ((dynGroups[i].hasAttribute("data-mp-lasso") || dynGroups[i].hasAttribute("data-mp-lasso-draft")) && dynGroups[i].parentNode) {
+        dynGroups[i].parentNode.removeChild(dynGroups[i]);
+      } else {
+        while (dynGroups[i].firstChild) dynGroups[i].removeChild(dynGroups[i].firstChild);
+      }
+    }
+    const dimmedSer = clone.querySelectorAll("[data-mp-brush-dimmed]");
+    for (let i = 0; i < dimmedSer.length; i++) {
+      dimmedSer[i].removeAttribute("data-mp-brush-dimmed");
+      dimmedSer[i].style.opacity = "";
     }
     const staticGroups = clone.querySelectorAll("[data-mp-static-ticks-x],[data-mp-static-ticks-y],[data-mp-static-grid]");
     for (let i = 0; i < staticGroups.length; i++) staticGroups[i].style.display = "";
@@ -2487,6 +2954,46 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     disposers.length = 0;
     if (root.dataset) root.dataset.plotatoEmbedInit = "0";
   }
+  root.__plotatoGetState = function() {
+    const views = {};
+    for (const [id, v] of view2d.entries()) {
+      views[id] = { zx: v.zx, zy: v.zy, tx: v.tx, ty: v.ty };
+    }
+    return {
+      views: views,
+      crosshairEnabled: crosshairEnabled,
+      boxZoomMode: boxZoomMode,
+      boxSelectMode: boxSelectMode,
+      lassoMode: lassoMode,
+      linkedBrushEnabled: linkedBrushEnabled
+    };
+  };
+  root.__plotatoRestoreState = function(st) {
+    if (!st || typeof st !== "object") return;
+    if (typeof st.crosshairEnabled === "boolean") {
+      crosshairEnabled = st.crosshairEnabled;
+      if (xhairBtn) xhairBtn.setAttribute("aria-pressed", crosshairEnabled ? "true" : "false");
+    }
+    if (typeof st.boxZoomMode === "boolean") boxZoomMode = st.boxZoomMode;
+    if (typeof st.boxSelectMode === "boolean") boxSelectMode = st.boxSelectMode;
+    if (typeof st.lassoMode === "boolean") lassoMode = st.lassoMode;
+    syncDragModeButtons();
+    if (typeof st.linkedBrushEnabled === "boolean") {
+      linkedBrushEnabled = st.linkedBrushEnabled;
+      if (linkedBrushBtn) linkedBrushBtn.setAttribute("aria-pressed", linkedBrushEnabled ? "true" : "false");
+    }
+    if (st.views && typeof st.views === "object") {
+      for (const k in st.views) {
+        const id = Number(k);
+        if (view2d.has(id) && st.views[k]) {
+          const sv = st.views[k];
+          const v = view2d.get(id);
+          v.zx = sv.zx; v.zy = sv.zy; v.tx = sv.tx; v.ty = sv.ty;
+          apply2dTransform(id);
+        }
+      }
+    }
+  };
   root.__plotatoDispose = dispose;
   return dispose;
 };

@@ -80,6 +80,14 @@ impl Figure {
             .map_err(|e| PlotatoError::Core(CoreError::from(e)))
     }
 
+    /// Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].
+    ///
+    /// If any operation or post-patch validation fails, the figure is left unchanged.
+    pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError> {
+        self.spec.apply_patch(patch_json)?;
+        Ok(())
+    }
+
     /// Borrow the underlying [`FigureSpec`].
     pub fn spec(&self) -> &FigureSpec {
         &self.spec
@@ -616,9 +624,21 @@ impl Figure {
         let opts = plotato_wasm::EmbedHtmlOptions {
             include_js,
             facecolor,
+            linked_brush: false,
         };
         Ok(plotato_wasm::render_embed_html_with_options(
             &self.spec, &opts,
+        )?)
+    }
+
+    /// Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`]
+    /// (including `linked_brush` cross-panel selection).
+    pub fn to_embed_html_configured(
+        &self,
+        opts: &plotato_wasm::EmbedHtmlOptions,
+    ) -> Result<String, PlotatoError> {
+        Ok(plotato_wasm::render_embed_html_with_options(
+            &self.spec, opts,
         )?)
     }
 

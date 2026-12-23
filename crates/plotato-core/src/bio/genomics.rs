@@ -156,6 +156,8 @@ fn push_scatter(
         alpha,
         label: None,
         zorder,
+        source_len: None,
+        source_indices: None,
     });
     ax.series.last_mut().unwrap()
 }
@@ -1253,6 +1255,8 @@ pub fn apply_scrna_dotplot(
             alpha: cfg.alpha.clamp(0.0, 1.0),
             label: cfg.label.clone(),
             zorder,
+            source_len: None,
+            source_indices: None,
         });
     }
 

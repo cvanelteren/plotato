@@ -358,6 +358,8 @@ pub fn apply_volcano(
         alpha: ns_alpha,
         label: Some(cfg.ns_label.clone()),
         zorder: z0,
+        source_len: None,
+        source_indices: None,
     });
     ax.series.push(SeriesSpec::Scatter {
         x: down_x,
@@ -374,6 +376,8 @@ pub fn apply_volcano(
         alpha: sig_alpha,
         label: Some(cfg.down_label.clone()),
         zorder: z0 + 1,
+        source_len: None,
+        source_indices: None,
     });
     ax.series.push(SeriesSpec::Scatter {
         x: up_x,
@@ -390,6 +394,8 @@ pub fn apply_volcano(
         alpha: sig_alpha,
         label: Some(cfg.up_label.clone()),
         zorder: z0 + 2,
+        source_len: None,
+        source_indices: None,
     });
 
     let p_line_y = -cfg.p_thresh.max(1e-300).log10();
@@ -879,6 +885,8 @@ pub fn apply_forest(
             alpha: 0.96,
             label: None,
             zorder,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -1169,6 +1177,8 @@ pub fn apply_qqplot(
         alpha: cfg.alpha.clamp(0.0, 1.0),
         label: Some("Sample".to_string()),
         zorder: zorder_pts,
+        source_len: None,
+        source_indices: None,
     });
 
     if ax.config.xlabel.is_none() {
@@ -1394,6 +1404,8 @@ pub fn apply_bland_altman(
         alpha: cfg.alpha.clamp(0.0, 1.0),
         label: Some("Observations".to_string()),
         zorder,
+        source_len: None,
+        source_indices: None,
     });
 
     // 4. Right-edge numeric annotations (Mean, +1.96 SD, -1.96 SD).

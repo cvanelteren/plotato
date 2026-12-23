@@ -292,6 +292,8 @@ pub fn apply_fixed_points(
             alpha: 1.0,
             label: cfg.show_legend.then(|| cfg.stable_label.clone()),
             zorder: z,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -312,6 +314,8 @@ pub fn apply_fixed_points(
             alpha: 1.0,
             label: cfg.show_legend.then(|| cfg.unstable_label.clone()),
             zorder: z,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -333,6 +337,8 @@ pub fn apply_fixed_points(
             alpha: 1.0,
             label: None,
             zorder: z,
+            source_len: None,
+            source_indices: None,
         });
         // 2. Left half-filled circle + full circular outline (aspect-independent across all backends).
         ax.series.push(SeriesSpec::Scatter {
@@ -350,6 +356,8 @@ pub fn apply_fixed_points(
             alpha: 1.0,
             label: cfg.show_legend.then(|| cfg.saddle_label.clone()),
             zorder: z + 1,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -370,6 +378,8 @@ pub fn apply_fixed_points(
             alpha: 1.0,
             label: cfg.show_legend.then(|| cfg.bifurcation_label.clone()),
             zorder: z + 2,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -965,6 +975,8 @@ pub fn apply_trajectory(
             alpha,
             label: None,
             zorder: base_z + 2,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -986,6 +998,8 @@ pub fn apply_trajectory(
             alpha,
             label: None,
             zorder: base_z + 2,
+            source_len: None,
+            source_indices: None,
         });
     }
 

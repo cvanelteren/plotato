@@ -111,6 +111,13 @@ PlotatoFigure *plotato_figure_from_json(const char *json_utf8);
 /** Serialize a figure to pretty-printed UTF-8 JSON. */
 PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig);
 
+/**
+ * Atomically apply an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to `fig`.
+ *
+ * Returns `0` on success, or `-1` on error (leaving `fig` completely untouched).
+ */
+int32_t plotato_figure_apply_patch(PlotatoFigure *fig, const char *patch_json);
+
 /** Free a figure handle. Passing `NULL` is a safe no-op. */
 void plotato_figure_free(PlotatoFigure *fig);
 

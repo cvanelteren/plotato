@@ -2256,6 +2256,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
             twin.add_annotation(AnnotationSpec {
                 text: "X".into(),

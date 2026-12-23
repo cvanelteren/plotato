@@ -72,18 +72,18 @@ pub use plotato_core::{
     apply_datashade_categorical_at, apply_datashade_lines, apply_datashade_lines_at,
     apply_datashade_points, apply_datashade_points_at, apply_fixed_points, apply_forest,
     apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth,
-    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice, bilinear_sample,
-    cartesian_to_barycentric, cartesian_to_barycentric_slice, collect_axes_obstacles, compose_grid,
-    compose_h, compose_specs, compose_v, compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical, compute_curved_quiver, compute_dodged_positions,
-    compute_sankey_layout, is_dark_theme, norm_pdf, norm_ppf, place_labels_2d,
-    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
-    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
-    rounded_rect_points, shade_grid, shade_grid_with_options, source_raster_wgs84_bounds,
-    squarify_treemap, try_shade_grid,
+    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_json_patch,
+    apply_json_patch_spec, apply_json_patch_str, apply_north_arrow, apply_parallel_coords,
+    apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_tissot, apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
+    cartesian_to_barycentric_slice, collect_axes_obstacles, compose_grid, compose_h, compose_specs,
+    compose_v, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
+    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
+    norm_pdf, norm_ppf, parse_json_pointer, place_labels_2d, reproject_rgba_raster,
+    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
+    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, rounded_rect_points, shade_grid,
+    shade_grid_with_options, source_raster_wgs84_bounds, squarify_treemap, try_shade_grid,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -106,7 +106,7 @@ pub use plotato_style::{
     try_simulate_cvd_rgb_f64, try_simulate_cvd_rgba_buffer, wcag_contrast_ratio,
     wcag_contrast_ratio_f64, wcag_contrast_ratio_rgba_f64,
 };
-pub use plotato_wasm::{HtmlBackend, WasmError};
+pub use plotato_wasm::{EmbedHtmlOptions, HtmlBackend, WasmError};
 #[cfg(feature = "polars")]
 pub use polars_core;
 

@@ -150,6 +150,8 @@ fn main() {
             alpha: 0.7,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         bench_case("3-col scatter(100k)", fig, |f, i| {
             let s = 0.01 * i as f64;

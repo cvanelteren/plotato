@@ -307,6 +307,8 @@ mod tests {
                 alpha: 0.95,
                 label: Some("Samples".to_string()),
                 zorder: 3,
+                source_len: None,
+                source_indices: None,
             });
             ax.add_annotation(AnnotationSpec {
                 text: "Peak".to_string(),
@@ -827,6 +829,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 3,
+                source_len: None,
+                source_indices: None,
             });
         }
         let pdf = render_pdf(&fig).expect("polar PDF should render");
@@ -902,6 +906,8 @@ mod tests {
                 alpha: 0.95,
                 label: None,
                 zorder: 3,
+                source_len: None,
+                source_indices: None,
             });
         }
         if let Some(ax) = fig.axes_mut(1) {
@@ -1011,6 +1017,8 @@ mod tests {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         let g1_pdf = render_pdf(&g1).expect("globe3d view 1 PDF should render");
         assert_valid_pdf(&g1_pdf);
@@ -1944,6 +1952,8 @@ mod tests {
                 alpha: 1.0,
                 label: Some("Models".to_string()),
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
             ax1.annotations.push(AnnotationSpec {
                 text: "Ref".to_string(),
@@ -2744,6 +2754,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 3,
+                source_len: None,
+                source_indices: None,
             });
         }
 
@@ -2888,6 +2900,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
         }
 
@@ -2918,6 +2932,8 @@ mod tests {
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
         }
 

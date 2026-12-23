@@ -172,6 +172,8 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             alpha: 0.9,
             label: Some("Stars".into()),
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -663,6 +665,8 @@ fn dark_theme_and_all_marker_shapes() {
             alpha: 1.0,
             label: None,
             zorder: i as i32,
+            source_len: None,
+            source_indices: None,
         });
     }
     let img = render_rgba(&fig, 100.0).unwrap();
@@ -930,6 +934,8 @@ fn nan_inf_empty_and_extreme_dashed_line_safety() {
             alpha: f32::NAN,
             label: None,
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
         // Empty series
         ax.add_series(SeriesSpec::Line {
@@ -1091,6 +1097,8 @@ fn gpu_instanced_10k_scatter_single_draw_call_and_zero_poly_tessellation() {
             alpha: 0.85,
             label: Some("10k".into()),
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -1145,6 +1153,8 @@ fn gpu_instanced_10k_scatter_single_draw_call_and_zero_poly_tessellation() {
             alpha: 1.0,
             label: None,
             zorder: i as i32,
+            source_len: None,
+            source_indices: None,
         });
     }
     let img_1x = render_rgba_with_options(&fig_shapes, &RenderOptions::fast(100.0)).unwrap();
@@ -1289,6 +1299,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             alpha: 1.0,
             label: None,
             zorder: 3,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -1360,6 +1372,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             alpha: 1.0,
             label: None,
             zorder: 3,
+            source_len: None,
+            source_indices: None,
         });
         ax.add_series(SeriesSpec::Quiver {
             x: vec![-30.0, 60.0],
@@ -1411,6 +1425,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         ax.add_series(SeriesSpec::Line {
             x: vec![-74.0, -40.0, 0.0, 30.0],
@@ -1786,6 +1802,8 @@ fn wide_aspect_circle_markers_stay_circular_and_decimation_handles_edge_cases() 
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_len: None,
+            source_indices: None,
         });
         // Also verify TwoSlope colorbar renders cleanly on GPU
         ax.config.color_norm = ColorNorm::TwoSlope { vcenter: 0.0 };
@@ -1922,6 +1940,8 @@ fn globe3d_textured_shader_horizon_ring_and_multi_subplot_depth() {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
     }
 
@@ -2631,6 +2651,8 @@ fn geo_orthographic_and_globe3d_borders_rivers_limb_culling_and_diameter() {
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
+                source_len: None,
+                source_indices: None,
             });
             // Trans-limb line crossing from front hemisphere to back hemisphere
             ax.add_series(SeriesSpec::Line {
@@ -2750,6 +2772,8 @@ fn retained_gpu_scene_2d_pan_zoom_and_3d_orbit() {
         alpha: 0.9,
         label: None,
         zorder: 2,
+        source_len: None,
+        source_indices: None,
     });
 
     fig.axes[1].projection = AxesProjection::ThreeD(Camera3D::default());
@@ -3774,6 +3798,8 @@ fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
             alpha: 1.0,
             label: None,
             zorder: 2,
+            source_len: None,
+            source_indices: None,
         });
         let t_layout = solve_layout(&t_fig).unwrap();
         let t_scene = SceneCache::build(&t_fig, &t_layout).unwrap();
@@ -5272,6 +5298,8 @@ fn filled_x_marker_white_fill_black_edge_has_visible_black_pixels_in_cpu_render(
         alpha: 1.0,
         label: None,
         zorder: 0,
+        source_len: None,
+        source_indices: None,
     });
 
     let img = render_rgba_cpu(&fig, 100.0).unwrap();
@@ -5323,6 +5351,8 @@ fn tri_markers_white_fill_black_edge_render_visible_dark_pixels_in_cpu_render() 
             alpha: 1.0,
             label: None,
             zorder: 0,
+            source_len: None,
+            source_indices: None,
         });
         let img = render_rgba_cpu(&fig, 100.0).unwrap();
         let dark_pixels = img
@@ -6021,6 +6051,8 @@ fn default_zorder_rect_behind_zorder5_scatter_and_independent_spine_tick_colors_
             alpha: 1.0,
             label: None,
             zorder: 5,
+            source_len: None,
+            source_indices: None,
         });
     }
 

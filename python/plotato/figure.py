@@ -5919,6 +5919,7 @@ class Figure:
         self,
         include_js: bool = True,
         facecolor: str | None = None,
+        linked_brush: bool = False,
     ) -> str:
         """Render the figure to a self-contained, collision-free embeddable HTML fragment.
 
@@ -5934,6 +5935,10 @@ class Figure:
         facecolor : str or color, optional
             Override the HTML embed stage background color (use ``"none"`` or
             ``"transparent"`` for a transparent container background).
+        linked_brush : bool, default False
+            When ``True``, enable linked cross-panel brushing by default so box-select
+            and freehand lasso selections in one subplot highlight matching point
+            indices across all matching-length series in other subplots.
 
         Returns
         -------
@@ -5951,6 +5956,7 @@ class Figure:
             html = self._handle.to_embed_html(
                 include_js=bool(include_js),
                 facecolor=eff_fc,
+                linked_brush=bool(linked_brush),
             )
             if self._external_slots:
                 from .external import composite_html
@@ -5967,12 +5973,15 @@ class Figure:
         height: int | float | str | None = None,
         dpi: float = 144,
         interactive: bool = True,
+        linked_brush: bool = False,
     ) -> Any:
         """Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).
 
         Requires `anywidget` and `traitlets` (`pip install anywidget`). Supports
-        live callbacks (`on_select`, `on_zoom`, `on_click`, `on_camera_change`)
-        and in-place re-rendering via `widget.update(fig)`.
+        live callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,
+        `on_camera_change`), in-place re-rendering via `widget.update(fig)`,
+        and atomic incremental updates via `widget.patch_spec(patch)` /
+        `widget.update_series(...)`.
         """
         from .widget import PlotatoWidget
 
@@ -5982,6 +5991,7 @@ class Figure:
             height=height,
             dpi=dpi,
             interactive=interactive,
+            linked_brush=linked_brush,
         )
 
     @property
@@ -5993,6 +6003,116 @@ class Figure:
         """Serialize the figure specification to JSON."""
         self._flush_guide_queue()
         return self._handle.to_json()
+
+    def apply_patch(
+        self,
+        patch: str | Sequence[Mapping[str, Any]],
+    ) -> Figure:
+        """Atomically apply an RFC 6902 JSON Patch in place to this figure.
+
+        Every patch operation (``add``, ``remove``, ``replace``, ``move``, ``copy``,
+        ``test``) is validated on a detached snapshot (including deferred guide
+        flushing, ``FigureSpec`` schema/invariants, and live ``Axes`` ID
+        preservation across main axes, twins, panels, and insets) before mutating
+        the live figure or flushing queued guides. On any failure, the figure and
+        its guide queue are left completely untouched and ``ValueError`` is raised.
+
+        Parameters
+        ----------
+        patch : str or list of dict
+            RFC 6902 JSON Patch array as a JSON string or Python sequence of op dicts.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
+        if isinstance(patch, str):
+            patch_json = patch
+        elif isinstance(patch, Sequence) and not isinstance(patch, (bytes, bytearray)):
+            patch_json = json.dumps(list(patch))
+        else:
+            raise TypeError(
+                f"patch must be a JSON string or sequence of op dicts, got {type(patch).__name__}"
+            )
+
+        # Dry-run on a detached flushed snapshot before mutating _guide_queue or _handle.
+        before_ids = set(self._handle.all_axes_ids())
+        snapshot = self._snapshot_flushed_handle()
+        snapshot.apply_patch(patch_json)
+
+        after_ids = set(snapshot.all_axes_ids())
+        if not before_ids.issubset(after_ids):
+            missing_ids = sorted(before_ids - after_ids)
+            raise ValueError(
+                f"apply_patch cannot remove or renumber live Axes IDs {missing_ids}; "
+                "use Figure.from_json() to construct a figure with a different axes topology"
+            )
+
+        # Dry-run passed: commit atomically to the live figure.
+        self._flush_guide_queue()
+        self._handle.apply_patch(patch_json)
+        return self
+
+    def update_series(
+        self,
+        axes_idx: int | Axes,
+        series_idx: int,
+        *,
+        x: Any | None = None,
+        y: Any | None = None,
+        z: Any | None = None,
+    ) -> Figure:
+        """Update series data arrays in place in Rust with zero JSON round-trips.
+
+        Designed for ultra-low-latency 60 FPS interactive slider and streaming
+        callbacks. Validates ownership, finite numeric inputs, and matching array
+        lengths atomically before mutating.
+
+        Parameters
+        ----------
+        axes_idx : int or Axes
+            Target subplot index (0-based flat index, explicit axes ID, or ``Axes`` instance
+            belonging to this figure).
+        series_idx : int
+            0-based index of the series on the target axes.
+        x, y, z : array-like, optional
+            Replacement 1D (or 2D for image/surface ``z``) finite numeric arrays.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
+        if isinstance(axes_idx, Axes):
+            if getattr(axes_idx, "_figure", None) is not self:
+                raise ValueError(
+                    "Axes passed to Figure.update_series does not belong to this Figure"
+                )
+            resolved_ax_id = int(axes_idx._id)
+        else:
+            if isinstance(axes_idx, bool):
+                raise TypeError("axes_idx must be an int or Axes, not bool")
+            idx_int = int(axes_idx)
+            if idx_int < 0:
+                raise ValueError(f"axes_idx must be non-negative, got {idx_int}")
+            if idx_int < len(self._axes):
+                resolved_ax_id = int(self._axes[idx_int]._id)
+            else:
+                resolved_ax_id = idx_int
+        if isinstance(series_idx, bool):
+            raise TypeError("series_idx must be an int, not bool")
+        s_idx = int(series_idx)
+        if s_idx < 0:
+            raise IndexError(f"series_idx must be non-negative, got {s_idx}")
+        self._handle.patch_series_data(
+            resolved_ax_id,
+            s_idx,
+            x=x,
+            y=y,
+            z=z,
+        )
+        return self
 
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON."""

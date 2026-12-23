@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 398,
-    "python_figure": 56,
+    "python_top": 400,
+    "python_figure": 58,
     "python_axes": 293,
     "projections": 10,
-    "python_total": 757,
-    "rust": 296,
-    "julia": 143,
-    "c_abi": 137,
-    "all": 1333
+    "python_total": 761,
+    "rust": 298,
+    "julia": 144,
+    "c_abi": 138,
+    "all": 1341
   },
   "python": {
     "top_level": [
@@ -4108,8 +4108,8 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, **kwargs)",
-        "full_signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, **kwargs)",
+        "signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, **kwargs)",
+        "full_signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, linked_brush=False, **kwargs)",
         "desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
         "full_desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
         "params": [
@@ -4141,6 +4141,12 @@
             "name": "interactive",
             "type": "bool",
             "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "linked_brush",
+            "type": "bool",
+            "default": "False",
             "desc": ""
           },
           {
@@ -5435,6 +5441,40 @@
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nt = np.linspace(0.0, 1.0, 128, endpoint=False)\nsignal = np.cos(2.0 * np.pi * 10.0 * t + 0.4)\nfig, ax = plt.subplots()\nplt.angle_spectrum(ax, signal, Fs=128.0, color=\"#2f855a\")\nax.set_ylabel(\"Phase (rad)\")\nfig.save(\"angle_spectrum.png\")",
         "icon": "/generated/plot_types/psd.svg"
+      },
+      {
+        "slug": "plt-animation_runtime_js",
+        "symbol": "plt.animation_runtime_js",
+        "name": "animation_runtime_js",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Animation",
+        "kind": "function",
+        "signature": "plt.animation_runtime_js()",
+        "full_signature": "plt.animation_runtime_js()",
+        "desc": "Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitAnimation`.",
+        "full_desc": "Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitAnimation`.\n\nInclude once on multi-animation web pages when calling `anim.to_embed_html(include_js=False)`.\n\nReturns the shared zero-dependency JavaScript runtime defining window.__plotatoInitAnimation for multi-animation pages using Animation.to_embed_html(include_js=False).",
+        "params": [],
+        "returns": "String containing the shared interactive frame-scrubber JS runtime.",
+        "example": "import plotato as plt\n\nruntime_js = plt.animation_runtime_js()\nscript_tag = plt.animation_script_tag()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-animation_script_tag",
+        "symbol": "plt.animation_script_tag",
+        "name": "animation_script_tag",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Animation",
+        "kind": "function",
+        "signature": "plt.animation_script_tag()",
+        "full_signature": "plt.animation_script_tag()",
+        "desc": "Return a ready-to-paste `<script>` tag containing Plotato's shared animation player JS runtime.",
+        "full_desc": "Return a ready-to-paste `<script>` tag containing Plotato's shared animation player JS runtime.",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nresult = plt.animation_script_tag()",
+        "icon": ""
       },
       {
         "slug": "plt-arange",
@@ -24327,6 +24367,30 @@
         "icon": ""
       },
       {
+        "slug": "fig-apply_patch",
+        "symbol": "fig.apply_patch",
+        "name": "apply_patch",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.apply_patch(patch)",
+        "full_signature": "fig.apply_patch(patch)",
+        "desc": "Atomically apply an RFC 6902 JSON Patch in place to this figure.",
+        "full_desc": "Atomically apply an RFC 6902 JSON Patch in place to this figure.\n\nEvery patch operation (`add`, `remove`, `replace`, `move`, `copy`,\n`test`) is validated on a detached snapshot (including deferred guide\nflushing, `FigureSpec` schema/invariants, and live `Axes` ID\npreservation across main axes, twins, panels, and insets) before mutating\nthe live figure or flushing queued guides. On any failure, the figure and\nits guide queue are left completely untouched and `ValueError` is raised.\n\nAtomically applies an RFC 6902 JSON Patch (add, remove, replace, move, copy, test) to the figure in place. Validates schema_version and all FigureSpec invariants before committing, rolling back completely on any error while keeping live Axes handles attached.",
+        "params": [
+          {
+            "name": "patch",
+            "type": "str | Sequence[Mapping[str, Any]]",
+            "default": "",
+            "desc": "RFC 6902 JSON Patch array as a JSON string or Python sequence of op dicts."
+          }
+        ],
+        "returns": "The mutated Figure instance for chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=4.0)\nax.plot([0, 1, 2], [1, 2, 1.5], label=\"Signal\")\nax.format(title=\"Initial\")\n\nfig.apply_patch([\n    {\"op\": \"test\", \"path\": \"/schema_version\", \"value\": 1},\n    {\"op\": \"replace\", \"path\": \"/axes/0/config/title\", \"value\": \"Patched Live\"},\n    {\"op\": \"add\", \"path\": \"/axes/0/series/0/Line/x/-\", \"value\": 3.0},\n    {\"op\": \"add\", \"path\": \"/axes/0/series/0/Line/y/-\", \"value\": 2.4},\n])",
+        "icon": ""
+      },
+      {
         "slug": "fig-auto_layout",
         "symbol": "fig.auto_layout",
         "name": "auto_layout",
@@ -26539,10 +26603,10 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_embed_html(include_js=True, facecolor=None)",
-        "full_signature": "fig.to_embed_html(include_js=True, facecolor=None)",
+        "signature": "fig.to_embed_html(include_js=True, facecolor=None, linked_brush=False)",
+        "full_signature": "fig.to_embed_html(include_js=True, facecolor=None, linked_brush=False)",
         "desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.",
-        "full_desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.\n\nDesigned for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts\nwithout CSS/JS ID collisions across multiple figures on the same page.\n\nRenders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Drop multiple embeds onto one page, Jupyter/Marimo notebook, or static site without external CDN scripts or ID conflicts.",
+        "full_desc": "Render the figure to a self-contained, collision-free embeddable HTML fragment.\n\nDesigned for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts\nwithout CSS/JS ID collisions across multiple figures on the same page.\n\nRenders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Supports interactive pan/zoom, tooltips, legend toggles, freehand lasso selection, and optional cross-panel linked brushing via linked_brush=True.",
         "params": [
           {
             "name": "include_js",
@@ -26555,10 +26619,16 @@
             "type": "str | None",
             "default": "None",
             "desc": "Override the HTML embed stage background color (use ``\"none\"`` or ``\"transparent\"`` for a transparent container background)."
+          },
+          {
+            "name": "linked_brush",
+            "type": "bool",
+            "default": "False",
+            "desc": "When ``True``, enable linked cross-panel brushing by default so box-select and freehand lasso selections in one subplot highlight matching point indices across all matching-length series in other subplots."
           }
         ],
-        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, tooltips, legend toggles, and SVG/PNG download.",
-        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 120)\nfig, ax = plt.subplots(refwidth=4.0)\nax.plot(x, np.sin(x), color=\"#e87d4b\", label=\"sin(x)\")\nax.plot(x, np.cos(x), color=\"#5ec2b0\", label=\"cos(x)\")\nax.legend(loc=\"ur\")\nax.format(title=\"Interactive embed\", xlabel=\"x\", ylabel=\"y\")\n\nfragment = fig.to_embed_html()\nwith open(\"embed.html\", \"w\", encoding=\"utf-8\") as f:\n    f.write(fragment)",
+        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, lasso/box selection, linked brushing, tooltips, legend toggles, and SVG/PNG download.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 120)\nfig, axs = plt.subplots(1, 2, refwidth=3.2)\naxs[0].scatter(x, np.sin(x), color=\"#e87d4b\", label=\"sin(x)\")\naxs[1].scatter(x, np.cos(x), color=\"#5ec2b0\", label=\"cos(x)\")\naxs[0].format(title=\"Panel A\", xlabel=\"Time ($t$)\", ylabel=\"Amplitude ($y$)\")\naxs[1].format(title=\"Panel B\", xlabel=\"Time ($t$)\", ylabel=\"Phase ($z$)\")\n\nfragment = fig.to_embed_html(linked_brush=True)\nwith open(\"embed.html\", \"w\", encoding=\"utf-8\") as f:\n    f.write(fragment)",
         "icon": ""
       },
       {
@@ -26740,10 +26810,10 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True)",
-        "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True)",
+        "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False)",
+        "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False)",
         "desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).",
-        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_zoom`, `on_click`, `on_camera_change`)\nand in-place re-rendering via `widget.update(fig)`.",
+        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,\n`on_camera_change`), in-place re-rendering via `widget.update(fig)`,\nand atomic incremental updates via `widget.patch_spec(patch)` /\n`widget.update_series(...)`.",
         "params": [
           {
             "name": "width",
@@ -26768,6 +26838,12 @@
             "type": "bool",
             "default": "True",
             "desc": ""
+          },
+          {
+            "name": "linked_brush",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
           }
         ],
         "returns": "Any",
@@ -26789,6 +26865,54 @@
         "params": [],
         "returns": "str | None",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.typst_preamble()",
+        "icon": ""
+      },
+      {
+        "slug": "fig-update_series",
+        "symbol": "fig.update_series",
+        "name": "update_series",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.update_series(axes_idx, series_idx, x=None, y=None, z=None)",
+        "full_signature": "fig.update_series(axes_idx, series_idx, x=None, y=None, z=None)",
+        "desc": "Update series data arrays in place in Rust with zero JSON round-trips.",
+        "full_desc": "Update series data arrays in place in Rust with zero JSON round-trips.\n\nDesigned for ultra-low-latency 60 FPS interactive slider and streaming\ncallbacks. Validates ownership, finite numeric inputs, and matching array\nlengths atomically before mutating.\n\nMutates series x/y/z arrays directly in Rust with zero JSON serialization round-trips for 60 FPS interactive slider callbacks and streaming widgets.",
+        "params": [
+          {
+            "name": "axes_idx",
+            "type": "int | Axes",
+            "default": "",
+            "desc": "Target subplot index (0-based flat index, explicit axes ID, or ``Axes`` instance belonging to this figure)."
+          },
+          {
+            "name": "series_idx",
+            "type": "int",
+            "default": "",
+            "desc": "0-based index of the series on the target axes."
+          },
+          {
+            "name": "x",
+            "type": "Any | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "Any | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "z",
+            "type": "Any | None",
+            "default": "None",
+            "desc": "Z-axis values or 2D scalar field array."
+          }
+        ],
+        "returns": "The mutated Figure instance for chaining.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 2 * np.pi, 100)\nfig, ax = plt.subplots(refwidth=4.0)\nax.plot(x, np.sin(x), color=\"#2b5b84\")\n\n# Ultra-fast in-place update for live sliders\nfig.update_series(0, 0, y=np.sin(x + 0.5))",
         "icon": ""
       }
     ],
@@ -51343,6 +51467,23 @@
       "icon": ""
     },
     {
+      "slug": "rust-figure-apply_patch",
+      "symbol": "Figure::apply_patch",
+      "name": "apply_patch",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError>",
+      "full_signature": "pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError>",
+      "desc": "Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].  If any operation or post-patch validation fails, the figure is left unchanged.",
+      "full_desc": "Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].  If any operation or post-patch validation fails, the figure is left unchanged.\n\nAtomically applies an RFC 6902 JSON Patch string to the underlying FigureSpec in place, validating schema_version and invariants before committing.",
+      "params": [],
+      "returns": "Result<(), PlotatoError>; original Figure is untouched on any error.",
+      "example": "use plotato::{PlotatoError, subplots};\n\nfn main() -> Result<(), PlotatoError> {\n    let mut fig = subplots(1, 1);\n    fig.axes(0).plot(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some(\"signal\"));\n    fig.apply_patch(r#\"[{\"op\":\"replace\",\"path\":\"/suptitle\",\"value\":\"Live Update\"}]\"#)?;\n    Ok(())\n}",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-spec",
       "symbol": "Figure::spec",
       "name": "spec",
@@ -52340,6 +52481,23 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_embed_html_with_options(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-to_embed_html_configured",
+      "symbol": "Figure::to_embed_html_configured",
+      "name": "to_embed_html_configured",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_embed_html_configured( &self, opts: &plotato_wasm::EmbedHtmlOptions, ) -> Result<String, PlotatoError>",
+      "full_signature": "pub fn to_embed_html_configured( &self, opts: &plotato_wasm::EmbedHtmlOptions, ) -> Result<String, PlotatoError>",
+      "desc": "Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`] (including `linked_brush` cross-panel selection).",
+      "full_desc": "Render this figure to an embeddable HTML fragment with full [`plotato_wasm::EmbedHtmlOptions`] (including `linked_brush` cross-panel selection).\n\nRenders the figure to a collision-free interactive HTML fragment with explicit EmbedHtmlOptions (include_js, facecolor, and linked_brush cross-panel selection).",
+      "params": [],
+      "returns": "Result<String, PlotatoError> with scoped interactive HTML fragment.",
+      "example": "use plotato::{EmbedHtmlOptions, PlotatoError, subplots};\n\nfn main() -> Result<(), PlotatoError> {\n    let mut fig = subplots(1, 2);\n    fig.axes(0).scatter(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some(\"A\"));\n    fig.axes(1).scatter(&[2.0, 1.0, 0.0], &[0.5, 1.5, 2.5], Some(\"B\"));\n    let opts = EmbedHtmlOptions {\n        linked_brush: true,\n        ..EmbedHtmlOptions::default()\n    };\n    let fragment = fig.to_embed_html_configured(&opts)?;\n    assert!(fragment.contains(\"plotato-embed\"));\n    Ok(())\n}",
       "icon": ""
     },
     {
@@ -60002,6 +60160,23 @@
       "icon": ""
     },
     {
+      "slug": "julia-apply_patch_bang",
+      "symbol": "Plotato.apply_patch!",
+      "name": "apply_patch!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "apply_patch!(fig::Figure, patch_json::AbstractString)",
+      "full_signature": "apply_patch!(fig::Figure, patch_json::AbstractString)",
+      "desc": "Atomically apply an RFC 6902 JSON Patch string to `fig` in place.",
+      "full_desc": "Atomically apply an RFC 6902 JSON Patch string to `fig` in place.\n\nAtomically applies an RFC 6902 JSON Patch string to a Figure in place via libplotato_ffi, rolling back completely if any operation or validation fails.",
+      "params": [],
+      "returns": "The mutated Figure.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nplot!(ax, [0.0, 1.0, 2.0], [1.0, 2.0, 1.5])\napply_patch!(fig, \"\"\"[{\"op\":\"replace\",\"path\":\"/suptitle\",\"value\":\"Patched\"}]\"\"\")",
+      "icon": ""
+    },
+    {
       "slug": "julia-to_pdf",
       "symbol": "Plotato.to_pdf",
       "name": "to_pdf",
@@ -60256,6 +60431,23 @@
       ],
       "returns": "PlotatoBuffer containing pretty-printed UTF-8 JSON bytes.",
       "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[] = {0.0, 1.0, 2.0};\n    double y[] = {1.0, 3.0, 2.0};\n    plotato_add_line(fig, 0, x, y, 3, NULL, NULL, 0.0);\n    PlotatoBuffer json = plotato_figure_to_json(fig);\n    plotato_free_buffer(json);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_figure_apply_patch",
+      "symbol": "plotato_figure_apply_patch",
+      "name": "plotato_figure_apply_patch",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_figure_apply_patch(PlotatoFigure *fig, const char *patch_json)",
+      "full_signature": "int32_t plotato_figure_apply_patch(PlotatoFigure *fig, const char *patch_json)",
+      "desc": "Atomically apply an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to `fig`.",
+      "full_desc": "Atomically apply an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to `fig`.\n\nAtomically applies an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to a PlotatoFigure in place. Returns 0 on success or -1 on error without mutating the figure.",
+      "params": [],
+      "returns": "int32_t status code (0 on success, -1 on error).",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 4.5, 3.2, 150.0);\n    const char *patch = \"[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/suptitle\\\",\\\"value\\\":\\\"Patched\\\"}]\";\n    int32_t rc = plotato_figure_apply_patch(fig, patch);\n    plotato_figure_free(fig);\n    return rc;\n}",
       "icon": ""
     },
     {

@@ -533,6 +533,8 @@ pub fn apply_beeswarm_with_theme(
             alpha,
             label,
             zorder,
+            source_len: None,
+            source_indices: None,
         });
     }
 

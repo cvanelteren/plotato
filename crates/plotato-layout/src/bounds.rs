@@ -489,8 +489,13 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 }
             }
             SeriesSpec::Scatter { x, y, .. } => {
-                x_acc.push_slice_non_bar(x);
-                y_acc.push_slice_non_bar(y);
+                let n = x.len().min(y.len());
+                for i in 0..n {
+                    if x[i].is_finite() && y[i].is_finite() {
+                        x_acc.push_non_bar(x[i]);
+                        y_acc.push_non_bar(y[i]);
+                    }
+                }
             }
             SeriesSpec::Bar {
                 positions,
