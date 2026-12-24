@@ -1323,11 +1323,10 @@ class _FigureGuidesMixin:
                             dirty = True
 
             # 4c. Interior xlabel / ylabel suppression for share >= 1 (levels 1..4)
-            span_x = bool(grid.get("span_x", True))
+            # Keep the outer label when an interior axes has a different one.
             span_y = bool(grid.get("span_y", True))
 
             if sx_lvl >= 1:
-                propagated_x_targets: set[int] = set()
                 for ax_spec in axes_specs:
                     aid = int(ax_spec.get("id", -1))
                     if aid in bottom_ids:
@@ -1353,21 +1352,6 @@ class _FigureGuidesMixin:
                         )
                         if b_xl is None or not str(b_xl).strip():
                             continue
-                        if (
-                            not span_x
-                            and best_bid is not None
-                            and best_bid not in propagated_x_targets
-                        ):
-                            propagated_x_targets.add(best_bid)
-                            if bspec is not None:
-                                bcfg = bspec.setdefault("config", {})
-                                if bcfg.get("xlabel") != xl:
-                                    bcfg["xlabel"] = xl
-                                    dirty = True
-                            bobj = ax_by_id.get(best_bid)
-                            if bobj is not None:
-                                bobj._format_meta["xlabel"] = str(xl)
-                                bobj._xlabel_visible = True
                         cfg["xlabel"] = None
                         ax_obj = ax_by_id.get(aid)
                         if ax_obj is not None:
@@ -1375,7 +1359,6 @@ class _FigureGuidesMixin:
                         dirty = True
 
             if sy_lvl >= 1:
-                propagated_y_targets: set[int] = set()
                 for ax_spec in axes_specs:
                     aid = int(ax_spec.get("id", -1))
                     if aid in left_ids:
@@ -1401,21 +1384,6 @@ class _FigureGuidesMixin:
                         )
                         if l_yl is None or not str(l_yl).strip():
                             continue
-                        if (
-                            not span_y
-                            and best_lid is not None
-                            and best_lid not in propagated_y_targets
-                        ):
-                            propagated_y_targets.add(best_lid)
-                            if lspec is not None:
-                                lcfg = lspec.setdefault("config", {})
-                                if lcfg.get("ylabel") != yl:
-                                    lcfg["ylabel"] = yl
-                                    dirty = True
-                            lobj = ax_by_id.get(best_lid)
-                            if lobj is not None:
-                                lobj._format_meta["ylabel"] = str(yl)
-                                lobj._ylabel_visible = True
                         cfg["ylabel"] = None
                         ax_obj = ax_by_id.get(aid)
                         if ax_obj is not None:

@@ -2175,7 +2175,7 @@ class FacetGrid:
         """Serialize the figure specification to JSON (delegates to :meth:`Figure.to_json`)."""
         return self.fig.to_json()
 
-    def show(self, **kwargs: Any) -> Figure:
+    def show(self, **kwargs: Any) -> Figure | None:
         """Display the facet figure (delegates to :meth:`Figure.show`)."""
         return self.fig.show(**kwargs)
 

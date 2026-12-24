@@ -81,7 +81,8 @@ def test_to_embed_html_fragment_contract_and_repr_html() -> None:
     fig = _build_rich_figure()
 
     embed = fig.to_embed_html()
-    repr_html = fig._repr_html_()
+    with mp.rc.context(inlineformat="html"):
+        repr_html = fig._repr_html_()
     full_html = fig.to_html()
 
     # to_html() remains a full standalone HTML5 document

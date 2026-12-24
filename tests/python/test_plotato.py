@@ -1496,7 +1496,7 @@ def test_v03_zed_repl_and_jupyter_notebook_display(
     monkeypatch.setitem(sys.modules, "IPython.display", fake_display_mod)
 
     ret = fig.show()
-    assert ret is fig
+    assert ret is None
     assert displayed == [fig]
 
 

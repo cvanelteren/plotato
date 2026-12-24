@@ -601,11 +601,71 @@ class TestTypographyAndGridOverrides:
 class TestSpanningLabelsAndWspace:
     """`axs.format(xlabel=...)` spanning & explicit `wspace` gap check."""
 
+    @pytest.mark.parametrize("share", [0, False, "none"])
+    def test_unshared_labels_stay_on_each_axes_by_default(self, share: object) -> None:
+        fig, axs = plt.subplots(2, 2, share=share)
+        axs.set_xlabel("Time")
+        axs.set_ylabel("Amplitude")
+        axs[0].set_xlabel("Distance")
+        layout = json.loads(fig.layout_json())
+        assert not layout["span_labels"]
+        assert [ax["xlabel"]["text"] for ax in layout["axes"]] == [
+            "Distance",
+            "Time",
+            "Time",
+            "Time",
+        ]
+        assert all(ax["ylabel"]["text"] == "Amplitude" for ax in layout["axes"])
+
+    def test_shared_axes_keep_outer_labels_when_span_is_off(self) -> None:
+        fig, axs = plt.subplots(2, 2, share=3)
+        axs[0, 0].format(xlabel="Inner X", ylabel="Outer Y")
+        axs[0, 1].format(ylabel="Inner Y")
+        axs[1, 0].format(xlabel="Outer X")
+        layout = json.loads(fig.layout_json())
+        assert not layout["span_labels"]
+        assert layout["axes"][0]["ylabel"]["text"] == "Outer Y"
+        assert layout["axes"][2]["xlabel"]["text"] == "Outer X"
+        assert layout["axes"][0]["xlabel"] is None
+        assert layout["axes"][1]["ylabel"] is None
+
+    def test_explicit_span_overrides_global_and_axis_defaults(self) -> None:
+        with plt.rc.context(span=True):
+            fig, axs = plt.subplots(2, 2, share=False, spany=False)
+            axs.format(xlabel="Time", ylabel="Amplitude")
+            layout = json.loads(fig.layout_json())
+            assert [label["text"] for label in layout["span_labels"]] == ["Time"]
+            assert all(ax["ylabel"]["text"] == "Amplitude" for ax in layout["axes"])
+            fig = plt.figure(share=False, span=False)
+            axs = fig.subplots(2, 2)
+            axs.format(xlabel="Time", ylabel="Amplitude")
+            assert json.loads(fig.layout_json())["span_labels"] == []
+
+    def test_mercator_and_cartesian_inset_grid(self) -> None:
+        fig, axs = plt.subplots(ncols=2, share=0, proj=["merc", "cart"])
+        insets = axs.inset([0.65, 0.65, 0.33, 0.33], zoom=False)
+        image = np.arange(100).reshape(10, 10)
+        insets.imshow(image)
+        axs.format(xlabel="Time")
+        layout = json.loads(fig.layout_json())
+        assert not layout["span_labels"]
+        left, right = layout["axes"]
+        assert left["xlabel"]["text"] == right["xlabel"]["text"] == "Time"
+        assert left["plot_box"]["width"] == pytest.approx(
+            right["plot_box"]["width"], rel=0.01
+        )
+        insets[0].imshow(image, extent=(-20, 20, -40, 40))
+        axes = json.loads(fig.to_json())["axes"]
+        geo, cart = [a["insets"][0]["axes"]["series"] for a in axes]
+        assert geo[0]["Image"]["extent"] is None
+        assert geo[1]["Image"]["extent"] == [-20, 20, -40, 40]
+        assert cart[0]["Image"]["extent"] == [-0.5, 9.5, 9.5, -0.5]
+
     @pytest.mark.parametrize("share", ["auto", False])
     def test_axs_format_xlabel_spans_cleanly_across_bottom_row(
         self, share: object
     ) -> None:
-        fig, axs = plt.subplots(1, 2, share=share)
+        fig, axs = plt.subplots(1, 2, share=share, span=True)
         axs[0].plot([0, 1], [0, 1])
         axs[1].plot([0, 1], [1, 0])
         axs.format(xlabel="Shared X")
@@ -622,7 +682,7 @@ class TestSpanningLabelsAndWspace:
     def test_axs_format_ylabel_spans_cleanly_across_left_col_when_unshared(
         self,
     ) -> None:
-        fig, axs = plt.subplots(2, 1, share=False)
+        fig, axs = plt.subplots(2, 1, share=False, span=True)
         axs[0].plot([0, 1], [0, 1])
         axs[1].plot([0, 1], [0, 10])
         axs.format(ylabel="Shared Y")

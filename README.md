@@ -56,7 +56,7 @@ If you use Plotato in your research, please cite it (kept in sync with [CITATION
   author  = {van Elteren, Casper},
   title   = {Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility},
   year    = {2026},
-  version = {0.5.0},
+  version = {0.6.0},
   doi     = {10.5281/zenodo.25457745},
   url     = {https://doi.org/10.5281/zenodo.25457745}
 }
