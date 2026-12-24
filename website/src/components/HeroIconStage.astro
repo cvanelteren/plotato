@@ -10,6 +10,7 @@ interface StageTile {
   icon: string;
   snippet: string;
   href: string;
+  showcase?: boolean;
 }
 
 const allTiles: StageTile[] = [];
@@ -31,12 +32,60 @@ for (const group of plotTypes.groups) {
   }
 }
 
-// 4 vertical lanes spanning all 44 Plotato-rendered icons
+const showcaseTiles: StageTile[] = [
+  {
+    name: "datashade",
+    label: "ax.datashade()",
+    group: "showcase",
+    groupTitle: "Showcase",
+    icon: withBase("/images/v060_showcase_datashade.png"),
+    snippet: 'ax.datashade(x, y, cmap="inferno", how="eq_hist")',
+    href: withBase("/api/ax-datashade"),
+    showcase: true,
+  },
+  {
+    name: "compose",
+    label: "plt.compose()",
+    group: "showcase",
+    groupTitle: "Showcase",
+    icon: withBase("/images/v060_showcase_compose.png"),
+    snippet: "(fig_a | fig_b) / fig_c",
+    href: withBase("/api/plt-compose"),
+    showcase: true,
+  },
+  {
+    name: "cvd_preview",
+    label: "fig.cvd_preview()",
+    group: "showcase",
+    groupTitle: "Showcase",
+    icon: withBase("/images/v060_showcase_cvd.png"),
+    snippet: "fig.cvd_preview()",
+    href: withBase("/api/fig-cvd_preview"),
+    showcase: true,
+  },
+  {
+    name: "adaptive_embed",
+    label: "fig.to_embed_html()",
+    group: "showcase",
+    groupTitle: "Showcase",
+    icon: withBase("/images/v060_showcase_adaptive.png"),
+    snippet: "fig.to_embed_html()",
+    href: withBase("/cookbook#live-embeds"),
+    showcase: true,
+  },
+];
+
+for (const tile of showcaseTiles) {
+  allTiles.push(tile);
+  byName.set(tile.name, tile);
+}
+
+// 4 vertical lanes spanning Plotato-rendered icons and showcase figures
 const LANE_SPECS: string[][] = [
-  ["volcano", "wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
-  ["forest", "ridgeline", "ternary", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
-  ["parallel_coords", "proj_ortho", "card", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
-  ["qqplot", "bland_altman", "taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
+  ["datashade", "volcano", "wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
+  ["compose", "forest", "ridgeline", "ternary", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
+  ["cvd_preview", "parallel_coords", "proj_ortho", "card", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
+  ["adaptive_embed", "qqplot", "bland_altman", "taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
 ];
 
 const lanes: StageTile[][] = LANE_SPECS.map((names) =>
@@ -44,18 +93,18 @@ const lanes: StageTile[][] = LANE_SPECS.map((names) =>
 );
 
 const mobilePreview: StageTile[] = [
+  "datashade",
+  "compose",
+  "cvd_preview",
+  "adaptive_embed",
   "volcano",
   "forest",
   "parallel_coords",
   "radar",
   "raincloud",
-  "ridgeline",
   "contourf",
   "wcs",
   "proj_robin",
-  "curved_quiver",
-  "chord_diagram",
-  "sankey",
 ]
   .map((n) => byName.get(n))
   .filter((t): t is StageTile => Boolean(t));
@@ -64,6 +113,7 @@ const initialTile = byName.get("volcano") || lanes[0]?.[0] || allTiles[0];
 
 const categories = [
   { id: "all", label: "All" },
+  { id: "showcase", label: "Showcase" },
   { id: "relational", label: "1D" },
   { id: "distribution", label: "Distributions" },
   { id: "statistical", label: "Stats" },
@@ -91,7 +141,7 @@ const categories = [
               {lane.map((tile, tIdx) => (
                 <a
                   href={tile.href}
-                  class="plt-stage-tile"
+                  class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
                   aria-describedby="plt-stage-hint"
                   title={`${tile.label}: click to open API reference & example.`}
                   data-stage-tile
@@ -112,7 +162,7 @@ const categories = [
               {lane.map((tile) => (
                 <a
                   href={tile.href}
-                  class="plt-stage-tile"
+                  class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
                   tabindex="-1"
                   aria-hidden="true"
                   data-stage-tile
@@ -144,7 +194,7 @@ const categories = [
       mobilePreview.map((tile) => (
         <a
           href={tile.href}
-          class="plt-stage-tile"
+          class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
           aria-describedby="plt-stage-hint"
           data-stage-tile
           data-name={tile.label}
@@ -285,9 +335,10 @@ const categories = [
           const safeLabel = tile.label.replace(/"/g, "&quot;");
           const safeSnip = tile.snippet.replace(/"/g, "&quot;");
           const safeGroup = tile.groupTitle.replace(/"/g, "&quot;");
+          const cls = tile.showcase ? "plt-stage-tile is-showcase" : "plt-stage-tile";
           return `<a
             href="${tile.href}"
-            class="plt-stage-tile"
+            class="${cls}"
             data-stage-tile
             data-name="${safeLabel}"
             data-group="${safeGroup}"
@@ -495,6 +546,10 @@ const categories = [
     object-fit: contain;
     pointer-events: none;
     transition: transform 200ms ease;
+  }
+
+  :global(.plt-stage-tile.is-showcase img) {
+    border-radius: 8px;
   }
 
   :global(.plt-stage-tile-name) {
@@ -805,6 +860,16 @@ const categories = [
       position: static;
       padding: 0;
       order: -1;
+    }
+
+    .plt-stage-controls {
+      max-width: 100%;
+    }
+
+    .plt-stage-pills {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
 
     .plt-stage-legend {
