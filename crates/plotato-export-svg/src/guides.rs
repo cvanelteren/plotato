@@ -1145,7 +1145,11 @@ pub fn render_legend(
     // on a user-painted frame it keeps its original ink for contrast against that frame.
     let painted = legend.frameon && legend.facecolor.a * legend.framealpha > 0.0;
     let frame_ok = outer && !legend.explicit_facecolor && !legend.explicit_edgecolor;
-    let text_ok = outer && crate::chrome::label_ink_adaptive(theme) && (!painted || frame_ok);
+    // Explicit label ink (rc `label_color` override, legend `label_color`/`title_color`, or a
+    // per-entry `text_color`) is deliberate: it is never adapted.
+    let label_adaptive = crate::util::adaptive_chrome_ctx()
+        .is_some_and(|ctx| crate::chrome::label_ink_adaptive(&ctx, theme));
+    let text_ok = outer && label_adaptive && (!painted || frame_ok);
 
     if legend.frameon {
         let r = legend.box_rect;
@@ -1192,7 +1196,8 @@ pub fn render_legend(
     }
 
     if let Some(title) = &legend.title {
-        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, text_ok, |out| {
+        let title_text_ok = text_ok && legend.title_color.is_none() && legend.label_color.is_none();
+        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, title_text_ok, |out| {
             push_positioned_text(out, title);
         });
     }
@@ -1217,7 +1222,12 @@ pub fn render_legend(
             hatches,
         );
 
-        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, text_ok, |out| {
+        let text_color = legend.item_text_color(item, theme);
+        let item_text_ok = text_ok
+            && item.text_color.is_none()
+            && item.entry.text_color.is_none()
+            && legend.label_color.is_none();
+        crate::util::emit_chrome(out, crate::util::ChromeKind::Text, item_text_ok, |out| {
             if crate::util::svg_has_rich_mathtext(&item.entry.label) {
                 let font_stack = theme.font_family_stack();
                 crate::util::push_rich_mathtext_svg(
@@ -1227,7 +1237,7 @@ pub fn render_legend(
                     item.label_y,
                     legend.fontsize,
                     FontWeight::Normal,
-                    theme.label_color,
+                    text_color,
                     TextAlign::Left,
                     0.0,
                     None,
@@ -1246,7 +1256,7 @@ pub fn render_legend(
                     legend.fontsize,
                     FontWeight::Normal,
                     false,
-                    theme.label_color,
+                    text_color,
                     TextAlign::Left,
                     0.0,
                     None,
@@ -1260,9 +1270,9 @@ pub fn render_legend(
                     item.label_x,
                     item.label_y,
                     legend.fontsize,
-                    theme.label_color.to_svg_rgb()
+                    text_color.to_svg_rgb()
                 );
-                push_opacity_attr(out, "fill-opacity", theme.label_color.a);
+                push_opacity_attr(out, "fill-opacity", text_color.a);
                 out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
                 write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
                 out.push_str("</text>\n");

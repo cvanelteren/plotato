@@ -232,6 +232,9 @@ impl FigureHandle {
             if let Some(v) = ov.title_color {
                 existing.title_color = Some(v);
             }
+            if let Some(v) = ov.label_color {
+                existing.label_color = Some(v);
+            }
             if let Some(v) = ov.label_pad {
                 existing.label_pad = Some(v);
             }

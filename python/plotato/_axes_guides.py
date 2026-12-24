@@ -1557,6 +1557,7 @@ class _AxesGuidesMixin:
         | tuple[float, float, float, float]
         | None = None,
         handler_map: Mapping[Any, Any] | None = None,
+        labelcolor: Any = None,
         **extra_kwargs: Any,
     ) -> Axes:
         """Add an inset or outer axes-level legend.
@@ -1576,6 +1577,11 @@ class _AxesGuidesMixin:
             Number of legend columns.
         frame : bool, optional
             Show or hide the legend box frame.
+        labelcolor : color, sequence of colors, or str, optional
+            Legend text color (Matplotlib semantics): a single color, one color per entry,
+            or ``"linecolor"`` / ``"markerfacecolor"`` (``"mfc"``) /
+            ``"markeredgecolor"`` (``"mec"``). Defaults to ``rc["legend.labelcolor"]``,
+            then ``rc["text.color"]`` when modified.
 
         Returns
         -------
@@ -1588,6 +1594,7 @@ class _AxesGuidesMixin:
         >>> ax.legend(loc="ur", frame=False)
         """
         from . import axes as _axes_mod
+        from . import legends as _legends_mod
         from .axes import Axes
 
         if len(args) == 1:
@@ -1620,6 +1627,10 @@ class _AxesGuidesMixin:
         eff_fc = facecolor if facecolor is not None else extra_kwargs.pop("fc", None)
         eff_ec = edgecolor if edgecolor is not None else extra_kwargs.pop("ec", None)
         handle_kw = extra_kwargs.pop("handle_kw", None)
+        alias_labelcolor = extra_kwargs.pop("label_color", None)
+        if labelcolor is None:
+            labelcolor = alias_labelcolor
+        lc_spec = _legends_mod._effective_labelcolor(labelcolor)
 
         # Validate spacing unit strings (e.g. "2em", "3pt"; invalid units like "15x" raise ValueError)
         for _sp_val in (
@@ -1795,17 +1806,27 @@ class _AxesGuidesMixin:
             "bbox_to_anchor": eff_bbox_anchor,
             "bbox_to_anchor_size": eff_bbox_anchor_size,
         }
+        if lc_spec is not None and lc_spec[0] == "single":
+            leg_kw["label_color"] = lc_spec[1]
 
         target_key = ("axes", self._id, None, None, None, None)
         norm_loc = _normalize_guide_loc(eff_loc, "ur")
         # When replacing a legend at the exact same (axes_id, loc) without queue=True,
         # strip the stale Legend guide so repeated ax.plot(..., legend='ul') / ax.legend()
         # updates cleanly instead of stacking duplicate boxes.
+        # The stale guides are removed only AFTER the replacement was added successfully, so a
+        # rejected replacement (e.g. legend/entry id space exhausted) leaves them intact.
+        replaced_ids: list[int] = []
         if not queue:
             try:
-                self._handle.remove_axes_legend_at(self._id, norm_loc)
+                replaced_ids = list(self._handle.axes_legend_ids_at(self._id, norm_loc))
             except Exception:
-                pass
+                replaced_ids = []
+        queued_slot: dict[str, Any] | None = None
+        try:
+            before_id = self._handle.last_legend_id()
+        except Exception:
+            before_id = None
         if self._figure is not None and hasattr(self._figure, "_handle_legend_queue"):
             self._figure._handle_legend_queue(
                 target_key=target_key,
@@ -1814,12 +1835,36 @@ class _AxesGuidesMixin:
                 leg_kw=leg_kw,
                 auto_axes_id=self._id,
             )
+            if queue:
+                queued_slot = self._figure._guide_queue.get(
+                    ("legend", target_key, norm_loc)
+                )
         else:
             self._handle.add_legend(
                 target_kind="axes",
                 axes_id=self._id,
                 **leg_kw,
             )
+        for old_id in replaced_ids:
+            try:
+                self._handle.remove_legend(int(old_id))
+            except Exception:
+                pass
+        if hasattr(self._handle, "legend_text_info"):
+            if queued_slot is not None:
+                ref = _legends_mod._LegendRef(
+                    self,
+                    slot=queued_slot,
+                    target_key=(target_key, norm_loc),
+                    figure=self._figure,
+                )
+            else:
+                ref = _legends_mod._LegendRef.for_last_added(
+                    self, before_id, figure=self._figure
+                )
+            if lc_spec is not None and (lc_spec[0] != "single" or queued_slot):
+                ref.apply_labelcolor(lc_spec)
+            self._last_legend_ref = ref
         return self
 
     add_legend = legend

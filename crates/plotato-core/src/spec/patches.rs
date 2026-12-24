@@ -182,6 +182,9 @@ impl PatchSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::HSpan {
                 color,
@@ -205,6 +208,9 @@ impl PatchSpec {
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             _ => None,
         }

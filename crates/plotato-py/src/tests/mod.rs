@@ -804,6 +804,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -3046,6 +3048,8 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -3120,6 +3124,8 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         let GuideSpec::Legend {
@@ -3166,6 +3172,8 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
                 None,
                 None,
                 None,
+                None,
+                None,
             )
             .is_err()
         );
@@ -3188,6 +3196,8 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
                 None,
                 None,
                 Some(&missing_list),
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -3710,6 +3720,8 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             Some("#f0f0f0"),
             Some("#222222"),
             Some(0.75),
+            None,
+            None,
             None,
             None,
             None,
@@ -4876,6 +4888,8 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             None,
             Some(true), // fancybox
             Some(true), // shadow
+            None,
+            None,
             None,
             None,
             None,
@@ -7442,6 +7456,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(6.0),
             Some((0.5, 0.75)),
             None,
+            None,
+            None,
         )
         .unwrap();
         match h.spec.guides.last().unwrap() {
@@ -7590,6 +7606,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             None,
             Some((0.1, 0.2)),
             Some((0.5, 0.4)),
+            None,
+            None,
         )
         .unwrap();
         match h.spec.guides.last().unwrap() {

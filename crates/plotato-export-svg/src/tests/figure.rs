@@ -112,6 +112,9 @@ fn shared_axes_span_labels_log_scale_and_legend_frame() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Patch".into(),
@@ -122,6 +125,9 @@ fn shared_axes_span_labels_log_scale_and_legend_frame() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
         ]),
         Some("Key"),
@@ -740,6 +746,9 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Hatched".to_string(),
@@ -750,6 +759,9 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
                 hatch: Some(HatchPattern::Slash),
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
         ],
         title: None,
@@ -770,6 +782,9 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let svg = render_svg(&fig).unwrap();

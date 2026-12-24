@@ -924,6 +924,9 @@ fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
                 hatch: Some(HatchPattern::Slash),
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Alpha".into(),
@@ -934,6 +937,9 @@ fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Gamma".into(),
@@ -944,6 +950,9 @@ fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
         ],
         title: None,
@@ -964,6 +973,9 @@ fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();
@@ -1292,6 +1304,9 @@ fn outer_guide_alignment_colorbar_and_legend() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
     fig.guides.push(GuideSpec::Legend {
         target: GuideTarget::Axes(0),
@@ -1315,6 +1330,9 @@ fn outer_guide_alignment_colorbar_and_legend() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();

@@ -24,6 +24,17 @@ pub struct FigureHandle {
     pub spec: FigureSpec,
     pub next_colorbar_id: u64,
     pub next_axes_id_counter: usize,
+    /// Next stable legend id (strictly monotonic: ids of removed legends are never reused).
+    /// `None` once the `u64` id space is exhausted.
+    pub next_legend_id: Option<u64>,
+    /// Every legend id this handle has ever held (retired ids may never be reassigned).
+    pub seen_legend_ids: std::collections::BTreeSet<u64>,
+    /// Next stable legend-entry id (strictly monotonic, shared across legends); `None` once
+    /// the `u64` id space is exhausted.
+    pub next_legend_entry_id: Option<u64>,
+    /// Every entry id each legend (keyed by legend id) has ever held: an entry id retired
+    /// from a legend may never be reassigned to a different entry of that legend.
+    pub seen_entry_ids_by_legend: std::collections::BTreeMap<u64, std::collections::BTreeSet<u64>>,
 }
 
 #[pymethods]
@@ -3167,7 +3178,9 @@ impl FigureHandle {
         columnspacing = None,
         pad = None,
         bbox_to_anchor = None,
-        bbox_to_anchor_size = None
+        bbox_to_anchor_size = None,
+        label_color = None,
+        title_color = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_legend(
@@ -3199,6 +3212,8 @@ impl FigureHandle {
         pad: Option<f64>,
         bbox_to_anchor: Option<(f64, f64)>,
         bbox_to_anchor_size: Option<(f64, f64)>,
+        label_color: Option<&str>,
+        title_color: Option<&str>,
     ) -> PyResult<()> {
         self.impl_add_legend(
             target_kind,
@@ -3228,7 +3243,174 @@ impl FigureHandle {
             pad,
             bbox_to_anchor,
             bbox_to_anchor_size,
+            label_color,
+            title_color,
         )
+    }
+
+    /// Text-color metadata for a legend guide (display-ordered labels and color overrides).
+    ///
+    /// Locates the legend by `guide_index` when it names a matching legend, otherwise the last
+    /// legend matching the optional target / `loc` filters. Returns `None` when none matches.
+    #[pyo3(signature = (
+        guide_index = None,
+        target_kind = None,
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        loc = None,
+        legend_id = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn legend_text_info(
+        &self,
+        py: Python<'_>,
+        guide_index: Option<usize>,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+        row_start: Option<usize>,
+        row_end: Option<usize>,
+        col_start: Option<usize>,
+        col_end: Option<usize>,
+        loc: Option<&str>,
+        legend_id: Option<u64>,
+    ) -> PyResult<Option<Py<PyAny>>> {
+        let q = format_guides::LegendQuery::parse(
+            legend_id,
+            guide_index,
+            target_kind,
+            axes_id,
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+            loc,
+        )?;
+        self.impl_legend_text_info(py, &q)
+    }
+
+    /// Set a legend text color: the title (`is_title`), a single entry by stable `entry_id`
+    /// or by display index (`item_index`), or the legend-wide label color. Returns `False`
+    /// if no legend (or no entry with `entry_id`) matched.
+    #[pyo3(signature = (
+        color,
+        guide_index = None,
+        target_kind = None,
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        loc = None,
+        item_index = None,
+        is_title = false,
+        legend_id = None,
+        entry_id = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_legend_text_color(
+        &mut self,
+        color: &str,
+        guide_index: Option<usize>,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+        row_start: Option<usize>,
+        row_end: Option<usize>,
+        col_start: Option<usize>,
+        col_end: Option<usize>,
+        loc: Option<&str>,
+        item_index: Option<usize>,
+        is_title: bool,
+        legend_id: Option<u64>,
+        entry_id: Option<u64>,
+    ) -> PyResult<bool> {
+        let q = format_guides::LegendQuery::parse(
+            legend_id,
+            guide_index,
+            target_kind,
+            axes_id,
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+            loc,
+        )?;
+        self.impl_set_legend_text_color(color, &q, item_index, entry_id, is_title)
+    }
+
+    /// Restore this handle in place (spec and every internal id counter / retired-id set)
+    /// from `other`, e.g. a `clone_handle()` taken before a failed export.
+    pub fn restore_from_handle(&mut self, other: PyRef<'_, FigureHandle>) {
+        *self = other.clone();
+    }
+
+    /// Stable ids of the legends on `axes_id` at `loc` (same matching as
+    /// `remove_axes_legend_at`), in guide order.
+    pub fn axes_legend_ids_at(&self, axes_id: usize, loc: &str) -> Vec<u64> {
+        let Ok(want_loc) = parse_legend_location(loc) else {
+            return Vec::new();
+        };
+        self.spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Legend {
+                    target: GuideTarget::Axes(id),
+                    loc,
+                    id: Some(lid),
+                    ..
+                } if *id == axes_id && *loc == want_loc => Some(*lid),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Stable ids of every legend matching the optional target filter (`target_kind` as in
+    /// `legend_text_info`, including `"figure_or_span"`), in guide order.
+    #[pyo3(signature = (target_kind = None, axes_id = None))]
+    pub fn legend_ids(
+        &self,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+    ) -> PyResult<Vec<u64>> {
+        let q = format_guides::LegendQuery::parse(
+            None,
+            None,
+            target_kind,
+            axes_id,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        Ok(self
+            .spec
+            .guides
+            .iter()
+            .filter(|g| q.matches_filters(g))
+            .filter_map(|g| match g {
+                GuideSpec::Legend { id, .. } => *id,
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Remove the legend with stable id `legend_id`; returns `False` if it no longer exists.
+    pub fn remove_legend(&mut self, legend_id: u64) -> bool {
+        self.impl_remove_legend(legend_id)
+    }
+
+    /// Remove all figure-level (`Figure` / grid-span) legends; returns how many were removed.
+    pub fn remove_figure_legends(&mut self) -> usize {
+        self.impl_remove_figure_legends()
+    }
+
+    /// Stable id of the most recently added legend still present (`None` if no legend).
+    pub fn last_legend_id(&self) -> Option<u64> {
+        self.impl_last_legend_id()
     }
 
     #[pyo3(signature = (
@@ -5253,9 +5435,23 @@ impl FigureHandle {
 
     /// Atomically apply an RFC 6902 JSON Patch string in place to this figure's `FigureSpec`.
     pub fn apply_patch(&mut self, patch_json: &str) -> PyResult<()> {
-        self.spec
-            .apply_patch(patch_json)
+        let patch: serde_json::Value =
+            serde_json::from_str(patch_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        // Entries created by `copy` get a fresh id (and no provenance) as soon as that op
+        // runs, so later ops in the same patch already treat them as distinct entries.
+        let (candidate, _) = plotato_core::json_patch_candidate_with_entry_ids(
+            &self.spec,
+            &patch,
+            self.next_legend_entry_id,
+            &self.seen_entry_ids_by_legend,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        candidate
+            .validate()
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.check_legend_ids(&candidate)
+            .map_err(PyValueError::new_err)?;
+        self.spec = candidate;
         self.sync_next_colorbar_id();
         Ok(())
     }
@@ -5349,6 +5545,7 @@ impl FigureHandle {
                 Ok::<FigureSpec, String>(spec)
             })
             .map_err(PyValueError::new_err)?;
+        Self::check_legend_id_capacity(&spec, None).map_err(PyValueError::new_err)?;
         Ok(Self::from_spec(spec))
     }
 
@@ -5493,6 +5690,8 @@ impl FigureHandle {
                 spec.validate().map_err(|e| e.to_string())?;
                 Ok::<FigureSpec, String>(spec)
             })
+            .map_err(PyValueError::new_err)?;
+        self.check_legend_ids(&spec)
             .map_err(PyValueError::new_err)?;
         self.spec = spec;
         self.sync_next_colorbar_id();

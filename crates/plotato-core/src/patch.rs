@@ -2,6 +2,7 @@
 
 use crate::{CoreError, FIGURE_SPEC_SCHEMA_VERSION, FigureSpec};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Decode an RFC 6901 JSON Pointer into unescaped reference tokens.
 ///
@@ -334,90 +335,103 @@ fn op_test(doc: &Value, pointer: &str, expected: &Value) -> Result<(), CoreError
 
 /// Apply an RFC 6902 JSON Patch array atomically to an arbitrary `serde_json::Value`.
 ///
-/// If any operation fails, `doc` is left completely untouched.
+/// If any operation fails, `doc` is left completely untouched. The document is cloned once;
+/// every operation is then applied in place.
 pub fn apply_json_patch(doc: &mut Value, patch: &Value) -> Result<(), CoreError> {
-    let ops = patch.as_array().ok_or_else(|| {
-        CoreError::InvalidSpec("JSON Patch document must be a JSON array of operations".to_string())
-    })?;
-
+    let ops = patch_ops(patch)?;
     let mut working = doc.clone();
     for (idx, op_val) in ops.iter().enumerate() {
-        let obj = op_val.as_object().ok_or_else(|| {
-            CoreError::InvalidSpec(format!(
-                "JSON Patch operation at index {idx} must be a JSON object"
-            ))
-        })?;
-        let op = obj.get("op").and_then(Value::as_str).ok_or_else(|| {
-            CoreError::InvalidSpec(format!(
-                "JSON Patch operation at index {idx} missing string 'op'"
-            ))
-        })?;
-        let path = obj.get("path").and_then(Value::as_str).ok_or_else(|| {
-            CoreError::InvalidSpec(format!(
-                "JSON Patch operation '{op}' at index {idx} missing string 'path'"
-            ))
-        })?;
-
-        match op {
-            "add" => {
-                let value = obj
-                    .get("value")
-                    .ok_or_else(|| {
-                        CoreError::InvalidSpec(format!(
-                            "JSON Patch 'add' at index {idx} missing 'value'"
-                        ))
-                    })?
-                    .clone();
-                op_add(&mut working, path, value)?;
-            }
-            "remove" => {
-                let _ = op_remove(&mut working, path)?;
-            }
-            "replace" => {
-                let value = obj
-                    .get("value")
-                    .ok_or_else(|| {
-                        CoreError::InvalidSpec(format!(
-                            "JSON Patch 'replace' at index {idx} missing 'value'"
-                        ))
-                    })?
-                    .clone();
-                op_replace(&mut working, path, value)?;
-            }
-            "move" => {
-                let from = obj.get("from").and_then(Value::as_str).ok_or_else(|| {
-                    CoreError::InvalidSpec(format!(
-                        "JSON Patch 'move' at index {idx} missing string 'from'"
-                    ))
-                })?;
-                op_move(&mut working, from, path)?;
-            }
-            "copy" => {
-                let from = obj.get("from").and_then(Value::as_str).ok_or_else(|| {
-                    CoreError::InvalidSpec(format!(
-                        "JSON Patch 'copy' at index {idx} missing string 'from'"
-                    ))
-                })?;
-                op_copy(&mut working, from, path)?;
-            }
-            "test" => {
-                let value = obj.get("value").ok_or_else(|| {
-                    CoreError::InvalidSpec(format!(
-                        "JSON Patch 'test' at index {idx} missing 'value'"
-                    ))
-                })?;
-                op_test(&working, path, value)?;
-            }
-            other => {
-                return Err(CoreError::InvalidSpec(format!(
-                    "unsupported JSON Patch operation {other:?} at index {idx}"
-                )));
-            }
-        }
+        apply_patch_op(&mut working, idx, op_val)?;
     }
-
     *doc = working;
     Ok(())
+}
+
+fn patch_ops(patch: &Value) -> Result<&Vec<Value>, CoreError> {
+    patch.as_array().ok_or_else(|| {
+        CoreError::InvalidSpec("JSON Patch document must be a JSON array of operations".to_string())
+    })
+}
+
+/// Apply operation `op_val` (at position `idx` of its patch, used in every diagnostic) in
+/// place to `doc`. Returns the operation name. On error `doc` may be partially modified, so
+/// callers must apply patches to a detached copy.
+fn apply_patch_op<'a>(
+    doc: &mut Value,
+    idx: usize,
+    op_val: &'a Value,
+) -> Result<&'a str, CoreError> {
+    let obj = op_val.as_object().ok_or_else(|| {
+        CoreError::InvalidSpec(format!(
+            "JSON Patch operation at index {idx} must be a JSON object"
+        ))
+    })?;
+    let op = obj.get("op").and_then(Value::as_str).ok_or_else(|| {
+        CoreError::InvalidSpec(format!(
+            "JSON Patch operation at index {idx} missing string 'op'"
+        ))
+    })?;
+    let path = obj.get("path").and_then(Value::as_str).ok_or_else(|| {
+        CoreError::InvalidSpec(format!(
+            "JSON Patch operation '{op}' at index {idx} missing string 'path'"
+        ))
+    })?;
+
+    match op {
+        "add" => {
+            let value = obj
+                .get("value")
+                .ok_or_else(|| {
+                    CoreError::InvalidSpec(format!(
+                        "JSON Patch 'add' at index {idx} missing 'value'"
+                    ))
+                })?
+                .clone();
+            op_add(doc, path, value)?;
+        }
+        "remove" => {
+            let _ = op_remove(doc, path)?;
+        }
+        "replace" => {
+            let value = obj
+                .get("value")
+                .ok_or_else(|| {
+                    CoreError::InvalidSpec(format!(
+                        "JSON Patch 'replace' at index {idx} missing 'value'"
+                    ))
+                })?
+                .clone();
+            op_replace(doc, path, value)?;
+        }
+        "move" => {
+            let from = obj.get("from").and_then(Value::as_str).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "JSON Patch 'move' at index {idx} missing string 'from'"
+                ))
+            })?;
+            op_move(doc, from, path)?;
+        }
+        "copy" => {
+            let from = obj.get("from").and_then(Value::as_str).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "JSON Patch 'copy' at index {idx} missing string 'from'"
+                ))
+            })?;
+            op_copy(doc, from, path)?;
+        }
+        "test" => {
+            let value = obj.get("value").ok_or_else(|| {
+                CoreError::InvalidSpec(format!("JSON Patch 'test' at index {idx} missing 'value'"))
+            })?;
+            op_test(doc, path, value)?;
+        }
+        other => {
+            return Err(CoreError::InvalidSpec(format!(
+                "unsupported JSON Patch operation {other:?} at index {idx}"
+            )));
+        }
+    }
+    Ok(op)
 }
 
 /// Apply an RFC 6902 JSON Patch atomically to a [`FigureSpec`].
@@ -427,8 +441,220 @@ pub fn apply_json_patch(doc: &mut Value, patch: &Value) -> Result<(), CoreError>
 /// validated with [`FigureSpec::validate`]. `spec` is mutated ONLY if every operation
 /// and post-patch validation succeeds.
 pub fn apply_json_patch_spec(spec: &mut FigureSpec, patch: &Value) -> Result<(), CoreError> {
-    let mut doc = serde_json::to_value(&*spec)?;
-    apply_json_patch(&mut doc, patch)?;
+    let candidate = json_patch_candidate(spec, patch)?;
+    candidate.validate()?;
+    *spec = candidate;
+    Ok(())
+}
+
+/// Apply an RFC 6902 patch to a copy of `spec` and deserialize it (schema-checked) WITHOUT
+/// running [`FigureSpec::validate`], so callers can normalize the candidate (e.g. resolve
+/// copied legend entries) before validating and committing it.
+///
+/// Equivalent to [`json_patch_candidate_with_entry_ids`] with an entry-id floor of 1.
+pub fn json_patch_candidate(spec: &FigureSpec, patch: &Value) -> Result<FigureSpec, CoreError> {
+    json_patch_candidate_with_entry_ids(spec, patch, Some(1), &BTreeMap::new()).map(|(c, _)| c)
+}
+
+/// Largest `entry_id` of any legend entry in a serialized `FigureSpec` document.
+fn max_entry_id_in_doc(doc: &Value) -> Option<u64> {
+    doc.get("guides")?
+        .as_array()?
+        .iter()
+        .filter_map(|g| g.get("Legend")?.get("entries")?.as_array())
+        .flatten()
+        .filter_map(|e| e.get("entry_id")?.as_u64())
+        .max()
+}
+
+/// Entry ids per legend id currently present in a serialized `FigureSpec` (id-less legends
+/// are skipped: they have no identity yet).
+fn legend_entry_id_sets(doc: &Value) -> BTreeMap<u64, BTreeSet<u64>> {
+    let mut out: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
+    let Some(guides) = doc.get("guides").and_then(Value::as_array) else {
+        return out;
+    };
+    for g in guides {
+        let Some(leg) = g.get("Legend") else { continue };
+        let Some(lid) = leg.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let set = out.entry(lid).or_default();
+        if let Some(entries) = leg.get("entries").and_then(Value::as_array) {
+            set.extend(entries.iter().filter_map(|e| e.get("entry_id")?.as_u64()));
+        }
+    }
+    out
+}
+
+/// Entry indices of guide `gi` written by a `copy` to `path`: one slot for
+/// `/guides/<gi>/Legend/entries/<idx|->`, every entry for the whole array
+/// `/guides/<gi>/Legend/entries`.
+fn copied_entry_slots(doc: &Value, path: &str) -> Option<(usize, std::ops::Range<usize>)> {
+    let toks = parse_json_pointer(path).ok()?;
+    let (gi, idx) = match toks.as_slice() {
+        [g, gi, kind, ent] if g == "guides" && kind == "Legend" && ent == "entries" => (gi, None),
+        [g, gi, kind, ent, idx] if g == "guides" && kind == "Legend" && ent == "entries" => {
+            (gi, Some(idx))
+        }
+        _ => return None,
+    };
+    let gi: usize = gi.parse().ok()?;
+    let len = doc
+        .get("guides")?
+        .get(gi)?
+        .get("Legend")?
+        .get("entries")?
+        .as_array()?
+        .len();
+    let range = match idx {
+        None => 0..len,
+        Some(i) if i == "-" => len.checked_sub(1)?..len,
+        Some(i) => {
+            let i: usize = i.parse().ok()?;
+            (i < len).then_some(i..i + 1)?
+        }
+    };
+    Some((gi, range))
+}
+
+/// Monotonic allocator for fresh legend entry ids during one patch run.
+struct EntryIdAlloc {
+    next: Option<u64>,
+}
+
+impl EntryIdAlloc {
+    fn fresh(&mut self, doc: &Value) -> Result<u64, CoreError> {
+        let above_live = match max_entry_id_in_doc(doc) {
+            Some(m) => m.checked_add(1),
+            None => Some(1),
+        };
+        let fresh = match (self.next, above_live) {
+            (Some(n), Some(m)) => n.max(m),
+            _ => {
+                return Err(CoreError::InvalidSpec(
+                    "legend entry id space exhausted".to_string(),
+                ));
+            }
+        };
+        self.next = fresh.checked_add(1);
+        Ok(fresh)
+    }
+}
+
+/// Give the entry at `/guides/<gi>/Legend/entries/<i>` a fresh id and drop its provenance.
+fn retag_entry(
+    doc: &mut Value,
+    gi: usize,
+    i: usize,
+    alloc: &mut EntryIdAlloc,
+) -> Result<(), CoreError> {
+    let fresh = alloc.fresh(doc)?;
+    if let Some(Value::Object(entry)) = doc.pointer_mut(&format!("/guides/{gi}/Legend/entries/{i}"))
+    {
+        entry.insert("entry_id".to_string(), Value::from(fresh));
+        entry.remove("source");
+    }
+    Ok(())
+}
+
+/// Apply an RFC 6902 patch to a detached copy of `spec` in a single pass (the spec is
+/// serialized once and every operation is applied in place, keeping its true index for
+/// diagnostics) and deserialize it (schema-checked) WITHOUT running [`FigureSpec::validate`].
+///
+/// Legend entry identity is protected after every operation:
+/// - every entry written by a `copy` into `/guides/<gi>/Legend/entries/<idx|->` or onto the
+///   whole `/guides/<gi>/Legend/entries` array gets a fresh monotonic `entry_id` and loses its
+///   provenance `source`;
+/// - an entry id that (re)appears in legend `L` after `L` already held it — before the patch
+///   (`retired[L]`, the caller's per-legend history), at the start of the patch, or earlier in
+///   the same patch (e.g. removed, then an entry with that id moved in from another legend) —
+///   is replaced by a fresh id (provenance dropped), so a handle bound to the removed entry can
+///   never address the newcomer. An explicit write of such an id to an `entry_id` field is
+///   rejected instead.
+///
+/// Fresh ids are never below `entry_id_floor` nor any id present at that point of the run;
+/// `entry_id_floor = None` means the entry-id space is exhausted. Returns the candidate and the
+/// next unused entry id.
+pub fn json_patch_candidate_with_entry_ids(
+    spec: &FigureSpec,
+    patch: &Value,
+    entry_id_floor: Option<u64>,
+    retired: &BTreeMap<u64, BTreeSet<u64>>,
+) -> Result<(FigureSpec, Option<u64>), CoreError> {
+    let ops = patch_ops(patch)?;
+    let mut doc = serde_json::to_value(spec)?;
+    let mut alloc = EntryIdAlloc {
+        next: entry_id_floor,
+    };
+    let mut current = legend_entry_id_sets(&doc);
+    let mut seen = retired.clone();
+    for (lid, ids) in &current {
+        seen.entry(*lid).or_default().extend(ids.iter().copied());
+    }
+    for (idx, op_val) in ops.iter().enumerate() {
+        let op = apply_patch_op(&mut doc, idx, op_val)?;
+        let path = op_val
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if op == "copy"
+            && let Some((gi, range)) = copied_entry_slots(&doc, path)
+        {
+            for i in range {
+                retag_entry(&mut doc, gi, i, &mut alloc)?;
+            }
+        }
+        let after = legend_entry_id_sets(&doc);
+        let explicit_id_write = path.ends_with("/entry_id");
+        let mut reused: Vec<(u64, u64)> = Vec::new();
+        for (lid, ids) in &after {
+            let before = current.get(lid);
+            let held = seen.get(lid);
+            for &eid in ids {
+                if !before.is_some_and(|b| b.contains(&eid))
+                    && held.is_some_and(|h| h.contains(&eid))
+                {
+                    reused.push((*lid, eid));
+                }
+            }
+        }
+        if !reused.is_empty() {
+            if explicit_id_write {
+                let (_, eid) = reused[0];
+                return Err(CoreError::InvalidSpec(format!(
+                    "JSON Patch operation at index {idx}: legend entry id {eid} belonged to a \
+                     removed entry and cannot be reused"
+                )));
+            }
+            for (lid, eid) in reused {
+                let slots: Vec<(usize, usize)> = doc
+                    .get("guides")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter_map(|(gi, g)| {
+                        let leg = g.get("Legend")?;
+                        (leg.get("id")?.as_u64()? == lid)
+                            .then_some((gi, leg.get("entries")?.as_array()?))
+                    })
+                    .flat_map(|(gi, entries)| {
+                        entries.iter().enumerate().filter_map(move |(i, e)| {
+                            (e.get("entry_id")?.as_u64()? == eid).then_some((gi, i))
+                        })
+                    })
+                    .collect();
+                for (gi, i) in slots {
+                    retag_entry(&mut doc, gi, i, &mut alloc)?;
+                }
+            }
+        }
+        current = legend_entry_id_sets(&doc);
+        for (lid, ids) in &current {
+            seen.entry(*lid).or_default().extend(ids.iter().copied());
+        }
+    }
 
     let candidate: FigureSpec = serde_json::from_value(doc).map_err(|e| {
         CoreError::InvalidSpec(format!(
@@ -441,9 +667,7 @@ pub fn apply_json_patch_spec(spec: &mut FigureSpec, patch: &Value) -> Result<(),
             candidate.schema_version
         )));
     }
-    candidate.validate()?;
-    *spec = candidate;
-    Ok(())
+    Ok((candidate, alloc.next))
 }
 
 /// Parse a JSON string representing an RFC 6902 patch array and apply it atomically to `spec`.
@@ -459,6 +683,12 @@ impl FigureSpec {
     /// [`FigureSpec::validate`], `self` is left completely unchanged.
     pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), CoreError> {
         apply_json_patch_str(self, patch_json)
+    }
+
+    /// Patched (schema-checked, NOT validated) copy of this [`FigureSpec`]; `self` is untouched.
+    pub fn patched_candidate(&self, patch_json: &str) -> Result<FigureSpec, CoreError> {
+        let patch: Value = serde_json::from_str(patch_json)?;
+        json_patch_candidate(self, &patch)
     }
 
     /// Atomically apply a parsed RFC 6902 JSON Patch [`serde_json::Value`] to this [`FigureSpec`].
@@ -656,5 +886,241 @@ mod tests {
             .is_err()
         );
         assert_eq!(spec, before);
+    }
+
+    #[test]
+    fn copied_legend_entries_get_fresh_ids_before_later_ops() {
+        use crate::spec::{GuideSpec, GuideTarget, LegendLocation};
+        let entry = |label: &str, eid: u64| crate::LegendEntry {
+            label: label.to_string(),
+            color: plotato_style::Color::BLACK,
+            kind: crate::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: Some(eid),
+            source: Some(format!("q:{eid}")),
+        };
+        let mut spec = FigureSpec::subplots(1, 1);
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![entry("A", 1), entry("B", 2)]),
+            None,
+        );
+        let ents = |s: &FigureSpec| match &s.guides[0] {
+            GuideSpec::Legend { entries, .. } => entries
+                .iter()
+                .map(|e| (e.label.clone(), e.entry_id, e.source.clone()))
+                .collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        let e = "/guides/0/Legend/entries/";
+        let run = |ops: Value, floor| {
+            json_patch_candidate_with_entry_ids(&spec, &ops, floor, &BTreeMap::new())
+        };
+        // Copy before the source, then rename the SOURCE (now at index 1) in the same patch:
+        // the original keeps id 1 under its new label; the copy is a fresh, provenance-free id.
+        let (c, next) = run(
+            json!([
+                {"op": "copy", "from": format!("{e}0"), "path": format!("{e}0")},
+                {"op": "replace", "path": format!("{e}1/label"), "value": "Renamed"},
+            ]),
+            Some(10),
+        )
+        .unwrap();
+        c.validate().unwrap();
+        assert_eq!(
+            ents(&c),
+            vec![
+                ("A".into(), Some(10), None),
+                ("Renamed".into(), Some(1), Some("q:1".into())),
+                ("B".into(), Some(2), Some("q:2".into())),
+            ]
+        );
+        assert_eq!(next, Some(11));
+        // Copy then remove the source: the survivor is the copy, never id 1.
+        let (c, _) = run(
+            json!([
+                {"op": "copy", "from": format!("{e}0"), "path": format!("{e}-")},
+                {"op": "remove", "path": format!("{e}0")},
+            ]),
+            Some(1),
+        )
+        .unwrap();
+        c.validate().unwrap();
+        assert_eq!(
+            ents(&c),
+            vec![
+                ("B".into(), Some(2), Some("q:2".into())),
+                ("A".into(), Some(3), None)
+            ]
+        );
+        // Two copies of the same source get two distinct fresh ids.
+        let (c, _) = run(
+            json!([
+                {"op": "copy", "from": format!("{e}1"), "path": format!("{e}-")},
+                {"op": "copy", "from": format!("{e}1"), "path": format!("{e}0")},
+            ]),
+            Some(1),
+        )
+        .unwrap();
+        c.validate().unwrap();
+        let ids: Vec<_> = ents(&c).iter().map(|t| t.1).collect();
+        assert_eq!(ids, vec![Some(4), Some(1), Some(2), Some(3)]);
+        // An exhausted entry-id space rejects the copy instead of aliasing an id.
+        assert!(
+            run(
+                json!([{"op": "copy", "from": format!("{e}0"), "path": format!("{e}0")}]),
+                None
+            )
+            .is_err()
+        );
+        // The plain core patch path tags copies too, so it validates.
+        let mut plain = spec.clone();
+        plain
+            .apply_patch_value(&json!([
+                {"op": "copy", "from": format!("{e}0"), "path": format!("{e}0")}
+            ]))
+            .unwrap();
+        assert_eq!(ents(&plain)[0].1, Some(3));
+    }
+
+    fn two_legend_spec(left: &[u64], right: &[u64]) -> FigureSpec {
+        use crate::spec::{GuideTarget, LegendLocation};
+        let entry = |label: String, eid: u64| crate::LegendEntry {
+            label,
+            color: plotato_style::Color::BLACK,
+            kind: crate::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: Some(eid),
+            source: Some(format!("s:0:{eid}")),
+        };
+        let mut spec = FigureSpec::subplots(1, 1);
+        for (side, ids, loc) in [
+            ("L", left, LegendLocation::UpperLeft),
+            ("R", right, LegendLocation::UpperRight),
+        ] {
+            let entries = ids
+                .iter()
+                .map(|&i| entry(format!("{side}{i}"), i))
+                .collect();
+            spec.add_legend(GuideTarget::Axes(0), loc, Some(entries), None);
+        }
+        spec
+    }
+
+    fn legend_ids(s: &FigureSpec) -> Vec<Vec<(String, Option<u64>, bool)>> {
+        s.guides
+            .iter()
+            .filter_map(|g| match g {
+                crate::spec::GuideSpec::Legend { entries, .. } => Some(
+                    entries
+                        .iter()
+                        .map(|e| (e.label.clone(), e.entry_id, e.source.is_some()))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn whole_array_entry_copy_gets_fresh_ids() {
+        let spec = two_legend_spec(&[1, 2], &[3, 4]);
+        let ops = json!([{"op": "copy", "from": "/guides/1/Legend/entries", "path": "/guides/0/Legend/entries"}]);
+        let (c, next) =
+            json_patch_candidate_with_entry_ids(&spec, &ops, Some(5), &BTreeMap::new()).unwrap();
+        c.validate().unwrap();
+        let got = legend_ids(&c);
+        assert_eq!(
+            got[0],
+            vec![("R3".into(), Some(5), false), ("R4".into(), Some(6), false)]
+        );
+        assert_eq!(
+            got[1],
+            vec![("R3".into(), Some(3), true), ("R4".into(), Some(4), true)]
+        );
+        assert_eq!(next, Some(7));
+    }
+
+    #[test]
+    fn removed_id_moved_back_in_same_batch_is_retagged() {
+        // Overlapping ids across legends (e.g. an imported legacy plate).
+        let spec = two_legend_spec(&[1, 2], &[1, 2]);
+        let ops = json!([
+            {"op": "remove", "path": "/guides/0/Legend/entries/0"},
+            {"op": "move", "from": "/guides/1/Legend/entries/0", "path": "/guides/0/Legend/entries/0"},
+        ]);
+        let (c, _) =
+            json_patch_candidate_with_entry_ids(&spec, &ops, Some(3), &BTreeMap::new()).unwrap();
+        c.validate().unwrap();
+        let got = legend_ids(&c);
+        assert_eq!(
+            got[0],
+            vec![("R1".into(), Some(3), false), ("L2".into(), Some(2), true)]
+        );
+        assert_eq!(got[1], vec![("R2".into(), Some(2), true)]);
+        // Same for an id the caller reports as retired from legend 1 before this patch.
+        let spec = two_legend_spec(&[2], &[1]);
+        let retired = BTreeMap::from([(1_u64, BTreeSet::from([1_u64, 2]))]);
+        let ops = json!([{"op": "move", "from": "/guides/1/Legend/entries/0", "path": "/guides/0/Legend/entries/-"}]);
+        let (c, _) = json_patch_candidate_with_entry_ids(&spec, &ops, Some(9), &retired).unwrap();
+        assert_eq!(legend_ids(&c)[0][1], ("R1".into(), Some(9), false));
+        // A move inside one legend keeps identity.
+        let spec = two_legend_spec(&[1, 2], &[3]);
+        let ops = json!([{"op": "move", "from": "/guides/0/Legend/entries/0", "path": "/guides/0/Legend/entries/1"}]);
+        let (c, _) =
+            json_patch_candidate_with_entry_ids(&spec, &ops, Some(4), &BTreeMap::new()).unwrap();
+        assert_eq!(
+            legend_ids(&c)[0],
+            vec![("L2".into(), Some(2), true), ("L1".into(), Some(1), true)]
+        );
+    }
+
+    #[test]
+    fn explicit_reuse_of_id_removed_earlier_in_batch_is_rejected_with_index() {
+        let spec = two_legend_spec(&[1, 2], &[3]);
+        let ops = json!([
+            {"op": "remove", "path": "/guides/0/Legend/entries/0"},
+            {"op": "replace", "path": "/guides/0/Legend/entries/0/entry_id", "value": 1},
+        ]);
+        let err = json_patch_candidate_with_entry_ids(&spec, &ops, Some(4), &BTreeMap::new())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("index 1") && err.contains("removed entry"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn batch_errors_report_the_outer_operation_index() {
+        let spec = two_legend_spec(&[1], &[2]);
+        for (bad, prefix) in [("copy", 1), ("replace", 3), ("unknown", 2)] {
+            let mut ops: Vec<Value> = (0..prefix)
+                .map(|i| json!({"op": "replace", "path": "/guides/0/Legend/entries/0/label", "value": format!("N{i}")}))
+                .collect();
+            ops.push(json!({"op": bad, "path": "/guides/0/Legend/entries/0"}));
+            let err = json_patch_candidate(&spec, &Value::Array(ops.clone()))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(&format!("index {prefix}")), "{bad}: {err}");
+            let mut doc = serde_json::to_value(&spec).unwrap();
+            let before = doc.clone();
+            let err = apply_json_patch(&mut doc, &Value::Array(ops))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(&format!("index {prefix}")), "{bad}: {err}");
+            assert_eq!(doc, before);
+        }
     }
 }

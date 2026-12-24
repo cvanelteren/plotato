@@ -76,7 +76,8 @@ pub use label_placement::{
 };
 pub use norm::ColorNorm;
 pub use patch::{
-    apply_json_patch, apply_json_patch_spec, apply_json_patch_str, parse_json_pointer,
+    apply_json_patch, apply_json_patch_spec, apply_json_patch_str,
+    json_patch_candidate_with_entry_ids, parse_json_pointer,
 };
 pub use plotato_geo::{
     GeoRasterExtent, InputCrs, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,

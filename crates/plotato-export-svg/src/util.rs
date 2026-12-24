@@ -26,6 +26,8 @@ pub struct AdaptiveChromeCtx {
     pub title_overridden: bool,
     pub edge_overridden: bool,
     pub abc_overridden: bool,
+    /// `true` when the label ink (`Theme::label_color`) was explicitly overridden.
+    pub label_overridden: bool,
 }
 
 impl AdaptiveChromeCtx {
@@ -35,6 +37,7 @@ impl AdaptiveChromeCtx {
             title_overridden: ov.is_some_and(|o| o.title_color.is_some()),
             edge_overridden: ov.is_some_and(|o| o.axes_edgecolor.is_some()),
             abc_overridden: ov.is_some_and(|o| o.abc_color.is_some()),
+            label_overridden: ov.is_some_and(|o| o.label_color.is_some()),
         }
     }
 }

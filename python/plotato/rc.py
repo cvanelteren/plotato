@@ -2200,6 +2200,32 @@ class RcConfigurator(dict[str, Any]):
         _set_pt("title_size", "title.size")
         _set_str("title_weight", "title.weight", "axes.titleweight")
         _set_str("title_color", "title.color", "axes.titlecolor")
+        # Label / legend text ink: `label.color` (alias `axes.labelcolor`) wins over the
+        # generic `text.color`; `text.color` also tints titles unless they are set directly.
+        from .colors import _normalize_color_string
+
+        def _norm_text_color(val: Any) -> str | None:
+            if val is None:
+                return None
+            if isinstance(val, str) and val.strip().lower() in ("none", ""):
+                return None
+            try:
+                return _normalize_color_string(val)
+            except ValueError:
+                return None
+
+        mod_lc, val_lc = self._is_modified("label.color", "axes.labelcolor")
+        mod_tc, val_tc = self._is_modified("text.color")
+        text_col = _norm_text_color(val_tc) if mod_tc else None
+        label_col = _norm_text_color(val_lc) if mod_lc else None
+        if label_col is not None:
+            out["label_color"] = label_col
+        elif text_col is not None:
+            out["label_color"] = text_col
+        if text_col is not None and "title_color" not in out:
+            mod_title, _ = self._is_modified("title.color", "axes.titlecolor")
+            if not mod_title:
+                out["title_color"] = text_col
         _set_pt("label_size", "label.size")
         _set_pt("label_pad", "label.pad", "axes.labelpad")
         _set_pt("suptitle_size", "figure.titlesize", "suptitle.size")

@@ -196,6 +196,9 @@ fn legend_tuple_fancybox_shadow_and_axes_styling_propagate() {
                     hatch: None,
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 },
                 LegendEntry {
                     label: String::new(),
@@ -210,6 +213,9 @@ fn legend_tuple_fancybox_shadow_and_axes_styling_propagate() {
                     hatch: None,
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 },
             ]),
             markersize: None,
@@ -217,6 +223,9 @@ fn legend_tuple_fancybox_shadow_and_axes_styling_propagate() {
             hatch: None,
             markerfacecolor: None,
             markeredgewidth: None,
+            text_color: None,
+            entry_id: None,
+            source: None,
         }],
         title: Some("Tuple Legend".to_string()),
         ncols: None,
@@ -236,6 +245,9 @@ fn legend_tuple_fancybox_shadow_and_axes_styling_propagate() {
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     let layout = solve_layout(&fig).unwrap();
@@ -1220,5 +1232,81 @@ fn inset_target_right_colorbar_aligns_to_inset_plot_box() {
         "colorbar height ({}) unexpectedly matched host height ({})",
         cb.bar_rect.height,
         host.plot_box.height
+    );
+}
+
+#[test]
+fn legend_layout_resolves_label_title_and_item_text_colors() {
+    let pink = Color::from_hex("#ff00aa").unwrap();
+    let teal = Color::from_hex("#00aabb").unwrap();
+    let gold = Color::from_hex("#ddaa00").unwrap();
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0]
+        .series
+        .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("zeta")));
+    fig.axes[0]
+        .series
+        .push(line_series(vec![0.0, 1.0], vec![1.0, 0.0], Some("alpha")));
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperRight,
+        None,
+        Some("Title"),
+    );
+
+    let lay = solve_layout(&fig).unwrap();
+    let leg = &lay.legends[0];
+    assert_eq!(leg.label_color, None);
+    assert_eq!(leg.title.as_ref().unwrap().color, fig.theme.label_color);
+    assert!(leg.items.iter().all(|it| it.text_color.is_none()));
+
+    if let Some(GuideSpec::Legend {
+        entries,
+        label_color,
+        alphabetize,
+        ..
+    }) = fig.guides.last_mut()
+    {
+        *label_color = Some(pink);
+        *alphabetize = true;
+        entries[0].text_color = Some(teal); // "zeta" (displayed second)
+    }
+    let lay = solve_layout(&fig).unwrap();
+    let leg = &lay.legends[0];
+    assert_eq!(leg.label_color, Some(pink));
+    assert_eq!(leg.title.as_ref().unwrap().color, pink);
+    let labels: Vec<&str> = leg.items.iter().map(|it| it.entry.label.as_str()).collect();
+    assert_eq!(labels, ["alpha", "zeta"]);
+    assert_eq!(leg.items[0].text_color, Some(pink));
+    assert_eq!(leg.items[1].text_color, Some(teal));
+    assert_eq!(leg.item_text_color(&leg.items[1], &fig.theme), teal);
+
+    if let Some(GuideSpec::Legend { title_color, .. }) = fig.guides.last_mut() {
+        *title_color = Some(gold);
+    }
+    let lay = solve_layout(&fig).unwrap();
+    assert_eq!(lay.legends[0].title.as_ref().unwrap().color, gold);
+    assert_eq!(lay.legends[0].title_color, Some(gold));
+
+    // ThemeOverride.label_color flows into the default legend ink.
+    let mut fig2 = FigureSpec::subplots(1, 1);
+    fig2.axes[0]
+        .series
+        .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("A")));
+    fig2.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperRight,
+        None,
+        Some("T"),
+    );
+    fig2.theme_override = Some(plotato_core::ThemeOverride {
+        label_color: Some(pink),
+        ..Default::default()
+    });
+    let lay2 = solve_layout(&fig2).unwrap();
+    assert_eq!(lay2.legends[0].title.as_ref().unwrap().color, pink);
+    assert_eq!(
+        lay2.legends[0].item_text_color(&lay2.legends[0].items[0], &lay2.theme),
+        pink
     );
 }

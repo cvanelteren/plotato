@@ -684,9 +684,10 @@ class _FigureExportMixin:
         >>> svg_text = fig.to_svg()
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
-            self._flush_guide_queue()
             if eff_b == "typst":
                 self._ensure_typst_cli()
+            self._flush_guide_queue()
+            if eff_b == "typst":
                 svg = self._handle.to_svg_with_backend(backend=eff_b)
             else:
                 svg = self._handle.to_svg()
@@ -724,6 +725,8 @@ class _FigureExportMixin:
         >>> pdf_bytes = fig.to_pdf()
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "typst":
+                self._ensure_typst_cli()
             self._flush_guide_queue()
             if self._external_slots:
                 from .external import encode_rgba_to_pdf
@@ -747,6 +750,8 @@ class _FigureExportMixin:
     ) -> np.ndarray:
         """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "typst":
+                self._ensure_typst_cli()
             self._flush_guide_queue()
             eff_fast = fast
             if eff_fast is None:
@@ -797,6 +802,8 @@ class _FigureExportMixin:
         >>> png_bytes = fig.to_png(dpi=300)
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
+            if eff_b == "typst":
+                self._ensure_typst_cli()
             self._flush_guide_queue()
             if eff_b in ("svg", "pdf", "html"):
                 eff_b = "wgpu-quality"
@@ -1169,7 +1176,26 @@ class _FigureExportMixin:
         self._flush_guide_queue()
         return self._handle.layout_json()
 
-    def _snapshot_flushed_handle(self) -> FigureHandle:
+    def _preview_legend_slot(
+        self, target_key: Any, slot: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """`legend_text_info` of a pending `queue=True` legend slot, as it will export.
+
+        Flushes a detached snapshot (never `self`) and reads the guide the slot emits.
+        """
+        if slot is None:
+            return None
+        captured: list[int] = []
+        snap = self._snapshot_flushed_handle(_capture_slot=slot, _captured=captured)
+        if not captured:
+            return None
+        return snap.legend_text_info(guide_index=int(captured[0]))
+
+    def _snapshot_flushed_handle(
+        self,
+        _capture_slot: dict[str, Any] | None = None,
+        _captured: list[int] | None = None,
+    ) -> FigureHandle:
         """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
         all_axes: list[Axes] = []
         seen: set[int] = set()
@@ -1213,6 +1239,11 @@ class _FigureExportMixin:
         orig_guide_queue = self._guide_queue
         orig_pending_1d = self._pending_1d_colorbars
         orig_last_legend = self._last_legend_entries
+        orig_axes_last_legend = [
+            (a, getattr(a, "_last_legend_entries", None)) for a in all_axes
+        ]
+        orig_axes_refs = [(a, getattr(a, "_last_legend_ref", None)) for a in all_axes]
+        orig_fig_ref = getattr(self, "_last_legend_ref", None)
         orig_stale = self.stale
         orig_fancy = [
             (a, a._fancy_arrows) for a in all_axes if getattr(a, "_fancy_arrows", None)
@@ -1246,6 +1277,8 @@ class _FigureExportMixin:
             for a in all_axes:
                 a._handle = tmp_handle
 
+            from .legends import _copy_text_colors
+
             self._guide_queue = {
                 k: {
                     **slot,
@@ -1253,7 +1286,12 @@ class _FigureExportMixin:
                     "entries": list(slot.get("entries", ())),
                     "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
                     "proxies": [],
-                    "on_flush": [],
+                    "on_flush": (
+                        [_captured.append]
+                        if slot is _capture_slot and _captured is not None
+                        else []
+                    ),
+                    "text_colors": _copy_text_colors(slot.get("text_colors")),
                 }
                 for k, slot in orig_guide_queue.items()
             }
@@ -1283,6 +1321,17 @@ class _FigureExportMixin:
             self._guide_queue = orig_guide_queue
             self._pending_1d_colorbars = orig_pending_1d
             self._last_legend_entries = orig_last_legend
+            for a, le in orig_axes_last_legend:
+                try:
+                    a._last_legend_entries = le
+                except Exception:
+                    pass
+            for a, r in orig_axes_refs:
+                try:
+                    a._last_legend_ref = r
+                except Exception:
+                    pass
+            self._last_legend_ref = orig_fig_ref
             self.stale = orig_stale
             for a, recs in orig_fancy:
                 a._fancy_arrows = recs
@@ -1906,6 +1955,173 @@ class _FigureExportMixin:
             else 0.0
         )
 
+        if out is not None and not out.parent.is_dir():
+            import errno
+
+            # Fail before flushing deferred guides so a bad path never consumes them.
+            raise FileNotFoundError(
+                errno.ENOENT, "No such file or directory", str(out.parent)
+            )
+        # Roll back a live deferred-guide flush if the export or the write fails.
+        rollback: tuple[Any, ...] | None = None
+        if (self._guide_queue or self._pending_1d_colorbars) and not (
+            is_tight_bbox or has_fc_override
+        ):
+            rollback = self._capture_live_guide_state()
+        try:
+            return self._save_payload(
+                path,
+                out,
+                fmt,
+                is_file_like=is_file_like,
+                is_tight_bbox=is_tight_bbox,
+                has_fc_override=has_fc_override,
+                override_fc=override_fc,
+                pad_pt=pad_pt,
+                backend=backend,
+                dpi=dpi,
+                compress=compress,
+            )
+        except BaseException:
+            if rollback is not None:
+                self._restore_live_guide_state(rollback)
+            raise
+
+    def _capture_live_guide_state(self) -> tuple[Any, ...]:
+        """Capture everything a live deferred-guide flush mutates, for `save()` rollback:
+        the native spec, both queues (same slot objects), colorbar proxy bindings, legend
+        ref bindings, and per-owner cached legend state."""
+        slots = list(self._guide_queue.values()) + list(
+            self._pending_1d_colorbars.values()
+        )
+        proxies = [
+            (p, p.__dict__.get("_cb_id"), p.__dict__.get("_slot_ref"))
+            for s in slots
+            for p in s.get("proxies", ())
+        ]
+        refs = [
+            (r, r.legend_id) for r in getattr(self, "_queued_legend_refs", None) or ()
+        ]
+        owners = [self, *self._iter_all_axes_for_guides()]
+        owner_state = [
+            (
+                o,
+                getattr(o, "_last_legend_entries", None),
+                getattr(o, "_last_legend_ref", None),
+            )
+            for o in owners
+        ]
+
+        def _snap(obj: Any, depth: int = 0) -> Any:
+            # In-place restorable snapshot of nested slot containers (same objects).
+            if depth > 6:
+                return None
+            if isinstance(obj, dict):
+                return (obj, [(k, v, _snap(v, depth + 1)) for k, v in obj.items()])
+            if isinstance(obj, list):
+                return (obj, [(v, _snap(v, depth + 1)) for v in obj])
+            return None
+
+        return (
+            self._handle.clone_handle(),
+            dict(self._guide_queue),
+            dict(self._pending_1d_colorbars),
+            [_snap(s) for s in slots],
+            proxies,
+            refs,
+            owner_state,
+            self.stale,
+            dict(getattr(self, "_legend_seq_by_id", None) or {}),
+            getattr(self, "_legend_seq", 0),
+        )
+
+    def _restore_live_guide_state(self, saved: tuple[Any, ...]) -> None:
+        (
+            pre_handle,
+            pre_queue,
+            pre_pending,
+            slot_snaps,
+            proxies,
+            refs,
+            owner_state,
+            stale,
+            seq_map,
+            seq,
+        ) = saved
+
+        def _unsnap(snap: Any) -> None:
+            if snap is None:
+                return
+            obj, items = snap
+            if isinstance(obj, dict):
+                obj.clear()
+                for k, v, sub in items:
+                    obj[k] = v
+                    _unsnap(sub)
+            else:
+                obj[:] = [v for v, _ in items]
+                for _, sub in items:
+                    _unsnap(sub)
+
+        # Spec AND every native id counter / retired-id set, in place (handle identity kept),
+        # so an identical retry never advances legend, entry or colorbar ids.
+        self._handle.restore_from_handle(pre_handle)
+        self._legend_seq_by_id = seq_map
+        self._legend_seq = seq
+        for snap in slot_snaps:
+            _unsnap(snap)
+        self._guide_queue.clear()
+        self._guide_queue.update(pre_queue)
+        self._pending_1d_colorbars.clear()
+        self._pending_1d_colorbars.update(pre_pending)
+        for p, cb_id, slot_ref in proxies:
+            p._cb_id = cb_id
+            p._slot_ref = slot_ref
+        for r, legend_id in refs:
+            r.legend_id = legend_id
+        for o, ents, ref in owner_state:
+            try:
+                o._last_legend_entries = ents
+                o._last_legend_ref = ref
+            except Exception:
+                pass
+        self.stale = stale
+
+    def _iter_all_axes_for_guides(self) -> list[Any]:
+        out: list[Any] = []
+        seen: set[int] = set()
+        stack = list(self._axes)
+        while stack:
+            ax = stack.pop(0)
+            if ax is None or id(ax) in seen:
+                continue
+            seen.add(id(ax))
+            out.append(ax)
+            pdict = getattr(ax, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    stack.extend(plist)
+            for attr in ("_insets", "_panels", "_twins", "_twin_axes", "_extra_twins"):
+                kids = getattr(ax, attr, None)
+                if isinstance(kids, (list, tuple)):
+                    stack.extend(kids)
+        return out
+
+    def _save_payload(
+        self,
+        path: Any,
+        out: Path | None,
+        fmt: str,
+        *,
+        is_file_like: bool,
+        is_tight_bbox: bool,
+        has_fc_override: bool,
+        override_fc: str | None,
+        pad_pt: float,
+        backend: Any,
+        dpi: Any,
+        compress: bool,
+    ) -> Path | None:
         orig_handle: Any = None
         orig_guide_queue: Any = None
         orig_pending_1d: Any = None

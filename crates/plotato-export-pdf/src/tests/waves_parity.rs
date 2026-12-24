@@ -245,6 +245,9 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
             LegendEntry {
                 label: "Hatched".to_string(),
@@ -255,6 +258,9 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
                 hatch: Some(HatchPattern::Slash),
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             },
         ],
         title: Some("Custom".to_string()),
@@ -275,6 +281,9 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     });
 
     // 2: ColorNorm::Discrete + custom colormap + reversed colorbar with draw_edges & tick_loc

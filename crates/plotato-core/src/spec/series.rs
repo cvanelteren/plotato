@@ -673,6 +673,9 @@ impl SeriesSpec {
                 markerfacecolor: *markerfacecolor,
                 markeredgewidth: *markeredgewidth,
                 hatch: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::Scatter {
                 color,
@@ -693,6 +696,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::Bar {
                 color,
@@ -720,6 +726,9 @@ impl SeriesSpec {
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::BoxPlot {
                 color,
@@ -735,6 +744,9 @@ impl SeriesSpec {
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::ViolinPlot {
                 color, edgecolor, ..
@@ -747,6 +759,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::ErrorBar {
                 color,
@@ -771,6 +786,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::Stem {
                 line_color,
@@ -790,6 +808,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::StreamPlot {
                 color,
@@ -817,6 +838,9 @@ impl SeriesSpec {
                     hatch: None,
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 })
             }
             Self::Quiver {
@@ -840,6 +864,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::Scatter3D { color, .. } => Some(LegendEntry {
                 label,
@@ -852,6 +879,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::Mesh3D { face_color, .. } => Some(LegendEntry {
                 label,
@@ -862,6 +892,9 @@ impl SeriesSpec {
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             }),
             Self::GeoRaster { colormap, .. } => {
                 if label.trim().is_empty() {
@@ -879,6 +912,9 @@ impl SeriesSpec {
                     hatch: None,
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 })
             }
             Self::Image { .. }

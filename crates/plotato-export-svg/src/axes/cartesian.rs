@@ -1072,7 +1072,7 @@ fn render_twin_chrome(
     let twin_axlabel_ok = chrome_ctx.is_some()
         && twin_axis_col.is_none()
         && twin_axlabel_ov.is_none()
-        && crate::chrome::label_ink_adaptive(theme);
+        && chrome_ctx.is_some_and(|ctx| crate::chrome::label_ink_adaptive(&ctx, theme));
     match kind {
         TwinKind::TwinX => {
             let twin_mapper = DataMapper2D {
@@ -1418,7 +1418,8 @@ fn render_secondary_axes(
         && theme.tick_direction == TickDirection::Out
         && crate::chrome::tick_ink_adaptive(theme);
     let sec_labels_ok = chrome_ctx.is_some() && crate::chrome::tick_ink_adaptive(theme);
-    let sec_axlabel_ok = chrome_ctx.is_some() && crate::chrome::label_ink_adaptive(theme);
+    let sec_axlabel_ok =
+        chrome_ctx.is_some_and(|ctx| crate::chrome::label_ink_adaptive(&ctx, theme));
 
     let mut top_off = if let Some(ty) = al.twin_y.as_deref() {
         let ts = if !ty.ticks.major.is_empty() {

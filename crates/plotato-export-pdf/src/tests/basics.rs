@@ -1030,3 +1030,46 @@ fn twin_axes_and_recursive_panels_produce_valid_pdf() {
     let pdf = render_pdf(&fig).expect("twin + panels PDF should render");
     assert_valid_pdf(&pdf);
 }
+
+#[test]
+fn legend_text_color_overrides_change_pdf_text_ink() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Alpha"))
+        .unwrap();
+    fig.add_line(0, vec![0.0, 1.0], vec![1.0, 0.0], Some("Beta"))
+        .unwrap();
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    let base = render_pdf_with_compression(&fig, false).unwrap();
+    assert_valid_pdf(&base);
+    assert_eq!(base, render_pdf_with_compression(&fig, false).unwrap());
+
+    let theme_ink = fig.theme.label_color;
+    let set = |fig: &mut FigureSpec, lc: Option<Color>, tc: Option<Color>| {
+        if let Some(plotato_core::GuideSpec::Legend {
+            entries,
+            label_color,
+            ..
+        }) = fig.guides.last_mut()
+        {
+            *label_color = lc;
+            entries[0].text_color = tc;
+        }
+    };
+    // Overriding with the theme ink itself is a no-op.
+    let mut same = fig.clone();
+    set(&mut same, Some(theme_ink), Some(theme_ink));
+    assert_eq!(render_pdf_with_compression(&same, false).unwrap(), base);
+
+    let pink = Color::rgba(1.0, 0.0, 0.5, 1.0);
+    let mut legend_wide = fig.clone();
+    set(&mut legend_wide, Some(pink), None);
+    let lw = render_pdf_with_compression(&legend_wide, false).unwrap();
+    assert_valid_pdf(&lw);
+    assert_ne!(lw, base);
+
+    let mut per_entry = fig.clone();
+    set(&mut per_entry, None, Some(pink));
+    let pe = render_pdf_with_compression(&per_entry, false).unwrap();
+    assert_ne!(pe, base);
+    assert_ne!(pe, lw);
+}

@@ -1624,3 +1624,288 @@ fn figure_spec_schema_version_roundtrip_legacy_and_validation() {
         assert!(serde_json::to_string(&mutated).is_err());
     }
 }
+
+#[test]
+fn theme_override_label_color_applies_and_round_trips() {
+    let base = Theme::ultraplot();
+    let pink = Color::from_hex("#ff00aa").unwrap();
+    let ov = ThemeOverride {
+        label_color: Some(pink),
+        ..ThemeOverride::default()
+    };
+    let applied = ov.apply_to(&base);
+    assert_eq!(applied.label_color, pink);
+    assert_eq!(applied.title_color, base.title_color);
+    assert_eq!(ThemeOverride::default().apply_to(&base), base);
+
+    let json = serde_json::to_string(&ov).unwrap();
+    let back: ThemeOverride = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, ov);
+    // Legacy payloads without the key deserialize with `None`.
+    let legacy: ThemeOverride = serde_json::from_str("{}").unwrap();
+    assert_eq!(legacy.label_color, None);
+}
+
+#[test]
+fn legend_text_colors_json_round_trip_and_legacy_defaults() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("A"))
+        .unwrap();
+    fig.add_line(0, vec![0.0, 1.0], vec![1.0, 0.0], Some("B"))
+        .unwrap();
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+
+    // No overrides: no new keys are serialized (existing JSON stays byte-identical).
+    let plain = serde_json::to_string(&fig).unwrap();
+    assert!(!plain.contains("text_color"));
+    let guides_json = serde_json::to_string(&fig.guides).unwrap();
+    assert!(!guides_json.contains("label_color") && !guides_json.contains("title_color"));
+
+    let pink = Color::from_hex("#ff00aa").unwrap();
+    let teal = Color::from_hex("#00aabb").unwrap();
+    let gold = Color::from_hex("#ddaa00").unwrap();
+    if let Some(GuideSpec::Legend {
+        entries,
+        label_color,
+        title_color,
+        ..
+    }) = fig.guides.last_mut()
+    {
+        *label_color = Some(pink);
+        *title_color = Some(gold);
+        entries[1].text_color = Some(teal);
+    }
+    let json = serde_json::to_string(&fig).unwrap();
+    let back: FigureSpec = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, fig);
+    match back.guides.last().unwrap() {
+        GuideSpec::Legend {
+            entries,
+            label_color,
+            title_color,
+            ..
+        } => {
+            assert_eq!(*label_color, Some(pink));
+            assert_eq!(*title_color, Some(gold));
+            assert_eq!(entries[0].text_color, None);
+            assert_eq!(entries[1].text_color, Some(teal));
+        }
+        _ => panic!("expected legend"),
+    }
+
+    // Legacy legend payloads (no color keys) still deserialize.
+    let legacy: FigureSpec = serde_json::from_str(&plain).unwrap();
+    match legacy.guides.last().unwrap() {
+        GuideSpec::Legend {
+            entries,
+            label_color,
+            title_color,
+            ..
+        } => {
+            assert!(label_color.is_none() && title_color.is_none());
+            assert!(entries.iter().all(|e| e.text_color.is_none()));
+        }
+        _ => panic!("expected legend"),
+    }
+}
+
+#[test]
+fn legend_display_order_matches_alphabetize_and_reverse() {
+    let mk = |label: &str| LegendEntry {
+        label: label.to_string(),
+        color: Color::BLACK,
+        kind: LegendSwatchKind::Patch,
+        markersize: None,
+        edgecolor: None,
+        markerfacecolor: None,
+        markeredgewidth: None,
+        hatch: None,
+        text_color: None,
+        entry_id: None,
+        source: None,
+    };
+    let entries = vec![mk("zebra"), mk("apple"), mk("Mango"), mk("apple")];
+    assert_eq!(legend_display_order(&entries, false, false), [0, 1, 2, 3]);
+    assert_eq!(legend_display_order(&entries, false, true), [3, 2, 1, 0]);
+    // Stable, case-insensitive sort.
+    assert_eq!(legend_display_order(&entries, true, false), [1, 3, 2, 0]);
+    assert_eq!(legend_display_order(&entries, true, true), [0, 2, 3, 1]);
+    assert!(legend_display_order(&[], true, true).is_empty());
+}
+
+#[test]
+fn add_legend_assigns_unique_monotonic_ids_preserved_by_json() {
+    let mut fig = FigureSpec::subplots(1, 2);
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperLeft,
+        Some(vec![]),
+        None,
+    );
+    fig.add_legend(
+        GuideTarget::Axes(1),
+        LegendLocation::LowerRight,
+        Some(vec![]),
+        None,
+    );
+    let ids: Vec<Option<u64>> = fig
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Legend { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids, [Some(1), Some(2)]);
+    assert_eq!(max_legend_id(&fig.guides), 2);
+    // Removing the first legend never lets a later legend reuse a live id.
+    fig.guides.remove(0);
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperLeft,
+        Some(vec![]),
+        None,
+    );
+    assert!(matches!(
+        fig.guides.last(),
+        Some(GuideSpec::Legend { id: Some(3), .. })
+    ));
+    let back: FigureSpec = serde_json::from_str(&serde_json::to_string(&fig).unwrap()).unwrap();
+    assert_eq!(back.guides, fig.guides);
+    // Legacy payloads without an id deserialize to `None`.
+    let mut legacy = serde_json::to_value(&fig).unwrap();
+    for g in legacy["guides"].as_array_mut().unwrap() {
+        g["Legend"].as_object_mut().unwrap().remove("id");
+    }
+    let legacy: FigureSpec = serde_json::from_value(legacy).unwrap();
+    assert!(
+        legacy
+            .guides
+            .iter()
+            .all(|g| matches!(g, GuideSpec::Legend { id: None, .. }))
+    );
+}
+
+#[test]
+fn validate_rejects_duplicate_legend_ids_and_add_legend_never_saturates() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperLeft,
+        Some(vec![]),
+        None,
+    );
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::LowerRight,
+        Some(vec![]),
+        None,
+    );
+    fig.validate().unwrap();
+    if let GuideSpec::Legend { id, .. } = &mut fig.guides[1] {
+        *id = Some(1);
+    }
+    assert!(
+        fig.validate().is_err(),
+        "duplicate legend ids must be rejected"
+    );
+    // At the top of the id space the builder emits an id-less legend, never a duplicate.
+    if let GuideSpec::Legend { id, .. } = &mut fig.guides[1] {
+        *id = Some(u64::MAX);
+    }
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperRight,
+        Some(vec![]),
+        None,
+    );
+    assert!(matches!(
+        fig.guides.last(),
+        Some(GuideSpec::Legend { id: None, .. })
+    ));
+    fig.validate().unwrap();
+}
+
+#[test]
+fn auto_legend_entries_carry_series_provenance() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    for (i, label) in ["A", "", "A"].iter().enumerate() {
+        fig.axes[0].add_series(SeriesSpec::Line {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, i as f64],
+            label: (!label.is_empty()).then(|| label.to_string()),
+            color: Color::BLACK,
+            linewidth: 1.0,
+            linestyle: plotato_style::LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            marker: plotato_style::MarkerShape::None,
+            markersize: 6.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 1,
+            bounds_override: None,
+            exclude_from_bounds: false,
+        });
+    }
+    let entries = fig.auto_legend_entries(&GuideTarget::Axes(0));
+    let sources: Vec<_> = entries.iter().map(|e| e.source.as_deref()).collect();
+    assert_eq!(sources, [Some("s:0:0"), Some("s:0:2")]);
+    assert!(entries.iter().all(|e| e.entry_id.is_none()));
+}
+
+#[test]
+fn validate_rejects_duplicate_entry_ids_within_a_legend() {
+    let mk = |label: &str, eid: u64| LegendEntry {
+        label: label.to_string(),
+        color: Color::BLACK,
+        kind: LegendSwatchKind::Patch,
+        markersize: None,
+        edgecolor: None,
+        markerfacecolor: None,
+        markeredgewidth: None,
+        hatch: None,
+        text_color: None,
+        entry_id: Some(eid),
+        source: None,
+    };
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::UpperLeft,
+        Some(vec![mk("a", 1), mk("b", 2)]),
+        None,
+    );
+    // The same entry id in a *different* legend is fine (ids are per legend).
+    fig.add_legend(
+        GuideTarget::Axes(0),
+        LegendLocation::LowerRight,
+        Some(vec![mk("c", 1)]),
+        None,
+    );
+    fig.validate().unwrap();
+    if let GuideSpec::Legend { entries, .. } = &mut fig.guides[0] {
+        entries[1].entry_id = Some(1);
+    }
+    assert!(fig.validate().is_err());
+    // A copy patch gives the copied entry a fresh id (so it validates), while a patch that
+    // explicitly duplicates an id is refused atomically.
+    if let GuideSpec::Legend { entries, .. } = &mut fig.guides[0] {
+        entries[1].entry_id = Some(2);
+    }
+    let copy = r#"[{"op":"copy","from":"/guides/0/Legend/entries/0","path":"/guides/0/Legend/entries/-"}]"#;
+    let cand = fig.patched_candidate(copy).unwrap();
+    cand.validate().unwrap();
+    let dup = r#"[{"op":"replace","path":"/guides/0/Legend/entries/1/entry_id","value":1}]"#;
+    let before = fig.clone();
+    assert!(fig.apply_patch(dup).is_err());
+    assert_eq!(fig, before);
+    fig.apply_patch(copy).unwrap();
+    if let GuideSpec::Legend { entries, .. } = &fig.guides[0] {
+        assert_eq!(entries[2].entry_id, Some(3));
+    }
+}

@@ -1,4 +1,5 @@
 mod figure;
+mod legend_text_color;
 mod projections;
 mod regressions;
 mod series;

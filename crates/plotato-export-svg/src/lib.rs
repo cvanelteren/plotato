@@ -203,7 +203,7 @@ fn render_svg_with_layout_and_mode(
                 edge: chrome::edge_ink_adaptive(&ctx, theme),
                 ticks: outward && chrome::tick_ink_adaptive(theme),
                 tick_labels: chrome::tick_ink_adaptive(theme),
-                label: chrome::label_ink_adaptive(theme),
+                label: chrome::label_ink_adaptive(&ctx, theme),
             },
             _ => guides::ColorbarChrome::default(),
         };
@@ -224,7 +224,7 @@ fn render_svg_with_layout_and_mode(
     }
 
     // Spanning labels & Suptitle
-    let span_ok = chrome_ctx.is_some() && chrome::label_ink_adaptive(theme);
+    let span_ok = chrome_ctx.is_some_and(|ctx| chrome::label_ink_adaptive(&ctx, theme));
     for span_lbl in &layout.span_labels {
         emit_chrome(&mut body, ChromeKind::Text, span_ok, |body| {
             push_positioned_text(body, span_lbl);

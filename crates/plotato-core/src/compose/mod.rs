@@ -430,6 +430,9 @@ struct ComposeState {
     row_cum: Vec<f64>,
     next_axes_id: usize,
     next_colorbar_id: u64,
+    next_legend_id: u64,
+    /// Plate-wide legend entry id counter (child legends and the collected legend).
+    next_entry_id: u64,
     next_share_group_x: u32,
     next_share_group_y: u32,
     child_idx: usize,

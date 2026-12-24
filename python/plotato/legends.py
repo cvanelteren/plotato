@@ -171,16 +171,692 @@ def _is_geometry_spec(val: Any) -> bool:
 
 
 class _LegendTextProxy:
-    """Lightweight Matplotlib Text stand-in exposing `.get_text()`."""
+    """Lightweight Matplotlib Text stand-in for legend labels and titles.
 
-    def __init__(self, text: str) -> None:
+    When bound to a legend (`on_color_change`), `set_color(...)` validates the color and
+    persists it immediately to the Rust legend guide (or the pending queued legend slot).
+    """
+
+    def __init__(
+        self,
+        text: str,
+        color: str | None = None,
+        on_color_change: Callable[[str], None] | None = None,
+    ) -> None:
         self._text = str(text)
+        self._color: Any = color
+        self._on_color_change = on_color_change
 
     def get_text(self) -> str:
         return self._text
 
+    def set_text(self, s: Any) -> None:
+        self._text = str(s)
+
+    def get_color(self) -> Any:
+        return self._color
+
+    def set_color(self, color: Any) -> None:
+        from .colors import _normalize_color_string
+
+        norm = _normalize_color_string(color)
+        self._color = norm
+        if self._on_color_change is not None:
+            self._on_color_change(norm)
+
     def __repr__(self) -> str:
         return f"_LegendTextProxy({self._text!r})"
+
+
+_LABELCOLOR_SWATCH_MODES: dict[str, str] = {
+    "linecolor": "linecolor",
+    "markerfacecolor": "mfc",
+    "mfc": "mfc",
+    "markeredgecolor": "mec",
+    "mec": "mec",
+}
+
+
+def _is_rgb_tuple(obj: Any) -> bool:
+    return (
+        isinstance(obj, (tuple, list, np.ndarray))
+        and len(obj) in (3, 4)
+        and all(
+            isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+            for v in obj
+        )
+    )
+
+
+def _parse_labelcolor(labelcolor: Any) -> tuple[Any, ...] | None:
+    """Normalize a Matplotlib `labelcolor` value.
+
+    Returns `None` (no override), `("single", hex)`, `("seq", [hex, ...])`, or
+    `(mode,)` with `mode` in `{"linecolor", "mfc", "mec"}`. Raises `ValueError` for
+    invalid colors.
+    """
+    from .colors import _normalize_color_string
+
+    if labelcolor is None:
+        return None
+    if isinstance(labelcolor, str):
+        low = labelcolor.strip().lower()
+        if low in ("", "none"):
+            return None
+        mode = _LABELCOLOR_SWATCH_MODES.get(low)
+        if mode is not None:
+            return (mode,)
+        return ("single", _normalize_color_string(labelcolor))
+    if isinstance(labelcolor, bytes):
+        raise ValueError(f"Invalid labelcolor: {labelcolor!r}")
+    if isinstance(labelcolor, np.ndarray):
+        if labelcolor.ndim == 0:
+            raise ValueError(f"Invalid labelcolor (0-D array): {labelcolor!r}")
+        labelcolor = labelcolor.tolist()
+    if _is_rgb_tuple(labelcolor):
+        return ("single", _normalize_color_string(tuple(labelcolor)))
+    if isinstance(labelcolor, Iterable):
+        cols = [
+            _normalize_color_string(tuple(c) if _is_rgb_tuple(c) else c)
+            for c in labelcolor
+        ]
+        if not cols:
+            return None
+        return ("seq", cols)
+    return ("single", _normalize_color_string(labelcolor))
+
+
+def _rc_modified(key: str) -> tuple[bool, Any]:
+    try:
+        return rc._is_modified(key)
+    except Exception:
+        return False, None
+
+
+def _effective_labelcolor(explicit: Any) -> tuple[Any, ...] | None:
+    """Resolve legend text color: explicit `labelcolor` > modified `rc['legend.labelcolor']`
+    (unless `None`/`'none'`) > modified `rc['text.color']` > `None`."""
+    if explicit is not None:
+        return _parse_labelcolor(explicit)
+    mod, val = _rc_modified("legend.labelcolor")
+    if (
+        mod
+        and val is not None
+        and not (isinstance(val, str) and val.strip().lower() in ("none", ""))
+    ):
+        try:
+            spec = _parse_labelcolor(val)
+        except ValueError:
+            spec = None
+        if spec is not None:
+            return spec
+    mod, val = _rc_modified("text.color")
+    if mod and val is not None:
+        try:
+            return _parse_labelcolor(val)
+        except ValueError:
+            return None
+    return None
+
+
+def _labelcolor_item_colors(
+    spec: tuple[Any, ...], info: Mapping[str, Any]
+) -> list[str]:
+    """Per-display-item text colors for a `seq` / swatch-derived `labelcolor` spec."""
+    n = len(info.get("labels") or ())
+    if n == 0:
+        return []
+    mode = spec[0]
+    if mode == "seq":
+        cols = list(spec[1])
+        return [cols[i % len(cols)] for i in range(n)]
+    base = list(info.get("entry_colors") or [None] * n)
+    if mode == "mfc":
+        alt = list(info.get("entry_markerfacecolors") or [None] * n)
+    elif mode == "mec":
+        alt = list(info.get("entry_edgecolors") or [None] * n)
+    else:
+        alt = [None] * n
+    out: list[str] = []
+    for i in range(n):
+        c = alt[i] if i < len(alt) and alt[i] is not None else base[i]
+        out.append(str(c) if c is not None else "#000000")
+    return out
+
+
+def _empty_text_colors() -> dict[str, Any]:
+    return {"label": None, "title": None, "spec": None, "items": {}}
+
+
+def _copy_text_colors(tc: Any) -> Any:
+    """Detached copy of a queued legend slot's pending text-color state."""
+    if not isinstance(tc, Mapping):
+        return tc
+    spec = tc.get("spec")
+    if isinstance(spec, tuple) and spec and spec[0] == "seq":
+        spec = ("seq", list(spec[1]))
+    return {
+        "label": tc.get("label"),
+        "title": tc.get("title"),
+        "spec": spec,
+        "items": dict(tc.get("items") or {}),
+    }
+
+
+def _entry_tokens(info: Mapping[str, Any]) -> list[Any]:
+    """Stable per-entry tokens, in display order, for a `legend_text_info` payload.
+
+    An entry's token is its provenance key (`entry_sources`): `"s:<axes>:<series>"` for an
+    auto-collected series entry or `"q:<n>"` for a queued explicit entry. Both survive
+    inserted entries, re-sorting, reversal, duplicate labels and removal of other series.
+    Entries without a provenance key (legacy payloads) fall back to `(label, k)` where `k`
+    counts earlier entries in insertion order sharing the label.
+    """
+    labels = [str(lbl) for lbl in (info.get("labels") or ())]
+    sources = list(info.get("entry_sources") or [None] * len(labels))
+    order = list(info.get("order") or range(len(labels)))
+    orig: list[str | None] = [None] * len(labels)
+    for disp, oi in enumerate(order):
+        if 0 <= int(oi) < len(orig):
+            orig[int(oi)] = labels[disp]
+    seen: dict[str, int] = {}
+    tok_by_orig: list[tuple[str, int]] = []
+    for lbl in orig:
+        key = "" if lbl is None else lbl
+        k = seen.get(key, 0)
+        seen[key] = k + 1
+        tok_by_orig.append((key, k))
+    return [
+        sources[d]
+        if d < len(sources) and sources[d] is not None
+        else (
+            tok_by_orig[int(oi)] if 0 <= int(oi) < len(tok_by_orig) else (labels[d], 0)
+        )
+        for d, oi in enumerate(order)
+    ]
+
+
+def _set_item_color(
+    handle: Any, info: Mapping[str, Any], i: int, color: str, query: Mapping[str, Any]
+) -> bool:
+    """Color display item `i` of the legend described by `info`, by its stable entry id."""
+    eids = info.get("entry_ids") or ()
+    eid = eids[i] if i < len(eids) else None
+    if eid is not None:
+        return bool(handle.set_legend_text_color(color, entry_id=int(eid), **query))
+    return bool(handle.set_legend_text_color(color, item_index=i, **query))
+
+
+def _apply_slot_text_colors(
+    handle: Any,
+    text_colors: Mapping[str, Any] | None,
+    query: Mapping[str, Any],
+) -> None:
+    """Apply a queued slot's pending text colors to the just-emitted legend guide."""
+    if not text_colors:
+        return
+    if text_colors.get("label") is not None:
+        handle.set_legend_text_color(text_colors["label"], **query)
+    if text_colors.get("title") is not None:
+        handle.set_legend_text_color(text_colors["title"], is_title=True, **query)
+    spec = text_colors.get("spec")
+    items = text_colors.get("items") or {}
+    if spec is not None or items:
+        info = handle.legend_text_info(**query)
+        if info is None:
+            return
+        if spec is not None:
+            for i, c in enumerate(_labelcolor_item_colors(spec, info)):
+                handle.set_legend_text_color(c, item_index=i, **query)
+        if items:
+            for i, tok in enumerate(_entry_tokens(info)):
+                c = items.get(tok)
+                if c is not None:
+                    _set_item_color(handle, info, i, c, query)
+
+
+def _next_legend_seq(fig: Any) -> int:
+    seq = int(getattr(fig, "_legend_seq", 0) or 0) + 1
+    try:
+        fig._legend_seq = seq
+    except Exception:
+        pass
+    return seq
+
+
+def _legend_seq_map(fig: Any) -> dict[int, int]:
+    """`legend_id -> creation sequence` for legends created (or flushed) on `fig`."""
+    m = getattr(fig, "_legend_seq_by_id", None)
+    if not isinstance(m, dict):
+        m = {}
+        try:
+            fig._legend_seq_by_id = m
+        except Exception:
+            pass
+    return m
+
+
+def _token_axes_id(token: Any) -> int | None:
+    if isinstance(token, str) and token[:2] in ("s:", "p:"):
+        try:
+            return int(token.split(":", 2)[1])
+        except (IndexError, ValueError):
+            return None
+    return None
+
+
+def _token_generation(fig: Any, token: Any) -> int:
+    """Clear generation of the axes a series / patch provenance token belongs to."""
+    aid = _token_axes_id(token)
+    if aid is None:
+        return 0
+    gens = getattr(fig, "_axes_clear_gen", None)
+    return int(gens.get(aid, 0)) if isinstance(gens, dict) else 0
+
+
+def _forget_cleared_axes(fig: Any, axes_ids: Any) -> None:
+    """Called by `Axes.cla()`: bump the clear generation of `axes_ids` (invalidating saved
+    pre-clear text handles) and drop pending queued per-entry colors of their series."""
+    ids = {int(a) for a in axes_ids}
+    if not ids or fig is None:
+        return
+    gens = getattr(fig, "_axes_clear_gen", None)
+    if not isinstance(gens, dict):
+        gens = {}
+        fig._axes_clear_gen = gens
+    for aid in ids:
+        gens[aid] = int(gens.get(aid, 0)) + 1
+    for slot in (getattr(fig, "_guide_queue", None) or {}).values():
+        tc = slot.get("text_colors") if isinstance(slot, dict) else None
+        items = tc.get("items") if isinstance(tc, dict) else None
+        if isinstance(items, dict):
+            for tok in [t for t in items if _token_axes_id(t) in ids]:
+                items.pop(tok, None)
+
+
+class _LegendRef:
+    """Live reference to one legend: bound to its stable Rust `legend_id`, or to a pending
+    `queue=True` slot (until that slot is flushed).
+
+    A reference never retargets: once its legend is removed or replaced, every getter
+    returns nothing and every setter is a no-op returning `False`.
+    """
+
+    def __init__(
+        self,
+        owner: Any,
+        *,
+        legend_id: int | None = None,
+        slot: dict[str, Any] | None = None,
+        target_key: tuple[Any, ...] | None = None,
+        figure: Any = None,
+        new_call: bool = True,
+    ) -> None:
+        self._owner = owner
+        self.legend_id: int | None = None if legend_id is None else int(legend_id)
+        self._flushed_eids: dict[Any, int] | None = None
+        self._slot = slot
+        self._target_key = target_key
+        self._figure = figure
+        if slot is not None:
+            slot.setdefault("text_colors", _empty_text_colors())
+            if new_call and figure is not None:
+                # Creation order across emitted and queued legends (survivor discovery).
+                slot["seq"] = _next_legend_seq(figure)
+            # Registry of refs bound to still-queued slots (a failed export rolls their
+            # binding back; discovery reuses them). Kept off the slot so slots stay plain.
+            if figure is not None:
+                reg = [
+                    r
+                    for r in getattr(figure, "_queued_legend_refs", None) or ()
+                    if r.is_queued()
+                ]
+                reg.append(self)
+                try:
+                    figure._queued_legend_refs = reg
+                except Exception:
+                    pass
+            ref = self
+
+            def _on_flush(emitted_idx: int, _slot: dict[str, Any] = slot) -> None:
+                if ref._slot is not _slot:
+                    return
+                try:
+                    info = ref._handle.legend_text_info(guide_index=int(emitted_idx))
+                except Exception:
+                    info = None
+                if info is not None and info.get("legend_id") is not None:
+                    ref.legend_id = int(info["legend_id"])
+                    # Bind every queued token to its emitted entry id once: later edits
+                    # address that exact entry and never re-match a copied provenance key.
+                    eids = list(info.get("entry_ids") or ())
+                    ref._flushed_eids = {
+                        tok: eids[i]
+                        for i, tok in enumerate(_entry_tokens(info))
+                        if i < len(eids) and eids[i] is not None
+                    }
+                    seq = _slot.get("seq")
+                    if seq is not None and ref._figure is not None:
+                        _legend_seq_map(ref._figure)[ref.legend_id] = seq
+
+            slot.setdefault("on_flush", []).append(_on_flush)
+
+    @classmethod
+    def for_last_added(
+        cls, owner: Any, before_id: int | None, figure: Any = None
+    ) -> _LegendRef:
+        """Bind to the legend just added to `owner._handle` (ids are strictly monotonic)."""
+        try:
+            after = owner._handle.last_legend_id()
+        except Exception:
+            after = None
+        new_id = (
+            after
+            if after is not None and (before_id is None or after > before_id)
+            else None
+        )
+        if new_id is not None and figure is not None:
+            _legend_seq_map(figure)[int(new_id)] = _next_legend_seq(figure)
+        return cls(owner, legend_id=new_id, figure=figure)
+
+    @property
+    def _handle(self) -> Any:
+        return self._owner._handle
+
+    def is_queued(self) -> bool:
+        if self._slot is None:
+            return False
+        queue = getattr(self._figure, "_guide_queue", None)
+        return isinstance(queue, Mapping) and any(
+            v is self._slot for v in queue.values()
+        )
+
+    def is_alive(self) -> bool:
+        return self.info() is not None
+
+    def _queued_info(self) -> dict[str, Any] | None:
+        fig = self._figure
+        if fig is None or self._target_key is None:
+            return None
+        try:
+            return fig._preview_legend_slot(self._target_key, self._slot)
+        except Exception:
+            return None
+
+    def info(self) -> dict[str, Any] | None:
+        if self.is_queued():
+            return self._queued_info()
+        if self.legend_id is None:
+            return None
+        try:
+            return self._handle.legend_text_info(legend_id=self.legend_id)
+        except Exception:
+            return None
+
+    def set_text_color(
+        self, color: Any, item_index: int | None = None, is_title: bool = False
+    ) -> bool:
+        from .colors import _normalize_color_string
+
+        col = _normalize_color_string(color)
+        if self.is_queued():
+            tc = self._slot.setdefault("text_colors", _empty_text_colors())  # type: ignore[union-attr]
+            if is_title:
+                tc["title"] = col
+            elif item_index is not None:
+                info = self._queued_info() or {}
+                tokens = _entry_tokens(info)
+                idx = int(item_index)
+                if not 0 <= idx < len(tokens):
+                    raise IndexError(
+                        f"legend item index {idx} out of range for {len(tokens)} entries"
+                    )
+                tc.setdefault("items", {})[tokens[idx]] = col
+            else:
+                tc["label"] = col
+                tc["spec"] = None
+                tc["items"] = {}
+            return True
+        if self.legend_id is None:
+            return False
+        return bool(
+            self._handle.set_legend_text_color(
+                col,
+                item_index=item_index,
+                is_title=bool(is_title),
+                legend_id=self.legend_id,
+            )
+        )
+
+    def set_entry_color(self, key: tuple[Any, ...], color: Any) -> bool:
+        """Color one entry by its stable identity: `("eid", entry_id)` for an emitted
+        entry or `("tok", token)` (see `_entry_tokens`) for an entry first seen queued.
+
+        A removed entry makes this a no-op returning `False`; it never recolors another.
+        """
+        from .colors import _normalize_color_string
+
+        col = _normalize_color_string(color)
+        kind, val = key[0], key[1]
+        if (
+            kind == "tok"
+            and len(key) > 2
+            and key[2] != _token_generation(self._figure, val)
+        ):
+            # The series / patch behind this token was cleared (`cla()`): never let the
+            # handle reach a replacement that reuses the same provenance key.
+            return False
+        if self.is_queued():
+            if kind != "tok":
+                return False
+            tc = self._slot.setdefault("text_colors", _empty_text_colors())  # type: ignore[union-attr]
+            tc.setdefault("items", {})[val] = col
+            return True
+        if self.legend_id is None:
+            return False
+        if kind == "eid":
+            return bool(
+                self._handle.set_legend_text_color(
+                    col, entry_id=int(val), legend_id=self.legend_id
+                )
+            )
+        if self._flushed_eids is not None:
+            eid = self._flushed_eids.get(val)
+            if eid is None:
+                return False
+            return bool(
+                self._handle.set_legend_text_color(
+                    col, entry_id=int(eid), legend_id=self.legend_id
+                )
+            )
+        info = self.info()
+        if info is None:
+            return False
+        tokens = _entry_tokens(info)
+        if val not in tokens:
+            return False
+        return _set_item_color(
+            self._handle, info, tokens.index(val), col, {"legend_id": self.legend_id}
+        )
+
+    def apply_labelcolor(self, spec: tuple[Any, ...] | None) -> None:
+        """Apply a parsed `labelcolor` spec (any form) as the latest legend-wide choice."""
+        if spec is None:
+            return
+        if spec[0] == "single":
+            self.set_text_color(spec[1])
+            return
+        if self.is_queued():
+            tc = self._slot.setdefault("text_colors", _empty_text_colors())  # type: ignore[union-attr]
+            tc["spec"] = spec
+            tc["items"] = {}
+            return
+        info = self.info()
+        if info is None:
+            return
+        for i, c in enumerate(_labelcolor_item_colors(spec, info)):
+            self._handle.set_legend_text_color(
+                c, item_index=i, legend_id=self.legend_id
+            )
+
+    def remove(self) -> bool:
+        """Remove the referenced legend (or drop its pending queued slot)."""
+        removed = False
+        if self.is_queued():
+            queue = self._figure._guide_queue
+            for k, v in list(queue.items()):
+                if v is self._slot:
+                    queue.pop(k)
+                    removed = True
+        elif self.legend_id is not None:
+            try:
+                removed = bool(self._handle.remove_legend(self.legend_id))
+            except Exception:
+                removed = False
+        self._slot = None
+        self.legend_id = None
+        return removed
+
+    def effective_item_color(self, info: Mapping[str, Any], i: int) -> Any:
+        tcs = info.get("text_colors") or ()
+        c = tcs[i] if i < len(tcs) else None
+        return c if c is not None else info.get("label_color")
+
+    def texts(self, proxy_cls: Callable[..., Any] | None = None) -> list[Any] | None:
+        info = self.info()
+        if info is None:
+            return None
+        cls = proxy_cls or _LegendTextProxy
+        out: list[Any] = []
+        queued = self.is_queued()
+        tokens = _entry_tokens(info)
+        eids = list(info.get("entry_ids") or ())
+        for i, lbl in enumerate(info.get("labels") or ()):
+            eid = eids[i] if i < len(eids) else None
+            key: tuple[Any, ...] = (
+                ("tok", tokens[i], _token_generation(self._figure, tokens[i]))
+                if queued or eid is None
+                else ("eid", int(eid))
+            )
+
+            def _cb(c: str, _key: tuple[Any, ...] = key) -> None:
+                self.set_entry_color(_key, c)
+
+            prox = cls(str(lbl))
+            prox._color = self.effective_item_color(info, i)
+            prox._on_color_change = _cb
+            out.append(prox)
+        return out
+
+    def title(self) -> _LegendTextProxy | None:
+        info = self.info()
+        if info is None:
+            return None
+        return _LegendTextProxy(
+            info.get("title") or "",
+            color=info.get("title_color") or info.get("label_color"),
+            on_color_change=lambda c: self.set_text_color(c, is_title=True),
+        )
+
+
+def _legend_ref_for(owner: Any) -> _LegendRef | None:
+    """Return the tracked live legend reference of an `Axes` / `Figure`, else discover the
+    most recent legend on it (figure owners see `Figure` and grid-span legends)."""
+    ref = getattr(owner, "_last_legend_ref", None)
+    if isinstance(ref, _LegendRef) and ref.info() is not None:
+        return ref
+    handle = getattr(owner, "_handle", None)
+    if handle is None or not hasattr(handle, "legend_text_info"):
+        return None
+    is_fig = hasattr(owner, "_axes")
+    fig = owner if is_fig else getattr(owner, "_figure", None)
+    try:
+        if is_fig:
+            emitted = list(handle.legend_ids(target_kind="figure_or_span"))
+        else:
+            axes_id = getattr(owner, "_id", None)
+            if axes_id is None:
+                return None
+            emitted = list(handle.legend_ids(target_kind="axes", axes_id=int(axes_id)))
+    except Exception:
+        return None
+    # The most recently created surviving legend wins, whether it is emitted or still
+    # queued, so discovery agrees before and after a flush. Legends without a recorded
+    # creation order (loaded / composed) rank by id, below any recorded one.
+    seqs = _legend_seq_map(fig) if fig is not None else {}
+    best: tuple[tuple[int, int, int], Any] | None = None
+    for lid in emitted:
+        rank = (int(seqs.get(int(lid), 0)), 1, int(lid))
+        if best is None or rank > best[0]:
+            best = (rank, ("emitted", int(lid)))
+    for n, (seq, target_key, norm_loc, slot) in enumerate(
+        _queued_slots_for(owner, fig)
+    ):
+        rank = (seq, 0, n)
+        if best is None or rank > best[0]:
+            best = (rank, ("queued", (target_key, norm_loc, slot)))
+    if best is None:
+        return None
+    kind, val = best[1]
+    if kind == "emitted":
+        return _LegendRef(owner, legend_id=val, figure=fig)
+    return _ref_for_slot(owner, fig, *val)
+
+
+def _queued_slots_for(owner: Any, fig: Any) -> list[tuple[int, Any, Any, Any]]:
+    """`(seq, target_key, norm_loc, slot)` of every queued legend slot targeting `owner`, in
+    queue order."""
+    queue = getattr(fig, "_guide_queue", None)
+    if not isinstance(queue, Mapping):
+        return []
+    is_fig = hasattr(owner, "_axes")
+    axes_id = None if is_fig else getattr(owner, "_id", None)
+    out = []
+    for qk, slot in queue.items():
+        if not (isinstance(qk, tuple) and len(qk) == 3 and qk[0] == "legend"):
+            continue
+        target_key, norm_loc = qk[1], qk[2]
+        kind = target_key[0] if isinstance(target_key, tuple) and target_key else None
+        if (is_fig and kind != "axes") or (
+            not is_fig and kind == "axes" and target_key[1] == axes_id
+        ):
+            out.append((int(slot.get("seq") or 0), target_key, norm_loc, slot))
+    return out
+
+
+def _ref_for_slot(owner: Any, fig: Any, target_key: Any, norm_loc: Any, slot: Any):
+    for ref in getattr(fig, "_queued_legend_refs", None) or ():
+        if ref._owner is owner and ref._slot is slot:
+            return ref
+    return _LegendRef(
+        owner,
+        slot=slot,
+        target_key=(target_key, norm_loc),
+        figure=fig,
+        new_call=False,
+    )
+
+
+def _legend_proxy_for(owner: Any) -> _LegendProxy | None:
+    """Build a live `_LegendProxy` for the legend tracked on `owner` (or `None`)."""
+    ref = _legend_ref_for(owner)
+    if ref is None:
+        return None
+    info = ref.info() or {}
+    labels = list(info.get("labels") or ())
+    colors = list(info.get("entry_colors") or [])
+    kinds = list(info.get("entry_kinds") or [])
+    entries: list[LegendEntry] = []
+    for i, lbl in enumerate(labels):
+        kind = kinds[i] if i < len(kinds) else "line"
+        if kind not in _VALID_KINDS:
+            kind = "patch" if kind == "tuple" else "line"
+        col = colors[i] if i < len(colors) and colors[i] else "#1f77b4"
+        try:
+            entries.append(LegendEntry(str(lbl), color=col, kind=kind))
+        except Exception:
+            entries.append(LegendEntry(str(lbl)))
+    return _LegendProxy(owner, entries, ref=ref, title=info.get("title"))
 
 
 def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
@@ -225,16 +901,55 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
 
 
 class _LegendProxy:
-    """Matplotlib-compatible Legend wrapper returned by semantic legend helpers."""
+    """Matplotlib-compatible Legend wrapper returned by semantic legend helpers.
 
-    def __init__(self, target: Any, entries: Sequence[LegendEntry]) -> None:
+    When bound to a live legend reference, `get_texts()[i].set_color(...)` and
+    `get_title().set_color(...)` update that legend guide immediately.
+    """
+
+    def __init__(
+        self,
+        target: Any,
+        entries: Sequence[LegendEntry],
+        ref: _LegendRef | None = None,
+        title: str | None = None,
+    ) -> None:
         self._target = target
         self._entries = list(entries)
+        self._ref = ref
+        self._title = title
         self._texts = [_LegendTextProxy(e.label) for e in self._entries]
         self.legend_handles = [_entry_to_mpl_handle(e) for e in self._entries]
 
     def get_texts(self) -> list[_LegendTextProxy]:
+        if self._ref is not None:
+            live = self._ref.texts()
+            if live is not None:
+                return live
         return list(self._texts)
+
+    def get_title(self) -> _LegendTextProxy:
+        if self._ref is not None:
+            live = self._ref.title()
+            if live is not None:
+                return live
+        return _LegendTextProxy(self._title or "")
+
+    def remove(self) -> None:
+        """Remove the bound legend (Matplotlib `Legend.remove()`).
+
+        Removing an already-removed or replaced legend is a no-op: it never touches
+        another guide.
+        """
+        ref = self._ref
+        if ref is None:
+            return
+        removed = ref.remove()
+        if getattr(self._target, "_last_legend_ref", None) is ref:
+            self._target._last_legend_ref = None
+            if removed:
+                self._target._last_legend_entries = None
+        self._ref = None
 
     def get_lines(self) -> list[Any]:
         return [h for h in self.legend_handles if not hasattr(h, "get_facecolor")]
@@ -567,6 +1282,8 @@ _LEGEND_STYLE_KEYS = frozenset(
         "queue",
         "handlelength",
         "handleheight",
+        "labelcolor",
+        "label_color",
     }
 )
 
@@ -647,6 +1364,10 @@ def entrylegend(
     span_kwargs: dict[str, Any] = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
+    labelcolor = kwargs.pop("labelcolor", None)
+    alias_labelcolor = kwargs.pop("label_color", None)
+    if labelcolor is None:
+        labelcolor = alias_labelcolor
     for k in ("queue", "handlelength", "handleheight"):
         kwargs.pop(k, None)
     for k in list(kwargs):
@@ -668,6 +1389,7 @@ def entrylegend(
     eff_edgecolor = _color_to_hex(edgecolor) if edgecolor is not None else None
 
     handle, target_kind, axes_id, r0, r1, c0, c1 = _resolve_target(target, span_kwargs)
+    lc_spec = _effective_labelcolor(labelcolor)
 
     extra_legend_kw: dict[str, Any] = {}
     try:
@@ -686,10 +1408,16 @@ def entrylegend(
         "shadow": bool(shadow) if shadow is not None else None,
         "align": str(align) if align is not None else None,
     }
+    if lc_spec is not None and lc_spec[0] == "single":
+        candidate_extra["label_color"] = lc_spec[1]
     for ek, ev in candidate_extra.items():
         if ev is not None and (not add_leg_params or ek in add_leg_params):
             extra_legend_kw[ek] = ev
 
+    try:
+        before_id = handle.last_legend_id()
+    except Exception:
+        before_id = None
     handle.add_legend(
         target_kind=target_kind,
         axes_id=axes_id,
@@ -705,7 +1433,19 @@ def entrylegend(
         entries=[e.to_dict() for e in entry_list],
         **extra_legend_kw,
     )
-    return _LegendProxy(target, entry_list)
+    ref: _LegendRef | None = None
+    if hasattr(handle, "legend_text_info"):
+        fig_obj = (
+            target if hasattr(target, "_axes") else getattr(target, "_figure", None)
+        )
+        ref = _LegendRef.for_last_added(target, before_id, figure=fig_obj)
+        if lc_spec is not None and lc_spec[0] != "single":
+            ref.apply_labelcolor(lc_spec)
+        try:
+            target._last_legend_ref = ref
+        except Exception:
+            pass
+    return _LegendProxy(target, entry_list, ref=ref, title=title)
 
 
 def catlegend(
@@ -1501,6 +2241,43 @@ def _find_axes_spec_by_id(
     return None
 
 
+_HATCH_NAME_TO_SYMBOL = {
+    "slash": "/",
+    "backslash": "\\",
+    "cross": "x",
+    "plus": "+",
+    "horizontal": "-",
+    "vertical": "|",
+    "dots": ".",
+}
+
+
+def _patch_variant_to_entry(
+    pat: Any,
+    custom_cmaps: Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Convert a serialized labeled `PatchSpec` (`HSpan`/`VSpan`/`HLine`/`VLine`) into a
+    legend entry dict exactly like the native `PatchSpec::legend_entry`: the swatch uses the
+    patch's base color (the artist `alpha` is not folded in) and its hatch symbol."""
+    if not isinstance(pat, Mapping) or len(pat) != 1:
+        return None
+    pvar, pinner = next(iter(pat.items()))
+    if not isinstance(pinner, Mapping):
+        return None
+    if pvar in ("HSpan", "VSpan"):
+        keep = ("label", "color", "edgecolor", "hatch")
+        variant = "FillBetween"
+    elif pvar in ("HLine", "VLine"):
+        keep = ("label", "color", "linewidth", "linestyle")
+        variant = "Line"
+    else:
+        return None
+    return _series_variant_to_entry(
+        {variant: {k: pinner[k] for k in keep if k in pinner}},
+        custom_cmaps=custom_cmaps,
+    )
+
+
 def _series_variant_to_entry(
     ser: Any,
     custom_cmaps: Mapping[str, Any] | None = None,
@@ -1566,7 +2343,9 @@ def _series_variant_to_entry(
         entry["markeredgewidth"] = float(inner["markeredgewidth"])
     ht = inner.get("hatch")
     if isinstance(ht, str) and ht and ht.strip().lower() != "none":
-        entry["hatch"] = ht
+        # Serialized specs carry `HatchPattern` variant names ("Cross"); entry dicts use
+        # Matplotlib hatch symbols ("x").
+        entry["hatch"] = _HATCH_NAME_TO_SYMBOL.get(ht.strip().lower(), ht)
     al = inner.get("alpha")
     if isinstance(al, (int, float, np.number)):
         entry["alpha"] = float(al)

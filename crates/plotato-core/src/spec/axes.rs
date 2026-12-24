@@ -692,12 +692,25 @@ impl AxesSpec {
     }
 
     pub fn auto_legend_entries(&self) -> Vec<LegendEntry> {
+        let id = self.id;
+        let stamp = |mut e: LegendEntry, key: String| {
+            if e.source.is_none() {
+                e.source = Some(key);
+            }
+            e
+        };
         let mut out: Vec<LegendEntry> = self
             .series
             .iter()
-            .filter_map(|s| s.legend_entry())
+            .enumerate()
+            .filter_map(|(i, s)| s.legend_entry().map(|e| stamp(e, format!("s:{id}:{i}"))))
             .collect();
-        out.extend(self.patches.iter().filter_map(|p| p.legend_entry()));
+        out.extend(
+            self.patches
+                .iter()
+                .enumerate()
+                .filter_map(|(j, p)| p.legend_entry().map(|e| stamp(e, format!("p:{id}:{j}")))),
+        );
         if let Some(tx) = &self.twin_x {
             out.extend(tx.auto_legend_entries());
         }

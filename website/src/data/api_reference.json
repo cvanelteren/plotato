@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 400,
-    "python_figure": 65,
+    "python_figure": 67,
     "python_axes": 300,
     "projections": 10,
-    "python_total": 775,
+    "python_total": 777,
     "rust": 298,
     "julia": 144,
     "c_abi": 138,
-    "all": 1355
+    "all": 1357
   },
   "python": {
     "top_level": [
@@ -25503,6 +25503,23 @@
         "icon": ""
       },
       {
+        "slug": "fig-get_legend",
+        "symbol": "fig.get_legend",
+        "name": "get_legend",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.get_legend()",
+        "full_signature": "fig.get_legend()",
+        "desc": "Return a live Matplotlib-style proxy of the last figure legend, or `None`.",
+        "full_desc": "Return a live Matplotlib-style proxy of the last figure legend, or `None`.",
+        "params": [],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.get_legend()",
+        "icon": ""
+      },
+      {
         "slug": "fig-get_size_inches",
         "symbol": "fig.get_size_inches",
         "name": "get_size_inches",
@@ -25517,6 +25534,23 @@
         "params": [],
         "returns": "Tuple `(width_in, height_in)` of floats.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(figsize=(6.0, 4.0))\nw, h = fig.get_size_inches()\nassert (round(w, 2), round(h, 2)) == (6.0, 4.0)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-get_texts",
+        "symbol": "fig.get_texts",
+        "name": "get_texts",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.get_texts()",
+        "full_signature": "fig.get_texts()",
+        "desc": "Return live text proxies of the last figure legend's labels (display order).",
+        "full_desc": "Return live text proxies of the last figure legend's labels (display order).\n\n`fig.legend(); fig.get_texts()[0].set_color(\"w\")` recolors that legend entry.",
+        "params": [],
+        "returns": "list[Any]",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.get_texts()",
         "icon": ""
       },
       {
@@ -25579,7 +25613,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols, ...)",
-        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, columnspacing=None, pad=None, bbox_to_anchor=None, queue=False, **extra_kwargs)",
+        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, columnspacing=None, pad=None, bbox_to_anchor=None, queue=False, labelcolor=None, **extra_kwargs)",
         "desc": "Add a figure-level or spanning legend across one or more subplots.",
         "full_desc": "Add a figure-level or spanning legend, supporting `handles`, tuple handles, and `queue=True`.\n\nPlaces a shared legend at the figure margin or spanning specific grid rows and columns. Collects labeled artists automatically from target subplots or uses explicit `handles` and `labels`.",
         "params": [
@@ -25774,6 +25808,12 @@
             "type": "bool",
             "default": "False",
             "desc": "Queue legend entries across multiple calls before finalizing layout when `True`."
+          },
+          {
+            "name": "labelcolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
           },
           {
             "name": "**extra_kwargs",
@@ -27396,7 +27436,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, ...)",
-        "full_signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, **extra_kwargs)",
+        "full_signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, labelcolor=None, **extra_kwargs)",
         "desc": "Add an inset or outer axes-level legend.",
         "full_desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`.\n\nAdd a legend to the axes using explicit handles, labels, or labeled artists already on the axes. Set queue=True to accumulate entries across multiple plotting calls before rendering.",
         "params": [
@@ -27597,6 +27637,12 @@
             "type": "Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Custom mapping from artist types to legend handler callables."
+          },
+          {
+            "name": "labelcolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
           },
           {
             "name": "**extra_kwargs",
@@ -36809,7 +36855,7 @@
         "kind": "method",
         "signature": "ax.get_legend()",
         "full_signature": "ax.get_legend()",
-        "desc": "Returns the active legend instance attached to the axes, if one exists.",
+        "desc": "Return a live Matplotlib-style legend proxy for this axes' legend, or `None`.",
         "full_desc": "Returns the active legend instance attached to the axes, if one exists. Use it to inspect or update legend state without creating a new legend.",
         "params": [],
         "returns": "Any",
@@ -36844,7 +36890,7 @@
         "signature": "ax.get_texts()",
         "full_signature": "ax.get_texts()",
         "desc": "Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`).",
-        "full_desc": "Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`).\n\nReturns proxy text objects for the entries in the axes legend. Matches Matplotlib's leg.get_texts() API for reading or inspecting legend labels.",
+        "full_desc": "Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`).\n\nWhen this axes has a legend, the proxies are live: `set_color(...)` recolors the\nmatching legend entry (display order, honoring `alphabetize` / `reverse`).",
         "params": [],
         "returns": "list[_TextProxy]",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 4, 3], label=\"Signal\")\nax.plot([1, 2, 3], [1, 3, 2], label=\"Baseline\")\nax.legend()\ntexts = ax.get_texts()\nprint([t.get_text() for t in texts])",
@@ -39275,7 +39321,7 @@
         "group": "Guides, panels & twins",
         "kind": "method",
         "signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, ...)",
-        "full_signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, **extra_kwargs)",
+        "full_signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, labelcolor=None, **extra_kwargs)",
         "desc": "Add an inset or outer axes-level legend.",
         "full_desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`.\n\nAdds a legend to the axes using labeled artists or explicit handles and labels. Set queue=True to collect entries incrementally across multiple plotting calls before layout.",
         "params": [
@@ -39476,6 +39522,12 @@
             "type": "Mapping[Any, Any] | None",
             "default": "None",
             "desc": "Mapping from artist types to custom legend handler callables."
+          },
+          {
+            "name": "labelcolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
           },
           {
             "name": "**extra_kwargs",

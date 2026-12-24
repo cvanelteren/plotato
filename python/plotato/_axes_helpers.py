@@ -2723,6 +2723,8 @@ class _TextProxyMixin:
         self._color: Any = None
         self._fontsize: Any = 8.5
         self._fontweight: Any = "normal"
+        # Optional persistence hook (e.g. live legend label proxies from `ax.get_texts()`).
+        self._on_color_change: Any = None
 
     def get_text(self) -> str:
         return self._text
@@ -2785,7 +2787,15 @@ class _TextProxyMixin:
     get_weight = get_fontweight
 
     def set_color(self, color: Any) -> None:
-        self._color = color
+        cb = getattr(self, "_on_color_change", None)
+        if cb is None:
+            self._color = color
+            return
+        from .colors import _normalize_color_string
+
+        norm = _normalize_color_string(color)
+        self._color = norm
+        cb(norm)
 
     def get_color(self) -> Any:
         return self._color

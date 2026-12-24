@@ -186,6 +186,14 @@ impl HatchPattern {
             "-" | "--" => Some(Self::Horizontal),
             "|" | "||" => Some(Self::Vertical),
             "." | "o" => Some(Self::Dots),
+            // Serialized variant names (round-tripped `FigureSpec` JSON).
+            "slash" => Some(Self::Slash),
+            "backslash" => Some(Self::BackSlash),
+            "cross" => Some(Self::Cross),
+            "plus" => Some(Self::Plus),
+            "horizontal" => Some(Self::Horizontal),
+            "vertical" => Some(Self::Vertical),
+            "dots" => Some(Self::Dots),
             _ => None,
         }
     }

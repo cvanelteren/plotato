@@ -62,6 +62,9 @@ fn make_outer_legend(target: GuideTarget, loc: LegendLocation, labels: &[&str]) 
                 hatch: None,
                 markerfacecolor: None,
                 markeredgewidth: None,
+                text_color: None,
+                entry_id: None,
+                source: None,
             })
             .collect(),
         title: Some("Legend".to_string()),
@@ -82,6 +85,9 @@ fn make_outer_legend(target: GuideTarget, loc: LegendLocation, labels: &[&str]) 
         pad_pt: None,
         bbox_to_anchor: None,
         bbox_to_anchor_size: None,
+        label_color: None,
+        title_color: None,
+        id: None,
     }
 }
 

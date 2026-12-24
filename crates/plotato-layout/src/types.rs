@@ -330,6 +330,9 @@ pub struct LegendItemLayout {
     pub edgecolor: Option<Color>,
     #[serde(default)]
     pub hatch: Option<HatchPattern>,
+    /// Resolved per-item text color override (`entry.text_color` or legend `label_color`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<Color>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -360,6 +363,24 @@ pub struct LegendLayout {
     pub bbox_to_anchor: Option<[f64; 2]>,
     #[serde(default)]
     pub bbox_to_anchor_size: Option<[f64; 2]>,
+    /// Legend-wide label text color override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_color: Option<Color>,
+    /// Legend title text color override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_color: Option<Color>,
+}
+
+impl LegendLayout {
+    /// Effective label text color for `item`: per-item override, entry override,
+    /// legend-wide `label_color`, then `theme.label_color`.
+    #[inline]
+    pub fn item_text_color(&self, item: &LegendItemLayout, theme: &Theme) -> Color {
+        item.text_color
+            .or(item.entry.text_color)
+            .or(self.label_color)
+            .unwrap_or(theme.label_color)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
