@@ -190,8 +190,8 @@ pub fn title_ink_adaptive(ctx: &AdaptiveChromeCtx, theme: &Theme) -> bool {
 }
 
 /// Default label ink role (span labels, legend text, colorbar labels) is adaptive.
-pub fn label_ink_adaptive(theme: &Theme) -> bool {
-    is_neutral_dark_ink(theme.label_color)
+pub fn label_ink_adaptive(ctx: &AdaptiveChromeCtx, theme: &Theme) -> bool {
+    !ctx.label_overridden && is_neutral_dark_ink(theme.label_color)
 }
 
 /// Default tick ink role is adaptive.
@@ -221,7 +221,7 @@ pub fn cartesian_chrome_flags(
     let dir_y = al.tick_dir_y.unwrap_or(theme.tick_direction);
     let tick_ink = tick_ink_adaptive(theme);
     let edge_ink = edge_ink_adaptive(ctx, theme);
-    let label_ink = label_ink_adaptive(theme);
+    let label_ink = label_ink_adaptive(ctx, theme);
     let no_axis_color = c.x_color.is_none() && c.y_color.is_none();
 
     let x_tick_ink =

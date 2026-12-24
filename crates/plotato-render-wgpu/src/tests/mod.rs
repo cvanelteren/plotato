@@ -3442,6 +3442,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
                     hatch: Some(HatchPattern::Slash),
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 },
                 LegendEntry {
                     label: "BigPt".into(),
@@ -3454,6 +3457,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
                     hatch: None,
                     markerfacecolor: None,
                     markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
                 },
             ],
             title: Some("Items".into()),
@@ -3474,6 +3480,9 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             pad_pt: None,
             bbox_to_anchor: None,
             bbox_to_anchor_size: None,
+            label_color: None,
+            title_color: None,
+            id: None,
         });
     }
 
@@ -6161,4 +6170,80 @@ fn default_zorder_rect_behind_zorder5_scatter_and_independent_spine_tick_colors_
     if let Ok(gpu_cols) = render_rgba(&fig_cols, 120.0) {
         check_4_colors(&gpu_cols, "wgpu");
     }
+}
+
+fn legend_text_color_fig() -> FigureSpec {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Alpha"))
+        .unwrap();
+    fig.add_line(0, vec![0.0, 1.0], vec![1.0, 0.0], Some("Beta"))
+        .unwrap();
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    fig
+}
+
+fn set_legend_text_colors(fig: &mut FigureSpec, label: Option<Color>, entry1: Option<Color>) {
+    if let Some(plotato_core::GuideSpec::Legend {
+        entries,
+        label_color,
+        ..
+    }) = fig.guides.last_mut()
+    {
+        *label_color = label;
+        entries[1].text_color = entry1;
+    }
+}
+
+#[test]
+fn tessellated_legend_labels_use_text_color_overrides() {
+    let pink = Color::from_hex("#ff00aa").unwrap();
+    let teal = Color::from_hex("#00aabb").unwrap();
+    let mut fig = legend_text_color_fig();
+    let label_color_of = |fig: &FigureSpec, text: &str| {
+        let lay = solve_layout(fig).unwrap();
+        let scene = crate::tessellate::build_scene(fig, &lay, &RenderOptions::default()).unwrap();
+        scene
+            .labels
+            .iter()
+            .find(|l| l.text == text)
+            .map(|l| l.color)
+            .unwrap()
+    };
+    let theme_ink = fig.theme.label_color;
+    assert_eq!(label_color_of(&fig, "Alpha"), theme_ink);
+    set_legend_text_colors(&mut fig, Some(pink), Some(teal));
+    assert_eq!(label_color_of(&fig, "Alpha"), pink);
+    assert_eq!(label_color_of(&fig, "Beta"), teal);
+}
+
+#[test]
+fn cpu_direct_legend_labels_use_text_color_overrides() {
+    let magenta = Color::from_hex("#ff00ff").unwrap();
+    let count_magenta = |img: &RgbaImage| {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] > 200 && px[1] < 80 && px[2] > 200)
+            .count()
+    };
+    let mut fig = legend_text_color_fig();
+    let lay = solve_layout(&fig).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(&fig, &lay));
+    let base = crate::cpu_direct::render_rgba_cpu_direct(&fig, &lay, 150.0).unwrap();
+    assert_eq!(count_magenta(&base), 0);
+
+    set_legend_text_colors(&mut fig, None, Some(magenta));
+    let lay = solve_layout(&fig).unwrap();
+    let img = crate::cpu_direct::render_rgba_cpu_direct(&fig, &lay, 150.0).unwrap();
+    assert!(
+        count_magenta(&img) > 5,
+        "per-entry text_color ignored by cpu_direct"
+    );
+
+    set_legend_text_colors(&mut fig, Some(magenta), None);
+    let lay = solve_layout(&fig).unwrap();
+    let img2 = crate::cpu_direct::render_rgba_cpu_direct(&fig, &lay, 150.0).unwrap();
+    assert!(
+        count_magenta(&img2) > count_magenta(&img),
+        "legend-wide label_color should recolor both labels"
+    );
 }

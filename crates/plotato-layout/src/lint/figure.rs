@@ -385,14 +385,29 @@ pub(super) fn check_figure_with_layout(
                 format!("legend[{idx}]"),
                 None,
             );
-            check_contrast(
-                &mut findings,
-                opts.min_contrast,
-                theme.label_color,
-                leg_bg,
-                format!("legend[{idx}]"),
-                None,
-            );
+            // Evaluate each distinct effective item text color (per-entry override,
+            // legend-wide `label_color`, then theme ink).
+            let mut seen_colors: Vec<Color> = Vec::new();
+            for item in &leg.items {
+                let c = item
+                    .text_color
+                    .or(item.entry.text_color)
+                    .or(leg.label_color)
+                    .unwrap_or(theme.label_color);
+                if !seen_colors.contains(&c) {
+                    seen_colors.push(c);
+                }
+            }
+            for c in seen_colors {
+                check_contrast(
+                    &mut findings,
+                    opts.min_contrast,
+                    c,
+                    leg_bg,
+                    format!("legend[{idx}]"),
+                    None,
+                );
+            }
             for item in &leg.items {
                 if !item.entry.label.is_empty() {
                     let (lw, lh) = measure_text_for_mode(

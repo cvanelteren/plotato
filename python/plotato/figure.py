@@ -607,6 +607,7 @@ class Figure(_FigureMixinBase):
         self._dpi: float = float(rc["dpi"])
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
+        self._last_legend_ref: Any = None
         self._live_viewer: LiveViewerSession | None = None
         self._syncing_live_viewer: bool = False
         self._canvas = _FigureCanvas(self)
@@ -2358,6 +2359,12 @@ class Figure(_FigureMixinBase):
                 tracked.clear()
         self._external_slots.clear()
         self._guide_queue.clear()
+        try:
+            self._handle.remove_figure_legends()
+        except Exception:
+            pass
+        self._last_legend_ref = None
+        self._last_legend_entries = None
         self._pending_1d_colorbars.clear()
         self._datashade_axes.clear()
         self._handle.prune_datashade_colormaps(keep_colormaps=[])

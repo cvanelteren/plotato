@@ -301,3 +301,394 @@ fn wave4b_inplace_mutators_and_specs() {
         );
     });
 }
+
+#[test]
+fn legend_ids_are_strict_and_never_fall_back() {
+    use plotato_core::spec::{GuideSpec, GuideTarget, LegendLocation};
+    Python::initialize();
+    Python::attach(|py| {
+        let mut spec = FigureSpec::subplots(1, 2);
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![]),
+            None,
+        );
+        spec.add_legend(
+            GuideTarget::Figure,
+            LegendLocation::OuterBottom,
+            Some(vec![]),
+            None,
+        );
+        spec.add_legend(
+            GuideTarget::Axes(1),
+            LegendLocation::LowerRight,
+            Some(vec![]),
+            None,
+        );
+        // Legacy payload: strip every id; `from_spec` must assign fresh unique ids.
+        for g in &mut spec.guides {
+            if let GuideSpec::Legend { id, .. } = g {
+                *id = None;
+            }
+        }
+        let mut h = FigureHandle::from_spec(spec);
+        let ids: Vec<u64> = h
+            .spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Legend { id, .. } => *id,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids.len(), 3);
+        let mut uniq = ids.clone();
+        uniq.dedup();
+        assert_eq!(uniq.len(), 3);
+        assert_eq!(h.last_legend_id(), ids.iter().copied().max());
+
+        let lookup = |h: &FigureHandle, id: u64| {
+            h.legend_text_info(py, None, None, None, None, None, None, None, None, Some(id))
+                .unwrap()
+                .is_some()
+        };
+        assert!(lookup(&h, ids[0]));
+        assert!(h.remove_legend(ids[0]));
+        // A removed id never resolves to another legend, and removing again is a no-op.
+        assert!(!lookup(&h, ids[0]));
+        assert!(!h.remove_legend(ids[0]));
+        assert!(
+            !h.set_legend_text_color(
+                "#ff00aa",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                Some(ids[0]),
+                None
+            )
+            .unwrap()
+        );
+        // Removing figure legends keeps the axes legend.
+        assert_eq!(h.remove_figure_legends(), 1);
+        assert!(lookup(&h, ids[2]));
+        assert!(!lookup(&h, ids[1]));
+        // New legends never reuse a removed id.
+        let next = h.alloc_legend_id().unwrap();
+        assert!(next > *ids.iter().max().unwrap());
+    });
+}
+
+#[test]
+fn legend_ids_reject_reuse_and_entries_get_stable_ids() {
+    use plotato_core::spec::{GuideSpec, GuideTarget, LegendLocation};
+    Python::initialize();
+    Python::attach(|py| {
+        let mut spec = FigureSpec::subplots(1, 1);
+        let entry = |label: &str| plotato_core::LegendEntry {
+            label: label.to_string(),
+            color: plotato_style::Color::BLACK,
+            kind: plotato_core::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: None,
+            source: None,
+        };
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![entry("Z"), entry("M")]),
+            None,
+        );
+        let mut h = FigureHandle::from_spec(spec);
+        // Loading never invents entry ids (round-trips stay identical); new legends get them.
+        assert!(matches!(&h.spec.guides[0],
+            GuideSpec::Legend { entries, .. } if entries.iter().all(|e| e.entry_id.is_none())));
+        h.assign_entry_ids(0).unwrap();
+        let (lid, eids) = match &h.spec.guides[0] {
+            GuideSpec::Legend { id, entries, .. } => (
+                id.unwrap(),
+                entries
+                    .iter()
+                    .map(|e| e.entry_id.unwrap())
+                    .collect::<Vec<_>>(),
+            ),
+            _ => unreachable!(),
+        };
+        assert_eq!(eids.len(), 2);
+        assert_ne!(eids[0], eids[1]);
+        // A copied entry (duplicate entry id) is renumbered so ids stay unique per legend.
+        h.apply_patch(
+            r#"[{"op":"copy","from":"/guides/0/Legend/entries/1","path":"/guides/0/Legend/entries/-"}]"#,
+        )
+        .unwrap();
+        if let GuideSpec::Legend { entries, .. } = &h.spec.guides[0] {
+            let ids: std::collections::HashSet<_> = entries.iter().map(|e| e.entry_id).collect();
+            assert_eq!(ids.len(), 3);
+        }
+        // Coloring by entry id addresses exactly that entry; unknown ids are a no-op.
+        let set = |h: &mut FigureHandle, eid: u64| {
+            h.set_legend_text_color(
+                "#ff0000",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                Some(lid),
+                Some(eid),
+            )
+            .unwrap()
+        };
+        assert!(set(&mut h, eids[0]));
+        assert!(!set(&mut h, 9_999));
+        // Duplicate legend ids are refused atomically.
+        let before = h.spec.clone();
+        assert!(
+            h.apply_patch(r#"[{"op":"copy","from":"/guides/0","path":"/guides/-"}]"#)
+                .is_err()
+        );
+        assert_eq!(h.spec, before);
+        // A removed legend's id can never be reassigned.
+        let json = h.spec.to_json().unwrap();
+        assert!(h.remove_legend(lid));
+        assert!(h.restore_from_json(py, &json).is_err());
+        let fresh = h.alloc_legend_id().unwrap();
+        assert!(fresh > lid);
+    });
+}
+
+#[test]
+fn entry_copies_retired_ids_capacity_and_handle_restore() {
+    use plotato_core::spec::{GuideSpec, GuideTarget, LegendLocation};
+    Python::initialize();
+    Python::attach(|py| {
+        let entry = |label: &str| plotato_core::LegendEntry {
+            label: label.to_string(),
+            color: plotato_style::Color::BLACK,
+            kind: plotato_core::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: None,
+            source: Some("q:1".into()),
+        };
+        let mut spec = FigureSpec::subplots(1, 1);
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![entry("Original"), entry("Other")]),
+            None,
+        );
+        let mut h = FigureHandle::from_spec(spec);
+        h.assign_entry_ids(0).unwrap();
+        let entries = |h: &FigureHandle| match &h.spec.guides[0] {
+            GuideSpec::Legend { entries, .. } => entries.clone(),
+            _ => unreachable!(),
+        };
+        let orig_id = entries(&h)[0].entry_id.unwrap();
+        // Copy inserted BEFORE its source: the unchanged original keeps its id; the clone
+        // gets a fresh id and loses its provenance key.
+        h.apply_patch(
+            r#"[{"op":"copy","from":"/guides/0/Legend/entries/0","path":"/guides/0/Legend/entries/0"},
+                {"op":"replace","path":"/guides/0/Legend/entries/0/label","value":"Clone"}]"#,
+        )
+        .unwrap();
+        let e = entries(&h);
+        assert_eq!(
+            (e[1].label.as_str(), e[1].entry_id),
+            ("Original", Some(orig_id))
+        );
+        assert_ne!(e[0].entry_id, Some(orig_id));
+        assert!(e[0].source.is_none());
+        // Retired entry ids are refused atomically (patch and restore).
+        let snapshot = h.clone_handle();
+        h.apply_patch(r#"[{"op":"remove","path":"/guides/0/Legend/entries/1"}]"#)
+            .unwrap();
+        let before = h.spec.clone();
+        let reuse = format!(
+            r#"[{{"op":"replace","path":"/guides/0/Legend/entries/0/entry_id","value":{orig_id}}}]"#
+        );
+        assert!(h.apply_patch(&reuse).is_err());
+        assert_eq!(h.spec, before);
+        let mut d = before.clone();
+        if let GuideSpec::Legend { entries, .. } = &mut d.guides[0] {
+            entries[0].entry_id = Some(orig_id);
+        }
+        assert!(h.restore_from_json(py, &d.to_json().unwrap()).is_err());
+        // Entry-id exhaustion is reported, never saturated into an alias.
+        h.next_legend_entry_id = Some(u64::MAX);
+        assert!(h.check_legend_capacity(1).is_ok());
+        assert!(h.check_legend_capacity(2).is_err());
+        // restore_from_handle rewinds the spec AND every counter / seen set.
+        let snap = Py::new(py, snapshot).unwrap();
+        h.restore_from_handle(snap.borrow(py));
+        assert_eq!(h.next_legend_entry_id, snap.borrow(py).next_legend_entry_id);
+        assert_eq!(entries(&h)[1].entry_id, Some(orig_id));
+        assert_eq!(
+            h.axes_legend_ids_at(0, "ul"),
+            vec![h.last_legend_id().unwrap()]
+        );
+    });
+}
+
+#[test]
+fn stepwise_entry_copies_and_per_legend_retired_entry_ids() {
+    use plotato_core::spec::{GuideSpec, GuideTarget, LegendLocation};
+    Python::initialize();
+    Python::attach(|py| {
+        let entry = |label: &str, eid: u64| plotato_core::LegendEntry {
+            label: label.to_string(),
+            color: plotato_style::Color::BLACK,
+            kind: plotato_core::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: Some(eid),
+            source: None,
+        };
+        // Two legends whose entry ids overlap numerically (e.g. restored legacy JSON).
+        let mut spec = FigureSpec::subplots(1, 1);
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![entry("Remove", 1), entry("Keep", 2)]),
+            None,
+        );
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::LowerRight,
+            Some(vec![entry("Other", 1)]),
+            None,
+        );
+        let mut h = FigureHandle::from_spec(spec);
+        let ids = |h: &FigureHandle, gi: usize| match &h.spec.guides[gi] {
+            GuideSpec::Legend { entries, .. } => entries
+                .iter()
+                .map(|e| (e.label.clone(), e.entry_id))
+                .collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        // Retire id 1 in the first legend: it stays live in the second legend, but the first
+        // legend may never get it back (patch and restore are both refused atomically).
+        h.apply_patch(r#"[{"op":"remove","path":"/guides/0/Legend/entries/0"}]"#)
+            .unwrap();
+        let before = h.spec.clone();
+        assert!(
+            h.apply_patch(
+                r#"[{"op":"replace","path":"/guides/0/Legend/entries/0/entry_id","value":1}]"#
+            )
+            .is_err()
+        );
+        assert_eq!(h.spec, before);
+        let mut d = before.clone();
+        if let GuideSpec::Legend { entries, .. } = &mut d.guides[0] {
+            entries[0].entry_id = Some(1);
+        }
+        assert!(h.restore_from_json(py, &d.to_json().unwrap()).is_err());
+        assert_eq!(h.spec, before);
+        // Copy + rename-source in one patch: the source keeps its id, the copy is fresh.
+        h.apply_patch(
+            r#"[{"op":"copy","from":"/guides/0/Legend/entries/0","path":"/guides/0/Legend/entries/0"},
+                {"op":"replace","path":"/guides/0/Legend/entries/1/label","value":"Renamed"},
+                {"op":"copy","from":"/guides/0/Legend/entries/1","path":"/guides/0/Legend/entries/-"}]"#,
+        )
+        .unwrap();
+        let got = ids(&h, 0);
+        assert_eq!(got[1], ("Renamed".to_string(), Some(2)));
+        let fresh: Vec<_> = [got[0].1.unwrap(), got[2].1.unwrap()].to_vec();
+        assert!(
+            fresh.iter().all(|&i| i > 2) && fresh[0] != fresh[1],
+            "{got:?}"
+        );
+        assert_eq!(ids(&h, 1), vec![("Other".to_string(), Some(1))]);
+    });
+}
+
+#[test]
+fn entry_moved_into_legend_that_retired_its_id_gets_fresh_id() {
+    use plotato_core::spec::{GuideSpec, GuideTarget, LegendLocation};
+    Python::initialize();
+    Python::attach(|_py| {
+        let entry = |label: &str, eid: u64| plotato_core::LegendEntry {
+            label: label.to_string(),
+            color: plotato_style::Color::BLACK,
+            kind: plotato_core::LegendSwatchKind::Patch,
+            markersize: None,
+            edgecolor: None,
+            markerfacecolor: None,
+            markeredgewidth: None,
+            hatch: None,
+            text_color: None,
+            entry_id: Some(eid),
+            source: Some(format!("s:0:{eid}")),
+        };
+        let mut spec = FigureSpec::subplots(1, 1);
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            Some(vec![entry("Remove", 1), entry("Keep", 2)]),
+            None,
+        );
+        spec.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::LowerRight,
+            Some(vec![entry("Right", 1)]),
+            None,
+        );
+        let mut h = FigureHandle::from_spec(spec);
+        let ids = |h: &FigureHandle, gi: usize| match &h.spec.guides[gi] {
+            GuideSpec::Legend { entries, .. } => entries
+                .iter()
+                .map(|e| (e.label.clone(), e.entry_id, e.source.is_some()))
+                .collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        // Retire id 1 from the first legend in one patch, then move the right legend's id-1
+        // entry in with a later patch: the handle's per-legend history forces a fresh id.
+        h.apply_patch(r#"[{"op":"remove","path":"/guides/0/Legend/entries/0"}]"#)
+            .unwrap();
+        h.apply_patch(
+            r#"[{"op":"move","from":"/guides/1/Legend/entries/0","path":"/guides/0/Legend/entries/0"}]"#,
+        )
+        .unwrap();
+        let got = ids(&h, 0);
+        assert_eq!(got[1], ("Keep".to_string(), Some(2), true));
+        assert_eq!(got[0].0, "Right");
+        assert!(got[0].1.unwrap() > 2 && !got[0].2, "{got:?}");
+        // Whole-array copy: every copied entry is a fresh, provenance-free entry.
+        h.apply_patch(
+            r#"[{"op":"copy","from":"/guides/0/Legend/entries","path":"/guides/1/Legend/entries"}]"#,
+        )
+        .unwrap();
+        let (left, right) = (ids(&h, 0), ids(&h, 1));
+        assert_eq!(right.len(), 2);
+        for (l, r) in left.iter().zip(&right) {
+            assert_eq!(l.0, r.0);
+            assert_ne!(l.1, r.1);
+            assert!(!r.2);
+        }
+    });
+}

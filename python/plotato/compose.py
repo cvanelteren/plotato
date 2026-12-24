@@ -19,6 +19,7 @@ from .annotate_helpers import (
 )
 from .axes import Axes
 from .figure import Figure, _coerce_spacing_pt
+from .legends import _copy_text_colors
 from .patches import (
     _register_fancy_arrow_record,
     _register_transformed_patch_record,
@@ -207,6 +208,15 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
     orig_guide_queue = fig._guide_queue
     orig_pending_1d = fig._pending_1d_colorbars
     orig_last_legend = fig._last_legend_entries
+    orig_legend_state = [
+        (
+            a,
+            getattr(a, "_last_legend_entries", None),
+            getattr(a, "_last_legend_ref", None),
+        )
+        for a in all_axes
+    ]
+    orig_fig_ref = getattr(fig, "_last_legend_ref", None)
     orig_stale = fig.stale
     orig_fancy = [
         (a, a._fancy_arrows) for a in all_axes if getattr(a, "_fancy_arrows", None)
@@ -248,6 +258,7 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
                 "auto_axes_ids": list(slot.get("auto_axes_ids", ())),
                 "proxies": [],
                 "on_flush": [],
+                "text_colors": _copy_text_colors(slot.get("text_colors")),
             }
             for k, slot in orig_guide_queue.items()
         }
@@ -278,6 +289,13 @@ def _prepare_leaf(fig: Figure) -> FigureHandle:
         fig._guide_queue = orig_guide_queue
         fig._pending_1d_colorbars = orig_pending_1d
         fig._last_legend_entries = orig_last_legend
+        fig._last_legend_ref = orig_fig_ref
+        for a, ents, ref in orig_legend_state:
+            try:
+                a._last_legend_entries = ents
+                a._last_legend_ref = ref
+            except Exception:
+                pass
         fig.stale = orig_stale
         for a, recs in orig_fancy:
             a._fancy_arrows = recs

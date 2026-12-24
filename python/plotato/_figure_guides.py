@@ -456,7 +456,13 @@ class _FigureGuidesMixin:
     ) -> None:
         new_entries = leg_kw.get("entries")
         if new_entries is not None:
-            slot["entries"].extend(new_entries)
+            for ent in new_entries:
+                if isinstance(ent, dict) and ent.get("source") is None:
+                    self._legend_entry_token = (
+                        getattr(self, "_legend_entry_token", 0) + 1
+                    )
+                    ent = {**ent, "source": f"q:{self._legend_entry_token}"}
+                slot["entries"].append(ent)
         elif leg_kw.get("auto_entries_from_axes_ids") is not None:
             slot["include_auto"] = True
             for aid in leg_kw["auto_entries_from_axes_ids"]:
@@ -467,6 +473,14 @@ class _FigureGuidesMixin:
             if auto_axes_id is not None and auto_axes_id not in slot["auto_axes_ids"]:
                 slot["auto_axes_ids"].append(auto_axes_id)
 
+        if leg_kw.get("label_color") is not None:
+            # A later explicit scalar labelcolor supersedes earlier queued per-entry,
+            # sequence or line/marker-mode colors.
+            tc = slot.get("text_colors")
+            if isinstance(tc, dict):
+                tc["label"] = None
+                tc["spec"] = None
+                tc["items"] = {}
         merged_kw = slot["kw"]
         for k, v in leg_kw.items():
             if k in ("entries", "auto_entries_from_axes_ids"):
@@ -502,13 +516,25 @@ class _FigureGuidesMixin:
             spec_doc.get("custom_colormaps") if isinstance(spec_doc, dict) else None
         )
 
+        from .legends import _patch_variant_to_entry
+
         def _scan_ax(ax_dict: dict[str, Any], force_collect: bool = False) -> None:
             aid = int(ax_dict.get("id", -1))
             active = force_collect or (aid in id_set)
             if active:
-                for ser in ax_dict.get("series", ()):
+                for si, ser in enumerate(ax_dict.get("series", ())):
                     ent = _series_variant_to_entry(ser, custom_cmaps=custom_cmaps)
                     if ent is not None and ent.get("label"):
+                        # Same provenance key as the native auto-collection so queued
+                        # per-entry text colors follow their series.
+                        ent.setdefault("source", f"s:{aid}:{si}")
+                        collected.append(ent)
+                # Labeled axhspan / axvspan / axhline / axvline patches, exactly like the
+                # native `AxesSpec::auto_legend_entries` (series first, then patches).
+                for pi, pat in enumerate(ax_dict.get("patches", ())):
+                    ent = _patch_variant_to_entry(pat, custom_cmaps=custom_cmaps)
+                    if ent is not None and ent.get("label"):
+                        ent.setdefault("source", f"p:{aid}:{pi}")
                         collected.append(ent)
             for twin_k in ("twin_x", "twin_y"):
                 if isinstance(ax_dict.get(twin_k), dict):
@@ -550,16 +576,26 @@ class _FigureGuidesMixin:
         elif auto_ids and target_key[0] != "axes":
             kw["auto_entries_from_axes_ids"] = auto_ids
         callbacks = slot.get("on_flush")
+        text_colors = slot.get("text_colors")
+        has_text_colors = bool(text_colors) and any(
+            text_colors.get(k) for k in ("label", "title", "spec", "items")
+        )
         emitted_idx = (
             len(json.loads(self._handle.to_json()).get("guides", []))
-            if callbacks
+            if callbacks or has_text_colors
             else None
         )
         self._emit_legend_from_kw(target_key, kw)
-        if callbacks and emitted_idx is not None:
+        if emitted_idx is not None:
             after_len = len(json.loads(self._handle.to_json()).get("guides", []))
             if after_len > emitted_idx:
-                for cb in callbacks:
+                if has_text_colors:
+                    from .legends import _apply_slot_text_colors
+
+                    _apply_slot_text_colors(
+                        self._handle, text_colors, {"guide_index": emitted_idx}
+                    )
+                for cb in callbacks or ():
                     cb(emitted_idx)
 
     def _handle_legend_queue(
@@ -2242,6 +2278,7 @@ class _FigureGuidesMixin:
         | tuple[float, float, float, float]
         | None = None,
         queue: bool = False,
+        labelcolor: Any = None,
         **extra_kwargs: Any,
     ) -> Figure:
         """Add a figure-level or spanning legend across one or more subplots.
@@ -2258,6 +2295,11 @@ class _FigureGuidesMixin:
             Number of legend columns.
         title : str, optional
             Optional legend header text.
+        labelcolor : color, sequence of colors, or str, optional
+            Legend text color (Matplotlib semantics): a single color, one color per entry,
+            or ``"linecolor"`` / ``"markerfacecolor"`` (``"mfc"``) /
+            ``"markeredgecolor"`` (``"mec"``). Defaults to ``rc["legend.labelcolor"]``,
+            then ``rc["text.color"]`` when modified.
 
         Returns
         -------
@@ -2269,6 +2311,12 @@ class _FigureGuidesMixin:
         >>> fig, axs = plt.subplots(1, 2)
         >>> axs[0].plot(x, y, label="Model"); fig.legend(loc="b", ncols=2)
         """
+        from . import legends as _legends_mod
+
+        alias_labelcolor = extra_kwargs.pop("label_color", None)
+        if labelcolor is None:
+            labelcolor = alias_labelcolor
+        lc_spec = _legends_mod._effective_labelcolor(labelcolor)
         if len(args) == 1:
             if isinstance(args[0], str):
                 loc = args[0]
@@ -2361,15 +2409,60 @@ class _FigureGuidesMixin:
             "bbox_to_anchor": eff_bbox_anchor,
             "bbox_to_anchor_size": eff_bbox_anchor_size,
         }
+        if lc_spec is not None and lc_spec[0] == "single":
+            leg_kw["label_color"] = lc_spec[1]
         target_key = (target_kind, axes_id, r0, r1, c0, c1)
+        norm_loc = _normalize_guide_loc(loc, "b")
+        try:
+            before_id = self._handle.last_legend_id()
+        except Exception:
+            before_id = None
         self._handle_legend_queue(
             target_key=target_key,
-            norm_loc=_normalize_guide_loc(loc, "b"),
+            norm_loc=norm_loc,
             queue=bool(queue),
             leg_kw=leg_kw,
             auto_axes_id=axes_id,
         )
+        if hasattr(self._handle, "legend_text_info"):
+            queued_slot = (
+                self._guide_queue.get(("legend", target_key, norm_loc))
+                if queue
+                else None
+            )
+            if queued_slot is not None:
+                ref = _legends_mod._LegendRef(
+                    self,
+                    slot=queued_slot,
+                    target_key=(target_key, norm_loc),
+                    figure=self,
+                )
+            else:
+                ref = _legends_mod._LegendRef.for_last_added(
+                    self, before_id, figure=self
+                )
+            if lc_spec is not None and (lc_spec[0] != "single" or queued_slot):
+                ref.apply_labelcolor(lc_spec)
+            self._last_legend_ref = ref
         return self
+
+    def get_texts(self) -> list[Any]:
+        """Return live text proxies of the last figure legend's labels (display order).
+
+        ``fig.legend(); fig.get_texts()[0].set_color("w")`` recolors that legend entry.
+        """
+        from . import legends as _legends_mod
+
+        ref = _legends_mod._legend_ref_for(self)
+        if ref is None:
+            return []
+        return ref.texts() or []
+
+    def get_legend(self) -> Any:
+        """Return a live Matplotlib-style proxy of the last figure legend, or ``None``."""
+        from . import legends as _legends_mod
+
+        return _legends_mod._legend_proxy_for(self)
 
     def entrylegend(self, entries: Any, **kwargs: Any) -> Figure:
         """Add a figure-level or spanning legend from explicit `LegendEntry` items."""

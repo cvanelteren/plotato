@@ -383,7 +383,7 @@ pub fn render_axes_polar(
     let border_chrome_ok = polar_accent.is_none()
         && chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
     let theta_label_chrome_ok = polar_accent.is_none()
-        && crate::chrome::label_ink_adaptive(theme)
+        && chrome_ctx.is_some_and(|ctx| crate::chrome::label_ink_adaptive(&ctx, theme))
         && crate::chrome::tick_ink_adaptive(theme);
     let border_chrome_mark = crate::util::chrome_mark(out, border_chrome_ok);
     let edge_col = polar_accent.unwrap_or(theme.axes_edgecolor);
