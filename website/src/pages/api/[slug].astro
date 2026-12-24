@@ -2,6 +2,7 @@
 import DocsLayout from "../../layouts/DocsLayout.astro";
 import { Code } from "astro:components";
 import { withBase } from "../../lib/url";
+import { splitInlineCode, stripInlineCode } from "../../lib/inlineCode";
 import apiRef from "../../data/api_reference.json";
 
 const GROUP_TO_NET: Record<string, string> = {
@@ -129,9 +130,10 @@ function extractReturnLabel(raw: string, ret: string): string {
   const arrowIdx = raw.lastIndexOf("->");
   if (arrowIdx !== -1) {
     const after = raw.slice(arrowIdx + 2).trim();
-    if (after) return after;
+    if (after) return stripInlineCode(after);
   }
-  return ret.length > 44 ? `${ret.slice(0, 41)}...` : ret;
+  const cleanRet = stripInlineCode(ret);
+  return cleanRet.length > 44 ? `${cleanRet.slice(0, 41)}...` : cleanRet;
 }
 
 const rawSig = (entry.full_signature || entry.signature || entry.symbol).trim();
@@ -197,7 +199,7 @@ const headings = [
 
 <DocsLayout
   title={entry.symbol}
-  description={entry.desc || `${entry.symbol} in Plotato (${entry.section}).`}
+  description={stripInlineCode(entry.desc) || `${entry.symbol} in Plotato (${entry.section}).`}
   section={`${entry.section} - ${entry.group}`}
   tone="ref"
   headings={headings}
@@ -329,7 +331,11 @@ const headings = [
                           </span>
                         )}
                       </dt>
-                      <dd>{p.resolvedDesc}</dd>
+                      <dd>
+                        {splitInlineCode(p.resolvedDesc).map((seg) =>
+                          seg.code ? <code>{seg.text}</code> : seg.text,
+                        )}
+                      </dd>
                     </div>
                   ))}
                 </dl>
@@ -348,7 +354,13 @@ const headings = [
       <div class="plt-sym-prose">
         {
           paragraphs.length > 0 ? (
-            paragraphs.map((p) => <p>{p}</p>)
+            paragraphs.map((p) => (
+              <p>
+                {splitInlineCode(p).map((seg) =>
+                  seg.code ? <code>{seg.text}</code> : seg.text,
+                )}
+              </p>
+            ))
           ) : (
             <p>
               Public {entry.kind} in {entry.section} ({entry.group}).
@@ -385,7 +397,15 @@ const headings = [
     entry.returns && (
       <section class="plt-sym-section plt-wide">
         <h2 id="returns">Returns</h2>
-        <p class="plt-sym-returns"><code>{entry.returns}</code></p>
+        <p class="plt-sym-returns">
+          {entry.returns.includes("`") ? (
+            splitInlineCode(entry.returns).map((seg) =>
+              seg.code ? <code>{seg.text}</code> : seg.text,
+            )
+          ) : (
+            <code>{entry.returns}</code>
+          )}
+        </p>
       </section>
     )
   }
@@ -402,7 +422,13 @@ const headings = [
                   <code>{s.symbol}</code>
                 </a>
               </dt>
-              <dd>{s.desc || `Open reference for ${s.symbol}.`}</dd>
+              <dd>
+                {s.desc
+                  ? splitInlineCode(s.desc).map((seg) =>
+                      seg.code ? <code>{seg.text}</code> : seg.text,
+                    )
+                  : `Open reference for ${s.symbol}.`}
+              </dd>
             </div>
           ))}
         </dl>
@@ -463,6 +489,29 @@ const headings = [
     let hoveredKey: string | null = null;
     let lastTrigger: HTMLButtonElement | null = null;
 
+    function renderInlineText(el: HTMLElement, text: string): void {
+      el.textContent = "";
+      if (!text.includes("`")) {
+        el.textContent = text;
+        return;
+      }
+      const re = /`([^`]+)`/g;
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) {
+          el.appendChild(document.createTextNode(text.slice(last, m.index)));
+        }
+        const code = document.createElement("code");
+        code.textContent = m[1];
+        el.appendChild(code);
+        last = re.lastIndex;
+      }
+      if (last < text.length) {
+        el.appendChild(document.createTextNode(text.slice(last)));
+      }
+    }
+
     function populateHeader(
       item: SigInspectorItem,
       nameEl: HTMLElement | null,
@@ -485,7 +534,7 @@ const headings = [
         defaultWrap.hidden = !showDefault;
       }
       if (descEl) {
-        descEl.textContent = item.desc;
+        renderInlineText(descEl, item.desc);
       }
     }
 

@@ -1,5 +1,6 @@
 ---
 import { withBase } from "../lib/url";
+import { stripInlineCode } from "../lib/inlineCode";
 import apiRef from "../data/api_reference.json";
 
 interface RawEntry {
@@ -382,7 +383,7 @@ const hydratedClusters = CLUSTERS.map((cluster) => ({
       ...n,
       href: withBase(`/api/${n.slug}`),
       icon: n.icon ? withBase(n.icon) : "",
-      desc: entry?.desc || "",
+      desc: stripInlineCode(entry?.desc || ""),
       signature: entry?.signature || n.title,
       paramCount: entry?.params?.length || 0,
     };
