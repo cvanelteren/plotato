@@ -10,7 +10,6 @@ interface StageTile {
   icon: string;
   snippet: string;
   href: string;
-  showcase?: boolean;
 }
 
 const allTiles: StageTile[] = [];
@@ -38,40 +37,36 @@ const showcaseTiles: StageTile[] = [
     label: "ax.datashade()",
     group: "showcase",
     groupTitle: "Showcase",
-    icon: withBase("/images/v060_showcase_datashade.png"),
+    icon: withBase("/generated/plot_types/datashade.svg"),
     snippet: 'ax.datashade(x, y, cmap="inferno", how="eq_hist")',
     href: withBase("/api/ax-datashade"),
-    showcase: true,
   },
   {
     name: "compose",
     label: "plt.compose()",
     group: "showcase",
     groupTitle: "Showcase",
-    icon: withBase("/images/v060_showcase_compose.png"),
+    icon: withBase("/generated/plot_types/compose.svg"),
     snippet: "(fig_a | fig_b) / fig_c",
     href: withBase("/api/plt-compose"),
-    showcase: true,
   },
   {
     name: "cvd_preview",
     label: "fig.cvd_preview()",
     group: "showcase",
     groupTitle: "Showcase",
-    icon: withBase("/images/v060_showcase_cvd.png"),
+    icon: withBase("/generated/plot_types/cvd_preview.svg"),
     snippet: "fig.cvd_preview()",
     href: withBase("/api/fig-cvd_preview"),
-    showcase: true,
   },
   {
     name: "adaptive_embed",
     label: "fig.to_embed_html()",
     group: "showcase",
     groupTitle: "Showcase",
-    icon: withBase("/images/v060_showcase_adaptive.png"),
+    icon: withBase("/generated/plot_types/adaptive_embed.svg"),
     snippet: "fig.to_embed_html()",
     href: withBase("/cookbook#live-embeds"),
-    showcase: true,
   },
 ];
 
@@ -141,7 +136,7 @@ const categories = [
               {lane.map((tile, tIdx) => (
                 <a
                   href={tile.href}
-                  class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
+                  class="plt-stage-tile"
                   aria-describedby="plt-stage-hint"
                   title={`${tile.label}: click to open API reference & example.`}
                   data-stage-tile
@@ -162,7 +157,7 @@ const categories = [
               {lane.map((tile) => (
                 <a
                   href={tile.href}
-                  class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
+                  class="plt-stage-tile"
                   tabindex="-1"
                   aria-hidden="true"
                   data-stage-tile
@@ -194,7 +189,7 @@ const categories = [
       mobilePreview.map((tile) => (
         <a
           href={tile.href}
-          class:list={["plt-stage-tile", { "is-showcase": tile.showcase }]}
+          class="plt-stage-tile"
           aria-describedby="plt-stage-hint"
           data-stage-tile
           data-name={tile.label}
@@ -335,10 +330,9 @@ const categories = [
           const safeLabel = tile.label.replace(/"/g, "&quot;");
           const safeSnip = tile.snippet.replace(/"/g, "&quot;");
           const safeGroup = tile.groupTitle.replace(/"/g, "&quot;");
-          const cls = tile.showcase ? "plt-stage-tile is-showcase" : "plt-stage-tile";
           return `<a
             href="${tile.href}"
-            class="${cls}"
+            class="plt-stage-tile"
             data-stage-tile
             data-name="${safeLabel}"
             data-group="${safeGroup}"
@@ -546,10 +540,6 @@ const categories = [
     object-fit: contain;
     pointer-events: none;
     transition: transform 200ms ease;
-  }
-
-  :global(.plt-stage-tile.is-showcase img) {
-    border-radius: 8px;
   }
 
   :global(.plt-stage-tile-name) {
