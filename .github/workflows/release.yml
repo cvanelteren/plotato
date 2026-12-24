@@ -177,6 +177,7 @@ jobs:
             plotato-window
             plotato-ffi
             plotato
+            plotato-mcp
           )
           for crate in "${CRATES[@]}"; do
             if curl -sf -A "plotato-release-ci (https://github.com/cvanelteren/plotato)" \

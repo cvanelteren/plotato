@@ -967,8 +967,10 @@ def test_facet_grid_repr_mimebundle_and_quarto_embed() -> None:
 
     assert g._repr_svg_().lstrip().startswith("<svg")
     assert g._repr_png_()[:8] == b"\x89PNG\r\n\x1a\n"
-    assert g._repr_pdf_()[:4] == b"%PDF"
-    assert "__plotatoInitEmbed" in g._repr_html_()
+    with plt.rc.context(inlineformat="pdf"):
+        assert g._repr_pdf_()[:4] == b"%PDF"
+    with plt.rc.context(inlineformat="html"):
+        assert "__plotatoInitEmbed" in g._repr_html_()
 
     bundle = g._repr_mimebundle_()
     assert isinstance(bundle, dict)

@@ -26,7 +26,7 @@ _DEFAULT_RC: dict[str, Any] = {
     "subplots.wspace": None,
     "subplots.hspace": None,
     "subplots.share": "auto",
-    "subplots.span": True,
+    "subplots.span": False,
     "subplots.tight": True,
     # Fonts & text
     "font.family": "TeX Gyre Heros",

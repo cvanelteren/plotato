@@ -527,10 +527,17 @@ class FigureResultMixin:
         """Render the underlying figure to Typst markup."""
         return self.fig.to_typst()
 
-    def _repr_svg_(self) -> str:
+    def _repr_mimebundle_(
+        self,
+        include: Sequence[str] | set[str] | str | None = None,
+        exclude: Sequence[str] | set[str] | str | None = None,
+    ) -> dict[str, Any] | tuple[dict[str, Any], dict[str, Any]]:
+        return self.fig._repr_mimebundle_(include=include, exclude=exclude)
+
+    def _repr_svg_(self) -> str | None:
         return self.fig._repr_svg_()
 
-    def _repr_html_(self) -> str:
+    def _repr_html_(self) -> str | None:
         return self.fig._repr_html_()
 
 

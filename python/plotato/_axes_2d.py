@@ -705,7 +705,11 @@ class _Axes2DMixin:
                     else:
                         ext = [-0.5, float(ncols_im) - 0.5, -0.5, float(nrows_im) - 0.5]
                 else:
-                    if is_cyl:
+                    if self._is_inset and geo_lonlim is None and geo_latlim is None:
+                        # Let the renderer use the full map for an unreferenced
+                        # inset raster. Pixel indices are not lon/lat bounds.
+                        ext = None
+                    elif is_cyl:
                         ext = [-0.5, float(ncols_im) - 0.5, -0.5, float(nrows_im) - 0.5]
                     elif geo_lonlim is not None and geo_latlim is not None:
                         ext = [

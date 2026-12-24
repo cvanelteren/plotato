@@ -33,7 +33,7 @@ fragment = fig.to_embed_html()
 with open("volcano_embed.html", "w", encoding="utf-8") as f:
     f.write(fragment)
 
-# Jupyter and Marimo call _repr_html_() automatically using to_embed_html()`,
+# In Jupyter, select %plotato html to display the interactive version.`,
   },
   {
     id: "rust",
@@ -617,19 +617,17 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
   <h2 id="jupyter">Jupyter notebooks</h2>
   <p>
-    Every <code>Figure</code> implements Jupyter's display protocol: <code>_repr_svg_()</code>,
-    <code>_repr_png_()</code>, <code>_repr_html_()</code>, and <code>_repr_mimebundle_()</code>.
-    Set <code>plt.rc["dpi"]</code> to control raster resolution and call
-    <code>plt.set_backend(...)</code> to choose the default renderer.
+    End a cell with <code>fig</code> or call <code>fig.show()</code> to display the plot once.
+    Inline <code>fig.show()</code> returns <code>None</code>. By default, 2D figures offer
+    SVG and PNG previews. Use <code>%plotato html</code> for interactive controls or
+    <code>%plotato png</code> for a static image in a text-only HTML viewer.
   </p>
 
   <Code code={jupyterCode} lang="python" theme="github-dark-dimmed" />
 
   <p>
-    Interactive zooming works inside the notebook without an external JavaScript server.
-    When you run <code>%plotato html</code> or call <code>fig.to_embed_html()</code>,
-    <code>_repr_html_()</code> embeds a self-contained, collision-free interactive fragment with
-    pan, zoom, data tooltips, legend toggles, and 1-click SVG/PNG export.
+    Interactive mode supports panning, zooming, data tooltips, legend toggles and SVG or PNG export.
+    Call <code>fig.to_embed_html()</code> to get the same interactive plot as an HTML fragment.
   </p>
 
   <Code code={jupyterMagicCode} lang="python" theme="github-dark-dimmed" />

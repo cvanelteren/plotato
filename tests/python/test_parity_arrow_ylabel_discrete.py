@@ -713,7 +713,7 @@ class TestAxisLabelRotationParity:
     ) -> None:
         """2x2 subplots with uniform rotated labels preserve rotation on collapsed span labels;
         mismatched per-axis rotations stay separate and unmerged."""
-        fig, axs = plt.subplots(2, 2, figsize=(6.0, 4.5))
+        fig, axs = plt.subplots(2, 2, figsize=(6.0, 4.5), span=True)
         for ax in axs:
             ax.plot([0, 1], [0, 10])
         axs.format(
@@ -739,7 +739,7 @@ class TestAxisLabelRotationParity:
         )
 
         # Mismatched rotations must NOT collapse
-        fig2, axs2 = plt.subplots(2, 2, figsize=(6.0, 4.5))
+        fig2, axs2 = plt.subplots(2, 2, figsize=(6.0, 4.5), span=True)
         for ax in axs2:
             ax.plot([0, 1], [0, 10])
         axs2[0].format(ylabel="YAxis", ylabelrotation=0)
