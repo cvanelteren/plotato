@@ -25,6 +25,7 @@ if TYPE_CHECKING:
         generate_payload,
         load_existing_entries,
         preserve_curated_fields,
+        sanitize_entries_rst,
     )
     from _api_index.config import (  # noqa: F401
         COMMON_PARAM_DOCS,
@@ -47,11 +48,14 @@ if TYPE_CHECKING:
         CURATED_EXAMPLES,
     )
     from _api_index.extractors import (  # noqa: F401
+        RST_DOUBLE_BACKTICK_RE,
+        SPHINX_ROLE_RE,
         build_entry,
         classify_axes_method,
         classify_python_top,
         clean_annotation,
         clean_default,
+        clean_rst_inline,
         default_example,
         extract_c_abi,
         extract_julia_api,
@@ -131,6 +135,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "generate_payload",
         "load_existing_entries",
         "preserve_curated_fields",
+        "sanitize_entries_rst",
     ),
     "config": (
         "COMMON_PARAM_DOCS",
@@ -151,11 +156,14 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     ),
     "curated": ("CURATED_EXAMPLES",),
     "extractors": (
+        "RST_DOUBLE_BACKTICK_RE",
+        "SPHINX_ROLE_RE",
         "build_entry",
         "classify_axes_method",
         "classify_python_top",
         "clean_annotation",
         "clean_default",
+        "clean_rst_inline",
         "default_example",
         "extract_c_abi",
         "extract_julia_api",

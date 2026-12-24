@@ -72,6 +72,11 @@ MD_LINK_RE = re.compile(
 )
 # Matches reference-style Markdown link definitions: `[id]: target`
 MD_REF_DEF_RE = re.compile(r"(?m)^[ \t]{0,3}\[[^\]]+\]:[ \t]*(<[^>]+>|[^\s]+)")
+# Matches literal Sphinx/reST inline roles that should never leak into built HTML prose
+RAW_SPHINX_ROLE_RE = re.compile(
+    r":(?:py:)?(?:class|func|meth|attr|mod|obj|exc|data|const|ref|doc|any):`[^`]+`"
+)
+_SKIP_PROSE_TAGS = {"script", "style", "pre"}
 
 
 @dataclass(frozen=True)
@@ -87,6 +92,7 @@ class ParsedHTML:
     hrefs: list[tuple[str, str]]  # (tag_desc, raw_href)
     assets: list[tuple[str, str]]  # (tag_desc, raw_src_or_href)
     external: set[str]
+    raw_rst_roles: list[str]
 
 
 class PageParser(HTMLParser):
@@ -98,8 +104,12 @@ class PageParser(HTMLParser):
         self.hrefs: list[tuple[str, str]] = []
         self.assets: list[tuple[str, str]] = []
         self.external: set[str] = set()
+        self.raw_rst_roles: list[str] = []
+        self._skip_prose_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _SKIP_PROSE_TAGS:
+            self._skip_prose_depth += 1
         attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
 
         el_id = attr_map.get("id", "").strip()
@@ -142,6 +152,16 @@ class PageParser(HTMLParser):
             data = attr_map.get("data", "").strip()
             if data:
                 self._record_asset("<object data>", data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _SKIP_PROSE_TAGS and self._skip_prose_depth > 0:
+            self._skip_prose_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_prose_depth > 0 or "`" not in data:
+            return
+        for match in RAW_SPHINX_ROLE_RE.finditer(data):
+            self.raw_rst_roles.append(match.group(0))
 
     def _record_href(self, desc: str, url: str) -> None:
         if _is_external_http(url):
@@ -314,6 +334,7 @@ def check_dist(
             hrefs=parser.hrefs,
             assets=parser.assets,
             external=parser.external,
+            raw_rst_roles=parser.raw_rst_roles,
         )
         rel_src = f"website/dist/{html_path.relative_to(dist_dir).as_posix()}"
         for ext_url in parser.external:
@@ -326,6 +347,15 @@ def check_dist(
 
     for html_path, parsed in parsed_pages.items():
         rel_src = f"website/dist/{html_path.relative_to(dist_dir).as_posix()}"
+
+        for raw_role in parsed.raw_rst_roles:
+            broken.append(
+                BrokenLink(
+                    rel_src,
+                    raw_role,
+                    "raw Sphinx/reST role leaked into built HTML prose",
+                )
+            )
 
         for desc, raw_href in parsed.hrefs:
             links_checked += 1

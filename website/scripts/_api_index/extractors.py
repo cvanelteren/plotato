@@ -84,6 +84,48 @@ def clean_default(val: Any) -> str:
     return r
 
 
+SPHINX_ROLE_RE = re.compile(r":(?:[a-zA-Z0-9_]+:)?([a-zA-Z0-9_-]+):`([^`]+)`")
+RST_DOUBLE_BACKTICK_RE = re.compile(r"(?<!`)``([^`]+)``(?!`)")
+
+
+def clean_rst_inline(text: str) -> str:
+    """Convert Sphinx/reST inline roles and double-backticks into clean Markdown inline code."""
+    if not text:
+        return text
+
+    prose_roles = {
+        "ref",
+        "doc",
+        "term",
+        "pep",
+        "rfc",
+        "kbd",
+        "guilabel",
+        "menuselection",
+    }
+
+    def _replace_role(match: re.Match[str]) -> str:
+        role = match.group(1).lower()
+        body = match.group(2).strip()
+        # Explicit title syntax: :role:`Display Text <target>`
+        explicit = re.match(r"^(.*?)\s*<([^>]+)>$", body)
+        if explicit:
+            label = explicit.group(1).strip() or explicit.group(2).strip()
+        else:
+            if body.startswith("~"):
+                target = body[1:].strip()
+                label = target.rsplit(".", 1)[-1] if "." in target else target
+            else:
+                label = body
+        if role in prose_roles:
+            return label
+        return f"`{label}`"
+
+    cleaned = SPHINX_ROLE_RE.sub(_replace_role, text)
+    cleaned = RST_DOUBLE_BACKTICK_RE.sub(r"`\1`", cleaned)
+    return cleaned
+
+
 def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
     """Return (summary, full_desc, param_docs_from_doc, returns_str)."""
     if not doc:
@@ -92,7 +134,7 @@ def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
     summary = ""
     for ln in lines:
         if ln.strip():
-            summary = ln.strip().replace("``", "`")
+            summary = clean_rst_inline(ln.strip())
             break
     # Extract Parameters / Returns if NumPy-style sections exist
     param_docs: dict[str, str] = {}
@@ -100,12 +142,24 @@ def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
     desc_lines: list[str] = []
     section = "desc"
     cur_param = ""
+    section_names = (
+        "Parameters",
+        "Returns",
+        "Yields",
+        "Raises",
+        "Notes",
+        "Example",
+        "Examples",
+        "See Also",
+        "Attributes",
+    )
     for i, raw in enumerate(lines):
         s = raw.strip()
         if (
-            s in ("Parameters", "Returns", "Notes", "Examples")
+            s in section_names
             and i + 1 < len(lines)
             and set(lines[i + 1].strip()) <= {"-"}
+            and len(lines[i + 1].strip()) >= 3
         ):
             section = s.lower()
             cur_param = ""
@@ -124,7 +178,9 @@ def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
             if s:
                 returns_str = (returns_str + " " + s).strip()
 
-    full_desc = "\n".join(desc_lines).strip().replace("``", "`")
+    full_desc = clean_rst_inline("\n".join(desc_lines).strip())
+    param_docs = {k: clean_rst_inline(v) for k, v in param_docs.items()}
+    returns_str = clean_rst_inline(returns_str)
     if len(summary) > 155:
         summary = summary[:152].rstrip() + "..."
     return summary, full_desc, param_docs, returns_str
