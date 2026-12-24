@@ -20,6 +20,9 @@ from .config import (
 )
 from .curated import CURATED_EXAMPLES
 from .extractors import (
+    RST_DOUBLE_BACKTICK_RE,
+    SPHINX_ROLE_RE,
+    clean_rst_inline,
     extract_c_abi,
     extract_julia_api,
     extract_python_api,
@@ -591,6 +594,21 @@ def preserve_curated_fields(
             entry["full_desc"] = prev_full_desc
 
 
+def sanitize_entries_rst(entries: list[dict[str, Any]]) -> None:
+    """Ensure every entry's text fields have zero raw Sphinx roles or reST double-backticks."""
+    for entry in entries:
+        for field in ("desc", "full_desc", "returns"):
+            val = entry.get(field)
+            if isinstance(val, str) and val:
+                cleaned = clean_rst_inline(val)
+                if field == "desc" and len(cleaned) > 155:
+                    cleaned = cleaned[:152].rstrip() + "..."
+                entry[field] = cleaned
+        for param in entry.get("params", []):
+            if isinstance(param, dict) and isinstance(param.get("desc"), str):
+                param["desc"] = clean_rst_inline(param["desc"])
+
+
 def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
     py = extract_python_api()
     projs = extract_projections()
@@ -612,6 +630,7 @@ def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
         seen.add(s)
 
     preserve_curated_fields(all_entries, existing)
+    sanitize_entries_rst(all_entries)
 
     return {
         "counts": {
@@ -735,6 +754,47 @@ def check_api_docs() -> int:
             f"api_reference.json is out of date with generate_api_index.py "
             f"(disk={on_disk.get('counts', {}).get('all')}, expected={expected['counts']['all']}, "
             f"+{len(added)} new, -{len(removed)} removed). Re-run website/scripts/generate_api_index.py."
+        )
+
+    # 4. Verify zero raw Sphinx/reST inline roles or double-backticks remain in api_reference.json
+    rst_violations: list[str] = []
+    disk_entries = (
+        disk_py.get("axes", [])
+        + disk_py.get("figure", [])
+        + disk_py.get("top_level", [])
+        + on_disk.get("projections", [])
+        + on_disk.get("rust", [])
+        + on_disk.get("julia", [])
+        + on_disk.get("c_abi", [])
+    )
+    for entry in disk_entries:
+        slug = entry.get("slug", "<unknown>")
+        for field in ("desc", "full_desc", "returns", "signature"):
+            val = entry.get(field, "")
+            if isinstance(val, str):
+                m_role = SPHINX_ROLE_RE.search(val)
+                if m_role:
+                    rst_violations.append(f"{slug}.{field}: {m_role.group(0)}")
+                m_dbl = RST_DOUBLE_BACKTICK_RE.search(val)
+                if m_dbl:
+                    rst_violations.append(f"{slug}.{field}: {m_dbl.group(0)}")
+        for param in entry.get("params", []):
+            pdesc = param.get("desc", "") if isinstance(param, dict) else ""
+            if isinstance(pdesc, str):
+                m_role = SPHINX_ROLE_RE.search(pdesc)
+                if m_role:
+                    rst_violations.append(
+                        f"{slug}.params[{param.get('name')}]: {m_role.group(0)}"
+                    )
+                m_dbl = RST_DOUBLE_BACKTICK_RE.search(pdesc)
+                if m_dbl:
+                    rst_violations.append(
+                        f"{slug}.params[{param.get('name')}]: {m_dbl.group(0)}"
+                    )
+    if rst_violations:
+        errors.append(
+            f"Raw Sphinx/reST markup found in api_reference.json ({len(rst_violations)}): "
+            f"{', '.join(rst_violations[:10])}"
         )
 
     if errors:
