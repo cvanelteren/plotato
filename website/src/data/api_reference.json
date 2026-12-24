@@ -745,8 +745,8 @@
         "kind": "class",
         "signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
         "full_signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
-        "desc": "Single publication or accessibility finding emitted by :meth:`Figure.check`.",
-        "full_desc": "Single publication or accessibility finding emitted by :meth:`Figure.check`.\n\nIndividual publication lint diagnostic inside `CheckReport.findings` with `code`, `severity`, `category`, `message`, `axes_index`, `suggestion`, and `details`.",
+        "desc": "Single publication or accessibility finding emitted by `Figure.check`.",
+        "full_desc": "Single publication or accessibility finding emitted by `Figure.check`.\n\nIndividual publication lint diagnostic inside `CheckReport.findings` with `code`, `severity`, `category`, `message`, `axes_index`, `suggestion`, and `details`.",
         "params": [
           {
             "name": "code",
@@ -805,8 +805,8 @@
         "kind": "class",
         "signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
         "full_signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
-        "desc": "Structured publication & accessibility audit report returned by :meth:`Figure.check`.",
-        "full_desc": "Structured publication & accessibility audit report returned by :meth:`Figure.check`.\n\nStructured publication & accessibility audit report returned by `fig.check(...)`, featuring `.ok`, `.score`, `.findings`, `.errors`, `.warnings`, `.to_dict()`, `.to_json()`, and rich Jupyter HTML rendering.",
+        "desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
+        "full_desc": "Structured publication & accessibility audit report returned by `Figure.check`.\n\nStructured publication & accessibility audit report returned by `fig.check(...)`, featuring `.ok`, `.score`, `.findings`, `.errors`, `.warnings`, `.to_dict()`, `.to_json()`, and rich Jupyter HTML rendering.",
         "params": [
           {
             "name": "ok",
@@ -1777,7 +1777,7 @@
             "name": "col_wrap",
             "type": "int | None",
             "default": "None",
-            "desc": "Wrap the column facet variable at this width to form a multi-row grid. Cannot be combined with ``row``."
+            "desc": "Wrap the column facet variable at this width to form a multi-row grid. Cannot be combined with `row`."
           },
           {
             "name": "row_order",
@@ -1831,19 +1831,19 @@
             "name": "margin_titles",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, display column titles along the top margin and row titles along the right margin using Plotato's native grid super-labels instead of repeating ``row | col`` titles above every panel."
+            "desc": "When `True`, display column titles along the top margin and row titles along the right margin using Plotato's native grid super-labels instead of repeating `row | col` titles above every panel."
           },
           {
             "name": "dropna",
             "type": "bool",
             "default": "True",
-            "desc": "Drop missing values (``NaN``, ``None``, ``NaT``, ``pd.NA``) from facet and hue levels and plotted variables. When ``False``, missing facet or hue values are grouped into a ``\"NaN\"`` level."
+            "desc": "Drop missing values (`NaN`, `None`, `NaT`, `pd.NA`) from facet and hue levels and plotted variables. When `False`, missing facet or hue values are grouped into a `\"NaN\"` level."
           },
           {
             "name": "abc",
             "type": "bool | str",
             "default": "False",
-            "desc": "Panel lettering style (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``). Applied only to active facet panels (never to hidden trailing cells)."
+            "desc": "Panel lettering style (e.g. `True`, `\"a.\"`, `\"(a)\"`). Applied only to active facet panels (never to hidden trailing cells)."
           },
           {
             "name": "suptitle",
@@ -1879,7 +1879,7 @@
             "name": "aspect",
             "type": "float | None",
             "default": "None",
-            "desc": "Panel aspect ratio (width / height) forwarded to :func:`plotato.subplots`."
+            "desc": "Panel aspect ratio (width / height) forwarded to `plotato.subplots`."
           },
           {
             "name": "subplot_kw",
@@ -4159,7 +4159,7 @@
             "name": "facecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Embed stage background override. ``None`` (default) uses the adaptive host theme (transparent outer background, light/dark-aware chrome and toolbar); e.g. ``\"white\"`` forces an opaque stage."
+            "desc": "Embed stage background override. `None` (default) uses the adaptive host theme (transparent outer background, light/dark-aware chrome and toolbar); e.g. `\"white\"` forces an opaque stage."
           },
           {
             "name": "**kwargs",
@@ -4782,7 +4782,7 @@
         "signature": "plt.Spacer()",
         "full_signature": "plt.Spacer()",
         "desc": "Empty spacer cell for patchwork figure composition.",
-        "full_desc": "Empty spacer cell for patchwork figure composition.\n\nUse :func:`spacer` (or `None`) inside :func:`compose` or with `|` / `/`\noperators to reserve an empty grid cell without creating axes.",
+        "full_desc": "Empty spacer cell for patchwork figure composition.\n\nUse `spacer` (or `None`) inside `compose` or with `|` / `/`\noperators to reserve an empty grid cell without creating axes.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.Spacer()",
@@ -5285,7 +5285,7 @@
             "name": "labels",
             "type": "Sequence[str]",
             "default": "",
-            "desc": "Label strings corresponding to each ``(x, y)`` point."
+            "desc": "Label strings corresponding to each `(x, y)` point."
           },
           {
             "name": "**kwargs",
@@ -6043,10 +6043,10 @@
             "name": "scale",
             "type": "float | None",
             "default": "None",
-            "desc": "Optional fixed simplex sum (e.g. ``1.0`` or ``100.0``). When ``None``, each point is normalized by its own ``t + l + r`` sum."
+            "desc": "Optional fixed simplex sum (e.g. `1.0` or `100.0`). When `None`, each point is normalized by its own `t + l + r` sum."
           }
         ],
-        "returns": "(x, y) : tuple of numpy.ndarray Cartesian coordinates inside ``x in [0, 1]``, ``y in [0, sqrt(3)/2]``.",
+        "returns": "(x, y) : tuple of numpy.ndarray Cartesian coordinates inside `x in [0, 1]`, `y in [0, sqrt(3)/2]`.",
         "example": "import plotato as plt\n\nresult = plt.barycentric_to_cartesian(t, l)",
         "icon": ""
       },
@@ -6713,13 +6713,13 @@
             "name": "colors",
             "type": "Sequence[Any] | str",
             "default": "",
-            "desc": "List of hex/named/RGB colors, or a built-in Plotato color cycle name (e.g. ``\"okabe_ito\"``, ``\"colorblind\"``, ``\"tab10\"``)."
+            "desc": "List of hex/named/RGB colors, or a built-in Plotato color cycle name (e.g. `\"okabe_ito\"`, `\"colorblind\"`, `\"tab10\"`)."
           },
           {
             "name": "severity",
             "type": "float",
             "default": "1.0",
-            "desc": "CVD severity in ``[0.0, 1.0]``."
+            "desc": "CVD severity in `[0.0, 1.0]`."
           },
           {
             "name": "min_delta_e",
@@ -7274,38 +7274,38 @@
         "kind": "function",
         "signature": "plt.compose(layout, width_ratios=None, height_ratios=None, abc=None, abcloc=None, suptitle=None, coll, ...)",
         "full_signature": "plt.compose(layout, width_ratios=None, height_ratios=None, abc=None, abcloc=None, suptitle=None, collect_legends=None, wspace=None, hspace=None, figsize=None, align_labels=None, align_row_titles=None, share_x=None, share_y=None)",
-        "desc": "Compose multiple :class:`~plotato.Figure` objects into a unified publication plate.",
-        "full_desc": "Compose multiple :class:`~plotato.Figure` objects into a unified publication plate.\n\nComposition is strictly non-destructive: all input figures (including pending queued\nguides and live arrows) remain intact and reusable.",
+        "desc": "Compose multiple `Figure` objects into a unified publication plate.",
+        "full_desc": "Compose multiple `Figure` objects into a unified publication plate.\n\nComposition is strictly non-destructive: all input figures (including pending queued\nguides and live arrows) remain intact and reusable.",
         "params": [
           {
             "name": "layout",
             "type": "Any",
             "default": "",
-            "desc": "Layout specification: - A 2D list of rows ``[[fig_a, fig_b], [fig_c]]`` (supports jagged rows, :func:`spacer`, ``None``, and nested :class:`ComposeGroup` nodes), - A 1D list ``[fig_a, fig_b]`` (horizontal stack), - A single :class:`~plotato.Figure` or :class:`ComposeGroup`."
+            "desc": "Layout specification: - A 2D list of rows `[[fig_a, fig_b], [fig_c]]` (supports jagged rows, `spacer`, `None`, and nested `ComposeGroup` nodes), - A 1D list `[fig_a, fig_b]` (horizontal stack), - A single `Figure` or `ComposeGroup`."
           },
           {
             "name": "width_ratios",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "Relative horizontal weights for columns (all values must be finite and ``> 0``)."
+            "desc": "Relative horizontal weights for columns (all values must be finite and `> 0`)."
           },
           {
             "name": "height_ratios",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "Relative vertical weights for rows (all values must be finite and ``> 0``)."
+            "desc": "Relative vertical weights for rows (all values must be finite and `> 0`)."
           },
           {
             "name": "abc",
             "type": "bool | str | None",
             "default": "None",
-            "desc": "Automatic panel lettering style (e.g. ``True`` -> ``\"a\"``, ``\"(a)\"``, ``\"A.\"``)."
+            "desc": "Automatic panel lettering style (e.g. `True` -> `\"a\"`, `\"(a)\"`, `\"A.\"`)."
           },
           {
             "name": "abcloc",
             "type": "str | None",
             "default": "None",
-            "desc": "Panel label location (e.g. ``\"ul\"``, ``\"l\"``, ``\"ur\"``)."
+            "desc": "Panel label location (e.g. `\"ul\"`, `\"l\"`, `\"ur\"`)."
           },
           {
             "name": "suptitle",
@@ -7317,7 +7317,7 @@
             "name": "collect_legends",
             "type": "bool | str | None",
             "default": "None",
-            "desc": "When ``True`` (defaults to ``\"bottom\"``) or a side string (``\"b\"``, ``\"r\"``, ``\"t\"``, ``\"l\"``), collects explicit legends and labeled series across child figures, deduplicates matching swatches, removes collected per-axes legends, and emits one unified figure legend."
+            "desc": "When `True` (defaults to `\"bottom\"`) or a side string (`\"b\"`, `\"r\"`, `\"t\"`, `\"l\"`), collects explicit legends and labeled series across child figures, deduplicates matching swatches, removes collected per-axes legends, and emits one unified figure legend."
           },
           {
             "name": "wspace",
@@ -7335,7 +7335,7 @@
             "name": "figsize",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "Explicit composed figure size ``(width_in, height_in)`` in inches."
+            "desc": "Explicit composed figure size `(width_in, height_in)` in inches."
           },
           {
             "name": "align_labels",
@@ -7362,7 +7362,7 @@
             "desc": ""
           }
         ],
-        "returns": "Figure A new unified :class:`~plotato.Figure` ready for rendering, styling, or :meth:`~plotato.Figure.apply_journal`.",
+        "returns": "Figure A new unified `Figure` ready for rendering, styling, or `apply_journal`.",
         "example": "import plotato as plt\n\nresult = plt.compose(layout)",
         "icon": ""
       },
@@ -7790,7 +7790,7 @@
             "name": "radius",
             "type": "float",
             "default": "0.06",
-            "desc": "Corner rounding fraction relative to card dimensions, safely clamped to ``0.45 * min(width, height)`` and aspect-compensated in points so corners remain visually circular."
+            "desc": "Corner rounding fraction relative to card dimensions, safely clamped to `0.45 * min(width, height)` and aspect-compensated in points so corners remain visually circular."
           },
           {
             "name": "facecolor",
@@ -7814,7 +7814,7 @@
             "name": "accent_side",
             "type": "str",
             "default": "'left'",
-            "desc": "Placement of the optional ``accent`` stripe inside the card edge."
+            "desc": "Placement of the optional `accent` stripe inside the card edge."
           },
           {
             "name": "title_color",
@@ -7874,7 +7874,7 @@
             "name": "alpha",
             "type": "float",
             "default": "0.96",
-            "desc": "Card surface opacity in ``[0, 1]``."
+            "desc": "Card surface opacity in `[0, 1]`."
           },
           {
             "name": "linewidth",
@@ -7886,19 +7886,19 @@
             "name": "coords",
             "type": "str",
             "default": "'data'",
-            "desc": "Coordinate space for ``(x, y, width, height)``."
+            "desc": "Coordinate space for `(x, y, width, height)`."
           },
           {
             "name": "wrap_chars",
             "type": "int | None",
             "default": "None",
-            "desc": "Explicit maximum characters per line for ``body`` text. When ``None``, inferred automatically from the card's inner point width."
+            "desc": "Explicit maximum characters per line for `body` text. When `None`, inferred automatically from the card's inner point width."
           },
           {
             "name": "zorder",
             "type": "int",
             "default": "20",
-            "desc": "Drawing order hint stored on the returned :class:`CardHandle`."
+            "desc": "Drawing order hint stored on the returned `CardHandle`."
           }
         ],
         "returns": "CardHandle Handle storing the card's logical bounds, resolved data bounds, and text metadata.",
@@ -8070,37 +8070,37 @@
             "name": "format",
             "type": "str | None",
             "default": "None",
-            "desc": "Display format (``\"svg\"``, ``\"png\"``, ``\"retina\"``, ``\"pdf\"``, ``\"html\"``, ``\"auto\"``). Defaults to ``\"html\"`` when ``interactive=True``, else ``QUARTO_FIG_FORMAT``, else ``\"svg\"``."
+            "desc": "Display format (`\"svg\"`, `\"png\"`, `\"retina\"`, `\"pdf\"`, `\"html\"`, `\"auto\"`). Defaults to `\"html\"` when `interactive=True`, else `QUARTO_FIG_FORMAT`, else `\"svg\"`."
           },
           {
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "Output DPI override (defaults to ``QUARTO_FIG_DPI`` or journal DPI)."
+            "desc": "Output DPI override (defaults to `QUARTO_FIG_DPI` or journal DPI)."
           },
           {
             "name": "interactive",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, emit interactive HTML embeds (with vector SVG and PNG fallbacks in ``_repr_mimebundle_`` for PDF/Typst/DOCX targets)."
+            "desc": "When `True`, emit interactive HTML embeds (with vector SVG and PNG fallbacks in `_repr_mimebundle_` for PDF/Typst/DOCX targets)."
           },
           {
             "name": "include_js_once",
             "type": "bool",
             "default": "True",
-            "desc": "When ``True`` in interactive mode, emit the shared Plotato JS runtime once per rendered document instead of duplicating it in every figure."
+            "desc": "When `True` in interactive mode, emit the shared Plotato JS runtime once per rendered document instead of duplicating it in every figure."
           },
           {
             "name": "journal",
             "type": "str | None",
             "default": "None",
-            "desc": "Optional Plotato journal preset name (e.g. ``\"nature\"``, ``\"ieee\"``, ``\"science\"``) applied to ``rc`` typography and sizing defaults."
+            "desc": "Optional Plotato journal preset name (e.g. `\"nature\"`, `\"ieee\"`, `\"science\"`) applied to `rc` typography and sizing defaults."
           },
           {
             "name": "columns",
             "type": "float",
             "default": "1.0",
-            "desc": "Column span passed to :func:`plotato.journal_preset` when ``journal`` is specified."
+            "desc": "Column span passed to `plotato.journal_preset` when `journal` is specified."
           },
           {
             "name": "width",
@@ -8118,7 +8118,7 @@
             "name": "env",
             "type": "Mapping[str, str] | None",
             "default": "None",
-            "desc": "Optional environment mapping used instead of ``os.environ`` (useful for testing)."
+            "desc": "Optional environment mapping used instead of `os.environ` (useful for testing)."
           }
         ],
         "returns": "Summary dict of resolved Quarto configuration values.",
@@ -8400,13 +8400,13 @@
             "name": "kind",
             "type": "str",
             "default": "'scatter'",
-            "desc": "Plot geometry. Supported kinds: ``\"scatter\"``, ``\"line\"``/``\"plot\"``, ``\"bar\"``, ``\"barh\"``, ``\"hist\"``, ``\"kde\"``, ``\"box\"``/``\"boxplot\"``, ``\"violin\"``/``\"violinplot\"``, ``\"strip\"``/``\"stripplot\"``, ``\"ecdf\"``, ``\"hexbin\"``, ``\"reg\"``/``\"regplot\"``, ``\"area\"``, ``\"step\"``, ``\"stem\"``."
+            "desc": "Plot geometry. Supported kinds: `\"scatter\"`, `\"line\"`/`\"plot\"`, `\"bar\"`, `\"barh\"`, `\"hist\"`, `\"kde\"`, `\"box\"`/`\"boxplot\"`, `\"violin\"`/`\"violinplot\"`, `\"strip\"`/`\"stripplot\"`, `\"ecdf\"`, `\"hexbin\"`, `\"reg\"`/`\"regplot\"`, `\"area\"`, `\"step\"`, `\"stem\"`."
           },
           {
             "name": "col_wrap",
             "type": "int | None",
             "default": "None",
-            "desc": "Wrap column facets after this many panels per row. Cannot be used with ``row``."
+            "desc": "Wrap column facets after this many panels per row. Cannot be used with `row`."
           },
           {
             "name": "row_order",
@@ -8430,7 +8430,7 @@
             "name": "palette",
             "type": "Any",
             "default": "None",
-            "desc": "Color palette for ``hue`` levels."
+            "desc": "Color palette for `hue` levels."
           },
           {
             "name": "share",
@@ -8454,25 +8454,25 @@
             "name": "legend",
             "type": "bool",
             "default": "True",
-            "desc": "Whether to add a single shared figure-level legend when ``hue`` is set."
+            "desc": "Whether to add a single shared figure-level legend when `hue` is set."
           },
           {
             "name": "legend_loc",
             "type": "str",
             "default": "'r'",
-            "desc": "Location for the shared figure-level legend (e.g. ``\"r\"``, ``\"b\"``)."
+            "desc": "Location for the shared figure-level legend (e.g. `\"r\"`, `\"b\"`)."
           },
           {
             "name": "legend_title",
             "type": "str | None",
             "default": "None",
-            "desc": "Custom title for the shared legend (defaults to ``hue``)."
+            "desc": "Custom title for the shared legend (defaults to `hue`)."
           },
           {
             "name": "title_template",
             "type": "str | None",
             "default": "None",
-            "desc": "Custom facet title template supporting ``{row_var}``, ``{row_name}``, ``{col_var}``, and ``{col_name}``."
+            "desc": "Custom facet title template supporting `{row_var}`, `{row_name}`, `{col_var}`, and `{col_name}`."
           },
           {
             "name": "margin_titles",
@@ -8490,7 +8490,7 @@
             "name": "abc",
             "type": "bool | str",
             "default": "False",
-            "desc": "Panel lettering style (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``)."
+            "desc": "Panel lettering style (e.g. `True`, `\"a.\"`, `\"(a)\"`)."
           },
           {
             "name": "suptitle",
@@ -8532,7 +8532,7 @@
             "name": "figsize",
             "type": "tuple[Any, Any] | None",
             "default": "None",
-            "desc": "Explicit figure size. **plot_kwargs Extra keyword arguments forwarded to the underlying ``Axes`` plotting method."
+            "desc": "Explicit figure size. **plot_kwargs Extra keyword arguments forwarded to the underlying `Axes` plotting method."
           },
           {
             "name": "**plot_kwargs",
@@ -8580,7 +8580,7 @@
             "name": "theme",
             "type": "str | None",
             "default": "None",
-            "desc": "Named Plotato theme (e.g. ``\"default\"``, ``\"dark\"``, ``\"nature\"``)."
+            "desc": "Named Plotato theme (e.g. `\"default\"`, `\"dark\"`, `\"nature\"`)."
           },
           {
             "name": "facecolor",
@@ -8967,7 +8967,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Figure Configured figure ready for ``fig.subplots(...)`` or ``fig.add_subplot(...)``. Example >>> fig = plt.figure(refwidth=2.8, share=True) >>> axs = fig.subplots(1, 2)",
+        "returns": "Figure Configured figure ready for `fig.subplots(...)` or `fig.add_subplot(...)`. Example >>> fig = plt.figure(refwidth=2.8, share=True) >>> axs = fig.subplots(1, 2)",
         "example": "import plotato as plt\nimport numpy as np\n\nfig = plt.figure(refwidth=3.2, theme=\"light\", suptitle=\"Signal\")\nax = fig.subplots()\nx = np.linspace(0.0, 6.28, 100)\nax.plot(x, np.sin(x), color=\"#16A34A\")\nfig.save(\"figure.png\")",
         "icon": ""
       },
@@ -9390,8 +9390,8 @@
         "kind": "function",
         "signature": "plt.is_quarto_enabled()",
         "full_signature": "plt.is_quarto_enabled()",
-        "desc": "Return `True` when :func:`enable_quarto` is currently active.",
-        "full_desc": "Return `True` when :func:`enable_quarto` is currently active.\n\nReturn True while enable_quarto() is active in the current Python session.",
+        "desc": "Return `True` when `enable_quarto` is currently active.",
+        "full_desc": "Return `True` when `enable_quarto` is currently active.\n\nReturn True while enable_quarto() is active in the current Python session.",
         "params": [],
         "returns": "bool indicating whether Quarto mode is enabled.",
         "example": "import plotato as plt\n\nactive = plt.is_quarto_enabled()",
@@ -9431,19 +9431,19 @@
             "name": "name",
             "type": "str",
             "default": "",
-            "desc": "Canonical journal name (``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"ieee\"``, ``\"aps\"``, ``\"cell\"``, ``\"lancet\"``, ``\"nejm\"``) or alias (e.g. ``\"prl\"``)."
+            "desc": "Canonical journal name (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) or alias (e.g. `\"prl\"`)."
           },
           {
             "name": "columns",
             "type": "float",
             "default": "1.0",
-            "desc": "Column span (typically ``1``, ``1.5``, or ``2``)."
+            "desc": "Column span (typically `1`, `1.5`, or `2`)."
           },
           {
             "name": "aspect",
             "type": "float | None",
             "default": "None",
-            "desc": "Optional figure width-to-height ratio (``width / height``)."
+            "desc": "Optional figure width-to-height ratio (`width / height`)."
           }
         ],
         "returns": "Dictionary of exact physical dimensions and typography parameters.",
@@ -10328,7 +10328,7 @@
         "signature": "plt.quarto",
         "full_signature": "plt.quarto",
         "desc": "Native Quarto integration for Plotato figures and `FacetGrid` objects.",
-        "full_desc": "Native Quarto integration for Plotato figures and `FacetGrid` objects.\n\nSupports:\n- Automatic parsing and strict validation of Quarto's `QUARTO_FIG_WIDTH`,\n  `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`, and `QUARTO_FIG_FORMAT`\n  environment variables (:func:`quarto_figure_options`).\n- One-line Quarto session setup (:func:`enable_quarto`) with optional journal\n  presets and interactive HTML mode.\n- Multi-target rich MIME display (:func:`quarto_embed`) that emits the shared\n  interactive JS runtime (:func:`plotato.embed_html_runtime_js`) once per\n  rendered Quarto HTML document while falling back cleanly to vector PDF/SVG\n  or raster PNG for PDF, Typst, and DOCX outputs.\n\nSubmodule containing Plotato's native Quarto helpers: enable_quarto, disable_quarto, is_quarto_enabled, quarto_embed, QuartoEmbed, quarto_figure_options, and reset_quarto_runtime.",
+        "full_desc": "Native Quarto integration for Plotato figures and `FacetGrid` objects.\n\nSupports:\n- Automatic parsing and strict validation of Quarto's `QUARTO_FIG_WIDTH`,\n  `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`, and `QUARTO_FIG_FORMAT`\n  environment variables (`quarto_figure_options`).\n- One-line Quarto session setup (`enable_quarto`) with optional journal\n  presets and interactive HTML mode.\n- Multi-target rich MIME display (`quarto_embed`) that emits the shared\n  interactive JS runtime (`plotato.embed_html_runtime_js`) once per\n  rendered Quarto HTML document while falling back cleanly to vector PDF/SVG\n  or raster PNG for PDF, Typst, and DOCX outputs.\n\nSubmodule containing Plotato's native Quarto helpers: enable_quarto, disable_quarto, is_quarto_enabled, quarto_embed, QuartoEmbed, quarto_figure_options, and reset_quarto_runtime.",
         "params": [],
         "returns": "The plotato.quarto module.",
         "example": "import plotato as plt\n\nopts = plt.quarto.quarto_figure_options()",
@@ -10357,13 +10357,13 @@
             "name": "include_js",
             "type": "bool | None",
             "default": "None",
-            "desc": "``None`` (default) emits the shared JS runtime on the first embed in the session and skips it on subsequent embeds. Pass ``True`` to always inline the runtime or ``False`` to omit it."
+            "desc": "`None` (default) emits the shared JS runtime on the first embed in the session and skips it on subsequent embeds. Pass `True` to always inline the runtime or `False` to omit it."
           },
           {
             "name": "facecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Optional container background color override (e.g. ``\"transparent\"``)."
+            "desc": "Optional container background color override (e.g. `\"transparent\"`)."
           },
           {
             "name": "width",
@@ -10381,7 +10381,7 @@
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "DPI used for raster PNG fallbacks (defaults to ``QUARTO_FIG_DPI`` or the figure DPI)."
+            "desc": "DPI used for raster PNG fallbacks (defaults to `QUARTO_FIG_DPI` or the figure DPI)."
           }
         ],
         "returns": "A QuartoEmbed wrapper exposing _repr_mimebundle_, _repr_html_, _repr_svg_, _repr_png_, and _repr_pdf_.",
@@ -10399,7 +10399,7 @@
         "signature": "plt.quarto_figure_options(env=None)",
         "full_signature": "plt.quarto_figure_options(env=None)",
         "desc": "Read and validate active Quarto figure environment variables.",
-        "full_desc": "Read and validate active Quarto figure environment variables.\n\nInspects `QUARTO_FIG_WIDTH`, `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`,\nand `QUARTO_FIG_FORMAT` from `os.environ` (or the provided `env`\nmapping). Empty strings are treated as unset. Invalid, non-positive, or\nnon-finite values raise :class:`ValueError`.\n\nRead and strictly validate QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT environment variables.",
+        "full_desc": "Read and validate active Quarto figure environment variables.\n\nInspects `QUARTO_FIG_WIDTH`, `QUARTO_FIG_HEIGHT`, `QUARTO_FIG_DPI`,\nand `QUARTO_FIG_FORMAT` from `os.environ` (or the provided `env`\nmapping). Empty strings are treated as unset. Invalid, non-positive, or\nnon-finite values raise `ValueError`.\n\nRead and strictly validate QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT environment variables.",
         "params": [
           {
             "name": "env",
@@ -10798,7 +10798,7 @@
             "name": "default",
             "type": "bool",
             "default": "False",
-            "desc": "If ``True`` (or if no ``paths`` are supplied), also scan standard user font directories (``~/.plotato/fonts`` and ``~/.ultraplot/fonts``) when present."
+            "desc": "If `True` (or if no `paths` are supplied), also scan standard user font directories (`~/.plotato/fonts` and `~/.ultraplot/fonts`) when present."
           }
         ],
         "returns": "int Total number of newly registered font files.",
@@ -10900,7 +10900,7 @@
         "signature": "plt.reset_quarto_runtime()",
         "full_signature": "plt.reset_quarto_runtime()",
         "desc": "Reset the per-document interactive JS runtime emission flag.",
-        "full_desc": "Reset the per-document interactive JS runtime emission flag.\n\nCall this between rendered documents (or in tests) so the next\n:func:`quarto_embed` or interactive Quarto figure emits the shared\n`plotato.embed_html_runtime_js()` script tag once again.\n\nReset the per-document shared JS runtime emission flag so the next interactive Quarto figure emits the runtime script tag once again.",
+        "full_desc": "Reset the per-document interactive JS runtime emission flag.\n\nCall this between rendered documents (or in tests) so the next\n`quarto_embed` or interactive Quarto figure emits the shared\n`plotato.embed_html_runtime_js()` script tag once again.\n\nReset the per-document shared JS runtime emission flag so the next interactive Quarto figure emits the runtime script tag once again.",
         "params": [],
         "returns": "None.",
         "example": "import plotato as plt\n\nplt.reset_quarto_runtime()",
@@ -11780,31 +11780,31 @@
             "name": "color_or_image",
             "type": "Any",
             "default": "",
-            "desc": "- Hex / named / cycle color string (e.g. ``\"#dc1e1e\"``, ``\"crimson\"``) -> returns simulated hex ``str``. - RGB / RGBA tuple (int ``0..255`` or float ``0..1``) -> returns simulated tuple of matching type. - ``(H, W, 3)`` or ``(H, W, 4)`` NumPy array (``uint8`` or float ``[0, 1]``) -> returns simulated array. - :class:`plotato.Figure` -> returns simulated PNG ``bytes`` (and writes to ``save`` if provided)."
+            "desc": "- Hex / named / cycle color string (e.g. `\"#dc1e1e\"`, `\"crimson\"`) -> returns simulated hex `str`. - RGB / RGBA tuple (int `0..255` or float `0..1`) -> returns simulated tuple of matching type. - `(H, W, 3)` or `(H, W, 4)` NumPy array (`uint8` or float `[0, 1]`) -> returns simulated array. - `plotato.Figure` -> returns simulated PNG `bytes` (and writes to `save` if provided)."
           },
           {
             "name": "kind",
             "type": "str",
             "default": "'deuteranopia'",
-            "desc": "CVD type (also accepts ``\"protan\"``, ``\"deutan\"``, ``\"tritan\"``, ``\"grayscale\"``)."
+            "desc": "CVD type (also accepts `\"protan\"`, `\"deutan\"`, `\"tritan\"`, `\"grayscale\"`)."
           },
           {
             "name": "severity",
             "type": "float",
             "default": "1.0",
-            "desc": "Deficiency severity in ``[0.0, 1.0]`` (``0.0`` = normal vision, ``1.0`` = full dichromacy)."
+            "desc": "Deficiency severity in `[0.0, 1.0]` (`0.0` = normal vision, `1.0` = full dichromacy)."
           },
           {
             "name": "dpi",
             "type": "float",
             "default": "150.0",
-            "desc": "Raster resolution when ``color_or_image`` is a :class:`plotato.Figure`."
+            "desc": "Raster resolution when `color_or_image` is a `plotato.Figure`."
           },
           {
             "name": "save",
             "type": "str | None",
             "default": "None",
-            "desc": "Output PNG file path when ``color_or_image`` is a :class:`plotato.Figure`."
+            "desc": "Output PNG file path when `color_or_image` is a `plotato.Figure`."
           }
         ],
         "returns": "Simulated hex string, RGB/RGBA tuple, NumPy array, or PNG bytes matching the input type.",
@@ -11989,8 +11989,8 @@
         "kind": "function",
         "signature": "plt.spacer()",
         "full_signature": "plt.spacer()",
-        "desc": "Return an empty :class:`Spacer` cell for patchwork figure composition.",
-        "full_desc": "Return an empty :class:`Spacer` cell for patchwork figure composition.",
+        "desc": "Return an empty `Spacer` cell for patchwork figure composition.",
+        "full_desc": "Return an empty `Spacer` cell for patchwork figure composition.",
         "params": [],
         "returns": "Spacer",
         "example": "import plotato as plt\n\nresult = plt.spacer()",
@@ -12223,25 +12223,25 @@
             "name": "nrows",
             "type": "Any",
             "default": "1",
-            "desc": "Number of rows, a 2D integer/string mosaic array, or a ``GridSpec``."
+            "desc": "Number of rows, a 2D integer/string mosaic array, or a `GridSpec`."
           },
           {
             "name": "ncols",
             "type": "int",
             "default": "1",
-            "desc": "Number of columns (ignored when ``nrows`` or ``array`` is a mosaic)."
+            "desc": "Number of columns (ignored when `nrows` or `array` is a mosaic)."
           },
           {
             "name": "array",
             "type": "Any",
             "default": "None",
-            "desc": "Explicit mosaic specification (e.g. ``[[1, 1], [2, 3]]``)."
+            "desc": "Explicit mosaic specification (e.g. `[[1, 1], [2, 3]]`)."
           },
           {
             "name": "squeeze",
             "type": "bool",
             "default": "True",
-            "desc": "When ``True``, a single subplot returns ``(fig, ax)``; when ``False``, always returns ``(fig, SubplotGrid)``."
+            "desc": "When `True`, a single subplot returns `(fig, ax)`; when `False`, always returns `(fig, SubplotGrid)`."
           },
           {
             "name": "width_ratios",
@@ -12565,7 +12565,7 @@
             "name": "proj",
             "type": "Any",
             "default": "None",
-            "desc": "Projection(s) such as ``\"polar\"``, ``\"3d\"``, ``\"ternary\"``, ``\"robinson\"``, ``\"ortho\"``."
+            "desc": "Projection(s) such as `\"polar\"`, `\"3d\"`, `\"ternary\"`, `\"robinson\"`, `\"ortho\"`."
           },
           {
             "name": "projection",
@@ -12655,7 +12655,7 @@
             "name": "abc",
             "type": "bool | int | str | None",
             "default": "None",
-            "desc": "Auto-label subplots (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``)."
+            "desc": "Auto-label subplots (e.g. `True`, `\"a.\"`, `\"(a)\"`)."
           },
           {
             "name": "abcloc",
@@ -13513,19 +13513,19 @@
             "name": "since",
             "type": "str | None",
             "default": "None",
-            "desc": "Version in which ``old`` was deprecated."
+            "desc": "Version in which `old` was deprecated."
           },
           {
             "name": "remove_in",
             "type": "str | None",
             "default": "None",
-            "desc": "Version in which ``old`` is scheduled to be removed."
+            "desc": "Version in which `old` is scheduled to be removed."
           },
           {
             "name": "stacklevel",
             "type": "int",
             "default": "2",
-            "desc": "Stack frame offset relative to the caller of ``warn_deprecated``."
+            "desc": "Stack frame offset relative to the caller of `warn_deprecated`."
           }
         ],
         "returns": "None",
@@ -13992,8 +13992,8 @@
         "kind": "class",
         "signature": "plotato.sci_proj.SkewTSoundingSummary()",
         "full_signature": "plotato.sci_proj.SkewTSoundingSummary()",
-        "desc": "Thermodynamic diagnostic summary returned by :func:`skewt_sounding`.",
-        "full_desc": "Thermodynamic diagnostic summary returned by :func:`skewt_sounding`.",
+        "desc": "Thermodynamic diagnostic summary returned by `skewt_sounding`.",
+        "full_desc": "Thermodynamic diagnostic summary returned by `skewt_sounding`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.SkewTSoundingSummary()",
@@ -14303,8 +14303,8 @@
         "kind": "function",
         "signature": "plotato.sci_proj.inv_skew_x(x, pressure, p_ref=1000.0, skew_deg=45.0)",
         "full_signature": "plotato.sci_proj.inv_skew_x(x, pressure, p_ref=1000.0, skew_deg=45.0)",
-        "desc": "Invert :func:`skew_x` to recover temperature in degrees Celsius from `(x, pressure)`.",
-        "full_desc": "Invert :func:`skew_x` to recover temperature in degrees Celsius from `(x, pressure)`.",
+        "desc": "Invert `skew_x` to recover temperature in degrees Celsius from `(x, pressure)`.",
+        "full_desc": "Invert `skew_x` to recover temperature in degrees Celsius from `(x, pressure)`.",
         "params": [
           {
             "name": "x",
@@ -16912,8 +16912,8 @@
         "kind": "class",
         "signature": "plotato.chem.BodeResult(fig, ax_mag, ax_phase, axs, frequencies, magnitudes, phase_deg, min_magnitude, max_magnit, ...)",
         "full_signature": "plotato.chem.BodeResult(fig, ax_mag, ax_phase, axs, frequencies, magnitudes, phase_deg, min_magnitude, max_magnitude, peak_phase_deg, peak_frequency_hz)",
-        "desc": "Result returned by :func:`bode` (supports attribute, dict, and 2-tuple access).",
-        "full_desc": "Result returned by :func:`bode` (supports attribute, dict, and 2-tuple access).",
+        "desc": "Result returned by `bode` (supports attribute, dict, and 2-tuple access).",
+        "full_desc": "Result returned by `bode` (supports attribute, dict, and 2-tuple access).",
         "params": [
           {
             "name": "fig",
@@ -19521,8 +19521,8 @@
         "kind": "class",
         "signature": "plotato.bio.CircosLayout()",
         "full_signature": "plotato.bio.CircosLayout()",
-        "desc": "Layout summary returned by :func:`circos`.",
-        "full_desc": "Layout summary returned by :func:`circos`.",
+        "desc": "Layout summary returned by `circos`.",
+        "full_desc": "Layout summary returned by `circos`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.CircosLayout()",
@@ -19602,8 +19602,8 @@
         "kind": "class",
         "signature": "plotato.bio.ClusterGrid(fig, ax_heatmap, ax_row_dendrogram, ax_col_dendrogram, row_order, col_order, mappable, da, ...)",
         "full_signature": "plotato.bio.ClusterGrid(fig, ax_heatmap, ax_row_dendrogram, ax_col_dendrogram, row_order, col_order, mappable, data, data2d, row_labels, col_labels, ax_row_colors=None, ax_col_colors=None, row_linkage=None, col_linkage=None, row_color_palettes=<factory>, col_color_palettes=<factory>)",
-        "desc": "Container returned by :func:`clustermap` holding figure, axes, and cluster orderings.",
-        "full_desc": "Container returned by :func:`clustermap` holding figure, axes, and cluster orderings.",
+        "desc": "Container returned by `clustermap` holding figure, axes, and cluster orderings.",
+        "full_desc": "Container returned by `clustermap` holding figure, axes, and cluster orderings.",
         "params": [
           {
             "name": "fig",
@@ -19752,8 +19752,8 @@
         "kind": "class",
         "signature": "plotato.bio.CytometryGateResult()",
         "full_signature": "plotato.bio.CytometryGateResult()",
-        "desc": "Summary statistics and boolean membership mask returned by :func:`cytometry_gate`.",
-        "full_desc": "Summary statistics and boolean membership mask returned by :func:`cytometry_gate`.",
+        "desc": "Summary statistics and boolean membership mask returned by `cytometry_gate`.",
+        "full_desc": "Summary statistics and boolean membership mask returned by `cytometry_gate`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.CytometryGateResult()",
@@ -19799,8 +19799,8 @@
         "kind": "class",
         "signature": "plotato.bio.DoseResponseResult(fig, ax, fits)",
         "full_signature": "plotato.bio.DoseResponseResult(fig, ax, fits)",
-        "desc": "Sequence-like result returned by :func:`dose_response`.",
-        "full_desc": "Sequence-like result returned by :func:`dose_response`.",
+        "desc": "Sequence-like result returned by `dose_response`.",
+        "full_desc": "Sequence-like result returned by `dose_response`.",
         "params": [
           {
             "name": "fig",
@@ -19901,8 +19901,8 @@
         "kind": "class",
         "signature": "plotato.bio.KaplanMeierResult(fig, ax, risk_ax, curves, log_rank_chi2, log_rank_pvalue, group_colors, group_names, eval, ...)",
         "full_signature": "plotato.bio.KaplanMeierResult(fig, ax, risk_ax, curves, log_rank_chi2, log_rank_pvalue, group_colors, group_names, eval_times, at_risk_counts)",
-        "desc": "Result returned by :func:`kaplan_meier` (supports attribute, dict, and 2-tuple access).",
-        "full_desc": "Result returned by :func:`kaplan_meier` (supports attribute, dict, and 2-tuple access).",
+        "desc": "Result returned by `kaplan_meier` (supports attribute, dict, and 2-tuple access).",
+        "full_desc": "Result returned by `kaplan_meier` (supports attribute, dict, and 2-tuple access).",
         "params": [
           {
             "name": "fig",
@@ -19996,8 +19996,8 @@
         "kind": "class",
         "signature": "plotato.bio.OncoPrintResult()",
         "full_signature": "plotato.bio.OncoPrintResult()",
-        "desc": "Ordering and alteration frequency summary returned by :func:`oncoprint`.",
-        "full_desc": "Ordering and alteration frequency summary returned by :func:`oncoprint`.",
+        "desc": "Ordering and alteration frequency summary returned by `oncoprint`.",
+        "full_desc": "Ordering and alteration frequency summary returned by `oncoprint`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.OncoPrintResult()",
@@ -20090,8 +20090,8 @@
         "kind": "class",
         "signature": "plotato.bio.PhyloTreeDict()",
         "full_signature": "plotato.bio.PhyloTreeDict()",
-        "desc": "Structured arena tree returned by :func:`parse_newick`.",
-        "full_desc": "Structured arena tree returned by :func:`parse_newick`.",
+        "desc": "Structured arena tree returned by `parse_newick`.",
+        "full_desc": "Structured arena tree returned by `parse_newick`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.PhyloTreeDict()",
@@ -20137,8 +20137,8 @@
         "kind": "class",
         "signature": "plotato.bio.RamachandranResult()",
         "full_signature": "plotato.bio.RamachandranResult()",
-        "desc": "Region-classification summary returned by :func:`ramachandran`.",
-        "full_desc": "Region-classification summary returned by :func:`ramachandran`.",
+        "desc": "Region-classification summary returned by `ramachandran`.",
+        "full_desc": "Region-classification summary returned by `ramachandran`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.RamachandranResult()",
@@ -20297,8 +20297,8 @@
         "kind": "class",
         "signature": "plotato.bio.SwimmerPatientDict()",
         "full_signature": "plotato.bio.SwimmerPatientDict()",
-        "desc": "Dictionary representation of a single patient timeline in :func:`swimmer`.",
-        "full_desc": "Dictionary representation of a single patient timeline in :func:`swimmer`.",
+        "desc": "Dictionary representation of a single patient timeline in `swimmer`.",
+        "full_desc": "Dictionary representation of a single patient timeline in `swimmer`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.SwimmerPatientDict()",
@@ -20314,8 +20314,8 @@
         "kind": "class",
         "signature": "plotato.bio.SwimmerResult()",
         "full_signature": "plotato.bio.SwimmerResult()",
-        "desc": "Layout summary returned by :func:`swimmer`.",
-        "full_desc": "Layout summary returned by :func:`swimmer`.",
+        "desc": "Layout summary returned by `swimmer`.",
+        "full_desc": "Layout summary returned by `swimmer`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.SwimmerResult()",
@@ -20379,8 +20379,8 @@
         "kind": "class",
         "signature": "plotato.bio.UpSetResult(fig, bars_ax, matrix_ax, set_sizes_ax, set_names, set_sizes, intersections)",
         "full_signature": "plotato.bio.UpSetResult(fig, bars_ax, matrix_ax, set_sizes_ax, set_names, set_sizes, intersections)",
-        "desc": "Container returned by :func:`upset` holding the figure, axes, and intersection counts.",
-        "full_desc": "Container returned by :func:`upset` holding the figure, axes, and intersection counts.",
+        "desc": "Container returned by `upset` holding the figure, axes, and intersection counts.",
+        "full_desc": "Container returned by `upset` holding the figure, axes, and intersection counts.",
         "params": [
           {
             "name": "fig",
@@ -20439,8 +20439,8 @@
         "kind": "class",
         "signature": "plotato.bio.WaterfallResult()",
         "full_signature": "plotato.bio.WaterfallResult()",
-        "desc": "Layout and response-rate summary returned by :func:`waterfall`.",
-        "full_desc": "Layout and response-rate summary returned by :func:`waterfall`.",
+        "desc": "Layout and response-rate summary returned by `waterfall`.",
+        "full_desc": "Layout and response-rate summary returned by `waterfall`.",
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.WaterfallResult()",
@@ -21584,8 +21584,8 @@
         "kind": "function",
         "signature": "plotato.bio.dotplot(ax, pct_expressed, mean_expr, genes=None, groups=None, cmap='Viridis', cmap_kw=None, norm, ...)",
         "full_signature": "plotato.bio.dotplot(ax, pct_expressed, mean_expr, genes=None, groups=None, cmap='Viridis', cmap_kw=None, norm=None, vmin=None, vmax=None, min_dot_size=8.0, max_dot_size=220.0, min_pct_threshold=0.0, edgecolor=None, edgewidth=0.55, alpha=0.95, show_grid=True, gene_label_rotation=45.0, label=None, colorbar=None, colorbar_kw=None, cbar_label='Mean expression', title=None, xlabel=None, ylabel=None, xlim=None, ylim=None)",
-        "desc": "Plot a single-cell RNA-seq marker dot plot returning a :class:`Mappable`.",
-        "full_desc": "Plot a single-cell RNA-seq marker dot plot returning a :class:`Mappable`.",
+        "desc": "Plot a single-cell RNA-seq marker dot plot returning a `Mappable`.",
+        "full_desc": "Plot a single-cell RNA-seq marker dot plot returning a `Mappable`.",
         "params": [
           {
             "name": "ax",
@@ -24281,7 +24281,7 @@
             "name": "artist",
             "type": "Any",
             "default": "",
-            "desc": "Plotato or Matplotlib ``Patch``, ``Line2D``, or ``Text`` artist."
+            "desc": "Plotato or Matplotlib `Patch`, `Line2D`, or `Text` artist."
           }
         ],
         "returns": "The added artist instance.",
@@ -24335,7 +24335,7 @@
             "name": "patch",
             "type": "Any",
             "default": "",
-            "desc": "Plotato ``Patch`` or duck-typed ``matplotlib.patches.Patch`` object specified in figure-fraction ``[0, 1]^2`` coordinates (or with an explicit ``transform``)."
+            "desc": "Plotato `Patch` or duck-typed `matplotlib.patches.Patch` object specified in figure-fraction `[0, 1]^2` coordinates (or with an explicit `transform`)."
           }
         ],
         "returns": "The added patch instance (also recorded in `fig.patches`).",
@@ -24419,19 +24419,19 @@
             "name": "name",
             "type": "str",
             "default": "",
-            "desc": "Journal preset name (``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"ieee\"``, ``\"aps\"``, ``\"cell\"``, ``\"lancet\"``, ``\"nejm\"``) or alias (e.g. ``\"prl\"``)."
+            "desc": "Journal preset name (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) or alias (e.g. `\"prl\"`)."
           },
           {
             "name": "columns",
             "type": "float",
             "default": "1.0",
-            "desc": "Column span (typically ``1``, ``1.5``, or ``2``)."
+            "desc": "Column span (typically `1`, `1.5`, or `2`)."
           },
           {
             "name": "aspect",
             "type": "float | None",
             "default": "None",
-            "desc": "Explicit figure width-to-height ratio (``width / height``)."
+            "desc": "Explicit figure width-to-height ratio (`width / height`)."
           }
         ],
         "returns": "The updated Figure for chaining.",
@@ -24566,7 +24566,7 @@
             "name": "journal",
             "type": "str | None",
             "default": "None",
-            "desc": "Target journal name (e.g. ``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"cell\"``, ``\"ieee\"``, ``\"aps\"``, ``\"lancet\"``, ``\"nejm\"``, ``\"elsevier\"``, ``\"agu\"``)."
+            "desc": "Target journal name (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"cell\"`, `\"ieee\"`, `\"aps\"`, `\"lancet\"`, `\"nejm\"`, `\"elsevier\"`, `\"agu\"`)."
           },
           {
             "name": "cvd",
@@ -24578,13 +24578,13 @@
             "name": "cvd_severity",
             "type": "float",
             "default": "1.0",
-            "desc": "CVD simulation severity in ``[0.0, 1.0]``."
+            "desc": "CVD simulation severity in `[0.0, 1.0]`."
           },
           {
             "name": "min_font_pt",
             "type": "float | None",
             "default": "None",
-            "desc": "Minimum allowed font size in points (defaults to journal minimum or ``5.0`` pt)."
+            "desc": "Minimum allowed font size in points (defaults to journal minimum or `5.0` pt)."
           },
           {
             "name": "min_contrast",
@@ -24654,7 +24654,7 @@
             "name": "mappable",
             "type": "Mappable | str | Any | None",
             "default": "None",
-            "desc": "Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``, or a colormap name."
+            "desc": "Color-mapped artist returned by `imshow`/`pcolormesh`/`contourf`/`scatter`, or a colormap name."
           },
           {
             "name": "cax",
@@ -24672,7 +24672,7 @@
             "name": "loc",
             "type": "str",
             "default": "'r'",
-            "desc": "Placement side (``\"r\"``, ``\"l\"``, ``\"t\"``, ``\"b\"``) or inset corner (``\"ur\"``, \u2026)."
+            "desc": "Placement side (`\"r\"`, `\"l\"`, `\"t\"`, `\"b\"`) or inset corner (`\"ur\"`, \u2026)."
           },
           {
             "name": "side",
@@ -24951,7 +24951,7 @@
             "desc": "Additional keyword arguments forwarded to the colorbar renderer."
           }
         ],
-        "returns": "Figure or Any This figure (or colorbar proxy when ``cax``/proxy attributes are accessed). Example >>> m = ax.pcolormesh(z, cmap=\"viridis\") >>> fig.colorbar(m, loc=\"r\", label=\"Temperature (K)\")",
+        "returns": "Figure or Any This figure (or colorbar proxy when `cax`/proxy attributes are accessed). Example >>> m = ax.pcolormesh(z, cmap=\"viridis\") >>> fig.colorbar(m, loc=\"r\", label=\"Temperature (K)\")",
         "example": "import numpy as np\nimport plotato as plt\n\ndata = np.outer(np.linspace(0, 1, 20), np.linspace(0.2, 1.0, 20))\nfig, axs = plt.subplots(ncols=2, figsize=(7, 3.2))\nm0 = axs[0].imshow(data, cmap=\"Viridis\")\naxs[1].imshow(data.T, cmap=\"Viridis\")\nfig.colorbar(m0, loc=\"r\", label=\"Intensity\")\nfig.savefig(\"fig_colorbar.png\")",
         "icon": "/generated/plot_types/colorbar.svg"
       },
@@ -24966,13 +24966,13 @@
         "signature": "fig.cvd_preview(severity=1.0, dpi=120.0)",
         "full_signature": "fig.cvd_preview(severity=1.0, dpi=120.0)",
         "desc": "Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).",
-        "full_desc": "Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).\n\nRenders this figure once in pure Rust, transforms pixels in-place for each\ndichromacy mode, and returns a new 2x2 :class:`Figure` ready for display or saving.\nDoes not mutate the live figure or flush pending guide queues.\n\nRenders the figure once in pure Rust and composes a 2x2 side-by-side comparison plate showing Normal Vision, Protanopia, Deuteranopia, and Tritanopia.",
+        "full_desc": "Compose a 2x2 CVD comparison plate (Normal, Protanopia, Deuteranopia, Tritanopia).\n\nRenders this figure once in pure Rust, transforms pixels in-place for each\ndichromacy mode, and returns a new 2x2 `Figure` ready for display or saving.\nDoes not mutate the live figure or flush pending guide queues.\n\nRenders the figure once in pure Rust and composes a 2x2 side-by-side comparison plate showing Normal Vision, Protanopia, Deuteranopia, and Tritanopia.",
         "params": [
           {
             "name": "severity",
             "type": "float",
             "default": "1.0",
-            "desc": "Deficiency severity in ``[0.0, 1.0]``."
+            "desc": "Deficiency severity in `[0.0, 1.0]`."
           },
           {
             "name": "dpi",
@@ -25090,7 +25090,7 @@
             "name": "axs",
             "type": "Any",
             "default": "None",
-            "desc": "Subset of axes to receive broadcast ``**axes_kwargs`` (default: all axes)."
+            "desc": "Subset of axes to receive broadcast `**axes_kwargs` (default: all axes)."
           },
           {
             "name": "suptitle",
@@ -25132,13 +25132,13 @@
             "name": "abc",
             "type": "bool | int | str | None",
             "default": "None",
-            "desc": "Enable subplot labels (e.g. ``True``, ``\"a.\"``, ``\"(a)\"``, ``\"A)\"``)."
+            "desc": "Enable subplot labels (e.g. `True`, `\"a.\"`, `\"(a)\"`, `\"A)\"`)."
           },
           {
             "name": "abcloc",
             "type": "str | None",
             "default": "None",
-            "desc": "Anchor corner for subplot labels (``\"ul\"``, ``\"ur\"``, ``\"l\"``, \u2026)."
+            "desc": "Anchor corner for subplot labels (`\"ul\"`, `\"ur\"`, `\"l\"`, \u2026)."
           },
           {
             "name": "abc_loc",
@@ -25192,7 +25192,7 @@
             "name": "theme",
             "type": "str | None",
             "default": "None",
-            "desc": "Apply a named Plotato theme (e.g. ``\"default\"``, ``\"dark\"``, ``\"nature\"``)."
+            "desc": "Apply a named Plotato theme (e.g. `\"default\"`, `\"dark\"`, `\"nature\"`)."
           },
           {
             "name": "dpi",
@@ -25627,19 +25627,19 @@
             "name": "loc",
             "type": "LegendLoc | str",
             "default": "'b'",
-            "desc": "Outer placement side (``\"b\"``, ``\"t\"``, ``\"l\"``, ``\"r\"``) or corner."
+            "desc": "Outer placement side (`\"b\"`, `\"t\"`, `\"l\"`, `\"r\"`) or corner."
           },
           {
             "name": "handles",
             "type": "Sequence[Any] | None",
             "default": "None",
-            "desc": "Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted)."
+            "desc": "Explicit artist handles or `LegendEntry` objects (auto-collected if omitted)."
           },
           {
             "name": "labels",
             "type": "Sequence[Any] | None",
             "default": "None",
-            "desc": "Override legend labels matching ``handles``."
+            "desc": "Override legend labels matching `handles`."
           },
           {
             "name": "span",
@@ -25813,7 +25813,7 @@
             "name": "labelcolor",
             "type": "Any",
             "default": "None",
-            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or `\"linecolor\"` / `\"markerfacecolor\"` (`\"mfc\"`) / `\"markeredgecolor\"` (`\"mec\"`). Defaults to `rc[\"legend.labelcolor\"]`, then `rc[\"text.color\"]` when modified."
           },
           {
             "name": "**extra_kwargs",
@@ -25920,7 +25920,7 @@
             "name": "path",
             "type": "str | os.PathLike[str] | Any",
             "default": "",
-            "desc": "Destination path (``.svg``, ``.pdf``, ``.png``, ``.html``, ``.typ``, ``.json``) or writable file-like object."
+            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`) or writable file-like object."
           },
           {
             "name": "dpi",
@@ -25932,7 +25932,7 @@
             "name": "backend",
             "type": "BackendName | str | None",
             "default": "None",
-            "desc": "Override rendering backend (``\"wgpu\"``, ``\"cpu\"``, ``\"svg\"``, ``\"pdf\"``, ``\"typst\"``, ``\"html\"``)."
+            "desc": "Override rendering backend (`\"wgpu\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"typst\"`, `\"html\"`)."
           },
           {
             "name": "format",
@@ -25956,7 +25956,7 @@
             "name": "transparent",
             "type": "bool | None",
             "default": "None",
-            "desc": "When ``True``, export with a transparent figure background."
+            "desc": "When `True`, export with a transparent figure background."
           },
           {
             "name": "bbox_inches",
@@ -25974,7 +25974,7 @@
             "name": "compress",
             "type": "bool",
             "default": "True",
-            "desc": "When exporting to ``.pdf``, whether to Flate-compress PDF content streams."
+            "desc": "When exporting to `.pdf`, whether to Flate-compress PDF content streams."
           },
           {
             "name": "**extra_kwargs",
@@ -26004,7 +26004,7 @@
             "name": "path",
             "type": "str | os.PathLike[str] | Any",
             "default": "",
-            "desc": "Destination path (``.svg``, ``.pdf``, ``.png``, ``.html``, ``.typ``, ``.json``) or writable file-like object."
+            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`) or writable file-like object."
           },
           {
             "name": "dpi",
@@ -26016,7 +26016,7 @@
             "name": "backend",
             "type": "BackendName | str | None",
             "default": "None",
-            "desc": "Override rendering backend (``\"wgpu\"``, ``\"cpu\"``, ``\"svg\"``, ``\"pdf\"``, ``\"typst\"``, ``\"html\"``)."
+            "desc": "Override rendering backend (`\"wgpu\"`, `\"cpu\"`, `\"svg\"`, `\"pdf\"`, `\"typst\"`, `\"html\"`)."
           },
           {
             "name": "format",
@@ -26040,7 +26040,7 @@
             "name": "transparent",
             "type": "bool | None",
             "default": "None",
-            "desc": "When ``True``, export with a transparent figure background."
+            "desc": "When `True`, export with a transparent figure background."
           },
           {
             "name": "bbox_inches",
@@ -26058,7 +26058,7 @@
             "name": "compress",
             "type": "bool",
             "default": "True",
-            "desc": "When exporting to ``.pdf``, whether to Flate-compress PDF content streams."
+            "desc": "When exporting to `.pdf`, whether to Flate-compress PDF content streams."
           },
           {
             "name": "**extra_kwargs",
@@ -26067,7 +26067,7 @@
             "desc": ""
           }
         ],
-        "returns": "Path or None Resolved output ``Path`` when writing to disk, or ``None`` for buffers. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> fig.save(\"figure.png\", dpi=300)",
+        "returns": "Path or None Resolved output `Path` when writing to disk, or `None` for buffers. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> fig.save(\"figure.png\", dpi=300)",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 1, 4])\nfig.savefig(\"output.png\", dpi=200)\nfig.savefig(\"output.svg\", format=\"svg\")",
         "icon": ""
       },
@@ -26135,7 +26135,7 @@
             "name": "color",
             "type": "Any",
             "default": "",
-            "desc": "Background color as a hex string (``\"#rgb\"``, ``\"#rrggbb\"``, ``\"#rrggbbaa\"``), CSS/Matplotlib/OpenColor named color (e.g. ``\"white\"``, ``\"tab:blue\"``), grayscale string (e.g. ``\"0.95\"``), ``\"none\"``/``\"transparent\"`` for a transparent canvas, RGB/RGBA tuple with channels in ``[0, 1]``, or ``None`` to reset to the active theme default."
+            "desc": "Background color as a hex string (`\"#rgb\"`, `\"#rrggbb\"`, `\"#rrggbbaa\"`), CSS/Matplotlib/OpenColor named color (e.g. `\"white\"`, `\"tab:blue\"`), grayscale string (e.g. `\"0.95\"`), `\"none\"`/`\"transparent\"` for a transparent canvas, RGB/RGBA tuple with channels in `[0, 1]`, or `None` to reset to the active theme default."
           }
         ],
         "returns": "The Figure instance for method chaining.",
@@ -26243,13 +26243,13 @@
             "name": "window",
             "type": "bool | None",
             "default": "None",
-            "desc": "- ``True``: always open an interactive native `gpui 0.3` desktop window. - ``False``: display inline via ``IPython.display.display(self)``. - ``None`` (default): follows ``get_show_mode()`` (set via ``%plotato gpui`` / ``%plotato inline``); in ``\"auto\"`` mode, displays inline inside a Jupyter / Zed REPL ZMQ kernel and opens a native `gpui` window in regular scripts."
+            "desc": "- `True`: always open an interactive native `gpui 0.3` desktop window. - `False`: display inline via `IPython.display.display(self)`. - `None` (default): follows `get_show_mode()` (set via `%plotato gpui` / `%plotato inline`); in `\"auto\"` mode, displays inline inside a Jupyter / Zed REPL ZMQ kernel and opens a native `gpui` window in regular scripts."
           },
           {
             "name": "block",
             "type": "bool | None",
             "default": "None",
-            "desc": "When opening a `gpui` window, ``False`` spawns a live-updating detached viewer subprocess so interactive terminals, ``plt.ion()`` sessions, and Zed REPL / Jupyter kernels remain non-blocking and automatically reflect subsequent mutations (default ``False`` inside ZMQ kernels, interactive terminals, or when ``plt.ion()`` is enabled; ``True`` in non-interactive standalone scripts)."
+            "desc": "When opening a `gpui` window, `False` spawns a live-updating detached viewer subprocess so interactive terminals, `plt.ion()` sessions, and Zed REPL / Jupyter kernels remain non-blocking and automatically reflect subsequent mutations (default `False` inside ZMQ kernels, interactive terminals, or when `plt.ion()` is enabled; `True` in non-interactive standalone scripts)."
           }
         ],
         "returns": "Figure or None Inline display returns None so the notebook displays the figure once. Native window display returns the figure for chaining.",
@@ -26273,13 +26273,13 @@
             "name": "kind",
             "type": "str",
             "default": "'deuteranopia'",
-            "desc": "CVD type (also accepts ``\"protan\"``, ``\"deutan\"``, ``\"tritan\"``, ``\"grayscale\"``)."
+            "desc": "CVD type (also accepts `\"protan\"`, `\"deutan\"`, `\"tritan\"`, `\"grayscale\"`)."
           },
           {
             "name": "severity",
             "type": "float",
             "default": "1.0",
-            "desc": "Deficiency severity in ``[0.0, 1.0]``."
+            "desc": "Deficiency severity in `[0.0, 1.0]`."
           },
           {
             "name": "dpi",
@@ -26829,19 +26829,19 @@
             "name": "include_js",
             "type": "bool",
             "default": "True",
-            "desc": "When ``True``, inline the interactive JS runtime inside the fragment. Set ``False`` on multi-figure pages and emit ``plotato.embed_html_script_tag()`` once to share the runtime across all figures."
+            "desc": "When `True`, inline the interactive JS runtime inside the fragment. Set `False` on multi-figure pages and emit `plotato.embed_html_script_tag()` once to share the runtime across all figures."
           },
           {
             "name": "facecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Override the HTML embed stage background color (use ``\"none\"`` or ``\"transparent\"`` for a transparent container background). When omitted (default), the embed uses the **adaptive host theme**: the outer background is transparent and default-ink outer chrome (spines, ticks, tick/axis labels, outer titles, suptitle, outer colorbars and legends) plus the toolbar, HUD, and tooltips follow the host page's light/dark mode, while inner plot content keeps its exact colors. Adaptive mode is skipped when the figure has an explicit facecolor (``fig.set_facecolor``, ``facecolor=`` at creation, or a modified ``rc[\"figure.facecolor\"]``), a dark or tinted theme, or a geo/Taylor/3D projection. Pass e.g. ``facecolor=\"white\"`` to force the classic opaque stage. Static exports (``to_svg``/``to_png``/``to_pdf``) are never affected."
+            "desc": "Override the HTML embed stage background color (use `\"none\"` or `\"transparent\"` for a transparent container background). When omitted (default), the embed uses the **adaptive host theme**: the outer background is transparent and default-ink outer chrome (spines, ticks, tick/axis labels, outer titles, suptitle, outer colorbars and legends) plus the toolbar, HUD, and tooltips follow the host page's light/dark mode, while inner plot content keeps its exact colors. Adaptive mode is skipped when the figure has an explicit facecolor (`fig.set_facecolor`, `facecolor=` at creation, or a modified `rc[\"figure.facecolor\"]`), a dark or tinted theme, or a geo/Taylor/3D projection. Pass e.g. `facecolor=\"white\"` to force the classic opaque stage. Static exports (`to_svg`/`to_png`/`to_pdf`) are never affected."
           },
           {
             "name": "linked_brush",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, enable linked cross-panel brushing by default so box-select and freehand lasso selections in one subplot highlight matching point indices across all matching-length series in other subplots."
+            "desc": "When `True`, enable linked cross-panel brushing by default so box-select and freehand lasso selections in one subplot highlight matching point indices across all matching-length series in other subplots."
           }
         ],
         "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, lasso/box selection, linked brushing, tooltips, legend toggles, and SVG/PNG download.",
@@ -26899,13 +26899,13 @@
             "name": "backend",
             "type": "BackendName | str | None",
             "default": "None",
-            "desc": "Override the active rendering backend (e.g. ``\"pdf\"`` or ``\"typst\"``)."
+            "desc": "Override the active rendering backend (e.g. `\"pdf\"` or `\"typst\"`)."
           },
           {
             "name": "compress",
             "type": "bool",
             "default": "True",
-            "desc": "Whether to Flate-compress PDF content streams. Set ``False`` for faster PDF export at the cost of larger output file size."
+            "desc": "Whether to Flate-compress PDF content streams. Set `False` for faster PDF export at the cost of larger output file size."
           }
         ],
         "returns": "bytes Raw PDF document bytes. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> pdf_bytes = fig.to_pdf()",
@@ -26935,7 +26935,7 @@
             "name": "backend",
             "type": "BackendName | str | None",
             "default": "None",
-            "desc": "Raster backend (``\"wgpu\"``, ``\"cpu\"``, ``\"wgpu-quality\"``, ``\"wgpu-fast\"``)."
+            "desc": "Raster backend (`\"wgpu\"`, `\"cpu\"`, `\"wgpu-quality\"`, `\"wgpu-fast\"`)."
           }
         ],
         "returns": "PNG image bytes.",
@@ -26995,7 +26995,7 @@
             "name": "backend",
             "type": "BackendName | str | None",
             "default": "None",
-            "desc": "Override the active rendering backend (e.g. ``\"svg\"`` or ``\"typst\"``)."
+            "desc": "Override the active rendering backend (e.g. `\"svg\"` or `\"typst\"`)."
           }
         ],
         "returns": "str UTF-8 SVG document string. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> svg_text = fig.to_svg()",
@@ -27030,7 +27030,7 @@
         "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecolor=None)",
         "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True, linked_brush=False, facecolor=None)",
         "desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).",
-        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,\n`on_camera_change`), in-place re-rendering via `widget.update(fig)`,\nand atomic incremental updates via `widget.patch_spec(patch)` /\n`widget.update_series(...)`. With `facecolor=None` (default) the widget\nuses the adaptive host theme of :meth:`to_embed_html` (transparent outer\nbackground, light/dark-aware chrome and toolbar); pass a color such as\n`\"white\"` to force an opaque stage.",
+        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_selection`, `on_zoom`, `on_click`,\n`on_camera_change`), in-place re-rendering via `widget.update(fig)`,\nand atomic incremental updates via `widget.patch_spec(patch)` /\n`widget.update_series(...)`. With `facecolor=None` (default) the widget\nuses the adaptive host theme of `to_embed_html` (transparent outer\nbackground, light/dark-aware chrome and toolbar); pass a color such as\n`\"white\"` to force an opaque stage.",
         "params": [
           {
             "name": "width",
@@ -27048,7 +27048,7 @@
             "name": "dpi",
             "type": "float",
             "default": "144",
-            "desc": "Raster resolution for the static (``interactive=False``) PNG fallback."
+            "desc": "Raster resolution for the static (`interactive=False`) PNG fallback."
           },
           {
             "name": "interactive",
@@ -27066,7 +27066,7 @@
             "name": "facecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Embed stage background override. ``None`` (default) uses the adaptive host theme; e.g. ``\"white\"`` forces an opaque stage."
+            "desc": "Embed stage background override. `None` (default) uses the adaptive host theme; e.g. `\"white\"` forces an opaque stage."
           }
         ],
         "returns": "Any",
@@ -27124,7 +27124,7 @@
             "name": "axes_idx",
             "type": "int | Axes",
             "default": "",
-            "desc": "Target subplot index (0-based flat index, explicit axes ID, or ``Axes`` instance belonging to this figure)."
+            "desc": "Target subplot index (0-based flat index, explicit axes ID, or `Axes` instance belonging to this figure)."
           },
           {
             "name": "series_idx",
@@ -27450,13 +27450,13 @@
             "name": "loc",
             "type": "LegendLoc | str | None",
             "default": "None",
-            "desc": "Inset corner (``\"best\"``, ``\"ur\"``, ``\"ul\"``, ``\"ll\"``, ``\"lr\"``) or outer side (``\"r\"``, ``\"l\"``, ``\"t\"``, ``\"b\"``)."
+            "desc": "Inset corner (`\"best\"`, `\"ur\"`, `\"ul\"`, `\"ll\"`, `\"lr\"`) or outer side (`\"r\"`, `\"l\"`, `\"t\"`, `\"b\"`)."
           },
           {
             "name": "handles",
             "type": "Sequence[Any] | None",
             "default": "None",
-            "desc": "Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted)."
+            "desc": "Explicit artist handles or `LegendEntry` objects (auto-collected if omitted)."
           },
           {
             "name": "labels",
@@ -27642,7 +27642,7 @@
             "name": "labelcolor",
             "type": "Any",
             "default": "None",
-            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or `\"linecolor\"` / `\"markerfacecolor\"` (`\"mfc\"`) / `\"markeredgecolor\"` (`\"mec\"`). Defaults to `rc[\"legend.labelcolor\"]`, then `rc[\"text.color\"]` when modified."
           },
           {
             "name": "**extra_kwargs",
@@ -27954,13 +27954,13 @@
             "name": "labels",
             "type": "Sequence[str]",
             "default": "",
-            "desc": "Label text for each ``(x, y)`` anchor point."
+            "desc": "Label text for each `(x, y)` anchor point."
           },
           {
             "name": "obstacles",
             "type": "Any",
             "default": "None",
-            "desc": "Optional obstacle points as ``(N, 2)`` pairs or a ``(ox, oy)`` tuple. When ``None``, obstacle points are automatically collected from the scatter and line series already drawn on this axes."
+            "desc": "Optional obstacle points as `(N, 2)` pairs or a `(ox, oy)` tuple. When `None`, obstacle points are automatically collected from the scatter and line series already drawn on this axes."
           },
           {
             "name": "pad_pt",
@@ -27996,7 +27996,7 @@
             "name": "draw_arrows",
             "type": "bool",
             "default": "True",
-            "desc": "Draw leader/callout arrows from the label box edge to the anchor when displaced by at least ``min_arrow_len_pt``."
+            "desc": "Draw leader/callout arrows from the label box edge to the anchor when displaced by at least `min_arrow_len_pt`."
           },
           {
             "name": "arrow_color",
@@ -28071,7 +28071,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Axes Newly created twin ``Axes`` sharing this axes' Y limits. Example >>> fig, ax = plt.subplots(); ax.plot(wl, flux) >>> ax2 = ax.twiny(xlabel=\"Frequency (THz)\")",
+        "returns": "Axes Newly created twin `Axes` sharing this axes' Y limits. Example >>> fig, ax = plt.subplots(); ax.plot(wl, flux) >>> ax2 = ax.twiny(xlabel=\"Frequency (THz)\")",
         "example": "import plotato as plt\nimport numpy as np\n\nx1 = np.linspace(0, 10, 50)\nfig, ax = plt.subplots()\nax.plot(x1, np.sin(x1), color=\"C0\")\nax2 = ax.altx()\nax2.plot(x1 * 10.0 + 273.15, np.cos(x1), color=\"C1\")\nax.format(xlabel=\"Time (s)\", ylabel=\"Amplitude\")\nax2.format(xlabel=\"Temperature (K)\")",
         "icon": "/generated/plot_types/twiny.svg"
       },
@@ -28095,7 +28095,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Axes Newly created twin ``Axes`` sharing this axes' X limits. Example >>> fig, ax = plt.subplots(); ax.plot(x, temp, color=\"tab:red\") >>> ax2 = ax.twinx(ylabel=\"Pressure (hPa)\"); ax2.plot(x, pres)",
+        "returns": "Axes Newly created twin `Axes` sharing this axes' X limits. Example >>> fig, ax = plt.subplots(); ax.plot(x, temp, color=\"tab:red\") >>> ax2 = ax.twinx(ylabel=\"Pressure (hPa)\"); ax2.plot(x, pres)",
         "example": "import plotato as plt\n\nx = [0, 1, 2, 3, 4]\nfig, ax = plt.subplots()\nax.plot(x, [10, 14, 18, 22, 25], color=\"C0\")\nax2 = ax.alty()\nax2.plot(x, [0.2, 0.5, 0.4, 0.8, 0.7], color=\"C1\")\nax.format(xlabel=\"Day\", ylabel=\"Temp (C)\")\nax2.format(ylabel=\"Humidity\")\nfig.save(\"alty.png\")",
         "icon": "/generated/plot_types/twinx.svg"
       },
@@ -28194,19 +28194,19 @@
             "name": "xy",
             "type": "Any",
             "default": "",
-            "desc": "Target point coordinates in ``xycoords``."
+            "desc": "Target point coordinates in `xycoords`."
           },
           {
             "name": "xytext",
             "type": "Any",
             "default": "None",
-            "desc": "Text anchor coordinates (defaults to ``xy``)."
+            "desc": "Text anchor coordinates (defaults to `xy`)."
           },
           {
             "name": "arrowprops",
             "type": "dict[str, Any] | None",
             "default": "None",
-            "desc": "Arrow styling (``color``, ``lw``, ``arrowstyle``, ``connectionstyle``)."
+            "desc": "Arrow styling (`color`, `lw`, `arrowstyle`, `connectionstyle`)."
           },
           {
             "name": "xycoords",
@@ -29640,7 +29640,7 @@
             "name": "width",
             "type": "Any",
             "default": "None",
-            "desc": "Bar lengths along the x-axis, or scalar bar thickness when ``(y, vals)`` are passed positionally (UltraPlot compatibility)."
+            "desc": "Bar lengths along the x-axis, or scalar bar thickness when `(y, vals)` are passed positionally (UltraPlot compatibility)."
           },
           {
             "name": "height",
@@ -30432,7 +30432,7 @@
             "name": "x",
             "type": "Any",
             "default": "None",
-            "desc": "Distribution samples (or column name when ``data=`` is supplied)."
+            "desc": "Distribution samples (or column name when `data=` is supplied)."
           },
           {
             "name": "positions",
@@ -30450,7 +30450,7 @@
             "name": "vert",
             "type": "bool",
             "default": "True",
-            "desc": "Draw vertical boxes when ``True`` or horizontal when ``False``."
+            "desc": "Draw vertical boxes when `True` or horizontal when `False`."
           },
           {
             "name": "width",
@@ -30762,7 +30762,7 @@
             "name": "x",
             "type": "Any",
             "default": "None",
-            "desc": "Distribution samples (or column name when ``data=`` is supplied)."
+            "desc": "Distribution samples (or column name when `data=` is supplied)."
           },
           {
             "name": "positions",
@@ -30780,7 +30780,7 @@
             "name": "vert",
             "type": "bool",
             "default": "True",
-            "desc": "Draw vertical boxes when ``True`` or horizontal when ``False``."
+            "desc": "Draw vertical boxes when `True` or horizontal when `False`."
           },
           {
             "name": "width",
@@ -31085,8 +31085,8 @@
         "kind": "method",
         "signature": "ax.broken_axes(xlims=None, ylims=None, wspace=0.05, hspace=0.05, d=0.015, diag_size=None, tilt=None, wid, ...)",
         "full_signature": "ax.broken_axes(xlims=None, ylims=None, wspace=0.05, hspace=0.05, d=0.015, diag_size=None, tilt=None, width_ratios=None, height_ratios=None, despine=None, xlabel=None, ylabel=None, title=None, grid=None, xscale=None, yscale=None, apply_ratios=True, **format_kw)",
-        "desc": "Convert this empty axes slot into an embedded :class:`BrokenAxes`.",
-        "full_desc": "Convert this empty axes slot into an embedded :class:`BrokenAxes`.\n\nSubdivides only this axes' local `[0..1, 0..1]` slot into isolated\nbroken-axis child sub-axes without disturbing the parent figure handle,\nsibling axes, parent grid ratios, or existing guide queues.\n\nAlias for ax.broken_axis(). Embeds a slot-local broken or split-scale axes grid inside an empty Cartesian subplot.",
+        "desc": "Convert this empty axes slot into an embedded `BrokenAxes`.",
+        "full_desc": "Convert this empty axes slot into an embedded `BrokenAxes`.\n\nSubdivides only this axes' local `[0..1, 0..1]` slot into isolated\nbroken-axis child sub-axes without disturbing the parent figure handle,\nsibling axes, parent grid ratios, or existing guide queues.\n\nAlias for ax.broken_axis(). Embeds a slot-local broken or split-scale axes grid inside an empty Cartesian subplot.",
         "params": [
           {
             "name": "xlims",
@@ -31211,8 +31211,8 @@
         "kind": "method",
         "signature": "ax.broken_axis(xlims=None, ylims=None, wspace=0.05, hspace=0.05, d=0.015, diag_size=None, tilt=None, wid, ...)",
         "full_signature": "ax.broken_axis(xlims=None, ylims=None, wspace=0.05, hspace=0.05, d=0.015, diag_size=None, tilt=None, width_ratios=None, height_ratios=None, despine=None, xlabel=None, ylabel=None, title=None, grid=None, xscale=None, yscale=None, apply_ratios=True, **format_kw)",
-        "desc": "Convert this empty axes slot into an embedded :class:`BrokenAxes`.",
-        "full_desc": "Convert this empty axes slot into an embedded :class:`BrokenAxes`.\n\nSubdivides only this axes' local `[0..1, 0..1]` slot into isolated\nbroken-axis child sub-axes without disturbing the parent figure handle,\nsibling axes, parent grid ratios, or existing guide queues.\n\nConverts an empty Cartesian subplot slot into an embedded BrokenAxes without disturbing sibling subplots, parent grid ratios, or figure guides. Pass dimensionless slot fractions (e.g. wspace=0.06) or percentages (e.g. '6%') for the break gap.",
+        "desc": "Convert this empty axes slot into an embedded `BrokenAxes`.",
+        "full_desc": "Convert this empty axes slot into an embedded `BrokenAxes`.\n\nSubdivides only this axes' local `[0..1, 0..1]` slot into isolated\nbroken-axis child sub-axes without disturbing the parent figure handle,\nsibling axes, parent grid ratios, or existing guide queues.\n\nConverts an empty Cartesian subplot slot into an embedded BrokenAxes without disturbing sibling subplots, parent grid ratios, or figure guides. Pass dimensionless slot fractions (e.g. wspace=0.06) or percentages (e.g. '6%') for the break gap.",
         "params": [
           {
             "name": "xlims",
@@ -31626,7 +31626,7 @@
             "name": "matrix",
             "type": "Any",
             "default": "",
-            "desc": "``(N, N)`` non-negative flow or interaction matrix."
+            "desc": "`(N, N)` non-negative flow or interaction matrix."
           },
           {
             "name": "labels",
@@ -31710,7 +31710,7 @@
             "name": "matrix",
             "type": "Any",
             "default": "",
-            "desc": "``(N, N)`` non-negative flow or interaction matrix."
+            "desc": "`(N, N)` non-negative flow or interaction matrix."
           },
           {
             "name": "labels",
@@ -32082,13 +32082,13 @@
             "name": "mappable",
             "type": "Mappable | str | Any | None",
             "default": "None",
-            "desc": "Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``, or a colormap name."
+            "desc": "Color-mapped artist returned by `imshow`/`pcolormesh`/`contourf`/`scatter`, or a colormap name."
           },
           {
             "name": "loc",
             "type": "str",
             "default": "'r'",
-            "desc": "Outer side (``\"r\"``, ``\"l\"``, ``\"t\"``, ``\"b\"``) or inset corner (``\"ur\"``, ``\"ul\"``, \u2026)."
+            "desc": "Outer side (`\"r\"`, `\"l\"`, `\"t\"`, `\"b\"`) or inset corner (`\"ur\"`, `\"ul\"`, \u2026)."
           },
           {
             "name": "side",
@@ -32643,7 +32643,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Mappable Color-mapped contour handle usable with ``colorbar(...)``. Example >>> fig, ax = plt.subplots() >>> ax.contour(X, Y, Z, levels=8, color=\"#222222\", labels=True)",
+        "returns": "Mappable Color-mapped contour handle usable with `colorbar(...)`. Example >>> fig, ax = plt.subplots() >>> ax.contour(X, Y, Z, levels=8, color=\"#222222\", labels=True)",
         "example": "import plotato as plt\nimport numpy as np\n\nx = np.linspace(-2.0, 2.0, 60)\ny = np.linspace(-2.0, 2.0, 60)\nX, Y = np.meshgrid(x, y)\nZ = np.exp(-(X ** 2 + Y ** 2))\nfig, ax = plt.subplots()\nax.contour(X, Y, Z, levels=8, cmap=\"Viridis\")\nfig.savefig(\"contour.png\")",
         "icon": "/generated/plot_types/contour.svg"
       },
@@ -33413,7 +33413,7 @@
             "name": "values",
             "type": "Any",
             "default": "None",
-            "desc": "Per-point scalar values required when ``agg`` is ``\"sum\"``, ``\"mean\"``, ``\"min\"``, ``\"max\"``, or ``\"std\"``."
+            "desc": "Per-point scalar values required when `agg` is `\"sum\"`, `\"mean\"`, `\"min\"`, `\"max\"`, or `\"std\"`."
           },
           {
             "name": "categories",
@@ -33425,13 +33425,13 @@
             "name": "color_key",
             "type": "Any",
             "default": "None",
-            "desc": "Mapping ``{category_label: color}`` or palette sequence used with ``categories``."
+            "desc": "Mapping `{category_label: color}` or palette sequence used with `categories`."
           },
           {
             "name": "kind",
             "type": "str",
             "default": "'points'",
-            "desc": "Rasterize discrete points (``\"points\"``) or connected polylines (``\"lines\"``)."
+            "desc": "Rasterize discrete points (`\"points\"`) or connected polylines (`\"lines\"`)."
           },
           {
             "name": "agg",
@@ -33443,7 +33443,7 @@
             "name": "how",
             "type": "str | None",
             "default": "None",
-            "desc": "Transfer function applied prior to colormapping (defaults to ``\"eq_hist\"``, or inferred from ``norm`` when ``norm`` is supplied)."
+            "desc": "Transfer function applied prior to colormapping (defaults to `\"eq_hist\"`, or inferred from `norm` when `norm` is supplied)."
           },
           {
             "name": "cmap",
@@ -33503,7 +33503,7 @@
             "name": "norm",
             "type": "Any",
             "default": "None",
-            "desc": "Color normalization (e.g. ``\"log\"``, ``\"linear\"``, ``LogNorm``, ``PowerNorm``)."
+            "desc": "Color normalization (e.g. `\"log\"`, `\"linear\"`, `LogNorm`, `PowerNorm`)."
           },
           {
             "name": "spread",
@@ -33521,43 +33521,43 @@
             "name": "alpha",
             "type": "float",
             "default": "1.0",
-            "desc": "Global opacity in ``[0, 1]``. Empty cells are always 100% transparent."
+            "desc": "Global opacity in `[0, 1]`. Empty cells are always 100% transparent."
           },
           {
             "name": "min_alpha",
             "type": "float",
             "default": "0.15",
-            "desc": "Minimum opacity for non-empty pixels in ``[0, 1]``."
+            "desc": "Minimum opacity for non-empty pixels in `[0, 1]`."
           },
           {
             "name": "colorbar",
             "type": "Any",
             "default": "None",
-            "desc": "Attach a colorbar (e.g. ``True``, ``\"r\"``, ``\"b\"``)."
+            "desc": "Attach a colorbar (e.g. `True`, `\"r\"`, `\"b\"`)."
           },
           {
             "name": "colorbar_kw",
             "type": "dict[str, Any] | None",
             "default": "None",
-            "desc": "Extra keyword arguments forwarded to :meth:`colorbar`."
+            "desc": "Extra keyword arguments forwarded to `colorbar`."
           },
           {
             "name": "legend",
             "type": "Any",
             "default": "None",
-            "desc": "Attach an axes legend when ``label`` is provided."
+            "desc": "Attach an axes legend when `label` is provided."
           },
           {
             "name": "legend_kw",
             "type": "dict[str, Any] | None",
             "default": "None",
-            "desc": "Extra keyword arguments forwarded to :meth:`legend`."
+            "desc": "Extra keyword arguments forwarded to `legend`."
           },
           {
             "name": "zorder",
             "type": "int | None",
             "default": "None",
-            "desc": "Drawing layer order (default ``1``)."
+            "desc": "Drawing layer order (default `1`)."
           },
           {
             "name": "label",
@@ -34121,7 +34121,7 @@
             "name": "fmt",
             "type": "str",
             "default": "''",
-            "desc": "Matplotlib format string for data points/line (e.g. ``\"o\"``, ``\"r--s\"``, ``\"none\"``)."
+            "desc": "Matplotlib format string for data points/line (e.g. `\"o\"`, `\"r--s\"`, `\"none\"`)."
           },
           {
             "name": "ecolor",
@@ -34918,7 +34918,7 @@
             "name": "null_value",
             "type": "float",
             "default": "0.0",
-            "desc": "Vertical reference line value (e.g. ``0.0`` for mean diff, ``1.0`` for odds ratio)."
+            "desc": "Vertical reference line value (e.g. `0.0` for mean diff, `1.0` for odds ratio)."
           },
           {
             "name": "show_null_line",
@@ -36328,13 +36328,13 @@
             "name": "crs",
             "type": "Any",
             "default": "None",
-            "desc": "Source Coordinate Reference System (e.g. ``\"EPSG:4326\"``, ``\"EPSG:32631\"``, ``\"EPSG:3857\"``, ``\"EPSG:3413\"``, ``\"EPSG:3031\"``, WKT, PROJ4, CF dict, or ``pyproj.CRS``). Overrides any CRS embedded in a GeoTIFF or ``xarray.DataArray``. Built-in CRSs run single-pass in pure Rust; exotic CRSs use ``pyproj`` when installed."
+            "desc": "Source Coordinate Reference System (e.g. `\"EPSG:4326\"`, `\"EPSG:32631\"`, `\"EPSG:3857\"`, `\"EPSG:3413\"`, `\"EPSG:3031\"`, WKT, PROJ4, CF dict, or `pyproj.CRS`). Overrides any CRS embedded in a GeoTIFF or `xarray.DataArray`. Built-in CRSs run single-pass in pure Rust; exotic CRSs use `pyproj` when installed."
           },
           {
             "name": "affine",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "6-element GDAL/GeoTIFF affine geotransform ``[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`` in source CRS units (mapping pixel corner ``(col, row)`` via ``x = origin_x + col*px_x + row*rot_x``, ``y = origin_y + col*rot_y + row*px_y``). Handles north-up, south-up, westward, and rotated/sheared rasters directly."
+            "desc": "6-element GDAL/GeoTIFF affine geotransform `[origin_x, px_x, rot_x, origin_y, rot_y, px_y]` in source CRS units (mapping pixel corner `(col, row)` via `x = origin_x + col*px_x + row*rot_x`, `y = origin_y + col*rot_y + row*px_y`). Handles north-up, south-up, westward, and rotated/sheared rasters directly."
           },
           {
             "name": "cmap",
@@ -36376,7 +36376,7 @@
             "name": "alpha",
             "type": "float",
             "default": "1.0",
-            "desc": "Global raster opacity in ``[0, 1]``."
+            "desc": "Global raster opacity in `[0, 1]`."
           },
           {
             "name": "colorbar",
@@ -36388,7 +36388,7 @@
             "name": "colorbar_kw",
             "type": "dict[str, Any] | None",
             "default": "None",
-            "desc": "Extra keyword arguments forwarded to ``ax.colorbar(...)``."
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
           {
             "name": "label",
@@ -36496,7 +36496,7 @@
             "name": "crs",
             "type": "Any",
             "default": "None",
-            "desc": "Explicit source CRS overriding any CRS embedded in a Shapefile ``.prj``, GeoParquet metadata, or ``__geo_interface__`` object. Coordinates are reprojected exactly once from ``crs`` to WGS84 (built-in CRSs in pure Rust; exotic CRSs via ``pyproj`` when installed)."
+            "desc": "Explicit source CRS overriding any CRS embedded in a Shapefile `.prj`, GeoParquet metadata, or `__geo_interface__` object. Coordinates are reprojected exactly once from `crs` to WGS84 (built-in CRSs in pure Rust; exotic CRSs via `pyproj` when installed)."
           },
           {
             "name": "facecolor",
@@ -36520,13 +36520,13 @@
             "name": "alpha",
             "type": "float | None",
             "default": "None",
-            "desc": "Opacity in ``[0, 1]``."
+            "desc": "Opacity in `[0, 1]`."
           },
           {
             "name": "color",
             "type": "Any",
             "default": "None",
-            "desc": "Convenience uniform color for lines/points (and polygon fill if ``facecolor`` is omitted)."
+            "desc": "Convenience uniform color for lines/points (and polygon fill if `facecolor` is omitted)."
           },
           {
             "name": "size",
@@ -36568,19 +36568,19 @@
             "name": "missing_color",
             "type": "Any",
             "default": "None",
-            "desc": "Fallback color for features with missing / ``NaN`` attribute values."
+            "desc": "Fallback color for features with missing / `NaN` attribute values."
           },
           {
             "name": "colorbar",
             "type": "Any",
             "default": "False",
-            "desc": "If truthy and ``column`` is specified, attach a colorbar."
+            "desc": "If truthy and `column` is specified, attach a colorbar."
           },
           {
             "name": "colorbar_kw",
             "type": "dict[str, Any] | None",
             "default": "None",
-            "desc": "Extra keyword arguments forwarded to ``ax.colorbar(...)``."
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
           },
           {
             "name": "label",
@@ -37383,7 +37383,7 @@
             "name": "alpha",
             "type": "float",
             "default": "0.9",
-            "desc": "Stroke opacity in ``[0, 1]``."
+            "desc": "Stroke opacity in `[0, 1]`."
           },
           {
             "name": "n_points",
@@ -37413,7 +37413,7 @@
             "name": "marker_size",
             "type": "float",
             "default": "28.0",
-            "desc": "Endpoint marker area in ``pt**2``."
+            "desc": "Endpoint marker area in `pt**2`."
           },
           {
             "name": "label",
@@ -37933,7 +37933,7 @@
             "name": "x",
             "type": "Any",
             "default": "None",
-            "desc": "Sample values (or column name when ``data=`` is supplied)."
+            "desc": "Sample values (or column name when `data=` is supplied)."
           },
           {
             "name": "bins",
@@ -38269,7 +38269,7 @@
             "name": "X",
             "type": "Any",
             "default": "None",
-            "desc": "Scalar image ``(M, N)`` or RGB/RGBA array ``(M, N, 3|4)``."
+            "desc": "Scalar image `(M, N)` or RGB/RGBA array `(M, N, 3|4)`."
           },
           {
             "name": "z",
@@ -38419,7 +38419,7 @@
             "name": "extent",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "Bounding box ``(xmin, xmax, ymin, ymax)`` in data coordinates."
+            "desc": "Bounding box `(xmin, xmax, ymin, ymax)` in data coordinates."
           },
           {
             "name": "origin",
@@ -38437,7 +38437,7 @@
             "name": "interpolation",
             "type": "str",
             "default": "'nearest'",
-            "desc": "Resampling filter (``\"nearest\"`` or ``\"bilinear\"``)."
+            "desc": "Resampling filter (`\"nearest\"` or `\"bilinear\"`)."
           },
           {
             "name": "slices",
@@ -38575,13 +38575,13 @@
             "name": "bounds",
             "type": "Any",
             "default": "",
-            "desc": "Inset rectangle ``[x, y, width, height]`` in host axes-fraction coordinates (or in data/figure coordinates when ``transform=`` is specified)."
+            "desc": "Inset rectangle `[x, y, width, height]` in host axes-fraction coordinates (or in data/figure coordinates when `transform=` is specified)."
           },
           {
             "name": "transform",
             "type": "Any",
             "default": "None",
-            "desc": "Coordinate space for ``bounds``."
+            "desc": "Coordinate space for `bounds`."
           },
           {
             "name": "indicate_zoom",
@@ -38623,7 +38623,7 @@
             "name": "zoom_kw",
             "type": "Mapping[str, Any] | None",
             "default": "None",
-            "desc": "Styling for the zoom indicator box/connectors (``ec``, ``fc``, ``lw``, ``ls``, ``alpha``)."
+            "desc": "Styling for the zoom indicator box/connectors (`ec`, `fc`, `lw`, `ls`, `alpha`)."
           },
           {
             "name": "**extra_kwargs",
@@ -38632,7 +38632,7 @@
             "desc": "Additional keyword arguments forwarded to inset axes creation."
           }
         ],
-        "returns": "Axes Newly created inset ``Axes``. Example >>> fig, ax = plt.subplots(); ax.plot(x, y) >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))",
+        "returns": "Axes Newly created inset `Axes`. Example >>> fig, ax = plt.subplots(); ax.plot(x, y) >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 200)\ny = np.sin(x) * np.exp(-0.1 * x)\nfig, ax = plt.subplots()\nax.plot(x, y)\nsub = ax.inset([0.55, 0.55, 0.4, 0.35], indicate_zoom=True)\nsub.plot(x, y)\nsub.format(xlim=(1, 3), ylim=(0.2, 0.9))",
         "icon": "/generated/plot_types/inset_axes.svg"
       },
@@ -38653,13 +38653,13 @@
             "name": "bounds",
             "type": "Any",
             "default": "",
-            "desc": "Inset rectangle ``[x, y, width, height]`` in host axes-fraction coordinates (or in data/figure coordinates when ``transform=`` is specified)."
+            "desc": "Inset rectangle `[x, y, width, height]` in host axes-fraction coordinates (or in data/figure coordinates when `transform=` is specified)."
           },
           {
             "name": "transform",
             "type": "Any",
             "default": "None",
-            "desc": "Coordinate space for ``bounds``."
+            "desc": "Coordinate space for `bounds`."
           },
           {
             "name": "indicate_zoom",
@@ -38701,7 +38701,7 @@
             "name": "zoom_kw",
             "type": "Mapping[str, Any] | None",
             "default": "None",
-            "desc": "Styling for the zoom indicator box/connectors (``ec``, ``fc``, ``lw``, ``ls``, ``alpha``)."
+            "desc": "Styling for the zoom indicator box/connectors (`ec`, `fc`, `lw`, `ls`, `alpha`)."
           },
           {
             "name": "**extra_kwargs",
@@ -38710,7 +38710,7 @@
             "desc": "Additional formatting or projection keyword arguments for the inset axes."
           }
         ],
-        "returns": "Axes Newly created inset ``Axes``. Example >>> fig, ax = plt.subplots(); ax.plot(x, y) >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))",
+        "returns": "Axes Newly created inset `Axes`. Example >>> fig, ax = plt.subplots(); ax.plot(x, y) >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 400)\ny = np.sin(x) + 0.1 * np.sin(25 * x)\nfig, ax = plt.subplots()\nax.plot(x, y)\ninset = ax.inset_axes([0.55, 0.55, 0.4, 0.35], indicate_zoom=True)\ninset.plot(x, y)\ninset.format(xlim=(2, 4), ylim=(0.5, 1.1))\nfig.save(\"inset_axes.png\")",
         "icon": "/generated/plot_types/inset_axes.svg"
       },
@@ -39335,13 +39335,13 @@
             "name": "loc",
             "type": "LegendLoc | str | None",
             "default": "None",
-            "desc": "Inset corner (``\"best\"``, ``\"ur\"``, ``\"ul\"``, ``\"ll\"``, ``\"lr\"``) or outer side (``\"r\"``, ``\"l\"``, ``\"t\"``, ``\"b\"``)."
+            "desc": "Inset corner (`\"best\"`, `\"ur\"`, `\"ul\"`, `\"ll\"`, `\"lr\"`) or outer side (`\"r\"`, `\"l\"`, `\"t\"`, `\"b\"`)."
           },
           {
             "name": "handles",
             "type": "Sequence[Any] | None",
             "default": "None",
-            "desc": "Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted)."
+            "desc": "Explicit artist handles or `LegendEntry` objects (auto-collected if omitted)."
           },
           {
             "name": "labels",
@@ -39527,7 +39527,7 @@
             "name": "labelcolor",
             "type": "Any",
             "default": "None",
-            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or ``\"linecolor\"`` / ``\"markerfacecolor\"`` (``\"mfc\"``) / ``\"markeredgecolor\"`` (``\"mec\"``). Defaults to ``rc[\"legend.labelcolor\"]``, then ``rc[\"text.color\"]`` when modified."
+            "desc": "Legend text color (Matplotlib semantics): a single color, one color per entry, or `\"linecolor\"` / `\"markerfacecolor\"` (`\"mfc\"`) / `\"markeredgecolor\"` (`\"mec\"`). Defaults to `rc[\"legend.labelcolor\"]`, then `rc[\"text.color\"]` when modified."
           },
           {
             "name": "**extra_kwargs",
@@ -39580,7 +39580,7 @@
             "name": "data",
             "type": "Any",
             "default": "None",
-            "desc": "Tabular or xarray container referenced by ``x``, ``y``, and ``hue``/``by`` keys."
+            "desc": "Tabular or xarray container referenced by `x`, `y`, and `hue`/`by` keys."
           },
           {
             "name": "x",
@@ -39898,7 +39898,7 @@
             "name": "rasterize",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"lines\"`` for high-speed pure-Rust raster aggregation of millions of line segments."
+            "desc": "When `True`, delegate to `datashade` with `kind=\"lines\"` for high-speed pure-Rust raster aggregation of millions of line segments."
           },
           {
             "name": "**extra_kwargs",
@@ -39907,7 +39907,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "_ArtistList or Mappable List-like handle collection of the plotted line artist(s), or a ``Mappable`` when ``rasterize=True``. Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4], color=\"#1f77b4\", label=\"quadratic\")",
+        "returns": "_ArtistList or Mappable List-like handle collection of the plotted line artist(s), or a `Mappable` when `rasterize=True`. Example >>> fig, ax = plt.subplots() >>> ax.plot([0, 1, 2], [0, 1, 4], color=\"#1f77b4\", label=\"quadratic\")",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 2 * np.pi, 100)\nfig, ax = plt.subplots()\nax.line(x, np.sin(x), color=\"steelblue\", linewidth=2, label=\"sin(x)\")\nax.line(x, np.cos(x), linestyle=\"--\", label=\"cos(x)\")\nax.legend()\nplt.show()",
         "icon": "/generated/plot_types/plot.svg"
       },
@@ -40976,7 +40976,7 @@
             "name": "width",
             "type": "float | str | None",
             "default": "0.5",
-            "desc": "Panel thickness in inches or unit string (e.g. ``\"1.2cm\"``, ``\"6em\"``)."
+            "desc": "Panel thickness in inches or unit string (e.g. `\"1.2cm\"`, `\"6em\"`)."
           },
           {
             "name": "pad",
@@ -41003,7 +41003,7 @@
             "desc": "Explicit spacing between the parent axes and the panel."
           }
         ],
-        "returns": "Axes Newly attached marginal panel ``Axes``. Example >>> fig, ax = plt.subplots(); ax.scatter(x, y) >>> pax = ax.panel(\"t\", width=0.6); pax.hist(x, bins=20)",
+        "returns": "Axes Newly attached marginal panel `Axes`. Example >>> fig, ax = plt.subplots(); ax.scatter(x, y) >>> pax = ax.panel(\"t\", width=0.6); pax.hist(x, bins=20)",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 100)\ny = np.sin(x)\nfig, ax = plt.subplots()\nax.plot(x, y)\npx = ax.panel(\"r\", width=0.6)\npx.hist(y, orientation=\"horizontal\", bins=12)\nfig.savefig(\"panel.png\")",
         "icon": "/generated/plot_types/panel.svg"
       },
@@ -41030,7 +41030,7 @@
             "name": "width",
             "type": "float | str | None",
             "default": "0.5",
-            "desc": "Panel thickness in inches or unit string (e.g. ``\"1.2cm\"``, ``\"6em\"``)."
+            "desc": "Panel thickness in inches or unit string (e.g. `\"1.2cm\"`, `\"6em\"`)."
           },
           {
             "name": "pad",
@@ -41057,7 +41057,7 @@
             "desc": "Explicit spacing override between the parent axes and the panel."
           }
         ],
-        "returns": "Axes Newly attached marginal panel ``Axes``. Example >>> fig, ax = plt.subplots(); ax.scatter(x, y) >>> pax = ax.panel(\"t\", width=0.6); pax.hist(x, bins=20)",
+        "returns": "Axes Newly attached marginal panel `Axes`. Example >>> fig, ax = plt.subplots(); ax.scatter(x, y) >>> pax = ax.panel(\"t\", width=0.6); pax.hist(x, bins=20)",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 80)\ny = np.sin(x) + 0.2 * np.cos(3 * x)\nfig, ax = plt.subplots()\nax.scatter(x, y)\npax = ax.panel_axes(side=\"r\", width=0.6, pad=0.1)\npax.histh(y, bins=12)",
         "icon": "/generated/plot_types/panel.svg"
       },
@@ -41585,7 +41585,7 @@
             "desc": "Additional styling or backend keyword arguments."
           }
         ],
-        "returns": "Mappable Color-mapped handle usable with ``colorbar(...)``. Example >>> fig, ax = plt.subplots() >>> m = ax.pcolormesh(x, y, z, cmap=\"RdBu_r\", symmetric=True); ax.colorbar(m)",
+        "returns": "Mappable Color-mapped handle usable with `colorbar(...)`. Example >>> fig, ax = plt.subplots() >>> m = ax.pcolormesh(x, y, z, cmap=\"RdBu_r\", symmetric=True); ax.colorbar(m)",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(-2, 2, 25)\ny = np.linspace(-2, 2, 25)\nX, Y = np.meshgrid(x, y)\nZ = np.sin(X) * np.cos(Y)\nfig, ax = plt.subplots(figsize=(5.5, 4.5))\nm = ax.pcolor(X, Y, Z, cmap=\"IceFire\", symmetric=True, colorbar=\"r\")\nax.format(xlabel=\"X\", ylabel=\"Y\", title=\"2D Pseudocolor Grid\")\nfig.savefig(\"pcolor.png\")",
         "icon": "/generated/plot_types/pcolor.svg"
       },
@@ -41897,7 +41897,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Mappable Color-mapped handle usable with ``colorbar(...)``. Example >>> fig, ax = plt.subplots() >>> m = ax.pcolormesh(x, y, z, cmap=\"RdBu_r\", symmetric=True); ax.colorbar(m)",
+        "returns": "Mappable Color-mapped handle usable with `colorbar(...)`. Example >>> fig, ax = plt.subplots() >>> m = ax.pcolormesh(x, y, z, cmap=\"RdBu_r\", symmetric=True); ax.colorbar(m)",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(-2, 2, 40)\ny = np.linspace(-2, 2, 40)\nX, Y = np.meshgrid(x, y)\nZ = np.exp(-(X**2 + Y**2)) * np.cos(3 * X)\nfig, ax = plt.subplots()\nax.pcolorfast(x, y, Z, cmap=\"IceFire\", diverging=True, colorbar=\"r\")\nfig.savefig(\"pcolorfast.svg\")",
         "icon": "/generated/plot_types/pcolormesh.svg"
       },
@@ -42674,7 +42674,7 @@
             "name": "data",
             "type": "Any",
             "default": "None",
-            "desc": "Tabular or xarray container referenced by ``x``, ``y``, and ``hue``/``by`` keys."
+            "desc": "Tabular or xarray container referenced by `x`, `y`, and `hue`/`by` keys."
           },
           {
             "name": "x",
@@ -42992,7 +42992,7 @@
             "name": "rasterize",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"lines\"`` for high-speed pure-Rust raster aggregation of millions of line segments."
+            "desc": "When `True`, delegate to `datashade` with `kind=\"lines\"` for high-speed pure-Rust raster aggregation of millions of line segments."
           },
           {
             "name": "**extra_kwargs",
@@ -43513,7 +43513,7 @@
             "name": "quartile_line",
             "type": "bool",
             "default": "True",
-            "desc": "Fit reference line through Q1/Q3 quartiles (OLS fit when ``False``)."
+            "desc": "Fit reference line through Q1/Q3 quartiles (OLS fit when `False`)."
           },
           {
             "name": "show_ci",
@@ -44335,7 +44335,7 @@
             "name": "horizontal",
             "type": "bool | None",
             "default": "None",
-            "desc": "Draw horizontal rainclouds when ``True`` (default vertical)."
+            "desc": "Draw horizontal rainclouds when `True` (default vertical)."
           },
           {
             "name": "orientation",
@@ -44821,7 +44821,7 @@
             "name": "flows",
             "type": "Any",
             "default": "None",
-            "desc": "Directed flow edges ``(source, target, value)`` or structured flow spec."
+            "desc": "Directed flow edges `(source, target, value)` or structured flow spec."
           },
           {
             "name": "nodes",
@@ -45103,7 +45103,7 @@
             "name": "s",
             "type": "Any",
             "default": "None",
-            "desc": "Marker area(s) in ``pt**2``."
+            "desc": "Marker area(s) in `pt**2`."
           },
           {
             "name": "c",
@@ -45547,7 +45547,7 @@
             "name": "rasterize",
             "type": "bool",
             "default": "False",
-            "desc": "When ``True``, delegate to :meth:`datashade` with ``kind=\"points\"`` for high-speed pure-Rust raster aggregation of millions of points."
+            "desc": "When `True`, delegate to `datashade` with `kind=\"points\"` for high-speed pure-Rust raster aggregation of millions of points."
           },
           {
             "name": "**extra_kwargs",
@@ -46169,7 +46169,7 @@
             "name": "b",
             "type": "bool | str",
             "default": "",
-            "desc": "``True`` draws gridlines below patches and lines (default); ``\"line\"`` draws gridlines above patches and below lines/series; ``False`` draws gridlines above both patches and lines/series."
+            "desc": "`True` draws gridlines below patches and lines (default); `\"line\"` draws gridlines above patches and below lines/series; `False` draws gridlines above both patches and lines/series."
           }
         ],
         "returns": "This `Axes` for method chaining.",
@@ -47926,7 +47926,7 @@
             "name": "x",
             "type": "Any",
             "default": "",
-            "desc": "Monotonic x coordinates (or y values when ``y`` is omitted)."
+            "desc": "Monotonic x coordinates (or y values when `y` is omitted)."
           },
           {
             "name": "y",
@@ -47938,7 +47938,7 @@
             "name": "where",
             "type": "StepWhere",
             "default": "'pre'",
-            "desc": "Where each vertical step transition occurs relative to ``x``."
+            "desc": "Where each vertical step transition occurs relative to `x`."
           },
           {
             "name": "**kwargs",
@@ -48390,7 +48390,7 @@
             "desc": "Keyword arguments forwarded to legend construction."
           }
         ],
-        "returns": "Mappable or Axes ``Mappable`` when colored by ``cmap``, otherwise this ``Axes``. Example >>> fig, ax = plt.subplots() >>> ax.streamplot(x, y, u, v, density=1.2, cmap=\"viridis\")",
+        "returns": "Mappable or Axes `Mappable` when colored by `cmap`, otherwise this `Axes`. Example >>> fig, ax = plt.subplots() >>> ax.streamplot(x, y, u, v, density=1.2, cmap=\"viridis\")",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(-3, 3, 25)\nX, Y = np.meshgrid(x, x)\nU, V = -Y, X\nfig, ax = plt.subplots()\nax.stream(x, x, U, V, c=np.hypot(U, V), cmap=\"Viridis\", colorbar=\"r\")\nfig.savefig(\"stream.png\")",
         "icon": "/generated/plot_types/streamplot.svg"
       },
@@ -48813,7 +48813,7 @@
             "name": "transform",
             "type": "Any",
             "default": "None",
-            "desc": "Coordinate system for ``(x, y)`` (default ``\"data\"``)."
+            "desc": "Coordinate system for `(x, y)` (default `\"data\"`)."
           },
           {
             "name": "in_axes_fraction",
@@ -49005,7 +49005,7 @@
             "name": "edgecolor",
             "type": "Any",
             "default": "None",
-            "desc": "Outline stroke color (defaults to ``color``)."
+            "desc": "Outline stroke color (defaults to `color`)."
           },
           {
             "name": "edgewidth",
@@ -49017,7 +49017,7 @@
             "name": "alpha",
             "type": "float",
             "default": "0.35",
-            "desc": "Fill opacity in ``[0, 1]``."
+            "desc": "Fill opacity in `[0, 1]`."
           },
           {
             "name": "n_points",
@@ -49188,11 +49188,11 @@
         "group": "Formatting & axes state",
         "kind": "property",
         "signature": "ax.transData",
-        "full_signature": "ax.transData -> _AxesTransformProxy Cached transform proxy bound to this axes with ``_plotato_coord_system == \"data\"``. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
+        "full_signature": "ax.transData -> _AxesTransformProxy Cached transform proxy bound to this axes with `_plotato_coord_system == \"data\"`.",
         "desc": "Cached affine data-to-pixel transform proxy (`ax.transData`).",
         "full_desc": "Affine data-to-pixel transform proxy for Matplotlib/Seaborn compatibility.\n\nProvides an affine transform proxy that maps data coordinates into display pixel coordinates. Intended for Matplotlib and Seaborn code that inspects or transforms data positions.",
         "params": [],
-        "returns": "_AxesTransformProxy Cached transform proxy bound to this axes with ``_plotato_coord_system == \"data\"``. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
+        "returns": "_AxesTransformProxy Cached transform proxy bound to this axes with `_plotato_coord_system == \"data\"`. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 2, 1])\npx, py = ax.transData.transform((1.0, 2.0))\nax.annotate(\"Peak\", xy=(1.0, 2.0))\nfig.savefig(\"transdata.png\")",
         "icon": ""
       },
@@ -50212,7 +50212,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Axes Newly created twin ``Axes`` sharing this axes' X limits. Example >>> fig, ax = plt.subplots(); ax.plot(x, temp, color=\"tab:red\") >>> ax2 = ax.twinx(ylabel=\"Pressure (hPa)\"); ax2.plot(x, pres)",
+        "returns": "Axes Newly created twin `Axes` sharing this axes' X limits. Example >>> fig, ax = plt.subplots(); ax.plot(x, temp, color=\"tab:red\") >>> ax2 = ax.twinx(ylabel=\"Pressure (hPa)\"); ax2.plot(x, pres)",
         "example": "import plotato as plt\nimport numpy as np\n\nx = np.linspace(0.0, 10.0, 80)\nfig, ax1 = plt.subplots()\nax1.plot(x, np.sin(x), color=\"#2563EB\", label=\"sin\")\nax2 = ax1.twinx()\nax2.plot(x, np.exp(0.2 * x), color=\"#EA580C\", label=\"exp\")\nax2.set_ylabel(\"Growth\")\nfig.save(\"twinx.png\")",
         "icon": "/generated/plot_types/twinx.svg"
       },
@@ -50236,7 +50236,7 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Axes Newly created twin ``Axes`` sharing this axes' Y limits. Example >>> fig, ax = plt.subplots(); ax.plot(wl, flux) >>> ax2 = ax.twiny(xlabel=\"Frequency (THz)\")",
+        "returns": "Axes Newly created twin `Axes` sharing this axes' Y limits. Example >>> fig, ax = plt.subplots(); ax.plot(wl, flux) >>> ax2 = ax.twiny(xlabel=\"Frequency (THz)\")",
         "example": "import numpy as np\nimport plotato as plt\n\ny = np.linspace(0.0, 10.0, 40)\nfig, ax = plt.subplots()\nax.plot(y ** 2, y, color=\"#2563EB\")\nax_top = ax.twiny()\nax_top.plot(np.sqrt(y), y, color=\"#DC2626\")\nax_top.set_xlabel(\"sqrt(y)\")\nplt.show()",
         "icon": "/generated/plot_types/twiny.svg"
       },
@@ -50305,7 +50305,7 @@
             "name": "dataset",
             "type": "Any",
             "default": "None",
-            "desc": "Distribution samples (or column name when ``data=`` is supplied)."
+            "desc": "Distribution samples (or column name when `data=` is supplied)."
           },
           {
             "name": "positions",
@@ -50623,7 +50623,7 @@
             "name": "dataset",
             "type": "Any",
             "default": "None",
-            "desc": "Distribution samples (or column name when ``data=`` is supplied)."
+            "desc": "Distribution samples (or column name when `data=` is supplied)."
           },
           {
             "name": "positions",
@@ -50989,13 +50989,13 @@
             "name": "pvalues",
             "type": "Any",
             "default": "",
-            "desc": "Statistical p-values (plotted as ``-log10(p)`` on the y-axis)."
+            "desc": "Statistical p-values (plotted as `-log10(p)` on the y-axis)."
           },
           {
             "name": "labels",
             "type": "Any",
             "default": "None",
-            "desc": "Feature names; the top ``top_n_labels`` significant hits are annotated."
+            "desc": "Feature names; the top `top_n_labels` significant hits are annotated."
           },
           {
             "name": "fc_thresh",
@@ -51889,7 +51889,7 @@
       "kind": "fn",
       "signature": "pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError>",
       "full_signature": "pub fn apply_patch(&mut self, patch_json: &str) -> Result<(), PlotatoError>",
-      "desc": "Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].  If any operation or post-patch validation fails, the figure is left unchanged.",
+      "desc": "Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].  If any operation or post-patch validation fails, the figure is left unc...",
       "full_desc": "Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].  If any operation or post-patch validation fails, the figure is left unchanged.\n\nAtomically applies an RFC 6902 JSON Patch string to the underlying FigureSpec in place, validating schema_version and invariants before committing.",
       "params": [],
       "returns": "Result<(), PlotatoError>; original Figure is untouched on any error.",
@@ -52542,7 +52542,7 @@
       "kind": "fn",
       "signature": "pub fn axes<I: AxesIndex>(&mut self, idx: I) -> AxesHandle<'_>",
       "full_signature": "pub fn axes<I: AxesIndex>(&mut self, idx: I) -> AxesHandle<'_>",
-      "desc": "Obtain a chainable [`AxesHandle`] for subplot `idx` (0-based flat `usize` or 2D `(row, col)`).  # Example ```no_run let mut fig = plotato::subplots(2, 2); fig.axes(0).title(\"Top-left\"); fig.axes((1, 1)).title(\"Bottom-right\"); ```  # Panics Panics if `idx` does not match an axes id or grid cell in this figure. Use [`Figure::try_axes`] for fallible access.",
+      "desc": "Obtain a chainable [`AxesHandle`] for subplot `idx` (0-based flat `usize` or 2D `(row, col)`).  # Example ```no_run let mut fig = plotato::subplots(2, 2...",
       "full_desc": "Obtain a chainable [`AxesHandle`] for subplot `idx` (0-based flat `usize` or 2D `(row, col)`).  # Example ```no_run let mut fig = plotato::subplots(2, 2); fig.axes(0).title(\"Top-left\"); fig.axes((1, 1)).title(\"Bottom-right\"); ```  # Panics Panics if `idx` does not match an axes id or grid cell in this figure. Use [`Figure::try_axes`] for fallible access.",
       "params": [],
       "returns": "",
@@ -52576,7 +52576,7 @@
       "kind": "fn",
       "signature": "pub fn axes_by_id(&mut self, id: usize) -> AxesHandle<'_>",
       "full_signature": "pub fn axes_by_id(&mut self, id: usize) -> AxesHandle<'_>",
-      "desc": "Obtain a chainable [`AxesHandle`] by explicit `axes_id` (including nested twins, panels, and insets).  # Panics Panics if no axes with `id` exists in this figure. Use [`Figure::try_axes_by_id`] for fallible access.",
+      "desc": "Obtain a chainable [`AxesHandle`] by explicit `axes_id` (including nested twins, panels, and insets).  # Panics Panics if no axes with `id` exists in th...",
       "full_desc": "Obtain a chainable [`AxesHandle`] by explicit `axes_id` (including nested twins, panels, and insets).  # Panics Panics if no axes with `id` exists in this figure. Use [`Figure::try_axes_by_id`] for fallible access.",
       "params": [],
       "returns": "",
@@ -52787,7 +52787,7 @@
       "kind": "fn",
       "signature": "pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError>",
       "full_signature": "pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError>",
-      "desc": "Fallibly run Plotato's publication & accessibility linter, returning an error on invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).",
+      "desc": "Fallibly run Plotato's publication & accessibility linter, returning an error on invalid [`CheckOptions`] (such as an unknown journal preset or out-of-r...",
       "full_desc": "Fallibly run Plotato's publication & accessibility linter, returning an error on invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).\n\nFallible variant of `Figure::check_with` that returns `Err(PlotatoError)` when `CheckOptions` are invalid (unknown journal name or out-of-range severity/thresholds).",
       "params": [],
       "returns": "Result<CheckReport, PlotatoError>.",
@@ -52804,7 +52804,7 @@
       "kind": "fn",
       "signature": "pub fn to_cvd_png( &self, cvd: CvdType, severity: f64, dpi: f64, ) -> Result<Vec<u8>, PlotatoError>",
       "full_signature": "pub fn to_cvd_png( &self, cvd: CvdType, severity: f64, dpi: f64, ) -> Result<Vec<u8>, PlotatoError>",
-      "desc": "Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically accurate Color Vision Deficiency simulation (`cvd`, `severity` in `[0.0, 1.0]`) directly to the rendered RGBA pixels before PNG encoding.",
+      "desc": "Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically accurate Color Vision Deficiency simulation (`cvd`, `severity` in...",
       "full_desc": "Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically accurate Color Vision Deficiency simulation (`cvd`, `severity` in `[0.0, 1.0]`) directly to the rendered RGBA pixels before PNG encoding.\n\nRenders the figure via the pure-Rust CPU rasterizer and applies physiologically accurate Machado (2009) CVD simulation directly to RGBA pixels before PNG encoding.",
       "params": [],
       "returns": "Result<Vec<u8>, PlotatoError> containing PNG bytes.",
@@ -52838,7 +52838,7 @@
       "kind": "fn",
       "signature": "pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError>",
       "full_signature": "pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError>",
-      "desc": "Render this figure to publication vector PDF bytes via `krilla`, optionally disabling Flate content-stream compression (`compress = false`) for faster export at the cost of larger output size.",
+      "desc": "Render this figure to publication vector PDF bytes via `krilla`, optionally disabling Flate content-stream compression (`compress = false`) for faster e...",
       "full_desc": "Render this figure to publication vector PDF bytes via `krilla`, optionally disabling Flate content-stream compression (`compress = false`) for faster export at the cost of larger output size.",
       "params": [],
       "returns": "",
@@ -52872,7 +52872,7 @@
       "kind": "fn",
       "signature": "pub fn to_embed_html(&self) -> Result<String, PlotatoError>",
       "full_signature": "pub fn to_embed_html(&self) -> Result<String, PlotatoError>",
-      "desc": "Render this figure to a self-contained, collision-free embeddable HTML fragment (with no `<!doctype html>`/`<html>`/`<body>` wrapper) suitable for Jupyter, Marimo, Quarto, Astro, and multi-figure web pages.",
+      "desc": "Render this figure to a self-contained, collision-free embeddable HTML fragment (with no `<!doctype html>`/`<html>`/`<body>` wrapper) suitable for Jupyt...",
       "full_desc": "Render this figure to a self-contained, collision-free embeddable HTML fragment (with no `<!doctype html>`/`<html>`/`<body>` wrapper) suitable for Jupyter, Marimo, Quarto, Astro, and multi-figure web pages.\n\nWrites a self-contained, collision-free HTML fragment suitable for embedding multiple interactive plots on a single web page without external JavaScript.",
       "params": [],
       "returns": "Result<String, PlotatoError> with scoped HTML, CSS, SVG, and inline viewer script.",
@@ -52889,7 +52889,7 @@
       "kind": "fn",
       "signature": "pub fn to_embed_html_with_options( &self, include_js: bool, facecolor: Option<Color>, ) -> Result<String, PlotatoError>",
       "full_signature": "pub fn to_embed_html_with_options( &self, include_js: bool, facecolor: Option<Color>, ) -> Result<String, PlotatoError>",
-      "desc": "Render this figure to an embeddable HTML fragment with explicit options for omitting/inlining the shared JS runtime and overriding the container background color.",
+      "desc": "Render this figure to an embeddable HTML fragment with explicit options for omitting/inlining the shared JS runtime and overriding the container backgro...",
       "full_desc": "Render this figure to an embeddable HTML fragment with explicit options for omitting/inlining the shared JS runtime and overriding the container background color.",
       "params": [],
       "returns": "",
@@ -53090,7 +53090,7 @@
       "kind": "fn",
       "signature": "pub fn inset(&mut self, bounds_frac: [f64; 4], zoom: bool) -> AxesHandle<'_>",
       "full_signature": "pub fn inset(&mut self, bounds_frac: [f64; 4], zoom: bool) -> AxesHandle<'_>",
-      "desc": "Attach an inset axes inside this subplot at fractional bounds `[x, y, w, h]` (with optional zoom indicator lines) and return a chainable [`AxesHandle`] pointing to the inset axes.",
+      "desc": "Attach an inset axes inside this subplot at fractional bounds `[x, y, w, h]` (with optional zoom indicator lines) and return a chainable [`AxesHandle`]...",
       "full_desc": "Attach an inset axes inside this subplot at fractional bounds `[x, y, w, h]` (with optional zoom indicator lines) and return a chainable [`AxesHandle`] pointing to the inset axes.",
       "params": [],
       "returns": "",
@@ -53182,7 +53182,7 @@
       "kind": "fn",
       "signature": "pub fn basemap_named(&mut self, name: &str) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn basemap_named(&mut self, name: &str) -> Result<&mut Self, PlotatoError>",
-      "desc": "Parse a basemap preset by name (e.g. `\"physical\"`, `\"dark\"`, `\"minimal\"`, `\"voyager\"`, `\"ocean\"`, `\"blueprint\"`, and common aliases) and apply it to this subplot.",
+      "desc": "Parse a basemap preset by name (e.g. `\"physical\"`, `\"dark\"`, `\"minimal\"`, `\"voyager\"`, `\"ocean\"`, `\"blueprint\"`, and common aliases) and apply it to thi...",
       "full_desc": "Parse a basemap preset by name (e.g. `\"physical\"`, `\"dark\"`, `\"minimal\"`, `\"voyager\"`, `\"ocean\"`, `\"blueprint\"`, and common aliases) and apply it to this subplot.\n\nParses a case-insensitive basemap preset name or alias ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint', 'positron', 'dark_matter', 'cyanotype', and others) and applies it to this subplot. Cross-language equivalents: Python ax.basemap(), Julia basemap!, C99 plotato_set_basemap.",
       "params": [
         {
@@ -53223,7 +53223,7 @@
       "kind": "fn",
       "signature": "pub fn choropleth_countries( &mut self, country_values: &[(&str, f64)], cfg: &ChoroplethConfig, ) -> Result<(f64, f64), PlotatoError>",
       "full_signature": "pub fn choropleth_countries( &mut self, country_values: &[(&str, f64)], cfg: &ChoroplethConfig, ) -> Result<(f64, f64), PlotatoError>",
-      "desc": "Draw a global country-level choropleth over the bundled Natural Earth 110m countries using `(country_code_or_name, value)` pairs. Returns the normalized `(vmin, vmax)` bounds.",
+      "desc": "Draw a global country-level choropleth over the bundled Natural Earth 110m countries using `(country_code_or_name, value)` pairs. Returns the normalized...",
       "full_desc": "Draw a global country-level choropleth over the bundled Natural Earth 110m countries using `(country_code_or_name, value)` pairs. Returns the normalized `(vmin, vmax)` bounds.\n\nDraws a global country choropleth across all 177 bundled Natural Earth 110m countries using (country_code_or_name, value) pairs. Accepts ISO-A3, ISO-A2, canonical names, and common aliases with zero external GIS files. Cross-language equivalents: Python ax.choropleth(..., country=True), Julia choropleth!, C99 plotato_add_country_choropleth.",
       "params": [
         {
@@ -54131,7 +54131,7 @@
       "kind": "fn",
       "signature": "pub fn xdate_format(&mut self, fmt: impl Into<String>, tz_offset_secs: i32) -> &mut Self",
       "full_signature": "pub fn xdate_format(&mut self, fmt: impl Into<String>, tz_offset_secs: i32) -> &mut Self",
-      "desc": "Configure the x-axis tick formatter as [`FormatterSpec::DateTime`] using `chrono` `strftime` syntax (e.g. `\"%Y-%m-%d\"`, `\"%H:%M\"`) and a UTC offset in seconds.",
+      "desc": "Configure the x-axis tick formatter as [`FormatterSpec::DateTime`] using `chrono` `strftime` syntax (e.g. `\"%Y-%m-%d\"`, `\"%H:%M\"`) and a UTC offset in s...",
       "full_desc": "Configure the x-axis tick formatter as [`FormatterSpec::DateTime`] using `chrono` `strftime` syntax (e.g. `\"%Y-%m-%d\"`, `\"%H:%M\"`) and a UTC offset in seconds.",
       "params": [],
       "returns": "",
@@ -54957,7 +54957,7 @@
       "kind": "fn",
       "signature": "pub fn treemap(&mut self, labels: &[&str], values: impl AsRef<[f64]>) -> &mut Self",
       "full_signature": "pub fn treemap(&mut self, labels: &[&str], values: impl AsRef<[f64]>) -> &mut Self",
-      "desc": "Draw a squarified treemap with default styling on this subplot.  # Panics Panics if `values` contains negative entries or no positive finite values. Use [`AxesHandle::try_treemap`] for fallible error handling.",
+      "desc": "Draw a squarified treemap with default styling on this subplot.  # Panics Panics if `values` contains negative entries or no positive finite values. Use...",
       "full_desc": "Draw a squarified treemap with default styling on this subplot.  # Panics Panics if `values` contains negative entries or no positive finite values. Use [`AxesHandle::try_treemap`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55008,7 +55008,7 @@
       "kind": "fn",
       "signature": "pub fn sankey(&mut self, flows: &[SankeyFlow]) -> &mut Self",
       "full_signature": "pub fn sankey(&mut self, flows: &[SankeyFlow]) -> &mut Self",
-      "desc": "Draw a layered Sankey flow diagram with default styling on this subplot.  # Panics Panics if `flows` contains negative values, cycles, or no positive edges. Use [`AxesHandle::try_sankey`] for fallible error handling.",
+      "desc": "Draw a layered Sankey flow diagram with default styling on this subplot.  # Panics Panics if `flows` contains negative values, cycles, or no positive ed...",
       "full_desc": "Draw a layered Sankey flow diagram with default styling on this subplot.  # Panics Panics if `flows` contains negative values, cycles, or no positive edges. Use [`AxesHandle::try_sankey`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55059,7 +55059,7 @@
       "kind": "fn",
       "signature": "pub fn curved_quiver( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
       "full_signature": "pub fn curved_quiver( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
-      "desc": "Draw a curved quiver vector field (RK4 streamline arrows) with default styling.  `u` and `v` are row-major slices of length `y.len() * x.len()`.  # Panics Panics if grid dimensions are invalid or mismatched. Use [`AxesHandle::try_curved_quiver`] for fallible error handling.",
+      "desc": "Draw a curved quiver vector field (RK4 streamline arrows) with default styling.  `u` and `v` are row-major slices of length `y.len() * x.len()`.  # Pani...",
       "full_desc": "Draw a curved quiver vector field (RK4 streamline arrows) with default styling.  `u` and `v` are row-major slices of length `y.len() * x.len()`.  # Panics Panics if grid dimensions are invalid or mismatched. Use [`AxesHandle::try_curved_quiver`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55110,7 +55110,7 @@
       "kind": "fn",
       "signature": "pub fn volcano( &mut self, log2fc: impl AsRef<[f64]>, pvalues: impl AsRef<[f64]>, labels: Option<&[&str]>, cfg: &VolcanoConfig, ) -> &mut Self",
       "full_signature": "pub fn volcano( &mut self, log2fc: impl AsRef<[f64]>, pvalues: impl AsRef<[f64]>, labels: Option<&[&str]>, cfg: &VolcanoConfig, ) -> &mut Self",
-      "desc": "Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`).  # Panics Panics if inputs have mismatched lengths or invalid thresholds. Use [`AxesHandle::try_volcano`] for fallible error handling.",
+      "desc": "Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`).  # Panics Panics if inputs have mismatched lengths or invalid thresholds. U...",
       "full_desc": "Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`).  # Panics Panics if inputs have mismatched lengths or invalid thresholds. Use [`AxesHandle::try_volcano`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55144,7 +55144,7 @@
       "kind": "fn",
       "signature": "pub fn forest(&mut self, entries: &[ForestEntry], cfg: &ForestConfig) -> &mut Self",
       "full_signature": "pub fn forest(&mut self, entries: &[ForestEntry], cfg: &ForestConfig) -> &mut Self",
-      "desc": "Draw a meta-analysis / effect-size forest plot for `entries`.  # Panics Panics if `entries` is empty or contains non-finite values. Use [`AxesHandle::try_forest`] for fallible error handling.",
+      "desc": "Draw a meta-analysis / effect-size forest plot for `entries`.  # Panics Panics if `entries` is empty or contains non-finite values. Use [`AxesHandle::tr...",
       "full_desc": "Draw a meta-analysis / effect-size forest plot for `entries`.  # Panics Panics if `entries` is empty or contains non-finite values. Use [`AxesHandle::try_forest`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55178,7 +55178,7 @@
       "kind": "fn",
       "signature": "pub fn qqplot(&mut self, samples: impl AsRef<[f64]>, cfg: &QqPlotConfig) -> &mut Self",
       "full_signature": "pub fn qqplot(&mut self, samples: impl AsRef<[f64]>, cfg: &QqPlotConfig) -> &mut Self",
-      "desc": "Draw a Normal Q-Q plot with quartile/OLS reference line and optional 95% confidence band.  # Panics Panics if fewer than 2 finite samples are provided or `ci_level` is out of `(0, 1)`. Use [`AxesHandle::try_qqplot`] for fallible error handling.",
+      "desc": "Draw a Normal Q-Q plot with quartile/OLS reference line and optional 95% confidence band.  # Panics Panics if fewer than 2 finite samples are provided o...",
       "full_desc": "Draw a Normal Q-Q plot with quartile/OLS reference line and optional 95% confidence band.  # Panics Panics if fewer than 2 finite samples are provided or `ci_level` is out of `(0, 1)`. Use [`AxesHandle::try_qqplot`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55212,7 +55212,7 @@
       "kind": "fn",
       "signature": "pub fn bland_altman( &mut self, m1: impl AsRef<[f64]>, m2: impl AsRef<[f64]>, cfg: &BlandAltmanConfig, ) -> &mut Self",
       "full_signature": "pub fn bland_altman( &mut self, m1: impl AsRef<[f64]>, m2: impl AsRef<[f64]>, cfg: &BlandAltmanConfig, ) -> &mut Self",
-      "desc": "Draw a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`).  # Panics Panics if `m1` and `m2` have mismatched lengths or fewer than 2 finite pairs. Use [`AxesHandle::try_bland_altman`] for fallible error handling.",
+      "desc": "Draw a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`).  # Panics Panics if `m1` and `m2` have mismatched lengths or fewer than 2 fin...",
       "full_desc": "Draw a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`).  # Panics Panics if `m1` and `m2` have mismatched lengths or fewer than 2 finite pairs. Use [`AxesHandle::try_bland_altman`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55246,7 +55246,7 @@
       "kind": "fn",
       "signature": "pub fn chord( &mut self, matrix: impl AsRef<[f64]>, n: usize, labels: &[&str], cfg: &ChordConfig, ) -> &mut Self",
       "full_signature": "pub fn chord( &mut self, matrix: impl AsRef<[f64]>, n: usize, labels: &[&str], cfg: &ChordConfig, ) -> &mut Self",
-      "desc": "Draw a native circular chord diagram from a row-major `n * n` flow matrix.  # Panics Panics if `matrix` length does not match `n * n`, contains negative entries, or `cfg` is invalid. Use [`AxesHandle::try_chord`] for fallible error handling.",
+      "desc": "Draw a native circular chord diagram from a row-major `n * n` flow matrix.  # Panics Panics if `matrix` length does not match `n * n`, contains negative...",
       "full_desc": "Draw a native circular chord diagram from a row-major `n * n` flow matrix.  # Panics Panics if `matrix` length does not match `n * n`, contains negative entries, or `cfg` is invalid. Use [`AxesHandle::try_chord`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55280,7 +55280,7 @@
       "kind": "fn",
       "signature": "pub fn parallel_coords( &mut self, columns: &[&str], rows: &[&[f64]], group_ids: &[usize], group_labels: &[&str], cfg: &ParallelCoordsConfig, ) -> &mut Self",
       "full_signature": "pub fn parallel_coords( &mut self, columns: &[&str], rows: &[&[f64]], group_ids: &[usize], group_labels: &[&str], cfg: &ParallelCoordsConfig, ) -> &mut Self",
-      "desc": "Draw a native parallel coordinates plot across `columns` and observation `rows`.  # Panics Panics if fewer than 2 columns are provided or row/group lengths mismatch. Use [`AxesHandle::try_parallel_coords`] for fallible error handling.",
+      "desc": "Draw a native parallel coordinates plot across `columns` and observation `rows`.  # Panics Panics if fewer than 2 columns are provided or row/group leng...",
       "full_desc": "Draw a native parallel coordinates plot across `columns` and observation `rows`.  # Panics Panics if fewer than 2 columns are provided or row/group lengths mismatch. Use [`AxesHandle::try_parallel_coords`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55314,7 +55314,7 @@
       "kind": "fn",
       "signature": "pub fn radar( &mut self, axes_labels: &[&str], series: &[(&str, &[f64])], cfg: &RadarConfig, ) -> &mut Self",
       "full_signature": "pub fn radar( &mut self, axes_labels: &[&str], series: &[(&str, &[f64])], cfg: &RadarConfig, ) -> &mut Self",
-      "desc": "Draw a native radar / spider chart over `axes_labels` and named `series`.  # Panics Panics if fewer than 3 axes are provided or any series length mismatches `axes_labels`. Use [`AxesHandle::try_radar`] for fallible error handling.",
+      "desc": "Draw a native radar / spider chart over `axes_labels` and named `series`.  # Panics Panics if fewer than 3 axes are provided or any series length mismat...",
       "full_desc": "Draw a native radar / spider chart over `axes_labels` and named `series`.  # Panics Panics if fewer than 3 axes are provided or any series length mismatches `axes_labels`. Use [`AxesHandle::try_radar`] for fallible error handling.",
       "params": [],
       "returns": "",
@@ -55348,7 +55348,7 @@
       "kind": "fn",
       "signature": "pub fn fixed_points(&mut self, points: &[FixedPoint], cfg: &FixedPointsConfig) -> &mut Self",
       "full_signature": "pub fn fixed_points(&mut self, points: &[FixedPoint], cfg: &FixedPointsConfig) -> &mut Self",
-      "desc": "Plot Strogatz-style equilibrium and bifurcation markers on this subplot.  # Panics Panics if `cfg` has invalid parameters (e.g. non-positive `marker_size`). Use [`AxesHandle::try_fixed_points`] for fallible error handling.",
+      "desc": "Plot Strogatz-style equilibrium and bifurcation markers on this subplot.  # Panics Panics if `cfg` has invalid parameters (e.g. non-positive `marker_siz...",
       "full_desc": "Plot Strogatz-style equilibrium and bifurcation markers on this subplot.  # Panics Panics if `cfg` has invalid parameters (e.g. non-positive `marker_size`). Use [`AxesHandle::try_fixed_points`] for fallible error handling.\n\nPlots Strogatz-style equilibrium and bifurcation markers (Stable filled circle, Unstable open circle, Saddle left half-filled circle, Bifurcation warm-copper diamond) with optional callout labels and legend entries. Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Julia fixed_points!, C99 plotato_add_fixed_points.",
       "params": [
         {
@@ -55408,7 +55408,7 @@
       "kind": "fn",
       "signature": "pub fn bifurcation( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, stable: impl AsRef<[bool]>, cfg: &BifurcationConfig, ) -> &mut Self",
       "full_signature": "pub fn bifurcation( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, stable: impl AsRef<[bool]>, cfg: &BifurcationConfig, ) -> &mut Self",
-      "desc": "Plot a bifurcation branch `(x, y)` partitioned by boolean `stable` flags into solid (stable) and dashed (unstable) segments with zero-gap transition midpoints.  # Panics Panics if `x`, `y`, and `stable` lengths mismatch or `cfg.linewidth <= 0`. Use [`AxesHandle::try_bifurcation`] for fallible error handling.",
+      "desc": "Plot a bifurcation branch `(x, y)` partitioned by boolean `stable` flags into solid (stable) and dashed (unstable) segments with zero-gap transition mid...",
       "full_desc": "Plot a bifurcation branch `(x, y)` partitioned by boolean `stable` flags into solid (stable) and dashed (unstable) segments with zero-gap transition midpoints.  # Panics Panics if `x`, `y`, and `stable` lengths mismatch or `cfg.linewidth <= 0`. Use [`AxesHandle::try_bifurcation`] for fallible error handling.\n\nSplits a continuation branch (x, y) by boolean stable flags into solid (stable) and dashed (unstable) segments with zero-gap transition midpoints and optional bifurcation diamonds. Cross-language equivalents: Python ax.bifurcation(), Julia bifurcation!, C99 plotato_add_bifurcation.",
       "params": [
         {
@@ -55492,7 +55492,7 @@
       "kind": "fn",
       "signature": "pub fn trajectory( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, cfg: &TrajectoryConfig, ) -> &mut Self",
       "full_signature": "pub fn trajectory( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, cfg: &TrajectoryConfig, ) -> &mut Self",
-      "desc": "Plot a phase-space trajectory `(x, y)` with normalized arc-length directional arrowheads.  # Panics Panics if `x` and `y` lengths mismatch or `cfg` has invalid numeric parameters. Use [`AxesHandle::try_trajectory`] for fallible error handling.",
+      "desc": "Plot a phase-space trajectory `(x, y)` with normalized arc-length directional arrowheads.  # Panics Panics if `x` and `y` lengths mismatch or `cfg` has...",
       "full_desc": "Plot a phase-space trajectory `(x, y)` with normalized arc-length directional arrowheads.  # Panics Panics if `x` and `y` lengths mismatch or `cfg` has invalid numeric parameters. Use [`AxesHandle::try_trajectory`] for fallible error handling.\n\nPlots a NaN-safe phase-space trajectory (x, y) with directional arrowheads spaced by normalized arc length and optional start/end state markers. Cross-language equivalents: Python ax.trajectory(), Julia trajectory!, C99 plotato_add_trajectory.",
       "params": [
         {
@@ -56006,7 +56006,7 @@
       "kind": "fn",
       "signature": "pub fn encode_apng(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
       "full_signature": "pub fn encode_apng(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
-      "desc": "Encode a sequence of identically sized `RgbaImage` frames into APNG bytes using `png` 0.18.  `loops` specifies total plays: `0` = infinite loop, `1` = play once (no repeat), `k >= 2` = play `k` times total.",
+      "desc": "Encode a sequence of identically sized `RgbaImage` frames into APNG bytes using `png` 0.18.  `loops` specifies total plays: `0` = infinite loop, `1` = p...",
       "full_desc": "Encode a sequence of identically sized `RgbaImage` frames into APNG bytes using `png` 0.18.  `loops` specifies total plays: `0` = infinite loop, `1` = play once (no repeat), `k >= 2` = play `k` times total.",
       "params": [],
       "returns": "",
@@ -56023,7 +56023,7 @@
       "kind": "fn",
       "signature": "pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
       "full_signature": "pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
-      "desc": "Encode a sequence of identically sized `RgbaImage` frames into standard GIF89a bytes.  `loops` specifies total plays (matching APNG `num_plays`): - `0`: infinite loop (`NETSCAPE2.0` repeat = infinite) - `1`: play once / no repeat (no `NETSCAPE2.0` loop extension emitted) - `k >= 2`: play `k` times total (`NETSCAPE2.0` repeat = `k - 1` additional repeats)",
+      "desc": "Encode a sequence of identically sized `RgbaImage` frames into standard GIF89a bytes.  `loops` specifies total plays (matching APNG `num_plays`): - `0`:...",
       "full_desc": "Encode a sequence of identically sized `RgbaImage` frames into standard GIF89a bytes.  `loops` specifies total plays (matching APNG `num_plays`): - `0`: infinite loop (`NETSCAPE2.0` repeat = infinite) - `1`: play once / no repeat (no `NETSCAPE2.0` loop extension emitted) - `k >= 2`: play `k` times total (`NETSCAPE2.0` repeat = `k - 1` additional repeats)",
       "params": [],
       "returns": "",
@@ -56125,7 +56125,7 @@
       "kind": "fn",
       "signature": "pub fn series_to_f64(s: &Series) -> Result<(Vec<f64>, bool), PlotatoError>",
       "full_signature": "pub fn series_to_f64(s: &Series) -> Result<(Vec<f64>, bool), PlotatoError>",
-      "desc": "Convert a Polars [`Series`] into `(values, is_datetime)`.  - Numeric dtypes (`Float64`, `Float32`, `Int64`, `Int32`, `Int16`, `Int8`, `UInt64`, `UInt32`, `UInt16`, `UInt8`) are converted to `f64`, mapping nulls to `f64::NAN`. - `DataType::Date` (days since Unix epoch) is converted to Unix seconds (`* 86400.0`) with `is_datetime = true`. - `DataType::Datetime(unit, _)` (`Nanoseconds`, `Microseconds`, `Milliseconds`) is converted to Unix seconds with `is_datetime = true`. - Unsupported dtypes (such as `DataType::String` or `DataType::Boolean`) return [`PlotatoError::UnsupportedPolarsDtype`].",
+      "desc": "Convert a Polars [`Series`] into `(values, is_datetime)`.  - Numeric dtypes (`Float64`, `Float32`, `Int64`, `Int32`, `Int16`, `Int8`, `UInt64`, `UInt32`...",
       "full_desc": "Convert a Polars [`Series`] into `(values, is_datetime)`.  - Numeric dtypes (`Float64`, `Float32`, `Int64`, `Int32`, `Int16`, `Int8`, `UInt64`, `UInt32`, `UInt16`, `UInt8`) are converted to `f64`, mapping nulls to `f64::NAN`. - `DataType::Date` (days since Unix epoch) is converted to Unix seconds (`* 86400.0`) with `is_datetime = true`. - `DataType::Datetime(unit, _)` (`Nanoseconds`, `Microseconds`, `Milliseconds`) is converted to Unix seconds with `is_datetime = true`. - Unsupported dtypes (such as `DataType::String` or `DataType::Boolean`) return [`PlotatoError::UnsupportedPolarsDtype`].",
       "params": [],
       "returns": "",
@@ -56142,7 +56142,7 @@
       "kind": "fn",
       "signature": "pub fn plot_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn plot_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Plot a 2D line series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel` from the column names if not already set.",
+      "desc": "Plot a 2D line series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when th...",
       "full_desc": "Plot a 2D line series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel` from the column names if not already set.",
       "params": [],
       "returns": "",
@@ -56176,7 +56176,7 @@
       "kind": "fn",
       "signature": "pub fn scatter_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn scatter_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Plot a 2D scatter series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel` from the column names if not already set.",
+      "desc": "Plot a 2D scatter series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when...",
       "full_desc": "Plot a 2D scatter series directly from two columns of a Polars [`DataFrame`].  Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel` from the column names if not already set.",
       "params": [],
       "returns": "",
@@ -56210,7 +56210,7 @@
       "kind": "fn",
       "signature": "pub fn bar_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn bar_df( &mut self, df: &DataFrame, x_col: &str, y_col: &str, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Plot a vertical bar series from two columns of a Polars [`DataFrame`].  Supports both numeric/temporal `x_col` and categorical `String` `x_col` (automatically attaching `category_labels` for clean axis tick labeling). Auto-sets `xlabel` / `ylabel` from column names if not already set.",
+      "desc": "Plot a vertical bar series from two columns of a Polars [`DataFrame`].  Supports both numeric/temporal `x_col` and categorical `String` `x_col` (automat...",
       "full_desc": "Plot a vertical bar series from two columns of a Polars [`DataFrame`].  Supports both numeric/temporal `x_col` and categorical `String` `x_col` (automatically attaching `category_labels` for clean axis tick labeling). Auto-sets `xlabel` / `ylabel` from column names if not already set.",
       "params": [],
       "returns": "",
@@ -56278,7 +56278,7 @@
       "kind": "fn",
       "signature": "pub fn plot_series( &mut self, x: &Series, y: &Series, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn plot_series( &mut self, x: &Series, y: &Series, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Plot a 2D line series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` from non-empty series names if not already set.",
+      "desc": "Plot a 2D line series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` from...",
       "full_desc": "Plot a 2D line series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` from non-empty series names if not already set.",
       "params": [],
       "returns": "",
@@ -56312,7 +56312,7 @@
       "kind": "fn",
       "signature": "pub fn scatter_series( &mut self, x: &Series, y: &Series, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn scatter_series( &mut self, x: &Series, y: &Series, label: Option<&str>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Plot a 2D scatter series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` from non-empty series names if not already set.",
+      "desc": "Plot a 2D scatter series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` f...",
       "full_desc": "Plot a 2D scatter series directly from two Polars [`Series`].  Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel` from non-empty series names if not already set.",
       "params": [],
       "returns": "",
@@ -56448,7 +56448,7 @@
       "kind": "fn",
       "signature": "pub fn journal_preset( &mut self, name: &str, columns: f64, aspect: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn journal_preset( &mut self, name: &str, columns: f64, aspect: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) setting exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height (from `aspect` or grid ratio), print DPI (`300.0`), and journal typography/stroke theme in one call.",
+      "desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) setting exact p...",
       "full_desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) setting exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height (from `aspect` or grid ratio), print DPI (`300.0`), and journal typography/stroke theme in one call.",
       "params": [],
       "returns": "",
@@ -56465,7 +56465,7 @@
       "kind": "fn",
       "signature": "pub fn geo_named( &mut self, name: &str, center_lon: Option<f64>, center_lat: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
       "full_signature": "pub fn geo_named( &mut self, name: &str, center_lon: Option<f64>, center_lat: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
-      "desc": "Parse a built-in geographic projection by name (all 51 projections, e.g. `\"spilhaus\"`, `\"healpix\"`, `\"natural_earth\"`, `\"wagner4\"`, `\"bonne\"`, etc.) with optional `(center_lon, center_lat)` overrides and enable geo mode.",
+      "desc": "Parse a built-in geographic projection by name (all 51 projections, e.g. `\"spilhaus\"`, `\"healpix\"`, `\"natural_earth\"`, `\"wagner4\"`, `\"bonne\"`, etc.) wit...",
       "full_desc": "Parse a built-in geographic projection by name (all 51 projections, e.g. `\"spilhaus\"`, `\"healpix\"`, `\"natural_earth\"`, `\"wagner4\"`, `\"bonne\"`, etc.) with optional `(center_lon, center_lat)` overrides and enable geo mode.",
       "params": [],
       "returns": "",
@@ -56482,7 +56482,7 @@
       "kind": "fn",
       "signature": "pub fn geo_raster( &mut self, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, extent: GeoRasterExtent, cfg: &GeoRasterConfig, ) -> Result<(f64, f64), PlotatoError>",
       "full_signature": "pub fn geo_raster( &mut self, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, extent: GeoRasterExtent, cfg: &GeoRasterConfig, ) -> Result<(f64, f64), PlotatoError>",
-      "desc": "Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto this axes' map projection (all 51 projections) via inverse-projection scanlines with transparent outside-limb/nodata masking.  Returns the resolved `(vmin, vmax)` normalization bounds for colorbar binding.",
+      "desc": "Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto this axes' map projection (all 51 projections) via inverse-projection scanline...",
       "full_desc": "Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto this axes' map projection (all 51 projections) via inverse-projection scanlines with transparent outside-limb/nodata masking.  Returns the resolved `(vmin, vmax)` normalization bounds for colorbar binding.\n\nReprojects a 2D geographic scalar raster onto any of the 51 built-in projections via native pure-Rust inverse-projection scanlines with transparent outside-limb and nodata masking across SVG, PDF, CPU PNG, and WGPU. Cross-language equivalents: Python ax.geo_raster(), Julia geo_raster!, C99 plotato_add_geo_raster.",
       "params": [
         {
@@ -56530,7 +56530,7 @@
       "kind": "fn",
       "signature": "pub fn datashade( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
       "full_signature": "pub fn datashade( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, values: Option<&[f64]>, cfg: &DatashadeConfig, ) -> Result<DatashadeResult, PlotatoError>",
-      "desc": "Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.",
+      "desc": "Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a transparent-background RGBA raster layer using Plotato's pure-Rust D...",
       "full_desc": "Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values`) onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.",
       "params": [],
       "returns": "",
@@ -57465,7 +57465,7 @@
       "kind": "fn",
       "signature": "pub fn adjust_text( &mut self, labels: &[LabelPlacementInput], obstacles: Option<&[(f64, f64)]>, cfg: &LabelPlacementConfig, ) -> Result<Vec<PlacedLabel>, PlotatoError>",
       "full_signature": "pub fn adjust_text( &mut self, labels: &[LabelPlacementInput], obstacles: Option<&[(f64, f64)]>, cfg: &LabelPlacementConfig, ) -> Result<Vec<PlacedLabel>, PlotatoError>",
-      "desc": "Place non-overlapping point labels on this axes using Plotato's deterministic bounding-box collision-avoidance solver, emitting positioned annotations and optional leader/callout arrows.  When `obstacles` is `None` or empty, obstacle points are automatically collected from the scatter/line series attached to this axes.",
+      "desc": "Place non-overlapping point labels on this axes using Plotato's deterministic bounding-box collision-avoidance solver, emitting positioned annotations a...",
       "full_desc": "Place non-overlapping point labels on this axes using Plotato's deterministic bounding-box collision-avoidance solver, emitting positioned annotations and optional leader/callout arrows.  When `obstacles` is `None` or empty, obstacle points are automatically collected from the scatter/line series attached to this axes.",
       "params": [],
       "returns": "",

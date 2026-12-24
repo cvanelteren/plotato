@@ -3,6 +3,7 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 import ApiNetworkExplorer from "../components/ApiNetworkExplorer.astro";
 import { Code } from "astro:components";
 import { withBase } from "../lib/url";
+import { splitInlineCode } from "../lib/inlineCode";
 import apiRef from "../data/api_reference.json";
 
 const rosettaTabs = [
@@ -377,7 +378,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
@@ -429,7 +436,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
@@ -481,7 +494,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
@@ -526,7 +545,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
@@ -570,7 +595,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
@@ -613,7 +644,13 @@ const filters = [
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
-                  {item.desc && <p>{item.desc}</p>}
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
