@@ -83,6 +83,9 @@ class _AxesFormatMixin:
         destroyed_child_ids: set[int] = pre_ids - valid_ids
 
         if fig is not None:
+            from .legends import _forget_cleared_axes
+
+            _forget_cleared_axes(fig, removed_ids)
             if hasattr(fig, "_datashade_axes"):
                 for aid in removed_ids:
                     sub_ds = fig._datashade_axes.pop(aid, None)
@@ -205,6 +208,17 @@ class _AxesFormatMixin:
         self.containers.clear()
         self._labeled_handles.clear()
         self._last_legend_entries = None
+        self._last_legend_ref = None
+        fig_q = getattr(getattr(self, "_figure", None), "_guide_queue", None)
+        if isinstance(fig_q, dict):
+            for qk in list(fig_q):
+                tk = qk[1] if isinstance(qk, tuple) and len(qk) == 3 else None
+                if (
+                    qk[0] == "legend"
+                    and isinstance(tk, tuple)
+                    and tk[:2] == ("axes", self._id)
+                ):
+                    fig_q.pop(qk, None)
         self._auto_inverted_x = False
         self._auto_inverted_y = False
         self._invert_x = False

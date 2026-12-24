@@ -33,6 +33,9 @@ pub struct ThemeOverride {
     pub title_weight: Option<FontWeight>,
     #[serde(default)]
     pub title_color: Option<Color>,
+    /// Axis-label / legend text ink (`Theme::label_color`).
+    #[serde(default)]
+    pub label_color: Option<Color>,
     #[serde(default)]
     pub label_pad: Option<f64>,
     #[serde(default)]
@@ -173,6 +176,9 @@ impl ThemeOverride {
         }
         if let Some(v) = self.title_color {
             t.title_color = v;
+        }
+        if let Some(v) = self.label_color {
+            t.label_color = v;
         }
         if let Some(v) = self.label_size {
             t.label_size = v;
@@ -686,6 +692,8 @@ impl FigureSpec {
         title: Option<&str>,
     ) -> &mut Self {
         let resolved_entries = entries.unwrap_or_else(|| self.auto_legend_entries(&target));
+        // `None` (legacy, id-less) on overflow rather than colliding with `u64::MAX`.
+        let new_id = max_legend_id(&self.guides).checked_add(1);
         self.guides.push(GuideSpec::Legend {
             target,
             loc,
@@ -708,6 +716,9 @@ impl FigureSpec {
             pad_pt: None,
             bbox_to_anchor: None,
             bbox_to_anchor_size: None,
+            label_color: None,
+            title_color: None,
+            id: new_id,
         });
         self
     }
@@ -892,6 +903,26 @@ impl FigureSpec {
             ax.validate()?;
         }
 
+        let mut legend_ids = std::collections::HashSet::new();
+        for guide in &self.guides {
+            if let GuideSpec::Legend { id, entries, .. } = guide {
+                if let Some(id) = id
+                    && !legend_ids.insert(*id)
+                {
+                    return Err(CoreError::InvalidSpec(format!(
+                        "duplicate legend id {id}: legend ids must be unique"
+                    )));
+                }
+                let mut entry_ids = std::collections::HashSet::new();
+                for eid in entries.iter().filter_map(|e| e.entry_id) {
+                    if !entry_ids.insert(eid) {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "duplicate legend entry id {eid}: entry ids must be unique per legend"
+                        )));
+                    }
+                }
+            }
+        }
         for guide in &self.guides {
             let target = match guide {
                 GuideSpec::Colorbar {

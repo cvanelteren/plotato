@@ -427,3 +427,65 @@ fn nested_twin_panel_inset_rotated_y_pie_and_marker_differentiation() {
             .any(|f| f.code == "cvd_palette_conflict")
     );
 }
+
+fn legend_contrast_fig() -> FigureSpec {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].series.push(make_line(
+        Color::from_hex("#0072b2").unwrap(),
+        Some("Alpha"),
+        LineStyle::Solid,
+    ));
+    fig.axes[0].series.push(make_line(
+        Color::from_hex("#d55e00").unwrap(),
+        Some("Beta"),
+        LineStyle::Dashed,
+    ));
+    fig.add_legend(
+        plotato_core::GuideTarget::Axes(0),
+        plotato_core::LegendLocation::UpperRight,
+        None,
+        None,
+    );
+    fig
+}
+
+fn legend_contrast_findings(fig: &FigureSpec) -> Vec<String> {
+    check_figure(fig)
+        .findings
+        .iter()
+        .filter(|f| f.code == "low_text_contrast")
+        .filter(|f| f.message.starts_with("legend[0] "))
+        .map(|f| f.message.clone())
+        .collect()
+}
+
+#[test]
+fn legend_contrast_uses_effective_item_text_color() {
+    let mut fig = legend_contrast_fig();
+    assert!(legend_contrast_findings(&fig).is_empty());
+
+    // A near-white per-entry label on the default white legend frame is flagged.
+    if let Some(plotato_core::GuideSpec::Legend { entries, .. }) = fig.guides.last_mut() {
+        entries[1].text_color = Some(Color::from_hex("#f4f4f4").unwrap());
+    }
+    let findings = legend_contrast_findings(&fig);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(findings[0].contains("#f4f4f4"), "{findings:?}");
+
+    // A legend-wide light label color flags the remaining (non-overridden) entry too.
+    if let Some(plotato_core::GuideSpec::Legend { label_color, .. }) = fig.guides.last_mut() {
+        *label_color = Some(Color::from_hex("#eeeeee").unwrap());
+    }
+    let findings = legend_contrast_findings(&fig);
+    assert_eq!(findings.len(), 2, "{findings:?}");
+
+    // Light label text on a dark legend frame passes.
+    if let Some(plotato_core::GuideSpec::Legend {
+        entries, facecolor, ..
+    }) = fig.guides.last_mut()
+    {
+        entries[1].text_color = None;
+        *facecolor = Some(Color::from_hex("#111111").unwrap());
+    }
+    assert!(legend_contrast_findings(&fig).is_empty());
+}

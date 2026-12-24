@@ -640,6 +640,10 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
                 let s: String = v.extract()?;
                 ov.title_color = Some(parse_color_spec(&s, None)?);
             }
+            "label_color" => {
+                let s: String = v.extract()?;
+                ov.label_color = Some(parse_color_spec(&s, None)?);
+            }
             "label_pad" => ov.label_pad = Some(v.extract::<f64>()?),
             "suptitle_size" => ov.suptitle_size = Some(v.extract::<f64>()?),
             "suptitle_weight" => {
@@ -2452,6 +2456,19 @@ fn parse_single_legend_entry(
         _ => None,
     };
 
+    let text_color = match dict.get_item("text_color")? {
+        Some(v) if !v.is_none() => {
+            let s: String = v.extract()?;
+            Some(parse_color_spec(&s, Some(cycle))?)
+        }
+        _ => None,
+    };
+
+    let source = match dict.get_item("source")? {
+        Some(v) if !v.is_none() => Some(v.extract::<String>()?),
+        _ => None,
+    };
+
     Ok(LegendEntry {
         label,
         color,
@@ -2461,6 +2478,9 @@ fn parse_single_legend_entry(
         markerfacecolor,
         markeredgewidth,
         hatch,
+        text_color,
+        entry_id: None,
+        source,
     })
 }
 

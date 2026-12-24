@@ -58,6 +58,54 @@ pub struct LegendEntry {
     pub markeredgewidth: Option<f64>,
     #[serde(default)]
     pub hatch: Option<HatchPattern>,
+    /// Per-entry label text color (Matplotlib `leg.get_texts()[i].set_color(...)`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<Color>,
+    /// Stable per-entry identity within its legend (assigned by the Python handle; never
+    /// reused after the entry is removed). Lets saved text handles keep addressing the same
+    /// entry across insertions, reordering and JSON patches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<u64>,
+    /// Provenance key of an auto-collected entry (`"s:<axes_id>:<series_index>"` or
+    /// `"p:<axes_id>:<patch_index>"`) or of a queued explicit entry (`"q:<n>"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// Largest legend `id` currently present in `guides` (`0` when none).
+pub fn max_legend_id(guides: &[GuideSpec]) -> u64 {
+    guides
+        .iter()
+        .filter_map(|g| match g {
+            GuideSpec::Legend { id, .. } => *id,
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// Display order of legend `entries` (indices into `entries`) after the optional
+/// case-insensitive stable `alphabetize` sort and `reverse`. This is the exact permutation
+/// used by the layout engine when measuring a legend, so display index `i` maps to
+/// `entries[legend_display_order(..)[i]]`.
+pub fn legend_display_order(
+    entries: &[LegendEntry],
+    alphabetize: bool,
+    reverse: bool,
+) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    if alphabetize {
+        order.sort_by(|&a, &b| {
+            entries[a]
+                .label
+                .to_ascii_lowercase()
+                .cmp(&entries[b].label.to_ascii_lowercase())
+        });
+    }
+    if reverse {
+        order.reverse();
+    }
+    order
 }
 
 /// Triangular extension caps on colorbars (UltraPlot / Matplotlib `extend=`).
@@ -289,5 +337,15 @@ pub enum GuideSpec {
         bbox_to_anchor: Option<[f64; 2]>,
         #[serde(default)]
         bbox_to_anchor_size: Option<[f64; 2]>,
+        /// Legend-wide label text color (Matplotlib `labelcolor=`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label_color: Option<Color>,
+        /// Legend title text color (falls back to `label_color`, then theme).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title_color: Option<Color>,
+        /// Stable legend identity (monotonic per figure; survives JSON round-trips and
+        /// guide insertions/removals so live Python proxies never retarget another legend).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u64>,
     },
 }

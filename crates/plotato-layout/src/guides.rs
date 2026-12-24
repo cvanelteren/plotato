@@ -667,6 +667,10 @@ pub struct MeasuredLegend {
     pub custom_pad_pt: Option<f64>,
     pub bbox_to_anchor: Option<[f64; 2]>,
     pub bbox_to_anchor_size: Option<[f64; 2]>,
+    /// Legend-wide label text color override (`None` = theme `label_color`).
+    pub label_color: Option<Color>,
+    /// Legend title color override (`None` = `label_color`, then theme).
+    pub title_color: Option<Color>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -691,6 +695,8 @@ pub fn measure_legend(
     custom_pad_pt: Option<f64>,
     bbox_to_anchor: Option<[f64; 2]>,
     bbox_to_anchor_size: Option<[f64; 2]>,
+    label_color: Option<Color>,
+    title_color: Option<Color>,
     theme: &Theme,
 ) -> MeasuredLegend {
     let fs = fontsize
@@ -706,17 +712,11 @@ pub fn measure_legend(
     let valid_anchor = bbox_to_anchor.filter(|[ax, ay]| ax.is_finite() && ay.is_finite());
     let valid_anchor_size = bbox_to_anchor_size.filter(|[aw, ah]| aw.is_finite() && ah.is_finite());
 
-    let mut ordered_entries = entries.to_vec();
-    if alphabetize {
-        ordered_entries.sort_by(|a, b| {
-            a.label
-                .to_ascii_lowercase()
-                .cmp(&b.label.to_ascii_lowercase())
-        });
-    }
-    if reverse {
-        ordered_entries.reverse();
-    }
+    let ordered_entries: Vec<LegendEntry> =
+        plotato_core::legend_display_order(entries, alphabetize, reverse)
+            .into_iter()
+            .map(|i| entries[i].clone())
+            .collect();
 
     let n = ordered_entries.len();
     let cols = match ncols {
@@ -832,6 +832,8 @@ pub fn measure_legend(
         custom_pad_pt: valid_pad,
         bbox_to_anchor: valid_anchor,
         bbox_to_anchor_size: valid_anchor_size,
+        label_color,
+        title_color,
     }
 }
 
@@ -940,7 +942,10 @@ pub fn layout_legend_in_box(
         y: box_rect.y + pad_y + 0.5 * measured.title_h,
         font_size: measured.fontsize,
         weight: FontWeight::Bold,
-        color: theme.label_color,
+        color: measured
+            .title_color
+            .or(measured.label_color)
+            .unwrap_or(theme.label_color),
         align: TextAlign::Center,
         rotation_deg: 0.0,
     });
@@ -1001,6 +1006,7 @@ pub fn layout_legend_in_box(
                     markersize: entry.markersize,
                     edgecolor: entry.edgecolor,
                     hatch: entry.hatch,
+                    text_color: entry.text_color.or(measured.label_color),
                 });
                 rx += measured.item_widths.get(idx).copied().unwrap_or(0.0) + col_gap;
             }
@@ -1024,6 +1030,7 @@ pub fn layout_legend_in_box(
                     markersize: entry.markersize,
                     edgecolor: entry.edgecolor,
                     hatch: entry.hatch,
+                    text_color: entry.text_color.or(measured.label_color),
                 });
             }
         }
@@ -1046,5 +1053,7 @@ pub fn layout_legend_in_box(
         pad_pt: measured.custom_pad_pt,
         bbox_to_anchor: measured.bbox_to_anchor,
         bbox_to_anchor_size: measured.bbox_to_anchor_size,
+        label_color: measured.label_color,
+        title_color: measured.title_color,
     }
 }

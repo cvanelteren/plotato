@@ -363,6 +363,7 @@ class Axes(_AxesMixinBase):
         self._last_tricontour_data: tuple[Any, ...] | None = None
         self._last_pie_data: dict[str, Any] | None = None
         self._last_legend_entries: list[dict[str, Any]] | None = None
+        self._last_legend_ref: Any = None
         self._cmap_counter: int = 0
         self._registered_cmaps: dict[str, Colormap] = {}
         self._facecolor: str | None = None
@@ -508,7 +509,10 @@ class Axes(_AxesMixinBase):
         return (handles, labels)
 
     def get_legend(self) -> Any:
-        return None
+        """Return a live Matplotlib-style legend proxy for this axes' legend, or ``None``."""
+        from . import legends as _legends_mod
+
+        return _legends_mod._legend_proxy_for(self)
 
     def autoscale_view(self, *args: Any, **kwargs: Any) -> None:
         return None
@@ -533,19 +537,20 @@ class Axes(_AxesMixinBase):
         return list(self._labeled_handles)
 
     def get_texts(self) -> list[_TextProxy]:
-        """Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`)."""
-        if self._last_legend_entries:
-            out: list[_TextProxy] = []
-            for ent in self._last_legend_entries:
-                lbl = (
-                    ent.get("label")
-                    if isinstance(ent, dict)
-                    else getattr(ent, "label", None)
-                )
-                if lbl:
-                    out.append(_TextProxy(str(lbl)))
-            if out:
-                return out
+        """Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`).
+
+        When this axes has a legend, the proxies are live: ``set_color(...)`` recolors the
+        matching legend entry (display order, honoring ``alphabetize`` / ``reverse``).
+        """
+        from . import legends as _legends_mod
+
+        ref = _legends_mod._legend_ref_for(self)
+        if ref is not None:
+            live = ref.texts(_TextProxy)
+            if live:
+                return live
+        # No live or queued legend: any cached `_last_legend_entries` list is stale (its
+        # legend was removed natively or by JSON patch), so never resurrect its labels.
         if self._labeled_handles:
             out_h: list[_TextProxy] = []
             seen_h: set[str] = set()
