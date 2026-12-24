@@ -12499,7 +12499,7 @@
             "name": "span",
             "type": "bool | int | None",
             "default": "None",
-            "desc": "Combine identical axis labels across panels. Defaults to ``rc[\"subplots.span\"]``, which is False."
+            "desc": "Combine identical axis labels across panels. Defaults to `rc[\"subplots.span\"]`, which is False."
           },
           {
             "name": "spanx",
