@@ -301,7 +301,9 @@ int main(void) {
 
   <h2 id="julia-ffi">Julia</h2>
   <p>
-    Install <code>Plotato.jl</code> with <code>Pkg.add("Plotato")</code>.
+    Install <code>Plotato.jl</code> from{" "}
+    <a href="https://juliahub.com/ui/Packages/General/Plotato" target="_blank" rel="noopener noreferrer">Julia General</a>{" "}
+    with <code>Pkg.add("Plotato")</code>.
     The package calls <code>libplotato_ffi</code> through its C interface and runs without
     Plots.jl or GR. Plotting calls accept <code>Dates.Date</code> and <code>Dates.DateTime</code>{" "}
     vectors, duck-typed <code>Tables.jl</code> and <code>DataFrames.jl</code> tables,{" "}

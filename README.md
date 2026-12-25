@@ -3,7 +3,7 @@
   <p>
     <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
     <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
-    <a href="https://github.com/cvanelteren/plotato/tree/main/julia"><img src="https://img.shields.io/badge/Julia-Plotato.jl-9558B2" alt="Julia" /></a>
+    <a href="https://juliahub.com/ui/Packages/General/Plotato"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fjuliahub.com%2Fdocs%2FGeneral%2FPlotato%2Fstable%2Fversion.svg&amp;search=%3E(v%5B0-9.%5D%2B)%3C&amp;replace=%241&amp;label=JuliaHub&amp;color=9558B2" alt="Julia General" /></a>
     <a href="https://github.com/cvanelteren/plotato/blob/badges/downloads.json"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cvanelteren/plotato/badges/badge-total.json" alt="Downloads" /></a>
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>

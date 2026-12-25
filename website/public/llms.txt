@@ -11,6 +11,7 @@
 - Source: https://github.com/cvanelteren/plotato
 - PyPI: https://pypi.org/project/plotato/
 - crates.io: https://crates.io/crates/plotato
+- JuliaHub (Julia General): https://juliahub.com/ui/Packages/General/Plotato
 
 ## Core documentation
 
