@@ -1,10 +1,16 @@
 # Plotato.jl
 
+[![Julia General](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fjuliahub.com%2Fdocs%2FGeneral%2FPlotato%2Fstable%2Fversion.svg&search=%3E(v%5B0-9.%5D%2B)%3C&replace=%241&label=JuliaHub&color=9558B2)](https://juliahub.com/ui/Packages/General/Plotato)
+[![Docs](https://readthedocs.org/projects/plotato/badge/?version=latest)](https://plotato.readthedocs.io/en/latest/api#julia)
+[![CI](https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg)](https://github.com/cvanelteren/plotato/actions/workflows/ci.yml)
+
 Idiomatic Julia bindings for [Plotato](https://github.com/cvanelteren/plotato), a pure-Rust scientific plotting engine with SVG, PDF (`krilla`), PNG (GPU `wgpu` and pure-Rust CPU rasterizer), Typst, and portable offline HTML output.
 
 This subdirectory contains the Julia package (`Plotato`) within the main Plotato monorepo. It calls into the C99 ABI exported by the `plotato-ffi` crate (`libplotato_ffi`).
 
 ## Installation
+
+`Plotato` is registered in the [Julia General registry](https://juliahub.com/ui/Packages/General/Plotato):
 
 ```julia
 using Pkg
@@ -43,5 +49,6 @@ You can point `Plotato.jl` to a locally built `libplotato_ffi` library via `PLOT
 ## Documentation
 
 - Main repository and architecture overview: [github.com/cvanelteren/plotato](https://github.com/cvanelteren/plotato)
-- Unified 4-language API reference and gallery: [cvanelteren.github.io/plotato](https://cvanelteren.github.io/plotato)
+- Package listing in Julia General: [juliahub.com/ui/Packages/General/Plotato](https://juliahub.com/ui/Packages/General/Plotato)
+- Unified 4-language API reference and gallery: [plotato.readthedocs.io](https://plotato.readthedocs.io/en/latest/api#julia)
 - C99 header contract: [`include/plotato.h`](../include/plotato.h)
