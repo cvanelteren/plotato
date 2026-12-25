@@ -368,19 +368,19 @@ const bibtexCode = `@software{van_elteren_plotato,
   author  = {van Elteren, Casper},
   title   = {Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility},
   year    = {2026},
-  version = {0.3.1},
+  version = {0.6.0},
   doi     = {10.5281/zenodo.25457745},
   url     = {https://doi.org/10.5281/zenodo.25457745}
 }`;
 
 const pinCode = `# Python (requirements.txt or pyproject.toml)
-plotato==0.3.1
+plotato==0.6.0
 
 # Rust (Cargo.toml)
-plotato = "=0.3.1"
+plotato = "=0.6.0"
 
-# Julia (REPL or Project.toml [compat])
-Pkg.add(name="Plotato", version="0.3.1")
+# Julia (REPL or Project.toml [compat], registered in Julia General)
+Pkg.add(name="Plotato", version="0.5.0")
 Pkg.pin("Plotato")
 
 # CI environment: ignore ~/.plotatorc and ./plotatorc overrides
