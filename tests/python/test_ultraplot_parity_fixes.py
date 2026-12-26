@@ -161,16 +161,19 @@ class TestMathAccentsAndPositionedScripts:
         assert "h_±" not in svg
         assert "t_(2.4)" not in svg
         assert "λ_(exit)" not in svg
-        # Combining circumflex present for D, λ, α
-        assert "D\u0302" in svg
-        assert "λ\u0302" in svg
-        assert "α\u0302" in svg
+        # Vector accents emitted above base letters via rich mathtext (no sunken combining marks)
+        assert "D\u0302" not in svg
+        assert ">D</text>" in svg
+        assert ">λ</text>" in svg
+        assert ">α</text>" in svg
+        assert '<path d="M ' in svg
         # Positioned tspan spans emitted for subscripts/superscripts
         assert "<tspan" in svg and ">crit</tspan>" in svg
         assert ">switch</tspan>" in svg
         assert ">*</tspan>" in svg
         assert ">±</tspan>" in svg
         assert ">2.4</tspan>" in svg
+        assert ">exit</text>" in svg or ">exit</tspan>" in svg
 
         # Also verify PDF, CPU PNG, and WGPU PNG render cleanly without errors
         pdf_path = tmp_path / "math.pdf"

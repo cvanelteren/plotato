@@ -76,8 +76,9 @@ pub(super) fn render_geo_series(
                     append_mapped_polyline(&mut path_d, seg, mapper);
                 }
                 if !path_d.is_empty() {
+                    let is_dashed = has_custom_dash || !linestyle.dash_array(*linewidth).is_empty();
                     let linecap = capstyle.map_or(
-                        if has_custom_dash { "butt" } else { "round" },
+                        if is_dashed { "butt" } else { "round" },
                         plotato_style::LineCap::as_svg_str,
                     );
                     let _ = write!(

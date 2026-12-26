@@ -1,10 +1,10 @@
 {
-  "biosciences_suite": "9efc7884249d162b88760cebcea56695",
-  "chemistry_suite": "578bd2ec37403fe1afc5fac6e700107f",
-  "dark_log_fill_between": "6974ae4d83b45621c48f32b7644c92f4",
-  "geo_extended_projections": "74b3cf45970d58e7ba8d849c35b74379",
-  "histogram_baseline": "07fb926d12f3513d0c6885b5a9012cf3",
-  "line_scatter_legend": "16eca3370a61c354b020957b9596af71",
-  "multi_subplot_heatmap_colorbar": "4a01d43b80f057b72ea45471ac6e426c",
-  "sci_projections_suite": "574350a47387ef60c01487fc83ca0fdc"
+  "biosciences_suite": "665666a4f9269056e7fcf10000610f53",
+  "chemistry_suite": "8df3cb4342b2fdbfaf01c84491dc3045",
+  "dark_log_fill_between": "830aa9654876eb9382bc3ecf956346dc",
+  "geo_extended_projections": "83d7dad6bedb79844d6246998d66989e",
+  "histogram_baseline": "2e439eef67a10bd0335ea8330f49ead6",
+  "line_scatter_legend": "13393fcd970d1031a6f2394e493f989c",
+  "multi_subplot_heatmap_colorbar": "bfd99f9ec1f07bd14701b9b45185c72e",
+  "sci_projections_suite": "17c1e8b9a997e3c4df8410461cd8130a"
 }

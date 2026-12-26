@@ -184,9 +184,14 @@ pub fn cartesian_side_exterior(ax: &AxesSpec, al: &AxesLayout) -> CartesianSideE
     }
 }
 
-/// Default title ink role (axes titles and suptitle) is adaptive.
+/// Default title ink role (axes titles) is adaptive.
 pub fn title_ink_adaptive(ctx: &AdaptiveChromeCtx, theme: &Theme) -> bool {
     !ctx.title_overridden && is_neutral_dark_ink(theme.title_color)
+}
+
+/// Default suptitle ink role is adaptive unless `suptitle_color` or `title_color` was overridden.
+pub fn suptitle_ink_adaptive(ctx: &AdaptiveChromeCtx, theme: &Theme) -> bool {
+    !ctx.suptitle_color_overridden && title_ink_adaptive(ctx, theme)
 }
 
 /// Default label ink role (span labels, legend text, colorbar labels) is adaptive.

@@ -231,7 +231,7 @@ fn render_svg_with_layout_and_mode(
         });
     }
     if let Some(suptitle) = &layout.suptitle {
-        let ok = chrome_ctx.is_some_and(|ctx| chrome::title_ink_adaptive(&ctx, theme));
+        let ok = chrome_ctx.is_some_and(|ctx| chrome::suptitle_ink_adaptive(&ctx, theme));
         emit_chrome(&mut body, ChromeKind::Text, ok, |body| {
             push_positioned_text(body, suptitle);
         });

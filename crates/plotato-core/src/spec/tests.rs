@@ -1909,3 +1909,69 @@ fn validate_rejects_duplicate_entry_ids_within_a_legend() {
         assert_eq!(entries[2].entry_id, Some(3));
     }
 }
+
+#[test]
+fn theme_override_font_size_cascades_and_respects_explicit_overrides() {
+    let base = Theme::ultraplot();
+    let ov_cascade = ThemeOverride {
+        font_size: Some(13.5),
+        ..Default::default()
+    };
+    let eff = ov_cascade.apply_to(&base);
+    let scale = 13.5 / base.font_size;
+    assert!((eff.font_size - 13.5).abs() < 1e-9);
+    assert!((eff.label_size - base.label_size * scale).abs() < 1e-9);
+    assert!((eff.tick_label_size - base.tick_label_size * scale).abs() < 1e-9);
+    assert!((eff.title_size - base.title_size * scale).abs() < 1e-9);
+    assert!((eff.suptitle_size - base.suptitle_size * scale).abs() < 1e-9);
+
+    // Explicit individual overrides win over the font_size cascade
+    let ov_explicit = ThemeOverride {
+        font_size: Some(13.5),
+        label_size: Some(15.0),
+        tick_label_size: Some(7.5),
+        title_size: Some(16.0),
+        suptitle_size: Some(18.0),
+        ..Default::default()
+    };
+    let eff_ex = ov_explicit.apply_to(&base);
+    assert!((eff_ex.font_size - 13.5).abs() < 1e-9);
+    assert!((eff_ex.label_size - 15.0).abs() < 1e-9);
+    assert!((eff_ex.tick_label_size - 7.5).abs() < 1e-9);
+    assert!((eff_ex.title_size - 16.0).abs() < 1e-9);
+    assert!((eff_ex.suptitle_size - 18.0).abs() < 1e-9);
+}
+
+#[test]
+fn suptitle_style_fields_json_roundtrip_and_legacy_compat() {
+    let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Styled Title");
+    fig.suptitle_color = Some(Color::from_hex("#2255aa").unwrap());
+    fig.suptitle_x = Some(0.12);
+    fig.suptitle_y = Some(0.95);
+    fig.suptitle_ha = Some(TextAlign::Left);
+    fig.suptitle_va = Some(plotato_style::TextVAlign::Center);
+
+    let json = fig.to_json().unwrap();
+    let decoded = FigureSpec::from_json(&json).unwrap();
+    assert_eq!(decoded, fig);
+
+    // Legacy JSON omitting new suptitle_* fields still deserializes cleanly
+    let mut val: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let obj = val.as_object_mut().unwrap();
+    for k in [
+        "suptitle_color",
+        "suptitle_x",
+        "suptitle_y",
+        "suptitle_ha",
+        "suptitle_va",
+    ] {
+        obj.remove(k);
+    }
+    let legacy = FigureSpec::from_json(&serde_json::to_string(&val).unwrap()).unwrap();
+    assert_eq!(legacy.suptitle.as_deref(), Some("Styled Title"));
+    assert!(legacy.suptitle_color.is_none());
+    assert!(legacy.suptitle_x.is_none());
+    assert!(legacy.suptitle_y.is_none());
+    assert!(legacy.suptitle_ha.is_none());
+    assert!(legacy.suptitle_va.is_none());
+}

@@ -651,6 +651,10 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
                 ov.suptitle_weight = Some(parse_font_weight(&s)?);
             }
             "suptitle_pad" => ov.suptitle_pad = Some(v.extract::<f64>()?),
+            "suptitle_color" => {
+                let s: String = v.extract()?;
+                ov.suptitle_color = Some(parse_color_spec(&s, None)?);
+            }
             "abc_size" => ov.abc_size = Some(v.extract::<f64>()?),
             "abc_weight" => {
                 let s: String = v.extract()?;

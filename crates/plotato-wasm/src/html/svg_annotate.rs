@@ -93,6 +93,11 @@ fn render_per_series_groups(
                 axes: vec![single_ax],
                 guides: Vec::new(),
                 suptitle: None,
+                suptitle_color: None,
+                suptitle_x: None,
+                suptitle_y: None,
+                suptitle_ha: None,
+                suptitle_va: None,
                 abc: None,
                 annotations: Vec::new(),
                 custom_colormaps: spec.custom_colormaps.clone(),
@@ -732,6 +737,7 @@ fn annotate_single_axes_svg(
                 }
             }
 
+            let eff_theme = spec.effective_theme();
             let mut end_candidates: Vec<usize> = Vec::new();
             for ann in &ax.annotations {
                 let (px, py) = if ann.in_axes_fraction {
@@ -739,7 +745,8 @@ fn annotate_single_axes_svg(
                 } else {
                     continue;
                 };
-                let pat = format!("<text x=\"{px:.2}\" y=\"{py:.2}\"");
+                let fs = ann.font_size.unwrap_or(eff_theme.font_size);
+                let pat = format!("<text x=\"{px:.2}\" y=\"{:.2}\"", py + 0.34 * fs);
                 if let Some(r) = raw_svg[scan_from..].find(&pat) {
                     end_candidates.push(scan_from + r);
                 }
@@ -761,7 +768,11 @@ fn annotate_single_axes_svg(
             .flatten()
             {
                 if !pt.text.is_empty() {
-                    let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", pt.x, pt.y);
+                    let pat = format!(
+                        "<text x=\"{:.2}\" y=\"{:.2}\"",
+                        pt.x,
+                        pt.y + 0.34 * pt.font_size
+                    );
                     if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
@@ -812,14 +823,19 @@ fn annotate_single_axes_svg(
                         end_candidates.push(scan_from + r);
                     }
                 } else if let Some(lt) = &leg0.title {
-                    let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", lt.x, lt.y);
+                    let pat = format!(
+                        "<text x=\"{:.2}\" y=\"{:.2}\"",
+                        lt.x,
+                        lt.y + 0.34 * lt.font_size
+                    );
                     if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
                 } else if let Some(item0) = leg0.items.first() {
                     let pat = format!(
                         "<text x=\"{:.2}\" y=\"{:.2}\"",
-                        item0.label_x, item0.label_y
+                        item0.label_x,
+                        item0.label_y + 0.34 * leg0.fontsize
                     );
                     if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         let swatch_start = raw_svg[scan_from..scan_from + r]
@@ -832,7 +848,11 @@ fn annotate_single_axes_svg(
             }
             for pt in layout.span_labels.iter().chain(layout.suptitle.iter()) {
                 if !pt.text.is_empty() {
-                    let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", pt.x, pt.y);
+                    let pat = format!(
+                        "<text x=\"{:.2}\" y=\"{:.2}\"",
+                        pt.x,
+                        pt.y + 0.34 * pt.font_size
+                    );
                     if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
@@ -1166,7 +1186,11 @@ pub(super) fn annotate_and_scope_svg(
         if let Some(title) = &leg.title
             && !title.text.is_empty()
         {
-            let t_pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", title.x, title.y);
+            let t_pat = format!(
+                "<text x=\"{:.2}\" y=\"{:.2}\"",
+                title.x,
+                title.y + 0.34 * title.font_size
+            );
             if let Some(rel) = raw_svg[cursor..].find(&t_pat)
                 && let Some(end) = raw_svg[cursor + rel..].find("</text>\n")
             {
@@ -1175,7 +1199,11 @@ pub(super) fn annotate_and_scope_svg(
         }
         for (item_idx, item) in leg.items.iter().enumerate() {
             let item_start = cursor;
-            let lbl_pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", item.label_x, item.label_y);
+            let lbl_pat = format!(
+                "<text x=\"{:.2}\" y=\"{:.2}\"",
+                item.label_x,
+                item.label_y + 0.34 * leg.fontsize
+            );
             if let Some(rel) = raw_svg[item_start..].find(&lbl_pat)
                 && let Some(end) = raw_svg[item_start + rel..].find("</text>\n")
             {

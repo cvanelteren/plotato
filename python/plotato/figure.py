@@ -1842,6 +1842,8 @@ class Figure(_FigureMixinBase):
     ) -> Figure:
         """Set or clear the figure suptitle."""
         self._handle.set_suptitle(None if title is None else str(title))
+        if title is None:
+            return self
         st_ov: dict[str, Any] = {}
         eff_fs = fontsize if fontsize is not None else size
         if eff_fs is not None:
@@ -1857,6 +1859,26 @@ class Figure(_FigureMixinBase):
             )
         if st_ov:
             self._handle.set_theme_override(st_ov)
+        eff_color_raw = color if color is not None else kwargs.get("c")
+        eff_color = (
+            _coerce_color_arg(eff_color_raw) if eff_color_raw is not None else None
+        )
+        eff_ha = ha if ha is not None else horizontalalignment
+        eff_va = va if va is not None else verticalalignment
+        if (
+            eff_color is not None
+            or x is not None
+            or y is not None
+            or eff_ha is not None
+            or eff_va is not None
+        ):
+            self._handle.set_suptitle_style(
+                color=eff_color,
+                x=None if x is None else float(x),
+                y=None if y is None else float(y),
+                ha=None if eff_ha is None else str(eff_ha),
+                va=None if eff_va is None else str(eff_va),
+            )
         return self
 
     def _get_border_axes(
@@ -2074,6 +2096,10 @@ class Figure(_FigureMixinBase):
                     fontsize=float(rc["font.size"]),
                 )
             )
+        if suptitlecolor is not None:
+            st_col = _coerce_color_arg(suptitlecolor)
+            if st_col is not None:
+                theme_ov["suptitle_color"] = st_col
         if abcsize is not None:
             abc_fs = _axes_mod._coerce_fontsize_pt(abcsize)
             if abc_fs is not None:

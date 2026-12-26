@@ -61,7 +61,7 @@ fn single_subplot_ultraplot_structure_and_xml_escaping() {
     assert!(
         svg.contains("font-family=\"TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif\"")
     );
-    assert!(svg.contains("dominant-baseline=\"central\""));
+    assert!(!svg.contains("dominant-baseline=\"central\""));
     assert!(svg.contains("transform=\"rotate(-90.00,"));
     assert!(svg.contains("transform=\"rotate(-30.00,"));
     assert!(svg.contains("A &amp; B &lt;Test&gt; &quot;Plot&quot; &apos;1&apos;"));
@@ -390,7 +390,8 @@ fn mathtext_formatting_across_all_text_elements() {
     assert!(svg.contains("Spectrum <tspan font-style=\"italic\">λ</tspan> ≥ 500 nm"));
     assert!(svg.contains("Time <tspan font-style=\"italic\">τ</tspan>₀ (s)"));
     assert!(svg.contains("Flux Φ (W/m²)"));
-    assert!(svg.contains("Signal <tspan font-style=\"italic\">σₘₐₓ</tspan>"));
+    assert!(svg.contains("Signal <tspan font-style=\"italic\">σ</tspan><tspan font-size=\""));
+    assert!(svg.contains(">max</tspan>"));
     assert!(svg.contains("><tspan font-style=\"italic\">t</tspan>₀</text>"));
     assert!(svg.contains("><tspan font-style=\"italic\">t</tspan>₁</text>"));
     assert!(svg.contains(
@@ -1107,4 +1108,110 @@ fn adaptive_chrome_svg_only_adds_classes_to_outer_default_ink() {
             );
         }
     }
+}
+
+#[test]
+fn multiletter_mathrm_subscripts_avoid_unicode_latin_and_monospace_fallback() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+        .unwrap();
+    let ax = fig.axes_mut(0).unwrap();
+    ax.set_xlabel(r"$V_{\mathrm{tip}}, V_{\mathrm{min}}, V_{\mathrm{eff}}, x_{\mathrm{crit}}$");
+
+    let svg = render_svg(&fig).unwrap();
+    assert_valid_svg_xml(&svg);
+    for sub in ["tip", "min", "eff", "crit"] {
+        assert!(
+            svg.contains(&format!(">{sub}</tspan>")),
+            "expected positioned subscript tspan for {sub}"
+        );
+    }
+    for bad in ['ₜ', 'ᵢ', 'ₚ', 'ₘ', 'ₙ', 'ₑ', 'ₓ'] {
+        assert!(
+            !svg.contains(bad),
+            "unexpected Unicode Latin subscript {bad:?} in SVG"
+        );
+    }
+    assert!(
+        !svg.contains("Mono"),
+        "subscripts must not fall back to monospace font"
+    );
+}
+
+#[test]
+fn suptitle_color_position_alignment_and_adaptive_chrome_gating() {
+    use crate::render_svg_with_layout_adaptive_chrome;
+    use plotato_style::TextVAlign;
+
+    let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Custom Suptitle");
+    fig.suptitle_color = Some(Color::from_hex("#cc2244").unwrap());
+    fig.suptitle_x = Some(0.05);
+    fig.suptitle_y = Some(0.96);
+    fig.suptitle_ha = Some(TextAlign::Left);
+    fig.suptitle_va = Some(TextVAlign::Top);
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+        .unwrap();
+
+    let layout = plotato_layout::solve_layout(&fig).unwrap();
+    let sup = layout.suptitle.as_ref().unwrap();
+    assert_eq!(sup.align, TextAlign::Left);
+    assert_eq!(sup.color, Color::from_hex("#cc2244").unwrap());
+    assert!((sup.x - 0.05 * layout.figure_width_pt).abs() < 1e-6);
+
+    let svg = render_svg_with_layout_adaptive_chrome(&fig, &layout).unwrap();
+    assert_valid_svg_xml(&svg);
+    assert!(svg.contains("#cc2244"));
+    assert!(svg.contains("text-anchor=\"start\""));
+    for el in svg.split('<') {
+        if el.starts_with("text") && el.contains(">Custom Suptitle<") {
+            assert!(
+                !el.contains("plt-chrome-text"),
+                "explicit suptitle_color must disable adaptive chrome tagging: <{el}"
+            );
+        }
+    }
+
+    // Even explicit neutral black suptitle_color must not be adapted
+    let mut fig_blk = FigureSpec::subplots(1, 1).with_suptitle("Explicit Black Suptitle");
+    fig_blk.suptitle_color = Some(Color::BLACK);
+    fig_blk
+        .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+        .unwrap();
+    let lay_blk = plotato_layout::solve_layout(&fig_blk).unwrap();
+    let svg_blk = render_svg_with_layout_adaptive_chrome(&fig_blk, &lay_blk).unwrap();
+    for el in svg_blk.split('<') {
+        if el.starts_with("text") && el.contains(">Explicit Black Suptitle<") {
+            assert!(
+                !el.contains("plt-chrome-text"),
+                "explicit black suptitle_color must disable adaptive chrome tagging: <{el}"
+            );
+        }
+    }
+}
+
+#[test]
+fn svg_uses_explicit_alphabetic_baseline_without_dominant_baseline_central() {
+    let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Baseline Check");
+    fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some("Series A"))
+        .unwrap();
+    fig.axes_mut(0)
+        .unwrap()
+        .set_title("Panel Title")
+        .set_xlabel("X Axis")
+        .set_ylabel("Y Axis");
+    fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+
+    let layout = plotato_layout::solve_layout(&fig).unwrap();
+    let svg = crate::render_svg_with_layout(&fig, &layout).unwrap();
+    assert_valid_svg_xml(&svg);
+    assert!(
+        !svg.contains("dominant-baseline=\"central\""),
+        "SVG must emit explicit alphabetic baselines instead of dominant-baseline=\"central\""
+    );
+    let sup = layout.suptitle.as_ref().unwrap();
+    let expected_y = format!("y=\"{:.2}\"", sup.y + 0.34 * sup.font_size);
+    assert!(
+        svg.contains(&expected_y),
+        "expected suptitle explicit alphabetic baseline {expected_y} in SVG"
+    );
 }

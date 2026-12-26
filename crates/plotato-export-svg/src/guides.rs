@@ -1264,16 +1264,17 @@ pub fn render_legend(
                     font_stack.as_ref(),
                 );
             } else {
+                let baseline_y = crate::util::svg_baseline_y(item.label_y, legend.fontsize);
                 let _ = write!(
                     out,
                     "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{}\"",
                     item.label_x,
-                    item.label_y,
+                    baseline_y,
                     legend.fontsize,
                     text_color.to_svg_rgb()
                 );
                 push_opacity_attr(out, "fill-opacity", text_color.a);
-                out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
+                out.push_str(" text-anchor=\"start\">");
                 write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
                 out.push_str("</text>\n");
             }

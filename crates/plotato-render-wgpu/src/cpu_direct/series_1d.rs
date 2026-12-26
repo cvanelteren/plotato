@@ -364,11 +364,12 @@ fn render_line_direct(
             } else {
                 LineJoin::Round
             };
+            let is_dashed = has_custom_dash || !linestyle.dash_array(linewidth).is_empty();
             let skia_cap = match capstyle {
                 Some(plotato_style::LineCap::Butt) => LineCap::Butt,
                 Some(plotato_style::LineCap::Round) => LineCap::Round,
                 Some(plotato_style::LineCap::Square) => LineCap::Square,
-                None if has_custom_dash => LineCap::Butt,
+                None if is_dashed => LineCap::Butt,
                 None => LineCap::Round,
             };
             let stroke = make_stroke_custom(
