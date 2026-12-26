@@ -86,6 +86,9 @@ impl FigureHandle {
             seen_legend_ids: std::collections::BTreeSet::new(),
             next_legend_entry_id: Some(1),
             seen_entry_ids_by_legend: std::collections::BTreeMap::new(),
+            streams: plotato_core::StreamRegistry::new(),
+            cached_stream_layout: None,
+            stream_layout_solves: 0,
         };
         handle.sync_next_legend_id();
         handle

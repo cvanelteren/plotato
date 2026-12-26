@@ -420,7 +420,7 @@ pub unsafe extern "C" fn plotato_compose_h(
         }
         let root = ComposeNode::HStack { children, ratios };
         let spec = compose_specs(&root, &ComposeOptions::default()).map_err(|e| e.to_string())?;
-        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+        Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
 
@@ -469,7 +469,7 @@ pub unsafe extern "C" fn plotato_compose_v(
         }
         let root = ComposeNode::VStack { children, ratios };
         let spec = compose_specs(&root, &ComposeOptions::default()).map_err(|e| e.to_string())?;
-        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+        Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
 
@@ -558,7 +558,7 @@ pub unsafe extern "C" fn plotato_compose_grid(
         };
         let spec =
             compose_grid(&rows, wr.as_deref(), hr.as_deref(), &opts).map_err(|e| e.to_string())?;
-        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+        Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
 

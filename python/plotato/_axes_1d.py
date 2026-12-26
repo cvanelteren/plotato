@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -35,6 +36,7 @@ from .wcs import _is_skycoord, _is_wcs_transform, transform_xy_for_wcs
 
 if TYPE_CHECKING:
     from .axes import Axes
+    from .streaming import StreamPlot
 
 
 class _Axes1DMixin:
@@ -3389,3 +3391,138 @@ class _Axes1DMixin:
     ) -> Mappable | Axes:
         """Scatter `(correlation, stddev)` markers on a Taylor diagram axes."""
         return _plot_types.scatter_corr(self, correlation, stddev, **kwargs)
+
+    def stream_plot(
+        self,
+        capacity: int = 4096,
+        window: float | None = None,
+        *,
+        channels: int = 1,
+        label: str | None = None,
+        labels: Sequence[str | None] | None = None,
+        color: Any = None,
+        colors: Sequence[Any] | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
+        linestyle: str | None = None,
+        ls: str | None = None,
+        alpha: float = 1.0,
+        autoscale_y: bool = True,
+        y_pad: float = 0.08,
+        y_hysteresis: float = 0.2,
+        ylim: tuple[float, float] | None = None,
+        downsample: str = "minmax",
+        max_points: int = 2048,
+        auto_refresh: bool = False,
+        refresh_hz: float = 60.0,
+    ) -> StreamPlot:
+        """Create a fixed-capacity ring-buffer streaming telemetry plot on this axes.
+
+        Parameters
+        ----------
+        capacity : int, default 4096
+            Fixed ring-buffer capacity (samples per channel). Memory is
+            pre-allocated once with zero heap reallocation on steady-state pushes.
+        window : float, optional
+            Sliding X-axis window width in data units (for example seconds).
+            Pass ``None`` to show all samples currently retained in the ring buffer.
+        channels : int, default 1
+            Number of synchronized Y channels sharing the X ring buffer.
+            Automatically inferred from ``labels`` or ``colors`` if longer.
+        label : str, optional
+            Legend label for a single-channel stream.
+        labels : sequence of str or None, optional
+            Per-channel legend labels for a multi-channel stream.
+        color : color-like, optional
+            Explicit color for a single-channel stream (defaults to active cycle).
+        colors : sequence of color-like, optional
+            Per-channel explicit colors for a multi-channel stream.
+        linewidth, lw : float, optional
+            Line width in points (defaults to active theme line width).
+        linestyle, ls : str, optional
+            Line style specification (for example ``'-'``, ``'--'``, ``':'``).
+        alpha : float, default 1.0
+            Line opacity in ``[0.0, 1.0]``.
+        autoscale_y : bool, default True
+            Dynamically auto-range the Y-axis with padded hysteresis when ``ylim``
+            is not fixed.
+        y_pad : float, default 0.08
+            Fractional padding added above and below visible Y bounds.
+        y_hysteresis : float, default 0.2
+            Hysteresis deadband in ``[0.0, 0.99]`` preventing Y-axis jitter on
+            small oscillations so unchanged axes skip layout recalculation.
+        ylim : (float, float), optional
+            Explicit fixed Y-axis limits ``(ymin, ymax)``.
+        downsample : {'minmax', 'lttb', 'none'}, default 'minmax'
+            Automatic downsampling strategy applied when visible samples exceed
+            ``max_points``.
+        max_points : int, default 2048
+            Vertex budget per channel triggering automatic downsampling.
+        auto_refresh : bool, default False
+            When ``True`` and a live viewer window is open, rate-limit live
+            viewer updates at ``refresh_hz`` directly from ``append`` / ``extend``.
+        refresh_hz : float, default 60.0
+            Maximum refresh rate in Hz when ``auto_refresh=True``.
+
+        Returns
+        -------
+        StreamPlot
+            Streaming telemetry handle supporting ``append``, ``extend``,
+            ``flush``, ``render_rgba``, ``render_png``, ``render_svg``,
+            ``frame_delta``, and ``run_loop``.
+        """
+        from .streaming import StreamPlot
+
+        eff_lw = linewidth if linewidth is not None else lw
+        eff_ls = linestyle if linestyle is not None else ls
+        if eff_ls is not None:
+            eff_ls, _ = _normalize_linestyle_and_dashes(eff_ls)
+
+        norm_labels: list[str | None] | None = None
+        if labels is not None:
+            norm_labels = [None if lbl is None else str(lbl) for lbl in labels]
+        elif label is not None:
+            norm_labels = [str(label)]
+
+        norm_colors: list[str | None] | None = None
+        if colors is not None:
+            norm_colors = [
+                None if c is None else _coerce_single_color(c) for c in colors
+            ]
+        elif color is not None:
+            norm_colors = [_coerce_single_color(color)]
+
+        n_channels = max(
+            int(channels),
+            len(norm_labels) if norm_labels is not None else 0,
+            len(norm_colors) if norm_colors is not None else 0,
+            1,
+        )
+        eff_ylim = (float(ylim[0]), float(ylim[1])) if ylim is not None else None
+
+        raw = getattr(self._handle, "_raw", self._handle)
+        stream_id = raw.register_stream(
+            self._id,
+            capacity=int(capacity),
+            window=None if window is None else float(window),
+            channels=n_channels,
+            labels=norm_labels,
+            colors=norm_colors,
+            linewidth=None if eff_lw is None else float(eff_lw),
+            linestyle=eff_ls,
+            alpha=float(alpha),
+            autoscale_y=bool(autoscale_y),
+            y_pad=float(y_pad),
+            y_hysteresis=float(y_hysteresis),
+            ylim=eff_ylim,
+            downsample=str(downsample),
+            max_points=int(max_points),
+        )
+        self._figure._has_streams = True
+        return StreamPlot(
+            self,
+            stream_id,
+            n_channels,
+            auto_refresh=auto_refresh,
+            refresh_hz=refresh_hz,
+        )

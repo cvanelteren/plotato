@@ -3,8 +3,9 @@ use std::path::Path;
 
 use plotato_core::{
     AbcConfig, AxesSpec, ComposeNode, ComposeOptions, CoreError, FigureSpec, GuideTarget,
-    LegendLocation, ShareMode, Side, TextMode, ThemeOverride, compose_grid as core_compose_grid,
-    compose_h as core_compose_h, compose_specs as core_compose_specs, compose_v as core_compose_v,
+    LegendLocation, ShareMode, Side, StreamSeries, StreamSyncReport, TextMode, ThemeOverride,
+    compose_grid as core_compose_grid, compose_h as core_compose_h,
+    compose_specs as core_compose_specs, compose_v as core_compose_v,
 };
 use plotato_layout::{CheckOptions, CheckReport};
 use plotato_render_wgpu::RgbaImage;
@@ -528,6 +529,15 @@ impl Figure {
     /// Render this figure to publication vector SVG.
     pub fn to_svg(&self) -> Result<String, PlotatoError> {
         Ok(plotato_export_svg::render_svg(&self.spec)?)
+    }
+
+    /// Sync a standalone [`StreamSeries`] created via [`AxesHandle::stream_line`] into this figure
+    /// in-place with zero steady-state heap allocations.
+    pub fn sync_stream(
+        &mut self,
+        stream: &mut StreamSeries,
+    ) -> Result<StreamSyncReport, PlotatoError> {
+        Ok(stream.sync_into_spec(&mut self.spec, None)?)
     }
 
     /// Render this figure to RGBA8 PNG bytes at `dpi` via `wgpu`, automatically falling back

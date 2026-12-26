@@ -1225,3 +1225,34 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+@testset "Plotato.jl streaming telemetry ring buffers" begin
+    fig, ax = subplots(1, 1; figsize=(5.5, 3.2), dpi=96.0)
+    sid = stream_line!(
+        ax;
+        capacity=256,
+        window=10.0,
+        label="Signal",
+        color="#2b5b84",
+        downsample="minmax",
+        max_points=128,
+    )
+    @test sid > 0
+
+    stream_push!(fig, sid, 0.0, 0.5)
+    xs = collect(0.25:0.25:5.0)
+    ys = sin.(xs)
+    stream_push_batch!(fig, sid, xs, ys)
+
+    delta_json = stream_frame_delta_json(fig)
+    @test occursin("\"protocol_version\":1", delta_json)
+    @test occursin("\"streams\"", delta_json)
+
+    @test stream_sync!(fig) == false
+    svg = to_svg(fig)
+    @test startswith(svg, "<svg")
+
+    stream_clear!(fig, sid)
+    stream_sync!(fig)
+    free!(fig)
+end

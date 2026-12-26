@@ -22,6 +22,7 @@ pub mod sci_proj;
 pub mod spec;
 pub mod stat_plots;
 pub mod stats;
+pub mod streaming;
 pub mod ternary;
 pub mod ticks;
 
@@ -97,6 +98,13 @@ pub use stats::{
     compute_contours, compute_dodged_offsets, compute_hexbin, compute_histogram, compute_kde,
     compute_streamlines, compute_tricontour_filled_bands, compute_tricontours,
     compute_violin_stats, delaunay_triangulate,
+};
+pub use streaming::{
+    AutoscaleY, AxesStreamState, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS,
+    DEFAULT_Y_PAD_FRAC, DownsampleMethod, RegistrySyncReport, RingBuffer, StreamChannel,
+    StreamChannelConfig, StreamChannelDelta, StreamConfig, StreamDeltaBatch, StreamFrameDelta,
+    StreamRegistry, StreamSeries, StreamSyncReport, StreamWindowBounds, YRangeTracker,
+    downsample_ring_into, parse_stream_color,
 };
 pub use ternary::{
     SQRT3_OVER_2, TernaryConfig, add_ternary_vertex_label, apply_ternary_frame,
