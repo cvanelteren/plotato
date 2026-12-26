@@ -2,7 +2,10 @@ use super::patches::render_interleaved_series_and_patches;
 use super::{push_spine_line, push_tick_line, tick_endpoints};
 use crate::SvgError;
 use crate::hatch::HatchRegistry;
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text};
+use crate::util::{
+    ChromeKind, DataMapper2D, adaptive_chrome_ctx, emit_chrome, push_dash_attr, push_opacity_attr,
+    push_text,
+};
 use plotato_core::{AxesSpec, FigureSpec, ScaleKind, compute_ticks};
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{
@@ -355,33 +358,43 @@ pub(super) fn render_axes_taylor(
     }
 
     // 4. Outer arc border & straight spines
+    let chrome_ctx = adaptive_chrome_ctx();
+    let edge_chrome_ok =
+        chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
+    let tick_text_chrome_ok = chrome_ctx.is_some() && crate::chrome::tick_ink_adaptive(theme);
+    let tick_stroke_chrome_ok = tick_text_chrome_ok && theme.tick_direction == TickDirection::Out;
+    let label_chrome_ok =
+        chrome_ctx.is_some_and(|ctx| crate::chrome::label_ink_adaptive(&ctx, theme));
+
     let edge_col = theme.axes_edgecolor;
     let edge_lw = theme.axes_linewidth;
     if edge_lw > 0.0 && edge_col.a > 0.0 {
-        let _ = write!(
-            out,
-            "<path d=\"{arc_stroke_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
-            edge_col.to_svg_rgb()
-        );
-        push_opacity_attr(out, "stroke-opacity", edge_col.a);
-        out.push_str("/>\n");
-        match q {
-            1 => {
-                push_spine_line(out, ox, oy, ox, oy_t, edge_col, edge_lw);
-                push_spine_line(out, ox, oy, ox_r, oy, edge_col, edge_lw);
+        emit_chrome(out, ChromeKind::Stroke, edge_chrome_ok, |out| {
+            let _ = write!(
+                out,
+                "<path d=\"{arc_stroke_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                edge_col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", edge_col.a);
+            out.push_str("/>\n");
+            match q {
+                1 => {
+                    push_spine_line(out, ox, oy, ox, oy_t, edge_col, edge_lw);
+                    push_spine_line(out, ox, oy, ox_r, oy, edge_col, edge_lw);
+                }
+                2 => {
+                    push_spine_line(out, ox_l, oy, ox_r, oy, edge_col, edge_lw);
+                }
+                3 => {
+                    push_spine_line(out, ox, oy, ox_r, oy, edge_col, edge_lw);
+                    push_spine_line(out, ox, oy, ox, oy_b, edge_col, edge_lw);
+                }
+                _ => {
+                    push_spine_line(out, ox_l, oy, ox_r, oy, edge_col, edge_lw);
+                    push_spine_line(out, ox, oy_t, ox, oy_b, edge_col, edge_lw);
+                }
             }
-            2 => {
-                push_spine_line(out, ox_l, oy, ox_r, oy, edge_col, edge_lw);
-            }
-            3 => {
-                push_spine_line(out, ox, oy, ox_r, oy, edge_col, edge_lw);
-                push_spine_line(out, ox, oy, ox, oy_b, edge_col, edge_lw);
-            }
-            _ => {
-                push_spine_line(out, ox_l, oy, ox_r, oy, edge_col, edge_lw);
-                push_spine_line(out, ox, oy_t, ox, oy_b, edge_col, edge_lw);
-            }
-        }
+        });
     }
 
     // 5. Outer correlation ticks & labels
@@ -393,15 +406,17 @@ pub(super) fn render_axes_taylor(
         let ty1 = oy - radius * sin_t;
         let tx2 = ox + (radius + theme.tick_major_size) * cos_t;
         let ty2 = oy - (radius + theme.tick_major_size) * sin_t;
-        push_tick_line(
-            out,
-            tx1,
-            ty1,
-            tx2,
-            ty2,
-            theme.tick_color,
-            theme.tick_major_width,
-        );
+        emit_chrome(out, ChromeKind::Stroke, tick_text_chrome_ok, |out| {
+            push_tick_line(
+                out,
+                tx1,
+                ty1,
+                tx2,
+                ty2,
+                theme.tick_color,
+                theme.tick_major_width,
+            );
+        });
 
         let lbl = format_taylor_theta_tick(theta, r, theta_unit);
         let (_, th) = estimate_text_size(&lbl, tick_fs, false);
@@ -415,17 +430,19 @@ pub(super) fn render_axes_taylor(
         } else {
             TextAlign::Center
         };
-        push_text(
-            out,
-            &lbl,
-            lx,
-            ly,
-            tick_fs,
-            FontWeight::Normal,
-            theme.tick_color,
-            align,
-            0.0,
-        );
+        emit_chrome(out, ChromeKind::Text, tick_text_chrome_ok, |out| {
+            push_text(
+                out,
+                &lbl,
+                lx,
+                ly,
+                tick_fs,
+                FontWeight::Normal,
+                theme.tick_color,
+                align,
+                0.0,
+            );
+        });
     }
 
     // 5b. Correlation arc title (corr_label) along the outer correlation arc
@@ -434,31 +451,35 @@ pub(super) fn render_axes_taylor(
             let r_title = radius + theme.tick_major_size + theme.tick_major_pad + tick_fs * 1.9;
             let lx = ox + r_title * FRAC_PI_4.cos();
             let ly = oy - r_title * FRAC_PI_4.sin();
-            push_text(
-                out,
-                clbl,
-                lx,
-                ly,
-                theme.label_size,
-                FontWeight::Normal,
-                theme.label_color,
-                TextAlign::Center,
-                45.0,
-            );
+            emit_chrome(out, ChromeKind::Text, label_chrome_ok, |out| {
+                push_text(
+                    out,
+                    clbl,
+                    lx,
+                    ly,
+                    theme.label_size,
+                    FontWeight::Normal,
+                    theme.label_color,
+                    TextAlign::Center,
+                    45.0,
+                );
+            });
         } else {
             let ly = (oy - radius - theme.tick_major_size - theme.tick_major_pad - tick_fs * 1.45)
                 .max(al.outer_box.y + 4.0);
-            push_text(
-                out,
-                clbl,
-                ox,
-                ly,
-                theme.label_size,
-                FontWeight::Normal,
-                theme.label_color,
-                TextAlign::Center,
-                0.0,
-            );
+            emit_chrome(out, ChromeKind::Text, label_chrome_ok, |out| {
+                push_text(
+                    out,
+                    clbl,
+                    ox,
+                    ly,
+                    theme.label_size,
+                    FontWeight::Normal,
+                    theme.label_color,
+                    TextAlign::Center,
+                    0.0,
+                );
+            });
         }
     }
 
@@ -473,32 +494,36 @@ pub(super) fn render_axes_taylor(
             continue;
         }
         let (y1, y2) = tick_endpoints(oy, theme.tick_major_size, theme.tick_direction, true);
-        push_tick_line(
-            out,
-            px,
-            y1,
-            px,
-            y2,
-            theme.tick_color,
-            theme.tick_major_width,
-        );
+        emit_chrome(out, ChromeKind::Stroke, tick_stroke_chrome_ok, |out| {
+            push_tick_line(
+                out,
+                px,
+                y1,
+                px,
+                y2,
+                theme.tick_color,
+                theme.tick_major_width,
+            );
+        });
         if !t.label.is_empty() {
             let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
             let tick_out = match theme.tick_direction {
                 TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
                 TickDirection::In => 0.0,
             };
-            push_text(
-                out,
-                &t.label,
-                px,
-                oy + tick_out + theme.tick_major_pad + 0.5 * th,
-                theme.tick_label_size,
-                FontWeight::Normal,
-                theme.tick_color,
-                TextAlign::Center,
-                0.0,
-            );
+            emit_chrome(out, ChromeKind::Text, tick_text_chrome_ok, |out| {
+                push_text(
+                    out,
+                    &t.label,
+                    px,
+                    oy + tick_out + theme.tick_major_pad + 0.5 * th,
+                    theme.tick_label_size,
+                    FontWeight::Normal,
+                    theme.tick_color,
+                    TextAlign::Center,
+                    0.0,
+                );
+            });
         }
     }
 
@@ -514,31 +539,35 @@ pub(super) fn render_axes_taylor(
                 continue;
             }
             let (x1, x2) = tick_endpoints(ox, theme.tick_major_size, theme.tick_direction, false);
-            push_tick_line(
-                out,
-                x1,
-                py,
-                x2,
-                py,
-                theme.tick_color,
-                theme.tick_major_width,
-            );
+            emit_chrome(out, ChromeKind::Stroke, tick_stroke_chrome_ok, |out| {
+                push_tick_line(
+                    out,
+                    x1,
+                    py,
+                    x2,
+                    py,
+                    theme.tick_color,
+                    theme.tick_major_width,
+                );
+            });
             if !t.label.is_empty() {
                 let tick_out = match theme.tick_direction {
                     TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
                     TickDirection::In => 0.0,
                 };
-                push_text(
-                    out,
-                    &t.label,
-                    ox - tick_out - theme.tick_major_pad,
-                    py,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    theme.tick_color,
-                    TextAlign::Right,
-                    0.0,
-                );
+                emit_chrome(out, ChromeKind::Text, tick_text_chrome_ok, |out| {
+                    push_text(
+                        out,
+                        &t.label,
+                        ox - tick_out - theme.tick_major_pad,
+                        py,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        theme.tick_color,
+                        TextAlign::Right,
+                        0.0,
+                    );
+                });
             }
         }
     }

@@ -1,0 +1,42 @@
+{
+  "name": "@plotato/wasm",
+  "version": "0.6.0",
+  "description": "Client-side WebAssembly interactive engine for Plotato (RFC 6902 patches, Datashader, bidirectional brushing, Geo/Taylor/3D)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "pkg",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cvanelteren/plotato.git",
+    "directory": "packages/plotato-wasm"
+  },
+  "keywords": [
+    "plotato",
+    "wasm",
+    "plotting",
+    "visualization",
+    "datashader",
+    "svg",
+    "scientific"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/plotato-wasm.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:wasm": "wasm-pack build ../../crates/plotato-wasm --target web --out-dir ../../packages/plotato-wasm/pkg"
+  }
+}

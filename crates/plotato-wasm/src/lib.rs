@@ -1,6 +1,22 @@
 //! WebAssembly bindings and zero-dependency standalone interactive HTML exporter.
 
+pub mod datashade;
+pub mod engine;
 pub mod html;
+pub mod patch;
+#[cfg(target_arch = "wasm32")]
+mod wasm_bindings;
+
+pub use datashade::{
+    ClientDatashadeOptions, DatashadeBufferMeta, DatashadeBufferOutput, datashade_scatter,
+    datashade_scatter_detailed, datashade_scatter_with_options_json,
+};
+pub use engine::{
+    BrushSelection, CameraState3D, DEFAULT_HIT_RADIUS_PT, DataBounds, GeoBounds, GeoCoord,
+    HitTestResult, Orbit3DEvent, PatchUpdate, PlotatoEngine, PolarReadout, SelectedPoint,
+    TaylorReadout, ViewportEvent,
+};
+pub use patch::{JsonPatchOp, PatchError, apply_json_patch, parse_json_pointer};
 
 use plotato_core::{
     AxesProjection, BackendKind, CoreError, FigureSpec, RenderBackend, RenderOptions, RenderOutput,
@@ -48,6 +64,15 @@ pub enum WasmError {
     NotThreeD(usize),
     #[error("invalid 3D camera angles: elev={elev_deg}, azim={azim_deg}")]
     InvalidCameraAngle { elev_deg: f64, azim_deg: f64 },
+    #[error("json patch error: {0}")]
+    Patch(#[from] patch::PatchError),
+    #[error("invalid viewport: {0}")]
+    InvalidViewport(String),
+    #[error("axes {axes_id} does not use {expected} projection")]
+    InvalidProjection {
+        axes_id: usize,
+        expected: &'static str,
+    },
 }
 
 /// Render a `FigureSpec` to a single self-contained, zero-dependency interactive HTML5 document.
@@ -159,49 +184,25 @@ pub fn orbit_3d_svg_json(
     Ok(render_svg(&spec)?)
 }
 
-#[cfg(target_arch = "wasm32")]
-mod wasm_api {
-    use super::*;
-    use wasm_bindgen::prelude::*;
+/// Create a default JSON-serialized `FigureSpec` with an `nrows` by `ncols` subplot grid.
+pub fn create_subplots_spec_json(nrows: usize, ncols: usize) -> Result<String, WasmError> {
+    let spec = FigureSpec::subplots(nrows.max(1), ncols.max(1));
+    Ok(spec.to_json()?)
+}
 
-    #[inline]
-    fn to_js_err(err: WasmError) -> JsValue {
-        JsValue::from_str(&err.to_string())
-    }
-
-    #[wasm_bindgen]
-    pub fn render_svg_from_json(spec_json: &str) -> Result<String, JsValue> {
-        render_svg_json(spec_json).map_err(to_js_err)
-    }
-
-    #[wasm_bindgen]
-    pub fn render_interactive_html_from_json(spec_json: &str) -> Result<String, JsValue> {
-        render_interactive_html_json(spec_json).map_err(to_js_err)
-    }
-
-    #[wasm_bindgen]
-    pub fn render_embed_html_from_json(spec_json: &str) -> Result<String, JsValue> {
-        render_embed_html_json(spec_json).map_err(to_js_err)
-    }
-
-    #[wasm_bindgen]
-    pub fn solve_layout_json(spec_json: &str) -> Result<String, JsValue> {
-        solve_layout_from_json(spec_json).map_err(to_js_err)
-    }
-
-    #[wasm_bindgen]
-    pub fn orbit_3d_svg(
-        spec_json: &str,
-        axes_id: usize,
-        elev_deg: f64,
-        azim_deg: f64,
-    ) -> Result<String, JsValue> {
-        orbit_3d_svg_json(spec_json, axes_id, elev_deg, azim_deg).map_err(to_js_err)
-    }
+/// Parse a JSON-serialized `FigureSpec`, apply an RFC 6902 JSON Patch document,
+/// and return the re-rendered SVG.
+pub fn apply_patch_svg_json(spec_json: &str, patch_json: &str) -> Result<String, WasmError> {
+    let mut engine = PlotatoEngine::from_json(spec_json)?;
+    let update = engine.apply_patch(patch_json)?;
+    Ok(update.svg)
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wasm_api::*;
+pub use wasm_bindings::*;
+
+#[cfg(test)]
+mod engine_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1120,7 +1121,9 @@ mod tests {
         let payload = extract_json_payload(&html);
         let axes = payload["axes"].as_array().unwrap();
         assert_eq!(axes.len(), 1);
-        assert_eq!(axes[0]["projection"], "cartesian");
+        assert_eq!(axes[0]["projection"], "taylor");
+        assert_eq!(axes[0]["taylor"]["quadrant"], 1);
+        assert_eq!(axes[0]["taylor"]["ref_std"], 1.0);
         assert_eq!(axes[0]["series_2d"][0]["label"], "Models");
         assert!(html.contains("data-mp-zoom-layer=\"0\""));
 

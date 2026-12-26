@@ -190,9 +190,8 @@ pub(crate) fn is_adaptive_embed(
         return false;
     }
     let theme = &layout.theme;
-    // Respect intentionally tinted / transparent / dark theme backgrounds, and only adapt
-    // projections whose outer chrome is tagged (Cartesian / WCS / polar); geo, Taylor,
-    // and 3D figures keep the opaque theme background so their labels stay legible.
+    // Respect intentionally tinted / transparent / dark theme backgrounds; all supported
+    // projections (Cartesian, WCS, polar, Geo, Taylor, 3D, Globe3D) tag outer chrome.
     theme.figure_facecolor == Color::WHITE
         && !is_dark_theme(theme)
         && spec.axes.iter().all(axes_tree_supports_adaptive_chrome)
@@ -263,7 +262,13 @@ fn axes_tree_supports_adaptive_chrome(ax: &plotato_core::AxesSpec) -> bool {
     use plotato_core::AxesProjection;
     matches!(
         ax.projection,
-        AxesProjection::Cartesian2D | AxesProjection::Wcs(_) | AxesProjection::Polar
+        AxesProjection::Cartesian2D
+            | AxesProjection::Wcs(_)
+            | AxesProjection::Polar
+            | AxesProjection::Geo { .. }
+            | AxesProjection::Taylor { .. }
+            | AxesProjection::ThreeD(_)
+            | AxesProjection::Globe3D { .. }
     ) && ax
         .panels
         .iter()

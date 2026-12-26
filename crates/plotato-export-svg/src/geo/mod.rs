@@ -7,7 +7,9 @@ mod series;
 mod vectors;
 
 use crate::SvgError;
-use crate::util::{DataMapper2D, push_opacity_attr, push_text};
+use crate::util::{
+    ChromeKind, DataMapper2D, adaptive_chrome_ctx, emit_chrome, push_opacity_attr, push_text,
+};
 pub(crate) use orthographic::globe_disc_rect;
 pub use orthographic::render_axes_globe_3d;
 use orthographic::{orthographic_clip_polygon, orthographic_clip_polyline};
@@ -442,6 +444,12 @@ pub fn render_axes_geo(
     out.push_str("</g>\n");
 
     // 3. Projection boundary border on top
+    let chrome_ctx = adaptive_chrome_ctx();
+    let geo_explicit_ink = ax.config.x_color.is_some() || ax.config.y_color.is_some();
+    let border_chrome_ok = !geo_explicit_ink
+        && chrome_ctx.is_some_and(|ctx| crate::chrome::edge_ink_adaptive(&ctx, theme));
+    let tick_chrome_ok =
+        !geo_explicit_ink && chrome_ctx.is_some() && crate::chrome::tick_ink_adaptive(theme);
     let edge_col = ax
         .config
         .x_color
@@ -449,13 +457,15 @@ pub fn render_axes_geo(
         .unwrap_or(theme.axes_edgecolor);
     let edge_lw = theme.axes_linewidth;
     if edge_lw > 0.0 && edge_col.a > 0.0 {
-        let _ = write!(
-            out,
-            "<path d=\"{boundary_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\" stroke-linejoin=\"round\"",
-            edge_col.to_svg_rgb()
-        );
-        push_opacity_attr(out, "stroke-opacity", edge_col.a);
-        out.push_str("/>\n");
+        emit_chrome(out, ChromeKind::Stroke, border_chrome_ok, |out| {
+            let _ = write!(
+                out,
+                "<path d=\"{boundary_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\" stroke-linejoin=\"round\"",
+                edge_col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", edge_col.a);
+            out.push_str("/>\n");
+        });
     }
 
     // 4. Meridian & parallel tick labels cleanly outside the map boundary
@@ -556,17 +566,19 @@ pub fn render_axes_geo(
                     .or(ax.config.x_color)
                     .unwrap_or(theme.tick_color)
             };
-            push_text(
-                out,
-                &tick.label,
-                lx,
-                ly,
-                fs,
-                FontWeight::Normal,
-                tick_col,
-                align,
-                0.0,
-            );
+            emit_chrome(out, ChromeKind::Text, tick_chrome_ok, |out| {
+                push_text(
+                    out,
+                    &tick.label,
+                    lx,
+                    ly,
+                    fs,
+                    FontWeight::Normal,
+                    tick_col,
+                    align,
+                    0.0,
+                );
+            });
         }
     }
 
