@@ -518,7 +518,11 @@ fn collect_axes_2d_labels<'a>(
                 continue;
             }
             let (_, th) = estimate_text_size(&t.label, tick_fs_x, false);
-            let rot = al.tick_rotation_x;
+            let rot = if al.tick_rotation_x.is_finite() {
+                -al.tick_rotation_x
+            } else {
+                0.0
+            };
             let cos_t = rot.to_radians().cos().abs();
             let (anchor_y, align) = if x_on_top {
                 let ay = x_tick_y - tick_out_x - theme.tick_major_pad - 0.5 * th * cos_t;
@@ -577,14 +581,33 @@ fn collect_axes_2d_labels<'a>(
             if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 || t.label.is_empty() {
                 continue;
             }
+            let rot_y = if al.tick_rotation_y.is_finite() {
+                -al.tick_rotation_y
+            } else {
+                0.0
+            };
+            let (_, th) = estimate_text_size(&t.label, tick_fs_y, false);
+            let sin_t = rot_y.to_radians().sin().abs();
             let (label_x, align) = if y_on_right {
+                if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_tick_x + tick_out_y + theme.tick_major_pad + 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_tick_x + tick_out_y + theme.tick_major_pad + 0.5 * th * sin_t,
+                        TextAlign::Left,
+                    )
+                }
+            } else if (rot_y.abs() - 90.0).abs() < 1.0 {
                 (
-                    y_tick_x + tick_out_y + theme.tick_major_pad,
-                    TextAlign::Left,
+                    y_tick_x - tick_out_y - theme.tick_major_pad - 0.5 * th,
+                    TextAlign::Center,
                 )
             } else {
                 (
-                    y_tick_x - tick_out_y - theme.tick_major_pad,
+                    y_tick_x - tick_out_y - theme.tick_major_pad - 0.5 * th * sin_t,
                     TextAlign::Right,
                 )
             };
@@ -601,7 +624,7 @@ fn collect_axes_2d_labels<'a>(
                 weight: FontWeight::Normal,
                 color: y_tick_label_col,
                 align,
-                rotation_deg: al.tick_rotation_y,
+                rotation_deg: rot_y,
                 italic: false,
                 is_auto_tick: !has_user_y_ticklabels(ax),
             });

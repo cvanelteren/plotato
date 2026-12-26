@@ -943,6 +943,7 @@ impl FigureHandle {
             bbox_radius_pt,
             bbox_linewidth,
             italic,
+            clip_on: None,
         });
         Ok(())
     }
@@ -970,6 +971,7 @@ impl FigureHandle {
         bbox_radius_pt: Option<f64>,
         bbox_linewidth: Option<f64>,
         italic: bool,
+        clip_on: Option<bool>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -1039,6 +1041,7 @@ impl FigureHandle {
             bbox_radius_pt,
             bbox_linewidth,
             italic,
+            clip_on,
         });
         Ok(())
     }

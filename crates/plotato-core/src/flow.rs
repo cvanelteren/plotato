@@ -344,6 +344,7 @@ pub fn apply_treemap(
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
                 italic: false,
+                clip_on: None,
             });
         }
     }
@@ -892,6 +893,7 @@ pub fn apply_sankey(
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
                 italic: false,
+                clip_on: None,
             });
         }
     }
@@ -959,6 +961,7 @@ pub fn apply_sankey(
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
                 italic: false,
+                clip_on: None,
             });
         }
     }

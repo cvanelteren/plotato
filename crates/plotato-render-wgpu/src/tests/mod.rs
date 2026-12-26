@@ -150,6 +150,7 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -3361,6 +3362,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -3673,7 +3675,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
         scene
             .labels
             .iter()
-            .any(|l| (l.rotation_deg - 30.0).abs() < 1e-6 && (l.font_size_pt - 8.5).abs() < 1e-6),
+            .any(|l| (l.rotation_deg - (-30.0)).abs() < 1e-6 && (l.font_size_pt - 8.5).abs() < 1e-6),
         "tick_rotation_y and tick_label_size_y must propagate into TextLabel"
     );
 
@@ -4280,6 +4282,7 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     let title_layout = solve_layout(&title_fig).unwrap();
     let title_scene = SceneCache::build(&title_fig, &title_layout).unwrap();
@@ -5471,6 +5474,7 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         bbox_radius_pt: Some(4.0),
         bbox_linewidth: Some(1.2),
         italic: false,
+        clip_on: None,
     });
     fig_mesh.axes[0].series.push(SeriesSpec::Contour {
         x: vec![0.0, 1.0, 2.0],
@@ -6349,4 +6353,73 @@ fn thick_line_default_capstyle_matches_across_svg_cpu_direct_and_wgpu() {
         wgpu_len >= butt_len_px + round_extra_px - 3,
         "wgpu default capstyle must include round caps (wgpu_len={wgpu_len}, butt={butt_len_px}, extra={round_extra_px})"
     );
+}
+
+#[test]
+fn issue_95_tick_rotation_ccw_positive_and_issue_97_auto_cpu_fallback() {
+    // Issue #95: xrotation=90 / yrotation=90 propagate as -90 deg (CCW) into SceneCache TextLabels
+    let mut rot_fig = FigureSpec::subplots(1, 1);
+    rot_fig.size_in = Some((4.0, 2.5));
+    rot_fig
+        .add_bar(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], 0.8, None)
+        .unwrap();
+    {
+        let ax = rot_fig.axes_mut(0).unwrap();
+        ax.config.xticks = Some(vec![0.0, 1.0, 2.0]);
+        ax.config.xticklabels = Some(vec!["Alpha".into(), "Beta".into(), "Gamma".into()]);
+        ax.config.tick_rotation_x = 90.0;
+        ax.config.tick_rotation_y = 45.0;
+    }
+    let rot_lay = solve_layout(&rot_fig).unwrap();
+    let scene = SceneCache::build(&rot_fig, &rot_lay).unwrap();
+    let alpha_lbl = scene
+        .labels
+        .iter()
+        .find(|l| l.text == "Alpha")
+        .expect("Alpha tick label in SceneCache");
+    assert!(
+        (alpha_lbl.rotation_deg - (-90.0)).abs() < 1e-6,
+        "xrotation=90 must map to -90 deg screen rotation, got {}",
+        alpha_lbl.rotation_deg
+    );
+    assert_eq!(alpha_lbl.align, TextAlign::Right);
+    assert!(
+        scene
+            .labels
+            .iter()
+            .any(|l| (l.rotation_deg - (-45.0)).abs() < 1e-6),
+        "yrotation=45 must map to -45 deg screen rotation"
+    );
+
+    // Issue #97: auto raster falls back transparently to CPU on NoAdapter and request_device failure
+    let opts = RenderOptions::quality(96.0);
+    let cpu_ref = render_rgba_cpu(&rot_fig, 96.0).unwrap();
+
+    let fallback_no_adapter =
+        render_rgba_auto_with_gpu_fn(&rot_fig, &opts, |_, _, _| Err(WgpuError::NoAdapter))
+            .expect("NoAdapter must transparently fall back to CPU rasterizer");
+    assert_eq!(fallback_no_adapter.width, cpu_ref.width);
+    assert_eq!(fallback_no_adapter.height, cpu_ref.height);
+    assert_eq!(fallback_no_adapter.pixels, cpu_ref.pixels);
+
+    let fallback_dev_init = render_rgba_auto_with_gpu_fn(&rot_fig, &opts, |_, _, _| {
+        Err(WgpuError::Device("request_device failed: headless".into()))
+    })
+    .expect("request_device failure must transparently fall back to CPU rasterizer");
+    assert_eq!(fallback_dev_init.pixels, cpu_ref.pixels);
+
+    // Non-adapter device errors (e.g. buffer overflow) must still propagate
+    let overflow_err = render_rgba_auto_with_gpu_fn(&rot_fig, &opts, |_, _, _| {
+        Err(WgpuError::Device(
+            "pixel buffer size overflow for 999999x999999".into(),
+        ))
+    });
+    assert!(
+        overflow_err.is_err(),
+        "non-adapter device error must not be silently swallowed"
+    );
+
+    // End-to-end auto PNG helper succeeds cleanly
+    let png = render_png_auto_with_options(&rot_fig, &opts).unwrap();
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 }

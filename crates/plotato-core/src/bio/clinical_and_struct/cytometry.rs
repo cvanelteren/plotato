@@ -626,6 +626,7 @@ pub fn apply_cytometry_gate(
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 
     // 4. Optional Logicle decade ticks when Logicle transforms are active.

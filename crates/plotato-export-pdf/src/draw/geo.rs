@@ -297,8 +297,11 @@ pub(super) fn render_axes_geo(
             }
         }
 
-        // Annotations (axes fraction or lon/lat)
+        // Clipped annotations (axes fraction or lon/lat)
         for ann in &ax.annotations {
+            if !ann.effective_clip_on() {
+                continue;
+            }
             let pos = if ann.in_axes_fraction {
                 let pb = mapper.plot_box;
                 Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
@@ -322,6 +325,23 @@ pub(super) fn render_axes_geo(
 
         Ok(())
     })?;
+
+    // Unclipped annotations (outside geo boundary clip)
+    for ann in &ax.annotations {
+        if ann.effective_clip_on() {
+            continue;
+        }
+        let pos = if ann.in_axes_fraction {
+            let pb = mapper.plot_box;
+            Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+        } else {
+            project_lonlat_shifted(ann.x, ann.y, projection, center_lon)
+                .and_then(|p| mapper.map_point(p[0], p[1]))
+        };
+        if let Some([ax_x, ax_y]) = pos {
+            draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
+        }
+    }
 
     // 3. Projection boundary border
     let geo_edge_col = ax

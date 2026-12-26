@@ -765,8 +765,10 @@ class _FigureExportMixin:
                 rgba = self._decode_png_bytes_to_rgba(png_bytes)
             elif eff_b == "cpu":
                 rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
+            elif eff_b in ("wgpu-fast", "wgpu-quality"):
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend=eff_b)
             else:
-                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
+                rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="auto")
             if self._external_slots:
                 from .external import composite_rgba
 
@@ -806,7 +808,7 @@ class _FigureExportMixin:
                 self._ensure_typst_cli()
             self._flush_guide_queue()
             if eff_b in ("svg", "pdf", "html"):
-                eff_b = "wgpu-quality"
+                eff_b = "auto"
             if eff_b == "typst":
                 self._ensure_typst_cli()
             if self._external_slots:

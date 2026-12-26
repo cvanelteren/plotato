@@ -817,6 +817,7 @@ fn extra_titles_colorbar_extend_taylor_wcs_and_new_geo_projections_render() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
     if let Some(ax2) = fig.axes_mut(2) {

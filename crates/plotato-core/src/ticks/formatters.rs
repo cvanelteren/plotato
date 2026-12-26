@@ -95,6 +95,26 @@ fn format_datetime_tick(val: f64, step: f64) -> String {
     format_datetime_tick_offset(val, step, 0)
 }
 
+fn to_superscript_int(n: i64) -> String {
+    n.to_string()
+        .chars()
+        .map(|ch| match ch {
+            '-' => '⁻',
+            '0' => '⁰',
+            '1' => '¹',
+            '2' => '²',
+            '3' => '³',
+            '4' => '⁴',
+            '5' => '⁵',
+            '6' => '⁶',
+            '7' => '⁷',
+            '8' => '⁸',
+            '9' => '⁹',
+            other => other,
+        })
+        .collect()
+}
+
 fn format_log_tick(val: f64, base: f64, step: f64) -> String {
     if val <= 0.0 || !base.is_finite() || base <= 1.0 {
         return format_numeric_tick(val, step);
@@ -108,10 +128,10 @@ fn format_log_tick(val: f64, base: f64, step: f64) -> String {
             if (-2..=3).contains(&e) {
                 return format_numeric_tick(10_f64.powi(e as i32), 10_f64.powi(e as i32));
             }
-            return format!("10^{e}");
+            return format!("10{}", to_superscript_int(e));
         }
         let b_str = format_numeric_tick(base, 1.0);
-        return format!("{b_str}^{e}");
+        return format!("{b_str}{}", to_superscript_int(e));
     }
 
     format_numeric_tick(val, step)

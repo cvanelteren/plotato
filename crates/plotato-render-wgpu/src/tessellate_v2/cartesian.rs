@@ -889,10 +889,35 @@ pub(crate) fn tessellate_twin_x_chrome(
         }
 
         if !t.label.is_empty() {
-            let (label_x, align) = if is_left {
-                (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+            let rot_y = if tx.config.tick_rotation_y.is_finite() {
+                -tx.config.tick_rotation_y
             } else {
-                (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+                0.0
+            };
+            let (_, th) = plotato_style::estimate_text_size(&t.label, tick_fs, false);
+            let sin_t = rot_y.to_radians().sin().abs();
+            let (label_x, align) = if is_left {
+                if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        spine_x - tick_out - theme.tick_major_pad - 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        spine_x - tick_out - theme.tick_major_pad - 0.5 * th * sin_t,
+                        TextAlign::Right,
+                    )
+                }
+            } else if (rot_y.abs() - 90.0).abs() < 1.0 {
+                (
+                    spine_x + tick_out + theme.tick_major_pad + 0.5 * th,
+                    TextAlign::Center,
+                )
+            } else {
+                (
+                    spine_x + tick_out + theme.tick_major_pad + 0.5 * th * sin_t,
+                    TextAlign::Left,
+                )
             };
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
@@ -902,7 +927,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 weight: FontWeight::Normal,
                 color: tick_lbl_c,
                 align,
-                rotation_deg: tx.config.tick_rotation_y,
+                rotation_deg: rot_y,
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
@@ -1028,11 +1053,33 @@ pub(crate) fn tessellate_twin_y_chrome(
         }
 
         if !t.label.is_empty() {
-            let (_, th) = plotato_style::estimate_text_size(&t.label, tick_fs, false);
-            let y_pt = if is_bottom {
-                spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+            let rot_x = if ty.config.tick_rotation_x.is_finite() {
+                -ty.config.tick_rotation_x
             } else {
-                spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+                0.0
+            };
+            let (_, th) = plotato_style::estimate_text_size(&t.label, tick_fs, false);
+            let cos_t = rot_x.to_radians().cos().abs();
+            let (y_pt, align) = if is_bottom {
+                let ay = spine_y + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
+                let aln = if rot_x > 1e-6 {
+                    TextAlign::Left
+                } else if rot_x < -1e-6 {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Center
+                };
+                (ay, aln)
+            } else {
+                let ay = spine_y - tick_out - theme.tick_major_pad - 0.5 * th * cos_t;
+                let aln = if rot_x > 1e-6 {
+                    TextAlign::Right
+                } else if rot_x < -1e-6 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
+                (ay, aln)
             };
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
@@ -1041,8 +1088,8 @@ pub(crate) fn tessellate_twin_y_chrome(
                 font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
                 color: tick_lbl_c,
-                align: TextAlign::Center,
-                rotation_deg: ty.config.tick_rotation_x,
+                align,
+                rotation_deg: rot_x,
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,

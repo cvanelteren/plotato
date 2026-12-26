@@ -437,6 +437,7 @@ fn exhaustive_nested_id_guide_colormap_and_annotation_remapping() {
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        clip_on: None,
     });
 
     let mut f2 = FigureSpec::subplots(1, 1);

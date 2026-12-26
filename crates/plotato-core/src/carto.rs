@@ -611,6 +611,7 @@ pub fn apply_north_arrow(
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -834,6 +835,7 @@ pub fn apply_geo_scalebar(
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
         if n_seg.is_multiple_of(2) {
             overlay.annotations.push(AnnotationSpec {
@@ -856,6 +858,7 @@ pub fn apply_geo_scalebar(
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
                 italic: false,
+                clip_on: None,
             });
         }
         overlay.annotations.push(AnnotationSpec {
@@ -878,6 +881,7 @@ pub fn apply_geo_scalebar(
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     } else {
         overlay.annotations.push(AnnotationSpec {
@@ -900,6 +904,7 @@ pub fn apply_geo_scalebar(
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 

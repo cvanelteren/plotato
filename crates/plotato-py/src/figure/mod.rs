@@ -2924,7 +2924,8 @@ impl FigureHandle {
         bbox_pad = None,
         bbox_radius_pt = None,
         bbox_linewidth = None,
-        italic = false
+        italic = false,
+        clip_on = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_annotation(
@@ -2949,6 +2950,7 @@ impl FigureHandle {
         bbox_radius_pt: Option<f64>,
         bbox_linewidth: Option<f64>,
         italic: bool,
+        clip_on: Option<bool>,
     ) -> PyResult<()> {
         self.impl_add_annotation(
             axes_id,
@@ -2971,6 +2973,7 @@ impl FigureHandle {
             bbox_radius_pt,
             bbox_linewidth,
             italic,
+            clip_on,
         )
     }
 
@@ -5429,8 +5432,12 @@ impl FigureHandle {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
         let spec = &self.spec;
+        let opts = RenderOptions::quality(eff_dpi);
         let bytes = py
-            .detach(|| plotato_render_wgpu::render_png(spec, eff_dpi).map_err(|e| e.to_string()))
+            .detach(|| {
+                plotato_render_wgpu::render_png_auto_with_options(spec, &opts)
+                    .map_err(|e| e.to_string())
+            })
             .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes))
     }

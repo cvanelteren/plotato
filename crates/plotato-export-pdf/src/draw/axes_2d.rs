@@ -295,7 +295,7 @@ pub(super) fn render_axes_2d(
         } else {
             render_interleaved_series_and_patches_2d(surface, spec, ax, &mapper, theme, fonts)?;
         }
-        render_annotations_2d(surface, &ax.annotations, &mapper, pb, theme, fonts);
+        render_annotations_2d_filtered(surface, &ax.annotations, &mapper, pb, theme, fonts, true);
         if let AxesProjection::Wcs(wcs) = &ax.projection {
             render_wcs_overlays(surface, ax, ax_layout, wcs, &mapper, theme, fonts);
         }
@@ -319,7 +319,15 @@ pub(super) fn render_axes_2d(
                 theme,
                 fonts,
             )?;
-            render_annotations_2d(surface, &tx.annotations, &twin_mapper, pb, theme, fonts);
+            render_annotations_2d_filtered(
+                surface,
+                &tx.annotations,
+                &twin_mapper,
+                pb,
+                theme,
+                fonts,
+                true,
+            );
         }
 
         // Twin Y (top X-axis) series & patches
@@ -341,7 +349,15 @@ pub(super) fn render_axes_2d(
                 theme,
                 fonts,
             )?;
-            render_annotations_2d(surface, &ty.annotations, &twin_mapper, pb, theme, fonts);
+            render_annotations_2d_filtered(
+                surface,
+                &ty.annotations,
+                &twin_mapper,
+                pb,
+                theme,
+                fonts,
+                true,
+            );
         }
 
         // Extra twins series & patches
@@ -378,7 +394,15 @@ pub(super) fn render_axes_2d(
                 theme,
                 fonts,
             )?;
-            render_annotations_2d(surface, &twin.annotations, &twin_mapper, pb, theme, fonts);
+            render_annotations_2d_filtered(
+                surface,
+                &twin.annotations,
+                &twin_mapper,
+                pb,
+                theme,
+                fonts,
+                true,
+            );
         }
 
         Ok(())
@@ -777,10 +801,12 @@ pub(super) fn render_axes_2d(
             }
         }
         if x_lbls_bot || x_lbls_top {
-            let rot = ax_layout.tick_rotation_x;
-            let theta = rot.to_radians().abs();
-            let sin_t = theta.sin();
-            let cos_t = theta.cos();
+            let rot = if ax_layout.tick_rotation_x.is_finite() {
+                -ax_layout.tick_rotation_x
+            } else {
+                0.0
+            };
+            let cos_t = rot.to_radians().cos().abs();
             for tick in &ax_layout.x_ticks.major {
                 if tick.label.is_empty() {
                     continue;
@@ -789,11 +815,17 @@ pub(super) fn render_axes_2d(
                     && cx >= sx0 - 1.0
                     && cx <= sx1 + 1.0
                 {
-                    let tw = fonts.measure_line_width(&tick.label, tick_fs_x, tick_w_x_font);
                     let th = tick_fs_x * 1.22;
-                    let proj_h = tw * sin_t + th * cos_t;
                     if x_lbls_bot {
-                        let ty = y_xspine + out_reserve_x + theme.tick_major_pad + 0.5 * proj_h;
+                        let out_off = if draw_x_ticks_bot { out_reserve_x } else { 0.0 };
+                        let ty = y_xspine + out_off + theme.tick_major_pad + 0.5 * th * cos_t;
+                        let aln = if rot > 1e-6 {
+                            TextAlign::Left
+                        } else if rot < -1e-6 {
+                            TextAlign::Right
+                        } else {
+                            TextAlign::Center
+                        };
                         draw_text_anchored(
                             surface,
                             fonts,
@@ -803,12 +835,20 @@ pub(super) fn render_axes_2d(
                             tick_fs_x,
                             tick_w_x_font,
                             x_tick_label_col,
-                            TextAlign::Center,
-                            -rot,
+                            aln,
+                            rot,
                         );
                     }
                     if x_lbls_top {
-                        let ty = pb.y - out_reserve_x - theme.tick_major_pad - 0.5 * proj_h;
+                        let out_off = if draw_x_ticks_top { out_reserve_x } else { 0.0 };
+                        let ty = pb.y - out_off - theme.tick_major_pad - 0.5 * th * cos_t;
+                        let aln = if rot > 1e-6 {
+                            TextAlign::Right
+                        } else if rot < -1e-6 {
+                            TextAlign::Left
+                        } else {
+                            TextAlign::Center
+                        };
                         draw_text_anchored(
                             surface,
                             fonts,
@@ -818,8 +858,8 @@ pub(super) fn render_axes_2d(
                             tick_fs_x,
                             tick_w_x_font,
                             x_tick_label_col,
-                            TextAlign::Center,
-                            -rot,
+                            aln,
+                            rot,
                         );
                     }
                 }
@@ -1040,6 +1080,11 @@ pub(super) fn render_axes_2d(
                         LineCap::Butt,
                     );
                     if !tick.label.is_empty() {
+                        let tx_rot = if tx.config.tick_rotation_y.is_finite() {
+                            -tx.config.tick_rotation_y
+                        } else {
+                            0.0
+                        };
                         draw_text_anchored(
                             surface,
                             fonts,
@@ -1050,7 +1095,7 @@ pub(super) fn render_axes_2d(
                             FontWeight::Normal,
                             tx_tick_label_col,
                             TextAlign::Left,
-                            0.0,
+                            tx_rot,
                         );
                     }
                 }
@@ -1129,7 +1174,6 @@ pub(super) fn render_axes_2d(
             let (tw_min_in, tw_min_out) = tick_in_out(theme.tick_minor_size, theme.tick_direction);
             let tw_out_reserve = out_reserve_dir(theme.tick_major_size, theme.tick_direction);
             let th = ty_tick_fs * 1.22;
-            let label_y = pb.y - tw_out_reserve - theme.tick_major_pad - 0.5 * th;
             for tick in &ty_layout.ticks.major {
                 if let Some(cx) = twin_mapper.map_x(tick.value)
                     && cx >= pb.x - 0.5
@@ -1147,17 +1191,32 @@ pub(super) fn render_axes_2d(
                         LineCap::Butt,
                     );
                     if !tick.label.is_empty() {
+                        let ty_rot = if ty.config.tick_rotation_x.is_finite() {
+                            -ty.config.tick_rotation_x
+                        } else {
+                            0.0
+                        };
+                        let cos_t = ty_rot.to_radians().cos().abs();
+                        let aln = if ty_rot > 1e-6 {
+                            TextAlign::Right
+                        } else if ty_rot < -1e-6 {
+                            TextAlign::Left
+                        } else {
+                            TextAlign::Center
+                        };
+                        let ty_label_y =
+                            pb.y - tw_out_reserve - theme.tick_major_pad - 0.5 * th * cos_t;
                         draw_text_anchored(
                             surface,
                             fonts,
                             &tick.label,
                             cx,
-                            label_y,
+                            ty_label_y,
                             ty_tick_fs,
                             FontWeight::Normal,
                             ty_tick_label_col,
-                            TextAlign::Center,
-                            0.0,
+                            aln,
+                            ty_rot,
                         );
                     }
                 }
@@ -1191,6 +1250,84 @@ pub(super) fn render_axes_2d(
     // 4b. Secondary axes (outward ticks, tick labels, and positioned label)
     if !ax_layout.secondary_axes.is_empty() {
         render_secondary_axes(surface, ax_layout, &mapper, theme, fonts);
+    }
+
+    // 4c. Unclipped annotations (host + twins, rendered outside plot_box clip)
+    render_annotations_2d_filtered(surface, &ax.annotations, &mapper, pb, theme, fonts, false);
+    if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), ax_layout.twin_x.as_deref()) {
+        let twin_mapper = DataMapper2D {
+            plot_box: pb,
+            x_bounds: ax_layout.x_bounds,
+            y_bounds: tx_layout.bounds,
+            xscale: &ax.config.xscale,
+            yscale: &tx.config.yscale,
+            invert_x: ax.config.invert_x,
+            invert_y: tx.config.invert_y,
+        };
+        render_annotations_2d_filtered(
+            surface,
+            &tx.annotations,
+            &twin_mapper,
+            pb,
+            theme,
+            fonts,
+            false,
+        );
+    }
+    if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), ax_layout.twin_y.as_deref()) {
+        let twin_mapper = DataMapper2D {
+            plot_box: pb,
+            x_bounds: ty_layout.bounds,
+            y_bounds: ax_layout.y_bounds,
+            xscale: &ty.config.xscale,
+            yscale: &ax.config.yscale,
+            invert_x: ty.config.invert_x,
+            invert_y: ax.config.invert_y,
+        };
+        render_annotations_2d_filtered(
+            surface,
+            &ty.annotations,
+            &twin_mapper,
+            pb,
+            theme,
+            fonts,
+            false,
+        );
+    }
+    for (twin, tl) in ax.extra_twins.iter().zip(ax_layout.extra_twins.iter()) {
+        let kind = tl
+            .kind
+            .or(twin.twin_kind)
+            .unwrap_or(plotato_core::TwinKind::TwinX);
+        let twin_mapper = match kind {
+            plotato_core::TwinKind::TwinX => DataMapper2D {
+                plot_box: pb,
+                x_bounds: ax_layout.x_bounds,
+                y_bounds: tl.bounds,
+                xscale: &ax.config.xscale,
+                yscale: &twin.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: twin.config.invert_y,
+            },
+            plotato_core::TwinKind::TwinY => DataMapper2D {
+                plot_box: pb,
+                x_bounds: tl.bounds,
+                y_bounds: ax_layout.y_bounds,
+                xscale: &twin.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: twin.config.invert_x,
+                invert_y: ax.config.invert_y,
+            },
+        };
+        render_annotations_2d_filtered(
+            surface,
+            &twin.annotations,
+            &twin_mapper,
+            pb,
+            theme,
+            fonts,
+            false,
+        );
     }
 
     // 5. Labels & titles
@@ -1703,6 +1840,7 @@ pub(super) fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout,
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn render_annotations_2d(
     surface: &mut Surface<'_>,
     annotations: &[plotato_core::AnnotationSpec],
@@ -1712,6 +1850,30 @@ pub(super) fn render_annotations_2d(
     fonts: &FontPack,
 ) {
     for ann in annotations {
+        let pos = if ann.in_axes_fraction {
+            Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+        } else {
+            mapper.map_point(ann.x, ann.y)
+        };
+        if let Some([ax_x, ax_y]) = pos {
+            draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
+        }
+    }
+}
+
+pub(super) fn render_annotations_2d_filtered(
+    surface: &mut Surface<'_>,
+    annotations: &[plotato_core::AnnotationSpec],
+    mapper: &DataMapper2D<'_>,
+    pb: Rect,
+    theme: &Theme,
+    fonts: &FontPack,
+    clipped: bool,
+) {
+    for ann in annotations {
+        if ann.effective_clip_on() != clipped {
+            continue;
+        }
         let pos = if ann.in_axes_fraction {
             Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
         } else {

@@ -145,6 +145,7 @@ fn flags_rainbow_colormap_low_contrast_small_font_and_journal_width() {
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        clip_on: None,
     });
 
     let opts = CheckOptions {
@@ -242,6 +243,7 @@ fn heatmap_annotations_resolve_actual_cell_backdrop() {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            clip_on: None,
         });
     }
     let report = check_figure(&fig);
@@ -309,6 +311,7 @@ fn nested_twin_panel_inset_rotated_y_pie_and_marker_differentiation() {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            clip_on: None,
         });
         child
     };
@@ -515,6 +518,7 @@ fn annotation_contrast_resolves_bar_and_patch_backdrops_in_zorder() {
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        clip_on: None,
     };
 
     let ann_contrast_findings = |fig: &FigureSpec| -> Vec<String> {

@@ -42,6 +42,7 @@ fn build_scientific_figure() -> FigureSpec {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 
     fig.axes_mut(1).unwrap().series.push(SeriesSpec::QuadMesh {
@@ -571,6 +572,7 @@ fn extra_titles_and_taylor_projection_render_in_typst() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -787,6 +789,7 @@ fn wave_2_custom_cmap_theme_override_scales_and_per_axis_ticks_typst() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 
     fig.axes_mut(1).unwrap().add_series(SeriesSpec::QuadMesh {
@@ -881,6 +884,7 @@ fn typst_escapes_math_quotes_and_line_start_block_markup_end_to_end() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 
     let typst_src = render_typst(&fig).expect("Typst source should render");
@@ -948,6 +952,7 @@ fn text_mode_typst_plain_and_mhchem_compile_with_typst_cli() {
         bbox_radius_pt: Some(2.0),
         bbox_linewidth: Some(0.8),
         italic: true,
+        clip_on: None,
     });
     fig.add_legend(
         GuideTarget::Axes(0),
@@ -1046,4 +1051,22 @@ fn legend_text_colors_reach_typst_labels() {
     let out = render_typst(&fig).unwrap();
     assert!(out.contains("rgb(\"#FF00AA"), "legend label_color missing");
     assert!(out.contains("rgb(\"#00AABB"), "entry text_color missing");
+}
+
+#[test]
+fn issue_95_tick_rotation_x_90_emits_ccw_angle_in_typst() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_bar(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], 0.8, None)
+        .unwrap();
+    {
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xticks = Some(vec![0.0, 1.0, 2.0]);
+        ax.config.xticklabels = Some(vec!["Alpha".into(), "Beta".into(), "Gamma".into()]);
+        ax.config.tick_rotation_x = 90.0;
+    }
+    let src = render_typst(&fig).unwrap();
+    assert!(
+        src.contains("\"right\", -90.00,") && src.contains("[Alpha]"),
+        "expected CCW -90.00 rotation with right align in Typst source"
+    );
 }

@@ -776,7 +776,11 @@ pub(super) fn render_axes_2d(
 
         if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
             let (_, th) = estimate_text_size(&t.label, tick_fs_x, tick_bold_x);
-            let rot = al.tick_rotation_x;
+            let rot = if al.tick_rotation_x.is_finite() {
+                -al.tick_rotation_x
+            } else {
+                0.0
+            };
             let cos_t = rot.to_radians().cos().abs();
             if x_lbls_bot {
                 let out_off = if x_ticks_bot { tick_out_x } else { 0.0 };
@@ -891,35 +895,65 @@ pub(super) fn render_axes_2d(
         }
 
         if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
+            let rot_y = if al.tick_rotation_y.is_finite() {
+                -al.tick_rotation_y
+            } else {
+                0.0
+            };
+            let (_, th) =
+                estimate_text_size(&t.label, tick_fs_y, tick_w_y_font == FontWeight::Bold);
+            let sin_t = rot_y.to_radians().sin().abs();
             if y_lbls_left {
                 let out_off = if y_ticks_left { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th * sin_t,
+                        TextAlign::Right,
+                    )
+                };
                 let cm = chrome_mark(out, chrome.y_labels);
                 push_text(
                     out,
                     &t.label,
-                    y_left_x - out_off - theme.tick_major_pad,
+                    label_x,
                     py,
                     tick_fs_y,
                     tick_w_y_font,
                     y_tick_label_col,
-                    TextAlign::Right,
-                    al.tick_rotation_y,
+                    align,
+                    rot_y,
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }
             if y_lbls_right {
                 let out_off = if y_ticks_right { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th * sin_t,
+                        TextAlign::Left,
+                    )
+                };
                 let cm = chrome_mark(out, chrome.y_labels_right);
                 push_text(
                     out,
                     &t.label,
-                    y_right_x + out_off + theme.tick_major_pad,
+                    label_x,
                     py,
                     tick_fs_y,
                     tick_w_y_font,
                     y_tick_label_col,
-                    TextAlign::Left,
-                    al.tick_rotation_y,
+                    align,
+                    rot_y,
                 );
                 chrome_tag_since(out, cm, ChromeKind::Text);
             }
@@ -1187,10 +1221,35 @@ fn render_twin_chrome(
                     chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 if !t.label.is_empty() {
-                    let (label_x, align) = if is_left {
-                        (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+                    let rot_y = if twin.config.tick_rotation_y.is_finite() {
+                        -twin.config.tick_rotation_y
                     } else {
-                        (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+                        0.0
+                    };
+                    let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                    let sin_t = rot_y.to_radians().sin().abs();
+                    let (label_x, align) = if is_left {
+                        if (rot_y.abs() - 90.0).abs() < 1.0 {
+                            (
+                                spine_x - tick_out - theme.tick_major_pad - 0.5 * th,
+                                TextAlign::Center,
+                            )
+                        } else {
+                            (
+                                spine_x - tick_out - theme.tick_major_pad - 0.5 * th * sin_t,
+                                TextAlign::Right,
+                            )
+                        }
+                    } else if (rot_y.abs() - 90.0).abs() < 1.0 {
+                        (
+                            spine_x + tick_out + theme.tick_major_pad + 0.5 * th,
+                            TextAlign::Center,
+                        )
+                    } else {
+                        (
+                            spine_x + tick_out + theme.tick_major_pad + 0.5 * th * sin_t,
+                            TextAlign::Left,
+                        )
                     };
                     let cm = chrome_mark(out, twin_labels_ok);
                     push_text(
@@ -1202,7 +1261,7 @@ fn render_twin_chrome(
                         FontWeight::Normal,
                         tick_label_col,
                         align,
-                        twin.config.tick_rotation_y,
+                        rot_y,
                     );
                     chrome_tag_since(out, cm, ChromeKind::Text);
                 }
@@ -1344,11 +1403,33 @@ fn render_twin_chrome(
                     chrome_tag_since(out, cm, ChromeKind::Stroke);
                 }
                 if !t.label.is_empty() {
-                    let (_, th) = estimate_text_size(&t.label, tick_fs, false);
-                    let anchor_y = if is_bottom {
-                        spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+                    let rot_x = if twin.config.tick_rotation_x.is_finite() {
+                        -twin.config.tick_rotation_x
                     } else {
-                        spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+                        0.0
+                    };
+                    let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                    let cos_t = rot_x.to_radians().cos().abs();
+                    let (anchor_y, align) = if is_bottom {
+                        let ay = spine_y + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
+                        let aln = if rot_x > 1e-6 {
+                            TextAlign::Left
+                        } else if rot_x < -1e-6 {
+                            TextAlign::Right
+                        } else {
+                            TextAlign::Center
+                        };
+                        (ay, aln)
+                    } else {
+                        let ay = spine_y - tick_out - theme.tick_major_pad - 0.5 * th * cos_t;
+                        let aln = if rot_x > 1e-6 {
+                            TextAlign::Right
+                        } else if rot_x < -1e-6 {
+                            TextAlign::Left
+                        } else {
+                            TextAlign::Center
+                        };
+                        (ay, aln)
                     };
                     let cm = chrome_mark(out, twin_labels_ok);
                     push_text(
@@ -1359,8 +1440,8 @@ fn render_twin_chrome(
                         tick_fs,
                         FontWeight::Normal,
                         tick_label_col,
-                        TextAlign::Center,
-                        twin.config.tick_rotation_x,
+                        align,
+                        rot_x,
                     );
                     chrome_tag_since(out, cm, ChromeKind::Text);
                 }

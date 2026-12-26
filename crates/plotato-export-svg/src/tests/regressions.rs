@@ -356,6 +356,7 @@ fn alignment_wave1_renderer_fixes_svg() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     let title_svg = render_svg(&title_fig).unwrap();
     let ann_pos = title_svg.find("UNDER_TEXT").expect("annotation rendered");
@@ -603,6 +604,7 @@ fn annotation_with_bbox_and_default_left_align_arrow_starts_strictly_outside_bbo
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     fig.axes[0].add_patch(plotato_core::PatchSpec::Arrow {
         x: 9.0,
@@ -867,6 +869,7 @@ fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quad
         bbox_radius_pt: Some(4.5),
         bbox_linewidth: Some(1.25),
         italic: false,
+        clip_on: None,
     });
 
     // Axes 1: QuadMesh + default-zorder HLine (must draw AFTER QuadMesh!) + Contour with per-level linestyles
@@ -1175,6 +1178,7 @@ fn tipping_parity_patch_zorder_interleaving_inline_math_italics_and_annotation_i
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        clip_on: None,
     });
 
     let svg = render_svg(&fig).unwrap();
@@ -1273,5 +1277,143 @@ fn independent_spine_tick_ticklabel_xlabel_colors_and_default_patch_scatter_zord
     assert!(
         rect_pos < scatter_pos,
         "default-zorder Rect must draw BEFORE zorder=5 Scatter"
+    );
+}
+
+#[test]
+fn issues_94_95_96_log_superscripts_ccw_tick_rotation_and_clip_on_svg() {
+    use plotato_core::{AnnotationSpec, ScaleKind};
+
+    // Issue #94: default log-scale ticks emit Unicode superscripts, never bare ASCII carets
+    let mut log_fig = FigureSpec::subplots(1, 1);
+    log_fig.size_in = Some((4.0, 3.0));
+    log_fig
+        .add_line(0, vec![1e2, 1e4, 1e6], vec![1e-1, 1e-2, 1e-4], None)
+        .unwrap();
+    {
+        let ax = log_fig.axes_mut(0).unwrap();
+        ax.config.xscale = ScaleKind::Log { base: 10.0 };
+        ax.config.yscale = ScaleKind::Log { base: 10.0 };
+        ax.config.xlim = Some((1e2, 1e6));
+        ax.config.ylim = Some((1e-4, 1.0));
+    }
+    let log_svg = render_svg(&log_fig).unwrap();
+    assert_valid_svg_xml(&log_svg);
+    assert!(log_svg.contains("10⁴"), "expected 10⁴ in log SVG");
+    assert!(log_svg.contains("10⁻³"), "expected 10⁻³ in log SVG");
+    assert!(log_svg.contains("10⁻⁴"), "expected 10⁻⁴ in log SVG");
+    assert!(!log_svg.contains("10^"), "bare ASCII caret must not appear");
+
+    // Issue #95: positive xrotation / yrotation rotate counterclockwise (negative SVG rotate angle)
+    let mut rot_fig = FigureSpec::subplots(1, 1);
+    rot_fig.size_in = Some((4.0, 2.5));
+    rot_fig
+        .add_bar(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], 0.8, None)
+        .unwrap();
+    {
+        let ax = rot_fig.axes_mut(0).unwrap();
+        ax.config.xticks = Some(vec![0.0, 1.0, 2.0]);
+        ax.config.xticklabels = Some(vec!["Alpha".into(), "Beta".into(), "Gamma".into()]);
+        ax.config.tick_rotation_x = 90.0;
+    }
+    let rot_svg = render_svg(&rot_fig).unwrap();
+    assert_valid_svg_xml(&rot_svg);
+    let alpha_line = rot_svg
+        .lines()
+        .find(|l| l.contains(">Alpha</text>"))
+        .expect("Alpha tick text");
+    assert!(
+        alpha_line.contains("transform=\"rotate(-90.00,"),
+        "xrotation=90 must emit rotate(-90.00, ...) in SVG: {alpha_line}"
+    );
+    assert!(
+        alpha_line.contains("text-anchor=\"end\""),
+        "xrotation=90 bottom tick must anchor at end so text hangs below spine: {alpha_line}"
+    );
+
+    rot_fig.axes_mut(0).unwrap().config.tick_rotation_x = -45.0;
+    let rot_neg_svg = render_svg(&rot_fig).unwrap();
+    let alpha_neg = rot_neg_svg
+        .lines()
+        .find(|l| l.contains(">Alpha</text>"))
+        .expect("Alpha tick text at -45");
+    assert!(
+        alpha_neg.contains("transform=\"rotate(45.00,")
+            && alpha_neg.contains("text-anchor=\"start\""),
+        "xrotation=-45 must emit rotate(45.00, ...) with start anchor: {alpha_neg}"
+    );
+
+    // Issue #96: clip_on=False annotation stays outside clip-path and inside canvas; clip_on=True clips
+    let mut clip_fig = FigureSpec::subplots(1, 1);
+    clip_fig.size_in = Some((4.0, 2.5));
+    clip_fig
+        .add_bar(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], 0.8, None)
+        .unwrap();
+    clip_fig
+        .axes_mut(0)
+        .unwrap()
+        .add_annotation(AnnotationSpec {
+            text: "OUTSIDE_TEXT_MARKER".to_string(),
+            x: 1.05,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(9.0),
+            align: TextAlign::Left,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            italic: false,
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            clip_on: Some(false),
+        });
+    clip_fig
+        .axes_mut(0)
+        .unwrap()
+        .add_annotation(AnnotationSpec {
+            text: "CLIPPED_INNER_MARKER".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(9.0),
+            align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            italic: false,
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            clip_on: Some(true),
+        });
+    let clip_svg = render_svg(&clip_fig).unwrap();
+    assert_valid_svg_xml(&clip_svg);
+    let outside_pos = clip_svg
+        .find("OUTSIDE_TEXT_MARKER")
+        .expect("outside marker must exist in SVG");
+    let before_outside = &clip_svg[..outside_pos];
+    let last_clip_open = before_outside.rfind("clip-path=\"url(#clip-ax-0)\"");
+    let last_g_close = before_outside.rfind("</g>");
+    assert!(
+        last_clip_open.is_none() || last_g_close > last_clip_open,
+        "clip_on=False annotation must not be inside axes clip-path group"
+    );
+    assert!(
+        clip_svg.contains("<g clip-path=\"url(#clip-ax-0)\">\n<text")
+            && clip_svg.contains("CLIPPED_INNER_MARKER"),
+        "clip_on=True annotation must be wrapped in axes clip-path group"
     );
 }

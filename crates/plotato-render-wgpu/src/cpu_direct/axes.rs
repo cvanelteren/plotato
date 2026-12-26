@@ -230,10 +230,35 @@ fn render_twin_chrome_direct(
                 {
                     continue;
                 }
-                let (label_x, align) = if is_left {
-                    (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+                let rot_y = if twin.config.tick_rotation_y.is_finite() {
+                    -twin.config.tick_rotation_y
                 } else {
-                    (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+                    0.0
+                };
+                let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                let sin_t = rot_y.to_radians().sin().abs();
+                let (label_x, align) = if is_left {
+                    if (rot_y.abs() - 90.0).abs() < 1.0 {
+                        (
+                            spine_x - tick_out - theme.tick_major_pad - 0.5 * th,
+                            TextAlign::Center,
+                        )
+                    } else {
+                        (
+                            spine_x - tick_out - theme.tick_major_pad - 0.5 * th * sin_t,
+                            TextAlign::Right,
+                        )
+                    }
+                } else if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        spine_x + tick_out + theme.tick_major_pad + 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        spine_x + tick_out + theme.tick_major_pad + 0.5 * th * sin_t,
+                        TextAlign::Left,
+                    )
                 };
                 labels.push(TextLabel {
                     text: t.label.clone(),
@@ -243,7 +268,7 @@ fn render_twin_chrome_direct(
                     weight: FontWeight::Normal,
                     color: tick_label_col,
                     align,
-                    rotation_deg: twin.config.tick_rotation_y,
+                    rotation_deg: rot_y,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -434,11 +459,33 @@ fn render_twin_chrome_direct(
                 {
                     continue;
                 }
-                let (_, th) = estimate_text_size(&t.label, tick_fs, false);
-                let anchor_y = if is_bottom {
-                    spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+                let rot_x = if twin.config.tick_rotation_x.is_finite() {
+                    -twin.config.tick_rotation_x
                 } else {
-                    spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+                    0.0
+                };
+                let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                let cos_t = rot_x.to_radians().cos().abs();
+                let (anchor_y, align) = if is_bottom {
+                    let ay = spine_y + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
+                    let aln = if rot_x > 1e-6 {
+                        TextAlign::Left
+                    } else if rot_x < -1e-6 {
+                        TextAlign::Right
+                    } else {
+                        TextAlign::Center
+                    };
+                    (ay, aln)
+                } else {
+                    let ay = spine_y - tick_out - theme.tick_major_pad - 0.5 * th * cos_t;
+                    let aln = if rot_x > 1e-6 {
+                        TextAlign::Right
+                    } else if rot_x < -1e-6 {
+                        TextAlign::Left
+                    } else {
+                        TextAlign::Center
+                    };
+                    (ay, aln)
                 };
                 labels.push(TextLabel {
                     text: t.label.clone(),
@@ -447,8 +494,8 @@ fn render_twin_chrome_direct(
                     font_size_pt: tick_fs,
                     weight: FontWeight::Normal,
                     color: tick_label_col,
-                    align: TextAlign::Center,
-                    rotation_deg: twin.config.tick_rotation_x,
+                    align,
+                    rotation_deg: rot_x,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -1473,7 +1520,11 @@ pub(super) fn render_axes_direct(
         }
     }
     if x_lbls_bot || x_lbls_top {
-        let rot = al.tick_rotation_x;
+        let rot = if al.tick_rotation_x.is_finite() {
+            -al.tick_rotation_x
+        } else {
+            0.0
+        };
         let cos_t = rot.to_radians().cos().abs();
         for t in &al.x_ticks.major {
             let px_pt = mapper.map_x_pt(t.value);
@@ -1614,22 +1665,41 @@ pub(super) fn render_axes_direct(
         }
     }
     if y_lbls_left || y_lbls_right {
+        let rot_y = if al.tick_rotation_y.is_finite() {
+            -al.tick_rotation_y
+        } else {
+            0.0
+        };
+        let sin_t = rot_y.to_radians().sin().abs();
+        let tick_bold_y = tick_w_y_font == FontWeight::Bold;
         for t in &al.y_ticks.major {
             let py_pt = mapper.map_y_pt(t.value);
             if !py_pt.is_finite() || py_pt < sy0 - 0.5 || py_pt > sy1 + 0.5 || t.label.is_empty() {
                 continue;
             }
+            let (_, th) = estimate_text_size(&t.label, tick_fs_y, tick_bold_y);
             if y_lbls_left {
                 let out_off = if y_ticks_left { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_left_x - out_off - theme.tick_major_pad - 0.5 * th * sin_t,
+                        TextAlign::Right,
+                    )
+                };
                 labels.push(TextLabel {
                     text: t.label.clone(),
-                    x_pt: y_left_x - out_off - theme.tick_major_pad,
+                    x_pt: label_x,
                     y_pt: py_pt,
                     font_size_pt: tick_fs_y,
                     weight: tick_w_y_font,
                     color: y_tick_label_col,
-                    align: TextAlign::Right,
-                    rotation_deg: al.tick_rotation_y,
+                    align,
+                    rotation_deg: rot_y,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
@@ -1639,15 +1709,26 @@ pub(super) fn render_axes_direct(
             }
             if y_lbls_right {
                 let out_off = if y_ticks_right { tick_out_y } else { 0.0 };
+                let (label_x, align) = if (rot_y.abs() - 90.0).abs() < 1.0 {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th,
+                        TextAlign::Center,
+                    )
+                } else {
+                    (
+                        y_right_x + out_off + theme.tick_major_pad + 0.5 * th * sin_t,
+                        TextAlign::Left,
+                    )
+                };
                 labels.push(TextLabel {
                     text: t.label.clone(),
-                    x_pt: y_right_x + out_off + theme.tick_major_pad,
+                    x_pt: label_x,
                     y_pt: py_pt,
                     font_size_pt: tick_fs_y,
                     weight: tick_w_y_font,
                     color: y_tick_label_col,
-                    align: TextAlign::Left,
-                    rotation_deg: al.tick_rotation_y,
+                    align,
+                    rotation_deg: rot_y,
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,

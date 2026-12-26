@@ -1204,3 +1204,111 @@ fn inset_title_align_and_extra_titles_use_exact_box_anchors() {
     assert_eq!(ins_left.extra_titles[1].align, TextAlign::Right);
     assert_eq!(ins_left.extra_titles[2].text, "UL");
 }
+
+#[test]
+fn unclipped_outside_annotation_reserves_layout_margin_and_clipped_does_not() {
+    use plotato_core::AnnotationSpec;
+
+    let make_ann =
+        |x: f64, y: f64, align: TextAlign, in_axes_fraction: bool, clip_on: Option<bool>| {
+            AnnotationSpec {
+                text: "OUTSIDE_TEXT_MARKER".to_string(),
+                x,
+                y,
+                color: Some(Color::BLACK),
+                font_size: Some(9.0),
+                align,
+                valign: Default::default(),
+                font_weight: Default::default(),
+                italic: false,
+                linespacing: None,
+                in_axes_fraction,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width: 0.0,
+                bbox_facecolor: None,
+                bbox_edgecolor: None,
+                bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
+                clip_on,
+            }
+        };
+
+    let mut base = FigureSpec::subplots(1, 1);
+    base.size_in = Some((4.0, 2.5));
+    base.axes[0]
+        .series
+        .push(line_series(vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], None));
+    let base_lay = solve_layout(&base).unwrap();
+
+    // Right outside (axes fraction, clip_on=False)
+    let mut right_fig = base.clone();
+    right_fig.axes[0]
+        .annotations
+        .push(make_ann(1.05, 0.5, TextAlign::Left, true, Some(false)));
+    let right_lay = solve_layout(&right_fig).unwrap();
+    let rpb = right_lay.axes[0].plot_box;
+    let (tw, _) = plotato_style::estimate_text_size("OUTSIDE_TEXT_MARKER", 9.0, false);
+    assert!(
+        rpb.x + 1.05 * rpb.width + tw <= right_lay.figure_width_pt,
+        "right outside text must fit inside figure width"
+    );
+
+    // Left outside (axes fraction, clip_on=False)
+    let mut left_fig = base.clone();
+    left_fig.axes[0]
+        .annotations
+        .push(make_ann(-0.08, 0.5, TextAlign::Right, true, Some(false)));
+    let left_lay = solve_layout(&left_fig).unwrap();
+    let lpb = left_lay.axes[0].plot_box;
+    assert!(
+        lpb.x - 0.08 * lpb.width - tw >= 0.0,
+        "left outside text must fit inside figure left bound"
+    );
+
+    // Top outside (axes fraction, clip_on=False)
+    let mut top_fig = base.clone();
+    top_fig.axes[0]
+        .annotations
+        .push(make_ann(0.5, 1.18, TextAlign::Center, true, Some(false)));
+    let top_lay = solve_layout(&top_fig).unwrap();
+    assert!(
+        top_lay.axes[0].plot_box.y > base_lay.axes[0].plot_box.y + 8.0,
+        "top outside text must expand top margin"
+    );
+
+    // Bottom outside (axes fraction, clip_on=False)
+    let mut bot_fig = base.clone();
+    bot_fig.axes[0]
+        .annotations
+        .push(make_ann(0.5, -0.25, TextAlign::Center, true, Some(false)));
+    let bot_lay = solve_layout(&bot_fig).unwrap();
+    assert!(
+        bot_lay.axes[0].plot_box.bottom() < base_lay.axes[0].plot_box.bottom() - 8.0,
+        "bottom outside text must expand bottom margin"
+    );
+
+    // Data coordinates outside xlim with clip_on=False
+    let mut data_fig = base.clone();
+    data_fig.axes[0].config.xlim = Some((0.0, 2.0));
+    data_fig.axes[0]
+        .annotations
+        .push(make_ann(2.2, 2.0, TextAlign::Left, false, Some(false)));
+    let data_lay = solve_layout(&data_fig).unwrap();
+    assert!(
+        data_lay.axes[0].plot_box.width < base_lay.axes[0].plot_box.width - 20.0,
+        "data-coordinate clip_on=False annotation outside xlim must reserve margin"
+    );
+
+    // clip_on=True must NOT alter layout margins
+    let mut clipped_fig = base.clone();
+    clipped_fig.axes[0]
+        .annotations
+        .push(make_ann(1.05, 0.5, TextAlign::Left, true, Some(true)));
+    let clipped_lay = solve_layout(&clipped_fig).unwrap();
+    assert!(
+        (clipped_lay.axes[0].plot_box.width - base_lay.axes[0].plot_box.width).abs() < 1e-6,
+        "clip_on=True annotation must not change plot_box width"
+    );
+}

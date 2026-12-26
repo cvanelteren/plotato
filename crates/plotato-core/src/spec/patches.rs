@@ -268,4 +268,15 @@ pub struct AnnotationSpec {
     pub bbox_radius_pt: Option<f64>,
     #[serde(default)]
     pub bbox_linewidth: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_on: Option<bool>,
+}
+
+impl AnnotationSpec {
+    /// Whether this annotation should be clipped to its parent axes plot box.
+    /// Defaults to `false` (matching Matplotlib's `Axes.text` default `clip_on=False`).
+    #[inline]
+    pub fn effective_clip_on(&self) -> bool {
+        self.clip_on.unwrap_or(false)
+    }
 }
