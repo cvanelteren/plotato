@@ -45,6 +45,8 @@ pub struct ThemeOverride {
     #[serde(default)]
     pub suptitle_pad: Option<f64>,
     #[serde(default)]
+    pub suptitle_color: Option<Color>,
+    #[serde(default)]
     pub abc_size: Option<f64>,
     #[serde(default)]
     pub abc_weight: Option<FontWeight>,
@@ -142,6 +144,16 @@ pub struct FigureSpec {
     pub axes: Vec<AxesSpec>,
     pub guides: Vec<GuideSpec>,
     pub suptitle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suptitle_color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suptitle_x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suptitle_y: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suptitle_ha: Option<TextAlign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suptitle_va: Option<plotato_style::TextVAlign>,
     pub abc: Option<AbcConfig>,
     #[serde(default)]
     pub annotations: Vec<AnnotationSpec>,
@@ -166,7 +178,30 @@ impl ThemeOverride {
     pub fn apply_to(&self, theme: &Theme) -> Theme {
         let mut t = theme.clone();
         if let Some(v) = self.font_size {
-            t.font_size = v;
+            if t.font_size > 0.0 && v.is_finite() && v > 0.0 {
+                let scale = v / t.font_size;
+                t.font_size = v;
+                if self.label_size.is_none() {
+                    t.label_size *= scale;
+                }
+                if self.tick_label_size.is_none() {
+                    t.tick_label_size *= scale;
+                }
+                if self.title_size.is_none() {
+                    t.title_size *= scale;
+                }
+                if self.suptitle_size.is_none() {
+                    t.suptitle_size *= scale;
+                }
+                if self.abc_size.is_none() {
+                    t.abc_size *= scale;
+                }
+                if self.legend_font_size.is_none() {
+                    t.legend_fontsize *= scale;
+                }
+            } else {
+                t.font_size = v;
+            }
         }
         if let Some(v) = self.title_size {
             t.title_size = v;
@@ -398,6 +433,11 @@ impl FigureSpec {
             axes,
             guides: Vec::new(),
             suptitle: None,
+            suptitle_color: None,
+            suptitle_x: None,
+            suptitle_y: None,
+            suptitle_ha: None,
+            suptitle_va: None,
             abc: None,
             annotations: Vec::new(),
             custom_colormaps: HashMap::new(),

@@ -696,9 +696,16 @@ fn rich_mathtext_layout_radicals_fractions_accents_matrices_delims_spacing() {
     // Fast-path negatives
     assert!(!has_rich_mathtext("Plain Label (s)"));
     assert!(!has_rich_mathtext(r"$\alpha + \beta = x^2$"));
-    assert!(!has_rich_mathtext(r"$\hat{D}, x_{\mathrm{crit}}$"));
+    assert!(!has_rich_mathtext(r"$x_{\mathrm{crit}}$"));
 
-    // Rich-path positives
+    // Rich-path positives (including TeX math accents)
+    assert!(has_rich_mathtext(r"$\hat{D}$"));
+    assert!(has_rich_mathtext(
+        r"$\tilde{x} + \bar{y} + \dot{z} + \ddot{w} + \vec{v}$"
+    ));
+    assert!(has_rich_mathtext(
+        r"$\check{a} + \breve{b} + \acute{c} + \grave{d}$"
+    ));
     assert!(has_rich_mathtext(r"$\frac{a}{b}$"));
     assert!(has_rich_mathtext(r"$\sqrt[3]{x^2+y^2}$"));
     assert!(has_rich_mathtext(r"$\overline{x+y} + \underline{z}$"));
@@ -1029,4 +1036,97 @@ fn tex_command_terminating_space_semantics_flat_runs_and_rich() {
         spaced.width_pt,
         tight.width_pt
     );
+}
+
+#[test]
+fn alphabetic_subscripts_and_superscripts_emit_styled_runs_not_unicode_latin() {
+    for (expr, expected_sub) in [
+        (r"$V_{\mathrm{tip}}$", "tip"),
+        (r"$V_{\mathrm{min}}$", "min"),
+        (r"$V_{\mathrm{eff}}$", "eff"),
+        (r"$x_{\mathrm{crit}}$", "crit"),
+    ] {
+        let runs = parse_mathtext_runs(expr);
+        assert_eq!(
+            runs.len(),
+            2,
+            "expected base + subscript runs for {expr}: {runs:?}"
+        );
+        assert_eq!(runs[0].style, MathRunStyle::Normal);
+        assert!(runs[0].italic);
+        assert_eq!(runs[1].style, MathRunStyle::Subscript);
+        assert!(!runs[1].italic);
+        assert_eq!(runs[1].text, expected_sub);
+        assert!(
+            runs[1].text.chars().all(|c| c.is_ascii_alphabetic()),
+            "must not emit Unicode Latin subscript codepoints for {expr}: {:?}",
+            runs[1].text
+        );
+    }
+
+    // Alphabetic superscripts also stay styled runs rather than Unicode Latin superscripts
+    let sup_runs = parse_mathtext_runs(r"$x^{\mathrm{max}}$");
+    assert_eq!(sup_runs.len(), 2);
+    assert_eq!(sup_runs[1].style, MathRunStyle::Superscript);
+    assert_eq!(sup_runs[1].text, "max");
+
+    // Numeric / sign scripts still use compact Unicode characters
+    let num_runs = parse_mathtext_runs(r"$10^{-3}$");
+    assert!(num_runs.iter().all(|r| r.style == MathRunStyle::Normal));
+    assert_eq!(
+        num_runs.iter().map(|r| r.text.as_str()).collect::<String>(),
+        "10⁻³"
+    );
+}
+
+#[test]
+fn tex_accents_route_through_rich_mathtext_above_uppercase_cap_height() {
+    use crate::{MathPrimitive, has_rich_mathtext, layout_mathtext};
+
+    for cmd in [
+        "hat", "tilde", "bar", "dot", "ddot", "vec", "check", "breve", "acute", "grave",
+    ] {
+        let expr = format!(r"$\{cmd}{{D}}$");
+        assert!(
+            has_rich_mathtext(&expr),
+            "expected has_rich_mathtext({expr}) == true"
+        );
+        let lay = layout_mathtext(&expr, 12.0, false, "");
+        assert_eq!(lay.lines.len(), 1);
+        assert!(
+            lay.lines[0].spans.iter().any(|s| s.text == "D"),
+            "base uppercase D missing for {expr}: {:?}",
+            lay.lines[0].spans
+        );
+        assert!(
+            !lay.lines[0].primitives.is_empty(),
+            "expected vector accent primitive for {expr}"
+        );
+        // Every accent primitive point/y must sit cleanly above cap height (~0.73 * 12pt = 8.76pt)
+        let cap_y = -0.76 * 12.0;
+        for prim in &lay.lines[0].primitives {
+            match prim {
+                MathPrimitive::Rule { y, .. } => {
+                    assert!(
+                        *y < cap_y,
+                        "{expr} rule y={y:.2} sank into uppercase D (cap_y={cap_y:.2})"
+                    );
+                }
+                MathPrimitive::Polyline { points, .. } => {
+                    for &(_, py) in points {
+                        assert!(
+                            py < cap_y,
+                            "{expr} polyline py={py:.2} sank into uppercase D (cap_y={cap_y:.2})"
+                        );
+                    }
+                }
+                MathPrimitive::Dot { cy, .. } => {
+                    assert!(
+                        *cy < cap_y,
+                        "{expr} dot cy={cy:.2} sank into uppercase D (cap_y={cap_y:.2})"
+                    );
+                }
+            }
+        }
+    }
 }

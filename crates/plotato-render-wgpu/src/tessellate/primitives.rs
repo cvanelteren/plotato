@@ -203,10 +203,6 @@ impl MeshBuilder2D {
         col: [f32; 4],
     ) {
         let custom_dashes = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
-        if custom_dashes.is_none() && dash_offset.is_none() && capstyle.is_none() {
-            self.push_polyline(pts, width, linestyle, col);
-            return;
-        }
         if pts.len() < 2
             || !width.is_finite()
             || width <= 0.0
@@ -218,9 +214,11 @@ impl MeshBuilder2D {
         let dashes = custom_dashes.unwrap_or_else(|| linestyle.dash_array(width));
         let off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
         if dashes.is_empty() {
-            self.push_solid_polyline_capped(pts, width, capstyle, col);
+            let eff_cap = Some(capstyle.unwrap_or(plotato_style::LineCap::Round));
+            self.push_solid_polyline_capped(pts, width, eff_cap, col);
         } else {
-            self.push_dashed_polyline_styled(pts, width, &dashes, off, capstyle, col);
+            let eff_cap = Some(capstyle.unwrap_or(plotato_style::LineCap::Butt));
+            self.push_dashed_polyline_styled(pts, width, &dashes, off, eff_cap, col);
         }
     }
 
@@ -231,10 +229,7 @@ impl MeshBuilder2D {
         capstyle: Option<plotato_style::LineCap>,
         col: [f32; 4],
     ) {
-        let Some(cap) = capstyle else {
-            self.push_solid_polyline(pts, width, col);
-            return;
-        };
+        let cap = capstyle.unwrap_or(plotato_style::LineCap::Butt);
         if matches!(cap, plotato_style::LineCap::Butt) {
             self.push_solid_polyline(pts, width, col);
             return;
@@ -272,17 +267,35 @@ impl MeshBuilder2D {
             }
             plotato_style::LineCap::Round => {
                 self.push_solid_polyline(&clean, width, col);
-                let mut emit_cap = |cx: f64, cy: f64| {
-                    let mut pts = [(0.0, 0.0); 8];
-                    for (k, p) in pts.iter_mut().enumerate() {
-                        let a = (k as f64) * std::f64::consts::TAU / 8.0;
-                        *p = (cx + hw * a.cos(), cy + hw * a.sin());
+                let mut emit_semicircle_cap = |cx: f64, cy: f64, ux: f64, uy: f64| {
+                    // Outward semicircle spanning -PI/2..=+PI/2 around unit direction (ux, uy),
+                    // avoiding any overdraw with the polyline body for semi-transparent strokes.
+                    const SEGS: usize = 12;
+                    let nx = -uy;
+                    let ny = ux;
+                    let center = self.push_vert(cx, cy, col);
+                    let mut prev = self.push_vert(cx - nx * hw, cy - ny * hw, col);
+                    for k in 1..=SEGS {
+                        let theta = -std::f64::consts::FRAC_PI_2
+                            + std::f64::consts::PI * (k as f64 / SEGS as f64);
+                        let c = theta.cos();
+                        let s = theta.sin();
+                        let px = cx + hw * (c * ux + s * nx);
+                        let py = cy + hw * (c * uy + s * ny);
+                        let cur = self.push_vert(px, py, col);
+                        self.push_tri(center, prev, cur);
+                        prev = cur;
                     }
-                    self.push_convex_poly(&pts, col);
                 };
-                emit_cap(clean[0].0, clean[0].1);
-                let last = clean[clean.len() - 1];
-                emit_cap(last.0, last.1);
+                let d0x = clean[0].0 - clean[1].0;
+                let d0y = clean[0].1 - clean[1].1;
+                let l0 = d0x.hypot(d0y).max(1e-9);
+                emit_semicircle_cap(clean[0].0, clean[0].1, d0x / l0, d0y / l0);
+                let last = clean.len() - 1;
+                let d1x = clean[last].0 - clean[last - 1].0;
+                let d1y = clean[last].1 - clean[last - 1].1;
+                let l1 = d1x.hypot(d1y).max(1e-9);
+                emit_semicircle_cap(clean[last].0, clean[last].1, d1x / l1, d1y / l1);
             }
             plotato_style::LineCap::Butt => {
                 self.push_solid_polyline(&clean, width, col);

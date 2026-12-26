@@ -489,3 +489,210 @@ fn legend_contrast_uses_effective_item_text_color() {
     }
     assert!(legend_contrast_findings(&fig).is_empty());
 }
+
+#[test]
+fn annotation_contrast_resolves_bar_and_patch_backdrops_in_zorder() {
+    use plotato_core::PatchSpec;
+    use plotato_style::{HatchPattern, TextVAlign};
+
+    let mk_ann = |text: &str, x: f64, y: f64, color: Color| AnnotationSpec {
+        text: text.to_string(),
+        x,
+        y,
+        color: Some(color),
+        font_size: Some(9.0),
+        align: TextAlign::Center,
+        valign: TextVAlign::Center,
+        font_weight: FontWeight::Normal,
+        italic: false,
+        linespacing: None,
+        in_axes_fraction: false,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: None,
+        bbox_edgecolor: None,
+        bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
+    };
+
+    let ann_contrast_findings = |fig: &FigureSpec| -> Vec<String> {
+        check_figure(fig)
+            .findings
+            .into_iter()
+            .filter(|f| f.code == "low_text_contrast" && f.message.contains("annotation"))
+            .map(|f| f.message)
+            .collect()
+    };
+
+    // 1. White text inside a dark vertical bar passes; dark text inside the bar warns;
+    //    white text outside the bar warns.
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.axes[0].series.push(SeriesSpec::Bar {
+        positions: vec![1.0, 2.0],
+        heights: vec![10.0, 8.0],
+        bottoms: Some(vec![0.0, 2.0]),
+        width: 0.8,
+        horizontal: false,
+        color: Color::from_hex("#102030").unwrap(),
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        label: None,
+        category_labels: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("OK", 1.0, 5.0, Color::WHITE));
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("OK2", 2.0, 6.0, Color::WHITE));
+    assert!(
+        ann_contrast_findings(&fig).is_empty(),
+        "white annotations inside dark vertical bars must pass contrast: {:?}",
+        ann_contrast_findings(&fig)
+    );
+
+    // Dark text inside dark bar still warns
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("Low", 1.0, 4.0, Color::from_hex("#182838").unwrap()));
+    // White text outside bar (below stacked bottom y=2.0 at x=2.0) warns against white ax_bg
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("Outside", 2.0, 0.5, Color::WHITE));
+    let warns = ann_contrast_findings(&fig);
+    assert_eq!(
+        warns.len(),
+        2,
+        "expected 2 contrast warnings, got {warns:?}"
+    );
+
+    // 2. Horizontal bar with nonzero baseline
+    let mut fig_h = FigureSpec::subplots(1, 1);
+    fig_h.axes[0].series.push(SeriesSpec::Bar {
+        positions: vec![1.0],
+        heights: vec![6.0],
+        bottoms: Some(vec![2.0]),
+        width: 0.8,
+        horizontal: true,
+        color: Color::from_hex("#112233").unwrap(),
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        label: None,
+        category_labels: None,
+        hatch: HatchPattern::None,
+        zorder: 2,
+    });
+    fig_h.axes[0]
+        .annotations
+        .push(mk_ann("InsideH", 5.0, 1.0, Color::WHITE));
+    assert!(ann_contrast_findings(&fig_h).is_empty());
+
+    // 3. Filled PatchSpec variants (Rect, Circle, Polygon, HSpan, VSpan)
+    let mut fig_p = FigureSpec::subplots(1, 1);
+    let dark = Color::from_hex("#141a24").unwrap();
+    fig_p.axes[0].patches.push(PatchSpec::Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 2.0,
+        height: 2.0,
+        facecolor: dark,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        hatch: HatchPattern::None,
+        zorder: Some(2),
+    });
+    fig_p.axes[0].patches.push(PatchSpec::Circle {
+        cx: 5.0,
+        cy: 1.0,
+        radius: 1.0,
+        facecolor: dark,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        hatch: HatchPattern::None,
+        zorder: Some(2),
+    });
+    fig_p.axes[0].patches.push(PatchSpec::Polygon {
+        points: vec![[8.0, 0.0], [10.0, 0.0], [9.0, 2.0]],
+        facecolor: dark,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        hatch: HatchPattern::None,
+        zorder: Some(2),
+        exclude_from_bounds: false,
+    });
+    fig_p.axes[0].patches.push(PatchSpec::HSpan {
+        ymin: 4.0,
+        ymax: 6.0,
+        xmin_frac: 0.0,
+        xmax_frac: 1.0,
+        color: dark,
+        alpha: 1.0,
+        edgecolor: None,
+        label: None,
+        hatch: HatchPattern::None,
+        linewidth: None,
+        zorder: None,
+    });
+    fig_p.axes[0].patches.push(PatchSpec::VSpan {
+        xmin: 12.0,
+        xmax: 14.0,
+        ymin_frac: 0.0,
+        ymax_frac: 1.0,
+        color: dark,
+        alpha: 1.0,
+        edgecolor: None,
+        label: None,
+        hatch: HatchPattern::None,
+        linewidth: None,
+        zorder: None,
+    });
+    fig_p.axes[0]
+        .annotations
+        .push(mk_ann("RectOK", 1.0, 1.0, Color::WHITE));
+    fig_p.axes[0]
+        .annotations
+        .push(mk_ann("CircleOK", 5.0, 1.0, Color::WHITE));
+    fig_p.axes[0]
+        .annotations
+        .push(mk_ann("PolyOK", 9.0, 0.8, Color::WHITE));
+    fig_p.axes[0]
+        .annotations
+        .push(mk_ann("HSpanOK", 3.0, 5.0, Color::WHITE));
+    fig_p.axes[0]
+        .annotations
+        .push(mk_ann("VSpanOK", 13.0, 1.0, Color::WHITE));
+    assert!(
+        ann_contrast_findings(&fig_p).is_empty(),
+        "white annotations inside dark patches must pass contrast: {:?}",
+        ann_contrast_findings(&fig_p)
+    );
+
+    // 4. Z-order: a white Rect above a dark bar overrides the backdrop to white -> white text warns
+    fig_p.axes[0].patches.push(PatchSpec::Rect {
+        x: 0.5,
+        y: 0.5,
+        width: 1.0,
+        height: 1.0,
+        facecolor: Color::WHITE,
+        edgecolor: None,
+        edgewidth: 0.0,
+        alpha: 1.0,
+        hatch: HatchPattern::None,
+        zorder: Some(5),
+    });
+    let z_warns = ann_contrast_findings(&fig_p);
+    assert_eq!(
+        z_warns.len(),
+        1,
+        "white Rect at higher zorder must expose low contrast for white text: {z_warns:?}"
+    );
+}

@@ -14,9 +14,9 @@ use plotato_core::TextMode;
 use plotato_layout::PositionedText;
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
-    TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, layout_mathtext_with_linespacing,
-    layout_mathtext_with_linespacing_styled, parse_mathtext_lines, parse_plain_text_lines,
-    valign_center_y_with_linespacing,
+    TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, is_combining_mark,
+    layout_mathtext_with_linespacing, layout_mathtext_with_linespacing_styled,
+    parse_mathtext_lines, parse_plain_text_lines, valign_center_y_with_linespacing,
 };
 
 use crate::PdfError;
@@ -707,6 +707,70 @@ impl FontPack {
         primary
     }
 
+    fn pick_face_for_cluster_styled<'a>(
+        &'a self,
+        primary: &'a LoadedFont,
+        cluster: &[char],
+        italic: bool,
+    ) -> &'a LoadedFont {
+        if cluster.len() == 1 {
+            return self.pick_face_for_char_styled(primary, cluster[0], italic);
+        }
+        // Keep base + combining mark clusters together in one face so HarfBuzz/krilla
+        // positions combining marks using GPOS anchors instead of splitting base and mark.
+        // Prefer the sans fallback (DejaVu Sans) when available because sans faces like
+        // TeX Gyre Heros often lack GPOS mark anchors for combining diacritics.
+        let has_all = |f: &LoadedFont| cluster.iter().all(|&c| f.has_char(c));
+        if italic
+            && let Some(fb) = self.fallback_sans_italic_font()
+            && has_all(fb)
+        {
+            return fb;
+        }
+        if let Some(fb) = self.fallback_sans_font()
+            && has_all(fb)
+        {
+            return fb;
+        }
+        if has_all(primary) {
+            return primary;
+        }
+        if let Some(fb) = self.fallback_math_font()
+            && has_all(fb)
+        {
+            return fb;
+        }
+        self.pick_face_for_char_styled(primary, cluster[0], italic)
+    }
+
+    fn split_fallback_runs<'a>(
+        &'a self,
+        primary: &'a LoadedFont,
+        text: &str,
+        italic: bool,
+    ) -> Vec<(&'a LoadedFont, String)> {
+        let chars: Vec<char> = text.chars().collect();
+        let mut runs: Vec<(&'a LoadedFont, String)> = Vec::new();
+        let mut i = 0;
+        while i < chars.len() {
+            let mut end = i + 1;
+            while end < chars.len() && is_combining_mark(chars[end]) {
+                end += 1;
+            }
+            let face = self.pick_face_for_cluster_styled(primary, &chars[i..end], italic);
+            if let Some((last_face, last_seg)) = runs.last_mut()
+                && std::ptr::eq(*last_face, face)
+            {
+                last_seg.extend(&chars[i..end]);
+            } else {
+                let seg: String = chars[i..end].iter().collect();
+                runs.push((face, seg));
+            }
+            i = end;
+        }
+        runs
+    }
+
     pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
         self.measure_line_width_styled(text, font_size, weight, false)
     }
@@ -728,27 +792,12 @@ impl FontPack {
         } else {
             self.select(weight)
         };
-        if text.chars().all(|c| primary.has_char(c)) {
+        if !text.chars().any(is_combining_mark) && text.chars().all(|c| primary.has_char(c)) {
             return primary.measure_width(text, font_size, bold);
         }
         let mut total = 0.0_f64;
-        let mut seg = String::new();
-        let mut cur_face: Option<&LoadedFont> = None;
-        for ch in text.chars() {
-            let face = self.pick_face_for_char_styled(primary, ch, italic);
-            if let Some(cf) = cur_face
-                && !std::ptr::eq(cf, face)
-            {
-                total += cf.measure_width(&seg, font_size, bold);
-                seg.clear();
-            }
-            cur_face = Some(face);
-            seg.push(ch);
-        }
-        if let Some(cf) = cur_face
-            && !seg.is_empty()
-        {
-            total += cf.measure_width(&seg, font_size, bold);
+        for (face, seg) in self.split_fallback_runs(primary, text, italic) {
+            total += face.measure_width(&seg, font_size, bold);
         }
         total
     }
@@ -796,7 +845,7 @@ fn draw_text_with_fallback(
     if text.is_empty() {
         return 0.0;
     }
-    if text.chars().all(|c| primary.has_char(c)) {
+    if !text.chars().any(is_combining_mark) && text.chars().all(|c| primary.has_char(c)) {
         surface.draw_text(
             Point::from_xy(start_x as f32, baseline_y as f32),
             primary.font.clone(),
@@ -809,39 +858,19 @@ fn draw_text_with_fallback(
     }
 
     let mut pen_x = start_x;
-    let mut seg = String::new();
-    let mut cur_face: Option<&LoadedFont> = None;
-    for ch in text.chars() {
-        let face = fonts.pick_face_for_char_styled(primary, ch, italic);
-        if let Some(cf) = cur_face
-            && !std::ptr::eq(cf, face)
-        {
-            surface.draw_text(
-                Point::from_xy(pen_x as f32, baseline_y as f32),
-                cf.font.clone(),
-                font_size as f32,
-                &seg,
-                false,
-                TextDirection::Auto,
-            );
-            pen_x += cf.measure_width(&seg, font_size, bold);
-            seg.clear();
+    for (face, seg) in fonts.split_fallback_runs(primary, text, italic) {
+        if seg.is_empty() {
+            continue;
         }
-        cur_face = Some(face);
-        seg.push(ch);
-    }
-    if let Some(cf) = cur_face
-        && !seg.is_empty()
-    {
         surface.draw_text(
             Point::from_xy(pen_x as f32, baseline_y as f32),
-            cf.font.clone(),
+            face.font.clone(),
             font_size as f32,
             &seg,
             false,
             TextDirection::Auto,
         );
-        pen_x += cf.measure_width(&seg, font_size, bold);
+        pen_x += face.measure_width(&seg, font_size, bold);
     }
     pen_x - start_x
 }
@@ -1811,5 +1840,28 @@ mod tests {
         let pdf = crate::render_pdf(&fig).expect("rich mathtext PDF render");
         assert!(pdf.starts_with(b"%PDF-"));
         assert!(pdf.len() > 2000);
+    }
+
+    #[test]
+    fn pdf_groups_combining_clusters_and_renders_uppercase_hat_d() {
+        let pack = load_default_fonts().expect("default font pack");
+        let primary = pack.select_math_style(MathFontStyle::Italic);
+        let runs = pack.split_fallback_runs(primary, "A D\u{0302} B", true);
+        // Base 'D' and combining circumflex U+0302 must never be split across separate font runs
+        assert!(
+            runs.iter().any(|(_, seg)| seg.contains("D\u{0302}")),
+            "base+combining cluster 'D\\u{{0302}}' was split across fallback runs: {:?}",
+            runs.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>()
+        );
+
+        let mut fig = plotato_core::FigureSpec::subplots(1, 1).with_suptitle(
+            r"$\Delta \ln \hat{D}$ and $V_{\mathrm{tip}}, V_{\mathrm{min}}, V_{\mathrm{eff}}$",
+        );
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], Some(r"$\hat{D}$"))
+            .unwrap();
+        fig.axes[0].config.ylabel = Some(r"$\Delta \ln \hat{D}$".into());
+        let pdf = crate::render_pdf(&fig).expect("uppercase hat PDF render");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 1500);
     }
 }

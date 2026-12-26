@@ -22,6 +22,9 @@ fn try_unicode_superscript(arg: &str) -> Option<String> {
     if arg == "′" {
         return Some("′".to_string());
     }
+    if arg.chars().any(char::is_alphabetic) {
+        return None;
+    }
     let mut mapped = String::with_capacity(arg.len());
     for ch in arg.chars() {
         mapped.push(to_superscript_char(ch)?);
@@ -30,6 +33,9 @@ fn try_unicode_superscript(arg: &str) -> Option<String> {
 }
 
 fn try_unicode_subscript(arg: &str) -> Option<String> {
+    if arg.chars().any(char::is_alphabetic) {
+        return None;
+    }
     let mut mapped = String::with_capacity(arg.len());
     for ch in arg.chars() {
         mapped.push(to_subscript_char(ch)?);
