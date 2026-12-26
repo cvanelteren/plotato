@@ -2090,6 +2090,62 @@ int32_t plotato_simulate_cvd_rgb(
     uint8_t *out_b
 );
 
+/* ---------------------------------------------------------------------------
+ * Declarative Grammar & FacetGrid (shared Rust engine across C99/Julia/Python)
+ * --------------------------------------------------------------------------- */
+
+/**
+ * Typed columnar buffer passed to `plotato_grammar_build_figure()` and
+ * `plotato_render_grammar_spec()`.
+ *
+ * `kind`:
+ *   0 = float64 (`f64_data`)
+ *   1 = int64   (`i64_data`)
+ *   2 = utf8    (`str_data`, NULL element marks missing)
+ *   3 = bool    (`bool_data`, 0 = false, nonzero = true)
+ *
+ * `valid_mask` is optional (NULL = all valid; 0 byte = missing, nonzero = valid).
+ */
+typedef struct PlotatoGrammarColumn {
+    const char *name;
+    int32_t kind;
+    size_t len;
+    const double *f64_data;
+    const int64_t *i64_data;
+    const char *const *str_data;
+    const uint8_t *bool_data;
+    const uint8_t *valid_mask;
+} PlotatoGrammarColumn;
+
+/**
+ * Compile a declarative grammar JSON specification and optional columnar buffers
+ * into a `PlotatoFigure *`.
+ *
+ * Pass `columns = NULL, n_columns = 0` when `spec_json` embeds an inline `"data"` object.
+ * Release the returned handle with `plotato_figure_free()`. Returns `NULL` on error.
+ */
+PlotatoFigure *plotato_grammar_build_figure(
+    const char *spec_json,
+    const PlotatoGrammarColumn *columns,
+    size_t n_columns
+);
+
+/**
+ * Compile and render a declarative grammar JSON specification and optional columnar
+ * buffers directly to `"svg"`, `"pdf"`, `"png"`, `"png_cpu"`, `"html"`, `"embed_html"`,
+ * or `"json"` (default `"svg"` when `format == NULL`).
+ *
+ * Pass `dpi == 0.0` to use the figure's configured DPI.
+ * Release the returned buffer with `plotato_free_buffer()`.
+ */
+PlotatoBuffer plotato_render_grammar_spec(
+    const char *spec_json,
+    const PlotatoGrammarColumn *columns,
+    size_t n_columns,
+    const char *format,
+    double dpi
+);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

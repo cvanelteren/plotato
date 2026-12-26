@@ -1,6 +1,7 @@
 //! PyO3 native extension module `plotato._plotato`.
 
 pub mod figure;
+pub mod grammar_bindings;
 pub mod numpy_extract;
 pub mod parse;
 pub mod sci_bindings;
@@ -790,6 +791,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(perceptual_delta_e_py, m)?)?;
     m.add_function(wrap_pyfunction!(check_palette_cvd_py, m)?)?;
     sci_bindings::register_sci_functions(m)?;
+    grammar_bindings::register_grammar_functions(m)?;
     Ok(())
 }
 

@@ -1225,3 +1225,56 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+@testset "Declarative Grammar & FacetGrid (shared Rust engine)" begin
+    tbl = (
+        x = [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0],
+        y = [1.1, 2.2, 3.0, 4.3, 1.8, 2.7, 3.9, 5.0, 0.9, 1.8, 2.4, 3.5],
+        grp = ["Ctrl", "Ctrl", "Drug", "Drug", "Ctrl", "Ctrl", "Drug", "Drug", "Ctrl", "Ctrl", "Drug", "Drug"],
+        panel = ["A", "A", "A", "A", "B", "B", "B", "B", "C", "C", "C", "C"],
+        weight = [1, 2, 3, 4, 2, 3, 4, 1, 3, 4, 1, 2],
+    )
+
+    g = Grammar(tbl; x = :x, y = :y, color = :grp, size = :weight) |>
+        geom_point(alpha = 0.85) |>
+        geom_smooth(method = "ols", se = true) |>
+        geom_hline(2.5) |>
+        facet_wrap(:panel; ncol = 2, scales = "fixed") |>
+        grammar_labs(title = "Julia Grammar Wrap", xlabel = "Time", ylabel = "Response") |>
+        grammar_theme(name = "ultraplot", abc = "(a)")
+
+    fig = build_figure(g)
+    @test fig.nrows == 2
+    @test fig.ncols == 2
+    svg = to_svg(fig)
+    @test startswith(svg, "<svg")
+    @test occursin("Julia Grammar Wrap", svg)
+    @test occursin("panel = A", svg)
+    @test occursin("panel = C", svg)
+    @test occursin("Ctrl", svg)
+    free!(fig)
+
+    # Row-table input (Vector of NamedTuples, Tables.jl row table) + facet_grid
+    rows_tbl = [
+        (x = 1.0, y = 2.0, r = "Low", c = "X"),
+        (x = 2.0, y = 3.5, r = "Low", c = "X"),
+        (x = 1.0, y = 1.5, r = "High", c = "Y"),
+        (x = 2.0, y = 4.0, r = "High", c = "Y"),
+    ]
+    g2 = Grammar(rows_tbl; x = :x, y = :y) |>
+        geom_line() |>
+        geom_point() |>
+        facet_grid(rows = :r, cols = :c, share_x = true, share_y = true)
+    fig2 = build_figure(g2)
+    @test fig2.nrows == 2
+    @test fig2.ncols == 2
+    svg2 = to_svg(fig2)
+    @test startswith(svg2, "<svg")
+    free!(fig2)
+
+    # Direct render_grammar_spec across SVG and PDF
+    spec_json = grammar_spec_json(g)
+    pdf_bytes = render_grammar_spec(spec_json, tbl; format = "pdf")
+    @test length(pdf_bytes) > 200
+    @test String(pdf_bytes[1:4]) == "%PDF"
+end

@@ -24,6 +24,7 @@ pub mod animation;
 mod axes;
 mod error;
 mod figure;
+pub mod grammar;
 mod group;
 mod index;
 #[cfg(feature = "polars")]
@@ -38,6 +39,7 @@ pub use animation::{
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
 pub use figure::{ComposeNodeExt, Figure, embed_html_runtime_js, subplots};
+pub use grammar::Grammar;
 pub use group::AxesGroup;
 pub use index::AxesIndex;
 #[cfg(feature = "polars")]
@@ -88,6 +90,12 @@ pub use plotato_core::{
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError};
+pub use plotato_grammar::{
+    Aes, ArrowArray, ArrowArrayStream, ArrowSchema, AxisScaleSpec, ColorScaleSpec, Column,
+    FacetScales, FacetSpec, GeomSpec, GrammarBuilder, GrammarError, GrammarSpec, JsonColumn,
+    LabelsSpec, LayerSpec, Position, ScaleSpec, SmoothMethod, SmoothResult, Table, ThemeSpec,
+    compile_grammar, compile_grammar_json, compute_smooth,
+};
 pub use plotato_layout::{
     CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
     DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LayoutError, LayoutResult, LintError, Rect,
