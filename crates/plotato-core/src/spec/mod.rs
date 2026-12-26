@@ -2,6 +2,7 @@ mod axes;
 mod figure;
 mod guides;
 mod patches;
+mod schema;
 mod series;
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,7 @@ pub use axes::*;
 pub use figure::*;
 pub use guides::*;
 pub use patches::*;
+pub use schema::*;
 pub use series::*;
 use validation::*;
 

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 400,
-    "python_figure": 67,
+    "python_top": 405,
+    "python_figure": 71,
     "python_axes": 300,
     "projections": 10,
-    "python_total": 777,
-    "rust": 298,
+    "python_total": 786,
+    "rust": 304,
     "julia": 144,
     "c_abi": 138,
-    "all": 1357
+    "all": 1372
   },
   "python": {
     "top_level": [
@@ -743,8 +743,8 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
-        "full_signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, suggestion=None, details=<factory>)",
+        "signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion, ...)",
+        "full_signature": "plt.CheckFinding(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion=None, details=<factory>)",
         "desc": "Single publication or accessibility finding emitted by `Figure.check`.",
         "full_desc": "Single publication or accessibility finding emitted by `Figure.check`.\n\nIndividual publication lint diagnostic inside `CheckReport.findings` with `code`, `severity`, `category`, `message`, `axes_index`, `suggestion`, and `details`.",
         "params": [
@@ -779,6 +779,18 @@
             "desc": ""
           },
           {
+            "name": "element",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "metric",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "suggestion",
             "type": "str | None",
             "default": "None",
@@ -803,8 +815,8 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "class",
-        "signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
-        "full_signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary)",
+        "signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
+        "full_signature": "plt.CheckReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
         "desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
         "full_desc": "Structured publication & accessibility audit report returned by `Figure.check`.\n\nStructured publication & accessibility audit report returned by `fig.check(...)`, featuring `.ok`, `.score`, `.findings`, `.errors`, `.warnings`, `.to_dict()`, `.to_json()`, and rich Jupyter HTML rendering.",
         "params": [
@@ -854,6 +866,12 @@
             "name": "summary",
             "type": "dict[str, Any]",
             "default": "",
+            "desc": ""
+          },
+          {
+            "name": "strict",
+            "type": "bool",
+            "default": "False",
             "desc": ""
           }
         ],
@@ -4314,6 +4332,150 @@
         ],
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\n\ntheta = np.linspace(0, 2 * np.pi, 100)\nproj = plt.Proj(\"polar\")\nfig, ax = plt.subplots(proj=proj)\nax.plot(theta, 1.0 + 0.3 * np.cos(4 * theta))\nax.set_title(\"Polar Projection\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-qaissue",
+        "symbol": "plt.QaIssue",
+        "name": "QaIssue",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.QaIssue(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion, ...)",
+        "full_signature": "plt.QaIssue(code, severity, category, message, axes_index=None, element=None, metric=None, suggestion=None, details=<factory>)",
+        "desc": "Single publication or accessibility finding emitted by `Figure.check`.",
+        "full_desc": "Single publication or accessibility finding emitted by `Figure.check`.",
+        "params": [
+          {
+            "name": "code",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "severity",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "category",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "message",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "axes_index",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "element",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "metric",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "suggestion",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "details",
+            "type": "dict[str, Any]",
+            "default": "<factory>",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.QaIssue(code, severity)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-qareport",
+        "symbol": "plt.QaReport",
+        "name": "QaReport",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.QaReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
+        "full_signature": "plt.QaReport(ok, score, error_count, warning_count, info_count, journal, findings, summary, strict=False)",
+        "desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
+        "full_desc": "Structured publication & accessibility audit report returned by `Figure.check`.",
+        "params": [
+          {
+            "name": "ok",
+            "type": "bool",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "score",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "error_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "warning_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "info_count",
+            "type": "int",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "journal",
+            "type": "str | None",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "findings",
+            "type": "list[CheckFinding]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "summary",
+            "type": "dict[str, Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "strict",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.QaReport(ok, score)",
         "icon": ""
       },
       {
@@ -8972,6 +9134,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-figure_spec_schema",
+        "symbol": "plt.figure_spec_schema",
+        "name": "figure_spec_schema",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.figure_spec_schema()",
+        "full_signature": "plt.figure_spec_schema()",
+        "desc": "Return the formal JSON Schema (Draft 2020-12) document for `FigureSpec` 1.0.",
+        "full_desc": "Return the formal JSON Schema (Draft 2020-12) document for `FigureSpec` 1.0.",
+        "params": [],
+        "returns": "dict JSON Schema dictionary describing `FigureSpec` 1.0 fields and definitions.",
+        "example": "import plotato as plt\n\nresult = plt.figure_spec_schema()",
+        "icon": ""
+      },
+      {
         "slug": "plt-fill",
         "symbol": "plt.fill",
         "name": "fill",
@@ -9448,6 +9627,23 @@
         ],
         "returns": "Dictionary of exact physical dimensions and typography parameters.",
         "example": "import plotato as plt\n\nspec = plt.journal_preset(\"nature\", columns=2)\nprint(spec[\"width_mm\"], spec[\"width_in\"], spec[\"dpi\"], spec[\"font_family\"])\n\nfig, ax = plt.subplots(journal=\"nature\", columns=2)\nax.plot([0, 1, 2, 3], [0.2, 1.4, 1.1, 2.3])\nfig.save(\"nature_2col.pdf\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-journal_qa_presets",
+        "symbol": "plt.journal_qa_presets",
+        "name": "journal_qa_presets",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.journal_qa_presets()",
+        "full_signature": "plt.journal_qa_presets()",
+        "desc": "Return all built-in publication journal and page/column QA dimension presets.",
+        "full_desc": "Return all built-in publication journal and page/column QA dimension presets.\n\nIncludes `nature`, `science`, `pnas`, `cell`, `ieee`, `aps`,\n`lancet`, `nejm`, `elsevier`, `agu`, `a4`, `single_col`, and\n`double_col`.",
+        "params": [],
+        "returns": "list of dict List of preset specifications with column widths, max height, min font size, and recommended DPI.",
+        "example": "import plotato as plt\n\nresult = plt.journal_qa_presets()",
         "icon": ""
       },
       {
@@ -13416,6 +13612,30 @@
         ],
         "returns": "str",
         "example": "import plotato as plt\n\nplt.use_style(\"default\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [0, 1, 4, 9])\nax.set_title(\"Styled Plot\")\nfig.savefig(\"styled.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-validate_figure_spec",
+        "symbol": "plt.validate_figure_spec",
+        "name": "validate_figure_spec",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.validate_figure_spec(spec)",
+        "full_signature": "plt.validate_figure_spec(spec)",
+        "desc": "Validate a `FigureSpec` 1.0 JSON string, dict, or `Figure` with round-trip checks.",
+        "full_desc": "Validate a `FigureSpec` 1.0 JSON string, dict, or `Figure` with round-trip checks.",
+        "params": [
+          {
+            "name": "spec",
+            "type": "str | Mapping[str, Any] | Any",
+            "default": "",
+            "desc": "Serialized `FigureSpec` JSON string, decoded mapping, or `Figure` instance."
+          }
+        ],
+        "returns": "dict Validation report with keys `valid`, `spec_version`, `schema_version`, `errors`, `axes_count`, `series_count`, and `guide_count`.",
+        "example": "import plotato as plt\n\nresult = plt.validate_figure_spec(spec)",
         "icon": ""
       },
       {
@@ -24557,16 +24777,22 @@
         "section": "Python Figure",
         "group": "Figure method",
         "kind": "method",
-        "signature": "fig.check(journal=None, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3.0, min_cvd_del, ...)",
-        "full_signature": "fig.check(journal=None, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3.0, min_cvd_delta_e=12.0)",
-        "desc": "Audit this figure with Plotato's pure-Rust publication & accessibility linter.",
-        "full_desc": "Audit this figure with Plotato's pure-Rust publication & accessibility linter.\n\nChecks CVD palette separability, rainbow colormap risk, WCAG 2.1 text contrast,\nminimum font sizes, journal column width compliance, missing axis labels,\noverlapping tick labels, canvas clipping, panel/guide overlaps, and legend\ncompleteness. Does not mutate the live figure or flush pending guide queues.\n\nRuns Plotato's pure-Rust publication & accessibility linter directly against the FigureSpec and solved LayoutResult: CVD palette separability (Protanopia/Deuteranopia/Tritanopia), rainbow colormap risks, WCAG 2.1 text contrast, minimum font sizes, journal column widths, missing axis labels, overlapping tick labels, canvas clipping, panel/guide overlaps, and legend completeness.",
+        "signature": "fig.check(journal=None, strict=False, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3., ...)",
+        "full_signature": "fig.check(journal=None, strict=False, cvd=True, cvd_severity=1.0, min_font_pt=None, min_contrast=3.0, min_series_contrast=1.5, min_cvd_delta_e=12.0)",
+        "desc": "Audit this figure with Plotato's pure-Rust publication QA & accessibility engine.",
+        "full_desc": "Audit this figure with Plotato's pure-Rust publication QA & accessibility engine.\n\nChecks overlapping text/tick/legend/annotation bounding boxes, canvas clipping,\nminimum readable font sizes, WCAG 2.1 text and series contrast, CVD palette\nseparability, rainbow colormap risk, journal/page column width and height\ncompliance, missing axis labels, panel overlaps, and legend completeness.\nDoes not mutate the live figure or flush pending guide queues.\n\nRuns Plotato's pure-Rust publication & accessibility linter directly against the FigureSpec and solved LayoutResult: CVD palette separability (Protanopia/Deuteranopia/Tritanopia), rainbow colormap risks, WCAG 2.1 text contrast, minimum font sizes, journal column widths, missing axis labels, overlapping tick labels, canvas clipping, panel/guide overlaps, and legend completeness.",
         "params": [
           {
             "name": "journal",
-            "type": "str | None",
+            "type": "str | Mapping[str, Any] | None",
             "default": "None",
-            "desc": "Target journal name (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"cell\"`, `\"ieee\"`, `\"aps\"`, `\"lancet\"`, `\"nejm\"`, `\"elsevier\"`, `\"agu\"`)."
+            "desc": "Target journal or page preset name (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"cell\"`, `\"ieee\"`, `\"aps\"`, `\"lancet\"`, `\"nejm\"`, `\"elsevier\"`, `\"agu\"`, `\"a4\"`, `\"single_col\"`, `\"double_col\"`), or a custom specification dict with keys `name`, `col1_mm`, `col2_mm`, and optional `col15_mm`, `max_height_mm`, `min_font_pt`, `min_dpi`."
+          },
+          {
+            "name": "strict",
+            "type": "bool",
+            "default": "False",
+            "desc": "When True, warning-severity findings also cause `report.ok` to be False."
           },
           {
             "name": "cvd",
@@ -24593,10 +24819,16 @@
             "desc": "Minimum WCAG 2.1 contrast ratio for text elements."
           },
           {
+            "name": "min_series_contrast",
+            "type": "float",
+            "default": "1.5",
+            "desc": "Minimum WCAG 2.1 contrast ratio for data series against the axes background."
+          },
+          {
             "name": "min_cvd_delta_e",
             "type": "float",
             "default": "12.0",
-            "desc": "Minimum CIEDE2000 \u0394E*00 between distinct categorical series colors under CVD."
+            "desc": "Minimum CIEDE2000 delta-E between distinct categorical series colors under CVD."
           }
         ],
         "returns": "CheckReport with `.ok`, `.score` (0-100), `.findings`, `.errors`, `.warnings`, `.to_dict()`, and `.to_json()`.",
@@ -25416,6 +25648,30 @@
         "icon": ""
       },
       {
+        "slug": "fig-from_spec_json",
+        "symbol": "fig.from_spec_json",
+        "name": "from_spec_json",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.from_spec_json(json_str)",
+        "full_signature": "fig.from_spec_json(json_str)",
+        "desc": "Deserialize and validate a `Figure` from a `FigureSpec` 1.0 JSON string.",
+        "full_desc": "Deserialize and validate a `Figure` from a `FigureSpec` 1.0 JSON string.",
+        "params": [
+          {
+            "name": "json_str",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Figure",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.from_spec_json(json_str)",
+        "icon": ""
+      },
+      {
         "slug": "fig-geolegend",
         "symbol": "fig.geolegend",
         "name": "geolegend",
@@ -26081,8 +26337,8 @@
         "kind": "property",
         "signature": "fig.schema_version",
         "full_signature": "fig.schema_version -> int",
-        "desc": "Return the `FigureSpec` JSON schema version for this figure.",
-        "full_desc": "Return the `FigureSpec` JSON schema version for this figure.",
+        "desc": "Return the `FigureSpec` integer JSON schema version for this figure.",
+        "full_desc": "Return the `FigureSpec` integer JSON schema version for this figure.",
         "params": [],
         "returns": "int",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.schema_version",
@@ -26327,6 +26583,40 @@
         "returns": "Figure",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.array([1, 2, 3, 4])\ny = np.array([2, 4, 3, 5])\nsizes = np.array([40, 120, 240, 400])\nfig, ax = plt.subplots()\nax.scatter(x, y, s=sizes)\nfig.sizelegend(sizes=[50, 150, 350], title=\"Magnitude\")",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "fig-spec_schema",
+        "symbol": "fig.spec_schema",
+        "name": "spec_schema",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.spec_schema()",
+        "full_signature": "fig.spec_schema()",
+        "desc": "Return the JSON Schema (Draft 2020-12) document for `FigureSpec` 1.0.",
+        "full_desc": "Return the JSON Schema (Draft 2020-12) document for `FigureSpec` 1.0.",
+        "params": [],
+        "returns": "dict[str, Any]",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.spec_schema()",
+        "icon": ""
+      },
+      {
+        "slug": "fig-spec_version",
+        "symbol": "fig.spec_version",
+        "name": "spec_version",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure property",
+        "kind": "property",
+        "signature": "fig.spec_version",
+        "full_signature": "fig.spec_version -> str",
+        "desc": "Return the semantic `FigureSpec` version string (`\"1.0\"`).",
+        "full_desc": "Return the semantic `FigureSpec` version string (`\"1.0\"`).",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.spec_version",
+        "icon": ""
       },
       {
         "slug": "fig-subplot",
@@ -26976,6 +27266,23 @@
         ],
         "returns": "np.ndarray",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(figsize=(4, 3))\nax.plot([0, 1, 2], [0, 1, 0], color=\"teal\")\nrgba = fig.to_rgba(dpi=100)\nheight, width, channels = rgba.shape",
+        "icon": ""
+      },
+      {
+        "slug": "fig-to_spec_json",
+        "symbol": "fig.to_spec_json",
+        "name": "to_spec_json",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Export & viewer",
+        "kind": "method",
+        "signature": "fig.to_spec_json()",
+        "full_signature": "fig.to_spec_json()",
+        "desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON.",
+        "full_desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON.",
+        "params": [],
+        "returns": "str",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_spec_json()",
         "icon": ""
       },
       {
@@ -51892,6 +52199,74 @@
       "icon": ""
     },
     {
+      "slug": "rust-figure-to_spec_json",
+      "symbol": "Figure::to_spec_json",
+      "name": "to_spec_json",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_spec_json(&self) -> Result<String, PlotatoError>",
+      "full_signature": "pub fn to_spec_json(&self) -> Result<String, PlotatoError>",
+      "desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON (alias for [`Figure::to_json`]).",
+      "full_desc": "Serialize this figure to canonical `FigureSpec` 1.0 JSON (alias for [`Figure::to_json`]).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_spec_json(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-from_spec_json",
+      "symbol": "Figure::from_spec_json",
+      "name": "from_spec_json",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn from_spec_json(json: &str) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn from_spec_json(json: &str) -> Result<Self, PlotatoError>",
+      "desc": "Deserialize and validate a figure from a `FigureSpec` 1.0 JSON string.",
+      "full_desc": "Deserialize and validate a figure from a `FigureSpec` 1.0 JSON string.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.from_spec_json(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-spec_version",
+      "symbol": "Figure::spec_version",
+      "name": "spec_version",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn spec_version(&self) -> &str",
+      "full_signature": "pub fn spec_version(&self) -> &str",
+      "desc": "Return the semantic `FigureSpec` version string (e.g. `\"1.0\"`).",
+      "full_desc": "Return the semantic `FigureSpec` version string (e.g. `\"1.0\"`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.spec_version(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-spec_schema_json",
+      "symbol": "Figure::spec_schema_json",
+      "name": "spec_schema_json",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn spec_schema_json() -> String",
+      "full_signature": "pub fn spec_schema_json() -> String",
+      "desc": "Export the formal JSON Schema (Draft 2020-12) for `FigureSpec` 1.0 as pretty JSON.",
+      "full_desc": "Export the formal JSON Schema (Draft 2020-12) for `FigureSpec` 1.0 as pretty JSON.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.spec_schema_json(/* ... */);",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-apply_patch",
       "symbol": "Figure::apply_patch",
       "name": "apply_patch",
@@ -52804,6 +53179,40 @@
       "params": [],
       "returns": "Result<CheckReport, PlotatoError>.",
       "example": "use plotato::{CheckOptions, subplots};\n\nlet mut fig = subplots(1, 1);\nfig.axes(0)\n    .plot(&[0.0, 1.0, 2.0], &[0.5, 1.2, 1.8], Some(\"Series\"))\n    .xlabel(\"X\")\n    .ylabel(\"Y\");\nlet report = fig.try_check_with(&CheckOptions::default()).unwrap();\nassert!(report.score <= 100);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-check_strict",
+      "symbol": "Figure::check_strict",
+      "name": "check_strict",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn check_strict(&self) -> CheckReport",
+      "full_signature": "pub fn check_strict(&self) -> CheckReport",
+      "desc": "Run Plotato's publication QA engine in strict mode (warnings also fail `report.ok`).",
+      "full_desc": "Run Plotato's publication QA engine in strict mode (warnings also fail `report.ok`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.check_strict(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-check_journal",
+      "symbol": "Figure::check_journal",
+      "name": "check_journal",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn check_journal(&self, journal: &str, strict: bool) -> Result<CheckReport, PlotatoError>",
+      "full_signature": "pub fn check_journal(&self, journal: &str, strict: bool) -> Result<CheckReport, PlotatoError>",
+      "desc": "Run Plotato's publication QA engine against a named journal or page preset (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"a4\"`, `\"single_col\"`, `\"double_col...",
+      "full_desc": "Run Plotato's publication QA engine against a named journal or page preset (e.g. `\"nature\"`, `\"science\"`, `\"pnas\"`, `\"a4\"`, `\"single_col\"`, `\"double_col\"`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.check_journal(/* ... */);",
       "icon": ""
     },
     {

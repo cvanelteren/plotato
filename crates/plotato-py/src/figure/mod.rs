@@ -5583,6 +5583,11 @@ impl FigureHandle {
         self.spec.schema_version
     }
 
+    #[getter]
+    pub fn spec_version(&self) -> &str {
+        &self.spec.spec_version
+    }
+
     #[staticmethod]
     pub fn from_json(py: Python<'_>, json: &str) -> PyResult<Self> {
         let spec = py
@@ -5760,31 +5765,40 @@ impl FigureHandle {
 
     #[pyo3(signature = (
         journal = None,
+        strict = false,
         cvd = true,
         cvd_severity = 1.0,
         min_font_pt = None,
         min_contrast = 3.0,
+        min_series_contrast = 1.5,
         min_cvd_delta_e = 12.0,
+        journal_spec_json = None,
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn check_json(
         &self,
         py: Python<'_>,
         journal: Option<String>,
+        strict: bool,
         cvd: bool,
         cvd_severity: f64,
         min_font_pt: Option<f64>,
         min_contrast: f64,
+        min_series_contrast: f64,
         min_cvd_delta_e: f64,
+        journal_spec_json: Option<String>,
     ) -> PyResult<String> {
         self.impl_check_json(
             py,
             journal,
+            strict,
             cvd,
             cvd_severity,
             min_font_pt,
             min_contrast,
+            min_series_contrast,
             min_cvd_delta_e,
+            journal_spec_json,
         )
     }
 

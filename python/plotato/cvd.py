@@ -20,21 +20,29 @@ import numpy as np
 from ._plotato import (
     canonical_cvd_name_py,
     check_palette_cvd_py,
+    figure_spec_json_schema as _figure_spec_json_schema_py,
+    list_journal_qa_presets_json as _list_journal_qa_presets_json_py,
     perceptual_delta_e_py,
     simulate_cvd_array_py,
     simulate_cvd_float_array_py,
     simulate_cvd_hex_py,
     simulate_cvd_rgb_f64_py,
     simulate_cvd_rgb_py,
+    validate_figure_spec_json as _validate_figure_spec_json_py,
     wcag_contrast_ratio_rgba_py,
 )
 
 __all__ = [
     "CheckFinding",
     "CheckReport",
+    "QaIssue",
+    "QaReport",
     "check_palette",
+    "figure_spec_schema",
+    "journal_qa_presets",
     "perceptual_delta_e",
     "simulate_cvd",
+    "validate_figure_spec",
     "wcag_contrast",
 ]
 
@@ -113,11 +121,22 @@ class CheckFinding:
     category: str
     message: str
     axes_index: int | None = None
+    element: str | None = None
+    metric: Any = None
     suggestion: str | None = None
     details: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def fix_hint(self) -> str | None:
+        """Actionable fix hint for this issue (alias for ``suggestion``)."""
+        return self.suggestion
+
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CheckFinding:
+        details = dict(data.get("details") or {})
+        raw_element = data.get("element")
+        if raw_element is None and isinstance(details.get("element"), str):
+            raw_element = details["element"]
         return cls(
             code=str(data["code"]),
             severity=str(data["severity"]),
@@ -126,10 +145,12 @@ class CheckFinding:
             axes_index=(
                 int(data["axes_index"]) if data.get("axes_index") is not None else None
             ),
+            element=(str(raw_element) if raw_element is not None else None),
+            metric=data.get("metric"),
             suggestion=(
                 str(data["suggestion"]) if data.get("suggestion") is not None else None
             ),
-            details=dict(data.get("details") or {}),
+            details=details,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -139,6 +160,8 @@ class CheckFinding:
             "category": self.category,
             "message": self.message,
             "axes_index": self.axes_index,
+            "element": self.element,
+            "metric": self.metric,
             "suggestion": self.suggestion,
             "details": dict(self.details),
         }
@@ -167,6 +190,12 @@ class CheckReport:
     journal: str | None
     findings: list[CheckFinding]
     summary: dict[str, Any]
+    strict: bool = False
+
+    @property
+    def issues(self) -> list[CheckFinding]:
+        """All detected QA issues (alias for ``findings``)."""
+        return self.findings
 
     @property
     def errors(self) -> list[CheckFinding]:
@@ -183,15 +212,18 @@ class CheckReport:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CheckReport:
         raw_findings = data.get("findings") or []
+        summary = dict(data.get("summary") or {})
+        strict_val = bool(data.get("strict", summary.get("strict", False)))
         return cls(
             ok=bool(data["ok"]),
+            strict=strict_val,
             score=int(data["score"]),
             error_count=int(data["error_count"]),
             warning_count=int(data["warning_count"]),
             info_count=int(data["info_count"]),
             journal=(str(data["journal"]) if data.get("journal") is not None else None),
             findings=[CheckFinding.from_dict(item) for item in raw_findings],
-            summary=dict(data.get("summary") or {}),
+            summary=summary,
         )
 
     @classmethod
@@ -201,6 +233,7 @@ class CheckReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
+            "strict": self.strict,
             "score": self.score,
             "error_count": self.error_count,
             "warning_count": self.warning_count,
@@ -214,16 +247,19 @@ class CheckReport:
         return json.dumps(self.to_dict(), indent=indent)
 
     def __getitem__(self, key: str) -> Any:
+        if key == "issues":
+            return [f.to_dict() for f in self.findings]
         return self.to_dict()[key]
 
     def __contains__(self, key: object) -> bool:
-        return isinstance(key, str) and key in self.to_dict()
+        return isinstance(key, str) and (key == "issues" or key in self.to_dict())
 
     def __str__(self) -> str:
         status = "PASS" if self.ok else "FAIL"
         j_part = f" | journal={self.journal}" if self.journal else ""
+        s_part = " | strict=True" if self.strict else ""
         header = (
-            f"Plotato CheckReport: {status} (score={self.score}/100{j_part}) — "
+            f"Plotato CheckReport: {status} (score={self.score}/100{s_part}{j_part}) - "
             f"{self.error_count} error(s), {self.warning_count} warning(s), {self.info_count} info"
         )
         if not self.findings:
@@ -237,7 +273,7 @@ class CheckReport:
         badge_bg = "#15803d" if self.ok else "#b91c1c"
         badge_txt = "PASS" if self.ok else "FAIL"
         j_html = (
-            f" &middot; <span>journal: <code>{html.escape(self.journal)}</code></span>"
+            f" | <span>journal: <code>{html.escape(self.journal)}</code></span>"
             if self.journal
             else ""
         )
@@ -276,6 +312,66 @@ class CheckReport:
             f"{self.warning_count} warnings, {self.info_count} info)</span></div>"
             f"{body}</div>"
         )
+
+
+QaIssue = CheckFinding
+QaReport = CheckReport
+
+
+def figure_spec_schema() -> dict[str, Any]:
+    """Return the formal JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0.
+
+    Returns
+    -------
+    dict
+        JSON Schema dictionary describing ``FigureSpec`` 1.0 fields and definitions.
+    """
+    return dict(json.loads(_figure_spec_json_schema_py()))
+
+
+def validate_figure_spec(spec: str | Mapping[str, Any] | Any) -> dict[str, Any]:
+    """Validate a ``FigureSpec`` 1.0 JSON string, dict, or ``Figure`` with round-trip checks.
+
+    Parameters
+    ----------
+    spec : str, Mapping, or Figure
+        Serialized ``FigureSpec`` JSON string, decoded mapping, or ``Figure`` instance.
+
+    Returns
+    -------
+    dict
+        Validation report with keys ``valid``, ``spec_version``, ``schema_version``,
+        ``errors``, ``axes_count``, ``series_count``, and ``guide_count``.
+    """
+    from .figure import Figure
+
+    if isinstance(spec, Figure):
+        raw = spec.to_spec_json()
+    elif isinstance(spec, str):
+        raw = spec
+    elif isinstance(spec, Mapping):
+        raw = json.dumps(dict(spec))
+    else:
+        raise TypeError(
+            f"spec must be a JSON str, mapping, or Figure, got {type(spec).__name__}"
+        )
+    return dict(json.loads(_validate_figure_spec_json_py(raw)))
+
+
+def journal_qa_presets() -> list[dict[str, Any]]:
+    """Return all built-in publication journal and page/column QA dimension presets.
+
+    Includes ``nature``, ``science``, ``pnas``, ``cell``, ``ieee``, ``aps``,
+    ``lancet``, ``nejm``, ``elsevier``, ``agu``, ``a4``, ``single_col``, and
+    ``double_col``.
+
+    Returns
+    -------
+    list of dict
+        List of preset specifications with column widths, max height, min font size,
+        and recommended DPI.
+    """
+    return list(json.loads(_list_journal_qa_presets_json_py()))
 
 
 def simulate_cvd(

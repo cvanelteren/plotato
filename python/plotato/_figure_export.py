@@ -25,6 +25,7 @@ from .legends import _rgba_dict_to_hex
 from .rc import rc
 
 if TYPE_CHECKING:
+    from .cvd import CheckReport
     from .figure import Figure
 
 _SERDE_MARKER_TO_SPEC: dict[str, str] = {
@@ -958,13 +959,34 @@ class _FigureExportMixin:
 
     @property
     def schema_version(self) -> int:
-        """Return the ``FigureSpec`` JSON schema version for this figure."""
+        """Return the ``FigureSpec`` integer JSON schema version for this figure."""
         return int(self._handle.schema_version)
+
+    @property
+    def spec_version(self) -> str:
+        """Return the semantic ``FigureSpec`` version string (``"1.0"``)."""
+        return str(self._handle.spec_version)
 
     def to_json(self) -> str:
         """Serialize the figure specification to JSON."""
         self._flush_guide_queue()
         return self._handle.to_json()
+
+    def to_spec_json(self) -> str:
+        """Serialize this figure to canonical ``FigureSpec`` 1.0 JSON."""
+        return self.to_json()
+
+    @classmethod
+    def from_spec_json(cls, json_str: str) -> Figure:
+        """Deserialize and validate a ``Figure`` from a ``FigureSpec`` 1.0 JSON string."""
+        return cls.from_json(json_str)
+
+    @staticmethod
+    def spec_schema() -> dict[str, Any]:
+        """Return the JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0."""
+        from .cvd import figure_spec_schema
+
+        return figure_spec_schema()
 
     def apply_patch(
         self,
@@ -1350,25 +1372,33 @@ class _FigureExportMixin:
     def check(
         self,
         *,
-        journal: str | None = None,
+        journal: str | Mapping[str, Any] | None = None,
+        strict: bool = False,
         cvd: bool = True,
         cvd_severity: float = 1.0,
         min_font_pt: float | None = None,
         min_contrast: float = 3.0,
+        min_series_contrast: float = 1.5,
         min_cvd_delta_e: float = 12.0,
-    ) -> Any:
-        """Audit this figure with Plotato's pure-Rust publication & accessibility linter.
+    ) -> CheckReport:
+        """Audit this figure with Plotato's pure-Rust publication QA & accessibility engine.
 
-        Checks CVD palette separability, rainbow colormap risk, WCAG 2.1 text contrast,
-        minimum font sizes, journal column width compliance, missing axis labels,
-        overlapping tick labels, canvas clipping, panel/guide overlaps, and legend
-        completeness. Does not mutate the live figure or flush pending guide queues.
+        Checks overlapping text/tick/legend/annotation bounding boxes, canvas clipping,
+        minimum readable font sizes, WCAG 2.1 text and series contrast, CVD palette
+        separability, rainbow colormap risk, journal/page column width and height
+        compliance, missing axis labels, panel overlaps, and legend completeness.
+        Does not mutate the live figure or flush pending guide queues.
 
         Parameters
         ----------
-        journal : str, optional
-            Target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
-            ``"cell"``, ``"ieee"``, ``"aps"``, ``"lancet"``, ``"nejm"``, ``"elsevier"``, ``"agu"``).
+        journal : str or Mapping, optional
+            Target journal or page preset name (e.g. ``"nature"``, ``"science"``,
+            ``"pnas"``, ``"cell"``, ``"ieee"``, ``"aps"``, ``"lancet"``, ``"nejm"``,
+            ``"elsevier"``, ``"agu"``, ``"a4"``, ``"single_col"``, ``"double_col"``),
+            or a custom specification dict with keys ``name``, ``col1_mm``, ``col2_mm``,
+            and optional ``col15_mm``, ``max_height_mm``, ``min_font_pt``, ``min_dpi``.
+        strict : bool, default False
+            When True, warning-severity findings also cause ``report.ok`` to be False.
         cvd : bool, default True
             When True, checks series palettes under Protanopia, Deuteranopia, and
             Tritanopia and flags non-colorblind-safe rainbow colormaps.
@@ -1378,27 +1408,38 @@ class _FigureExportMixin:
             Minimum allowed font size in points (defaults to journal minimum or ``5.0`` pt).
         min_contrast : float, default 3.0
             Minimum WCAG 2.1 contrast ratio for text elements.
+        min_series_contrast : float, default 1.5
+            Minimum WCAG 2.1 contrast ratio for data series against the axes background.
         min_cvd_delta_e : float, default 12.0
-            Minimum CIEDE2000 ΔE*00 between distinct categorical series colors under CVD.
+            Minimum CIEDE2000 delta-E between distinct categorical series colors under CVD.
 
         Returns
         -------
         CheckReport
-            Structured report with ``.ok``, ``.score`` (0–100), ``.findings``,
-            ``.errors``, ``.warnings``, ``.to_dict()``, and ``.to_json()``.
+            Structured QA report with ``.ok``, ``.strict``, ``.score`` (0-100),
+            ``.issues``, ``.findings``, ``.errors``, ``.warnings``, ``.to_dict()``,
+            and ``.to_json()``.
 
         Example
         -------
         >>> fig, ax = plt.subplots()
         >>> ax.plot([0, 1], [0, 1], label="A"); ax.set_xlabel("X"); ax.set_ylabel("Y")
-        >>> report = fig.check(journal="nature")
+        >>> report = fig.check(journal="nature", strict=True)
         """
         from .cvd import CheckReport
 
-        if journal is not None and not isinstance(journal, str):
+        journal_name: str | None = None
+        journal_spec_json: str | None = None
+        if isinstance(journal, Mapping):
+            journal_spec_json = json.dumps(dict(journal))
+        elif journal is not None and not isinstance(journal, str):
             raise TypeError(
-                f"journal must be a str or None, got {type(journal).__name__}"
+                f"journal must be a str, mapping, or None, got {type(journal).__name__}"
             )
+        else:
+            journal_name = journal
+        if not isinstance(strict, bool):
+            raise TypeError(f"strict must be a bool, got {type(strict).__name__}")
         if isinstance(cvd, bool) is False:
             raise TypeError(f"cvd must be a bool, got {type(cvd).__name__}")
         if isinstance(cvd_severity, bool) or not isinstance(cvd_severity, (int, float)):
@@ -1411,6 +1452,12 @@ class _FigureExportMixin:
             raise TypeError(f"min_font_pt must be a float, got {min_font_pt!r}")
         if isinstance(min_contrast, bool) or not isinstance(min_contrast, (int, float)):
             raise TypeError(f"min_contrast must be a float, got {min_contrast!r}")
+        if isinstance(min_series_contrast, bool) or not isinstance(
+            min_series_contrast, (int, float)
+        ):
+            raise TypeError(
+                f"min_series_contrast must be a float, got {min_series_contrast!r}"
+            )
         if isinstance(min_cvd_delta_e, bool) or not isinstance(
             min_cvd_delta_e, (int, float)
         ):
@@ -1418,12 +1465,15 @@ class _FigureExportMixin:
 
         snap = self._snapshot_flushed_handle()
         payload = snap.check_json(
-            journal=journal,
+            journal=journal_name,
+            strict=strict,
             cvd=cvd,
             cvd_severity=float(cvd_severity),
             min_font_pt=float(min_font_pt) if min_font_pt is not None else None,
             min_contrast=float(min_contrast),
+            min_series_contrast=float(min_series_contrast),
             min_cvd_delta_e=float(min_cvd_delta_e),
+            journal_spec_json=journal_spec_json,
         )
         return CheckReport.from_json(payload)
 

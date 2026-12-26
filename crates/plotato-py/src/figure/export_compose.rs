@@ -881,18 +881,32 @@ impl FigureHandle {
         &self,
         py: Python<'_>,
         journal: Option<String>,
+        strict: bool,
         cvd: bool,
         cvd_severity: f64,
         min_font_pt: Option<f64>,
         min_contrast: f64,
+        min_series_contrast: f64,
         min_cvd_delta_e: f64,
+        journal_spec_json: Option<String>,
     ) -> PyResult<String> {
+        let journal_spec = match journal_spec_json {
+            Some(raw) => {
+                let parsed: plotato_layout::JournalQaSpec = serde_json::from_str(&raw)
+                    .map_err(|e| PyValueError::new_err(format!("invalid journal_spec: {e}")))?;
+                Some(parsed)
+            }
+            None => None,
+        };
         let opts = plotato_layout::CheckOptions {
             journal,
+            journal_spec,
+            strict,
             cvd,
             cvd_severity,
             min_font_pt,
             min_contrast,
+            min_series_contrast,
             min_cvd_delta_e,
         };
         let spec = &self.spec;

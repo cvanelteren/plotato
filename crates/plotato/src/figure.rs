@@ -80,6 +80,26 @@ impl Figure {
             .map_err(|e| PlotatoError::Core(CoreError::from(e)))
     }
 
+    /// Serialize this figure to canonical `FigureSpec` 1.0 JSON (alias for [`Figure::to_json`]).
+    pub fn to_spec_json(&self) -> Result<String, PlotatoError> {
+        self.to_json()
+    }
+
+    /// Deserialize and validate a figure from a `FigureSpec` 1.0 JSON string.
+    pub fn from_spec_json(json: &str) -> Result<Self, PlotatoError> {
+        Self::from_json(json)
+    }
+
+    /// Return the semantic `FigureSpec` version string (e.g. `"1.0"`).
+    pub fn spec_version(&self) -> &str {
+        &self.spec.spec_version
+    }
+
+    /// Export the formal JSON Schema (Draft 2020-12) for `FigureSpec` 1.0 as pretty JSON.
+    pub fn spec_schema_json() -> String {
+        FigureSpec::json_schema_string()
+    }
+
     /// Atomically apply an RFC 6902 JSON Patch string to this figure's [`FigureSpec`].
     ///
     /// If any operation or post-patch validation fails, the figure is left unchanged.
@@ -565,6 +585,26 @@ impl Figure {
     /// invalid [`CheckOptions`] (such as an unknown journal preset or out-of-range severity).
     pub fn try_check_with(&self, opts: &CheckOptions) -> Result<CheckReport, PlotatoError> {
         Ok(plotato_layout::check_figure_with(&self.spec, opts)?)
+    }
+
+    /// Run Plotato's publication QA engine in strict mode (warnings also fail `report.ok`).
+    pub fn check_strict(&self) -> CheckReport {
+        let opts = CheckOptions {
+            strict: true,
+            ..CheckOptions::default()
+        };
+        plotato_layout::lint::check_figure_or_error(&self.spec, &opts)
+    }
+
+    /// Run Plotato's publication QA engine against a named journal or page preset
+    /// (e.g. `"nature"`, `"science"`, `"pnas"`, `"a4"`, `"single_col"`, `"double_col"`).
+    pub fn check_journal(&self, journal: &str, strict: bool) -> Result<CheckReport, PlotatoError> {
+        let opts = CheckOptions {
+            journal: Some(journal.to_string()),
+            strict,
+            ..CheckOptions::default()
+        };
+        Ok(plotato_layout::check_figure_with(&self.spec, &opts)?)
     }
 
     /// Render this figure at `dpi` via the pure-Rust CPU rasterizer and apply physiologically

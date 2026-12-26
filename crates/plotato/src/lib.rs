@@ -52,46 +52,50 @@ pub use plotato_core::{
     ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode,
     ComposeOptions, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
     DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba,
-    FIGURE_SPEC_SCHEMA_VERSION, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
-    ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
-    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
-    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind,
-    Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation,
-    LegendSwatchKind, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig,
-    ParallelCoordsLayout, PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig, RadarConfig,
-    RadarLayout, RaincloudConfig, RasterInterp, RenderBackend, RenderOptions, RenderOutput,
-    ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2, SankeyAlign,
-    SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind,
-    ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind,
-    StepMode, TernaryConfig, TextMode, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec,
-    add_curved_arrow, add_rounded_rect, aggregate_categorical_points, aggregate_lines,
-    aggregate_points, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_choropleth, apply_country_choropleth, apply_curved_quiver, apply_datashade_categorical,
-    apply_datashade_categorical_at, apply_datashade_lines, apply_datashade_lines_at,
-    apply_datashade_points, apply_datashade_points_at, apply_fixed_points, apply_forest,
-    apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth,
-    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_json_patch,
-    apply_json_patch_spec, apply_json_patch_str, apply_north_arrow, apply_parallel_coords,
-    apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
-    apply_tissot, apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
+    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, FixedPoint, FixedPointsConfig,
+    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
+    GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
+    GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs,
+    InsetSpec, IntegratorKind, Interpolation, LabelPlacementConfig, LabelPlacementInput,
+    LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, NorthArrowConfig, PanelSpec,
+    ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig,
+    RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, RenderBackend, RenderOptions,
+    RenderOutput, ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2,
+    SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout,
+    ScaleKind, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpecValidationIssue,
+    SpecValidationReport, SpineOffset, StabilityKind, StepMode, TernaryConfig, TextMode,
+    ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind,
+    ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow, add_rounded_rect,
+    aggregate_categorical_points, aggregate_lines, aggregate_points, apply_adjust_text,
+    apply_adjust_text_with_bounds, apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_choropleth, apply_country_choropleth,
+    apply_curved_quiver, apply_datashade_categorical, apply_datashade_categorical_at,
+    apply_datashade_lines, apply_datashade_lines_at, apply_datashade_points,
+    apply_datashade_points_at, apply_fixed_points, apply_forest, apply_geo_raster,
+    apply_geo_rgba_raster, apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle,
+    apply_grouped_boxplot, apply_grouped_violin, apply_json_patch, apply_json_patch_spec,
+    apply_json_patch_str, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
     barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
     cartesian_to_barycentric_slice, collect_axes_obstacles, compose_grid, compose_h, compose_specs,
     compose_v, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
-    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
-    norm_pdf, norm_ppf, parse_json_pointer, place_labels_2d, reproject_rgba_raster,
-    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
-    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, rounded_rect_points, shade_grid,
-    shade_grid_with_options, source_raster_wgs84_bounds, squarify_treemap, try_shade_grid,
+    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout,
+    figure_spec_json_schema, is_dark_theme, norm_pdf, norm_ppf, parse_json_pointer,
+    place_labels_2d, reproject_rgba_raster, reproject_rgba_raster_crs,
+    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_crs,
+    reproject_scalar_raster_shifted, rounded_rect_points, shade_grid, shade_grid_with_options,
+    source_raster_wgs84_bounds, squarify_treemap, try_shade_grid, validate_figure_spec_json,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError};
 pub use plotato_layout::{
     CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
-    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LayoutError, LayoutResult, LintError, Rect,
-    check_figure, check_figure_with, solve_layout,
+    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, DEFAULT_MIN_SERIES_CONTRAST, JournalQaSpec,
+    LayoutError, LayoutResult, LintError, QaIssue, QaOptions, QaReport, QaSeverity, Rect,
+    check_figure, check_figure_with, list_journal_qa_presets, resolve_journal_qa_spec,
+    solve_layout,
 };
 pub use plotato_render_wgpu::{
     CpuRasterBackend, RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend,
@@ -1825,5 +1829,17 @@ mod tests {
         assert!(fig.to_cvd_png(CvdType::Protanopia, 1.2, 96.0).is_err());
         assert!(fig.to_cvd_png(CvdType::Protanopia, f64::NAN, 96.0).is_err());
         assert!(fig.to_cvd_png(CvdType::Protanopia, 1.0, 0.0).is_err());
+
+        // FigureSpec 1.0 round-trip & strict/journal facade helpers
+        assert_eq!(fig.spec_version(), "1.0");
+        let spec_json = fig.to_spec_json().expect("to_spec_json");
+        let rt_fig = Figure::from_spec_json(&spec_json).expect("from_spec_json");
+        assert_eq!(rt_fig.spec_version(), "1.0");
+        assert!(Figure::spec_schema_json().contains("figure-spec-1.0"));
+
+        let strict_rep = rt_fig.check_journal("nature", true).expect("check_journal");
+        assert!(strict_rep.ok, "findings: {:?}", strict_rep.findings);
+        assert!(strict_rep.strict);
+        assert!(rt_fig.check_strict().ok);
     }
 }

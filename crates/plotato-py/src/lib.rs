@@ -28,6 +28,29 @@ fn figure_spec_schema_version() -> u32 {
 }
 
 #[pyfunction]
+fn figure_spec_version() -> &'static str {
+    plotato_core::FIGURE_SPEC_VERSION
+}
+
+#[pyfunction]
+fn figure_spec_json_schema() -> PyResult<String> {
+    serde_json::to_string_pretty(&plotato_core::figure_spec_json_schema())
+        .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn validate_figure_spec_json(spec_json: &str) -> PyResult<String> {
+    let report = plotato_core::validate_figure_spec_json(spec_json);
+    serde_json::to_string(&report).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn list_journal_qa_presets_json() -> PyResult<String> {
+    let presets = plotato_layout::list_journal_qa_presets();
+    serde_json::to_string(&presets).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
 fn available_colormaps() -> Vec<String> {
     let mut names: Vec<String> = Colormap::builtin_names()
         .iter()
@@ -741,6 +764,10 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     m.add_function(wrap_pyfunction!(figure_spec_schema_version, m)?)?;
+    m.add_function(wrap_pyfunction!(figure_spec_version, m)?)?;
+    m.add_function(wrap_pyfunction!(figure_spec_json_schema, m)?)?;
+    m.add_function(wrap_pyfunction!(validate_figure_spec_json, m)?)?;
+    m.add_function(wrap_pyfunction!(list_journal_qa_presets_json, m)?)?;
     m.add_function(wrap_pyfunction!(embed_html_runtime_js, m)?)?;
     m.add_function(wrap_pyfunction!(encode_animation_apng, m)?)?;
     m.add_function(wrap_pyfunction!(encode_animation_gif, m)?)?;
