@@ -1656,6 +1656,9 @@ class _FigureGuidesMixin:
         return keep
 
     def _flush_guide_queue(self) -> None:
+        if getattr(self, "_has_streams", False):
+            raw = getattr(self._handle, "_raw", self._handle)
+            raw.stream_sync(None)
         if self._guide_queue:
             pending = list(self._guide_queue.items())
             for qkey, slot in pending:
