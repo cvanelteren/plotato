@@ -1,0 +1,17 @@
+{
+  "updated_utc": "2026-12-26T11:00:49.990835+00:00",
+  "total": 1949,
+  "total_formatted": "1.9k",
+  "split": {
+    "pypi": 1861,
+    "crates": 19,
+    "julia": 67,
+    "zenodo": 2
+  },
+  "sources": {
+    "pypi": "pypistats (180d, excl. mirrors)",
+    "crates": "crates.io (all-time)",
+    "julia": "GitHub Release libplotato_ffi tarballs",
+    "zenodo": "Zenodo archive (all versions)"
+  }
+}
