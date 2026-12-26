@@ -3713,3 +3713,139 @@ fn ffi_apply_patch_atomic_success_rollback_and_null_safety() {
 
     unsafe { plotato_figure_free(fig) };
 }
+
+#[test]
+fn ffi_grammar_build_figure_and_render_spec() {
+    let spec_json = cstr(
+        r#"{
+            "aes": {"x": "x", "y": "y", "color": "grp"},
+            "layers": [
+                {"geom": "point", "size": 32.0},
+                {"geom": "smooth", "method": {"kind": "ols"}, "se": true}
+            ],
+            "facet": {"kind": "grid", "rows": "row", "cols": "col", "share_x": true, "share_y": true},
+            "labels": {"title": "FFI Grammar Grid", "xlabel": "X", "ylabel": "Y"}
+        }"#,
+    );
+
+    let name_x = cstr("x");
+    let name_y = cstr("y");
+    let name_grp = cstr("grp");
+    let name_row = cstr("row");
+    let name_col = cstr("col");
+
+    let x_vals: [f64; 8] = [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0];
+    let y_vals: [f64; 8] = [1.2, 2.1, 3.3, 4.4, 2.0, 3.1, 4.0, 5.2];
+    let s_a = cstr("A");
+    let s_b = cstr("B");
+    let s_r1 = cstr("R1");
+    let s_r2 = cstr("R2");
+    let s_c1 = cstr("C1");
+    let s_c2 = cstr("C2");
+    let grp_ptrs = [
+        s_a.as_ptr(),
+        s_a.as_ptr(),
+        s_b.as_ptr(),
+        s_b.as_ptr(),
+        s_a.as_ptr(),
+        s_a.as_ptr(),
+        s_b.as_ptr(),
+        s_b.as_ptr(),
+    ];
+    let row_ptrs = [
+        s_r1.as_ptr(),
+        s_r1.as_ptr(),
+        s_r1.as_ptr(),
+        s_r1.as_ptr(),
+        s_r2.as_ptr(),
+        s_r2.as_ptr(),
+        s_r2.as_ptr(),
+        s_r2.as_ptr(),
+    ];
+    let col_ptrs = [
+        s_c1.as_ptr(),
+        s_c1.as_ptr(),
+        s_c2.as_ptr(),
+        s_c2.as_ptr(),
+        s_c1.as_ptr(),
+        s_c1.as_ptr(),
+        s_c2.as_ptr(),
+        s_c2.as_ptr(),
+    ];
+
+    let cols = [
+        PlotatoGrammarColumn {
+            name: name_x.as_ptr(),
+            kind: 0,
+            len: 8,
+            f64_data: x_vals.as_ptr(),
+            i64_data: ptr::null(),
+            str_data: ptr::null(),
+            bool_data: ptr::null(),
+            valid_mask: ptr::null(),
+        },
+        PlotatoGrammarColumn {
+            name: name_y.as_ptr(),
+            kind: 0,
+            len: 8,
+            f64_data: y_vals.as_ptr(),
+            i64_data: ptr::null(),
+            str_data: ptr::null(),
+            bool_data: ptr::null(),
+            valid_mask: ptr::null(),
+        },
+        PlotatoGrammarColumn {
+            name: name_grp.as_ptr(),
+            kind: 2,
+            len: 8,
+            f64_data: ptr::null(),
+            i64_data: ptr::null(),
+            str_data: grp_ptrs.as_ptr(),
+            bool_data: ptr::null(),
+            valid_mask: ptr::null(),
+        },
+        PlotatoGrammarColumn {
+            name: name_row.as_ptr(),
+            kind: 2,
+            len: 8,
+            f64_data: ptr::null(),
+            i64_data: ptr::null(),
+            str_data: row_ptrs.as_ptr(),
+            bool_data: ptr::null(),
+            valid_mask: ptr::null(),
+        },
+        PlotatoGrammarColumn {
+            name: name_col.as_ptr(),
+            kind: 2,
+            len: 8,
+            f64_data: ptr::null(),
+            i64_data: ptr::null(),
+            str_data: col_ptrs.as_ptr(),
+            bool_data: ptr::null(),
+            valid_mask: ptr::null(),
+        },
+    ];
+
+    let fig =
+        unsafe { plotato_grammar_build_figure(spec_json.as_ptr(), cols.as_ptr(), cols.len()) };
+    assert!(!fig.is_null());
+    let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+    assert!(svg.starts_with("<svg"));
+    assert!(svg.contains("FFI Grammar Grid"));
+    unsafe { plotato_figure_free(fig) };
+
+    let fmt_pdf = cstr("pdf");
+    let pdf_buf = unsafe {
+        plotato_render_grammar_spec(
+            spec_json.as_ptr(),
+            cols.as_ptr(),
+            cols.len(),
+            fmt_pdf.as_ptr(),
+            120.0,
+        )
+    };
+    assert!(!pdf_buf.ptr.is_null() && pdf_buf.len > 100);
+    let head = unsafe { std::slice::from_raw_parts(pdf_buf.ptr, 4) };
+    assert_eq!(head, b"%PDF");
+    unsafe { plotato_free_buffer(pdf_buf) };
+}

@@ -3959,6 +3959,7 @@ dependencies = [
  "plotato-export-pdf",
  "plotato-export-svg",
  "plotato-export-typst",
+ "plotato-grammar",
  "plotato-layout",
  "plotato-render-wgpu",
  "plotato-style",
@@ -4033,6 +4034,7 @@ dependencies = [
  "plotato-core",
  "plotato-export-pdf",
  "plotato-export-svg",
+ "plotato-grammar",
  "plotato-layout",
  "plotato-render-wgpu",
  "plotato-style",
@@ -4045,6 +4047,20 @@ version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "plotato-grammar"
+version = "0.6.0"
+dependencies = [
+ "plotato-core",
+ "plotato-export-pdf",
+ "plotato-export-svg",
+ "plotato-render-wgpu",
+ "plotato-style",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4084,6 +4100,7 @@ dependencies = [
  "plotato-export-svg",
  "plotato-export-typst",
  "plotato-geo",
+ "plotato-grammar",
  "plotato-layout",
  "plotato-render-wgpu",
  "plotato-style",

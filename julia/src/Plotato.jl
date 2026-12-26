@@ -166,7 +166,26 @@ export Figure,
     to_embed_html,
     savefig,
     set_library!,
-    library_path
+    library_path,
+    Grammar,
+    geom_point,
+    geom_line,
+    geom_bar,
+    geom_area,
+    geom_ribbon,
+    geom_hist,
+    geom_box,
+    geom_violin,
+    geom_smooth,
+    geom_hline,
+    geom_vline,
+    facet_grid,
+    facet_wrap,
+    grammar_labs,
+    grammar_theme,
+    grammar_spec_json,
+    build_figure,
+    render_grammar_spec
 
 include("ffi.jl")
 include("figure.jl")
@@ -180,5 +199,6 @@ include("scientific.jl")
 include("chemistry.jl")
 include("biology.jl")
 include("compose_cvd.jl")
+include("grammar.jl")
 
 end # module Plotato

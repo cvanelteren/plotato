@@ -7,6 +7,7 @@ mod ffi_advanced_geo;
 mod ffi_bio;
 mod ffi_export_compose_cvd;
 mod ffi_format_guides;
+mod ffi_grammar;
 mod ffi_sci_chem;
 mod ffi_series;
 mod json_parse;
@@ -17,6 +18,7 @@ pub use ffi_advanced_geo::*;
 pub use ffi_bio::*;
 pub use ffi_export_compose_cvd::*;
 pub use ffi_format_guides::*;
+pub use ffi_grammar::*;
 pub use ffi_sci_chem::*;
 pub use ffi_series::*;
 
