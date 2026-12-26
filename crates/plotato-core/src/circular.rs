@@ -118,6 +118,7 @@ fn push_annotation(
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 }
 

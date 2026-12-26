@@ -205,6 +205,7 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -1131,6 +1132,7 @@ fn pdf_rotated_annotation_matches_svg_and_wgpu_orientation() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
     assert_valid_pdf(&pdf);
@@ -1253,4 +1255,102 @@ fn contourf_extend_modes_cartesian_and_geo_pdf() {
             "{tag}: over-only Max must paint over-range region"
         );
     }
+}
+
+#[test]
+fn issues_94_95_96_log_ticks_ccw_rotation_and_unclipped_outside_annotation_pdf() {
+    // Issue #94: default log-scale ticks emit superscripts in PDF layout/export
+    let mut log_fig = FigureSpec::subplots(1, 1);
+    log_fig.size_in = Some((4.0, 3.0));
+    log_fig
+        .add_line(0, vec![1e2, 1e4, 1e6], vec![1e-1, 1e-2, 1e-4], None)
+        .unwrap();
+    {
+        let ax = log_fig.axes_mut(0).unwrap();
+        ax.config.xscale = ScaleKind::Log { base: 10.0 };
+        ax.config.yscale = ScaleKind::Log { base: 10.0 };
+        ax.config.xlim = Some((1e2, 1e6));
+        ax.config.ylim = Some((1e-4, 1.0));
+    }
+    let log_layout = plotato_layout::solve_layout(&log_fig).unwrap();
+    let x_labels: Vec<&str> = log_layout.axes[0]
+        .x_ticks
+        .major
+        .iter()
+        .map(|t| t.label.as_str())
+        .collect();
+    let y_labels: Vec<&str> = log_layout.axes[0]
+        .y_ticks
+        .major
+        .iter()
+        .map(|t| t.label.as_str())
+        .collect();
+    assert!(x_labels.contains(&"10⁴"), "x_labels={x_labels:?}");
+    assert!(x_labels.contains(&"10⁶"), "x_labels={x_labels:?}");
+    assert!(y_labels.contains(&"10⁻³"), "y_labels={y_labels:?}");
+    assert!(y_labels.contains(&"10⁻⁴"), "y_labels={y_labels:?}");
+    assert!(
+        x_labels
+            .iter()
+            .chain(y_labels.iter())
+            .all(|l| !l.contains('^')),
+        "no bare caret allowed: x={x_labels:?} y={y_labels:?}"
+    );
+    let log_pdf = render_pdf(&log_fig).unwrap();
+    assert_valid_pdf(&log_pdf);
+
+    // Issue #96: clip_on=False annotation placed outside axes fits on page and is not clipped
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((4.0, 2.5));
+    fig.add_bar(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], 0.8, None)
+        .unwrap();
+    let base_layout = plotato_layout::solve_layout(&fig).unwrap();
+
+    fig.axes_mut(0).unwrap().add_annotation(AnnotationSpec {
+        text: "OUTSIDE_TEXT_MARKER".to_string(),
+        x: 1.05,
+        y: 0.5,
+        color: Some(Color::BLACK),
+        font_size: Some(9.0),
+        align: TextAlign::Left,
+        valign: Default::default(),
+        font_weight: Default::default(),
+        italic: false,
+        linespacing: None,
+        in_axes_fraction: true,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: None,
+        bbox_edgecolor: None,
+        bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
+        clip_on: Some(false),
+    });
+    let with_ann_layout = plotato_layout::solve_layout(&fig).unwrap();
+    let pb = with_ann_layout.axes[0].plot_box;
+    assert!(
+        pb.width < base_layout.axes[0].plot_box.width - 20.0,
+        "right-side clip_on=False annotation must reserve margin inside fixed-width figure"
+    );
+    let ann_x = pb.x + 1.05 * pb.width;
+    let (tw, _) = plotato_style::estimate_text_size("OUTSIDE_TEXT_MARKER", 9.0, false);
+    assert!(
+        ann_x + tw <= with_ann_layout.figure_width_pt,
+        "annotation end ({}) must fit inside figure width ({})",
+        ann_x + tw,
+        with_ann_layout.figure_width_pt
+    );
+    let pdf = render_pdf(&fig).unwrap();
+    assert_valid_pdf(&pdf);
+    let base_pdf = {
+        let mut f0 = fig.clone();
+        f0.axes_mut(0).unwrap().annotations.clear();
+        render_pdf(&f0).unwrap()
+    };
+    assert_ne!(
+        pdf, base_pdf,
+        "unclipped outside annotation must contribute visible content to PDF"
+    );
 }

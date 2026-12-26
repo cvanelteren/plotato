@@ -513,6 +513,7 @@ fn custom_dash_capstyle_contour_linestyles_and_rounded_bbox_render_valid_pdf() {
         bbox_radius_pt: Some(4.0),
         bbox_linewidth: Some(1.2),
         italic: false,
+        clip_on: None,
     });
     fig.axes[1].series.push(SeriesSpec::Contour {
         x: vec![0.0, 1.0, 2.0],

@@ -124,6 +124,59 @@ pub fn render_png_with_options(
     encode_png(&img)
 }
 
+/// Returns `true` when `err` indicates that no usable hardware/fallback GPU adapter or device
+/// is available, so automatic raster rendering should fall back to the pure-Rust CPU rasterizer.
+#[inline]
+pub fn is_gpu_unavailable_error(err: &WgpuError) -> bool {
+    match err {
+        WgpuError::NoAdapter => true,
+        WgpuError::Device(msg) => {
+            msg.starts_with("request_device failed:") || msg.contains("no suitable GPU adapter")
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn render_rgba_auto_with_gpu_fn<F>(
+    spec: &FigureSpec,
+    options: &RenderOptions,
+    try_gpu: F,
+) -> Result<RgbaImage, WgpuError>
+where
+    F: FnOnce(&FigureSpec, &LayoutResult, &RenderOptions) -> Result<RgbaImage, WgpuError>,
+{
+    let layout = solve_layout_with_text_mode(spec, native_fallback_text_mode(spec.text_mode))?;
+    match try_gpu(spec, &layout, options) {
+        Ok(img) => Ok(img),
+        Err(ref e) if is_gpu_unavailable_error(e) => {
+            render_rgba_cpu_with_layout(spec, &layout, options.dpi)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Render `spec` with `options` using `wgpu`, transparently falling back to the pure-Rust CPU
+/// rasterizer when no suitable GPU adapter/device is available.
+pub fn render_rgba_auto_with_options(
+    spec: &FigureSpec,
+    options: &RenderOptions,
+) -> Result<RgbaImage, WgpuError> {
+    render_rgba_auto_with_gpu_fn(spec, options, |spec, layout, opts| {
+        GpuContext::shared()?;
+        render_rgba_with_layout_and_options(spec, layout, opts)
+    })
+}
+
+/// Render `spec` with `options` to RGBA8 PNG bytes using `wgpu`, transparently falling back
+/// to the pure-Rust CPU rasterizer when no suitable GPU adapter/device is available.
+pub fn render_png_auto_with_options(
+    spec: &FigureSpec,
+    options: &RenderOptions,
+) -> Result<Vec<u8>, WgpuError> {
+    let img = render_rgba_auto_with_options(spec, options)?;
+    encode_png(&img)
+}
+
 fn normalize_render_options(spec: &FigureSpec, options: &RenderOptions) -> RenderOptions {
     let dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
         options.dpi

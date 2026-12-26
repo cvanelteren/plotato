@@ -8,7 +8,13 @@ use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, LineStyle, TextAlign, Theme, estimate_text_size};
 use std::fmt::Write as _;
 
-pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayout, theme: &Theme) {
+pub(super) fn render_annotations(
+    out: &mut String,
+    ax: &AxesSpec,
+    al: &AxesLayout,
+    theme: &Theme,
+    clip_id: &str,
+) {
     render_axes_annotations_with_transform(
         out,
         ax,
@@ -20,6 +26,7 @@ pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayou
         ax.config.invert_x,
         ax.config.invert_y,
         theme,
+        clip_id,
     );
     if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
         render_axes_annotations_with_transform(
@@ -33,6 +40,7 @@ pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayou
             ax.config.invert_x,
             tx.config.invert_y,
             theme,
+            clip_id,
         );
     }
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
@@ -47,6 +55,7 @@ pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayou
             ty.config.invert_x,
             ax.config.invert_y,
             theme,
+            clip_id,
         );
     }
     for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
@@ -64,6 +73,7 @@ pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayou
                     ax.config.invert_x,
                     twin.config.invert_y,
                     theme,
+                    clip_id,
                 );
             }
             TwinKind::TwinY => {
@@ -78,6 +88,7 @@ pub(super) fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayou
                     twin.config.invert_x,
                     ax.config.invert_y,
                     theme,
+                    clip_id,
                 );
             }
         }
@@ -96,6 +107,7 @@ fn render_axes_annotations_with_transform(
     invert_x: bool,
     invert_y: bool,
     theme: &Theme,
+    clip_id: &str,
 ) {
     if ax.annotations.is_empty() {
         return;
@@ -192,7 +204,13 @@ fn render_axes_annotations_with_transform(
             }
         };
         if let Some((px, py)) = pos {
-            render_single_annotation(out, ann, px, py, theme);
+            if ann.effective_clip_on() {
+                let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
+                render_single_annotation(out, ann, px, py, theme);
+                out.push_str("</g>\n");
+            } else {
+                render_single_annotation(out, ann, px, py, theme);
+            }
         }
     }
 }

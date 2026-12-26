@@ -47,6 +47,7 @@ fn single_subplot_ultraplot_structure_and_xml_escaping() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     fig.add_legend(
         GuideTarget::Axes(0),
@@ -63,7 +64,7 @@ fn single_subplot_ultraplot_structure_and_xml_escaping() {
     );
     assert!(!svg.contains("dominant-baseline=\"central\""));
     assert!(svg.contains("transform=\"rotate(-90.00,"));
-    assert!(svg.contains("transform=\"rotate(-30.00,"));
+    assert!(svg.contains("transform=\"rotate(30.00,"));
     assert!(svg.contains("A &amp; B &lt;Test&gt; &quot;Plot&quot; &apos;1&apos;"));
     assert!(svg.contains("Title &lt;Main&gt;"));
     assert!(svg.contains("Signal &amp; &lt;1&gt;"));
@@ -362,6 +363,7 @@ fn mathtext_formatting_across_all_text_elements() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
     let ax1 = fig.axes_mut(1).unwrap();
     ax1.config.xticks = Some(vec![0.0, 1.0]);
@@ -664,6 +666,7 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 
@@ -800,7 +803,7 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
     // Per-axis tick label sizes & y tick rotation
     assert!(svg.contains("font-size=\"11.50\""));
     assert!(svg.contains("font-size=\"6.50\""));
-    assert!(svg.contains("transform=\"rotate(45.00,"));
+    assert!(svg.contains("transform=\"rotate(-45.00,"));
     // Annotation bbox + rotation + halo border
     assert!(svg.contains("paint-order=\"stroke\""));
     assert!(svg.contains("transform=\"rotate(30.00,"));
@@ -837,6 +840,7 @@ fn svg_multiline_text_emits_stacked_tspans_and_preserves_single_line() {
         bbox_radius_pt: None,
         bbox_linewidth: None,
         italic: false,
+        clip_on: None,
     });
 
     let svg = render_svg(&fig).expect("multiline SVG should render");
@@ -1058,6 +1062,7 @@ fn adaptive_chrome_svg_only_adds_classes_to_outer_default_ink() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
     fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
