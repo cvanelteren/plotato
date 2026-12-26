@@ -203,8 +203,18 @@ fn span_has_rich_construct(math: &str) -> bool {
                 | "sqrt"
                 | "overline"
                 | "underline"
+                | "hat"
                 | "widehat"
+                | "tilde"
                 | "widetilde"
+                | "bar"
+                | "dot"
+                | "ddot"
+                | "vec"
+                | "check"
+                | "breve"
+                | "acute"
+                | "grave"
                 | "begin"
                 | "left"
                 | "right"
@@ -249,6 +259,10 @@ enum AccentKind {
     Vec,
     Dot,
     Ddot,
+    Check,
+    Breve,
+    Acute,
+    Grave,
 }
 
 #[derive(Debug, Clone)]
@@ -781,7 +795,8 @@ impl<'a> RichParser<'a> {
                 nodes.push(MathNode::Underline(Box::new(inner)));
                 return;
             }
-            "hat" | "widehat" | "tilde" | "widetilde" | "bar" | "vec" | "dot" | "ddot" => {
+            "hat" | "widehat" | "tilde" | "widetilde" | "bar" | "vec" | "dot" | "ddot"
+            | "check" | "breve" | "acute" | "grave" => {
                 let kind = match cmd {
                     "hat" => AccentKind::Hat,
                     "widehat" => AccentKind::WideHat,
@@ -790,7 +805,11 @@ impl<'a> RichParser<'a> {
                     "bar" => AccentKind::Bar,
                     "vec" => AccentKind::Vec,
                     "dot" => AccentKind::Dot,
-                    _ => AccentKind::Ddot,
+                    "ddot" => AccentKind::Ddot,
+                    "check" => AccentKind::Check,
+                    "breve" => AccentKind::Breve,
+                    "acute" => AccentKind::Acute,
+                    _ => AccentKind::Grave,
                 };
                 let base = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
@@ -1436,8 +1455,56 @@ impl<'a> LayoutCtx<'a> {
                 let mut out = self.layout_node(base, fs);
                 let thick = (0.055 * fs).max(0.55);
                 let base_w = out.width.max(0.36 * fs);
-                let cx = 0.5 * base_w;
-                let ay = -(out.ascent.max(0.72 * fs) + 0.07 * fs);
+                let base_italic =
+                    !out.spans.is_empty() && out.spans.iter().all(|s| s.font_style.is_italic());
+                let italic_shift = if base_italic { 0.07 * fs } else { 0.0 };
+                let cx = 0.5 * base_w + italic_shift;
+                let short_x_height = !out.spans.is_empty()
+                    && out.primitives.is_empty()
+                    && out.spans.iter().all(|s| {
+                        !s.text.is_empty()
+                            && s.text.chars().all(|c| {
+                                matches!(
+                                    c,
+                                    'a' | 'c'
+                                        | 'e'
+                                        | 'g'
+                                        | 'm'
+                                        | 'n'
+                                        | 'o'
+                                        | 'p'
+                                        | 'q'
+                                        | 'r'
+                                        | 's'
+                                        | 'u'
+                                        | 'v'
+                                        | 'w'
+                                        | 'x'
+                                        | 'y'
+                                        | 'z'
+                                        | 'α'
+                                        | 'ε'
+                                        | 'η'
+                                        | 'ι'
+                                        | 'κ'
+                                        | 'μ'
+                                        | 'ν'
+                                        | 'ο'
+                                        | 'π'
+                                        | 'ρ'
+                                        | 'σ'
+                                        | 'τ'
+                                        | 'υ'
+                                        | 'ω'
+                                )
+                            })
+                    });
+                let base_top = if short_x_height {
+                    0.56 * fs
+                } else {
+                    out.ascent.max(0.76 * fs)
+                };
+                let ay = -(base_top + 0.07 * fs);
                 let is_wide = matches!(kind, AccentKind::WideHat | AccentKind::WideTilde);
                 let acc_w = if is_wide {
                     base_w.max(0.52 * fs)
@@ -1458,6 +1525,53 @@ impl<'a> LayoutCtx<'a> {
                                 (cx, ay - h),
                                 (cx + 0.5 * acc_w, ay),
                             ],
+                            stroke_width: thick,
+                        });
+                        out.ascent = out.ascent.max(-(ay - h) + 0.5 * thick + 0.04 * fs);
+                    }
+                    AccentKind::Check => {
+                        let h = 0.16 * fs;
+                        out.primitives.push(MathPrimitive::Polyline {
+                            points: vec![
+                                (cx - 0.5 * acc_w, ay - h),
+                                (cx, ay),
+                                (cx + 0.5 * acc_w, ay - h),
+                            ],
+                            stroke_width: thick,
+                        });
+                        out.ascent = out.ascent.max(-(ay - h) + 0.5 * thick + 0.04 * fs);
+                    }
+                    AccentKind::Breve => {
+                        let h = 0.14 * fs;
+                        let n = 7usize;
+                        let mut pts = Vec::with_capacity(n);
+                        for k in 0..n {
+                            let t = k as f64 / (n - 1) as f64;
+                            let u = 2.0 * t - 1.0;
+                            let px = cx + 0.5 * acc_w * u;
+                            let py = ay - h * u * u;
+                            pts.push((px, py));
+                        }
+                        out.primitives.push(MathPrimitive::Polyline {
+                            points: pts,
+                            stroke_width: thick,
+                        });
+                        out.ascent = out.ascent.max(-(ay - h) + 0.5 * thick + 0.04 * fs);
+                    }
+                    AccentKind::Acute => {
+                        let h = 0.16 * fs;
+                        let w = (0.28 * fs).min(0.6 * acc_w);
+                        out.primitives.push(MathPrimitive::Polyline {
+                            points: vec![(cx - 0.35 * w, ay), (cx + 0.65 * w, ay - h)],
+                            stroke_width: thick,
+                        });
+                        out.ascent = out.ascent.max(-(ay - h) + 0.5 * thick + 0.04 * fs);
+                    }
+                    AccentKind::Grave => {
+                        let h = 0.16 * fs;
+                        let w = (0.28 * fs).min(0.6 * acc_w);
+                        out.primitives.push(MathPrimitive::Polyline {
+                            points: vec![(cx - 0.65 * w, ay - h), (cx + 0.35 * w, ay)],
                             stroke_width: thick,
                         });
                         out.ascent = out.ascent.max(-(ay - h) + 0.5 * thick + 0.04 * fs);

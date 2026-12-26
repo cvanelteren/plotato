@@ -186,7 +186,10 @@ class TestTexCommandTerminatingSpace:
         assert "∇f" in plain_texts
         assert re.search(r'>∇</tspan><tspan[^>]*font-style="italic">f</tspan>', svg)
         assert 'ℏ<tspan font-style="italic">ω</tspan>' in svg
-        assert 'Δ<tspan font-style="italic">xᵢ</tspan>' in svg
+        assert (
+            'Δ<tspan font-style="italic">x</tspan><tspan font-size="' in svg
+            and ">i</tspan>" in svg
+        )
         assert '∂ <tspan font-style="italic">t</tspan>' not in svg
         assert "∇ f" not in plain_texts
         assert 'ℏ <tspan font-style="italic">ω</tspan>' not in svg

@@ -263,7 +263,47 @@ impl FigureHandle {
 
     #[pyo3(signature = (title = None))]
     pub fn set_suptitle(&mut self, title: Option<String>) {
+        if title.is_none() {
+            self.spec.suptitle_color = None;
+            self.spec.suptitle_x = None;
+            self.spec.suptitle_y = None;
+            self.spec.suptitle_ha = None;
+            self.spec.suptitle_va = None;
+        }
         self.spec.suptitle = title;
+    }
+
+    #[pyo3(signature = (color = None, x = None, y = None, ha = None, va = None))]
+    pub fn set_suptitle_style(
+        &mut self,
+        color: Option<String>,
+        x: Option<f64>,
+        y: Option<f64>,
+        ha: Option<String>,
+        va: Option<String>,
+    ) -> PyResult<()> {
+        if let Some(c) = color {
+            self.spec.suptitle_color = Some(parse_color_spec(&c, None)?);
+        }
+        if let Some(xv) = x {
+            if !xv.is_finite() {
+                return Err(PyValueError::new_err("suptitle x must be finite"));
+            }
+            self.spec.suptitle_x = Some(xv);
+        }
+        if let Some(yv) = y {
+            if !yv.is_finite() {
+                return Err(PyValueError::new_err("suptitle y must be finite"));
+            }
+            self.spec.suptitle_y = Some(yv);
+        }
+        if let Some(h) = ha {
+            self.spec.suptitle_ha = Some(parse_text_align(&h)?);
+        }
+        if let Some(v) = va {
+            self.spec.suptitle_va = Some(parse_text_valign(&v)?);
+        }
+        Ok(())
     }
 
     pub fn set_text_mode(&mut self, mode: &str) -> PyResult<()> {

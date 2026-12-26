@@ -69,7 +69,7 @@ fn lint_twin_axes(
         let fs = ann.font_size.unwrap_or(theme.font_size);
         check_font(findings, min_font_pt, fs, el.clone(), Some(host_ax_idx));
         let fg = ann.color.unwrap_or(theme.label_color);
-        let bg = resolve_annotation_backdrop(spec, twin_spec, ann, ax_bg);
+        let bg = resolve_annotation_backdrop(spec, twin_spec, ann, ax_bg, None);
         check_contrast(findings, opts.min_contrast, fg, bg, el, Some(host_ax_idx));
     }
 
@@ -516,7 +516,13 @@ pub(super) fn lint_axes_node(
         let fs = ann.font_size.unwrap_or(theme.font_size);
         check_font(findings, min_font_pt, fs, el.clone(), Some(ax_idx));
         let fg = ann.color.unwrap_or(theme.label_color);
-        let bg = resolve_annotation_backdrop(spec, ax_spec, ann, ax_bg);
+        let bg = resolve_annotation_backdrop(
+            spec,
+            ax_spec,
+            ann,
+            ax_bg,
+            Some((ax_l.x_bounds, ax_l.y_bounds)),
+        );
         check_contrast(findings, opts.min_contrast, fg, bg, el, Some(ax_idx));
     }
 

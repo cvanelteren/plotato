@@ -24,6 +24,7 @@ thread_local! {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AdaptiveChromeCtx {
     pub title_overridden: bool,
+    pub suptitle_color_overridden: bool,
     pub edge_overridden: bool,
     pub abc_overridden: bool,
     /// `true` when the label ink (`Theme::label_color`) was explicitly overridden.
@@ -35,11 +36,21 @@ impl AdaptiveChromeCtx {
         let ov = spec.theme_override.as_ref();
         Self {
             title_overridden: ov.is_some_and(|o| o.title_color.is_some()),
+            suptitle_color_overridden: spec.suptitle_color.is_some()
+                || ov.is_some_and(|o| o.suptitle_color.is_some()),
             edge_overridden: ov.is_some_and(|o| o.axes_edgecolor.is_some()),
             abc_overridden: ov.is_some_and(|o| o.abc_color.is_some()),
             label_overridden: ov.is_some_and(|o| o.label_color.is_some()),
         }
     }
+}
+
+/// Convert a vertically centered text y-coordinate to an explicit alphabetic baseline y-coordinate.
+/// Matches `plotato-export-pdf` and `plotato-render-wgpu` (`cy + 0.34 * font_size`) so vertical
+/// alignment is consistent across librsvg, resvg, browsers, Inkscape, PDF, and PNG.
+#[inline]
+pub(crate) fn svg_baseline_y(cy: f64, font_size: f64) -> f64 {
+    cy + 0.34 * font_size
 }
 
 thread_local! {
@@ -576,9 +587,10 @@ pub(crate) fn push_chunk_isolated_text_with_pivot_styled(
     let n = lines.len();
     let line_step_pt = ls * font_size;
 
+    let baseline_y = svg_baseline_y(y, font_size);
     let _ = write!(
         out,
-        "<text x=\"{x:.2}\" y=\"{y:.2}\" font-size=\"{font_size:.2}\""
+        "<text x=\"{x:.2}\" y=\"{baseline_y:.2}\" font-size=\"{font_size:.2}\""
     );
     if let Some(w) = font_weight_str(weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
@@ -596,7 +608,7 @@ pub(crate) fn push_chunk_isolated_text_with_pivot_styled(
         );
         push_opacity_attr(out, "stroke-opacity", hc.a);
     }
-    out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\"");
+    out.push_str(" text-anchor=\"start\"");
     if rotation_deg.abs() > 1e-6 && rotation_deg.is_finite() {
         let _ = write!(
             out,
@@ -610,7 +622,8 @@ pub(crate) fn push_chunk_isolated_text_with_pivot_styled(
             if line.is_empty() {
                 continue;
             }
-            let line_y = y + (idx as f64 - 0.5 * (n.saturating_sub(1) as f64)) * line_step_pt;
+            let line_y =
+                baseline_y + (idx as f64 - 0.5 * (n.saturating_sub(1) as f64)) * line_step_pt;
             let line_w: f64 = line
                 .iter()
                 .map(|run| {
@@ -1187,10 +1200,11 @@ pub fn push_positioned_text_halo(
         return;
     }
     let anchor = text_anchor_str(pt.align);
+    let baseline_y = svg_baseline_y(pt.y, pt.font_size);
     let _ = write!(
         out,
         "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\"",
-        pt.x, pt.y, pt.font_size
+        pt.x, baseline_y, pt.font_size
     );
     if let Some(w) = font_weight_str(pt.weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
@@ -1205,10 +1219,7 @@ pub fn push_positioned_text_halo(
         );
         push_opacity_attr(out, "stroke-opacity", halo_color.a);
     }
-    let _ = write!(
-        out,
-        " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
-    );
+    let _ = write!(out, " text-anchor=\"{anchor}\"");
     if pt.rotation_deg.abs() > 1e-6 && pt.rotation_deg.is_finite() {
         let _ = write!(
             out,
@@ -1302,9 +1313,10 @@ pub fn push_text_styled(
         return;
     }
     let anchor = text_anchor_str(align);
+    let baseline_y = svg_baseline_y(y, font_size);
     let _ = write!(
         out,
-        "<text x=\"{x:.2}\" y=\"{y:.2}\" font-size=\"{font_size:.2}\""
+        "<text x=\"{x:.2}\" y=\"{baseline_y:.2}\" font-size=\"{font_size:.2}\""
     );
     if let Some(w) = font_weight_str(weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
@@ -1314,10 +1326,7 @@ pub fn push_text_styled(
     }
     let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
     push_opacity_attr(out, "fill-opacity", color.a);
-    let _ = write!(
-        out,
-        " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
-    );
+    let _ = write!(out, " text-anchor=\"{anchor}\"");
     if rotation_deg.abs() > 1e-6 && rotation_deg.is_finite() {
         let _ = write!(
             out,

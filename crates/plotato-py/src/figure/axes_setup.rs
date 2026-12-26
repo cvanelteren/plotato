@@ -155,6 +155,11 @@ impl FigureHandle {
             axes,
             guides: Vec::new(),
             suptitle: None,
+            suptitle_color: None,
+            suptitle_x: None,
+            suptitle_y: None,
+            suptitle_ha: None,
+            suptitle_va: None,
             abc: None,
             annotations: Vec::new(),
             custom_colormaps: Default::default(),
@@ -246,6 +251,9 @@ impl FigureHandle {
             }
             if let Some(v) = ov.suptitle_pad {
                 existing.suptitle_pad = Some(v);
+            }
+            if let Some(v) = ov.suptitle_color {
+                existing.suptitle_color = Some(v);
             }
             if let Some(v) = ov.abc_size {
                 existing.abc_size = Some(v);

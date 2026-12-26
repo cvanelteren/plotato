@@ -337,9 +337,10 @@ pub(crate) fn render_single_annotation(
         && bc.a > 0.0
     {
         let anchor = text_anchor_str(ann.align);
+        let baseline_y = crate::util::svg_baseline_y(cy, fs);
         let _ = write!(
             out,
-            "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
+            "<text x=\"{px:.2}\" y=\"{baseline_y:.2}\" font-size=\"{fs:.2}\""
         );
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
@@ -351,7 +352,7 @@ pub(crate) fn render_single_annotation(
         push_opacity_attr(out, "fill-opacity", col.a);
         let _ = write!(
             out,
-            " text-anchor=\"{anchor}\" dominant-baseline=\"central\" paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"",
+            " text-anchor=\"{anchor}\" paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"",
             bc.to_svg_rgb(),
             ann.border_width
         );
@@ -371,9 +372,10 @@ pub(crate) fn render_single_annotation(
         out.push_str("</text>\n");
     } else if ann.linespacing.is_some() || (rot != 0.0 && (cy - py).abs() > 1e-6) {
         let anchor = text_anchor_str(ann.align);
+        let baseline_y = crate::util::svg_baseline_y(cy, fs);
         let _ = write!(
             out,
-            "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
+            "<text x=\"{px:.2}\" y=\"{baseline_y:.2}\" font-size=\"{fs:.2}\""
         );
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
@@ -383,10 +385,7 @@ pub(crate) fn render_single_annotation(
         }
         let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
         push_opacity_attr(out, "fill-opacity", col.a);
-        let _ = write!(
-            out,
-            " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
-        );
+        let _ = write!(out, " text-anchor=\"{anchor}\"");
         if rot != 0.0 {
             let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
         }
