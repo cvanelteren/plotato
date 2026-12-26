@@ -230,6 +230,9 @@ def test_grammar_duckdb_relation():
 
 
 def test_grammar_empty_facet_and_immutability():
+    # Accessing plt.Grammar before plt.grammar must never shadow the plt.grammar function.
+    cls = plt.Grammar
+    assert callable(plt.grammar)
     data = {
         "x": [1.0, 2.0, 3.0, 4.0],
         "y": [2.0, 4.0, 1.5, 3.5],
@@ -237,6 +240,7 @@ def test_grammar_empty_facet_and_immutability():
         "c": ["A", "A", "B", "B"],
     }
     base = plt.grammar(data, x="x", y="y")
+    assert isinstance(base, cls)
     g1 = base.geom_point().facet_grid(rows="r", cols="c")
     g2 = base.geom_line().facet_wrap("r", ncol=2)
 

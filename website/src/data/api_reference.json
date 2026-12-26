@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 402,
-    "python_figure": 68,
+    "python_figure": 67,
     "python_axes": 300,
     "projections": 10,
-    "python_total": 780,
+    "python_total": 779,
     "rust": 338,
     "julia": 163,
     "c_abi": 140,
-    "all": 1421
+    "all": 1420
   },
   "python": {
     "top_level": [
@@ -2383,6 +2383,96 @@
         "returns": "Proj",
         "example": "import plotato as plt\nimport numpy as np\n\nproj = plt.Geostationary(central_longitude=0.0)\nfig, ax = plt.subplots(proj=proj)\nlon = np.linspace(-60.0, 60.0, 40)\nlat = 20.0 * np.sin(np.radians(lon * 3.0))\nax.plot(lon, lat, color=\"#059669\")\nfig.save(\"geostationary.png\")",
         "icon": "/generated/plot_types/proj_ortho.svg"
+      },
+      {
+        "slug": "plt-grammar",
+        "symbol": "plt.Grammar",
+        "name": "Grammar",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.Grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ...)",
+        "full_signature": "plt.Grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ymax=None, label=None, _spec=None)",
+        "desc": "Immutable fluent declarative grammar builder backed by Rust `plotato-grammar`.",
+        "full_desc": "Immutable fluent declarative grammar builder backed by Rust `plotato-grammar`.\n\nEach builder method returns a new `Grammar` copy, making it safe to branch\nspecifications and share base templates across figures.",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Columnar tabular data source."
+          },
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "size",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "group",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymin",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymax",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "_spec",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.Grammar(data)",
+        "icon": ""
       },
       {
         "slug": "plt-gridspec",
@@ -5708,23 +5798,6 @@
         "params": [],
         "returns": "List of canonical journal preset names.",
         "example": "import plotato as plt\n\nprint(plt.available_journals())",
-        "icon": ""
-      },
-      {
-        "slug": "plt-available_palettes",
-        "symbol": "plt.available_palettes",
-        "name": "available_palettes",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "function",
-        "signature": "plt.available_palettes()",
-        "full_signature": "plt.available_palettes()",
-        "desc": "",
-        "full_desc": "",
-        "params": [],
-        "returns": "",
-        "example": "import plotato as plt\n\nresult = plt.available_palettes()",
         "icon": ""
       },
       {
@@ -9322,6 +9395,90 @@
         "icon": ""
       },
       {
+        "slug": "plt-grammar-2",
+        "symbol": "plt.grammar",
+        "name": "grammar",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ...)",
+        "full_signature": "plt.grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ymax=None, label=None)",
+        "desc": "Create a Rust-native Arrow declarative `Grammar` builder over tabular data.",
+        "full_desc": "Create a Rust-native Arrow declarative `Grammar` builder over tabular data.\n\nAccepts pandas DataFrames, Polars DataFrames, PyArrow Tables, DuckDB relations,\nNarwhals frames, xarray Datasets, and dicts of arrays seamlessly.",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Columnar tabular data source."
+          },
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "size",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "group",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymin",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymax",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          }
+        ],
+        "returns": "Grammar Fluent immutable declarative plot specification builder.",
+        "example": "import plotato as plt\n\nresult = plt.grammar(data)",
+        "icon": ""
+      },
+      {
         "slug": "plt-haversine_km",
         "symbol": "plt.haversine_km",
         "name": "haversine_km",
@@ -10083,23 +10240,6 @@
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 40)\nfig, ax = plt.subplots()\nfor amp in [1.0, 2.0, 3.0, 4.0]:\n    ax.plot(x, amp * np.sin(x))\nplt.numlegend(ax, values=[1.0, 2.0, 3.0, 4.0], cmap=\"Viridis\", kind=\"line\", title=\"Amp\")\nfig.savefig(\"numlegend.png\")",
         "icon": "/generated/plot_types/legend.svg"
-      },
-      {
-        "slug": "plt-palettes",
-        "symbol": "plt.palettes",
-        "name": "palettes",
-        "lang": "python",
-        "section": "Python top-level",
-        "group": "Top-level plotting",
-        "kind": "module",
-        "signature": "plt.palettes",
-        "full_signature": "plt.palettes",
-        "desc": "Curated Sanzo Wada and perceptually balanced editorial palettes for Plotato.",
-        "full_desc": "Curated Sanzo Wada and perceptually balanced editorial palettes for Plotato.\n\nEvery palette is backed by Plotato's native Rust colormap and color-cycle registry\nand includes exact WCAG 2.1 contrast and Machado (2009) + CIEDE2000 color-vision-\ndeficiency (CVD) safety metadata.",
-        "params": [],
-        "returns": "",
-        "example": "import plotato as plt\n\nresult = plt.palettes()",
-        "icon": ""
       },
       {
         "slug": "plt-pandas_backend",
@@ -27044,9 +27184,9 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_typst(standalone=True, svg_passthrough=False)",
-        "full_signature": "fig.to_typst(standalone=True, svg_passthrough=False)",
-        "desc": "Render the figure to a Typst source string.",
+        "signature": "fig.to_typst()",
+        "full_signature": "fig.to_typst()",
+        "desc": "Render the figure to a self-contained Typst source string.",
         "full_desc": "Render the figure to a self-contained Typst source string.\n\nSerializes the complete figure into a self-contained Typst markup string. You can embed the returned source directly in Typst documents or compile it with typst.",
         "params": [
           {
@@ -27064,30 +27204,6 @@
         ],
         "returns": "str",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [1, 3, 2, 4], label=\"Trend\")\nax.legend()\ntypst_src = fig.to_typst()\nprint(len(typst_src))",
-        "icon": ""
-      },
-      {
-        "slug": "fig-to_typst_svg_passthrough",
-        "symbol": "fig.to_typst_svg_passthrough",
-        "name": "to_typst_svg_passthrough",
-        "lang": "python",
-        "section": "Python Figure",
-        "group": "Export & viewer",
-        "kind": "method",
-        "signature": "fig.to_typst_svg_passthrough(standalone=False)",
-        "full_signature": "fig.to_typst_svg_passthrough(standalone=False)",
-        "desc": "Render a Typst SVG passthrough fragment (or standalone document).",
-        "full_desc": "Render a Typst SVG passthrough fragment (or standalone document).\n\nShorthand for `fig.to_typst(standalone=standalone, svg_passthrough=True)`.",
-        "params": [
-          {
-            "name": "standalone",
-            "type": "bool",
-            "default": "False",
-            "desc": ""
-          }
-        ],
-        "returns": "str",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_typst_svg_passthrough()",
         "icon": ""
       },
       {
@@ -28251,7 +28367,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fon, ...)",
-        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
+        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
         "desc": "Annotate a data or axes point `xy` with text and an optional styled arrow.",
         "full_desc": "Annotate a point `xy` with `text`, emitting an arrow patch if `xytext` or `arrowprops` is provided.\n\nPlaces a text label at xy or xytext and draws an arrow when xytext or arrowprops is given. Supports data coordinates, axes-fraction coordinates, text rotation, and optional background boxes.",
         "params": [
@@ -28464,6 +28580,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Padding around the text inside the background box in points."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "**extra_kwargs",
@@ -48768,7 +48890,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=N, ...)",
-        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
+        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
         "desc": "Add styled text at `(x, y)` in data, axes-fraction, or WCS world coordinates.",
         "full_desc": "Add text annotation at `(x, y)` in data, axes-fraction (`'axes'`), or WCS world coordinates.\n\nPlaces a text string at `(x, y)` using data, axes-fraction, or WCS world coordinates. Supports alignment, rotation, font weight, text borders, and background bounding boxes.",
         "params": [
@@ -48945,6 +49067,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Padding between the text and the bounding box edge."
+          },
+          {
+            "name": "clip_on",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "**extra_kwargs",

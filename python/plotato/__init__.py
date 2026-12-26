@@ -186,7 +186,7 @@ if TYPE_CHECKING:
         FacetGrid as FacetGrid,
         facet as facet,
     )
-    from .grammar import (
+    from ._grammar import (
         Grammar as Grammar,
         grammar as grammar,
     )
@@ -572,8 +572,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Declarative faceting
     "FacetGrid": (".facet", "FacetGrid"),
     "facet": (".facet", "facet"),
-    "Grammar": (".grammar", "Grammar"),
-    "grammar": (".grammar", "grammar"),
+    "Grammar": ("._grammar", "Grammar"),
+    "grammar": ("._grammar", "grammar"),
     # Figure, projections, & top-level helpers
     "AlbersEqualArea": (".figure", "AlbersEqualArea"),
     "AxesGrid": (".figure", "AxesGrid"),
