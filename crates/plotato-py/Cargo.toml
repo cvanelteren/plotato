@@ -12,9 +12,10 @@ name = "_plotato"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
+default = ["wgpu"]
+wgpu = ["plotato/wgpu", "plotato-render-wgpu/wgpu"]
 extension-module = ["pyo3/extension-module"]
-in-process-window = ["dep:plotato-window"]
+in-process-window = ["dep:plotato-window", "wgpu"]
 
 [dependencies]
 plotato-style.workspace = true

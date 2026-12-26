@@ -6,7 +6,9 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use plotato_core::{FigureSpec, RenderOptions};
+use plotato_core::FigureSpec;
+#[cfg(feature = "wgpu")]
+use plotato_core::RenderOptions;
 use plotato_render_wgpu::RgbaImage;
 use rayon::prelude::*;
 
@@ -763,24 +765,42 @@ pub fn render_animation_frames(
             .map(|spec| plotato_render_wgpu::render_rgba_cpu(spec, dpi).map_err(PlotatoError::Wgpu))
             .collect(),
         AnimationBackend::WgpuFast => {
-            let opts = RenderOptions::fast(dpi);
-            specs
-                .iter()
-                .map(|spec| {
-                    plotato_render_wgpu::render_rgba_with_options(spec, &opts)
-                        .map_err(PlotatoError::Wgpu)
-                })
-                .collect()
+            #[cfg(feature = "wgpu")]
+            {
+                let opts = RenderOptions::fast(dpi);
+                specs
+                    .iter()
+                    .map(|spec| {
+                        plotato_render_wgpu::render_rgba_with_options(spec, &opts)
+                            .map_err(PlotatoError::Wgpu)
+                    })
+                    .collect()
+            }
+            #[cfg(not(feature = "wgpu"))]
+            {
+                Err(PlotatoError::Animation(
+                    "animation backend 'wgpu-fast' requires the `wgpu` feature; enable `wgpu` or use backend 'cpu'".to_string(),
+                ))
+            }
         }
         AnimationBackend::WgpuQuality => {
-            let opts = RenderOptions::quality(dpi);
-            specs
-                .iter()
-                .map(|spec| {
-                    plotato_render_wgpu::render_rgba_with_options(spec, &opts)
-                        .map_err(PlotatoError::Wgpu)
-                })
-                .collect()
+            #[cfg(feature = "wgpu")]
+            {
+                let opts = RenderOptions::quality(dpi);
+                specs
+                    .iter()
+                    .map(|spec| {
+                        plotato_render_wgpu::render_rgba_with_options(spec, &opts)
+                            .map_err(PlotatoError::Wgpu)
+                    })
+                    .collect()
+            }
+            #[cfg(not(feature = "wgpu"))]
+            {
+                Err(PlotatoError::Animation(
+                    "animation backend 'wgpu-quality' requires the `wgpu` feature; enable `wgpu` or use backend 'cpu'".to_string(),
+                ))
+            }
         }
     }
 }
@@ -992,10 +1012,31 @@ pub fn export_animation_ffmpeg_with_bin(
     let first_frame = match kind {
         AnimationBackend::Cpu => plotato_render_wgpu::render_rgba_cpu(&specs[0], dpi)?,
         AnimationBackend::WgpuFast => {
-            plotato_render_wgpu::render_rgba_with_options(&specs[0], &RenderOptions::fast(dpi))?
+            #[cfg(feature = "wgpu")]
+            {
+                plotato_render_wgpu::render_rgba_with_options(&specs[0], &RenderOptions::fast(dpi))?
+            }
+            #[cfg(not(feature = "wgpu"))]
+            {
+                return Err(PlotatoError::Animation(
+                    "animation backend 'wgpu-fast' requires the `wgpu` feature; enable `wgpu` or use backend 'cpu'".to_string(),
+                ));
+            }
         }
         AnimationBackend::WgpuQuality => {
-            plotato_render_wgpu::render_rgba_with_options(&specs[0], &RenderOptions::quality(dpi))?
+            #[cfg(feature = "wgpu")]
+            {
+                plotato_render_wgpu::render_rgba_with_options(
+                    &specs[0],
+                    &RenderOptions::quality(dpi),
+                )?
+            }
+            #[cfg(not(feature = "wgpu"))]
+            {
+                return Err(PlotatoError::Animation(
+                    "animation backend 'wgpu-quality' requires the `wgpu` feature; enable `wgpu` or use backend 'cpu'".to_string(),
+                ));
+            }
         }
     };
     let width = first_frame.width;
@@ -1068,31 +1109,38 @@ pub fn export_animation_ffmpeg_with_bin(
                     }
                 }
                 AnimationBackend::WgpuFast | AnimationBackend::WgpuQuality => {
-                    let opts = if kind == AnimationBackend::WgpuFast {
-                        RenderOptions::fast(dpi)
-                    } else {
-                        RenderOptions::quality(dpi)
-                    };
-                    for spec in rest {
-                        match plotato_render_wgpu::render_rgba_with_options(spec, &opts) {
-                            Ok(img) => {
-                                if img.width != width || img.height != height {
-                                    render_err = Some(PlotatoError::Animation(format!(
-                                        "frame dimensions {}x{} do not match frame 0 {width}x{height}",
-                                        img.width, img.height
-                                    )));
+                    #[cfg(feature = "wgpu")]
+                    {
+                        let opts = if kind == AnimationBackend::WgpuFast {
+                            RenderOptions::fast(dpi)
+                        } else {
+                            RenderOptions::quality(dpi)
+                        };
+                        for spec in rest {
+                            match plotato_render_wgpu::render_rgba_with_options(spec, &opts) {
+                                Ok(img) => {
+                                    if img.width != width || img.height != height {
+                                        render_err = Some(PlotatoError::Animation(format!(
+                                            "frame dimensions {}x{} do not match frame 0 {width}x{height}",
+                                            img.width, img.height
+                                        )));
+                                        break;
+                                    }
+                                    if let Err(err) = stdin.write_all(&img.pixels) {
+                                        pipe_err = Some(err);
+                                        break;
+                                    }
+                                }
+                                Err(err) => {
+                                    render_err = Some(PlotatoError::Wgpu(err));
                                     break;
                                 }
-                                if let Err(err) = stdin.write_all(&img.pixels) {
-                                    pipe_err = Some(err);
-                                    break;
-                                }
-                            }
-                            Err(err) => {
-                                render_err = Some(PlotatoError::Wgpu(err));
-                                break;
                             }
                         }
+                    }
+                    #[cfg(not(feature = "wgpu"))]
+                    {
+                        let _ = rest;
                     }
                 }
             }
