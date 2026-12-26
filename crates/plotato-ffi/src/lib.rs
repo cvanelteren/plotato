@@ -9,6 +9,7 @@ mod ffi_export_compose_cvd;
 mod ffi_format_guides;
 mod ffi_sci_chem;
 mod ffi_series;
+mod ffi_streaming;
 mod json_parse;
 #[cfg(test)]
 mod tests;
@@ -19,28 +20,29 @@ pub use ffi_export_compose_cvd::*;
 pub use ffi_format_guides::*;
 pub use ffi_sci_chem::*;
 pub use ffi_series::*;
+pub use ffi_streaming::*;
 
 pub(crate) mod prelude {
     pub(crate) use plotato_core::{
         AbcConfig, AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig,
         BifurcationConfig, BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig,
-        ColorbarExtend, ComposeNode, ComposeOptions, CurvedQuiverConfig, DatashadeAgg,
-        DatashadeConfig, DatashadeHow, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
-        ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-        GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideSpec,
-        GuideTarget, Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendLocation,
-        NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
-        RasterInterp, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit,
-        SeriesSpec, Side, StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig,
-        TreemapConfig, VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds,
-        apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-        apply_country_choropleth, apply_curved_quiver, apply_datashade_categorical,
-        apply_datashade_lines, apply_datashade_points, apply_fixed_points, apply_forest,
-        apply_geo_raster, apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle,
-        apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow, apply_parallel_coords,
-        apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline, apply_sankey,
-        apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap, apply_volcano,
-        barycentric_to_cartesian_slice,
+        ColorbarExtend, ComposeNode, ComposeOptions, CurvedQuiverConfig, DEFAULT_STREAM_MAX_POINTS,
+        DatashadeAgg, DatashadeConfig, DatashadeHow, DownsampleMethod, FigureSpec, FixedPoint,
+        FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoProjection,
+        GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig,
+        GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation, LabelPlacementConfig,
+        LabelPlacementInput, LegendLocation, NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig,
+        RadarConfig, RaincloudConfig, RasterInterp, RidgelineConfig, SankeyConfig, SankeyFlow,
+        ScaleKind, ScalebarUnit, SeriesSpec, Side, StabilityKind, StepMode, StreamConfig,
+        StreamRegistry, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
+        VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm_with_theme,
+        apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
+        apply_curved_quiver, apply_datashade_categorical, apply_datashade_lines,
+        apply_datashade_points, apply_fixed_points, apply_forest, apply_geo_raster,
+        apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+        apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+        apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+        apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
         bio::{
             AlterationKind, ChromosomeSpec, CircosConfig, CircosTrackKind, CircosTrackPoint,
             CircosTrackSpec, CoverageTrack, Cytoband, CytometryGateConfig, CytometryPlotMode,
@@ -68,7 +70,7 @@ pub(crate) mod prelude {
             apply_ir_spectrum, apply_molecule2d, apply_ms_mirror, apply_nmr_spectrum,
             apply_nyquist, apply_tie_line,
         },
-        compose_grid, compose_specs, compute_hexbin, is_dark_theme,
+        compose_grid, compose_specs, compute_hexbin, is_dark_theme, parse_stream_color,
         sci_proj::{
             AxisSegment, DEFAULT_AZIM_DEG, DEFAULT_ELEV_DEG, HyperbolicTiling, IpfTriangleConfig,
             PoincareConfig, PoincareGeodesicConfig, PoincareNodesConfig, QuaternaryConfig,
@@ -133,9 +135,18 @@ pub(crate) fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) ->
 /// [`plotato_figure_free`].
 pub struct PlotatoFigure {
     pub(crate) spec: FigureSpec,
+    pub(crate) streams: StreamRegistry,
 }
 
 impl PlotatoFigure {
+    /// Construct a new FFI figure handle from a [`FigureSpec`].
+    pub(crate) fn from_spec(spec: FigureSpec) -> Self {
+        Self {
+            spec,
+            streams: StreamRegistry::new(),
+        }
+    }
+
     /// Borrow the underlying [`FigureSpec`].
     pub fn spec(&self) -> &FigureSpec {
         &self.spec
@@ -249,7 +260,7 @@ pub struct PlotatoHeatmapOpts {
 const MAX_SUBPLOTS: usize = 10_000;
 
 /// Maximum number of `f64` elements whose total byte size fits within `isize::MAX`.
-const MAX_F64_SLICE_LEN: usize = (isize::MAX as usize) / std::mem::size_of::<f64>();
+pub(crate) const MAX_F64_SLICE_LEN: usize = (isize::MAX as usize) / std::mem::size_of::<f64>();
 
 /// Upper bound on categorical groups or `(n_hues * n_categories)` cells accepted across FFI.
 pub(crate) const MAX_CATEGORICAL_CELLS: usize = 10_000;

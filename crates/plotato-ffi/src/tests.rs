@@ -3713,3 +3713,63 @@ fn ffi_apply_patch_atomic_success_rollback_and_null_safety() {
 
     unsafe { plotato_figure_free(fig) };
 }
+
+#[test]
+fn ffi_streaming_telemetry_push_sync_and_delta_json() {
+    let fig = plotato_figure_new(1, 1, 6.0, 3.5, 96.0);
+    assert!(!fig.is_null());
+
+    let lbl = cstr("Live Signal");
+    let col = cstr("#2b5b84");
+    let ds = cstr("minmax");
+    let sid = unsafe {
+        plotato_add_stream_line(
+            fig,
+            0,
+            512,
+            10.0,
+            lbl.as_ptr(),
+            col.as_ptr(),
+            1.5,
+            ds.as_ptr(),
+            256,
+        )
+    };
+    assert!(sid > 0, "expected valid stream id");
+
+    assert_eq!(unsafe { plotato_stream_push(fig, sid, 0.0, 1.0) }, 0);
+    let xs: Vec<f64> = (1..20).map(|i| i as f64 * 0.25).collect();
+    let ys: Vec<f64> = xs.iter().map(|&x| (x * 2.0).sin()).collect();
+    assert_eq!(
+        unsafe { plotato_stream_push_batch(fig, sid, xs.as_ptr(), ys.as_ptr(), xs.len()) },
+        0
+    );
+
+    let delta_buf = unsafe { plotato_stream_frame_delta_json(fig, 0) };
+    let delta_str = take_buffer_string(delta_buf);
+    assert!(delta_str.contains("\"protocol_version\":1"), "{delta_str}");
+    assert!(delta_str.contains("\"Live Signal\""), "{delta_str}");
+    assert!(delta_str.contains("\"len\":20"), "{delta_str}");
+
+    // Syncing again with no new data reports 0 (no layout change)
+    assert_eq!(unsafe { plotato_stream_sync(fig, 0) }, 0);
+
+    let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+    assert!(svg.starts_with("<svg"));
+
+    assert_eq!(unsafe { plotato_stream_clear(fig, sid) }, 0);
+    assert!(unsafe { plotato_stream_sync(fig, 0) } >= 0);
+
+    // Null-safety guards
+    assert_eq!(
+        unsafe { plotato_stream_push(ptr::null_mut(), sid, 0.0, 0.0) },
+        -1
+    );
+    assert_eq!(
+        unsafe { plotato_stream_push_batch(fig, sid, ptr::null(), ys.as_ptr(), 2) },
+        -1
+    );
+    assert_eq!(unsafe { plotato_stream_clear(fig, 9999) }, -1);
+
+    unsafe { plotato_figure_free(fig) };
+}

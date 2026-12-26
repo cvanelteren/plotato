@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from . import scales as scales
     from . import sci_proj as sci_proj
     from . import sphinx_ext as sphinx_ext
+    from . import streaming as streaming
     from . import ternary as ternary
     from . import tickers as tickers
     from . import viewer as viewer
@@ -84,6 +85,11 @@ if TYPE_CHECKING:
     )
     from .widget import (
         PlotatoWidget as PlotatoWidget,
+    )
+    from .streaming import (
+        StreamLoopStats as StreamLoopStats,
+        StreamPlot as StreamPlot,
+        StreamSyncInfo as StreamSyncInfo,
     )
     from .axes import (
         Axes as Axes,
@@ -470,6 +476,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "save_gif": (".animation", "save_gif"),
     # Interactive Jupyter widget
     "PlotatoWidget": (".widget", "PlotatoWidget"),
+    # Ring-buffer streaming telemetry
+    "StreamPlot": (".streaming", "StreamPlot"),
+    "StreamSyncInfo": (".streaming", "StreamSyncInfo"),
+    "StreamLoopStats": (".streaming", "StreamLoopStats"),
     # Axes
     "Axes": (".axes", "Axes"),
     "Mappable": (".axes", "Mappable"),
@@ -762,6 +772,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "scales",
         "sci_proj",
         "sphinx_ext",
+        "streaming",
         "ternary",
         "tickers",
         "viewer",
@@ -880,6 +891,9 @@ __all__ = [
     "save_animation",
     "save_gif",
     "PlotatoWidget",
+    "StreamPlot",
+    "StreamSyncInfo",
+    "StreamLoopStats",
     "rc",
     "rc_matplotlib",
     "rc_ultraplot",

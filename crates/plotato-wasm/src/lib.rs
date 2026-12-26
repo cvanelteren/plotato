@@ -1697,4 +1697,26 @@ mod tests {
         assert!(embed.contains("data-mp-series-ax=\"1\" data-mp-series-idx=\"0\""));
         assert!(embed.contains("data-mp-series-ax=\"1\" data-mp-series-idx=\"1\""));
     }
+
+    #[test]
+    fn embed_html_exposes_streaming_delta_protocol_hook() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        let mut reg = plotato_core::StreamRegistry::new();
+        let sid = reg
+            .register_stream(
+                &mut fig,
+                0,
+                plotato_core::StreamConfig::single(64, Some(10.0)).with_label("Stream"),
+            )
+            .unwrap();
+        reg.push_batch(sid, &[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5])
+            .unwrap();
+        let delta = reg.take_frame_deltas(&mut fig, None).unwrap();
+        assert_eq!(delta.protocol_version, 1);
+        assert_eq!(delta.streams.len(), 1);
+
+        let embed = render_embed_html(&fig).expect("embed html should render cleanly");
+        assert!(embed.contains("__plotatoApplyStreamDelta"));
+        assert!(embed.contains("data-mp-series-ax=\"0\" data-mp-series-idx=\"0\""));
+    }
 }

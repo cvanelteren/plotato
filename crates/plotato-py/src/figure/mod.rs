@@ -7,6 +7,7 @@ mod helpers;
 mod series_1d;
 mod series_2d_3d;
 mod specialized_geo;
+mod streaming;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +36,12 @@ pub struct FigureHandle {
     /// Every entry id each legend (keyed by legend id) has ever held: an entry id retired
     /// from a legend may never be reassigned to a different entry of that legend.
     pub seen_entry_ids_by_legend: std::collections::BTreeMap<u64, std::collections::BTreeSet<u64>>,
+    /// Zero-allocation ring-buffer streaming telemetry registry attached to this figure.
+    pub streams: plotato_core::StreamRegistry,
+    /// Cached layout reused across steady-state streaming frames when bounds are unchanged.
+    pub cached_stream_layout: Option<plotato_layout::LayoutResult>,
+    /// Number of layout solves performed by streaming frame rendering.
+    pub stream_layout_solves: u64,
 }
 
 #[pymethods]
@@ -9135,5 +9142,178 @@ impl FigureHandle {
             bold,
             clamp_to_box,
         )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        capacity = 4096,
+        window = None,
+        channels = 1,
+        labels = None,
+        colors = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = 1.0,
+        autoscale_y = true,
+        y_pad = 0.08,
+        y_hysteresis = 0.2,
+        ylim = None,
+        downsample = Some("minmax"),
+        max_points = 2048
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_stream(
+        &mut self,
+        axes_id: usize,
+        capacity: usize,
+        window: Option<f64>,
+        channels: usize,
+        labels: Option<Vec<Option<String>>>,
+        colors: Option<Vec<Option<String>>>,
+        linewidth: Option<f64>,
+        linestyle: Option<&str>,
+        alpha: f64,
+        autoscale_y: bool,
+        y_pad: f64,
+        y_hysteresis: f64,
+        ylim: Option<(f64, f64)>,
+        downsample: Option<&str>,
+        max_points: usize,
+    ) -> PyResult<u64> {
+        self.impl_register_stream(
+            axes_id,
+            capacity,
+            window,
+            channels,
+            labels,
+            colors,
+            linewidth,
+            linestyle,
+            alpha,
+            autoscale_y,
+            y_pad,
+            y_hysteresis,
+            ylim,
+            downsample,
+            max_points,
+        )
+    }
+
+    pub fn stream_push(&mut self, stream_id: u64, x: f64, y: f64) -> PyResult<()> {
+        self.impl_stream_push(stream_id, x, y)
+    }
+
+    pub fn stream_push_multi(
+        &mut self,
+        stream_id: u64,
+        x: f64,
+        ys: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.impl_stream_push_multi(stream_id, x, ys)
+    }
+
+    pub fn stream_push_batch(
+        &mut self,
+        stream_id: u64,
+        xs: &Bound<'_, PyAny>,
+        ys: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.impl_stream_push_batch(stream_id, xs, ys)
+    }
+
+    pub fn stream_push_batch_multi(
+        &mut self,
+        stream_id: u64,
+        xs: &Bound<'_, PyAny>,
+        ys: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.impl_stream_push_batch_multi(stream_id, xs, ys)
+    }
+
+    pub fn stream_clear(&mut self, stream_id: u64) -> PyResult<()> {
+        self.impl_stream_clear(stream_id)
+    }
+
+    pub fn stream_len(&self, stream_id: u64) -> PyResult<usize> {
+        self.impl_stream_len(stream_id)
+    }
+
+    pub fn stream_capacity(&self, stream_id: u64) -> PyResult<usize> {
+        self.impl_stream_capacity(stream_id)
+    }
+
+    pub fn stream_channel_count(&self, stream_id: u64) -> PyResult<usize> {
+        self.impl_stream_channel_count(stream_id)
+    }
+
+    pub fn stream_generation(&self, stream_id: u64) -> PyResult<u64> {
+        self.impl_stream_generation(stream_id)
+    }
+
+    pub fn stream_total_pushed(&self, stream_id: u64) -> PyResult<u64> {
+        self.impl_stream_total_pushed(stream_id)
+    }
+
+    pub fn stream_window_bounds(
+        &mut self,
+        stream_id: u64,
+    ) -> PyResult<Option<((f64, f64), (f64, f64))>> {
+        self.impl_stream_window_bounds(stream_id)
+    }
+
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_sync(&mut self, target_points: Option<usize>) -> PyResult<(bool, bool, u64)> {
+        self.impl_stream_sync(target_points)
+    }
+
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_frame_delta_json(&mut self, target_points: Option<usize>) -> PyResult<String> {
+        self.impl_stream_frame_delta_json(target_points)
+    }
+
+    #[pyo3(signature = (dpi = None, target_points = None))]
+    pub fn stream_render_rgba<'py>(
+        &mut self,
+        py: Python<'py>,
+        dpi: Option<f64>,
+        target_points: Option<usize>,
+    ) -> PyResult<Bound<'py, PyArray3<u8>>> {
+        self.impl_stream_render_rgba(py, dpi, target_points)
+    }
+
+    #[pyo3(signature = (dpi = None, target_points = None))]
+    pub fn stream_render_png(
+        &mut self,
+        py: Python<'_>,
+        dpi: Option<f64>,
+        target_points: Option<usize>,
+    ) -> PyResult<Py<PyBytes>> {
+        self.impl_stream_render_png(py, dpi, target_points)
+    }
+
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_render_svg(
+        &mut self,
+        py: Python<'_>,
+        target_points: Option<usize>,
+    ) -> PyResult<String> {
+        self.impl_stream_render_svg(py, target_points)
+    }
+
+    pub fn stream_layout_solve_count(&self) -> u64 {
+        self.stream_layout_solves
+    }
+
+    pub fn stream_invalidate_layout(&mut self) {
+        self.cached_stream_layout = None;
+    }
+
+    #[pyo3(signature = (stream_id, target_points = None))]
+    pub fn stream_snapshot_data(
+        &mut self,
+        stream_id: u64,
+        target_points: Option<usize>,
+    ) -> PyResult<(Vec<f64>, Vec<Vec<f64>>)> {
+        self.impl_stream_snapshot_data(stream_id, target_points)
     }
 }
