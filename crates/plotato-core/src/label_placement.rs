@@ -1156,6 +1156,7 @@ pub fn apply_adjust_text_with_bounds(
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
 

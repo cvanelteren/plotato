@@ -188,7 +188,7 @@ pub fn render_axes_with_clip(
     }
 
     // Annotations
-    render_annotations(out, ax, al, theme);
+    render_annotations(out, ax, al, theme, clip_id);
 
     // Positioned text elements from LayoutResult (outer labels first, inner titles/abc last on top)
     let pb = al.plot_box;

@@ -732,6 +732,7 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             false,
+            None,
         )
         .unwrap();
 
@@ -3767,6 +3768,7 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             None,
             false,
+            None,
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();
@@ -7496,6 +7498,7 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(4.0),
             Some(1.25),
             false,
+            None,
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();

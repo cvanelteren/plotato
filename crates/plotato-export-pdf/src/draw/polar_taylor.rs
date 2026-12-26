@@ -397,9 +397,26 @@ pub(super) fn render_axes_taylor(
     };
     with_rect_clip(surface, pb, |surface| {
         render_interleaved_series_and_patches_2d(surface, spec, ax, &taylor_mapper, theme, fonts)?;
-        render_annotations_2d(surface, &ax.annotations, &taylor_mapper, pb, theme, fonts);
+        render_annotations_2d_filtered(
+            surface,
+            &ax.annotations,
+            &taylor_mapper,
+            pb,
+            theme,
+            fonts,
+            true,
+        );
         Ok(())
     })?;
+    render_annotations_2d_filtered(
+        surface,
+        &ax.annotations,
+        &taylor_mapper,
+        pb,
+        theme,
+        fonts,
+        false,
+    );
 
     // 4. Sector border
     stroke_polyline(
@@ -1424,8 +1441,11 @@ pub(super) fn render_axes_polar(
             }
         }
 
-        // Annotations
+        // Clipped annotations
         for ann in &ax.annotations {
+            if !ann.effective_clip_on() {
+                continue;
+            }
             let pos = if ann.in_axes_fraction {
                 Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
             } else {
@@ -1438,6 +1458,21 @@ pub(super) fn render_axes_polar(
 
         Ok(())
     })?;
+
+    // Unclipped annotations (outside polar clip)
+    for ann in &ax.annotations {
+        if ann.effective_clip_on() {
+            continue;
+        }
+        let pos = if ann.in_axes_fraction {
+            Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+        } else {
+            map_polar(ann.x, ann.y)
+        };
+        if let Some([ax_x, ax_y]) = pos {
+            draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
+        }
+    }
 
     // 4. Outer circle / sector border (controlled by `show_r_border`)
     if polar.show_r_border {

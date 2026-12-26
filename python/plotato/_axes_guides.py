@@ -191,6 +191,7 @@ class _AxesGuidesMixin:
         bboxcolor: str | None = None,
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
+        clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
         """Add styled text at ``(x, y)`` in data, axes-fraction, or WCS world coordinates.
@@ -394,6 +395,7 @@ class _AxesGuidesMixin:
                 font_weight=str(eff_weight) if eff_weight is not None else None,
                 linespacing=float(linespacing) if linespacing is not None else None,
                 in_axes_fraction=frac,
+                clip_on=bool(clip_on) if clip_on is not None else None,
                 **style_kw,
             )
             if blended_record is not None and ann_idx_before is not None:
@@ -527,6 +529,7 @@ class _AxesGuidesMixin:
         bboxcolor: str | None = None,
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
+        clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
         """Annotate a data or axes point ``xy`` with text and an optional styled arrow.
@@ -801,6 +804,7 @@ class _AxesGuidesMixin:
             font_weight=eff_weight,
             linespacing=float(linespacing) if linespacing is not None else None,
             in_axes_fraction=eff_in_axes_frac,
+            clip_on=bool(clip_on) if clip_on is not None else None,
             **style_kw,
         )
         if blended_record is not None and ann_idx_before is not None:

@@ -45,7 +45,7 @@ fn log_ticks_decades_and_minors() {
     assert_eq!(res.major[0].label, "0.01");
     assert_eq!(res.major[2].label, "1");
     assert_eq!(res.major[4].label, "100");
-    assert_eq!(res.major[6].label, "10^4");
+    assert_eq!(res.major[6].label, "10⁴");
     // 6 decades * 8 minors (2..=9) = 48 minor ticks
     assert_eq!(res.minor.len(), 48);
 }
@@ -54,7 +54,7 @@ fn log_ticks_decades_and_minors() {
 fn log_ticks_extreme_decades_and_subdecade() {
     let huge = compute_ticks(1e-5, 1e6, &ScaleKind::Log { base: 10.0 }, 6);
     assert!(huge.major.len() <= 8);
-    assert_eq!(huge.major[0].label, "10^-4");
+    assert_eq!(huge.major[0].label, "10⁻⁴");
     assert!(huge.major.iter().any(|t| t.label == "1"));
 
     let sub = compute_ticks(2.0, 8.0, &ScaleKind::Log { base: 10.0 }, 5);
@@ -147,12 +147,17 @@ fn format_tick_avoids_artifacts_and_uses_scientific() {
     );
     assert_eq!(
         format_tick(0.001, &ScaleKind::Log { base: 10.0 }, 1.0),
-        "10^-3"
+        "10⁻³"
     );
     assert_eq!(
         format_tick(10_000.0, &ScaleKind::Log { base: 10.0 }, 1.0),
-        "10^4"
+        "10⁴"
     );
+    assert_eq!(
+        format_tick(1e-12, &ScaleKind::Log { base: 10.0 }, 1.0),
+        "10⁻¹²"
+    );
+    assert_eq!(format_tick(16.0, &ScaleKind::Log { base: 2.0 }, 1.0), "2⁴");
 }
 
 #[test]

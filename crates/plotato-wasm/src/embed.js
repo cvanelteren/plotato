@@ -1402,7 +1402,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const xOnTop = ax.x_tick_side === "top";
     const xTickOut = (g.x_tick_width > 0 && g.x_tick_dir !== "in") ? g.x_tick_len : 0;
     const fsX = ax.x_tick_font_size || 8;
-    const rotX = g.tick_rotation_x || 0;
+    const rotX = -(g.tick_rotation_x || 0);
     const cosX = Math.abs(Math.cos(rotX * Math.PI / 180));
     const anchorY = xOnTop
       ? (g.x_tick_y - xTickOut - g.tick_pad - 0.5 * fsX * cosX)
@@ -1467,7 +1467,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const yOnRight = ax.y_tick_side === "right";
     const yTickOut = (g.y_tick_width > 0 && g.y_tick_dir !== "in") ? g.y_tick_len : 0;
     const fsY = ax.y_tick_font_size || ax.x_tick_font_size || 8;
-    const rotY = g.tick_rotation_y || 0;
+    const rotY = -(g.tick_rotation_y || 0);
     const yColor = ax.y_tick_color || ax.x_tick_color;
     const yLabelColor = ax.y_tick_label_color || yColor;
     const labelX = yOnRight ? (g.y_tick_x + yTickOut + g.tick_pad) : (g.y_tick_x - yTickOut - g.tick_pad);

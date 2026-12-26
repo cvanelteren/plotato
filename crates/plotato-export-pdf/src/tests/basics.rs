@@ -209,6 +209,7 @@ fn multi_subplot_scientific_figure_with_3d_renders_cleanly() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             italic: false,
+            clip_on: None,
         });
     }
     fig.add_legend(

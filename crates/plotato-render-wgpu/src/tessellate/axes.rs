@@ -93,10 +93,10 @@ pub(super) fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: 
                 }
             };
             if let Some((px, py)) = pos {
-                let clip = if ann.in_axes_fraction {
-                    None
-                } else {
+                let clip = if ann.effective_clip_on() {
                     Some(al.plot_box)
+                } else {
+                    None
                 };
                 tessellate_single_annotation(sb, ann, px, py, clip);
             }
@@ -1200,7 +1200,7 @@ pub(crate) fn tessellate_cartesian_ticks(
         if (x_lbls_bot || x_lbls_top) && !t.label.is_empty() {
             let (_, th) = estimate_text_size(&t.label, fs_x, tick_bold_x);
             let rot = if tick_rotation_x.is_finite() {
-                tick_rotation_x
+                -tick_rotation_x
             } else {
                 0.0
             };
@@ -1309,7 +1309,7 @@ pub(crate) fn tessellate_cartesian_ticks(
 
         if (y_lbls_left || y_lbls_right) && !t.label.is_empty() {
             let rot = if tick_rotation_y.is_finite() {
-                tick_rotation_y
+                -tick_rotation_y
             } else {
                 0.0
             };
