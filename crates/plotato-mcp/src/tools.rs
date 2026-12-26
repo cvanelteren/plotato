@@ -7,10 +7,12 @@ use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use plotato::Figure;
 use plotato_core::{
     AbcConfig, AbcLocation, ComposeNode, ComposeOptions, FigureSpec, ShareMode, Side, compose_grid,
-    compose_specs,
+    compose_specs, figure_spec_json_schema, validate_figure_spec_json,
 };
 use plotato_layout::{
-    CheckOptions, DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, check_figure_with, solve_layout,
+    CheckOptions, DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_SERIES_CONTRAST,
+    JournalQaSpec, check_figure_with, list_journal_qa_presets, resolve_journal_qa_spec,
+    solve_layout,
 };
 use plotato_style::{Color, CvdType};
 use serde_json::{Map, Value, json};
@@ -271,7 +273,16 @@ pub fn tool_definitions() -> Vec<Value> {
                     },
                     "journal": {
                         "type": ["string", "null"],
-                        "description": "Optional target journal preset (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu)."
+                        "description": "Optional target journal or page preset (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col)."
+                    },
+                    "custom_journal": {
+                        "type": ["object", "null"],
+                        "description": "Optional custom JournalQaSpec object ({name, col1_mm, col2_mm, col15_mm?, max_height_mm?, min_font_pt?, min_dpi?})."
+                    },
+                    "strict": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, warning-severity findings also fail ok."
                     },
                     "min_font_pt": {
                         "type": ["number", "null"],
@@ -285,6 +296,13 @@ pub fn tool_definitions() -> Vec<Value> {
                         "maximum": 21.0,
                         "default": DEFAULT_MIN_CONTRAST,
                         "description": "Minimum WCAG 2.1 text contrast ratio (default 3.0)."
+                    },
+                    "min_series_contrast": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 21.0,
+                        "default": DEFAULT_MIN_SERIES_CONTRAST,
+                        "description": "Minimum WCAG 2.1 contrast ratio for series vs axes background (default 1.5)."
                     },
                     "min_cvd_delta_e": {
                         "type": "number",
@@ -309,6 +327,137 @@ pub fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "validate_figure_spec",
+            "description": "Validate a FigureSpec 1.0 JSON object or JSON string against Plotato's versioned schema, structural/data invariants, and canonical round-trip serialization.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["spec"],
+                "properties": {
+                    "spec": {
+                        "oneOf": [{"type": "object"}, {"type": "string"}],
+                        "description": "FigureSpec 1.0 JSON object or JSON string to validate."
+                    },
+                    "include_schema": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, include the formal JSON Schema (Draft 2020-12) for FigureSpec 1.0."
+                    }
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "check_figure_qa",
+            "description": "Run Plotato's pure-Rust Publication QA engine on a FigureSpec 1.0 JSON or cached figure_id to check text/tick/legend/annotation overlaps, canvas clipping, minimum readable font sizes, WCAG 2.1 text and series contrast, CVD accessibility, and journal/page dimension presets.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "figure_id": {
+                        "type": ["string", "null"],
+                        "description": "Cached figure_id from plotato_render, render_figure_svg, or plotato_compose. Mutually exclusive with spec."
+                    },
+                    "spec": {
+                        "oneOf": [{"type": "object"}, {"type": "string"}, {"type": "null"}],
+                        "description": "Inline FigureSpec 1.0 JSON object or string. Mutually exclusive with figure_id."
+                    },
+                    "journal": {
+                        "type": ["string", "null"],
+                        "description": "Optional target journal or page preset (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col)."
+                    },
+                    "custom_journal": {
+                        "type": ["object", "null"],
+                        "description": "Optional custom JournalQaSpec object ({name, col1_mm, col2_mm, col15_mm?, max_height_mm?, min_font_pt?, min_dpi?})."
+                    },
+                    "strict": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, warning-severity findings also cause ok=false."
+                    },
+                    "cvd": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Run CVD palette separability and rainbow colormap checks (default true)."
+                    },
+                    "cvd_severity": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 1.0
+                    },
+                    "min_font_pt": {
+                        "type": ["number", "null"],
+                        "exclusiveMinimum": 0,
+                        "maximum": 200
+                    },
+                    "min_contrast": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 21.0,
+                        "default": DEFAULT_MIN_CONTRAST
+                    },
+                    "min_series_contrast": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 21.0,
+                        "default": DEFAULT_MIN_SERIES_CONTRAST
+                    },
+                    "min_cvd_delta_e": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 150,
+                        "default": DEFAULT_MIN_CVD_DELTA_E
+                    }
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "render_figure_svg",
+            "description": "Render a FigureSpec 1.0 JSON or cached figure_id directly to publication vector SVG in pure Rust and cache the figure under figure_id.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "spec": {
+                        "oneOf": [{"type": "object"}, {"type": "string"}],
+                        "description": "Declarative FigureSpec 1.0 JSON object or string. Mutually exclusive with figure_id."
+                    },
+                    "figure_id": {
+                        "type": "string",
+                        "description": "Cached figure_id. Mutually exclusive with spec."
+                    },
+                    "transparent": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, render with a transparent figure background."
+                    },
+                    "output_path": {
+                        "type": ["string", "null"],
+                        "description": "Optional file path inside --allow-output-dir to write the rendered SVG atomically."
+                    },
+                    "return_content": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "When false, omit inline SVG text and return metadata only."
+                    }
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "list_journal_presets",
+            "description": "List all built-in publication journal and page/column dimension presets (nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col) or inspect a single preset by name.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": ["string", "null"],
+                        "description": "Optional preset name or alias to inspect (e.g. 'nature', 'a4', 'single_col')."
+                    }
+                },
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -324,6 +473,10 @@ pub fn call_tool(
         "plotato_render" => handle_render(args, cache, allow_output_dir),
         "plotato_compose" => handle_compose(args, cache, allow_output_dir),
         "plotato_inspect" => handle_inspect(args, cache),
+        "validate_figure_spec" => handle_validate_figure_spec(args),
+        "check_figure_qa" => handle_check_figure_qa(args, cache),
+        "render_figure_svg" => handle_render_figure_svg(args, cache, allow_output_dir),
+        "list_journal_presets" => handle_list_journal_presets(args),
         other => Err(ToolError::UnknownTool(format!("Unknown tool: {other:?}"))),
     }
 }
@@ -743,6 +896,7 @@ fn render_and_package(
     meta.insert("transparent".to_string(), json!(transparent));
     meta.insert("bytes".to_string(), json!(byte_len));
     meta.insert("render_ms".to_string(), json!(render_ms));
+    meta.insert("spec_version".to_string(), json!(spec.spec_version));
     meta.insert("schema_version".to_string(), json!(spec.schema_version));
 
     if let Some(p) = saved_path {
@@ -1524,6 +1678,75 @@ fn count_axes_series_recursive(ax: &plotato_core::AxesSpec) -> usize {
     count
 }
 
+fn parse_custom_journal(args: &Map<String, Value>) -> Result<Option<JournalQaSpec>, ToolError> {
+    match args.get("custom_journal") {
+        None | Some(Value::Null) => Ok(None),
+        Some(val @ Value::Object(_)) => {
+            let spec: JournalQaSpec = serde_json::from_value(val.clone()).map_err(|e| {
+                ToolError::validation(format!("Invalid custom_journal specification: {e}"))
+            })?;
+            spec.validate()
+                .map_err(|e| ToolError::validation(e.to_string()))?;
+            Ok(Some(spec))
+        }
+        Some(other) => Err(ToolError::validation(format!(
+            "custom_journal must be an object or null, got {}",
+            json_type_name(other)
+        ))),
+    }
+}
+
+fn parse_qa_check_options(args: &Map<String, Value>) -> Result<CheckOptions, ToolError> {
+    let strict = require_bool_default(args, "strict", false)?;
+    let cvd = require_bool_default(args, "cvd", true)?;
+    let cvd_severity = require_f64_default(args, "cvd_severity", 1.0)?;
+    if !(0.0..=1.0).contains(&cvd_severity) {
+        return Err(ToolError::validation(format!(
+            "cvd_severity must be in [0.0, 1.0], got {cvd_severity}"
+        )));
+    }
+    let journal = require_optional_str(args, "journal")?.map(ToOwned::to_owned);
+    let journal_spec = parse_custom_journal(args)?;
+    let min_font_pt = require_optional_f64(args, "min_font_pt")?;
+    if let Some(mf) = min_font_pt
+        && (mf <= 0.0 || mf > 200.0)
+    {
+        return Err(ToolError::validation(format!(
+            "min_font_pt must be in (0.0, 200.0], got {mf}"
+        )));
+    }
+    let min_contrast = require_f64_default(args, "min_contrast", DEFAULT_MIN_CONTRAST)?;
+    if !(1.0..=21.0).contains(&min_contrast) {
+        return Err(ToolError::validation(format!(
+            "min_contrast must be in [1.0, 21.0], got {min_contrast}"
+        )));
+    }
+    let min_series_contrast =
+        require_f64_default(args, "min_series_contrast", DEFAULT_MIN_SERIES_CONTRAST)?;
+    if !(1.0..=21.0).contains(&min_series_contrast) {
+        return Err(ToolError::validation(format!(
+            "min_series_contrast must be in [1.0, 21.0], got {min_series_contrast}"
+        )));
+    }
+    let min_cvd_delta_e = require_f64_default(args, "min_cvd_delta_e", DEFAULT_MIN_CVD_DELTA_E)?;
+    if min_cvd_delta_e <= 0.0 || min_cvd_delta_e > 150.0 {
+        return Err(ToolError::validation(format!(
+            "min_cvd_delta_e must be in (0.0, 150.0], got {min_cvd_delta_e}"
+        )));
+    }
+    Ok(CheckOptions {
+        journal,
+        journal_spec,
+        strict,
+        cvd,
+        cvd_severity,
+        min_font_pt,
+        min_contrast,
+        min_series_contrast,
+        min_cvd_delta_e,
+    })
+}
+
 fn handle_inspect(
     args: &Map<String, Value>,
     cache: &mut FigureCache,
@@ -1533,11 +1756,14 @@ fn handle_inspect(
         &[
             "figure_id",
             "spec",
+            "strict",
             "cvd",
             "cvd_severity",
             "journal",
+            "custom_journal",
             "min_font_pt",
             "min_contrast",
+            "min_series_contrast",
             "min_cvd_delta_e",
             "simulate_cvd",
             "dpi",
@@ -1554,34 +1780,7 @@ fn handle_inspect(
         ));
     }
 
-    let cvd = require_bool_default(args, "cvd", true)?;
-    let cvd_severity = require_f64_default(args, "cvd_severity", 1.0)?;
-    if !(0.0..=1.0).contains(&cvd_severity) {
-        return Err(ToolError::validation(format!(
-            "cvd_severity must be in [0.0, 1.0], got {cvd_severity}"
-        )));
-    }
-    let journal = require_optional_str(args, "journal")?.map(ToOwned::to_owned);
-    let min_font_pt = require_optional_f64(args, "min_font_pt")?;
-    if let Some(mf) = min_font_pt
-        && (mf <= 0.0 || mf > 200.0)
-    {
-        return Err(ToolError::validation(format!(
-            "min_font_pt must be in (0.0, 200.0], got {mf}"
-        )));
-    }
-    let min_contrast = require_f64_default(args, "min_contrast", DEFAULT_MIN_CONTRAST)?;
-    if !(1.0..=21.0).contains(&min_contrast) {
-        return Err(ToolError::validation(format!(
-            "min_contrast must be in [1.0, 21.0], got {min_contrast}"
-        )));
-    }
-    let min_cvd_delta_e = require_f64_default(args, "min_cvd_delta_e", DEFAULT_MIN_CVD_DELTA_E)?;
-    if min_cvd_delta_e <= 0.0 || min_cvd_delta_e > 150.0 {
-        return Err(ToolError::validation(format!(
-            "min_cvd_delta_e must be in (0.0, 150.0], got {min_cvd_delta_e}"
-        )));
-    }
+    let check_opts = parse_qa_check_options(args)?;
     let simulate_cvd = match require_optional_str(args, "simulate_cvd")? {
         Some(raw) => Some(CvdType::from_str(raw).map_err(|e| {
             ToolError::validation(format!(
@@ -1604,14 +1803,7 @@ fn handle_inspect(
     };
 
     let t0 = Instant::now();
-    let check_opts = CheckOptions {
-        journal,
-        cvd,
-        cvd_severity,
-        min_font_pt,
-        min_contrast,
-        min_cvd_delta_e,
-    };
+    let cvd_severity = check_opts.cvd_severity;
     let report = check_figure_with(&spec, &check_opts)
         .map_err(|e| ToolError::validation(format!("Inspection failed: {e}")))?;
     let layout =
@@ -1649,11 +1841,13 @@ fn handle_inspect(
 
     let mut payload = json!({
         "ok": report.ok,
+        "strict": report.strict,
         "score": report.score,
         "error_count": report.error_count,
         "warning_count": report.warning_count,
         "info_count": report.info_count,
         "journal": report.journal,
+        "spec_version": spec.spec_version,
         "schema_version": spec.schema_version,
         "layout": {
             "figure_width_pt": round3(layout.figure_width_pt),
@@ -1672,6 +1866,7 @@ fn handle_inspect(
             "axes": axes_summary
         },
         "findings": report.findings,
+        "issues": report.findings,
         "summary": report.summary
     });
 
@@ -1719,4 +1914,252 @@ fn handle_inspect(
     }
 
     Ok(ToolOutput { content })
+}
+
+// ---------------------------------------------------------------------------
+// Tool 5: validate_figure_spec
+// ---------------------------------------------------------------------------
+
+fn handle_validate_figure_spec(args: &Map<String, Value>) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(args, &["spec", "include_schema"], "validate_figure_spec")?;
+    let spec_val = args
+        .get("spec")
+        .ok_or_else(|| ToolError::validation("`spec` is required for validate_figure_spec."))?;
+    let include_schema = require_bool_default(args, "include_schema", false)?;
+
+    let raw_json = match spec_val {
+        Value::String(s) => {
+            if s.len() > MAX_SPEC_BYTES {
+                return Err(ToolError::validation(format!(
+                    "FigureSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
+                )));
+            }
+            s.clone()
+        }
+        Value::Object(_) => {
+            let s = serde_json::to_string(spec_val).map_err(|e| {
+                ToolError::validation(format!("Failed to serialize FigureSpec object: {e}"))
+            })?;
+            if s.len() > MAX_SPEC_BYTES {
+                return Err(ToolError::validation(format!(
+                    "FigureSpec JSON exceeds maximum allowed size ({MAX_SPEC_BYTES} bytes)."
+                )));
+            }
+            s
+        }
+        other => {
+            return Err(ToolError::validation(format!(
+                "spec must be a JSON object or JSON string, got {}",
+                json_type_name(other)
+            )));
+        }
+    };
+
+    let report = validate_figure_spec_json(&raw_json);
+    let mut payload = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
+    if include_schema {
+        payload["json_schema"] = figure_spec_json_schema();
+    }
+
+    Ok(ToolOutput {
+        content: vec![json!({
+            "type": "text",
+            "text": serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
+        })],
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Tool 6: check_figure_qa
+// ---------------------------------------------------------------------------
+
+fn handle_check_figure_qa(
+    args: &Map<String, Value>,
+    cache: &mut FigureCache,
+) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(
+        args,
+        &[
+            "figure_id",
+            "spec",
+            "journal",
+            "custom_journal",
+            "strict",
+            "cvd",
+            "cvd_severity",
+            "min_font_pt",
+            "min_contrast",
+            "min_series_contrast",
+            "min_cvd_delta_e",
+        ],
+        "check_figure_qa",
+    )?;
+
+    let spec_arg = args.get("spec").filter(|v| !v.is_null());
+    let fig_id_arg = require_optional_str(args, "figure_id")?;
+
+    if spec_arg.is_some() == fig_id_arg.is_some() {
+        return Err(ToolError::validation(
+            "Provide exactly one of `figure_id` or `spec`.",
+        ));
+    }
+
+    let check_opts = parse_qa_check_options(args)?;
+    let (spec, fig_id_opt) = if let Some(raw_spec) = spec_arg {
+        (parse_figure_spec_value(raw_spec)?, None)
+    } else {
+        let fid = fig_id_arg.expect("checked mutually exclusive");
+        let cached = cache
+            .peek(fid)
+            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
+            .clone();
+        (cached, Some(fid.to_string()))
+    };
+
+    let t0 = Instant::now();
+    let report = check_figure_with(&spec, &check_opts)
+        .map_err(|e| ToolError::validation(format!("QA check failed: {e}")))?;
+
+    if let Some(ref fid) = fig_id_opt {
+        cache.touch(fid);
+    }
+
+    let summary_text = report.summary_text();
+    let mut payload = json!({
+        "ok": report.ok,
+        "strict": report.strict,
+        "score": report.score,
+        "error_count": report.error_count,
+        "warning_count": report.warning_count,
+        "info_count": report.info_count,
+        "journal": report.journal,
+        "spec_version": spec.spec_version,
+        "schema_version": spec.schema_version,
+        "issues": report.findings,
+        "findings": report.findings,
+        "summary": report.summary,
+        "summary_text": summary_text,
+        "qa_ms": round3(t0.elapsed().as_secs_f64() * 1000.0)
+    });
+    if let Some(ref fid) = fig_id_opt {
+        payload["figure_id"] = json!(fid);
+    }
+
+    Ok(ToolOutput {
+        content: vec![json!({
+            "type": "text",
+            "text": serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
+        })],
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Tool 7: render_figure_svg
+// ---------------------------------------------------------------------------
+
+fn handle_render_figure_svg(
+    args: &Map<String, Value>,
+    cache: &mut FigureCache,
+    allow_output_dir: Option<&Path>,
+) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(
+        args,
+        &[
+            "spec",
+            "figure_id",
+            "transparent",
+            "output_path",
+            "return_content",
+        ],
+        "render_figure_svg",
+    )?;
+
+    let spec_arg = args.get("spec").filter(|v| !v.is_null());
+    let fig_id_arg = require_optional_str(args, "figure_id")?;
+
+    if spec_arg.is_some() == fig_id_arg.is_some() {
+        return Err(ToolError::validation(
+            "Provide exactly one of `spec` or `figure_id`.",
+        ));
+    }
+
+    let transparent = require_bool_default(args, "transparent", false)?;
+    let output_path = require_optional_str(args, "output_path")?;
+    let return_content = require_bool_default(args, "return_content", true)?;
+
+    let (spec, figure_id, insert_on_success) = if let Some(raw_spec) = spec_arg {
+        let parsed = parse_figure_spec_value(raw_spec)?;
+        let provisional_id = cache.peek_next_id();
+        (parsed, provisional_id, true)
+    } else {
+        let fid = fig_id_arg.expect("checked mutually exclusive");
+        let cached = cache
+            .peek(fid)
+            .ok_or_else(|| ToolError::not_found(format!("Unknown or evicted figure_id: {fid:?}")))?
+            .clone();
+        (cached, fid.to_string(), false)
+    };
+
+    let output = render_and_package(
+        &spec,
+        figure_id.clone(),
+        OutputFormat::Svg,
+        spec.dpi,
+        transparent,
+        output_path,
+        return_content,
+        allow_output_dir,
+        None,
+    )?;
+
+    if insert_on_success {
+        let actual_id = cache.insert(spec);
+        debug_assert_eq!(actual_id, figure_id);
+    } else {
+        cache.touch(&figure_id);
+    }
+
+    Ok(output)
+}
+
+// ---------------------------------------------------------------------------
+// Tool 8: list_journal_presets
+// ---------------------------------------------------------------------------
+
+fn handle_list_journal_presets(args: &Map<String, Value>) -> Result<ToolOutput, ToolError> {
+    reject_unknown_keys(args, &["name"], "list_journal_presets")?;
+    let name_opt = require_optional_str(args, "name")?;
+
+    let payload = if let Some(raw_name) = name_opt {
+        let trimmed = raw_name.trim();
+        if trimmed.is_empty() {
+            let presets = list_journal_qa_presets();
+            json!({
+                "count": presets.len(),
+                "presets": presets
+            })
+        } else {
+            let preset = resolve_journal_qa_spec(trimmed).ok_or_else(|| {
+                ToolError::not_found(format!(
+                    "Unknown journal preset {trimmed:?} (supported: nature, science, pnas, cell, ieee, aps, lancet, nejm, elsevier, agu, a4, single_col, double_col)"
+                ))
+            })?;
+            json!({
+                "preset": preset
+            })
+        }
+    } else {
+        let presets = list_journal_qa_presets();
+        json!({
+            "count": presets.len(),
+            "presets": presets
+        })
+    };
+
+    Ok(ToolOutput {
+        content: vec![json!({
+            "type": "text",
+            "text": serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
+        })],
+    })
 }

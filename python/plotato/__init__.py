@@ -140,9 +140,14 @@ if TYPE_CHECKING:
     from .cvd import (
         CheckFinding as CheckFinding,
         CheckReport as CheckReport,
+        QaIssue as QaIssue,
+        QaReport as QaReport,
         check_palette as check_palette,
+        figure_spec_schema as figure_spec_schema,
+        journal_qa_presets as journal_qa_presets,
         perceptual_delta_e as perceptual_delta_e,
         simulate_cvd as simulate_cvd,
+        validate_figure_spec as validate_figure_spec,
         wcag_contrast as wcag_contrast,
     )
     from .demos import (
@@ -481,9 +486,14 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Color Vision Deficiency (CVD) & publication linter
     "CheckFinding": (".cvd", "CheckFinding"),
     "CheckReport": (".cvd", "CheckReport"),
+    "QaIssue": (".cvd", "QaIssue"),
+    "QaReport": (".cvd", "QaReport"),
     "check_palette": (".cvd", "check_palette"),
+    "figure_spec_schema": (".cvd", "figure_spec_schema"),
+    "journal_qa_presets": (".cvd", "journal_qa_presets"),
     "perceptual_delta_e": (".cvd", "perceptual_delta_e"),
     "simulate_cvd": (".cvd", "simulate_cvd"),
+    "validate_figure_spec": (".cvd", "validate_figure_spec"),
     "wcag_contrast": (".cvd", "wcag_contrast"),
     # Backends
     "BackendSpec": (".backends", "BackendSpec"),
@@ -953,6 +963,11 @@ __all__ = [
     "check_palette",
     "CheckFinding",
     "CheckReport",
+    "QaIssue",
+    "QaReport",
+    "figure_spec_schema",
+    "validate_figure_spec",
+    "journal_qa_presets",
     "resolve_cmap_name",
     "resolve_cycle_spec",
     "colormaps",

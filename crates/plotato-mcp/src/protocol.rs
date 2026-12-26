@@ -191,7 +191,7 @@ impl McpServer {
                             "name": "plotato-mcp",
                             "version": env!("CARGO_PKG_VERSION")
                         },
-                        "instructions": "Use plotato_schema to inspect FigureSpec v1 fields, colormaps, themes, journals, and lint rules; plotato_render to render FigureSpec JSON or cached figure_ids; plotato_compose to assemble multi-panel plates; and plotato_inspect to run layout/CVD publication checks and simulated CVD previews."
+                        "instructions": "Use plotato_schema or list_journal_presets to inspect FigureSpec 1.0 fields, colormaps, themes, journal/page presets, and QA rules; validate_figure_spec to verify FigureSpec 1.0 JSON; check_figure_qa or plotato_inspect to run publication QA and CVD checks; render_figure_svg or plotato_render to render figures; and plotato_compose to assemble multi-panel plates."
                     }
                 }))
             }

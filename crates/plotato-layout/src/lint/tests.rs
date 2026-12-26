@@ -700,3 +700,266 @@ fn annotation_contrast_resolves_bar_and_patch_backdrops_in_zorder() {
         "white Rect at higher zorder must expose low contrast for white text: {z_warns:?}"
     );
 }
+
+#[test]
+fn qa_detects_overlapping_annotations_and_annotation_legend_overlap() {
+    use plotato_style::TextVAlign;
+
+    let mk_ann = |text: &str, x: f64, y: f64| AnnotationSpec {
+        text: text.to_string(),
+        x,
+        y,
+        color: Some(Color::BLACK),
+        font_size: Some(10.0),
+        align: TextAlign::Center,
+        valign: TextVAlign::Center,
+        font_weight: FontWeight::Normal,
+        italic: false,
+        linespacing: None,
+        in_axes_fraction: true,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: None,
+        bbox_edgecolor: None,
+        bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
+        clip_on: None,
+    };
+
+    // 1. Two annotations placed at nearly the same location collide -> text_overlap
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((4.0, 3.0));
+    fig.axes[0].config.xlabel = Some("Time ($t$)".to_string());
+    fig.axes[0].config.ylabel = Some("Signal ($y$)".to_string());
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(0, 114, 178),
+        Some("Series A"),
+        LineStyle::Solid,
+    ));
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("Peak Alpha", 0.50, 0.50));
+    fig.axes[0]
+        .annotations
+        .push(mk_ann("Peak Beta", 0.51, 0.50));
+
+    let rep = check_figure(&fig);
+    let overlaps: Vec<&CheckFinding> = rep
+        .issues()
+        .iter()
+        .filter(|f| f.code == "text_overlap")
+        .collect();
+    assert!(
+        !overlaps.is_empty(),
+        "expected text_overlap, got: {:?}",
+        rep.findings
+    );
+    assert!(overlaps[0].element.is_some());
+    assert!(overlaps[0].metric.is_some());
+    assert!(overlaps[0].fix_hint().is_some());
+
+    // 2. Annotation colliding with an upper-right legend triggers text_overlap
+    let mut fig_leg = FigureSpec::subplots(1, 1);
+    fig_leg.size_in = Some((4.0, 3.0));
+    fig_leg.axes[0].config.xlabel = Some("Time ($t$)".to_string());
+    fig_leg.axes[0].config.ylabel = Some("Signal ($y$)".to_string());
+    fig_leg.axes[0].series.push(make_line(
+        Color::from_srgb_u8(0, 114, 178),
+        Some("Control"),
+        LineStyle::Solid,
+    ));
+    fig_leg.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
+    fig_leg.axes[0]
+        .annotations
+        .push(mk_ann("Legend Collision Label", 0.85, 0.90));
+
+    let rep_leg = check_figure(&fig_leg);
+    assert!(
+        rep_leg
+            .findings
+            .iter()
+            .any(|f| f.code == "text_overlap" && f.message.contains("legend[0]")),
+        "expected annotation vs legend overlap, got: {:?}",
+        rep_leg.findings
+    );
+}
+
+#[test]
+fn qa_detects_clipped_annotation_and_low_series_contrast() {
+    use plotato_style::{HatchPattern, TextVAlign};
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((3.5, 2.5));
+    fig.axes[0].config.xlabel = Some("Time ($t$)".to_string());
+    fig.axes[0].config.ylabel = Some("Signal ($y$)".to_string());
+    // Pale near-white line on white background -> low_series_contrast
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(248, 248, 248),
+        Some("Faint"),
+        LineStyle::Solid,
+    ));
+    // Translucent confidence band should NOT trigger low_series_contrast
+    fig.axes[0].series.push(SeriesSpec::FillBetween {
+        x: vec![0.0, 1.0, 2.0, 3.0],
+        y1: vec![0.0, 0.5, 0.2, 1.0],
+        y2: vec![0.5, 1.2, 0.8, 1.8],
+        color: Color::from_srgb_u8(200, 210, 220),
+        alpha: 0.2,
+        edgecolor: None,
+        edgewidth: 0.0,
+        label: Some("Band".to_string()),
+        hatch: HatchPattern::None,
+        zorder: 0,
+    });
+    // Axes annotation clipped against plot_box (clip_on=Some(true)) -> canvas_clipping
+    fig.axes[0].annotations.push(AnnotationSpec {
+        text: "Clipped Off-Canvas Annotation".to_string(),
+        x: 1.45,
+        y: 0.5,
+        color: Some(Color::BLACK),
+        font_size: Some(9.0),
+        align: TextAlign::Left,
+        valign: TextVAlign::Center,
+        font_weight: FontWeight::Normal,
+        italic: false,
+        linespacing: None,
+        in_axes_fraction: true,
+        rotation_deg: 0.0,
+        border_color: None,
+        border_width: 0.0,
+        bbox_facecolor: None,
+        bbox_edgecolor: None,
+        bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
+        clip_on: Some(true),
+    });
+
+    let rep = check_figure(&fig);
+    let series_contrast: Vec<&CheckFinding> = rep
+        .findings
+        .iter()
+        .filter(|f| f.code == "low_series_contrast")
+        .collect();
+    assert_eq!(series_contrast.len(), 1, "{:?}", rep.findings);
+    assert!(series_contrast[0].message.contains("Faint"));
+
+    assert!(
+        rep.findings
+            .iter()
+            .any(|f| f.code == "canvas_clipping" && f.message.contains("annotation[0]")),
+        "expected clipped annotation finding, got: {:?}",
+        rep.findings
+    );
+}
+
+#[test]
+fn qa_presets_a4_single_double_col_custom_spec_height_and_strict_mode() {
+    // Verify built-in QA preset catalog includes all expected presets
+    let presets = list_journal_qa_presets();
+    let names: HashSet<&str> = presets.iter().map(|p| p.name.as_str()).collect();
+    for expected in [
+        "nature",
+        "science",
+        "pnas",
+        "a4",
+        "single_col",
+        "double_col",
+    ] {
+        assert!(names.contains(expected), "missing preset {expected}");
+    }
+    assert!(resolve_journal_qa_spec("1col").is_some());
+    assert!(resolve_journal_qa_spec("double-column").is_some());
+
+    // Clean single_col figure (89 mm = 3.504 in) passes even in strict mode
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((89.0 / MM_PER_INCH, 65.0 / MM_PER_INCH));
+    fig.axes[0].config.xlabel = Some("Time ($t$)".to_string());
+    fig.axes[0].config.ylabel = Some("Signal ($y$)".to_string());
+    fig.axes[0].series.push(make_line(
+        Color::from_srgb_u8(0, 114, 178),
+        Some("Signal"),
+        LineStyle::Solid,
+    ));
+
+    let strict_ok = check_figure_with(
+        &fig,
+        &CheckOptions {
+            journal: Some("single_col".to_string()),
+            strict: true,
+            ..CheckOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(strict_ok.ok, "findings: {:?}", strict_ok.findings);
+    assert!(strict_ok.strict);
+    assert_eq!(strict_ok.score, 100);
+    assert!(strict_ok.summary_text().contains("PASS"));
+
+    // Warning-only width mismatch passes with strict=false, fails with strict=true
+    let mut wide_fig = fig.clone();
+    wide_fig.size_in = Some((180.0 / MM_PER_INCH, 320.0 / MM_PER_INCH)); // > A4 height 297mm, != single_col width
+
+    let non_strict = check_figure_with(
+        &wide_fig,
+        &CheckOptions {
+            journal: Some("a4".to_string()),
+            strict: false,
+            ..CheckOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(non_strict.ok);
+    assert!(
+        non_strict
+            .findings
+            .iter()
+            .any(|f| f.code == "journal_height_exceeded"),
+        "expected journal_height_exceeded, got {:?}",
+        non_strict.findings
+    );
+
+    let strict_fail = check_figure_with(
+        &wide_fig,
+        &CheckOptions {
+            journal: Some("a4".to_string()),
+            strict: true,
+            ..CheckOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(!strict_fail.ok);
+    assert!(strict_fail.warning_count >= 1);
+
+    // Custom JournalQaSpec
+    let custom = JournalQaSpec {
+        name: "my_journal".to_string(),
+        display_name: Some("My Journal".to_string()),
+        col1_mm: 80.0,
+        col15_mm: None,
+        col2_mm: 165.0,
+        max_height_mm: Some(200.0),
+        min_font_pt: 7.0,
+        min_dpi: 300.0,
+        font_family: "sans-serif".to_string(),
+    };
+    let custom_rep = check_figure_with(
+        &fig,
+        &CheckOptions {
+            journal_spec: Some(custom),
+            strict: true,
+            ..CheckOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(custom_rep.journal.as_deref(), Some("my_journal"));
+    assert!(!custom_rep.ok);
+    assert!(
+        custom_rep
+            .findings
+            .iter()
+            .any(|f| f.code == "journal_width_mismatch")
+    );
+}
