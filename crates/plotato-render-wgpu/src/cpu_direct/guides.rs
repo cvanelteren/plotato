@@ -16,6 +16,7 @@ use crate::text::TextLabel;
 
 use super::COLORBAR_STOPS;
 use super::axes::tick_endpoints;
+use super::hatch::{fill_rect_with_hatch, resolve_hatch_color};
 use super::primitives::{
     build_rounded_rect_path, draw_marker_px, fill_and_stroke_rect_px, make_stroke,
     push_positioned_label, solid_paint, stroke_segment, to_skia_color,
@@ -980,6 +981,7 @@ fn render_legend_swatch_direct(
     entry: &LegendEntry,
     item_edge: Option<Color>,
     item_ms: Option<f64>,
+    item_hatch: plotato_style::HatchPattern,
     theme: &Theme,
     sx: f64,
     sy: f64,
@@ -1074,20 +1076,42 @@ fn render_legend_swatch_direct(
             } else {
                 None
             };
+            let rx = (sr.x * sx) as f32;
+            let ry = (sr.y * sy) as f32;
+            let rw = (sr.width * sx) as f32;
+            let rh = (sr.height * sy) as f32;
             fill_and_stroke_rect_px(
                 pixmap,
-                (sr.x * sx) as f32,
-                (sr.y * sy) as f32,
-                (sr.width * sx) as f32,
-                (sr.height * sy) as f32,
+                rx,
+                ry,
+                rw,
+                rh,
                 col,
                 col.a,
-                ec_opt,
+                if item_hatch.is_none() { ec_opt } else { None },
                 (theme.patch_linewidth as f32) * scale,
                 1.0,
                 true,
                 None,
             );
+            if !item_hatch.is_none() {
+                let hc = resolve_hatch_color(col, col.a, ec_opt, theme);
+                fill_rect_with_hatch(pixmap, rx, ry, rw, rh, item_hatch, hc, 1.0, scale, None);
+                fill_and_stroke_rect_px(
+                    pixmap,
+                    rx,
+                    ry,
+                    rw,
+                    rh,
+                    Color::TRANSPARENT,
+                    0.0,
+                    ec_opt,
+                    (theme.patch_linewidth as f32) * scale,
+                    1.0,
+                    true,
+                    None,
+                );
+            }
         }
         LegendSwatchKind::Tuple(sub_entries) => {
             let n = sub_entries.len();
@@ -1112,6 +1136,7 @@ fn render_legend_swatch_direct(
                     sub,
                     sub.edgecolor,
                     sub.markersize.filter(|s| s.is_finite() && *s > 0.0),
+                    sub.hatch.unwrap_or(plotato_style::HatchPattern::None),
                     theme,
                     sx,
                     sy,
@@ -1204,12 +1229,17 @@ pub(super) fn render_legend_direct(
             .markersize
             .or(item.entry.markersize)
             .filter(|s| s.is_finite() && *s > 0.0);
+        let item_hatch = item
+            .hatch
+            .or(item.entry.hatch)
+            .unwrap_or(plotato_style::HatchPattern::None);
         render_legend_swatch_direct(
             pixmap,
             sr,
             &item.entry,
             item_edge,
             item_ms,
+            item_hatch,
             theme,
             sx,
             sy,

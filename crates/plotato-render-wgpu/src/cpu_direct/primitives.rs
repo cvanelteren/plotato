@@ -105,11 +105,14 @@ pub(super) fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::Scatter { zorder, .. }
         | SeriesSpec::Bar { zorder, .. }
         | SeriesSpec::Histogram { zorder, .. }
+        | SeriesSpec::BoxPlot { zorder, .. }
+        | SeriesSpec::ViolinPlot { zorder, .. }
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
         | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. } => *zorder,
+        | SeriesSpec::QuadMesh { zorder, .. }
+        | SeriesSpec::Contour { zorder, .. } => *zorder,
         _ => 0,
     }
 }

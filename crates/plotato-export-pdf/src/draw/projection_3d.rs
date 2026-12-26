@@ -5,6 +5,10 @@ use super::geo::*;
 use super::geo_series::*;
 use super::prelude::*;
 use super::primitives::*;
+use plotato_core::depth3d::{
+    DepthTri3D, split_intersecting_triangles_3d, split_segment_against_triangles_3d,
+    tri_depth_at_screen_pt,
+};
 
 // ---------------------------------------------------------------------------
 // Globe3D Rendering (Crisp Vector Orthographic Projection)
@@ -654,71 +658,147 @@ pub(super) fn render_axes_3d(
         );
     }
 
-    // 3. Collect 3D primitives and painter's sort back-to-front
+    // 3. Collect 3D primitives with exact 3D intersection splitting when multiple solid series
+    // coexist, plus exact barycentric scatter occlusion and painter's sort back-to-front.
     let mut prims: Vec<Primitive3D> = Vec::new();
     let light_dir = Vec3::new(0.4, 0.3, 0.85).normalize();
 
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                wireframe,
-                alpha,
-                ..
-            } => {
-                if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
-                    continue;
-                }
-                let is_1d = x.len() == *ncols && y.len() == *nrows;
-                let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
-                if !is_1d && !is_2d {
-                    continue;
-                }
-                let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
-                let (dmin, dmax) = finite_minmax(z);
-                let lo = vmin.unwrap_or(dmin);
-                let hi = vmax.unwrap_or(dmax);
-                let a_mul = alpha.clamp(0.0, 1.0);
+    let solid_series_count = ax
+        .series
+        .iter()
+        .filter(|s| matches!(s, SeriesSpec::Surface3D { .. } | SeriesSpec::Mesh3D { .. }))
+        .count();
+    let has_scatter = ax
+        .series
+        .iter()
+        .any(|s| matches!(s, SeriesSpec::Scatter3D { .. }));
 
-                let get_pt = |r: usize, c: usize| -> Option<(Vec3, [f64; 3], f64)> {
-                    let zv = z[r * *ncols + c];
-                    let (xv, yv) = if is_1d {
-                        (x[c], y[r])
-                    } else {
-                        let idx = r * *ncols + c;
-                        (x[idx], y[idx])
+    if solid_series_count >= 2 {
+        #[derive(Clone)]
+        struct PdfTriMeta {
+            fill: Color,
+            stroke: Option<(Color, f64)>,
+        }
+        let mut raw_tris: Vec<DepthTri3D<PdfTriMeta>> = Vec::new();
+        for (series_id, series) in ax.series.iter().enumerate() {
+            match series {
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    colormap,
+                    vmin,
+                    vmax,
+                    wireframe,
+                    alpha,
+                    ..
+                } => {
+                    if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                        continue;
+                    }
+                    let is_1d = x.len() == *ncols && y.len() == *nrows;
+                    let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+                    if !is_1d && !is_2d {
+                        continue;
+                    }
+                    let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
+                    let (dmin, dmax) = finite_minmax(z);
+                    let lo = vmin.unwrap_or(dmin);
+                    let hi = vmax.unwrap_or(dmax);
+                    let a_mul = alpha.clamp(0.0, 1.0);
+                    let get_pt = |r: usize, c: usize| -> Option<(Vec3, f64)> {
+                        let zv = z[r * *ncols + c];
+                        let (xv, yv) = if is_1d {
+                            (x[c], y[r])
+                        } else {
+                            let idx = r * *ncols + c;
+                            (x[idx], y[idx])
+                        };
+                        Some((map_norm(xv, yv, zv)?, zv))
                     };
-                    let n = map_norm(xv, yv, zv)?;
-                    let p = proj(n.x, n.y, n.z);
-                    Some((n, p, zv))
-                };
-
-                for r in 0..(*nrows - 1) {
-                    for c in 0..(*ncols - 1) {
-                        let (
-                            Some((n0, p0, z0)),
-                            Some((n1, p1, z1)),
-                            Some((n2, p2, z2)),
-                            Some((n3, p3, z3)),
-                        ) = (
-                            get_pt(r, c),
-                            get_pt(r, c + 1),
-                            get_pt(r + 1, c + 1),
-                            get_pt(r + 1, c),
-                        )
+                    for r in 0..(*nrows - 1) {
+                        for c in 0..(*ncols - 1) {
+                            let (Some((n0, z0)), Some((n1, z1)), Some((n2, z2)), Some((n3, z3))) = (
+                                get_pt(r, c),
+                                get_pt(r, c + 1),
+                                get_pt(r + 1, c + 1),
+                                get_pt(r + 1, c),
+                            ) else {
+                                continue;
+                            };
+                            let z_avg = 0.25 * (z0 + z1 + z2 + z3);
+                            let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
+                            let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                            let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                            let shaded = Color::rgba(
+                                base.r * shade,
+                                base.g * shade,
+                                base.b * shade,
+                                base.a * a_mul,
+                            );
+                            let stroke = if *wireframe {
+                                Some((theme.axes_edgecolor.with_alpha(0.45 * a_mul), 0.4))
+                            } else if a_mul >= 0.99 {
+                                Some((shaded, 0.2))
+                            } else {
+                                None
+                            };
+                            let meta = PdfTriMeta {
+                                fill: shaded,
+                                stroke,
+                            };
+                            raw_tris.push(DepthTri3D {
+                                verts: [n0, n1, n2],
+                                series_id,
+                                meta: meta.clone(),
+                            });
+                            raw_tris.push(DepthTri3D {
+                                verts: [n0, n2, n3],
+                                series_id,
+                                meta,
+                            });
+                        }
+                    }
+                }
+                SeriesSpec::Mesh3D {
+                    vertices,
+                    indices,
+                    vertex_colors,
+                    face_color,
+                    alpha,
+                    ..
+                } => {
+                    let a_mul = alpha.clamp(0.0, 1.0);
+                    for tri in indices {
+                        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                        let (Some(v0), Some(v1), Some(v2)) =
+                            (vertices.get(i0), vertices.get(i1), vertices.get(i2))
                         else {
                             continue;
                         };
-                        let z_avg = 0.25 * (z0 + z1 + z2 + z3);
-                        let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
-                        let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                        let (Some(n0), Some(n1), Some(n2)) = (
+                            map_norm(v0[0], v0[1], v0[2]),
+                            map_norm(v1[0], v1[1], v1[2]),
+                            map_norm(v2[0], v2[1], v2[2]),
+                        ) else {
+                            continue;
+                        };
+                        let base = if let Some(vc) = vertex_colors {
+                            let c0 = vc[i0];
+                            let c1 = vc[i1];
+                            let c2 = vc[i2];
+                            Color::rgba(
+                                (c0.r + c1.r + c2.r) / 3.0,
+                                (c0.g + c1.g + c2.g) / 3.0,
+                                (c0.b + c1.b + c2.b) / 3.0,
+                                (c0.a + c1.a + c2.a) / 3.0,
+                            )
+                        } else {
+                            *face_color
+                        };
+                        let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
                         let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
                         let shaded = Color::rgba(
                             base.r * shade,
@@ -726,177 +806,398 @@ pub(super) fn render_axes_3d(
                             base.b * shade,
                             base.a * a_mul,
                         );
-                        let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
-                        let stroke = if *wireframe {
-                            Some((theme.axes_edgecolor.with_alpha(0.45 * a_mul), 0.4))
-                        } else {
+                        let stroke = if a_mul >= 0.99 {
                             Some((shaded, 0.2))
+                        } else {
+                            None
                         };
-                        prims.push(Primitive3D::Quad {
-                            pts: [
-                                [p0[0], p0[1]],
-                                [p1[0], p1[1]],
-                                [p2[0], p2[1]],
-                                [p3[0], p3[1]],
-                            ],
-                            fill: shaded,
-                            stroke,
+                        raw_tris.push(DepthTri3D {
+                            verts: [n0, n1, n2],
+                            series_id,
+                            meta: PdfTriMeta {
+                                fill: shaded,
+                                stroke,
+                            },
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        let split_tris = split_intersecting_triangles_3d(raw_tris);
+        let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64)> =
+            Vec::with_capacity(split_tris.len());
+        for tri in &split_tris {
+            let p0 = proj(tri.verts[0].x, tri.verts[0].y, tri.verts[0].z);
+            let p1 = proj(tri.verts[1].x, tri.verts[1].y, tri.verts[1].z);
+            let p2 = proj(tri.verts[2].x, tri.verts[2].y, tri.verts[2].z);
+            let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+            proj_tris.push((p0, p1, p2, depth));
+            prims.push(Primitive3D::Tri {
+                pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                fill: tri.meta.fill,
+                stroke: tri.meta.stroke,
+                depth,
+            });
+        }
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Scatter3D {
+                    x,
+                    y,
+                    z,
+                    sizes,
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    let n = x.len().min(y.len()).min(z.len());
+                    let cmap = c_values.as_ref().map(|_| {
+                        let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                        resolve_colormap(spec, name, &theme.cmap_sequential)
+                    });
+                    let (cmin, cmax) = if let Some(cv) = c_values {
+                        let (dmin, dmax) = finite_minmax(cv);
+                        (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+                    } else {
+                        (0.0, 1.0)
+                    };
+                    let default_area = theme.marker_size * theme.marker_size;
+                    for i in 0..n {
+                        let Some(norm_p) = map_norm(x[i], y[i], z[i]) else {
+                            continue;
+                        };
+                        let p = proj(norm_p.x, norm_p.y, norm_p.z);
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let r = 0.5 * area.sqrt();
+                        let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                            let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                            if !val.is_finite() {
+                                continue;
+                            }
+                            let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
+                            base.with_alpha(base.a * alpha)
+                        } else {
+                            color.with_alpha(color.a * alpha)
+                        };
+                        let depth = pdf_adjusted_scatter_depth(p, &proj_tris);
+                        prims.push(Primitive3D::Circle {
+                            c: [p[0], p[1]],
+                            r,
+                            fill,
+                            stroke: Some((theme.axes_edgecolor.with_alpha(0.3 * alpha), 0.3)),
                             depth,
                         });
                     }
                 }
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    let n = x.len().min(y.len()).min(z.len());
+                    let c = color.with_alpha(color.a * alpha);
+                    let mut prev: Option<Vec3> = None;
+                    for i in 0..n {
+                        if let Some(cur) = map_norm(x[i], y[i], z[i]) {
+                            if let Some(p0) = prev {
+                                for (sa, sb) in
+                                    split_segment_against_triangles_3d(p0, cur, &split_tris)
+                                {
+                                    let pa = proj(sa.x, sa.y, sa.z);
+                                    let pb_pt = proj(sb.x, sb.y, sb.z);
+                                    prims.push(Primitive3D::Segment {
+                                        a: [pa[0], pa[1]],
+                                        b: [pb_pt[0], pb_pt[1]],
+                                        color: c,
+                                        width: *linewidth,
+                                        depth: 0.5 * (pa[2] + pb_pt[2]),
+                                    });
+                                }
+                            }
+                            prev = Some(cur);
+                        } else {
+                            prev = None;
+                        }
+                    }
+                }
+                _ => {}
             }
-
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                let n = x.len().min(y.len()).min(z.len());
-                let cmap = c_values.as_ref().map(|_| {
-                    let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
-                    resolve_colormap(spec, name, &theme.cmap_sequential)
-                });
-                let (cmin, cmax) = if let Some(cv) = c_values {
-                    let (dmin, dmax) = finite_minmax(cv);
-                    (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
-                } else {
-                    (0.0, 1.0)
-                };
-                let default_area = theme.marker_size * theme.marker_size;
-
-                for i in 0..n {
-                    let Some(norm_p) = map_norm(x[i], y[i], z[i]) else {
-                        continue;
-                    };
-                    let p = proj(norm_p.x, norm_p.y, norm_p.z);
-                    let area = if sizes.is_empty() {
-                        default_area
-                    } else if sizes.len() == 1 {
-                        sizes[0]
-                    } else {
-                        sizes.get(i).copied().unwrap_or(default_area)
-                    };
-                    if !area.is_finite() || area <= 0.0 {
+        }
+    } else {
+        let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64)> = Vec::new();
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    colormap,
+                    vmin,
+                    vmax,
+                    wireframe,
+                    alpha,
+                    ..
+                } => {
+                    if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
                         continue;
                     }
-                    let r = 0.5 * area.sqrt();
-                    let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
-                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                        if !val.is_finite() {
-                            continue;
-                        }
-                        let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
-                        base.with_alpha(base.a * alpha)
-                    } else {
-                        color.with_alpha(color.a * alpha)
-                    };
-                    prims.push(Primitive3D::Circle {
-                        c: [p[0], p[1]],
-                        r,
-                        fill,
-                        stroke: Some((theme.axes_edgecolor.with_alpha(0.3 * alpha), 0.3)),
-                        depth: p[2],
-                    });
-                }
-            }
+                    let is_1d = x.len() == *ncols && y.len() == *nrows;
+                    let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+                    if !is_1d && !is_2d {
+                        continue;
+                    }
+                    let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
+                    let (dmin, dmax) = finite_minmax(z);
+                    let lo = vmin.unwrap_or(dmin);
+                    let hi = vmax.unwrap_or(dmax);
+                    let a_mul = alpha.clamp(0.0, 1.0);
 
-            SeriesSpec::Line3D {
-                x,
-                y,
-                z,
-                color,
-                linewidth,
-                alpha,
-                ..
-            } => {
-                let n = x.len().min(y.len()).min(z.len());
-                let c = color.with_alpha(color.a * alpha);
-                let mut prev: Option<[f64; 3]> = None;
-                for i in 0..n {
-                    if let Some(norm_p) = map_norm(x[i], y[i], z[i]) {
-                        let cur = proj(norm_p.x, norm_p.y, norm_p.z);
-                        if let Some(p0) = prev {
-                            prims.push(Primitive3D::Segment {
-                                a: [p0[0], p0[1]],
-                                b: [cur[0], cur[1]],
-                                color: c,
-                                width: *linewidth,
-                                depth: 0.5 * (p0[2] + cur[2]),
+                    let get_pt = |r: usize, c: usize| -> Option<(Vec3, [f64; 3], f64)> {
+                        let zv = z[r * *ncols + c];
+                        let (xv, yv) = if is_1d {
+                            (x[c], y[r])
+                        } else {
+                            let idx = r * *ncols + c;
+                            (x[idx], y[idx])
+                        };
+                        let n = map_norm(xv, yv, zv)?;
+                        let p = proj(n.x, n.y, n.z);
+                        Some((n, p, zv))
+                    };
+
+                    for r in 0..(*nrows - 1) {
+                        for c in 0..(*ncols - 1) {
+                            let (
+                                Some((n0, p0, z0)),
+                                Some((n1, p1, z1)),
+                                Some((n2, p2, z2)),
+                                Some((n3, p3, z3)),
+                            ) = (
+                                get_pt(r, c),
+                                get_pt(r, c + 1),
+                                get_pt(r + 1, c + 1),
+                                get_pt(r + 1, c),
+                            )
+                            else {
+                                continue;
+                            };
+                            let z_avg = 0.25 * (z0 + z1 + z2 + z3);
+                            let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
+                            let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                            let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                            let shaded = Color::rgba(
+                                base.r * shade,
+                                base.g * shade,
+                                base.b * shade,
+                                base.a * a_mul,
+                            );
+                            let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
+                            if has_scatter {
+                                proj_tris.push((p0, p1, p2, depth));
+                                proj_tris.push((p0, p2, p3, depth));
+                            }
+                            let stroke = if *wireframe {
+                                Some((theme.axes_edgecolor.with_alpha(0.45 * a_mul), 0.4))
+                            } else {
+                                Some((shaded, 0.2))
+                            };
+                            prims.push(Primitive3D::Quad {
+                                pts: [
+                                    [p0[0], p0[1]],
+                                    [p1[0], p1[1]],
+                                    [p2[0], p2[1]],
+                                    [p3[0], p3[1]],
+                                ],
+                                fill: shaded,
+                                stroke,
+                                depth,
                             });
                         }
-                        prev = Some(cur);
-                    } else {
-                        prev = None;
                     }
                 }
-            }
 
-            SeriesSpec::Mesh3D {
-                vertices,
-                indices,
-                vertex_colors,
-                face_color,
-                alpha,
-                ..
-            } => {
-                let a_mul = alpha.clamp(0.0, 1.0);
-                for tri in indices {
-                    let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-                    let (Some(v0), Some(v1), Some(v2)) =
-                        (vertices.get(i0), vertices.get(i1), vertices.get(i2))
-                    else {
-                        continue;
-                    };
-                    let (Some(n0), Some(n1), Some(n2)) = (
-                        map_norm(v0[0], v0[1], v0[2]),
-                        map_norm(v1[0], v1[1], v1[2]),
-                        map_norm(v2[0], v2[1], v2[2]),
-                    ) else {
-                        continue;
-                    };
-                    let p0 = proj(n0.x, n0.y, n0.z);
-                    let p1 = proj(n1.x, n1.y, n1.z);
-                    let p2 = proj(n2.x, n2.y, n2.z);
-                    let base = if let Some(vc) = vertex_colors {
-                        let c0 = vc[i0];
-                        let c1 = vc[i1];
-                        let c2 = vc[i2];
-                        Color::rgba(
-                            (c0.r + c1.r + c2.r) / 3.0,
-                            (c0.g + c1.g + c2.g) / 3.0,
-                            (c0.b + c1.b + c2.b) / 3.0,
-                            (c0.a + c1.a + c2.a) / 3.0,
-                        )
-                    } else {
-                        *face_color
-                    };
-                    let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
-                    let shade = (0.82 + 0.18 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
-                    let shaded = Color::rgba(
-                        base.r * shade,
-                        base.g * shade,
-                        base.b * shade,
-                        base.a * a_mul,
-                    );
-                    prims.push(Primitive3D::Tri {
-                        pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
-                        fill: shaded,
-                        stroke: Some((shaded, 0.2)),
-                        depth: (p0[2] + p1[2] + p2[2]) / 3.0,
+                SeriesSpec::Scatter3D {
+                    x,
+                    y,
+                    z,
+                    sizes,
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    let n = x.len().min(y.len()).min(z.len());
+                    let cmap = c_values.as_ref().map(|_| {
+                        let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                        resolve_colormap(spec, name, &theme.cmap_sequential)
                     });
+                    let (cmin, cmax) = if let Some(cv) = c_values {
+                        let (dmin, dmax) = finite_minmax(cv);
+                        (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+                    } else {
+                        (0.0, 1.0)
+                    };
+                    let default_area = theme.marker_size * theme.marker_size;
+
+                    for i in 0..n {
+                        let Some(norm_p) = map_norm(x[i], y[i], z[i]) else {
+                            continue;
+                        };
+                        let p = proj(norm_p.x, norm_p.y, norm_p.z);
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let r = 0.5 * area.sqrt();
+                        let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                            let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                            if !val.is_finite() {
+                                continue;
+                            }
+                            let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
+                            base.with_alpha(base.a * alpha)
+                        } else {
+                            color.with_alpha(color.a * alpha)
+                        };
+                        prims.push(Primitive3D::Circle {
+                            c: [p[0], p[1]],
+                            r,
+                            fill,
+                            stroke: Some((theme.axes_edgecolor.with_alpha(0.3 * alpha), 0.3)),
+                            depth: p[2],
+                        });
+                    }
+                }
+
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    let n = x.len().min(y.len()).min(z.len());
+                    let c = color.with_alpha(color.a * alpha);
+                    let mut prev: Option<[f64; 3]> = None;
+                    for i in 0..n {
+                        if let Some(norm_p) = map_norm(x[i], y[i], z[i]) {
+                            let cur = proj(norm_p.x, norm_p.y, norm_p.z);
+                            if let Some(p0) = prev {
+                                prims.push(Primitive3D::Segment {
+                                    a: [p0[0], p0[1]],
+                                    b: [cur[0], cur[1]],
+                                    color: c,
+                                    width: *linewidth,
+                                    depth: 0.5 * (p0[2] + cur[2]),
+                                });
+                            }
+                            prev = Some(cur);
+                        } else {
+                            prev = None;
+                        }
+                    }
+                }
+
+                SeriesSpec::Mesh3D {
+                    vertices,
+                    indices,
+                    vertex_colors,
+                    face_color,
+                    alpha,
+                    ..
+                } => {
+                    let a_mul = alpha.clamp(0.0, 1.0);
+                    for tri in indices {
+                        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                        let (Some(v0), Some(v1), Some(v2)) =
+                            (vertices.get(i0), vertices.get(i1), vertices.get(i2))
+                        else {
+                            continue;
+                        };
+                        let (Some(n0), Some(n1), Some(n2)) = (
+                            map_norm(v0[0], v0[1], v0[2]),
+                            map_norm(v1[0], v1[1], v1[2]),
+                            map_norm(v2[0], v2[1], v2[2]),
+                        ) else {
+                            continue;
+                        };
+                        let p0 = proj(n0.x, n0.y, n0.z);
+                        let p1 = proj(n1.x, n1.y, n1.z);
+                        let p2 = proj(n2.x, n2.y, n2.z);
+                        let base = if let Some(vc) = vertex_colors {
+                            let c0 = vc[i0];
+                            let c1 = vc[i1];
+                            let c2 = vc[i2];
+                            Color::rgba(
+                                (c0.r + c1.r + c2.r) / 3.0,
+                                (c0.g + c1.g + c2.g) / 3.0,
+                                (c0.b + c1.b + c2.b) / 3.0,
+                                (c0.a + c1.a + c2.a) / 3.0,
+                            )
+                        } else {
+                            *face_color
+                        };
+                        let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
+                        let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                        let shaded = Color::rgba(
+                            base.r * shade,
+                            base.g * shade,
+                            base.b * shade,
+                            base.a * a_mul,
+                        );
+                        let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+                        if has_scatter {
+                            proj_tris.push((p0, p1, p2, depth));
+                        }
+                        prims.push(Primitive3D::Tri {
+                            pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                            fill: shaded,
+                            stroke: Some((shaded, 0.2)),
+                            depth,
+                        });
+                    }
+                }
+
+                _ => {}
+            }
+        }
+        if !proj_tris.is_empty() {
+            for prim in &mut prims {
+                if let Primitive3D::Circle { c, depth, .. } = prim {
+                    *depth = pdf_adjusted_scatter_depth([c[0], c[1], *depth], &proj_tris);
                 }
             }
-
-            _ => {}
         }
     }
 
@@ -974,6 +1275,31 @@ pub(super) fn render_axes_3d(
     }
 
     Ok(())
+}
+
+fn pdf_adjusted_scatter_depth(
+    p: [f64; 3],
+    proj_tris: &[([f64; 3], [f64; 3], [f64; 3], f64)],
+) -> f64 {
+    let pt_z = p[2];
+    let mut occluded_max = f64::NEG_INFINITY;
+    let mut in_front_min = f64::INFINITY;
+    for &(p0, p1, p2, sort_d) in proj_tris {
+        if let Some(tri_z) = tri_depth_at_screen_pt(p0, p1, p2, p[0], p[1]) {
+            if tri_z + 1e-4 < pt_z {
+                occluded_max = occluded_max.max(sort_d);
+            } else if pt_z + 1e-4 < tri_z {
+                in_front_min = in_front_min.min(sort_d);
+            }
+        }
+    }
+    if occluded_max.is_finite() && pt_z <= occluded_max {
+        occluded_max + 1e-4
+    } else if !occluded_max.is_finite() && in_front_min.is_finite() && pt_z >= in_front_min {
+        in_front_min - 1e-4
+    } else {
+        pt_z
+    }
 }
 
 pub(super) fn render_3d_axis_labels(

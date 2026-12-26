@@ -17,7 +17,10 @@ use crate::{RgbaImage, WgpuError, encode_png};
 mod fonts;
 
 pub(crate) use fonts::FAST_FONT_GROUPS;
-use fonts::{FAST_MATH_FONT_DB, build_fast_math_font_db, is_all_default_sans, select_font_db};
+use fonts::{
+    FAST_MATH_FONT_DB, build_fast_math_font_db, is_all_default_sans, select_font_db,
+    select_full_font_db,
+};
 
 #[inline]
 pub(crate) fn unpremultiply_rgba_in_place(pixels: &mut [u8]) {
@@ -92,6 +95,7 @@ pub fn render_rgba_cpu_svg_fallback(
     let height = height_f as u32;
 
     let svg = plotato_export_svg::render_svg_with_layout(spec, layout)?;
+    let needs_cjk = plotato_style::contains_cjk(&svg);
     let needs_math_or_mono = svg.contains("DejaVu Math TeX Gyre")
         || svg.contains("DejaVu Sans Mono")
         || svg.contains("TeX Gyre Termes Math")
@@ -99,7 +103,9 @@ pub fn render_rgba_cpu_svg_fallback(
         || svg
             .chars()
             .any(|c| matches!(c, '\u{2190}'..='\u{2BFF}' | '\u{1D400}'..='\u{1D7FF}'));
-    let cached_fonts = if needs_math_or_mono
+    let cached_fonts = if needs_cjk {
+        select_full_font_db()
+    } else if needs_math_or_mono
         && plotato_style::font_registry_generation() == 0
         && is_all_default_sans(&layout.theme.font_families)
     {

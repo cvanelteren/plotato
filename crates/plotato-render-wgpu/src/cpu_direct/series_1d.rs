@@ -1,7 +1,10 @@
 //! Direct CPU rasterization of 1D series: lines, scatter, bars, histograms, fills, errorbars.
 
-use plotato_core::{FigureSpec, SeriesSpec, StepMode, compute_histogram};
-use plotato_style::{Color, LineStyle, MarkerShape, Theme};
+use plotato_core::{
+    BoxGroupData, FigureSpec, SeriesSpec, StepMode, ViolinGroupData, ViolinSide, compute_box_stats,
+    compute_histogram, compute_violin_stats,
+};
+use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
 };
@@ -9,12 +12,16 @@ use resvg::tiny_skia::{
 use crate::WgpuError;
 
 use super::DENSE_BEVEL_THRESHOLD;
+use super::hatch::{
+    fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch, resolve_hatch_color,
+};
 use super::primitives::{
     DirectMapper, MarkerStamp, blit_stamped_markers, draw_marker_px, fill_and_stroke_rect_px,
-    make_stroke_custom, resolve_vmin_vmax, solid_paint,
+    make_stroke_custom, resolve_vmin_vmax, solid_paint, stroke_segment,
 };
 use super::series_2d::{
-    render_geo_raster_rgba_direct, render_image_direct, render_quadmesh_direct,
+    render_contour_direct, render_geo_raster_rgba_direct, render_image_direct,
+    render_quadmesh_direct,
 };
 
 /// Exact screen-space min/max pixel-column decimation for dense monotonic-X finite lines.
@@ -540,7 +547,9 @@ fn render_bar_direct(
     edgecolor: Option<Color>,
     edgewidth: f64,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
+    theme: &Theme,
     scale: f32,
     clip_mask: &Mask,
 ) {
@@ -548,6 +557,7 @@ fn render_bar_direct(
     let half_w = 0.5 * width.abs();
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
     let edgewidth_px = (edgewidth as f32) * scale;
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
 
     for i in 0..n {
         let pos = positions[i];
@@ -578,20 +588,63 @@ fn render_bar_direct(
         let ry = cy0.min(cy1);
         let rw = (cx1 - cx0).abs();
         let rh = (cy1 - cy0).abs();
-        fill_and_stroke_rect_px(
-            pixmap,
-            rx,
-            ry,
-            rw,
-            rh,
-            color,
-            fill_alpha,
-            edgecolor,
-            edgewidth_px,
-            alpha,
-            true,
-            Some(clip_mask),
-        );
+        if hatch.is_none() {
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                edgecolor,
+                edgewidth_px,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+        } else {
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                None,
+                0.0,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+            fill_rect_with_hatch(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                hatch,
+                hatch_col,
+                alpha,
+                scale,
+                Some(clip_mask),
+            );
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                Color::TRANSPARENT,
+                0.0,
+                edgecolor,
+                edgewidth_px,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+        }
     }
 }
 
@@ -607,6 +660,7 @@ fn render_histogram_direct(
     color: Color,
     edgecolor: Option<Color>,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
     theme: &Theme,
     scale: f32,
@@ -618,6 +672,7 @@ fn render_histogram_direct(
     }
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
     let edgewidth_px = (theme.patch_linewidth as f32) * scale;
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
 
     for (i, &c) in hist.counts.iter().enumerate() {
         let e0 = hist.edges[i];
@@ -647,20 +702,461 @@ fn render_histogram_direct(
         let ry = cy0.min(cy1);
         let rw = (cx1 - cx0).abs();
         let rh = (cy1 - cy0).abs();
-        fill_and_stroke_rect_px(
-            pixmap,
-            rx,
-            ry,
-            rw,
-            rh,
-            color,
-            fill_alpha,
-            edgecolor,
-            edgewidth_px,
-            alpha,
-            true,
-            Some(clip_mask),
-        );
+        if hatch.is_none() {
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                edgecolor,
+                edgewidth_px,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+        } else {
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                None,
+                0.0,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+            fill_rect_with_hatch(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                hatch,
+                hatch_col,
+                alpha,
+                scale,
+                Some(clip_mask),
+            );
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                Color::TRANSPARENT,
+                0.0,
+                edgecolor,
+                edgewidth_px,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_boxplot_direct(
+    pixmap: &mut Pixmap,
+    groups: &[BoxGroupData],
+    positions: &[f64],
+    width: f64,
+    horizontal: bool,
+    show_fliers: bool,
+    show_means: bool,
+    color: Color,
+    edgecolor: Color,
+    alpha: f32,
+    hatch: HatchPattern,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    scale: f32,
+    clip_mask: &Mask,
+) {
+    let hw = 0.5 * width.abs();
+    let cw = 0.25 * width.abs();
+    let stroke_w = theme.patch_linewidth.max(0.8);
+    let stroke_px = (stroke_w as f32) * scale;
+    let median_px = ((stroke_w * 1.8).max(1.3) as f32) * scale;
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, Some(edgecolor), theme);
+    let base_stroke = Stroke {
+        width: stroke_px,
+        line_cap: LineCap::Round,
+        ..Stroke::default()
+    };
+    let median_stroke = Stroke {
+        width: median_px,
+        line_cap: LineCap::Round,
+        ..Stroke::default()
+    };
+
+    for (i, group) in groups.iter().enumerate() {
+        if !group.values.iter().any(|v| v.is_finite()) {
+            continue;
+        }
+        let pos = positions.get(i).copied().unwrap_or(i as f64);
+        if !pos.is_finite() {
+            continue;
+        }
+        let stats = compute_box_stats(&group.values);
+        let map_pv = |p: f64, v: f64| -> Option<(f32, f32)> {
+            if horizontal {
+                mapper.map_point_px(v, p)
+            } else {
+                mapper.map_point_px(p, v)
+            }
+        };
+
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
+        {
+            stroke_segment(
+                pixmap,
+                x0,
+                y0,
+                x1,
+                y1,
+                edgecolor,
+                alpha,
+                &base_stroke,
+                Some(clip_mask),
+            );
+        }
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
+        {
+            stroke_segment(
+                pixmap,
+                x0,
+                y0,
+                x1,
+                y1,
+                edgecolor,
+                alpha,
+                &base_stroke,
+                Some(clip_mask),
+            );
+        }
+        for &wval in &[stats.min_whisker, stats.max_whisker] {
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
+            {
+                stroke_segment(
+                    pixmap,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    edgecolor,
+                    alpha,
+                    &base_stroke,
+                    Some(clip_mask),
+                );
+            }
+        }
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
+        {
+            let rx = x0.min(x1);
+            let ry = y0.min(y1);
+            let rw = (x1 - x0).abs();
+            let rh = (y1 - y0).abs();
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                None,
+                0.0,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+            if !hatch.is_none() {
+                fill_rect_with_hatch(
+                    pixmap,
+                    rx,
+                    ry,
+                    rw,
+                    rh,
+                    hatch,
+                    hatch_col,
+                    alpha,
+                    scale,
+                    Some(clip_mask),
+                );
+            }
+            fill_and_stroke_rect_px(
+                pixmap,
+                rx,
+                ry,
+                rw,
+                rh,
+                Color::TRANSPARENT,
+                0.0,
+                Some(edgecolor),
+                stroke_px,
+                alpha,
+                true,
+                Some(clip_mask),
+            );
+        }
+        if let (Some((x0, y0)), Some((x1, y1))) = (
+            map_pv(pos - hw, stats.median),
+            map_pv(pos + hw, stats.median),
+        ) {
+            stroke_segment(
+                pixmap,
+                x0,
+                y0,
+                x1,
+                y1,
+                edgecolor,
+                alpha,
+                &median_stroke,
+                Some(clip_mask),
+            );
+        }
+        if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
+            draw_marker_px(
+                pixmap,
+                MarkerShape::Diamond,
+                mx,
+                my,
+                ((theme.marker_size * 1.15).max(4.5) as f32) * scale,
+                Color::WHITE,
+                Some(edgecolor),
+                stroke_px,
+                alpha,
+                Some(clip_mask),
+            );
+        }
+        if show_fliers {
+            for &flier in &stats.fliers {
+                if let Some((fx, fy)) = map_pv(pos, flier) {
+                    draw_marker_px(
+                        pixmap,
+                        MarkerShape::Circle,
+                        fx,
+                        fy,
+                        3.5 * scale,
+                        Color::TRANSPARENT,
+                        Some(edgecolor),
+                        stroke_px,
+                        alpha,
+                        Some(clip_mask),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_violinplot_direct(
+    pixmap: &mut Pixmap,
+    groups: &[ViolinGroupData],
+    positions: &[f64],
+    width: f64,
+    horizontal: bool,
+    side: ViolinSide,
+    show_box: bool,
+    show_median: bool,
+    color: Color,
+    edgecolor: Color,
+    alpha: f32,
+    hatch: HatchPattern,
+    mapper: &DirectMapper<'_>,
+    theme: &Theme,
+    scale: f32,
+    clip_mask: &Mask,
+) {
+    let hw = 0.5 * width.abs();
+    let stroke_w = theme.patch_linewidth.max(0.8);
+    let stroke_px = (stroke_w as f32) * scale;
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let edge_alpha = (edgecolor.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, Some(edgecolor), theme);
+
+    for (i, group) in groups.iter().enumerate() {
+        if !group.values.iter().any(|v| v.is_finite()) {
+            continue;
+        }
+        let pos = positions.get(i).copied().unwrap_or(i as f64);
+        if !pos.is_finite() {
+            continue;
+        }
+        let stats = compute_violin_stats(&group.values, 64);
+        if stats.grid.is_empty() || stats.grid.len() != stats.density.len() {
+            continue;
+        }
+        let max_d = stats.density.iter().copied().fold(0.0_f64, f64::max);
+        if max_d <= 0.0 || !max_d.is_finite() {
+            continue;
+        }
+
+        let map_pv = |p: f64, v: f64| -> Option<(f32, f32)> {
+            if horizontal {
+                mapper.map_point_px(v, p)
+            } else {
+                mapper.map_point_px(p, v)
+            }
+        };
+
+        let mut pts = Vec::with_capacity(stats.grid.len() * 2);
+        for (&g, &d) in stats.grid.iter().zip(stats.density.iter()) {
+            let off_hi = match side {
+                ViolinSide::Low => 0.0,
+                ViolinSide::Both | ViolinSide::High => (d / max_d) * hw,
+            };
+            if let Some(pt) = map_pv(pos + off_hi, g) {
+                pts.push(pt);
+            }
+        }
+        for (&g, &d) in stats.grid.iter().zip(stats.density.iter()).rev() {
+            let off_lo = match side {
+                ViolinSide::High => 0.0,
+                ViolinSide::Both | ViolinSide::Low => (d / max_d) * hw,
+            };
+            if let Some(pt) = map_pv(pos - off_lo, g) {
+                pts.push(pt);
+            }
+        }
+
+        if pts.len() >= 3 {
+            let mut pb = PathBuilder::new();
+            pb.move_to(pts[0].0, pts[0].1);
+            for &(px, py) in &pts[1..] {
+                pb.line_to(px, py);
+            }
+            pb.close();
+            if let Some(path) = pb.finish() {
+                if fill_alpha > 0.0 {
+                    let paint = solid_paint(color, alpha, true);
+                    pixmap.fill_path(
+                        &path,
+                        &paint,
+                        FillRule::Winding,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
+                }
+                if !hatch.is_none() {
+                    fill_path_with_hatch(
+                        pixmap,
+                        &path,
+                        hatch,
+                        hatch_col,
+                        alpha,
+                        scale,
+                        Some(clip_mask),
+                    );
+                }
+                if edge_alpha > 0.0 && stroke_px > 0.0 {
+                    let paint = solid_paint(edgecolor, alpha, true);
+                    let stroke = Stroke {
+                        width: stroke_px,
+                        line_join: LineJoin::Round,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(
+                        &path,
+                        &paint,
+                        &stroke,
+                        Transform::identity(),
+                        Some(clip_mask),
+                    );
+                }
+            }
+        }
+
+        let bs = &stats.box_stats;
+        let inner_hw = hw * 0.14;
+        let (box_lo, box_hi, center_pos) = match side {
+            ViolinSide::Both => (pos - inner_hw, pos + inner_hw, pos),
+            ViolinSide::Low => (pos - inner_hw, pos, pos - 0.5 * inner_hw),
+            ViolinSide::High => (pos, pos + inner_hw, pos + 0.5 * inner_hw),
+        };
+        if show_box {
+            if let (Some((x0, y0)), Some((x1, y1))) = (
+                map_pv(center_pos, bs.min_whisker),
+                map_pv(center_pos, bs.max_whisker),
+            ) {
+                let st = Stroke {
+                    width: stroke_px,
+                    line_cap: LineCap::Round,
+                    ..Stroke::default()
+                };
+                stroke_segment(
+                    pixmap,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    edgecolor,
+                    alpha,
+                    &st,
+                    Some(clip_mask),
+                );
+            }
+            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(box_lo, bs.q1), map_pv(box_hi, bs.q3))
+            {
+                let (rx, ry, mut rw, mut rh) =
+                    (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+                let min_bar_px = 2.6 * scale;
+                let (adj_rx, adj_ry) = if !horizontal && rw < min_bar_px {
+                    let cx = rx + 0.5 * rw;
+                    rw = min_bar_px;
+                    (cx - 0.5 * rw, ry)
+                } else if horizontal && rh < min_bar_px {
+                    let cy = ry + 0.5 * rh;
+                    rh = min_bar_px;
+                    (rx, cy - 0.5 * rh)
+                } else {
+                    (rx, ry)
+                };
+                fill_and_stroke_rect_px(
+                    pixmap,
+                    adj_rx,
+                    adj_ry,
+                    rw,
+                    rh,
+                    edgecolor,
+                    edge_alpha,
+                    None,
+                    0.0,
+                    alpha,
+                    true,
+                    Some(clip_mask),
+                );
+            }
+        }
+
+        if show_median && let Some((mx, my)) = map_pv(center_pos, bs.median) {
+            draw_marker_px(
+                pixmap,
+                MarkerShape::Circle,
+                mx,
+                my,
+                3.6 * scale,
+                Color::WHITE,
+                Some(edgecolor),
+                stroke_px,
+                alpha,
+                Some(clip_mask),
+            );
+        }
     }
 }
 
@@ -674,7 +1170,9 @@ fn render_fill_between_direct(
     alpha: f32,
     edgecolor: Option<Color>,
     edgewidth: f64,
+    hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
+    theme: &Theme,
     scale: f32,
     clip_mask: &Mask,
 ) {
@@ -684,6 +1182,7 @@ fn render_fill_between_direct(
     }
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
     let edgewidth_px = (edgewidth as f32) * scale;
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
 
     // SoA branchless projection for x, y1, y2
     let (xs_px, y1s_px) = mapper.project_soa_px(x, y1, n);
@@ -720,6 +1219,17 @@ fn render_fill_between_direct(
                     &paint,
                     FillRule::Winding,
                     Transform::identity(),
+                    Some(clip_mask),
+                );
+            }
+            if !hatch.is_none() {
+                fill_path_with_hatch(
+                    pixmap,
+                    &path,
+                    hatch,
+                    hatch_col,
+                    alpha,
+                    scale,
                     Some(clip_mask),
                 );
             }
@@ -967,6 +1477,7 @@ pub(super) fn render_single_series_direct(
     pixmap: &mut Pixmap,
     spec: &FigureSpec,
     series: &SeriesSpec,
+    axes_hatch: HatchPattern,
     mapper: &DirectMapper<'_>,
     theme: &Theme,
     scale: f32,
@@ -1064,6 +1575,7 @@ pub(super) fn render_single_series_direct(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             render_bar_direct(
@@ -1077,7 +1589,9 @@ pub(super) fn render_single_series_direct(
                 *edgecolor,
                 *edgewidth,
                 *alpha,
+                resolve_hatch(*hatch, axes_hatch),
                 mapper,
+                theme,
                 scale,
                 clip_mask,
             );
@@ -1092,6 +1606,7 @@ pub(super) fn render_single_series_direct(
             color,
             edgecolor,
             alpha,
+            hatch,
             ..
         } => {
             render_histogram_direct(
@@ -1105,6 +1620,70 @@ pub(super) fn render_single_series_direct(
                 *color,
                 *edgecolor,
                 *alpha,
+                resolve_hatch(*hatch, axes_hatch),
+                mapper,
+                theme,
+                scale,
+                clip_mask,
+            );
+        }
+        SeriesSpec::BoxPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            show_fliers,
+            show_means,
+            color,
+            edgecolor,
+            alpha,
+            hatch,
+            ..
+        } => {
+            render_boxplot_direct(
+                pixmap,
+                groups,
+                positions,
+                *width,
+                *horizontal,
+                *show_fliers,
+                *show_means,
+                *color,
+                *edgecolor,
+                *alpha,
+                resolve_hatch(*hatch, axes_hatch),
+                mapper,
+                theme,
+                scale,
+                clip_mask,
+            );
+        }
+        SeriesSpec::ViolinPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            side,
+            show_box,
+            show_median,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            render_violinplot_direct(
+                pixmap,
+                groups,
+                positions,
+                *width,
+                *horizontal,
+                *side,
+                *show_box,
+                *show_median,
+                *color,
+                *edgecolor,
+                *alpha,
+                axes_hatch,
                 mapper,
                 theme,
                 scale,
@@ -1119,10 +1698,23 @@ pub(super) fn render_single_series_direct(
             alpha,
             edgecolor,
             edgewidth,
+            hatch,
             ..
         } => {
             render_fill_between_direct(
-                pixmap, x, y1, y2, *color, *alpha, *edgecolor, *edgewidth, mapper, scale, clip_mask,
+                pixmap,
+                x,
+                y1,
+                y2,
+                *color,
+                *alpha,
+                *edgecolor,
+                *edgewidth,
+                resolve_hatch(*hatch, axes_hatch),
+                mapper,
+                theme,
+                scale,
+                clip_mask,
             );
         }
         SeriesSpec::ErrorBar {
@@ -1237,6 +1829,45 @@ pub(super) fn render_single_series_direct(
             render_quadmesh_direct(
                 pixmap, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
                 *edgecolor, *linewidth, scale, mapper, clip_mask,
+            )?;
+        }
+        SeriesSpec::Contour {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            levels,
+            filled,
+            extend,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            linestyles,
+            alpha,
+            ..
+        } => {
+            render_contour_direct(
+                pixmap,
+                spec,
+                x,
+                y,
+                z,
+                *nrows,
+                *ncols,
+                levels,
+                *filled,
+                *extend,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                linestyles.as_deref(),
+                *alpha,
+                scale,
+                mapper,
+                clip_mask,
             )?;
         }
         _ => {}

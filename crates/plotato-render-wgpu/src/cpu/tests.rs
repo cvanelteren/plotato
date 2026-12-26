@@ -633,21 +633,20 @@ fn cpu_direct_parity_and_speed_across_standard_2d_plots() {
 
 #[test]
 fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_cleanly() {
-    // 1. 3D projection -> ineligible
+    // 1. 3D, Polar, Geo, hatched bars, and hatched patches are NOW eligible for cpu_direct!
     let mut fig3d = FigureSpec::subplots(1, 1);
     fig3d.axes_mut(0).unwrap().projection = AxesProjection::ThreeD(Camera3D::default());
     let l3d = solve_layout(&fig3d).unwrap();
-    assert!(!crate::cpu_direct::can_render_direct_cpu(&fig3d, &l3d));
+    assert!(crate::cpu_direct::can_render_direct_cpu(&fig3d, &l3d));
     assert!(render_rgba_cpu_with_layout(&fig3d, &l3d, 100.0).is_ok());
 
-    // 2. Polar projection -> ineligible
     let mut fig_polar = FigureSpec::subplots(1, 1);
     fig_polar.axes_mut(0).unwrap().projection = AxesProjection::Polar;
     let lp = solve_layout(&fig_polar).unwrap();
-    assert!(!crate::cpu_direct::can_render_direct_cpu(&fig_polar, &lp));
+    assert!(crate::cpu_direct::can_render_direct_cpu(&fig_polar, &lp));
     assert!(render_rgba_cpu_with_layout(&fig_polar, &lp, 100.0).is_ok());
 
-    // 3. Inset axes -> ineligible
+    // 2. Inset axes -> still ineligible (falls back cleanly to SVG+resvg)
     let mut fig_inset = FigureSpec::subplots(1, 1);
     fig_inset
         .add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 0.5], None)
@@ -681,7 +680,22 @@ fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_clean
     assert!(!crate::cpu_direct::can_render_direct_cpu(&fig_inset, &li));
     assert!(render_rgba_cpu_with_layout(&fig_inset, &li, 100.0).is_ok());
 
-    // 4. Hatched bar series -> ineligible
+    // 3. Taylor projection -> ineligible (falls back cleanly)
+    let mut fig_taylor = FigureSpec::subplots(1, 1);
+    fig_taylor.axes_mut(0).unwrap().projection = AxesProjection::Taylor {
+        quadrant: 1,
+        std_max: Some(1.5),
+        ref_std: Some(1.0),
+        show_rmsd: true,
+        corr_ticks: Vec::new(),
+        theta_unit: None,
+        corr_label: None,
+    };
+    let lt = solve_layout(&fig_taylor).unwrap();
+    assert!(!crate::cpu_direct::can_render_direct_cpu(&fig_taylor, &lt));
+    assert!(render_rgba_cpu_with_layout(&fig_taylor, &lt, 100.0).is_ok());
+
+    // 4. Hatched bar series -> eligible and matches SVG fallback
     let mut fig_hatch = FigureSpec::subplots(1, 1);
     fig_hatch.axes_mut(0).unwrap().add_series(SeriesSpec::Bar {
         positions: vec![0.0, 1.0],
@@ -689,20 +703,18 @@ fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_clean
         bottoms: None,
         width: 0.5,
         horizontal: false,
-        color: Color::BLACK,
-        edgecolor: None,
-        edgewidth: 0.0,
+        color: Color::from_hex("#4c72b0").unwrap(),
+        edgecolor: Some(Color::BLACK),
+        edgewidth: 0.8,
         alpha: 1.0,
-        label: None,
+        label: Some("Hatched".to_string()),
         category_labels: None,
         hatch: plotato_style::HatchPattern::Slash,
         zorder: 1,
     });
-    let lh = solve_layout(&fig_hatch).unwrap();
-    assert!(!crate::cpu_direct::can_render_direct_cpu(&fig_hatch, &lh));
-    assert!(render_rgba_cpu_with_layout(&fig_hatch, &lh, 100.0).is_ok());
+    assert_direct_matches_svg_fallback("hatched_bar", &fig_hatch, 100.0, 0.88);
 
-    // 5. Hatched reference patch -> ineligible (stays on SVG fallback)
+    // 5. Hatched reference patch -> eligible and matches SVG fallback
     let mut fig_hatched_patch = FigureSpec::subplots(1, 1);
     fig_hatched_patch
         .add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 0.5], None)
@@ -723,12 +735,7 @@ fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_clean
             linewidth: None,
             zorder: None,
         });
-    let lhp = solve_layout(&fig_hatched_patch).unwrap();
-    assert!(!crate::cpu_direct::can_render_direct_cpu(
-        &fig_hatched_patch,
-        &lhp
-    ));
-    assert!(render_rgba_cpu_with_layout(&fig_hatched_patch, &lhp, 100.0).is_ok());
+    assert_direct_matches_svg_fallback("hatched_patch", &fig_hatched_patch, 100.0, 0.88);
 
     // 6. Mathtext ($...$), \ce{...}, and rotated ticks are NOW eligible for cpu_direct!
     let mut fig_math = FigureSpec::subplots(1, 1);
@@ -751,4 +758,243 @@ fn cpu_direct_eligibility_gate_rejects_unsupported_features_and_falls_back_clean
         .unwrap();
     fig_rot.axes_mut(0).unwrap().config.tick_rotation_x = 45.0;
     assert_direct_matches_svg_fallback("rotated_x_ticks", &fig_rot, 120.0, 0.95);
+}
+
+#[test]
+fn cpu_direct_feature6_parity_contours_violins_polar_geo_and_3d_depth() {
+    let dpi = 100.0;
+
+    // 1. Contours & Contourf
+    let mut fig_c = FigureSpec::subplots(1, 1);
+    let nx = 16usize;
+    let ny = 16usize;
+    let xs: Vec<f64> = (0..nx)
+        .map(|i| -2.0 + 4.0 * i as f64 / (nx - 1) as f64)
+        .collect();
+    let ys: Vec<f64> = (0..ny)
+        .map(|j| -2.0 + 4.0 * j as f64 / (ny - 1) as f64)
+        .collect();
+    let mut zs = Vec::with_capacity(nx * ny);
+    for &y in &ys {
+        for &x in &xs {
+            zs.push((-0.5 * (x * x + y * y)).exp() - 0.4 * (x - 0.5).sin());
+        }
+    }
+    fig_c.axes_mut(0).unwrap().add_series(SeriesSpec::Contour {
+        x: xs.clone(),
+        y: ys.clone(),
+        z: zs.clone(),
+        nrows: ny,
+        ncols: nx,
+        levels: vec![-0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8],
+        colormap: "wada_sunset".to_string(),
+        filled: true,
+        linewidth: 0.0,
+        alpha: 1.0,
+        vmin: None,
+        vmax: None,
+        linestyles: None,
+        extend: plotato_core::ColorbarExtend::Both,
+        label: None,
+        zorder: 1,
+    });
+    fig_c.axes_mut(0).unwrap().add_series(SeriesSpec::Contour {
+        x: xs,
+        y: ys,
+        z: zs,
+        nrows: ny,
+        ncols: nx,
+        levels: vec![-0.2, 0.0, 0.2, 0.4, 0.6],
+        colormap: "wada_kyoto".to_string(),
+        filled: false,
+        linewidth: 1.0,
+        alpha: 0.9,
+        vmin: None,
+        vmax: None,
+        linestyles: None,
+        extend: plotato_core::ColorbarExtend::Neither,
+        label: None,
+        zorder: 2,
+    });
+    assert_direct_matches_svg_fallback("contour_and_contourf", &fig_c, dpi, 0.88);
+
+    // 2. Half/Split ViolinPlot + BoxPlot
+    let mut fig_v = FigureSpec::subplots(1, 1);
+    let data_a: Vec<f64> = (0..60)
+        .map(|i| 2.0 + ((i as f64) * 0.19).sin() + ((i % 7) as f64 - 3.0) * 0.25)
+        .collect();
+    let data_b: Vec<f64> = (0..60)
+        .map(|i| 2.8 + ((i as f64) * 0.23).cos() + ((i % 5) as f64 - 2.0) * 0.3)
+        .collect();
+    fig_v
+        .axes_mut(0)
+        .unwrap()
+        .add_series(SeriesSpec::ViolinPlot {
+            groups: vec![plotato_core::ViolinGroupData {
+                values: data_a.clone(),
+                label: Some("Split".to_string()),
+            }],
+            positions: vec![1.0],
+            width: 0.7,
+            horizontal: false,
+            color: Color::from_hex("#225588").unwrap(),
+            edgecolor: Color::BLACK,
+            alpha: 0.7,
+            show_box: true,
+            show_median: true,
+            side: plotato_core::ViolinSide::Low,
+            label: None,
+            zorder: 2,
+        });
+    fig_v
+        .axes_mut(0)
+        .unwrap()
+        .add_series(SeriesSpec::ViolinPlot {
+            groups: vec![plotato_core::ViolinGroupData {
+                values: data_b.clone(),
+                label: None,
+            }],
+            positions: vec![1.0],
+            width: 0.7,
+            horizontal: false,
+            color: Color::from_hex("#c85a32").unwrap(),
+            edgecolor: Color::BLACK,
+            alpha: 0.7,
+            show_box: false,
+            show_median: true,
+            side: plotato_core::ViolinSide::High,
+            label: None,
+            zorder: 2,
+        });
+    fig_v.axes_mut(0).unwrap().add_series(SeriesSpec::BoxPlot {
+        groups: vec![plotato_core::BoxGroupData {
+            values: data_a,
+            label: Some("Box".to_string()),
+        }],
+        positions: vec![2.0],
+        width: 0.45,
+        horizontal: false,
+        color: Color::from_hex("#4b8b6f").unwrap(),
+        edgecolor: Color::BLACK,
+        alpha: 0.85,
+        show_fliers: true,
+        show_means: false,
+        label: None,
+        hatch: plotato_style::HatchPattern::None,
+        zorder: 2,
+    });
+    assert_direct_matches_svg_fallback("split_violin_and_boxplot", &fig_v, dpi, 0.88);
+
+    // 3. Polar projection
+    let mut fig_p = FigureSpec::subplots(1, 1);
+    fig_p.axes_mut(0).unwrap().projection = AxesProjection::Polar;
+    let theta: Vec<f64> = (0..64)
+        .map(|i| i as f64 * std::f64::consts::TAU / 63.0)
+        .collect();
+    let r: Vec<f64> = theta.iter().map(|&t| 1.2 + 0.6 * (3.0 * t).cos()).collect();
+    fig_p.add_line(0, theta, r, Some("Rose")).unwrap();
+    assert_direct_matches_svg_fallback("polar_line", &fig_p, dpi, 0.85);
+
+    // 4. Geo projection (Robinson + coastlines + scatter)
+    let mut fig_g = FigureSpec::subplots(1, 1);
+    fig_g.axes_mut(0).unwrap().projection = AxesProjection::Geo {
+        projection: plotato_geo::GeoProjection::Robinson,
+        show_coastlines: true,
+        show_graticules: true,
+        ocean_color: None,
+        land_color: None,
+        show_borders: false,
+        show_rivers: false,
+        center_lon: 0.0,
+        lonlim: None,
+        latlim: None,
+        boundinglat: None,
+        lon_step: None,
+        lat_step: None,
+        show_labels: true,
+        show_lon_labels: None,
+        show_lat_labels: None,
+        dms: false,
+        show_lakes: false,
+        round_boundary: true,
+        show_minor_graticules: None,
+        coast_color: None,
+        border_color: None,
+        river_color: None,
+        lake_color: None,
+        show_innerborders: false,
+        innerborders_color: None,
+    };
+    fig_g
+        .add_scatter(
+            0,
+            vec![-74.0, 2.35, 139.69, 151.21],
+            vec![40.71, 48.86, 35.68, -33.87],
+            Some("Cities"),
+        )
+        .unwrap();
+    assert_direct_matches_svg_fallback("geo_robinson_scatter", &fig_g, dpi, 0.82);
+
+    // 5. 3D depth occlusion: opaque plane at z = 0 with a red scatter point BEHIND (z = -0.8)
+    //    vs IN FRONT (z = +0.8) viewed from elev=82 (almost top-down).
+    let make_3d_occlusion_fig = |pt_z: f64| -> FigureSpec {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes_mut(0).unwrap().projection = AxesProjection::ThreeD(Camera3D {
+            elev_deg: 82.0,
+            azim_deg: -45.0,
+            distance: 3.0,
+            fov_deg: 35.0,
+            orthographic: false,
+        });
+        fig.axes_mut(0).unwrap().config.xlim = Some((-1.0, 1.0));
+        fig.axes_mut(0).unwrap().config.ylim = Some((-1.0, 1.0));
+        fig.axes_mut(0).unwrap().config.zlim = Some((-1.0, 1.0));
+        fig.axes_mut(0).unwrap().add_series(SeriesSpec::Surface3D {
+            x: vec![-1.0, 1.0],
+            y: vec![-1.0, 1.0],
+            z: vec![0.0, 0.0, 0.0, 0.0],
+            nrows: 2,
+            ncols: 2,
+            colormap: "Blues".to_string(),
+            vmin: Some(-1.0),
+            vmax: Some(1.0),
+            wireframe: false,
+            alpha: 1.0,
+            label: None,
+        });
+        fig.axes_mut(0).unwrap().add_series(SeriesSpec::Scatter3D {
+            x: vec![0.0],
+            y: vec![0.0],
+            z: vec![pt_z],
+            sizes: vec![260.0],
+            color: Color::from_hex("#ff1111").unwrap(),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            alpha: 1.0,
+            label: None,
+        });
+        fig
+    };
+    let fig_behind = make_3d_occlusion_fig(-0.8);
+    let fig_front = make_3d_occlusion_fig(0.8);
+    let img_behind = render_rgba_cpu(&fig_behind, 120.0).unwrap();
+    let img_front = render_rgba_cpu(&fig_front, 120.0).unwrap();
+    let count_red = |img: &RgbaImage| -> usize {
+        img.pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] > 180 && px[1] < 80 && px[2] < 80)
+            .count()
+    };
+    let red_behind = count_red(&img_behind);
+    let red_front = count_red(&img_front);
+    assert!(
+        red_front >= 40,
+        "front scatter point should be clearly visible on cpu_direct 3D Z-buffer (red_front={red_front})"
+    );
+    assert_eq!(
+        red_behind, 0,
+        "occluded scatter point behind opaque plane must be hidden by 3D Z-buffer (red_behind={red_behind})"
+    );
 }

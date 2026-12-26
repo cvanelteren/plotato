@@ -33,6 +33,11 @@ fn available_colormaps() -> Vec<String> {
         .iter()
         .map(|s| (*s).to_string())
         .collect();
+    for pal in plotato_style::all_palettes() {
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(pal.name)) {
+            names.push(pal.name.to_string());
+        }
+    }
     for mirror in [
         "BuRd", "PosNeg", "WetDry", "WarmCool", "HotCold", "BuYlRd", "GnYlRd", "GBBr", "OrPu",
         "GYPi", "GnRP", "GyRd",
@@ -46,10 +51,66 @@ fn available_colormaps() -> Vec<String> {
 
 #[pyfunction]
 fn available_cycles() -> Vec<String> {
-    ColorCycle::builtin_names()
+    let mut names: Vec<String> = ColorCycle::builtin_names()
         .iter()
         .map(|s| (*s).to_string())
+        .collect();
+    for pal in plotato_style::all_palettes() {
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(pal.name)) {
+            names.push(pal.name.to_string());
+        }
+    }
+    names
+}
+
+fn palette_def_to_pydict(py: Python<'_>, pal: &plotato_style::PaletteDef) -> PyResult<Py<PyAny>> {
+    let m = pal.metrics();
+    let d = PyDict::new(py);
+    d.set_item("name", pal.name)?;
+    d.set_item("display_name", pal.display_name)?;
+    d.set_item("collection", pal.collection)?;
+    d.set_item("kind", pal.kind.as_str())?;
+    d.set_item("source", pal.source)?;
+    d.set_item("description", pal.description)?;
+    d.set_item("colors", pal.hex_colors())?;
+    d.set_item("colorblind_safe", m.colorblind_safe)?;
+    d.set_item("min_delta_e_normal", m.min_delta_e_normal)?;
+    d.set_item("min_delta_e_protanopia", m.min_delta_e_protanopia)?;
+    d.set_item("min_delta_e_deuteranopia", m.min_delta_e_deuteranopia)?;
+    d.set_item("min_delta_e_tritanopia", m.min_delta_e_tritanopia)?;
+    d.set_item("min_contrast_white", m.min_contrast_white)?;
+    d.set_item("max_contrast_white", m.max_contrast_white)?;
+    d.set_item("min_contrast_dark", m.min_contrast_dark)?;
+    d.set_item("max_contrast_dark", m.max_contrast_dark)?;
+    Ok(d.into_any().unbind())
+}
+
+#[pyfunction]
+fn available_palettes() -> Vec<String> {
+    plotato_style::all_palettes()
+        .iter()
+        .map(|p| p.name.to_string())
         .collect()
+}
+
+#[pyfunction]
+fn curated_palettes_metadata(py: Python<'_>) -> PyResult<Py<PyAny>> {
+    let list = PyList::empty(py);
+    for pal in plotato_style::all_palettes() {
+        list.append(palette_def_to_pydict(py, pal)?)?;
+    }
+    Ok(list.into_any().unbind())
+}
+
+#[pyfunction]
+fn palette_info(py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
+    let pal = plotato_style::lookup_palette(name).ok_or_else(|| {
+        PyValueError::new_err(format!(
+            "unknown curated palette {name:?}; available: {}",
+            plotato_style::curated_palette_names().join(", ")
+        ))
+    })?;
+    palette_def_to_pydict(py, pal)
 }
 
 #[pyfunction]
@@ -750,6 +811,9 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(save_rgba_ffmpeg, m)?)?;
     m.add_function(wrap_pyfunction!(available_colormaps, m)?)?;
     m.add_function(wrap_pyfunction!(available_cycles, m)?)?;
+    m.add_function(wrap_pyfunction!(available_palettes, m)?)?;
+    m.add_function(wrap_pyfunction!(curated_palettes_metadata, m)?)?;
+    m.add_function(wrap_pyfunction!(palette_info, m)?)?;
     m.add_function(wrap_pyfunction!(available_themes, m)?)?;
     m.add_function(wrap_pyfunction!(available_journals, m)?)?;
     m.add_function(wrap_pyfunction!(journal_preset_info, m)?)?;

@@ -652,6 +652,25 @@ impl Figure {
         Ok(plotato_export_typst::render_typst(&self.spec)?)
     }
 
+    /// Render this figure to Typst source using explicit [`plotato_export_typst::TypstExportOptions`].
+    pub fn to_typst_with_options(
+        &self,
+        options: plotato_export_typst::TypstExportOptions,
+    ) -> Result<String, PlotatoError> {
+        Ok(plotato_export_typst::render_typst_with_options(
+            &self.spec, options,
+        )?)
+    }
+
+    /// Render this figure as a Typst SVG passthrough fragment (`standalone = false`) or
+    /// standalone Typst document (`standalone = true`), preserving Plotato's vector SVG
+    /// text and mathtext metrics verbatim.
+    pub fn to_typst_svg_passthrough(&self, standalone: bool) -> Result<String, PlotatoError> {
+        Ok(plotato_export_typst::render_typst_svg_passthrough(
+            &self.spec, standalone,
+        )?)
+    }
+
     /// Save this figure to `path`, auto-dispatching on file extension:
     /// `.png`, `.svg`, `.pdf`, `.html`/`.htm`, `.typ`, or `.json`.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), PlotatoError> {

@@ -5397,10 +5397,27 @@ impl FigureHandle {
         self.impl_to_svg_with_backend(py, backend)
     }
 
-    pub fn to_typst(&self, py: Python<'_>) -> PyResult<String> {
+    #[pyo3(signature = (standalone = true, svg_passthrough = false))]
+    pub fn to_typst(
+        &self,
+        py: Python<'_>,
+        standalone: bool,
+        svg_passthrough: bool,
+    ) -> PyResult<String> {
         let spec = &self.spec;
-        py.detach(|| plotato_export_typst::render_typst(spec).map_err(|e| e.to_string()))
-            .map_err(PyRuntimeError::new_err)
+        let opts = plotato_export_typst::TypstExportOptions {
+            standalone,
+            svg_passthrough,
+        };
+        py.detach(|| {
+            plotato_export_typst::render_typst_with_options(spec, opts).map_err(|e| e.to_string())
+        })
+        .map_err(PyRuntimeError::new_err)
+    }
+
+    #[pyo3(signature = (standalone = false))]
+    pub fn to_typst_svg_passthrough(&self, py: Python<'_>, standalone: bool) -> PyResult<String> {
+        self.to_typst(py, standalone, true)
     }
 
     #[pyo3(signature = (compress = true))]
