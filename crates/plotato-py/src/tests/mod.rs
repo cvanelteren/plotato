@@ -4920,7 +4920,7 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
         assert!(svg.contains("<svg") && svg.contains("rx=\"3.50\""));
         let pdf = h.to_pdf(py, true).unwrap();
         assert!(pdf.as_bytes().starts_with(b"%PDF-"));
-        let typ = h.to_typst(py).unwrap();
+        let typ = h.to_typst(py, true, false).unwrap();
         assert!(typ.contains("CI + Mean"));
         let png = h.to_png(py, None).unwrap();
         assert!(png.as_bytes().starts_with(b"\x89PNG"));

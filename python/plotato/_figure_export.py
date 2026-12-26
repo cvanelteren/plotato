@@ -659,11 +659,38 @@ class _FigureExportMixin:
             return "typst"
         return get_backend()
 
-    def to_typst(self) -> str:
-        """Render the figure to a self-contained Typst source string."""
-        with self._export_text_mode_context(backend="typst"):
+    def to_typst(
+        self,
+        standalone: bool = True,
+        svg_passthrough: bool = False,
+    ) -> str:
+        """Render the figure to a Typst source string.
+
+        Parameters
+        ----------
+        standalone : bool, default True
+            When ``True``, emit a standalone Typst document with ``#set page(...)``.
+            When ``False``, emit a self-contained ``#box(...)`` fragment suitable
+            for ``#include`` inside a host Typst document.
+        svg_passthrough : bool, default False
+            When ``True``, embed Plotato's complete vector SVG (including native
+            SVG text and mathtext) directly via ``#image(bytes(...), format: "svg")``
+            without stripping ``<text>`` elements or re-measuring glyph metrics.
+        """
+        eff_backend = "svg" if svg_passthrough else "typst"
+        with self._export_text_mode_context(backend=eff_backend):
             self._flush_guide_queue()
-            return self._handle.to_typst()
+            return self._handle.to_typst(
+                standalone=bool(standalone),
+                svg_passthrough=bool(svg_passthrough),
+            )
+
+    def to_typst_svg_passthrough(self, standalone: bool = False) -> str:
+        """Render a Typst SVG passthrough fragment (or standalone document).
+
+        Shorthand for ``fig.to_typst(standalone=standalone, svg_passthrough=True)``.
+        """
+        return self.to_typst(standalone=standalone, svg_passthrough=True)
 
     def to_svg(self, backend: BackendName | str | None = None) -> str:
         """Render the figure to a vector SVG markup string.

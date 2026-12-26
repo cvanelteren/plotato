@@ -87,7 +87,7 @@ pub use plotato_core::{
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
-pub use plotato_export_typst::{TypstBackend, TypstError};
+pub use plotato_export_typst::{TypstBackend, TypstError, TypstExportOptions};
 pub use plotato_layout::{
     CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
     DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LayoutError, LayoutResult, LintError, Rect,
@@ -98,8 +98,9 @@ pub use plotato_render_wgpu::{
 };
 pub use plotato_style::{
     Color, ColorCycle, Colormap, CvdPairConflict, CvdType, FontWeight, HatchPattern,
-    JOURNAL_PRESET_NAMES, JournalPreset, LineStyle, MM_PER_INCH, MarkerShape, SpineVisibility,
-    StyleError, TextAlign, Theme, TickDirection, check_palette_cvd, parse_color,
+    JOURNAL_PRESET_NAMES, JournalPreset, LineStyle, MM_PER_INCH, MarkerShape, PaletteDef,
+    PaletteKind, PaletteMetrics, SpineVisibility, StyleError, TextAlign, Theme, TickDirection,
+    all_palettes, check_palette_cvd, curated_palette_names, lookup_palette, parse_color,
     parse_color_with_cycle, perceptual_delta_e, register_font_bytes, register_font_dir,
     register_font_file, registered_font_paths, simulate_cvd_hex, simulate_cvd_rgb,
     simulate_cvd_rgb_f64, simulate_cvd_rgba_buffer, try_simulate_cvd_hex, try_simulate_cvd_rgb,

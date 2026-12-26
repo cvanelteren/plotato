@@ -12,6 +12,9 @@ use resvg::tiny_skia::{FillRule, LineCap, LineJoin, Mask, PathBuilder, Pixmap, S
 use crate::WgpuError;
 use crate::text::TextLabel;
 
+use super::hatch::{
+    fill_path_with_hatch, fill_rect_with_hatch, resolve_hatch, resolve_hatch_color,
+};
 use super::primitives::{
     DirectMapper, build_ellipse_path, build_rounded_rect_path, fill_and_stroke_rect_px,
     flush_labels_to_pixmap, make_stroke, series_zorder, solid_paint, stroke_segment,
@@ -40,6 +43,7 @@ fn render_single_ref_patch_direct(
             alpha,
             edgecolor,
             linewidth,
+            hatch,
             ..
         } => {
             let y0 = mapper.map_y_px(*ymin);
@@ -50,20 +54,51 @@ fn render_single_ref_patch_direct(
                 let lw = linewidth.unwrap_or(theme.patch_linewidth);
                 let eff_ec = if lw > 0.0 { *edgecolor } else { None };
                 let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+                let (rx, ry, rw, rh) = (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+                let eff_hatch = resolve_hatch(*hatch, plotato_style::HatchPattern::None);
                 fill_and_stroke_rect_px(
                     pixmap,
-                    x0.min(x1),
-                    y0.min(y1),
-                    (x1 - x0).abs(),
-                    (y1 - y0).abs(),
+                    rx,
+                    ry,
+                    rw,
+                    rh,
                     *color,
                     fill_alpha,
-                    eff_ec,
+                    if eff_hatch.is_none() { eff_ec } else { None },
                     (lw as f32) * scale,
                     *alpha,
                     true,
                     Some(clip_mask),
                 );
+                if !eff_hatch.is_none() {
+                    let hc = resolve_hatch_color(*color, fill_alpha, eff_ec, theme);
+                    fill_rect_with_hatch(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        eff_hatch,
+                        hc,
+                        *alpha,
+                        scale,
+                        Some(clip_mask),
+                    );
+                    fill_and_stroke_rect_px(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        plotato_style::Color::TRANSPARENT,
+                        0.0,
+                        eff_ec,
+                        (lw as f32) * scale,
+                        *alpha,
+                        true,
+                        Some(clip_mask),
+                    );
+                }
             }
         }
         PatchSpec::VSpan {
@@ -75,6 +110,7 @@ fn render_single_ref_patch_direct(
             alpha,
             edgecolor,
             linewidth,
+            hatch,
             ..
         } => {
             let x0 = mapper.map_x_px(*xmin);
@@ -85,20 +121,51 @@ fn render_single_ref_patch_direct(
                 let lw = linewidth.unwrap_or(theme.patch_linewidth);
                 let eff_ec = if lw > 0.0 { *edgecolor } else { None };
                 let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+                let (rx, ry, rw, rh) = (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+                let eff_hatch = resolve_hatch(*hatch, plotato_style::HatchPattern::None);
                 fill_and_stroke_rect_px(
                     pixmap,
-                    x0.min(x1),
-                    y0.min(y1),
-                    (x1 - x0).abs(),
-                    (y1 - y0).abs(),
+                    rx,
+                    ry,
+                    rw,
+                    rh,
                     *color,
                     fill_alpha,
-                    eff_ec,
+                    if eff_hatch.is_none() { eff_ec } else { None },
                     (lw as f32) * scale,
                     *alpha,
                     true,
                     Some(clip_mask),
                 );
+                if !eff_hatch.is_none() {
+                    let hc = resolve_hatch_color(*color, fill_alpha, eff_ec, theme);
+                    fill_rect_with_hatch(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        eff_hatch,
+                        hc,
+                        *alpha,
+                        scale,
+                        Some(clip_mask),
+                    );
+                    fill_and_stroke_rect_px(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        plotato_style::Color::TRANSPARENT,
+                        0.0,
+                        eff_ec,
+                        (lw as f32) * scale,
+                        *alpha,
+                        true,
+                        Some(clip_mask),
+                    );
+                }
             }
         }
         PatchSpec::HLine {
@@ -212,6 +279,7 @@ fn render_single_shape_patch_direct(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             if let (Some((x0, y0)), Some((x1, y1))) = (
@@ -219,20 +287,50 @@ fn render_single_shape_patch_direct(
                 mapper.map_point_px(*x + *width, *y + *height),
             ) {
                 let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                let (rx, ry, rw, rh) = (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                 fill_and_stroke_rect_px(
                     pixmap,
-                    x0.min(x1),
-                    y0.min(y1),
-                    (x1 - x0).abs(),
-                    (y1 - y0).abs(),
+                    rx,
+                    ry,
+                    rw,
+                    rh,
                     *facecolor,
                     fill_alpha,
-                    *edgecolor,
+                    if hatch.is_none() { *edgecolor } else { None },
                     (*edgewidth as f32) * scale,
                     *alpha,
                     true,
                     Some(clip_mask),
                 );
+                if !hatch.is_none() {
+                    let hc = resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
+                    fill_rect_with_hatch(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        *hatch,
+                        hc,
+                        *alpha,
+                        scale,
+                        Some(clip_mask),
+                    );
+                    fill_and_stroke_rect_px(
+                        pixmap,
+                        rx,
+                        ry,
+                        rw,
+                        rh,
+                        plotato_style::Color::TRANSPARENT,
+                        0.0,
+                        *edgecolor,
+                        (*edgewidth as f32) * scale,
+                        *alpha,
+                        true,
+                        Some(clip_mask),
+                    );
+                }
             }
         }
         PatchSpec::Circle {
@@ -243,6 +341,7 @@ fn render_single_shape_patch_direct(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             if let (Some((px, py)), Some((rx_px_pt, _)), Some((_, ry_px_pt))) = (
@@ -261,6 +360,18 @@ fn render_single_shape_patch_direct(
                             &paint,
                             FillRule::Winding,
                             Transform::identity(),
+                            Some(clip_mask),
+                        );
+                    }
+                    if !hatch.is_none() {
+                        let hc = resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
+                        fill_path_with_hatch(
+                            pixmap,
+                            &path,
+                            *hatch,
+                            hc,
+                            *alpha,
+                            scale,
                             Some(clip_mask),
                         );
                     }
@@ -292,6 +403,7 @@ fn render_single_shape_patch_direct(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             let mapped: Vec<(f32, f32)> = points
@@ -314,6 +426,18 @@ fn render_single_shape_patch_direct(
                             &paint,
                             FillRule::Winding,
                             Transform::identity(),
+                            Some(clip_mask),
+                        );
+                    }
+                    if !hatch.is_none() {
+                        let hc = resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
+                        fill_path_with_hatch(
+                            pixmap,
+                            &path,
+                            *hatch,
+                            hc,
+                            *alpha,
+                            scale,
                             Some(clip_mask),
                         );
                     }
@@ -615,6 +739,7 @@ where
                     pixmap,
                     spec,
                     &ax.series[idx],
+                    ax.config.hatch,
                     mapper,
                     theme,
                     scale,

@@ -1,6 +1,10 @@
 use crate::SvgError;
 use crate::util::{push_opacity_attr, push_text, resolve_vmin_vmax};
 use glam::Vec3;
+use plotato_core::depth3d::{
+    DepthTri3D, split_intersecting_triangles_3d, split_segment_against_triangles_3d,
+    tri_depth_at_screen_pt,
+};
 use plotato_core::{
     AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize,
 };
@@ -312,91 +316,316 @@ pub fn render_axes_3d(
         push_3d_line(out, &mapper, a, b, edge_col, edge_lw, edge_col.a);
     }
 
-    // 3. Collect and depth-sort all 3D series primitives
+    // 3. Collect and depth-sort all 3D series primitives.
+    // When multiple solid surfaces/meshes or lines+solids coexist, split intersecting 3D
+    // triangles along their exact 3D intersection lines and split piercing 3D line segments
+    // so vector SVG renders accurate occlusion seams with zero popping or z-fighting.
     let mut prims: Vec<Prim3D> = Vec::new();
     let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize();
 
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                wireframe,
-                alpha,
-                ..
-            } => {
-                collect_surface_3d(
-                    &mut prims, &mapper, spec, x, y, z, *nrows, *ncols, colormap, *vmin, *vmax,
-                    *wireframe, *alpha, light_dir,
-                )?;
-            }
-            SeriesSpec::Mesh3D {
-                vertices,
-                indices,
-                vertex_colors,
-                face_color,
-                alpha,
-                ..
-            } => {
-                collect_mesh_3d(
-                    &mut prims,
-                    &mapper,
+    let solid_series_count = ax
+        .series
+        .iter()
+        .filter(|s| matches!(s, SeriesSpec::Surface3D { .. } | SeriesSpec::Mesh3D { .. }))
+        .count();
+    let has_scatter_or_line = ax
+        .series
+        .iter()
+        .any(|s| matches!(s, SeriesSpec::Scatter3D { .. } | SeriesSpec::Line3D { .. }));
+    let use_depth_splitting = solid_series_count >= 2;
+
+    if use_depth_splitting {
+        #[derive(Clone)]
+        struct TriMeta {
+            fill: Color,
+            stroke: Option<(Color, f64)>,
+            alpha: f32,
+        }
+        let mut raw_tris: Vec<DepthTri3D<TriMeta>> = Vec::new();
+        for (series_id, series) in ax.series.iter().enumerate() {
+            match series {
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    colormap,
+                    vmin,
+                    vmax,
+                    wireframe,
+                    alpha,
+                    ..
+                } => {
+                    collect_surface_3d_tris(
+                        &mut raw_tris,
+                        series_id,
+                        &mapper,
+                        spec,
+                        x,
+                        y,
+                        z,
+                        *nrows,
+                        *ncols,
+                        colormap,
+                        *vmin,
+                        *vmax,
+                        *wireframe,
+                        *alpha,
+                        light_dir,
+                        |fill, stroke, alpha| TriMeta {
+                            fill,
+                            stroke,
+                            alpha,
+                        },
+                    )?;
+                }
+                SeriesSpec::Mesh3D {
                     vertices,
                     indices,
-                    vertex_colors.as_deref(),
-                    *face_color,
-                    *alpha,
-                    light_dir,
-                );
+                    vertex_colors,
+                    face_color,
+                    alpha,
+                    ..
+                } => {
+                    collect_mesh_3d_tris(
+                        &mut raw_tris,
+                        series_id,
+                        &mapper,
+                        vertices,
+                        indices,
+                        vertex_colors.as_deref(),
+                        *face_color,
+                        *alpha,
+                        light_dir,
+                        |fill, stroke, alpha| TriMeta {
+                            fill,
+                            stroke,
+                            alpha,
+                        },
+                    );
+                }
+                _ => {}
             }
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                collect_scatter_3d(
-                    &mut prims,
-                    &mapper,
-                    spec,
+        }
+        let split_tris = split_intersecting_triangles_3d(raw_tris);
+        let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> =
+            Vec::with_capacity(split_tris.len());
+        for tri in &split_tris {
+            let p0 = mapper.project_norm(tri.verts[0]);
+            let p1 = mapper.project_norm(tri.verts[1]);
+            let p2 = mapper.project_norm(tri.verts[2]);
+            let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+            let opaque = tri.meta.fill.a * tri.meta.alpha >= 0.99;
+            proj_tris.push((p0, p1, p2, depth, opaque));
+            prims.push(Prim3D {
+                depth,
+                kind: PrimKind::Tri {
+                    pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                    fill: tri.meta.fill,
+                    stroke: tri.meta.stroke,
+                    alpha: tri.meta.alpha,
+                },
+            });
+        }
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Scatter3D {
                     x,
                     y,
                     z,
                     sizes,
-                    *color,
-                    c_values.as_deref(),
-                    colormap.as_deref(),
-                    *vmin,
-                    *vmax,
-                    *alpha,
-                    theme,
-                )?;
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    let start = prims.len();
+                    collect_scatter_3d(
+                        &mut prims,
+                        &mapper,
+                        spec,
+                        x,
+                        y,
+                        z,
+                        sizes,
+                        *color,
+                        c_values.as_deref(),
+                        colormap.as_deref(),
+                        *vmin,
+                        *vmax,
+                        *alpha,
+                        theme,
+                    )?;
+                    adjust_scatter_depths_against_tris(&mut prims[start..], &proj_tris);
+                }
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    collect_line_3d_split(
+                        &mut prims,
+                        &mapper,
+                        x,
+                        y,
+                        z,
+                        *color,
+                        *linewidth,
+                        *alpha,
+                        &split_tris,
+                    );
+                }
+                _ => {}
             }
-            SeriesSpec::Line3D {
-                x,
-                y,
-                z,
-                color,
-                linewidth,
-                alpha,
-                ..
-            } => {
-                collect_line_3d(&mut prims, &mapper, x, y, z, *color, *linewidth, *alpha);
+        }
+    } else {
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    colormap,
+                    vmin,
+                    vmax,
+                    wireframe,
+                    alpha,
+                    ..
+                } => {
+                    collect_surface_3d(
+                        &mut prims, &mapper, spec, x, y, z, *nrows, *ncols, colormap, *vmin, *vmax,
+                        *wireframe, *alpha, light_dir,
+                    )?;
+                }
+                SeriesSpec::Mesh3D {
+                    vertices,
+                    indices,
+                    vertex_colors,
+                    face_color,
+                    alpha,
+                    ..
+                } => {
+                    collect_mesh_3d(
+                        &mut prims,
+                        &mapper,
+                        vertices,
+                        indices,
+                        vertex_colors.as_deref(),
+                        *face_color,
+                        *alpha,
+                        light_dir,
+                    );
+                }
+                SeriesSpec::Scatter3D {
+                    x,
+                    y,
+                    z,
+                    sizes,
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    collect_scatter_3d(
+                        &mut prims,
+                        &mapper,
+                        spec,
+                        x,
+                        y,
+                        z,
+                        sizes,
+                        *color,
+                        c_values.as_deref(),
+                        colormap.as_deref(),
+                        *vmin,
+                        *vmax,
+                        *alpha,
+                        theme,
+                    )?;
+                }
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    collect_line_3d(&mut prims, &mapper, x, y, z, *color, *linewidth, *alpha);
+                }
+                _ => {}
             }
-            _ => {}
+        }
+        // When a single solid surface/mesh coexists with Scatter3D, refine scatter depth
+        // against the exact barycentric depth of any covering surface quad/triangle.
+        if solid_series_count == 1 && has_scatter_or_line {
+            let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> = Vec::new();
+            for series in &ax.series {
+                if let SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    alpha,
+                    ..
+                } = series
+                {
+                    collect_surface_proj_tris(
+                        &mut proj_tris,
+                        &mapper,
+                        x,
+                        y,
+                        z,
+                        *nrows,
+                        *ncols,
+                        *alpha >= 0.99,
+                    );
+                } else if let SeriesSpec::Mesh3D {
+                    vertices,
+                    indices,
+                    face_color,
+                    alpha,
+                    ..
+                } = series
+                {
+                    let opaque = face_color.a * *alpha >= 0.99;
+                    for &[i0, i1, i2] in indices {
+                        if let (Some(&v0), Some(&v1), Some(&v2)) = (
+                            vertices.get(i0 as usize),
+                            vertices.get(i1 as usize),
+                            vertices.get(i2 as usize),
+                        ) && let (Some(n0), Some(n1), Some(n2)) = (
+                            mapper.to_norm(v0[0], v0[1], v0[2]),
+                            mapper.to_norm(v1[0], v1[1], v1[2]),
+                            mapper.to_norm(v2[0], v2[1], v2[2]),
+                        ) {
+                            let p0 = mapper.project_norm(n0);
+                            let p1 = mapper.project_norm(n1);
+                            let p2 = mapper.project_norm(n2);
+                            let d = (p0[2] + p1[2] + p2[2]) / 3.0;
+                            proj_tris.push((p0, p1, p2, d, opaque));
+                        }
+                    }
+                }
+            }
+            if !proj_tris.is_empty() {
+                adjust_scatter_depths_against_tris(&mut prims, &proj_tris);
+            }
         }
     }
 
@@ -990,6 +1219,269 @@ fn collect_line_3d(
                         alpha,
                     },
                 });
+            }
+            prev = Some(cur);
+        } else {
+            prev = None;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
+    out: &mut Vec<DepthTri3D<M>>,
+    series_id: usize,
+    mapper: &Mapper3D<'_>,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    wireframe: bool,
+    alpha: f32,
+    light_dir: Vec3,
+    make_meta: F,
+) -> Result<(), SvgError> {
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+    let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
+        let idx = r * ncols + c;
+        if is_1d {
+            (x[c], y[r], z[idx])
+        } else {
+            (x[idx], y[idx], z[idx])
+        }
+    };
+    for r in 0..(nrows - 1) {
+        for c in 0..(ncols - 1) {
+            let (x0, y0, z0) = get_xyz(r, c);
+            let (x1, y1, z1) = get_xyz(r, c + 1);
+            let (x2, y2, z2) = get_xyz(r + 1, c + 1);
+            let (x3, y3, z3) = get_xyz(r + 1, c);
+            let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
+                mapper.to_norm(x0, y0, z0),
+                mapper.to_norm(x1, y1, z1),
+                mapper.to_norm(x2, y2, z2),
+                mapper.to_norm(x3, y3, z3),
+            ) else {
+                continue;
+            };
+            let mean_z = 0.25 * (z0 + z1 + z2 + z3);
+            let base_col = cmap.sample(mapper.color_norm.normalize(mean_z, lo, hi));
+            let normal = (n2 - n0).cross(n3 - n1);
+            let shaded = shade_lambert(base_col, normal, light_dir);
+            let stroke = if wireframe {
+                Some((Color::from_rgba8(30, 34, 42, 165), 0.45))
+            } else if alpha >= 0.99 {
+                Some((shaded, 0.25))
+            } else {
+                None
+            };
+            let meta = make_meta(shaded, stroke, alpha);
+            out.push(DepthTri3D {
+                verts: [n0, n1, n2],
+                series_id,
+                meta: meta.clone(),
+            });
+            out.push(DepthTri3D {
+                verts: [n0, n2, n3],
+                series_id,
+                meta,
+            });
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_mesh_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> M>(
+    out: &mut Vec<DepthTri3D<M>>,
+    series_id: usize,
+    mapper: &Mapper3D<'_>,
+    vertices: &[[f64; 3]],
+    indices: &[[u32; 3]],
+    vertex_colors: Option<&[Color]>,
+    face_color: Color,
+    alpha: f32,
+    light_dir: Vec3,
+    make_meta: F,
+) {
+    for &[i0, i1, i2] in indices {
+        let (Some(&v0), Some(&v1), Some(&v2)) = (
+            vertices.get(i0 as usize),
+            vertices.get(i1 as usize),
+            vertices.get(i2 as usize),
+        ) else {
+            continue;
+        };
+        let (Some(n0), Some(n1), Some(n2)) = (
+            mapper.to_norm(v0[0], v0[1], v0[2]),
+            mapper.to_norm(v1[0], v1[1], v1[2]),
+            mapper.to_norm(v2[0], v2[1], v2[2]),
+        ) else {
+            continue;
+        };
+        let base_col = if let Some(vc) = vertex_colors
+            && let (Some(c0), Some(c1), Some(c2)) = (
+                vc.get(i0 as usize),
+                vc.get(i1 as usize),
+                vc.get(i2 as usize),
+            ) {
+            Color::rgba(
+                (c0.r + c1.r + c2.r) / 3.0,
+                (c0.g + c1.g + c2.g) / 3.0,
+                (c0.b + c1.b + c2.b) / 3.0,
+                (c0.a + c1.a + c2.a) / 3.0,
+            )
+        } else {
+            face_color
+        };
+        let normal = (n1 - n0).cross(n2 - n0);
+        let shaded = shade_lambert(base_col, normal, light_dir);
+        let stroke = if alpha >= 0.99 {
+            Some((shaded, 0.25))
+        } else {
+            None
+        };
+        out.push(DepthTri3D {
+            verts: [n0, n1, n2],
+            series_id,
+            meta: make_meta(shaded, stroke, alpha),
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_surface_proj_tris(
+    out: &mut Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)>,
+    mapper: &Mapper3D<'_>,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    opaque: bool,
+) {
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+        return;
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return;
+    }
+    let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
+        let idx = r * ncols + c;
+        if is_1d {
+            (x[c], y[r], z[idx])
+        } else {
+            (x[idx], y[idx], z[idx])
+        }
+    };
+    for r in 0..(nrows - 1) {
+        for c in 0..(ncols - 1) {
+            let (x0, y0, z0) = get_xyz(r, c);
+            let (x1, y1, z1) = get_xyz(r, c + 1);
+            let (x2, y2, z2) = get_xyz(r + 1, c + 1);
+            let (x3, y3, z3) = get_xyz(r + 1, c);
+            let (Some(n0), Some(n1), Some(n2), Some(n3)) = (
+                mapper.to_norm(x0, y0, z0),
+                mapper.to_norm(x1, y1, z1),
+                mapper.to_norm(x2, y2, z2),
+                mapper.to_norm(x3, y3, z3),
+            ) else {
+                continue;
+            };
+            let p0 = mapper.project_norm(n0);
+            let p1 = mapper.project_norm(n1);
+            let p2 = mapper.project_norm(n2);
+            let p3 = mapper.project_norm(n3);
+            let quad_depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
+            out.push((p0, p1, p2, quad_depth, opaque));
+            out.push((p0, p2, p3, quad_depth, opaque));
+        }
+    }
+}
+
+fn adjust_scatter_depths_against_tris(
+    prims: &mut [Prim3D],
+    proj_tris: &[([f64; 3], [f64; 3], [f64; 3], f64, bool)],
+) {
+    for prim in prims.iter_mut() {
+        let PrimKind::Point { p, .. } = prim.kind else {
+            continue;
+        };
+        let pt_z = prim.depth;
+        let mut occluded_max = f64::NEG_INFINITY;
+        let mut in_front_min = f64::INFINITY;
+        for &(p0, p1, p2, sort_d, _opaque) in proj_tris {
+            if let Some(tri_z) = tri_depth_at_screen_pt(p0, p1, p2, p[0], p[1]) {
+                if tri_z + 1e-4 < pt_z {
+                    // Surface is closer to the camera than this scatter point: draw point BEFORE surface.
+                    occluded_max = occluded_max.max(sort_d);
+                } else if pt_z + 1e-4 < tri_z {
+                    // Scatter point is closer to the camera than this surface: draw point AFTER surface.
+                    in_front_min = in_front_min.min(sort_d);
+                }
+            }
+        }
+        if occluded_max.is_finite() && prim.depth <= occluded_max {
+            prim.depth = occluded_max + 1e-4;
+        } else if !occluded_max.is_finite()
+            && in_front_min.is_finite()
+            && prim.depth >= in_front_min
+        {
+            prim.depth = in_front_min - 1e-4;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_line_3d_split<M>(
+    prims: &mut Vec<Prim3D>,
+    mapper: &Mapper3D<'_>,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    color: Color,
+    linewidth: f64,
+    alpha: f32,
+    tris: &[DepthTri3D<M>],
+) {
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 2 || linewidth <= 0.0 {
+        return;
+    }
+    let mut prev: Option<Vec3> = None;
+    for i in 0..n {
+        if let Some(cur) = mapper.to_norm(x[i], y[i], z[i]) {
+            if let Some(p0) = prev {
+                for (sa, sb) in split_segment_against_triangles_3d(p0, cur, tris) {
+                    let pa = mapper.project_norm(sa);
+                    let pb = mapper.project_norm(sb);
+                    prims.push(Prim3D {
+                        depth: 0.5 * (pa[2] + pb[2]),
+                        kind: PrimKind::Line {
+                            p0: [pa[0], pa[1]],
+                            p1: [pb[0], pb[1]],
+                            color,
+                            width: linewidth,
+                            alpha,
+                        },
+                    });
+                }
             }
             prev = Some(cur);
         } else {

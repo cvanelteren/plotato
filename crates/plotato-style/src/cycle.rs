@@ -56,7 +56,11 @@ impl ColorCycle {
             "okabe-ito" => "okabe_ito",
             other => other,
         };
-        let Some(entries) = catalog::lookup_cycle(lookup) else {
+        let entries = if let Some(entries) = catalog::lookup_cycle(lookup) {
+            entries
+        } else if let Some(pal) = crate::palettes::lookup_palette(lookup) {
+            pal.colors
+        } else {
             return Err(StyleError::UnknownCycle(name.to_string()));
         };
         let colors = entries

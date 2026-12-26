@@ -15,9 +15,13 @@
 //! pipeline in [`crate::cpu`].
 
 mod axes;
+mod geo;
 mod guides;
+mod hatch;
 mod patches;
+mod polar;
 mod primitives;
+mod scene3d;
 mod series_1d;
 mod series_2d;
 
@@ -25,7 +29,7 @@ use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, LegendSwatchKind, PatchSpec, ScaleKind, SeriesSpec,
 };
 use plotato_layout::{LayoutResult, PositionedText, Rect};
-use plotato_style::{HatchPattern, Theme, pt_to_px};
+use plotato_style::{Theme, pt_to_px};
 use resvg::tiny_skia::{Mask, Pixmap};
 
 use crate::text::TextLabel;
@@ -34,9 +38,14 @@ use crate::{RgbaImage, WgpuError};
 pub(crate) use series_2d::downsample_rgba_coverage;
 
 use axes::render_axes_direct;
+use geo::{
+    GeoDirectOptions, is_geo_patch_supported, is_geo_series_supported, render_axes_geo_direct,
+};
 use guides::{render_colorbar_direct, render_legend_direct};
 use patches::render_single_annotation_direct;
+use polar::{is_polar_series_supported, render_axes_polar_direct};
 use primitives::{flush_labels_to_pixmap, push_positioned_label, to_skia_color};
+use scene3d::{is_3d_series_supported, render_axes_3d_direct};
 
 pub(super) const COLORBAR_STOPS: usize = 32;
 pub(super) const DENSE_BEVEL_THRESHOLD: usize = 2_000;
@@ -56,19 +65,28 @@ pub(super) fn is_inside_rect(pt: &PositionedText, pb: Rect) -> bool {
 
 #[inline]
 fn is_patch_supported(patch: &PatchSpec) -> bool {
-    match patch {
-        PatchSpec::HLine { .. } | PatchSpec::VLine { .. } | PatchSpec::Arrow { .. } => true,
-        PatchSpec::HSpan { hatch, .. }
-        | PatchSpec::VSpan { hatch, .. }
-        | PatchSpec::Rect { hatch, .. }
-        | PatchSpec::Circle { hatch, .. }
-        | PatchSpec::Polygon { hatch, .. } => *hatch == HatchPattern::None,
-    }
+    matches!(
+        patch,
+        PatchSpec::HLine { .. }
+            | PatchSpec::VLine { .. }
+            | PatchSpec::Arrow { .. }
+            | PatchSpec::HSpan { .. }
+            | PatchSpec::VSpan { .. }
+            | PatchSpec::Rect { .. }
+            | PatchSpec::Circle { .. }
+            | PatchSpec::Polygon { .. }
+    )
 }
 
 fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) -> bool {
     match series {
-        SeriesSpec::Line { .. } => true,
+        SeriesSpec::Line { .. }
+        | SeriesSpec::Bar { .. }
+        | SeriesSpec::FillBetween { .. }
+        | SeriesSpec::Histogram { .. }
+        | SeriesSpec::BoxPlot { .. }
+        | SeriesSpec::ViolinPlot { .. }
+        | SeriesSpec::ErrorBar { .. } => true,
         SeriesSpec::Scatter {
             c_values, colormap, ..
         } => {
@@ -79,19 +97,15 @@ fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) ->
                 true
             }
         }
-        SeriesSpec::Bar { hatch, .. }
-        | SeriesSpec::FillBetween { hatch, .. }
-        | SeriesSpec::Histogram { hatch, .. } => *hatch == HatchPattern::None,
-        SeriesSpec::Image { colormap, .. } | SeriesSpec::QuadMesh { colormap, .. } => {
-            spec.resolve_colormap(colormap).is_ok()
-        }
+        SeriesSpec::Image { colormap, .. }
+        | SeriesSpec::QuadMesh { colormap, .. }
+        | SeriesSpec::Contour { colormap, .. } => spec.resolve_colormap(colormap).is_ok(),
         SeriesSpec::GeoRaster {
             rgba: Some(_),
             source_crs: None,
             affine: None,
             ..
         } => true,
-        SeriesSpec::ErrorBar { .. } => true,
         _ => false,
     }
 }
@@ -107,7 +121,6 @@ fn can_render_twin_axes_direct(spec: &FigureSpec, theme: &Theme, twin: &AxesSpec
         || !twin.extra_twins.is_empty()
         || !twin.config.secondary_axes.is_empty()
         || twin.external_image.is_some()
-        || twin.config.hatch != HatchPattern::None
     {
         return false;
     }
@@ -127,9 +140,7 @@ fn is_legend_swatch_supported(kind: &LegendSwatchKind) -> bool {
         LegendSwatchKind::Line { .. }
         | LegendSwatchKind::Marker { .. }
         | LegendSwatchKind::Patch => true,
-        LegendSwatchKind::Tuple(subs) => subs.iter().all(|s| {
-            s.hatch.is_none_or(|h| h == HatchPattern::None) && is_legend_swatch_supported(&s.kind)
-        }),
+        LegendSwatchKind::Tuple(subs) => subs.iter().all(|s| is_legend_swatch_supported(&s.kind)),
     }
 }
 
@@ -144,11 +155,6 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
             return false;
         };
 
-        // Cartesian 2D only (rejects 3D, Polar, Geo, Globe3D, WCS, Taylor, etc.)
-        if !matches!(ax.projection, AxesProjection::Cartesian2D) {
-            return false;
-        }
-
         // Reject unsupported nested/auxiliary axes structures or external image overlays
         if !ax.panels.is_empty()
             || !al.panels.is_empty()
@@ -161,46 +167,97 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
             return false;
         }
 
-        // Validate twin_x, twin_y, and extra_twins layout alignment & eligibility
-        if ax.twin_x.is_some() != al.twin_x.is_some()
-            || ax.twin_y.is_some() != al.twin_y.is_some()
-            || ax.extra_twins.len() != al.extra_twins.len()
-        {
-            return false;
-        }
-        if let Some(tx) = ax.twin_x.as_deref()
-            && !can_render_twin_axes_direct(spec, &layout.theme, tx)
-        {
-            return false;
-        }
-        if let Some(ty) = ax.twin_y.as_deref()
-            && !can_render_twin_axes_direct(spec, &layout.theme, ty)
-        {
-            return false;
-        }
-        for twin in &ax.extra_twins {
-            if !can_render_twin_axes_direct(spec, &layout.theme, twin) {
-                return false;
+        match &ax.projection {
+            AxesProjection::Cartesian2D => {
+                // Validate twin_x, twin_y, and extra_twins layout alignment & eligibility
+                if ax.twin_x.is_some() != al.twin_x.is_some()
+                    || ax.twin_y.is_some() != al.twin_y.is_some()
+                    || ax.extra_twins.len() != al.extra_twins.len()
+                {
+                    return false;
+                }
+                if let Some(tx) = ax.twin_x.as_deref()
+                    && !can_render_twin_axes_direct(spec, &layout.theme, tx)
+                {
+                    return false;
+                }
+                if let Some(ty) = ax.twin_y.as_deref()
+                    && !can_render_twin_axes_direct(spec, &layout.theme, ty)
+                {
+                    return false;
+                }
+                for twin in &ax.extra_twins {
+                    if !can_render_twin_axes_direct(spec, &layout.theme, twin) {
+                        return false;
+                    }
+                }
+                if !ax.patches.iter().all(is_patch_supported) {
+                    return false;
+                }
+                if !is_supported_scale(&ax.config.xscale) || !is_supported_scale(&ax.config.yscale)
+                {
+                    return false;
+                }
+                if !ax
+                    .series
+                    .iter()
+                    .all(|s| is_series_supported(spec, &layout.theme, s))
+                {
+                    return false;
+                }
             }
-        }
-
-        // Reject axes-level or patch-level hatches
-        if ax.config.hatch != HatchPattern::None || !ax.patches.iter().all(is_patch_supported) {
-            return false;
-        }
-
-        // Supported Cartesian scales only
-        if !is_supported_scale(&ax.config.xscale) || !is_supported_scale(&ax.config.yscale) {
-            return false;
-        }
-
-        // Strict series allowlist
-        if !ax
-            .series
-            .iter()
-            .all(|s| is_series_supported(spec, &layout.theme, s))
-        {
-            return false;
+            AxesProjection::Polar => {
+                if ax.twin_x.is_some()
+                    || ax.twin_y.is_some()
+                    || !ax.extra_twins.is_empty()
+                    || !ax.patches.is_empty()
+                    || !ax.annotations.is_empty()
+                {
+                    return false;
+                }
+                if !ax
+                    .series
+                    .iter()
+                    .all(|s| is_polar_series_supported(spec, &layout.theme, s))
+                {
+                    return false;
+                }
+            }
+            AxesProjection::Geo { .. } => {
+                if ax.twin_x.is_some()
+                    || ax.twin_y.is_some()
+                    || !ax.extra_twins.is_empty()
+                    || !ax.annotations.is_empty()
+                    || !ax.patches.iter().all(is_geo_patch_supported)
+                {
+                    return false;
+                }
+                if !ax
+                    .series
+                    .iter()
+                    .all(|s| is_geo_series_supported(spec, &layout.theme, s))
+                {
+                    return false;
+                }
+            }
+            AxesProjection::ThreeD(_) => {
+                if ax.twin_x.is_some()
+                    || ax.twin_y.is_some()
+                    || !ax.extra_twins.is_empty()
+                    || !ax.patches.is_empty()
+                    || !ax.annotations.is_empty()
+                {
+                    return false;
+                }
+                if !ax
+                    .series
+                    .iter()
+                    .all(|s| is_3d_series_supported(spec, &layout.theme, s))
+                {
+                    return false;
+                }
+            }
+            _ => return false,
         }
     }
 
@@ -214,13 +271,6 @@ pub fn can_render_direct_cpu(spec: &FigureSpec, layout: &LayoutResult) -> bool {
     // Legends
     for leg in &layout.legends {
         for item in &leg.items {
-            let eff_hatch = item
-                .hatch
-                .or(item.entry.hatch)
-                .unwrap_or(HatchPattern::None);
-            if eff_hatch != HatchPattern::None {
-                return false;
-            }
             if !is_legend_swatch_supported(&item.entry.kind) {
                 return false;
             }
@@ -295,21 +345,126 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
     // 1. Axes
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
-            render_axes_direct(
-                &mut pixmap,
-                &mut clip_mask,
-                &mut labels,
-                spec,
-                ax,
-                al,
-                theme,
-                sx,
-                sy,
-                scale,
-                dpi,
-                &font_stack,
-                decimate_lines,
-            )?;
+            match &ax.projection {
+                AxesProjection::Cartesian2D => {
+                    render_axes_direct(
+                        &mut pixmap,
+                        &mut clip_mask,
+                        &mut labels,
+                        spec,
+                        ax,
+                        al,
+                        theme,
+                        sx,
+                        sy,
+                        scale,
+                        dpi,
+                        &font_stack,
+                        decimate_lines,
+                    )?;
+                }
+                AxesProjection::Polar => {
+                    render_axes_polar_direct(
+                        &mut pixmap,
+                        &mut clip_mask,
+                        &mut labels,
+                        spec,
+                        ax,
+                        al,
+                        theme,
+                        sx,
+                        sy,
+                        scale,
+                        dpi,
+                        &font_stack,
+                    )?;
+                }
+                AxesProjection::Geo {
+                    projection,
+                    show_coastlines,
+                    show_graticules,
+                    show_borders,
+                    show_rivers,
+                    ocean_color,
+                    land_color,
+                    center_lon,
+                    lonlim,
+                    latlim,
+                    boundinglat,
+                    lon_step,
+                    lat_step,
+                    show_labels,
+                    show_lon_labels,
+                    show_lat_labels,
+                    dms,
+                    show_lakes,
+                    round_boundary,
+                    show_minor_graticules,
+                    coast_color,
+                    border_color,
+                    river_color,
+                    lake_color,
+                    show_innerborders,
+                    innerborders_color,
+                } => {
+                    let opts = GeoDirectOptions {
+                        projection: *projection,
+                        show_coastlines: *show_coastlines,
+                        show_graticules: *show_graticules,
+                        show_borders: *show_borders,
+                        show_rivers: *show_rivers,
+                        ocean_color: *ocean_color,
+                        land_color: *land_color,
+                        center_lon: *center_lon,
+                        lonlim: *lonlim,
+                        latlim: *latlim,
+                        boundinglat: *boundinglat,
+                        lon_step: *lon_step,
+                        lat_step: *lat_step,
+                        show_labels: *show_labels,
+                        show_lon_labels: *show_lon_labels,
+                        show_lat_labels: *show_lat_labels,
+                        dms: *dms,
+                        show_lakes: *show_lakes,
+                        round_boundary: *round_boundary,
+                        show_minor_graticules: *show_minor_graticules,
+                        coast_color: *coast_color,
+                        border_color: *border_color,
+                        river_color: *river_color,
+                        lake_color: *lake_color,
+                        show_innerborders: *show_innerborders,
+                        innerborders_color: *innerborders_color,
+                    };
+                    render_axes_geo_direct(
+                        &mut pixmap,
+                        &mut clip_mask,
+                        &mut labels,
+                        spec,
+                        ax,
+                        al,
+                        &opts,
+                        theme,
+                        sx,
+                        sy,
+                        scale,
+                    )?;
+                }
+                AxesProjection::ThreeD(cam) => {
+                    render_axes_3d_direct(
+                        &mut pixmap,
+                        &mut labels,
+                        spec,
+                        ax,
+                        al,
+                        cam,
+                        theme,
+                        sx,
+                        sy,
+                        scale,
+                    )?;
+                }
+                _ => {}
+            }
         }
     }
 

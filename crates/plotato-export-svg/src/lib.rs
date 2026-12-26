@@ -143,6 +143,106 @@ pub fn render_svg_for_typst_underlay(
     render_svg_with_layout_and_mode(spec, layout, spec.text_mode)
 }
 
+fn layout_or_spec_contains_cjk(spec: &FigureSpec, layout: &LayoutResult) -> bool {
+    if spec
+        .suptitle
+        .as_deref()
+        .is_some_and(plotato_style::contains_cjk)
+    {
+        return true;
+    }
+    if spec
+        .annotations
+        .iter()
+        .any(|a| plotato_style::contains_cjk(&a.text))
+    {
+        return true;
+    }
+    if layout
+        .suptitle
+        .as_ref()
+        .is_some_and(|t| plotato_style::contains_cjk(&t.text))
+        || layout
+            .span_labels
+            .iter()
+            .any(|t| plotato_style::contains_cjk(&t.text))
+    {
+        return true;
+    }
+    for leg in &layout.legends {
+        if leg
+            .title
+            .as_ref()
+            .is_some_and(|t| plotato_style::contains_cjk(&t.text))
+            || leg
+                .items
+                .iter()
+                .any(|it| plotato_style::contains_cjk(&it.entry.label))
+        {
+            return true;
+        }
+    }
+    for cb in &layout.colorbars {
+        if cb
+            .label
+            .as_ref()
+            .is_some_and(|t| plotato_style::contains_cjk(&t.text))
+            || cb
+                .ticks
+                .major
+                .iter()
+                .any(|t| plotato_style::contains_cjk(&t.label))
+        {
+            return true;
+        }
+    }
+    for ax in &spec.axes {
+        if ax
+            .config
+            .title
+            .as_deref()
+            .is_some_and(plotato_style::contains_cjk)
+            || ax
+                .config
+                .xlabel
+                .as_deref()
+                .is_some_and(plotato_style::contains_cjk)
+            || ax
+                .config
+                .ylabel
+                .as_deref()
+                .is_some_and(plotato_style::contains_cjk)
+            || ax
+                .config
+                .zlabel
+                .as_deref()
+                .is_some_and(plotato_style::contains_cjk)
+            || ax
+                .annotations
+                .iter()
+                .any(|a| plotato_style::contains_cjk(&a.text))
+        {
+            return true;
+        }
+    }
+    for al in &layout.axes {
+        if al
+            .x_ticks
+            .major
+            .iter()
+            .any(|t| plotato_style::contains_cjk(&t.label))
+            || al
+                .y_ticks
+                .major
+                .iter()
+                .any(|t| plotato_style::contains_cjk(&t.label))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn render_svg_with_layout_and_mode(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -154,11 +254,16 @@ fn render_svg_with_layout_and_mode(
     let mut hatches = HatchRegistry::new();
     let mut body = String::with_capacity(8192);
 
-    let font_stack = if theme.font_families.is_empty() {
+    let mut font_stack = if theme.font_families.is_empty() {
         "TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif".to_string()
     } else {
         theme.font_families.join(", ")
     };
+    if layout_or_spec_contains_cjk(spec, layout) {
+        font_stack.push_str(
+            ", Noto Sans CJK SC, Noto Sans CJK JP, IBM Plex Sans JP, IBM Plex Sans TC, NanumSquare, PingFang SC, Hiragino Sans, Microsoft YaHei",
+        );
+    }
     let _svg_font_guard = util::ActiveSvgFontGuard::set(&font_stack);
     let _svg_text_mode_guard = util::ActiveSvgTextModeGuard::set(text_mode);
     body.push_str("<g font-family=\"");

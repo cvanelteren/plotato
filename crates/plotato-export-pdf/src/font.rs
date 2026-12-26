@@ -141,6 +141,7 @@ pub(crate) struct FontPack {
     fallback_sans: OnceLock<Option<LoadedFont>>,
     fallback_sans_italic: OnceLock<Option<LoadedFont>>,
     fallback_math: OnceLock<Option<LoadedFont>>,
+    fallback_cjk: OnceLock<Vec<LoadedFont>>,
 }
 
 impl FontPack {
@@ -161,6 +162,7 @@ impl FontPack {
             fallback_sans: OnceLock::new(),
             fallback_sans_italic: OnceLock::new(),
             fallback_math: OnceLock::new(),
+            fallback_cjk: OnceLock::new(),
         }
     }
 }
@@ -679,6 +681,74 @@ impl FontPack {
             .as_ref()
     }
 
+    fn fallback_cjk_fonts(&self) -> &[LoadedFont] {
+        fn push_family(
+            out: &mut Vec<LoadedFont>,
+            seen_families: &mut Vec<String>,
+            db: &fontdb::Database,
+            fam: &str,
+        ) {
+            if out.len() >= 16 || seen_families.iter().any(|s| s.eq_ignore_ascii_case(fam)) {
+                return;
+            }
+            if let Some(f) = query_family_face(db, fam, fontdb::Weight::NORMAL) {
+                seen_families.push(fam.to_string());
+                out.push(f);
+            }
+        }
+        self.fallback_cjk.get_or_init(|| {
+            let mut out = Vec::new();
+            let mut seen_families: Vec<String> = Vec::new();
+            if let Some(udb) = &self.user_db {
+                for face in udb.faces() {
+                    if let Some((fam, _)) = face.families.first() {
+                        push_family(&mut out, &mut seen_families, udb, fam);
+                    }
+                }
+            }
+            let sys_db = system_font_db();
+            for &cand in plotato_style::font_metrics::FALLBACK_CJK_CANDIDATES {
+                push_family(&mut out, &mut seen_families, sys_db, cand);
+            }
+            for face in sys_db.faces() {
+                if out.len() >= 16 {
+                    break;
+                }
+                if face.style != fontdb::Style::Normal || face.weight != fontdb::Weight::NORMAL {
+                    continue;
+                }
+                let Some((fam, _)) = face.families.first() else {
+                    continue;
+                };
+                let low = fam.to_ascii_lowercase();
+                let looks_cjk = low.contains("cjk")
+                    || low.contains("han")
+                    || low.contains("jp")
+                    || low.contains("kr")
+                    || low.contains("nanum")
+                    || low.contains("gothic")
+                    || low.contains("mincho")
+                    || low.contains("meiryo")
+                    || low.contains("pingfang")
+                    || low.contains("hiragino")
+                    || low.contains("malgun")
+                    || low.contains("yahei")
+                    || low.contains("simsun")
+                    || low.contains("simhei")
+                    || low.contains("wenquanyi")
+                    || low.contains("m+ ")
+                    || low.starts_with("ipa")
+                    || low.contains("takao")
+                    || low.contains("uming")
+                    || low.contains("ukai");
+                if looks_cjk {
+                    push_family(&mut out, &mut seen_families, sys_db, fam);
+                }
+            }
+            out
+        })
+    }
+
     fn pick_face_for_char_styled<'a>(
         &'a self,
         primary: &'a LoadedFont,
@@ -703,6 +773,13 @@ impl FontPack {
             && fb.has_char(ch)
         {
             return fb;
+        }
+        if !ch.is_ascii() {
+            for fb in self.fallback_cjk_fonts() {
+                if fb.has_char(ch) {
+                    return fb;
+                }
+            }
         }
         primary
     }
@@ -739,6 +816,13 @@ impl FontPack {
             && has_all(fb)
         {
             return fb;
+        }
+        if cluster.iter().any(|c| !c.is_ascii()) {
+            for fb in self.fallback_cjk_fonts() {
+                if has_all(fb) {
+                    return fb;
+                }
+            }
         }
         self.pick_face_for_char_styled(primary, cluster[0], italic)
     }

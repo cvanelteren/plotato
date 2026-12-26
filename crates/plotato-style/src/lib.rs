@@ -13,6 +13,7 @@ pub mod journal;
 pub mod mathtext;
 pub mod mathtext_layout;
 pub mod mhchem;
+pub mod palettes;
 pub mod theme;
 pub mod typst_metrics;
 
@@ -44,6 +45,10 @@ pub use mathtext_layout::{
     layout_mathtext, layout_mathtext_with_linespacing, layout_mathtext_with_linespacing_styled,
 };
 pub use mhchem::{expand_mhchem_in_text, format_chem_formula};
+pub use palettes::{
+    CURATED_PALETTES, PaletteDef, PaletteKind, PaletteMetrics, all_palettes, curated_palette_names,
+    lookup_palette,
+};
 pub use theme::{
     DEFAULT_LINESPACING, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape,
     SpineVisibility, TextAlign, TextVAlign, Theme, TickDirection, normalize_dash_pattern,
@@ -414,8 +419,45 @@ pub fn estimate_text_size_for_family_with_linespacing(
     )
 }
 
+/// Return `true` when `ch` is a fullwidth CJK ideograph, Kana, Hangul syllable,
+/// CJK symbol/punctuation, or fullwidth form (~1.0 em advance).
+#[inline]
+pub fn is_cjk_wide_char(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x1100..=0x11FF   // Hangul Jamo
+        | 0x2E80..=0x2FDF // CJK Radicals Supplement & Kangxi Radicals
+        | 0x2FF0..=0x303F // Ideographic Description & CJK Symbols and Punctuation
+        | 0x3040..=0x30FF // Hiragana & Katakana
+        | 0x3100..=0x31EF // Bopomofo, Hangul Compat Jamo, Kanbun, CJK Strokes
+        | 0x31F0..=0x33FF // Katakana Extensions, Enclosed CJK, CJK Compatibility
+        | 0x3400..=0x4DBF // CJK Unified Ideographs Extension A
+        | 0x4E00..=0x9FFF // CJK Unified Ideographs
+        | 0xA000..=0xA4CF // Yi Syllables & Radicals
+        | 0xAC00..=0xD7AF // Hangul Syllables
+        | 0xF900..=0xFAFF // CJK Compatibility Ideographs
+        | 0xFE10..=0xFE6F // Vertical & CJK Compatibility Forms
+        | 0xFF01..=0xFF60 // Fullwidth ASCII & Punctuation
+        | 0xFFE0..=0xFFE6 // Fullwidth Currency & Symbols
+        | 0x20000..=0x3FFFF // CJK Unified Ideographs Extensions B-G
+    )
+}
+
+/// Return `true` if `text` contains any CJK / fullwidth East Asian character.
+#[inline]
+pub fn contains_cjk(text: &str) -> bool {
+    text.chars().any(is_cjk_wide_char)
+}
+
 #[inline]
 pub(crate) fn heuristic_char_advance_em(ch: char) -> f64 {
+    if is_cjk_wide_char(ch) {
+        return 1.0;
+    }
+    if matches!(ch as u32, 0xFF61..=0xFFDC) {
+        // Halfwidth Katakana / Hangul forms
+        return 0.5;
+    }
     match ch {
         'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
         'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,

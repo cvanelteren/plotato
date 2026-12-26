@@ -707,6 +707,7 @@ pub struct PipelineSet {
     pub pipeline_markers: wgpu::RenderPipeline,
     pub pipeline_image: wgpu::RenderPipeline,
     pub pipeline_3d_solid: wgpu::RenderPipeline,
+    pub pipeline_3d_translucent: wgpu::RenderPipeline,
     pub pipeline_3d_line: wgpu::RenderPipeline,
     pub pipeline_3d_back_solid: wgpu::RenderPipeline,
     pub pipeline_3d_back_line: wgpu::RenderPipeline,
@@ -1397,6 +1398,17 @@ fn create_pipeline_set(
         cache: None,
     });
 
+    let solid_depth_bias = wgpu::DepthBiasState {
+        constant: 2,
+        slope_scale: 1.5,
+        clamp: 0.0,
+    };
+    let translucent_depth_bias = wgpu::DepthBiasState {
+        constant: 1,
+        slope_scale: 1.0,
+        clamp: 0.0,
+    };
+
     let pipeline_3d_solid = create_3d_pipeline(
         device,
         pipeline_layout_3d,
@@ -1406,6 +1418,21 @@ fn create_pipeline_set(
         wgpu::PrimitiveTopology::TriangleList,
         true,
         wgpu::CompareFunction::LessEqual,
+        solid_depth_bias,
+        &color_target,
+        multisample,
+    );
+
+    let pipeline_3d_translucent = create_3d_pipeline(
+        device,
+        pipeline_layout_3d,
+        shader_3d,
+        "plotato-3d-translucent",
+        "fs_lit",
+        wgpu::PrimitiveTopology::TriangleList,
+        false,
+        wgpu::CompareFunction::LessEqual,
+        translucent_depth_bias,
         &color_target,
         multisample,
     );
@@ -1419,6 +1446,7 @@ fn create_pipeline_set(
         wgpu::PrimitiveTopology::LineList,
         true,
         wgpu::CompareFunction::LessEqual,
+        wgpu::DepthBiasState::default(),
         &color_target,
         multisample,
     );
@@ -1432,6 +1460,7 @@ fn create_pipeline_set(
         wgpu::PrimitiveTopology::TriangleList,
         false,
         wgpu::CompareFunction::LessEqual,
+        wgpu::DepthBiasState::default(),
         &color_target,
         multisample,
     );
@@ -1445,6 +1474,7 @@ fn create_pipeline_set(
         wgpu::PrimitiveTopology::LineList,
         false,
         wgpu::CompareFunction::LessEqual,
+        wgpu::DepthBiasState::default(),
         &color_target,
         multisample,
     );
@@ -1526,6 +1556,7 @@ fn create_pipeline_set(
         pipeline_markers,
         pipeline_image,
         pipeline_3d_solid,
+        pipeline_3d_translucent,
         pipeline_3d_line,
         pipeline_3d_back_solid,
         pipeline_3d_back_line,
@@ -1543,6 +1574,7 @@ fn create_3d_pipeline(
     topology: wgpu::PrimitiveTopology,
     depth_write_enabled: bool,
     depth_compare: wgpu::CompareFunction,
+    bias: wgpu::DepthBiasState,
     color_target: &[Option<wgpu::ColorTargetState>],
     multisample: wgpu::MultisampleState,
 ) -> wgpu::RenderPipeline {
@@ -1569,7 +1601,7 @@ fn create_3d_pipeline(
             depth_write_enabled: Some(depth_write_enabled),
             depth_compare: Some(depth_compare),
             stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
+            bias,
         }),
         multisample,
         fragment: Some(wgpu::FragmentState {
