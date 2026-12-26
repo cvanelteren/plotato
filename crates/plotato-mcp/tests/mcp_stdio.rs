@@ -982,7 +982,7 @@ fn subprocess_stdio_end_to_end_lifecycle_and_latency() {
         }),
     );
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 4);
+    assert_eq!(tools.len(), 8);
     let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         tool_names,
@@ -990,7 +990,11 @@ fn subprocess_stdio_end_to_end_lifecycle_and_latency() {
             "plotato_schema",
             "plotato_render",
             "plotato_compose",
-            "plotato_inspect"
+            "plotato_inspect",
+            "validate_figure_spec",
+            "check_figure_qa",
+            "render_figure_svg",
+            "list_journal_presets",
         ]
     );
 
@@ -1729,4 +1733,192 @@ fn subprocess_recovers_sequentially_after_oversized_first_and_second_headers() {
         let status = child.wait().unwrap();
         assert!(status.success());
     }
+}
+
+#[test]
+fn qa_spec_svg_and_journal_preset_tools_over_stdio_jsonrpc() {
+    let bin = env!("CARGO_BIN_EXE_plotato-mcp");
+    let mut child = Command::new(bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn plotato-mcp");
+
+    let mut child_in = child.stdin.take().unwrap();
+    let mut child_out = BufReader::new(child.stdout.take().unwrap());
+
+    let mut send_recv = |req: Value| -> Value {
+        writeln!(child_in, "{}", serde_json::to_string(&req).unwrap()).unwrap();
+        child_in.flush().unwrap();
+        let mut line = String::new();
+        let n = child_out.read_line(&mut line).unwrap();
+        assert!(n > 0, "unexpected EOF from plotato-mcp");
+        serde_json::from_str(line.trim()).unwrap()
+    };
+
+    // 1. Initialize
+    let init = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18"}
+    }));
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+
+    // 2. list_journal_presets (all + filtered)
+    let presets_resp = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "list_journal_presets",
+            "arguments": {}
+        }
+    }));
+    assert_eq!(presets_resp["result"]["isError"], false);
+    let presets_doc = parse_text_block(&presets_resp["result"]);
+    let preset_names: Vec<&str> = presets_doc["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    for expected in [
+        "nature",
+        "science",
+        "pnas",
+        "a4",
+        "single_col",
+        "double_col",
+    ] {
+        assert!(preset_names.contains(&expected), "missing {expected}");
+    }
+
+    let single_preset_resp = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+            "name": "list_journal_presets",
+            "arguments": {"name": "a4"}
+        }
+    }));
+    assert_eq!(single_preset_resp["result"]["isError"], false);
+    let a4_doc = parse_text_block(&single_preset_resp["result"]);
+    assert_eq!(a4_doc["preset"]["name"], "a4");
+    assert_eq!(a4_doc["preset"]["col2_mm"], 210.0);
+    assert_eq!(a4_doc["preset"]["max_height_mm"], 297.0);
+
+    // 3. validate_figure_spec (valid + include_schema, and invalid spec_version)
+    let valid_spec = minimal_spec_json();
+    let val_ok = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+            "name": "validate_figure_spec",
+            "arguments": {"spec": valid_spec, "include_schema": true}
+        }
+    }));
+    assert_eq!(val_ok["result"]["isError"], false);
+    let val_doc = parse_text_block(&val_ok["result"]);
+    assert_eq!(val_doc["valid"], true);
+    assert_eq!(val_doc["spec_version"], "1.0");
+    assert_eq!(val_doc["schema_version"], FIGURE_SPEC_SCHEMA_VERSION);
+    assert_eq!(
+        val_doc["json_schema"]["properties"]["spec_version"]["const"],
+        "1.0"
+    );
+
+    let mut bad_spec = minimal_spec_json();
+    bad_spec["spec_version"] = json!("9.9");
+    let val_bad = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+            "name": "validate_figure_spec",
+            "arguments": {"spec": bad_spec}
+        }
+    }));
+    assert_eq!(val_bad["result"]["isError"], false);
+    let bad_doc = parse_text_block(&val_bad["result"]);
+    assert_eq!(bad_doc["valid"], false);
+    assert!(!bad_doc["errors"].as_array().unwrap().is_empty());
+
+    // 4. render_figure_svg caches figure_id and produces valid SVG
+    let svg_resp = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+            "name": "render_figure_svg",
+            "arguments": {"spec": minimal_spec_json()}
+        }
+    }));
+    assert_eq!(svg_resp["result"]["isError"], false);
+    let svg_doc = parse_text_block(&svg_resp["result"]);
+    assert_eq!(svg_doc["format"], "svg");
+    assert_eq!(svg_doc["spec_version"], "1.0");
+    assert!(svg_doc["text"].as_str().unwrap().starts_with("<svg "));
+    let cached_fid = svg_doc["figure_id"].as_str().unwrap().to_string();
+
+    // 5. check_figure_qa on cached figure_id with strict=true + journal mismatch
+    let qa_strict = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+            "name": "check_figure_qa",
+            "arguments": {
+                "figure_id": &cached_fid,
+                "journal": "single_col",
+                "strict": true
+            }
+        }
+    }));
+    assert_eq!(qa_strict["result"]["isError"], false);
+    let qa_doc = parse_text_block(&qa_strict["result"]);
+    assert_eq!(qa_doc["figure_id"], cached_fid);
+    assert_eq!(qa_doc["strict"], true);
+    assert_eq!(qa_doc["ok"], false);
+    assert!(
+        qa_doc["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["code"] == "journal_width_mismatch")
+    );
+    assert!(qa_doc["summary_text"].as_str().unwrap().contains("FAIL"));
+
+    // 6. check_figure_qa with custom_journal matching the 4.0in (101.6mm) figure passes strict=true
+    let qa_custom = send_recv(json!({
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+            "name": "check_figure_qa",
+            "arguments": {
+                "figure_id": &cached_fid,
+                "custom_journal": {
+                    "name": "custom_102",
+                    "col1_mm": 101.6,
+                    "col2_mm": 180.0,
+                    "max_height_mm": 200.0,
+                    "min_font_pt": 6.0
+                },
+                "strict": true
+            }
+        }
+    }));
+    assert_eq!(qa_custom["result"]["isError"], false);
+    let custom_doc = parse_text_block(&qa_custom["result"]);
+    assert_eq!(custom_doc["ok"], true, "issues: {:?}", custom_doc["issues"]);
+    assert_eq!(custom_doc["score"], 100);
+    assert_eq!(custom_doc["journal"], "custom_102");
+
+    drop(child_in);
+    let status = child.wait().unwrap();
+    assert!(status.success());
 }

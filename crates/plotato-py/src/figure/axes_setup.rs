@@ -147,6 +147,7 @@ impl FigureHandle {
             ));
         }
         let base_spec = FigureSpec {
+            spec_version: plotato_core::FIGURE_SPEC_VERSION.to_string(),
             schema_version: plotato_core::FIGURE_SPEC_SCHEMA_VERSION,
             theme,
             size_in: None,

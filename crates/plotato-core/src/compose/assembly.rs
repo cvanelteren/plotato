@@ -873,6 +873,7 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
     };
 
     let spec = FigureSpec {
+        spec_version: crate::FIGURE_SPEC_VERSION.to_string(),
         schema_version: FIGURE_SPEC_SCHEMA_VERSION,
         theme: base_theme,
         size_in: opts.size_in,

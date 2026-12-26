@@ -8,7 +8,9 @@ pub mod types;
 
 pub use lint::{
     CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,
-    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LintError, check_figure, check_figure_with,
+    DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, DEFAULT_MIN_SERIES_CONTRAST, JournalQaSpec,
+    LintError, QaIssue, QaOptions, QaReport, QaSeverity, check_figure, check_figure_with,
+    list_journal_qa_presets, resolve_journal_qa_spec,
 };
 pub use types::*;
 
