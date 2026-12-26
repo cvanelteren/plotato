@@ -198,8 +198,9 @@ pub(super) fn render_line(
         }
 
         if !path_d.is_empty() {
+            let is_dashed = has_custom_dash || !linestyle.dash_array(linewidth).is_empty();
             let linecap = capstyle.map_or(
-                if has_custom_dash { "butt" } else { "round" },
+                if is_dashed { "butt" } else { "round" },
                 LineCap::as_svg_str,
             );
             let _ = write!(

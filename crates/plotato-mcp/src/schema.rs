@@ -479,7 +479,7 @@ fn topic_themes() -> Value {
             "font_size", "title_size", "label_size", "tick_label_size", "axes_linewidth",
             "axes_edgecolor", "axes_facecolor", "figure_facecolor", "grid_color", "grid_alpha",
             "grid_linewidth", "grid_minor_alpha", "grid_linestyle", "title_weight", "title_color",
-            "label_pad", "suptitle_size", "suptitle_weight", "suptitle_pad", "abc_size",
+            "label_pad", "suptitle_size", "suptitle_weight", "suptitle_pad", "suptitle_color", "abc_size",
             "abc_weight", "abc_color", "line_width", "tick_major_size", "tick_minor_size",
             "tick_minor_visible", "tick_direction", "legend_frameon", "legend_font_size",
             "colorbar_width_pt", "colorbar_pad_em", "font_family", "spines_top", "spines_right",

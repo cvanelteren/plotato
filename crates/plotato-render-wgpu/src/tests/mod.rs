@@ -6247,3 +6247,106 @@ fn cpu_direct_legend_labels_use_text_color_overrides() {
         "legend-wide label_color should recolor both labels"
     );
 }
+
+#[test]
+fn thick_line_default_capstyle_matches_across_svg_cpu_direct_and_wgpu() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((3.0, 1.5));
+    fig.axes[0].config.grid_x = Some(false);
+    fig.axes[0].config.grid_y = Some(false);
+    fig.axes[0].config.xlim = Some((0.0, 10.0));
+    fig.axes[0].config.ylim = Some((0.0, 2.0));
+    fig.axes[0].config.spines = Some(plotato_style::SpineVisibility {
+        left: false,
+        right: false,
+        top: false,
+        bottom: false,
+    });
+    fig.axes[0].config.xticks = Some(vec![]);
+    fig.axes[0].config.yticks = Some(vec![]);
+    fig.axes[0].series.push(SeriesSpec::Line {
+        x: vec![2.0, 8.0],
+        y: vec![1.0, 1.0],
+        label: None,
+        color: Color::from_hex("#cc1122").unwrap(),
+        linewidth: 16.0,
+        linestyle: LineStyle::Solid,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
+        marker: MarkerShape::None,
+        markersize: 0.0,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
+        alpha: 1.0,
+        step: StepMode::None,
+        zorder: 2,
+        bounds_override: None,
+        exclude_from_bounds: false,
+    });
+
+    let dpi = 96.0;
+    let lay = solve_layout(&fig).unwrap();
+    assert!(crate::cpu_direct::can_render_direct_cpu(&fig, &lay));
+    let img_cpu = crate::cpu_direct::render_rgba_cpu_direct(&fig, &lay, dpi).unwrap();
+    let img_wgpu = render_rgba_with_layout(&fig, &lay, dpi).unwrap();
+
+    // Rasterize SVG through resvg at the exact same DPI to verify SVG-vs-PNG cap parity
+    let svg = plotato_export_svg::render_svg_with_layout(&fig, &lay).unwrap();
+    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(img_cpu.width, img_cpu.height).unwrap();
+    pixmap.fill(resvg::tiny_skia::Color::WHITE);
+    let sx = img_cpu.width as f32 / tree.size().width();
+    let sy = img_cpu.height as f32 / tree.size().height();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(sx, sy),
+        &mut pixmap.as_mut(),
+    );
+    let img_svg = RgbaImage {
+        width: img_cpu.width,
+        height: img_cpu.height,
+        pixels: pixmap.take(),
+    };
+
+    let red_x_span = |img: &RgbaImage| -> (u32, u32) {
+        let mut min_x = u32::MAX;
+        let mut max_x = 0u32;
+        for y in 0..img.height {
+            for x in 0..img.width {
+                let base = ((y * img.width + x) * 4) as usize;
+                let px = &img.pixels[base..base + 4];
+                if px[0] > 160 && px[1] < 80 && px[2] < 80 {
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                }
+            }
+        }
+        (min_x, max_x)
+    };
+
+    let (svg_lo, svg_hi) = red_x_span(&img_svg);
+    let (cpu_lo, cpu_hi) = red_x_span(&img_cpu);
+    let (wgpu_lo, wgpu_hi) = red_x_span(&img_wgpu);
+
+    let svg_len = svg_hi.saturating_sub(svg_lo) as i32;
+    let cpu_len = cpu_hi.saturating_sub(cpu_lo) as i32;
+    let wgpu_len = wgpu_hi.saturating_sub(wgpu_lo) as i32;
+
+    assert!(
+        (wgpu_len - svg_len).abs() <= 2 && (wgpu_len - cpu_len).abs() <= 2,
+        "thick line endpoint span mismatch: svg=({svg_lo}..={svg_hi}, len={svg_len}), \
+         cpu_direct=({cpu_lo}..={cpu_hi}, len={cpu_len}), \
+         wgpu=({wgpu_lo}..={wgpu_hi}, len={wgpu_len})"
+    );
+    // Also verify the cap actually extends past the butt-cap span (data span 2..8 out of 0..10)
+    let pb = lay.axes[0].plot_box;
+    let scale = dpi / 72.0;
+    let butt_len_px = (0.6 * pb.width * scale).round() as i32;
+    let round_extra_px = (16.0 * scale).round() as i32;
+    assert!(
+        wgpu_len >= butt_len_px + round_extra_px - 3,
+        "wgpu default capstyle must include round caps (wgpu_len={wgpu_len}, butt={butt_len_px}, extra={round_extra_px})"
+    );
+}

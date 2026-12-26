@@ -2009,22 +2009,56 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     // 12. Suptitle, spanning labels & row/column super-labels
     let suptitle = suptitle_clean.map(|text| {
-        let min_x = left_pad + 0.5 * suptitle_w;
-        let max_x = figure_width_pt - right_pad - 0.5 * suptitle_w;
-        let sx = if min_x <= max_x {
-            grid_rect.center_x().clamp(min_x, max_x)
+        let align = spec.suptitle_ha.unwrap_or(TextAlign::Center);
+        let sx = if let Some(fx) = spec.suptitle_x.filter(|v| v.is_finite()) {
+            fx * figure_width_pt
         } else {
-            0.5 * figure_width_pt
+            match align {
+                TextAlign::Left => left_pad,
+                TextAlign::Right => figure_width_pt - right_pad,
+                TextAlign::Center => {
+                    let min_x = left_pad + 0.5 * suptitle_w;
+                    let max_x = figure_width_pt - right_pad - 0.5 * suptitle_w;
+                    let cx = if min_x <= max_x {
+                        grid_rect.center_x().clamp(min_x, max_x)
+                    } else {
+                        0.5 * figure_width_pt
+                    };
+                    cx.clamp(0.0, figure_width_pt)
+                }
+            }
         };
-        let sy = (top_pad + scale_y(0.5 * suptitle_h)).clamp(0.0, figure_height_pt);
+        let sy = if let Some(fy) = spec.suptitle_y.filter(|v| v.is_finite()) {
+            let anchor_y = (1.0 - fy) * figure_height_pt;
+            let va = spec.suptitle_va.unwrap_or(plotato_style::TextVAlign::Top);
+            match va {
+                plotato_style::TextVAlign::Top => anchor_y + 0.5 * suptitle_h,
+                plotato_style::TextVAlign::Center => anchor_y,
+                plotato_style::TextVAlign::Bottom => anchor_y - 0.5 * suptitle_h,
+                plotato_style::TextVAlign::Baseline => anchor_y - 0.34 * theme.suptitle_size,
+            }
+        } else {
+            let raw_sy = match spec.suptitle_va {
+                None | Some(plotato_style::TextVAlign::Top) => top_pad + scale_y(0.5 * suptitle_h),
+                Some(plotato_style::TextVAlign::Center) => top_pad + scale_y(0.5 * suptitle_band),
+                Some(plotato_style::TextVAlign::Bottom | plotato_style::TextVAlign::Baseline) => {
+                    top_pad + scale_y((suptitle_band - 0.5 * suptitle_h).max(0.5 * suptitle_h))
+                }
+            };
+            raw_sy.clamp(0.0, figure_height_pt)
+        };
+        let color = spec
+            .suptitle_color
+            .or_else(|| spec.theme_override.as_ref().and_then(|o| o.suptitle_color))
+            .unwrap_or(theme.title_color);
         PositionedText {
             text: text.to_string(),
-            x: sx.clamp(0.0, figure_width_pt),
+            x: sx,
             y: sy,
             font_size: theme.suptitle_size,
             weight: theme.suptitle_weight,
-            color: theme.title_color,
-            align: TextAlign::Center,
+            color,
+            align,
             rotation_deg: 0.0,
         }
     });

@@ -2231,6 +2231,7 @@ class RcConfigurator(dict[str, Any]):
         _set_pt("suptitle_size", "figure.titlesize", "suptitle.size")
         _set_str("suptitle_weight", "figure.titleweight", "suptitle.weight")
         _set_pt("suptitle_pad", "suptitle.pad")
+        _set_str("suptitle_color", "suptitle.color")
         _set_pt("abc_size", "abc.size")
         _set_str("abc_weight", "abc.weight")
         _set_str("abc_color", "abc.color")
