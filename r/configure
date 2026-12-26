@@ -1,0 +1,95 @@
+#!/bin/sh
+set -eu
+
+PKG_CPPFLAGS=""
+PKG_LIBS=""
+LIB_DIR=""
+INC_DIR=""
+
+# 1. Explicit environment overrides (preferred for CI, HPC, or local dev)
+if [ -n "${PLOTATO_INCLUDE_DIR:-}" ] && [ -f "${PLOTATO_INCLUDE_DIR}/plotato.h" ]; then
+  INC_DIR="${PLOTATO_INCLUDE_DIR}"
+elif [ -f "src/plotato.h" ]; then
+  INC_DIR="src"
+elif [ -f "../include/plotato.h" ]; then
+  INC_DIR="../include"
+fi
+
+if [ -n "${PLOTATO_LIB_DIR:-}" ]; then
+  LIB_DIR="${PLOTATO_LIB_DIR}"
+fi
+
+# 2. pkg-config discovery for system-installed libplotato_ffi
+if [ -z "${LIB_DIR}" ] && command -v pkg-config >/dev/null 2>&1; then
+  if pkg-config --exists plotato_ffi 2>/dev/null; then
+    PKG_CPPFLAGS="$(pkg-config --cflags plotato_ffi)"
+    PKG_LIBS="$(pkg-config --libs plotato_ffi)"
+  fi
+fi
+
+# 3. Check vendored library or existing Rust build artifacts in monorepo
+if [ -z "${PKG_LIBS}" ] && [ -z "${LIB_DIR}" ]; then
+  for cand in \
+    "src/lib" \
+    "${CARGO_TARGET_DIR:-}/release" \
+    "../target/release" \
+    "/usr/local/lib" \
+    "/usr/lib"
+  do
+    if [ -n "${cand}" ] && { \
+      [ -f "${cand}/libplotato_ffi.so" ] || \
+      [ -f "${cand}/libplotato_ffi.dylib" ] || \
+      [ -f "${cand}/libplotato_ffi.a" ]; \
+    }; then
+      LIB_DIR="${cand}"
+      break
+    fi
+  done
+fi
+
+# 4. Build slim CPU-only libplotato_ffi from monorepo source if Cargo is available
+if [ -z "${PKG_LIBS}" ] && [ -z "${LIB_DIR}" ] && [ -f "../crates/plotato-ffi/Cargo.toml" ]; then
+  if command -v cargo >/dev/null 2>&1; then
+    echo "Building libplotato_ffi via Cargo (--no-default-features CPU-only build)..."
+    CARGO_FLAGS="--release -p plotato-ffi"
+    if [ -n "${PLOTATO_R_FEATURES:-}" ]; then
+      CARGO_FLAGS="${CARGO_FLAGS} --no-default-features --features ${PLOTATO_R_FEATURES}"
+    else
+      CARGO_FLAGS="${CARGO_FLAGS} --no-default-features"
+    fi
+    (cd .. && cargo build ${CARGO_FLAGS})
+    if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+      LIB_DIR="${CARGO_TARGET_DIR}/release"
+    else
+      LIB_DIR="$(cd ../target/release && pwd)"
+    fi
+  fi
+fi
+
+if [ -n "${INC_DIR}" ]; then
+  ABS_INC_DIR="$(cd "${INC_DIR}" && pwd)"
+  PKG_CPPFLAGS="-I${ABS_INC_DIR} ${PKG_CPPFLAGS}"
+fi
+
+if [ -z "${PKG_LIBS}" ]; then
+  if [ -n "${LIB_DIR}" ]; then
+    ABS_LIB_DIR="$(cd "${LIB_DIR}" && pwd)"
+    if [ -f "${ABS_LIB_DIR}/libplotato_ffi.so" ] || [ -f "${ABS_LIB_DIR}/libplotato_ffi.dylib" ]; then
+      PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi -Wl,-rpath,${ABS_LIB_DIR}"
+    else
+      PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi"
+    fi
+  else
+    echo "ERROR: Could not locate libplotato_ffi." >&2
+    echo "Set PLOTATO_LIB_DIR (and optionally PLOTATO_INCLUDE_DIR) or install Cargo to build from source." >&2
+    exit 1
+  fi
+fi
+
+echo "Using PKG_CPPFLAGS=${PKG_CPPFLAGS}"
+echo "Using PKG_LIBS=${PKG_LIBS}"
+
+sed \
+  -e "s|@PKG_CPPFLAGS@|${PKG_CPPFLAGS}|g" \
+  -e "s|@PKG_LIBS@|${PKG_LIBS}|g" \
+  src/Makevars.in > src/Makevars

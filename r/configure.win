@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+
+PKG_CPPFLAGS=""
+PKG_LIBS=""
+LIB_DIR="${PLOTATO_LIB_DIR:-}"
+INC_DIR="${PLOTATO_INCLUDE_DIR:-}"
+
+if [ -z "${INC_DIR}" ]; then
+  if [ -f "src/plotato.h" ]; then
+    INC_DIR="src"
+  elif [ -f "../include/plotato.h" ]; then
+    INC_DIR="../include"
+  fi
+fi
+
+if [ -z "${LIB_DIR}" ]; then
+  for cand in "src/lib" "${CARGO_TARGET_DIR:-}/release" "../target/release"; do
+    if [ -n "${cand}" ] && { \
+      [ -f "${cand}/plotato_ffi.dll.lib" ] || \
+      [ -f "${cand}/libplotato_ffi.dll.a" ] || \
+      [ -f "${cand}/plotato_ffi.dll" ] || \
+      [ -f "${cand}/libplotato_ffi.a" ]; \
+    }; then
+      LIB_DIR="${cand}"
+      break
+    fi
+  done
+fi
+
+if [ -z "${LIB_DIR}" ] && [ -f "../crates/plotato-ffi/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+  (cd .. && cargo build --release --no-default-features -p plotato-ffi)
+  if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+    LIB_DIR="${CARGO_TARGET_DIR}/release"
+  else
+    LIB_DIR="../target/release"
+  fi
+fi
+
+if [ -n "${INC_DIR}" ]; then
+  PKG_CPPFLAGS="-I\"${INC_DIR}\""
+fi
+
+if [ -n "${LIB_DIR}" ]; then
+  PKG_LIBS="-L\"${LIB_DIR}\" -lplotato_ffi"
+else
+  echo "ERROR: Could not locate libplotato_ffi on Windows. Set PLOTATO_LIB_DIR." >&2
+  exit 1
+fi
+
+sed \
+  -e "s|@PKG_CPPFLAGS@|${PKG_CPPFLAGS}|g" \
+  -e "s|@PKG_LIBS@|${PKG_LIBS}|g" \
+  src/Makevars.win.in > src/Makevars.win

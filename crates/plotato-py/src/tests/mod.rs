@@ -12,6 +12,7 @@ fn module_helpers_return_expected_lists() {
         available_themes(),
         vec!["ultraplot", "dark", "publication", "nature"]
     );
+    #[cfg(feature = "wgpu")]
     assert_eq!(
         available_backends(),
         vec![
@@ -24,6 +25,11 @@ fn module_helpers_return_expected_lists() {
             "html",
             "typst"
         ]
+    );
+    #[cfg(not(feature = "wgpu"))]
+    assert_eq!(
+        available_backends(),
+        vec!["auto", "cpu", "svg", "pdf", "html", "typst"]
     );
     let mut expected_projs: Vec<String> = plotato_geo::GeoProjection::builtin_names()
         .iter()
@@ -1724,14 +1730,28 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
         assert!(matches!(h.spec.axes[3].patches[7], PatchSpec::Arrow { .. }));
 
         // Swappable backend PNG + zero-copy RGBA
-        let png_fast = h
-            .to_png_with_backend(py, Some(80.0), Some("wgpu-fast"))
-            .unwrap();
-        assert!(!png_fast.as_bytes(py).is_empty());
-        let png_qual = h
-            .to_png_with_backend(py, Some(80.0), Some("wgpu-quality"))
-            .unwrap();
-        assert!(!png_qual.as_bytes(py).is_empty());
+        #[cfg(feature = "wgpu")]
+        {
+            let png_fast = h
+                .to_png_with_backend(py, Some(80.0), Some("wgpu-fast"))
+                .unwrap();
+            assert!(!png_fast.as_bytes(py).is_empty());
+            let png_qual = h
+                .to_png_with_backend(py, Some(80.0), Some("wgpu-quality"))
+                .unwrap();
+            assert!(!png_qual.as_bytes(py).is_empty());
+        }
+        #[cfg(not(feature = "wgpu"))]
+        {
+            assert!(
+                h.to_png_with_backend(py, Some(80.0), Some("wgpu-fast"))
+                    .is_err()
+            );
+            assert!(
+                h.to_png_with_backend(py, Some(80.0), Some("wgpu-quality"))
+                    .is_err()
+            );
+        }
         for alias in ["cpu", "cpu-raster", "tiny-skia", "skia"] {
             let png_cpu = h.to_png_with_backend(py, Some(80.0), Some(alias)).unwrap();
             assert_eq!(&png_cpu.as_bytes(py)[..8], b"\x89PNG\r\n\x1a\n");

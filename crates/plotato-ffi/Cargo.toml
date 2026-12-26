@@ -10,6 +10,10 @@ description = "C ABI and Julia/foreign-language FFI bindings for Plotato"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["wgpu"]
+wgpu = ["plotato-render-wgpu/wgpu"]
+
 [dependencies]
 plotato-style.workspace = true
 plotato-core.workspace = true

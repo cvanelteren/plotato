@@ -1,30 +1,44 @@
 //! Native GPU 2D & 3D renderer for Plotato powered by `wgpu` with hardware Z-buffer.
 
+#[cfg(feature = "wgpu")]
 mod context;
 mod cpu;
 mod cpu_direct;
+#[cfg(feature = "wgpu")]
 mod interactive;
+#[cfg(feature = "wgpu")]
 mod scene;
+#[cfg(feature = "wgpu")]
 mod tessellate;
+#[cfg(feature = "wgpu")]
 mod tessellate_v2;
+#[cfg(feature = "wgpu")]
 mod tessellate_v3;
 mod text;
 
-use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput, TextMode};
-use plotato_layout::{LayoutError, LayoutResult, solve_layout_with_text_mode};
+#[cfg(feature = "wgpu")]
+use plotato_core::{BackendKind, RenderBackend, RenderOutput};
+use plotato_core::{FigureSpec, RenderOptions, TextMode};
+use plotato_layout::LayoutError;
+#[cfg(feature = "wgpu")]
+use plotato_layout::{LayoutResult, solve_layout_with_text_mode};
 use thiserror::Error;
 
+#[cfg(feature = "wgpu")]
 pub use context::{GpuContext, MarkerInstance, Vertex2D, Vertex3D};
 pub use cpu::{
     CpuRasterBackend, render_png_cpu, render_png_cpu_with_layout, render_rgba_cpu,
     render_rgba_cpu_svg_fallback, render_rgba_cpu_with_layout,
 };
 pub use cpu_direct::{can_render_direct_cpu, render_rgba_cpu_direct};
+#[cfg(feature = "wgpu")]
 pub use interactive::RetainedGpuScene;
+#[cfg(feature = "wgpu")]
 pub use scene::{
     Batch2DKind, DrawBatch2D, DrawBatch3D, DrawBatchGlobe, DrawBatchImage, DrawBatchMarkers,
     SceneCache, SceneItem,
 };
+#[cfg(feature = "wgpu")]
 pub use tessellate_v3::taylor_circle_geometry;
 pub use text::TextLabel;
 
@@ -64,12 +78,14 @@ pub(crate) fn native_fallback_text_mode(mode: TextMode) -> TextMode {
 }
 
 /// Render `spec` at `dpi` into an RGBA8 image using the cached `wgpu` GPU pipeline.
+#[cfg(feature = "wgpu")]
 pub fn render_rgba(spec: &FigureSpec, dpi: f64) -> Result<RgbaImage, WgpuError> {
     let layout = solve_layout_with_text_mode(spec, native_fallback_text_mode(spec.text_mode))?;
     render_rgba_with_layout(spec, &layout, dpi)
 }
 
 /// Render `spec` with a pre-solved `layout` at `dpi` into an RGBA8 image.
+#[cfg(feature = "wgpu")]
 pub fn render_rgba_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -81,12 +97,14 @@ pub fn render_rgba_with_layout(
 }
 
 /// Render `spec` at `dpi` and encode as RGBA8 PNG bytes.
+#[cfg(feature = "wgpu")]
 pub fn render_png(spec: &FigureSpec, dpi: f64) -> Result<Vec<u8>, WgpuError> {
     let img = render_rgba(spec, dpi)?;
     encode_png(&img)
 }
 
 /// Render `spec` with explicit `RenderOptions` (Fast vs Quality MSAA, decimation, instancing).
+#[cfg(feature = "wgpu")]
 pub fn render_rgba_with_options(
     spec: &FigureSpec,
     options: &RenderOptions,
@@ -96,6 +114,7 @@ pub fn render_rgba_with_options(
 }
 
 /// Render `spec` with a pre-solved `layout` and explicit `RenderOptions` (avoids redundant layout).
+#[cfg(feature = "wgpu")]
 pub fn render_rgba_with_layout_and_options(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -106,6 +125,7 @@ pub fn render_rgba_with_layout_and_options(
 }
 
 /// Render `spec` directly to BGRA8 pixels (zero-swap fast path for `gpui::RenderImage`).
+#[cfg(feature = "wgpu")]
 pub fn render_bgra_with_layout_and_options(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -116,6 +136,7 @@ pub fn render_bgra_with_layout_and_options(
 }
 
 /// Render `spec` with explicit `RenderOptions` and encode as RGBA8 PNG bytes.
+#[cfg(feature = "wgpu")]
 pub fn render_png_with_options(
     spec: &FigureSpec,
     options: &RenderOptions,
@@ -137,6 +158,7 @@ pub fn is_gpu_unavailable_error(err: &WgpuError) -> bool {
     }
 }
 
+#[cfg(feature = "wgpu")]
 pub(crate) fn render_rgba_auto_with_gpu_fn<F>(
     spec: &FigureSpec,
     options: &RenderOptions,
@@ -156,19 +178,27 @@ where
 }
 
 /// Render `spec` with `options` using `wgpu`, transparently falling back to the pure-Rust CPU
-/// rasterizer when no suitable GPU adapter/device is available.
+/// rasterizer when no suitable GPU adapter/device is available (or when compiled without `wgpu`).
 pub fn render_rgba_auto_with_options(
     spec: &FigureSpec,
     options: &RenderOptions,
 ) -> Result<RgbaImage, WgpuError> {
-    render_rgba_auto_with_gpu_fn(spec, options, |spec, layout, opts| {
-        GpuContext::shared()?;
-        render_rgba_with_layout_and_options(spec, layout, opts)
-    })
+    #[cfg(feature = "wgpu")]
+    {
+        render_rgba_auto_with_gpu_fn(spec, options, |spec, layout, opts| {
+            GpuContext::shared()?;
+            render_rgba_with_layout_and_options(spec, layout, opts)
+        })
+    }
+    #[cfg(not(feature = "wgpu"))]
+    {
+        render_rgba_cpu(spec, options.dpi)
+    }
 }
 
 /// Render `spec` with `options` to RGBA8 PNG bytes using `wgpu`, transparently falling back
-/// to the pure-Rust CPU rasterizer when no suitable GPU adapter/device is available.
+/// to the pure-Rust CPU rasterizer when no suitable GPU adapter/device is available
+/// (or when compiled without `wgpu`).
 pub fn render_png_auto_with_options(
     spec: &FigureSpec,
     options: &RenderOptions,
@@ -177,6 +207,7 @@ pub fn render_png_auto_with_options(
     encode_png(&img)
 }
 
+#[cfg(feature = "wgpu")]
 fn normalize_render_options(spec: &FigureSpec, options: &RenderOptions) -> RenderOptions {
     let dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
         options.dpi
@@ -187,9 +218,11 @@ fn normalize_render_options(spec: &FigureSpec, options: &RenderOptions) -> Rende
 }
 
 /// Fast swappable GPU [`RenderBackend`] (1x analytical SDF anti-aliasing, instanced markers, line decimation).
+#[cfg(feature = "wgpu")]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WgpuFastBackend;
 
+#[cfg(feature = "wgpu")]
 impl RenderBackend for WgpuFastBackend {
     fn kind(&self) -> BackendKind {
         BackendKind::WgpuFast
@@ -208,9 +241,11 @@ impl RenderBackend for WgpuFastBackend {
 }
 
 /// High-quality swappable GPU [`RenderBackend`] (4x MSAA, instanced SDF markers, line decimation).
+#[cfg(feature = "wgpu")]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WgpuQualityBackend;
 
+#[cfg(feature = "wgpu")]
 impl RenderBackend for WgpuQualityBackend {
     fn kind(&self) -> BackendKind {
         BackendKind::WgpuQuality
@@ -229,6 +264,7 @@ impl RenderBackend for WgpuQualityBackend {
 }
 
 /// Render `spec` with a pre-solved `layout` at `dpi` and encode as RGBA8 PNG bytes.
+#[cfg(feature = "wgpu")]
 pub fn render_png_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -269,5 +305,5 @@ pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, WgpuError> {
     Ok(out)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "wgpu"))]
 mod tests;

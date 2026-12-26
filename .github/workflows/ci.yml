@@ -30,6 +30,7 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       python: ${{ steps.filter.outputs.python }}
       julia: ${{ steps.filter.outputs.julia }}
+      r: ${{ steps.filter.outputs.r }}
       website: ${{ steps.filter.outputs.website }}
     steps:
       - uses: actions/checkout@v7
@@ -76,6 +77,13 @@ jobs:
             julia:
               - 'crates/**'
               - 'julia/**'
+              - 'include/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+            r:
+              - 'crates/**'
+              - 'r/**'
               - 'include/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -168,6 +176,79 @@ jobs:
         run: cargo test --workspace --exclude plotato-py
       - name: Verify internal Rust visual consistency baselines
         run: cargo test -p plotato --test visual_consistency
+
+  # ---------------------------------------------------------------------------
+  # 1b. Slim headless CPU-only build (--no-default-features, zero wgpu)
+  # ---------------------------------------------------------------------------
+  rust-cpu-only:
+    name: Rust slim CPU-only (--no-default-features)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux font package (zero Vulkan/GPU libraries)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify zero wgpu dependency in --no-default-features cargo tree
+        run: |
+          set -euo pipefail
+          for pkg in plotato-render-wgpu plotato plotato-ffi plotato-mcp plotato-py; do
+            if cargo tree -p "$pkg" --no-default-features --prefix none | grep -q '^wgpu '; then
+              echo "ERROR: wgpu leaked into $pkg --no-default-features!" >&2
+              exit 1
+            fi
+          done
+          echo "Verified zero wgpu dependency across all headless crates."
+      - name: Run CPU-only Rust test suite (--no-default-features)
+        run: cargo test --no-default-features -p plotato-render-wgpu -p plotato -p plotato-ffi -p plotato-mcp
+      - name: Verify plotato-py compiles cleanly without wgpu
+        run: cargo check -p plotato-py --no-default-features
+
+  # ---------------------------------------------------------------------------
+  # 1c. R package (r/ via slim CPU-only libplotato_ffi)
+  # ---------------------------------------------------------------------------
+  r-package:
+    name: R package (R CMD check + testthat)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.r == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux fonts (zero Vulkan/GPU libraries)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Install R testthat dependency
+        run: Rscript -e 'install.packages("testthat")'
+      - name: Verify bundled R header matches include/plotato.h
+        run: diff -u include/plotato.h r/src/plotato.h
+      - name: Build slim CPU-only libplotato_ffi
+        run: cargo build --release --no-default-features -p plotato-ffi
+      - name: Build and run R CMD check on r/
+        env:
+          PLOTATO_LIB_DIR: ${{ github.workspace }}/target/release
+          PLOTATO_INCLUDE_DIR: ${{ github.workspace }}/include
+        run: |
+          set -euo pipefail
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          (cd "$TMP_DIR" && R CMD build --no-manual --no-build-vignettes "${{ github.workspace }}/r")
+          TARBALL=$(ls "$TMP_DIR"/plotato_*.tar.gz)
+          (cd "$TMP_DIR" && R CMD check --no-manual "$TARBALL")
+          if grep -q "WARNING" "$TMP_DIR"/plotato.Rcheck/00check.log; then
+            cat "$TMP_DIR"/plotato.Rcheck/00check.log
+            echo "ERROR: R CMD check produced warnings." >&2
+            exit 1
+          fi
 
   # ---------------------------------------------------------------------------
   # 2. Python PyO3 bindings & UltraPlot compatibility suite

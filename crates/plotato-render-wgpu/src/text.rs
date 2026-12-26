@@ -938,6 +938,7 @@ pub fn composite_labels(
 }
 
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer using `font_family`.
+#[cfg(feature = "wgpu")]
 pub fn composite_labels_with_family(
     pixels: &mut [u8],
     width: u32,
@@ -1012,6 +1013,7 @@ pub fn composite_labels_bgra(
 }
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer using `font_family`.
+#[cfg(feature = "wgpu")]
 pub fn composite_labels_bgra_with_family(
     pixels: &mut [u8],
     width: u32,
