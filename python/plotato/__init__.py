@@ -15,6 +15,7 @@ from ._plotato import (
     available_cycles,
     available_geo_projections,
     available_journals,
+    available_palettes,
     available_themes,
     version,
 )
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from . import legends as legends
     from . import magic as magic
     from . import norms as norms
+    from . import palettes as palettes
     from . import pandas_backend as pandas_backend
     from . import patches as patches
     from . import plot3d as plot3d
@@ -753,6 +755,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "legends",
         "magic",
         "norms",
+        "palettes",
         "pandas_backend",
         "patches",
         "plot3d",
@@ -1087,7 +1090,9 @@ __all__ = [
     "available_journals",
     "available_colormaps",
     "available_cycles",
+    "available_palettes",
     "available_themes",
+    "palettes",
     "journal_preset",
     "adjust_text",
     "builtin_countries",

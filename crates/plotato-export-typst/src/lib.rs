@@ -54,15 +54,72 @@ impl RenderBackend for TypstBackend {
     }
 }
 
+/// Options controlling Typst export layout and SVG passthrough behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypstExportOptions {
+    /// When `true` (default), emits `#set page(width: ..., height: ..., margin: 0pt, fill: none)`
+    /// for a standalone Typst document. When `false`, emits a self-contained `#box(width: ..., height: ...)[...]`
+    /// fragment suitable for `#include` or pasting inside an existing Typst manuscript without
+    /// altering host page setup.
+    pub standalone: bool,
+    /// When `true`, embeds Plotato's complete vector SVG (including Plotato's native SVG text
+    /// and mathtext) directly via Typst `#image(bytes(...), format: "svg", ...)` without
+    /// stripping `<text>` elements or re-measuring glyph metrics.
+    pub svg_passthrough: bool,
+}
+
+impl Default for TypstExportOptions {
+    fn default() -> Self {
+        Self {
+            standalone: true,
+            svg_passthrough: false,
+        }
+    }
+}
+
 /// Render a [`FigureSpec`] to a self-contained Typst 0.15 source document.
 pub fn render_typst(spec: &FigureSpec) -> Result<String, TypstError> {
     let layout = solve_layout(spec)?;
-    render_typst_with_layout(spec, &layout)
+    render_typst_with_layout_and_options(spec, &layout, TypstExportOptions::default())
+}
+
+/// Render a [`FigureSpec`] to Typst source using explicit [`TypstExportOptions`].
+pub fn render_typst_with_options(
+    spec: &FigureSpec,
+    options: TypstExportOptions,
+) -> Result<String, TypstError> {
+    let layout = if options.svg_passthrough {
+        plotato_layout::solve_layout_with_text_mode(
+            spec,
+            match spec.text_mode {
+                plotato_core::TextMode::Typst => plotato_core::TextMode::Plain,
+                other => other,
+            },
+        )?
+    } else {
+        solve_layout(spec)?
+    };
+    render_typst_with_layout_and_options(spec, &layout, options)
+}
+
+/// Convenience helper rendering a Typst SVG passthrough document or embeddable fragment.
+pub fn render_typst_svg_passthrough(
+    spec: &FigureSpec,
+    standalone: bool,
+) -> Result<String, TypstError> {
+    render_typst_with_options(
+        spec,
+        TypstExportOptions {
+            standalone,
+            svg_passthrough: true,
+        },
+    )
 }
 
 /// Build the Typst `font: (...)` argument from `theme.font_family_stack()`, preserving
-/// the default sans fallback list when the primary family is default sans.
-fn format_typst_font_list(theme: &Theme) -> String {
+/// the default sans fallback list when the primary family is default sans and appending
+/// CJK fallback families when `include_cjk` is `true`.
+fn format_typst_font_list(theme: &Theme, include_cjk: bool) -> String {
     let stack = theme.font_family_stack();
     let mut fonts: Vec<String> = Vec::new();
     fn push_unique(fonts: &mut Vec<String>, name: &str) {
@@ -116,6 +173,23 @@ fn format_typst_font_list(theme: &Theme) -> String {
         push_unique(&mut fonts, "Liberation Sans");
     }
 
+    if include_cjk {
+        for f in [
+            "Noto Sans CJK SC",
+            "Noto Sans CJK JP",
+            "Noto Sans CJK KR",
+            "IBM Plex Sans JP",
+            "IBM Plex Sans TC",
+            "NanumSquare",
+            "WenQuanYi Micro Hei",
+            "PingFang SC",
+            "Hiragino Sans",
+            "Microsoft YaHei",
+        ] {
+            push_unique(&mut fonts, f);
+        }
+    }
+
     let mut out = String::from("(");
     for (idx, f) in fonts.iter().enumerate() {
         if idx > 0 {
@@ -138,24 +212,67 @@ pub fn render_typst_with_layout(
     spec: &FigureSpec,
     layout: &LayoutResult,
 ) -> Result<String, TypstError> {
+    render_typst_with_layout_and_options(spec, layout, TypstExportOptions::default())
+}
+
+/// Render a [`FigureSpec`] with a pre-solved [`LayoutResult`] and explicit [`TypstExportOptions`].
+pub fn render_typst_with_layout_and_options(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: TypstExportOptions,
+) -> Result<String, TypstError> {
+    let w = layout.figure_width_pt;
+    let h = layout.figure_height_pt;
+
+    if options.svg_passthrough {
+        let svg_full = plotato_export_svg::render_svg_with_layout(spec, layout)?;
+        let mut out = String::with_capacity(svg_full.len() + 256);
+        if options.standalone {
+            let _ = writeln!(
+                out,
+                "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt, fill: none)"
+            );
+            out.push_str("#image(bytes(\"");
+            write_typst_string_escaped(&mut out, &svg_full);
+            let _ = writeln!(
+                out,
+                "\"), format: \"svg\", width: {w:.2}pt, height: {h:.2}pt)"
+            );
+        } else {
+            let _ = writeln!(out, "#box(width: {w:.2}pt, height: {h:.2}pt)[");
+            out.push_str("  #image(bytes(\"");
+            write_typst_string_escaped(&mut out, &svg_full);
+            let _ = writeln!(
+                out,
+                "\"), format: \"svg\", width: {w:.2}pt, height: {h:.2}pt)"
+            );
+            out.push_str("]\n");
+        }
+        return Ok(out);
+    }
+
     let svg_full = plotato_export_svg::render_svg_for_typst_underlay(spec, layout)?;
     let svg_vector_only = strip_svg_text_elements(&svg_full);
 
     let theme = &layout.theme;
-    let w = layout.figure_width_pt;
-    let h = layout.figure_height_pt;
     let base_pt = theme.font_size.max(1.0);
-    let font_list = format_typst_font_list(theme);
 
     let mut labels = Vec::with_capacity(64);
     let mut bboxes: std::collections::HashMap<usize, TypstBbox> = std::collections::HashMap::new();
     collect_figure_labels(spec, layout, &mut labels, &mut bboxes);
 
+    let has_cjk = labels.iter().any(|l| plotato_style::contains_cjk(&l.text));
+    let font_list = format_typst_font_list(theme, has_cjk);
+
     let mut out = String::with_capacity(svg_vector_only.len() + labels.len() * 96 + 512);
-    let _ = writeln!(
-        out,
-        "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt, fill: none)"
-    );
+    if options.standalone {
+        let _ = writeln!(
+            out,
+            "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt, fill: none)"
+        );
+    } else {
+        let _ = writeln!(out, "#box(width: {w:.2}pt, height: {h:.2}pt)[");
+    }
     let _ = writeln!(out, "#set text(font: {font_list}, size: {base_pt:.2}pt)");
     if let Some(preamble) = spec.typst_preamble.as_deref()
         && !preamble.trim().is_empty()
@@ -210,6 +327,10 @@ pub fn render_typst_with_layout(
         emit_typst_label(&mut out, lbl, bboxes.get(&idx).copied(), spec.text_mode);
     }
 
+    if !options.standalone {
+        out.push_str("]\n");
+    }
+
     Ok(out)
 }
 
@@ -221,7 +342,21 @@ pub fn compile_typst_pdf(spec: &FigureSpec) -> Result<Vec<u8>, TypstError> {
 
 /// Compile a [`FigureSpec`] to an SVG string using the system `typst` CLI.
 pub fn compile_typst_svg(spec: &FigureSpec) -> Result<String, TypstError> {
-    let typst_src = render_typst(spec)?;
+    compile_typst_svg_with_options(spec, TypstExportOptions::default())
+}
+
+/// Compile a [`FigureSpec`] to an SVG string using the system `typst` CLI and explicit options.
+pub fn compile_typst_svg_with_options(
+    spec: &FigureSpec,
+    options: TypstExportOptions,
+) -> Result<String, TypstError> {
+    let typst_src = render_typst_with_options(
+        spec,
+        TypstExportOptions {
+            standalone: true,
+            svg_passthrough: options.svg_passthrough,
+        },
+    )?;
     let bytes = run_typst_compile(&typst_src, &["compile", "--format", "svg", "-", "-"])?;
     String::from_utf8(bytes)
         .map_err(|e| TypstError::Compile(format!("invalid UTF-8 from typst svg output: {e}")))
