@@ -2,8 +2,8 @@ use crate::SvgError;
 use crate::util::{push_opacity_attr, push_text, resolve_vmin_vmax};
 use glam::Vec3;
 use plotato_core::depth3d::{
-    DepthTri3D, split_intersecting_triangles_3d, split_segment_against_triangles_3d,
-    tri_depth_at_screen_pt,
+    DEFAULT_TILE_SIZE, DepthTri3D, ScreenTiles, ScreenTri, SegmentSplitter,
+    split_intersecting_triangles_3d,
 };
 use plotato_core::{
     AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize,
@@ -132,7 +132,6 @@ pub fn render_axes_3d(
     theme: &Theme,
     clip_id: &str,
 ) -> Result<(), SvgError> {
-    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "svg")?;
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let _ = write!(
@@ -318,452 +317,456 @@ pub fn render_axes_3d(
     }
 
     // 3. Collect and depth-sort all 3D series primitives.
-    // When multiple solid surfaces/meshes or lines+solids coexist, split intersecting 3D
-    // triangles along their exact 3D intersection lines and split piercing 3D line segments
-    // so vector SVG renders accurate occlusion seams with zero popping or z-fighting.
-    let mut prims: Vec<Prim3D> = Vec::new();
-    let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize();
-
-    let solid_series_count = ax
-        .series
-        .iter()
-        .filter(|s| matches!(s, SeriesSpec::Surface3D { .. } | SeriesSpec::Mesh3D { .. }))
-        .count();
-    let has_scatter_or_line = ax
-        .series
-        .iter()
-        .any(|s| matches!(s, SeriesSpec::Scatter3D { .. } | SeriesSpec::Line3D { .. }));
-    let use_depth_splitting = solid_series_count >= 2;
-
-    if use_depth_splitting {
-        #[derive(Clone)]
-        struct TriMeta {
-            fill: Color,
-            stroke: Option<(Color, f64)>,
-            alpha: f32,
-        }
-        let mut raw_tris: Vec<DepthTri3D<TriMeta>> = Vec::new();
-        for (series_id, series) in ax.series.iter().enumerate() {
-            match series {
-                SeriesSpec::Surface3D {
-                    x,
-                    y,
-                    z,
-                    nrows,
-                    ncols,
-                    colormap,
-                    vmin,
-                    vmax,
-                    wireframe,
-                    alpha,
-                    vertex_colors,
-                    ..
-                } => {
-                    collect_surface_3d_tris(
-                        &mut raw_tris,
-                        series_id,
-                        &mapper,
-                        spec,
-                        x,
-                        y,
-                        z,
-                        *nrows,
-                        *ncols,
-                        colormap,
-                        *vmin,
-                        *vmax,
-                        *wireframe,
-                        *alpha,
-                        vertex_colors.as_deref(),
-                        light_dir,
-                        |fill, stroke, alpha| TriMeta {
-                            fill,
-                            stroke,
-                            alpha,
-                        },
-                    )?;
-                }
-                SeriesSpec::Mesh3D {
-                    vertices,
-                    indices,
-                    vertex_colors,
-                    face_color,
-                    alpha,
-                    ..
-                } => {
-                    collect_mesh_3d_tris(
-                        &mut raw_tris,
-                        series_id,
-                        &mapper,
-                        vertices,
-                        indices,
-                        vertex_colors.as_deref(),
-                        *face_color,
-                        *alpha,
-                        light_dir,
-                        |fill, stroke, alpha| TriMeta {
-                            fill,
-                            stroke,
-                            alpha,
-                        },
-                    );
-                }
-                _ => {}
-            }
-        }
-        let split_tris = split_intersecting_triangles_3d(raw_tris);
-        let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> =
-            Vec::with_capacity(split_tris.len());
-        for tri in &split_tris {
-            let p0 = mapper.project_norm(tri.verts[0]);
-            let p1 = mapper.project_norm(tri.verts[1]);
-            let p2 = mapper.project_norm(tri.verts[2]);
-            let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
-            let opaque = tri.meta.fill.a * tri.meta.alpha >= 0.99;
-            proj_tris.push((p0, p1, p2, depth, opaque));
-            prims.push(Prim3D {
-                depth,
-                kind: PrimKind::Tri {
-                    pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
-                    fill: tri.meta.fill,
-                    stroke: tri.meta.stroke,
-                    alpha: tri.meta.alpha,
-                },
-            });
-        }
-        for series in &ax.series {
-            match series {
-                SeriesSpec::Scatter3D {
-                    x,
-                    y,
-                    z,
-                    sizes,
-                    color,
-                    c_values,
-                    colormap,
-                    vmin,
-                    vmax,
-                    alpha,
-                    ..
-                } => {
-                    let start = prims.len();
-                    collect_scatter_3d(
-                        &mut prims,
-                        &mapper,
-                        spec,
-                        x,
-                        y,
-                        z,
-                        sizes,
-                        *color,
-                        c_values.as_deref(),
-                        colormap.as_deref(),
-                        *vmin,
-                        *vmax,
-                        *alpha,
-                        theme,
-                    )?;
-                    adjust_scatter_depths_against_tris(&mut prims[start..], &proj_tris);
-                }
-                SeriesSpec::Line3D {
-                    x,
-                    y,
-                    z,
-                    color,
-                    linewidth,
-                    alpha,
-                    ..
-                } => {
-                    collect_line_3d_split(
-                        &mut prims,
-                        &mapper,
-                        x,
-                        y,
-                        z,
-                        *color,
-                        *linewidth,
-                        *alpha,
-                        &split_tris,
-                    );
-                }
-                _ => {}
-            }
-        }
+    if crate::scene3d_layers::has_layer_series(ax) {
+        crate::scene3d_layers::render_axes_3d_layers(out, spec, ax, al, cam, theme, clip_id)?;
     } else {
-        for series in &ax.series {
-            match series {
-                SeriesSpec::Surface3D {
-                    x,
-                    y,
-                    z,
-                    nrows,
-                    ncols,
-                    colormap,
-                    vmin,
-                    vmax,
-                    wireframe,
-                    alpha,
-                    vertex_colors,
-                    ..
-                } => {
-                    collect_surface_3d(
-                        &mut prims,
-                        &mapper,
-                        spec,
+        // When multiple solid surfaces/meshes or lines+solids coexist, split intersecting 3D
+        // triangles along their exact 3D intersection lines and split piercing 3D line segments
+        // so vector SVG renders accurate occlusion seams with zero popping or z-fighting.
+        let mut prims: Vec<Prim3D> = Vec::new();
+        let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize();
+
+        let solid_series_count = ax
+            .series
+            .iter()
+            .filter(|s| matches!(s, SeriesSpec::Surface3D { .. } | SeriesSpec::Mesh3D { .. }))
+            .count();
+        let has_scatter_or_line = ax
+            .series
+            .iter()
+            .any(|s| matches!(s, SeriesSpec::Scatter3D { .. } | SeriesSpec::Line3D { .. }));
+        let use_depth_splitting = solid_series_count >= 2;
+
+        if use_depth_splitting {
+            #[derive(Clone)]
+            struct TriMeta {
+                fill: Color,
+                stroke: Option<(Color, f64)>,
+                alpha: f32,
+            }
+            let mut raw_tris: Vec<DepthTri3D<TriMeta>> = Vec::new();
+            for (series_id, series) in ax.series.iter().enumerate() {
+                match series {
+                    SeriesSpec::Surface3D {
                         x,
                         y,
                         z,
-                        *nrows,
-                        *ncols,
+                        nrows,
+                        ncols,
                         colormap,
-                        *vmin,
-                        *vmax,
-                        *wireframe,
-                        *alpha,
-                        vertex_colors.as_deref(),
-                        light_dir,
-                    )?;
-                }
-                SeriesSpec::Mesh3D {
-                    vertices,
-                    indices,
-                    vertex_colors,
-                    face_color,
-                    alpha,
-                    ..
-                } => {
-                    collect_mesh_3d(
-                        &mut prims,
-                        &mapper,
+                        vmin,
+                        vmax,
+                        wireframe,
+                        alpha,
+                        vertex_colors,
+                        ..
+                    } => {
+                        collect_surface_3d_tris(
+                            &mut raw_tris,
+                            series_id,
+                            &mapper,
+                            spec,
+                            x,
+                            y,
+                            z,
+                            *nrows,
+                            *ncols,
+                            colormap,
+                            *vmin,
+                            *vmax,
+                            *wireframe,
+                            *alpha,
+                            vertex_colors.as_deref(),
+                            light_dir,
+                            |fill, stroke, alpha| TriMeta {
+                                fill,
+                                stroke,
+                                alpha,
+                            },
+                        )?;
+                    }
+                    SeriesSpec::Mesh3D {
                         vertices,
                         indices,
-                        vertex_colors.as_deref(),
-                        *face_color,
-                        *alpha,
-                        light_dir,
-                    );
+                        vertex_colors,
+                        face_color,
+                        alpha,
+                        ..
+                    } => {
+                        collect_mesh_3d_tris(
+                            &mut raw_tris,
+                            series_id,
+                            &mapper,
+                            vertices,
+                            indices,
+                            vertex_colors.as_deref(),
+                            *face_color,
+                            *alpha,
+                            light_dir,
+                            |fill, stroke, alpha| TriMeta {
+                                fill,
+                                stroke,
+                                alpha,
+                            },
+                        );
+                    }
+                    _ => {}
                 }
-                SeriesSpec::Scatter3D {
-                    x,
-                    y,
-                    z,
-                    sizes,
-                    color,
-                    c_values,
-                    colormap,
-                    vmin,
-                    vmax,
-                    alpha,
-                    ..
-                } => {
-                    collect_scatter_3d(
-                        &mut prims,
-                        &mapper,
-                        spec,
+            }
+            let split_tris = split_intersecting_triangles_3d(raw_tris);
+            let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> =
+                Vec::with_capacity(split_tris.len());
+            for tri in &split_tris {
+                let p0 = mapper.project_norm(tri.verts[0]);
+                let p1 = mapper.project_norm(tri.verts[1]);
+                let p2 = mapper.project_norm(tri.verts[2]);
+                let depth = (p0[2] + p1[2] + p2[2]) / 3.0;
+                let opaque = tri.meta.fill.a * tri.meta.alpha >= 0.99;
+                proj_tris.push((p0, p1, p2, depth, opaque));
+                prims.push(Prim3D {
+                    depth,
+                    kind: PrimKind::Tri {
+                        pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                        fill: tri.meta.fill,
+                        stroke: tri.meta.stroke,
+                        alpha: tri.meta.alpha,
+                    },
+                });
+            }
+            for series in &ax.series {
+                match series {
+                    SeriesSpec::Scatter3D {
                         x,
                         y,
                         z,
                         sizes,
-                        *color,
-                        c_values.as_deref(),
-                        colormap.as_deref(),
-                        *vmin,
-                        *vmax,
-                        *alpha,
-                        theme,
-                    )?;
-                }
-                SeriesSpec::Line3D {
-                    x,
-                    y,
-                    z,
-                    color,
-                    linewidth,
-                    alpha,
-                    ..
-                } => {
-                    collect_line_3d(&mut prims, &mapper, x, y, z, *color, *linewidth, *alpha);
-                }
-                _ => {}
-            }
-        }
-        // When a single solid surface/mesh coexists with Scatter3D, refine scatter depth
-        // against the exact barycentric depth of any covering surface quad/triangle.
-        if solid_series_count == 1 && has_scatter_or_line {
-            let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> = Vec::new();
-            for series in &ax.series {
-                if let SeriesSpec::Surface3D {
-                    x,
-                    y,
-                    z,
-                    nrows,
-                    ncols,
-                    alpha,
-                    ..
-                } = series
-                {
-                    collect_surface_proj_tris(
-                        &mut proj_tris,
-                        &mapper,
+                        color,
+                        c_values,
+                        colormap,
+                        vmin,
+                        vmax,
+                        alpha,
+                        ..
+                    } => {
+                        let start = prims.len();
+                        collect_scatter_3d(
+                            &mut prims,
+                            &mapper,
+                            spec,
+                            x,
+                            y,
+                            z,
+                            sizes,
+                            *color,
+                            c_values.as_deref(),
+                            colormap.as_deref(),
+                            *vmin,
+                            *vmax,
+                            *alpha,
+                            theme,
+                        )?;
+                        adjust_scatter_depths_against_tris(&mut prims[start..], &proj_tris);
+                    }
+                    SeriesSpec::Line3D {
                         x,
                         y,
                         z,
-                        *nrows,
-                        *ncols,
-                        *alpha >= 0.99,
-                    );
-                } else if let SeriesSpec::Mesh3D {
-                    vertices,
-                    indices,
-                    face_color,
-                    alpha,
-                    ..
-                } = series
-                {
-                    let opaque = face_color.a * *alpha >= 0.99;
-                    for &[i0, i1, i2] in indices {
-                        if let (Some(&v0), Some(&v1), Some(&v2)) = (
-                            vertices.get(i0 as usize),
-                            vertices.get(i1 as usize),
-                            vertices.get(i2 as usize),
-                        ) && let (Some(n0), Some(n1), Some(n2)) = (
-                            mapper.to_norm(v0[0], v0[1], v0[2]),
-                            mapper.to_norm(v1[0], v1[1], v1[2]),
-                            mapper.to_norm(v2[0], v2[1], v2[2]),
-                        ) {
-                            let p0 = mapper.project_norm(n0);
-                            let p1 = mapper.project_norm(n1);
-                            let p2 = mapper.project_norm(n2);
-                            let d = (p0[2] + p1[2] + p2[2]) / 3.0;
-                            proj_tris.push((p0, p1, p2, d, opaque));
+                        color,
+                        linewidth,
+                        alpha,
+                        ..
+                    } => {
+                        collect_line_3d_split(
+                            &mut prims,
+                            &mapper,
+                            x,
+                            y,
+                            z,
+                            *color,
+                            *linewidth,
+                            *alpha,
+                            &split_tris,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            for series in &ax.series {
+                match series {
+                    SeriesSpec::Surface3D {
+                        x,
+                        y,
+                        z,
+                        nrows,
+                        ncols,
+                        colormap,
+                        vmin,
+                        vmax,
+                        wireframe,
+                        alpha,
+                        vertex_colors,
+                        ..
+                    } => {
+                        collect_surface_3d(
+                            &mut prims,
+                            &mapper,
+                            spec,
+                            x,
+                            y,
+                            z,
+                            *nrows,
+                            *ncols,
+                            colormap,
+                            *vmin,
+                            *vmax,
+                            *wireframe,
+                            *alpha,
+                            vertex_colors.as_deref(),
+                            light_dir,
+                        )?;
+                    }
+                    SeriesSpec::Mesh3D {
+                        vertices,
+                        indices,
+                        vertex_colors,
+                        face_color,
+                        alpha,
+                        ..
+                    } => {
+                        collect_mesh_3d(
+                            &mut prims,
+                            &mapper,
+                            vertices,
+                            indices,
+                            vertex_colors.as_deref(),
+                            *face_color,
+                            *alpha,
+                            light_dir,
+                        );
+                    }
+                    SeriesSpec::Scatter3D {
+                        x,
+                        y,
+                        z,
+                        sizes,
+                        color,
+                        c_values,
+                        colormap,
+                        vmin,
+                        vmax,
+                        alpha,
+                        ..
+                    } => {
+                        collect_scatter_3d(
+                            &mut prims,
+                            &mapper,
+                            spec,
+                            x,
+                            y,
+                            z,
+                            sizes,
+                            *color,
+                            c_values.as_deref(),
+                            colormap.as_deref(),
+                            *vmin,
+                            *vmax,
+                            *alpha,
+                            theme,
+                        )?;
+                    }
+                    SeriesSpec::Line3D {
+                        x,
+                        y,
+                        z,
+                        color,
+                        linewidth,
+                        alpha,
+                        ..
+                    } => {
+                        collect_line_3d(&mut prims, &mapper, x, y, z, *color, *linewidth, *alpha);
+                    }
+                    _ => {}
+                }
+            }
+            // When a single solid surface/mesh coexists with Scatter3D, refine scatter depth
+            // against the exact barycentric depth of any covering surface quad/triangle.
+            if solid_series_count == 1 && has_scatter_or_line {
+                let mut proj_tris: Vec<([f64; 3], [f64; 3], [f64; 3], f64, bool)> = Vec::new();
+                for series in &ax.series {
+                    if let SeriesSpec::Surface3D {
+                        x,
+                        y,
+                        z,
+                        nrows,
+                        ncols,
+                        alpha,
+                        ..
+                    } = series
+                    {
+                        collect_surface_proj_tris(
+                            &mut proj_tris,
+                            &mapper,
+                            x,
+                            y,
+                            z,
+                            *nrows,
+                            *ncols,
+                            *alpha >= 0.99,
+                        );
+                    } else if let SeriesSpec::Mesh3D {
+                        vertices,
+                        indices,
+                        face_color,
+                        alpha,
+                        ..
+                    } = series
+                    {
+                        let opaque = face_color.a * *alpha >= 0.99;
+                        for &[i0, i1, i2] in indices {
+                            if let (Some(&v0), Some(&v1), Some(&v2)) = (
+                                vertices.get(i0 as usize),
+                                vertices.get(i1 as usize),
+                                vertices.get(i2 as usize),
+                            ) && let (Some(n0), Some(n1), Some(n2)) = (
+                                mapper.to_norm(v0[0], v0[1], v0[2]),
+                                mapper.to_norm(v1[0], v1[1], v1[2]),
+                                mapper.to_norm(v2[0], v2[1], v2[2]),
+                            ) {
+                                let p0 = mapper.project_norm(n0);
+                                let p1 = mapper.project_norm(n1);
+                                let p2 = mapper.project_norm(n2);
+                                let d = (p0[2] + p1[2] + p2[2]) / 3.0;
+                                proj_tris.push((p0, p1, p2, d, opaque));
+                            }
                         }
                     }
                 }
-            }
-            if !proj_tris.is_empty() {
-                adjust_scatter_depths_against_tris(&mut prims, &proj_tris);
+                if !proj_tris.is_empty() {
+                    adjust_scatter_depths_against_tris(&mut prims, &proj_tris);
+                }
             }
         }
-    }
 
-    // Painter's sort: farthest depth (largest ndc_z) first, closest last.
-    prims.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+        // Painter's sort: farthest depth (largest ndc_z) first, closest last.
+        prims.sort_by(|a, b| b.depth.total_cmp(&a.depth));
 
-    let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-    for prim in &prims {
-        match &prim.kind {
-            PrimKind::Quad {
-                pts,
-                fill,
-                stroke,
-                alpha,
-            } => {
-                let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
-                    pts[0][0],
-                    pts[0][1],
-                    pts[1][0],
-                    pts[1][1],
-                    pts[2][0],
-                    pts[2][1],
-                    pts[3][0],
-                    pts[3][1],
-                    fill.to_svg_rgb()
-                );
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
-                if let Some((sc, sw)) = stroke {
-                    let sa = (sc.a * alpha).clamp(0.0, 1.0);
+        let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
+        for prim in &prims {
+            match &prim.kind {
+                PrimKind::Quad {
+                    pts,
+                    fill,
+                    stroke,
+                    alpha,
+                } => {
+                    let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
                     let _ = write!(
                         out,
-                        " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
-                        sc.to_svg_rgb()
+                        "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+                        pts[0][0],
+                        pts[0][1],
+                        pts[1][0],
+                        pts[1][1],
+                        pts[2][0],
+                        pts[2][1],
+                        pts[3][0],
+                        pts[3][1],
+                        fill.to_svg_rgb()
                     );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                } else {
-                    out.push_str(" stroke=\"none\"");
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    if let Some((sc, sw)) = stroke {
+                        let sa = (sc.a * alpha).clamp(0.0, 1.0);
+                        let _ = write!(
+                            out,
+                            " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
+                            sc.to_svg_rgb()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", sa);
+                    } else {
+                        out.push_str(" stroke=\"none\"");
+                    }
+                    out.push_str("/>\n");
                 }
-                out.push_str("/>\n");
-            }
-            PrimKind::Tri {
-                pts,
-                fill,
-                stroke,
-                alpha,
-            } => {
-                let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
-                    pts[0][0],
-                    pts[0][1],
-                    pts[1][0],
-                    pts[1][1],
-                    pts[2][0],
-                    pts[2][1],
-                    fill.to_svg_rgb()
-                );
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
-                if let Some((sc, sw)) = stroke {
-                    let sa = (sc.a * alpha).clamp(0.0, 1.0);
+                PrimKind::Tri {
+                    pts,
+                    fill,
+                    stroke,
+                    alpha,
+                } => {
+                    let fill_alpha = (fill.a * alpha).clamp(0.0, 1.0);
                     let _ = write!(
                         out,
-                        " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
-                        sc.to_svg_rgb()
+                        "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+                        pts[0][0],
+                        pts[0][1],
+                        pts[1][0],
+                        pts[1][1],
+                        pts[2][0],
+                        pts[2][1],
+                        fill.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    if let Some((sc, sw)) = stroke {
+                        let sa = (sc.a * alpha).clamp(0.0, 1.0);
+                        let _ = write!(
+                            out,
+                            " stroke=\"{}\" stroke-width=\"{sw:.2}\" stroke-linejoin=\"round\"",
+                            sc.to_svg_rgb()
+                        );
+                        push_opacity_attr(out, "stroke-opacity", sa);
+                    } else {
+                        out.push_str(" stroke=\"none\"");
+                    }
+                    out.push_str("/>\n");
+                }
+                PrimKind::Line {
+                    p0,
+                    p1,
+                    color,
+                    width,
+                    alpha,
+                } => {
+                    let sa = (color.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
+                        p0[0],
+                        p0[1],
+                        p1[0],
+                        p1[1],
+                        color.to_svg_rgb()
                     );
                     push_opacity_attr(out, "stroke-opacity", sa);
-                } else {
-                    out.push_str(" stroke=\"none\"");
+                    out.push_str("/>\n");
                 }
-                out.push_str("/>\n");
-            }
-            PrimKind::Line {
-                p0,
-                p1,
-                color,
-                width,
-                alpha,
-            } => {
-                let sa = (color.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
-                    p0[0],
-                    p0[1],
-                    p1[0],
-                    p1[1],
-                    color.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", sa);
-                out.push_str("/>\n");
-            }
-            PrimKind::Point {
-                p,
-                radius,
-                color,
-                alpha,
-            } => {
-                let fa = (color.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{radius:.2}\" fill=\"{}\"",
-                    p[0],
-                    p[1],
-                    color.to_svg_rgb()
-                );
-                push_opacity_attr(out, "fill-opacity", fa);
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"0.35\"",
-                    theme.axes_edgecolor.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", (0.45 * alpha).clamp(0.0, 1.0));
-                out.push_str("/>\n");
+                PrimKind::Point {
+                    p,
+                    radius,
+                    color,
+                    alpha,
+                } => {
+                    let fa = (color.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{radius:.2}\" fill=\"{}\"",
+                        p[0],
+                        p[1],
+                        color.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "fill-opacity", fa);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"0.35\"",
+                        theme.axes_edgecolor.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", (0.45 * alpha).clamp(0.0, 1.0));
+                    out.push_str("/>\n");
+                }
             }
         }
+        out.push_str("</g>\n");
     }
-    out.push_str("</g>\n");
 
     // 4. Subtle front wireframe edges so bounding volume reads cleanly
     let front_edges = [
@@ -1480,32 +1483,21 @@ fn adjust_scatter_depths_against_tris(
     prims: &mut [Prim3D],
     proj_tris: &[([f64; 3], [f64; 3], [f64; 3], f64, bool)],
 ) {
+    let screen_tris: Vec<ScreenTri> = proj_tris
+        .iter()
+        .map(|&(p0, p1, p2, sort_depth, _)| ScreenTri {
+            p0,
+            p1,
+            p2,
+            sort_depth,
+        })
+        .collect();
+    let tiles = ScreenTiles::build(screen_tris, DEFAULT_TILE_SIZE);
     for prim in prims.iter_mut() {
         let PrimKind::Point { p, .. } = prim.kind else {
             continue;
         };
-        let pt_z = prim.depth;
-        let mut occluded_max = f64::NEG_INFINITY;
-        let mut in_front_min = f64::INFINITY;
-        for &(p0, p1, p2, sort_d, _opaque) in proj_tris {
-            if let Some(tri_z) = tri_depth_at_screen_pt(p0, p1, p2, p[0], p[1]) {
-                if tri_z + 1e-4 < pt_z {
-                    // Surface is closer to the camera than this scatter point: draw point BEFORE surface.
-                    occluded_max = occluded_max.max(sort_d);
-                } else if pt_z + 1e-4 < tri_z {
-                    // Scatter point is closer to the camera than this surface: draw point AFTER surface.
-                    in_front_min = in_front_min.min(sort_d);
-                }
-            }
-        }
-        if occluded_max.is_finite() && prim.depth <= occluded_max {
-            prim.depth = occluded_max + 1e-4;
-        } else if !occluded_max.is_finite()
-            && in_front_min.is_finite()
-            && prim.depth >= in_front_min
-        {
-            prim.depth = in_front_min - 1e-4;
-        }
+        prim.depth = tiles.adjusted_point_depth(p[0], p[1], prim.depth);
     }
 }
 
@@ -1525,11 +1517,12 @@ fn collect_line_3d_split<M>(
     if n < 2 || linewidth <= 0.0 {
         return;
     }
+    let splitter = SegmentSplitter::new(tris);
     let mut prev: Option<Vec3> = None;
     for i in 0..n {
         if let Some(cur) = mapper.to_norm(x[i], y[i], z[i]) {
             if let Some(p0) = prev {
-                for (sa, sb) in split_segment_against_triangles_3d(p0, cur, tris) {
+                for (sa, sb) in splitter.split(p0, cur) {
                     let pa = mapper.project_norm(sa);
                     let pb = mapper.project_norm(sb);
                     prims.push(Prim3D {

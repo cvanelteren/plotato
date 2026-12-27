@@ -342,11 +342,33 @@ fn lower_mesh_points_volume_and_flatten_stub_errors() {
     assert_eq!(lowered_mesh.lines.len(), 1);
     assert_eq!(lowered_mesh.lines[0].segments.len(), 5);
 
-    // Flatten stub returns explicit error naming layer kind and backend.
-    let err = flatten(&lowered_mesh, &frame, &Scene3DOptions::default(), "svg")
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("mesh") && err.contains("svg"), "err={err}");
+    // Flatten mesh within vector budget produces vector polygons + wireframe polylines.
+    let dl_vec = flatten(&lowered_mesh, &frame, &Scene3DOptions::default(), "svg").unwrap();
+    assert!(!dl_vec.is_empty());
+    assert!(
+        dl_vec
+            .commands
+            .iter()
+            .any(|c| matches!(c, crate::display_list::PaintCmd::Polygon { .. }))
+    );
+
+    // Flatten with RasterPolicy::Always emits a single native-DPI Raster command.
+    let dl_ras = flatten(
+        &lowered_mesh,
+        &frame,
+        &Scene3DOptions {
+            rasterize: RasterPolicy::Always,
+            raster_dpi: 300.0,
+            ..Scene3DOptions::default()
+        },
+        "svg",
+    )
+    .unwrap();
+    assert_eq!(dl_ras.commands.len(), 1);
+    assert!(matches!(
+        dl_ras.commands[0],
+        crate::display_list::PaintCmd::Raster { .. }
+    ));
 
     // Empty scene flattens to empty DisplayList.
     assert!(
@@ -410,7 +432,8 @@ fn lower_mesh_points_volume_and_flatten_stub_errors() {
         "err={never_err}"
     );
 
-    // Isosurface and Cube lowering stubs return explicit typed errors.
+    // Isosurface lowers cleanly (skipping cells with NaN corners), while Cube remains
+    // unimplemented until the compute/cube lane lands.
     let iso = LayerSpec::Isosurface(IsosurfaceLayer {
         data: grid,
         levels: vec![0.5],
@@ -420,12 +443,7 @@ fn lower_mesh_points_volume_and_flatten_stub_errors() {
         shading: Shading::Smooth,
         common: LayerCommon::default(),
     });
-    assert!(
-        lower_layer(&spec, &iso, &frame)
-            .unwrap_err()
-            .to_string()
-            .contains("isosurface")
-    );
+    assert!(lower_layer(&spec, &iso, &frame).is_ok());
 
     let cube = LayerSpec::Cube(ImageCubeLayer {
         data: Arc::from(vec![1.0_f32; 8]),

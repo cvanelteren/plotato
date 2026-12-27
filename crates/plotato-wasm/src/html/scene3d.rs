@@ -3,9 +3,11 @@ use super::payload::{
     Series3DKind, Series3DMeta, TickEntryMeta, Ticks3DMeta, Tri3DMeta,
 };
 use crate::WasmError;
+use plotato_core::display_list::DisplayRect;
+use plotato_core::scene3d::{Frame3D, lower_layer};
 use plotato_core::{
-    AxesSpec, FigureSpec, ScaleKind, SeriesSpec, compute_streamlines, delaunay_triangulate,
-    scale_normalize,
+    AxesSpec, Camera3D, FigureSpec, LayerSpec, ScaleKind, SeriesSpec, compute_streamlines,
+    delaunay_triangulate, scale_normalize,
 };
 use plotato_geo::{
     build_globe_mesh, lonlat_to_sphere3d, point_in_land, world_borders, world_coastlines,
@@ -758,6 +760,91 @@ pub(super) fn extract_3d_series(
                 },
             }))
         }
+        SeriesSpec::Layer(layer) => {
+            if matches!(layer.as_ref(), LayerSpec::Cube(_)) {
+                return Err(WasmError::Svg(plotato_export_svg::SvgError::Core(
+                    plotato_core::scene3d::unsupported_layer_error(layer, "wasm"),
+                )));
+            }
+            if matches!(layer.as_ref(), LayerSpec::Volume(_)) {
+                // Volumes embed their static raster inset inside the SVG; interactive browser
+                // volume raymarching is out of scope for v0.9.
+                return Ok(None);
+            }
+            let pb = al.plot_box;
+            let cam = match &ax.projection {
+                plotato_core::AxesProjection::ThreeD(c)
+                | plotato_core::AxesProjection::Globe3D { camera: c, .. } => c.clone(),
+                _ => Camera3D::default(),
+            };
+            let frame = Frame3D::from_axes_bounds(
+                cam,
+                DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+                al.x_bounds,
+                al.y_bounds,
+                z_bounds,
+                [
+                    ax.config.xscale.clone(),
+                    ax.config.yscale.clone(),
+                    ax.config.zscale.clone(),
+                ],
+                ax.config.invert_x,
+                ax.config.invert_y,
+            );
+            let content = lower_layer(spec, layer, &frame)
+                .map_err(|e| WasmError::Svg(plotato_export_svg::SvgError::Core(e)))?;
+            if let Some(mesh) = content.meshes.first() {
+                let mut vertices = Vec::with_capacity(mesh.positions.len());
+                vertices.extend_from_slice(&mesh.positions);
+                let step = (mesh.indices.len() / MAX_MESH_3D_TRIS).max(1);
+                let mut tris = Vec::with_capacity(mesh.indices.len().min(MAX_MESH_3D_TRIS));
+                for &[ia, ib, ic] in mesh.indices.iter().step_by(step) {
+                    let c0 = mesh.colors[ia as usize];
+                    let c1 = mesh.colors[ib as usize];
+                    let c2 = mesh.colors[ic as usize];
+                    let r = ((u16::from(c0[0]) + u16::from(c1[0]) + u16::from(c2[0])) / 3) as u8;
+                    let g = ((u16::from(c0[1]) + u16::from(c1[1]) + u16::from(c2[1])) / 3) as u8;
+                    let b = ((u16::from(c0[2]) + u16::from(c1[2]) + u16::from(c2[2])) / 3) as u8;
+                    tris.push(Tri3DMeta {
+                        i: [ia, ib, ic],
+                        c: Color::from_rgba8(r, g, b, 255).to_svg_rgb(),
+                    });
+                }
+                return Ok(Some(Series3DMeta {
+                    series_idx,
+                    alpha: layer.alpha(),
+                    basemap: false,
+                    cull_backface: false,
+                    hemisphere_cull: false,
+                    data: Series3DKind::Mesh { vertices, tris },
+                }));
+            }
+            if let Some(pts) = content.points.first() {
+                let ids = sampled_indices(pts.positions.len(), MAX_SCATTER_3D_POINTS);
+                let mut points = Vec::with_capacity(ids.len());
+                let mut radii = Vec::with_capacity(ids.len());
+                let mut colors = Vec::with_capacity(ids.len());
+                for i in ids {
+                    let c = pts.colors[i];
+                    points.push(pts.positions[i]);
+                    radii.push(pts.radii_pt[i]);
+                    colors.push(Color::from_rgba8(c[0], c[1], c[2], c[3]).to_svg_rgb());
+                }
+                return Ok(Some(Series3DMeta {
+                    series_idx,
+                    alpha: layer.alpha(),
+                    basemap: false,
+                    cull_backface: false,
+                    hemisphere_cull: false,
+                    data: Series3DKind::Scatter {
+                        points,
+                        radii,
+                        colors,
+                    },
+                }));
+            }
+            Ok(None)
+        }
         _ => Ok(None),
     }
 }
@@ -951,9 +1038,14 @@ pub(super) fn extract_globe_3d_scene(
                 }
             }
             SeriesSpec::Layer(l) => {
-                return Err(WasmError::Svg(plotato_export_svg::SvgError::Core(
-                    plotato_core::scene3d::unsupported_layer_error(l, "wasm"),
-                )));
+                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)?
+                {
+                    out.push(meta);
+                } else if matches!(l.as_ref(), LayerSpec::Cube(_)) {
+                    return Err(WasmError::Svg(plotato_export_svg::SvgError::Core(
+                        plotato_core::scene3d::unsupported_layer_error(l, "wasm"),
+                    )));
+                }
             }
             SeriesSpec::Line {
                 x,

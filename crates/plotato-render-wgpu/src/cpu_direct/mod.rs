@@ -23,6 +23,7 @@ mod patches;
 mod polar;
 mod primitives;
 mod scene3d;
+mod scene3d_layers;
 mod series_1d;
 mod series_2d;
 
