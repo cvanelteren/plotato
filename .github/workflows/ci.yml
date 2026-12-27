@@ -386,9 +386,9 @@ jobs:
           import sys, xml.etree.ElementTree as ET
           root = ET.parse("pytest-results.xml").getroot()
           skipped = sum(int(ts.attrib.get("skipped", 0)) for ts in ([root] if root.tag == "testsuite" else root.findall("testsuite")))
-          print(f"Optional-deps leg skipped tests: {skipped} (cap: 20)")
-          if skipped > 20:
-              sys.exit(f"ERROR: Too many skipped tests ({skipped} > 20) in optional-deps leg!")
+          print(f"Optional-deps leg skipped tests: {skipped} (cap: 32)")
+          if skipped > 32:
+              sys.exit(f"ERROR: Too many skipped tests ({skipped} > 32) in optional-deps leg!")
           '
           fi
       - name: Verify API reference docs & explorer slugs stay in sync

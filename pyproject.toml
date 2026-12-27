@@ -21,6 +21,7 @@ keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "ru
 test = [
     "pytest>=7.4",
     "pytest-xdist>=3.5",
+    "tomli>=2.0; python_version < '3.11'",
     "scipy",
     "pyarrow",
     "pillow",
