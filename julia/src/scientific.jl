@@ -1,7 +1,29 @@
 """
     stereonet_grid!(ax::Axes; kind="schmidt", grid_spacing_deg=10.0, show_cardinals=true) -> Axes
 
-Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) stereonet grid on `ax`.
+Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) lower-hemisphere
+stereographic projection grid on `ax` for structural geology and crystallography.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "schmidt"`: Projection type (`"schmidt"` equal-area or `"wulff"` equal-angle).
+- `grid_spacing_deg::Real = 10.0`: Angular spacing between great-circle and small-circle net lines in degrees.
+- `show_cardinals::Bool = true`: Draw N/E/S/W compass labels around the primitive circle.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+stereonet_grid!(ax; kind="schmidt", grid_spacing_deg=15.0, show_cardinals=true)
+stereonet_planes!(ax, [35.0, 120.0, 215.0], [42.0, 68.0, 30.0]; color="#1b6ca8", linewidth=1.4)
+format!(ax; title="Fault Plane Orientations (Schmidt Net)")
+```
 """
 function stereonet_grid!(
     ax::Axes;
@@ -27,7 +49,33 @@ end
 """
     stereonet_planes!(ax::Axes, strikes_deg, dips_deg; kind="schmidt", color=nothing, linewidth=1.35) -> Axes
 
-Project geological planes `(strikes_deg, dips_deg)` onto a stereonet on `ax`.
+Project geological planar structures specified by right-hand-rule
+`(strikes_deg, dips_deg)` as lower-hemisphere great-circle arcs onto a stereonet.
+
+# Arguments
+- `ax::Axes`: Target stereonet subplot axes.
+- `strikes_deg::AbstractVector{<:Real}`: Plane strike azimuths in degrees clockwise from North (`0..360`).
+- `dips_deg::AbstractVector{<:Real}`: Plane dip angles in degrees from horizontal (`0..90`).
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "schmidt"`: Projection type (`"schmidt"` or `"wulff"`).
+- `color::Union{Nothing, AbstractString} = nothing`: Arc stroke color override.
+- `linewidth::Real = 1.35`: Arc stroke width in points.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+stereonet_grid!(ax; kind="schmidt")
+strikes = [25.0, 32.0, 41.0, 145.0, 152.0]
+dips = [48.0, 54.0, 51.0, 62.0, 58.0]
+stereonet_planes!(ax, strikes, dips; kind="schmidt", color="#c0392b", linewidth=1.4)
+format!(ax; title="Conjugate Joint Sets")
+```
 """
 function stereonet_planes!(
     ax::Axes,
@@ -63,7 +111,33 @@ end
 """
     stereonet_poles!(ax::Axes, trends_deg, plunges_deg; kind="schmidt", color=nothing, marker_size=36.0) -> Axes
 
-Project linear poles `(trends_deg, plunges_deg)` onto a stereonet on `ax`.
+Project linear orientations or plane-normal poles `(trends_deg, plunges_deg)`
+onto a lower-hemisphere stereonet on `ax`.
+
+# Arguments
+- `ax::Axes`: Target stereonet subplot axes.
+- `trends_deg::AbstractVector{<:Real}`: Lineation trend azimuths in degrees clockwise from North.
+- `plunges_deg::AbstractVector{<:Real}`: Lineation plunge angles in degrees below horizontal (`0..90`).
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "schmidt"`: Projection type (`"schmidt"` or `"wulff"`).
+- `color::Union{Nothing, AbstractString} = nothing`: Marker fill color override.
+- `marker_size::Real = 36.0`: Pole marker area in `pt^2`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+stereonet_grid!(ax; kind="schmidt")
+trends = [118.0, 124.0, 131.0, 295.0, 304.0, 312.0]
+plunges = [38.0, 42.0, 35.0, 28.0, 33.0, 30.0]
+stereonet_poles!(ax, trends, plunges; color="#1b6ca8", marker_size=42.0)
+format!(ax; title="Bedding Poles to Fold Limbs")
+```
 """
 function stereonet_poles!(
     ax::Axes,
@@ -99,7 +173,31 @@ end
 """
     smith_grid!(ax::Axes; show_admittance=false, show_vswr_circles=false) -> Axes
 
-Configure an RF/microwave Smith Chart grid on `ax`.
+Configure an RF/microwave impedance Smith Chart grid on `ax` displaying
+constant-resistance circles and constant-reactance arcs.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `show_admittance::Bool = false`: Overlay constant-conductance and constant-susceptance admittance curves.
+- `show_vswr_circles::Bool = false`: Draw concentric constant-VSWR reference circles.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 5.2))
+smith_grid!(ax; show_admittance=true, show_vswr_circles=true)
+freqs = range(1.0e9, 4.0e9, length=60)
+zr = 50.0 .+ 18.0 .* cos.(range(0.0, 2pi, length=60))
+zi = 35.0 .* sin.(range(0.0, 2pi, length=60))
+smith_impedance!(ax, zr, zi; z0=50.0, color="#c0392b", label="Patch antenna S11")
+format!(ax; title="RF Matching Network (50 Ohm)")
+```
 """
 function smith_grid!(
     ax::Axes;
@@ -123,7 +221,36 @@ end
 """
     smith_impedance!(ax::Axes, z_real, z_imag; z0=50.0, color=nothing, linewidth=1.8, label=nothing) -> Axes
 
-Plot complex impedance `(z_real, z_imag)` normalized by `z0` onto a Smith Chart on `ax`.
+Map complex impedance sweep `(z_real, z_imag)` normalized by characteristic
+impedance `z0` into reflection coefficient `Gamma` space and plot it on a
+Smith Chart.
+
+# Arguments
+- `ax::Axes`: Target Smith Chart subplot axes.
+- `z_real::AbstractVector{<:Real}`: Real resistance components `R` in Ohms.
+- `z_imag::AbstractVector{<:Real}`: Imaginary reactance components `X` in Ohms matching `length(z_real)`.
+
+# Keywords
+- `z0::Real = 50.0`: Reference system characteristic impedance in Ohms.
+- `color::Union{Nothing, AbstractString} = nothing`: Trace color override.
+- `linewidth::Real = 1.8`: Trace width in points.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label for the impedance sweep.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 5.2))
+smith_grid!(ax; show_vswr_circles=true)
+theta = range(-1.2, 1.4, length=70)
+r_ohm = 48.0 .+ 12.0 .* cos.(theta)
+x_ohm = 45.0 .* theta
+smith_impedance!(ax, r_ohm, x_ohm; z0=50.0, color="#1b6ca8", linewidth=2.0, label="L-section match")
+format!(ax; title="Impedance Trajectory (1-3 GHz)")
+```
 """
 function smith_impedance!(
     ax::Axes,
@@ -161,7 +288,34 @@ end
 """
     skewt_grid!(ax::Axes; p_top=100.0, p_bottom=1050.0, tmin=-40.0, tmax=50.0) -> Axes
 
-Configure a Skew-T Log-P atmospheric sounding grid on `ax`.
+Configure a thermodynamic Skew-T Log-P atmospheric sounding diagram on `ax`
+with skewed isotherms, isobars, dry adiabats, moist adiabats, and mixing-ratio
+isopleths.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `p_top::Real = 100.0`: Upper atmospheric pressure limit in hPa.
+- `p_bottom::Real = 1050.0`: Surface pressure limit in hPa.
+- `tmin::Real = -40.0`: Left temperature boundary at the surface in degrees Celsius.
+- `tmax::Real = 50.0`: Right temperature boundary at the surface in degrees Celsius.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 5.8))
+skewt_grid!(ax; p_top=150.0, p_bottom=1020.0, tmin=-35.0, tmax=45.0)
+p = [1000.0, 925.0, 850.0, 700.0, 500.0, 300.0, 200.0]
+t = [26.0, 20.5, 15.2, 4.8, -14.5, -40.2, -56.0]
+td = [21.0, 16.0, 10.5, -2.0, -25.0, -52.0, -68.0]
+skewt_sounding!(ax, p, t; dewpoint_c=td, show_parcel=true, shade_cape_cin=true)
+format!(ax; title="Radiosonde Atmospheric Sounding")
+```
 """
 function skewt_grid!(
     ax::Axes;
@@ -189,7 +343,34 @@ end
 """
     skewt_sounding!(ax::Axes, pressure_hpa, temp_c; dewpoint_c=nothing, show_parcel=false, shade_cape_cin=false) -> Axes
 
-Plot an atmospheric Skew-T Log-P sounding `(pressure_hpa, temp_c)` (with optional `dewpoint_c`) on `ax`.
+Plot a vertical atmospheric temperature and optional dewpoint profile on a
+Skew-T Log-P diagram, with optional surface parcel ascent and CAPE/CIN shading.
+
+# Arguments
+- `ax::Axes`: Target Skew-T subplot axes configured by [`skewt_grid!`](@ref).
+- `pressure_hpa::AbstractVector{<:Real}`: Pressure levels in hectopascals (hPa).
+- `temp_c::AbstractVector{<:Real}`: Environmental air temperature in degrees Celsius matching `length(pressure_hpa)`.
+
+# Keywords
+- `dewpoint_c::Union{Nothing, AbstractVector{<:Real}} = nothing`: Optional dewpoint temperature profile in degrees Celsius.
+- `show_parcel::Bool = false`: Compute and trace the lifted surface parcel profile when `true`.
+- `shade_cape_cin::Bool = false`: Shade positive buoyancy (CAPE) and convective inhibition (CIN) areas when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 5.8))
+skewt_grid!(ax; p_top=100.0, p_bottom=1050.0)
+p = [1005.0, 925.0, 850.0, 700.0, 500.0, 400.0, 300.0, 200.0]
+t = [28.0, 22.0, 16.5, 5.2, -13.0, -26.5, -42.0, -57.5]
+td = [22.5, 17.5, 11.8, -1.5, -24.0, -39.0, -54.0, -69.0]
+skewt_sounding!(ax, p, t; dewpoint_c=td, show_parcel=true, shade_cape_cin=true)
+format!(ax; title="Convective Environment (CAPE/CIN)")
+```
 """
 function skewt_sounding!(
     ax::Axes,
@@ -229,7 +410,29 @@ end
 """
     poincare_grid!(ax::Axes; show_rings=true, tiling_p=0, tiling_q=0) -> Axes
 
-Configure a Poincare hyperbolic disk grid (and optional `{p, q}` tessellation) on `ax`.
+Configure a Poincare hyperbolic unit-disk coordinate frame on `ax` with optional
+concentric hyperbolic distance rings and regular `{p, q}` tessellation overlays.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `show_rings::Bool = true`: Draw concentric hyperbolic-radius reference circles.
+- `tiling_p::Integer = 0`: Polygon vertex count `p` for hyperbolic `{p, q}` tiling (`0` disables tiling).
+- `tiling_q::Integer = 0`: Vertex degree `q` for hyperbolic `{p, q}` tiling (requires `(p-2)*(q-2) > 4`).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+poincare_grid!(ax; show_rings=true, tiling_p=7, tiling_q=3)
+poincare_nodes!(ax, [0.0, 0.35, -0.35, 0.0], [0.0, 0.25, 0.25, -0.45]; labels=["Root", "A", "B", "C"])
+format!(ax; title="Hyperbolic {7, 3} Tiling & Hierarchy")
+```
 """
 function poincare_grid!(
     ax::Axes;
@@ -256,7 +459,29 @@ end
 """
     quaternary_frame!(ax::Axes; azim_deg=-45.0, elev_deg=20.0, labels=("A", "B", "C", "D")) -> Axes
 
-Configure a 3D projected quaternary tetrahedron composition frame on `ax`.
+Configure an orthographic 3D-projected quaternary composition tetrahedron frame
+on `ax` for four-component mixtures summing to a constant.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `azim_deg::Real = -45.0`: Camera azimuth viewing angle in degrees.
+- `elev_deg::Real = 20.0`: Camera elevation viewing angle in degrees.
+- `labels::NTuple{4, AbstractString} = ("A", "B", "C", "D")`: Vertex component names for the four tetrahedron corners.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 4.8))
+quaternary_frame!(ax; azim_deg=-38.0, elev_deg=22.0, labels=("Fe", "Cr", "Ni", "Mo"))
+quaternary_scatter!(ax, [0.60, 0.50, 0.40], [0.20, 0.25, 0.30], [0.15, 0.15, 0.20], [0.05, 0.10, 0.10]; color="#1b6ca8", label="Alloys")
+format!(ax; title="Quaternary Superalloy Composition")
+```
 """
 function quaternary_frame!(
     ax::Axes;
@@ -285,7 +510,39 @@ end
 """
     quaternary_scatter!(ax::Axes, a, b, c, d; azim_deg=-45.0, elev_deg=20.0, color=nothing, marker_size=36.0, label=nothing) -> Axes
 
-Plot depth-sorted 3D scatter points `(a, b, c, d)` inside a quaternary tetrahedron on `ax`.
+Project and depth-sort four-component barycentric observations `(a, b, c, d)`
+inside a quaternary tetrahedron configured by [`quaternary_frame!`](@ref).
+
+# Arguments
+- `ax::Axes`: Target quaternary subplot axes.
+- `a::AbstractVector{<:Real}`: First component fractions.
+- `b::AbstractVector{<:Real}`: Second component fractions matching `length(a)`.
+- `c::AbstractVector{<:Real}`: Third component fractions matching `length(a)`.
+- `d::AbstractVector{<:Real}`: Fourth component fractions matching `length(a)`.
+
+# Keywords
+- `azim_deg::Real = -45.0`: Camera azimuth angle in degrees (should match [`quaternary_frame!`](@ref)).
+- `elev_deg::Real = 20.0`: Camera elevation angle in degrees (should match [`quaternary_frame!`](@ref)).
+- `color::Union{Nothing, AbstractString} = nothing`: Marker color override.
+- `marker_size::Real = 36.0`: Marker area in `pt^2`.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 4.8))
+quaternary_frame!(ax; azim_deg=-42.0, elev_deg=20.0, labels=("SiO2", "Al2O3", "CaO", "MgO"))
+a = [0.45, 0.52, 0.38, 0.41]
+b = [0.22, 0.18, 0.25, 0.20]
+c = [0.23, 0.20, 0.27, 0.24]
+d = [0.10, 0.10, 0.10, 0.15]
+quaternary_scatter!(ax, a, b, c, d; azim_deg=-42.0, elev_deg=20.0, color="#d95f02", marker_size=44.0)
+format!(ax; title="Basaltic Melt Compositions")
+```
 """
 function quaternary_scatter!(
     ax::Axes,
@@ -344,7 +601,34 @@ end
 """
     stereonet_small_circle!(ax::Axes, trend_deg, plunge_deg, half_angle_deg; kind="schmidt", color=nothing, linewidth=1.2) -> Axes
 
-Project a stereonet small circle around `(trend_deg, plunge_deg)` with half-angle `half_angle_deg` on `ax`.
+Project a small-circle cone of angular radius `half_angle_deg` around axis
+`(trend_deg, plunge_deg)` onto a lower-hemisphere stereonet on `ax` (useful for
+paleomagnetic confidence cones and fold axis error circles).
+
+# Arguments
+- `ax::Axes`: Target stereonet subplot axes.
+- `trend_deg::Real`: Cone axis trend azimuth in degrees clockwise from North.
+- `plunge_deg::Real`: Cone axis plunge in degrees below horizontal.
+- `half_angle_deg::Real`: Angular cone half-angle in degrees.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "schmidt"`: Projection type (`"schmidt"` or `"wulff"`).
+- `color::Union{Nothing, AbstractString} = nothing`: Small-circle stroke color override.
+- `linewidth::Real = 1.2`: Stroke width in points.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+stereonet_grid!(ax; kind="schmidt")
+stereonet_poles!(ax, [142.0], [48.0]; color="#1b6ca8", marker_size=50.0)
+stereonet_small_circle!(ax, 142.0, 48.0, 12.0; kind="schmidt", color="#c0392b", linewidth=1.5)
+format!(ax; title="Paleomagnetic Alpha-95 Cone")
+```
 """
 function stereonet_small_circle!(
     ax::Axes,
@@ -414,8 +698,34 @@ end
 """
     ipf_triangle!(ax::Axes, directions; kind="wulff", show_grid=true, color_by_ipf=true, color=nothing, marker_size=38.0, labels=nothing) -> Axes
 
-Draw a cubic EBSD Inverse Pole Figure (IPF) standard triangle `[001]-[101]-[111]` on `ax`.
-`directions` may be an `n × 3` matrix or a vector of 3-element `(h, k, l)` tuples/vectors.
+Render a cubic EBSD Inverse Pole Figure (IPF) standard stereographic triangle
+`[001]-[101]-[111]` on `ax`, folding crystal directions into the fundamental
+zone and optionally applying standard IPF RGB coloring.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `directions::AbstractMatrix{<:Real}`: Either an `(n, 3)` matrix or a vector of 3-element `(h, k, l)` crystal direction vectors.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "wulff"`: Projection mode (`"wulff"` equal-angle or `"schmidt"` equal-area).
+- `show_grid::Bool = true`: Draw angular reference gridlines inside the IPF triangle.
+- `color_by_ipf::Bool = true`: Color each grain direction by its standard cubic IPF RGB key.
+- `color::Union{Nothing, AbstractString} = nothing`: Uniform marker color used when `color_by_ipf=false`.
+- `marker_size::Real = 38.0`: Marker area in `pt^2`.
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional per-direction annotation labels.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.4))
+dirs = [0.0 0.0 1.0; 1.0 0.0 1.0; 1.0 1.0 1.0; 1.0 2.0 3.0; 2.0 1.0 4.0]
+ipf_triangle!(ax, dirs; kind="wulff", show_grid=true, color_by_ipf=true, marker_size=52.0)
+format!(ax; title="FCC Rolled Texture (Cubic IPF)")
+```
 """
 function ipf_triangle!(
     ax::Axes,
@@ -506,9 +816,32 @@ end
 """
     poincare_geodesics!(ax::Axes, edges; color=nothing, linewidth=1.2, alpha=0.82, label=nothing) -> Axes
 
-Plot hyperbolic geodesic arcs in the Poincare unit disk on `ax`.
-`edges` may be a vector of `((x0, y0), (x1, y1))` endpoint pairs, 4-element tuples/vectors,
-or an `n × 4` matrix `[x0 y0 x1 y1]`.
+Plot hyperbolic geodesic circular arcs connecting endpoint pairs inside the
+Poincare unit disk on `ax`.
+
+# Arguments
+- `ax::Axes`: Target Poincare-disk subplot axes.
+- `edges::AbstractMatrix{<:Real}`: Endpoint pairs as an `(n, 4)` matrix `[x0 y0 x1 y1]`, a vector of `((x0, y0), (x1, y1))` tuples, or 4-element vectors.
+
+# Keywords
+- `color::Union{Nothing, AbstractString} = nothing`: Geodesic stroke color override.
+- `linewidth::Real = 1.2`: Stroke width in points.
+- `alpha::Real = 0.82`: Arc opacity in `[0.0, 1.0]`.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label for the edge set.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+poincare_grid!(ax; show_rings=true)
+edges = [0.0 0.0 0.45 0.25; 0.0 0.0 -0.45 0.25; 0.45 0.25 0.72 0.42; -0.45 0.25 -0.72 0.42]
+poincare_geodesics!(ax, edges; color="#2b5b84", linewidth=1.5, label="Hierarchy edges")
+format!(ax; title="Hyperbolic Tree Embedding")
+```
 """
 function poincare_geodesics!(
     ax::Axes,
@@ -576,7 +909,36 @@ end
     poincare_nodes!(ax::Axes, x, y; labels=nothing, color=nothing, marker_size=42.0, scale_by_conformal=false, label=nothing) -> Axes
     poincare_nodes!(ax::Axes, nodes::AbstractMatrix; ...) -> Axes
 
-Plot nodes and optional labels in the Poincare unit disk on `ax`.
+Plot embedded nodes and optional text labels inside the Poincare unit disk on
+`ax`, optionally scaling marker area by the local hyperbolic conformal factor
+`(1 - ||z||^2)`.
+
+# Arguments
+- `ax::Axes`: Target Poincare-disk subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal disk coordinates (`x^2 + y^2 < 1`).
+- `y::AbstractVector{<:Real}`: Vertical disk coordinates matching `length(x)`.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional node annotation labels.
+- `color::Union{Nothing, AbstractString} = nothing`: Node fill color override.
+- `marker_size::Real = 42.0`: Base node marker area in `pt^2`.
+- `scale_by_conformal::Bool = false`: Shrink markers toward the boundary proportionally to the conformal metric factor when `true`.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label for the node set.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 5.0))
+poincare_grid!(ax; show_rings=true)
+xs = [0.0, 0.42, -0.42, 0.68, -0.68]
+ys = [0.0, 0.24, 0.24, -0.35, -0.35]
+poincare_nodes!(ax, xs, ys; labels=["Root", "Clade 1", "Clade 2", "Leaf A", "Leaf B"], scale_by_conformal=true)
+format!(ax; title="Poincare Embedding Nodes")
+```
 """
 function poincare_nodes!(
     ax::Axes,
@@ -645,7 +1007,36 @@ end
 """
     quaternary_line!(ax::Axes, a, b, c, d; azim_deg=-45.0, elev_deg=20.0, color=nothing, linewidth=1.5, label=nothing) -> Axes
 
-Plot a projected 3D path `(a, b, c, d)` inside a quaternary composition tetrahedron on `ax`.
+Plot a projected 3D composition trajectory `(a, b, c, d)` inside a quaternary
+tetrahedron configured by [`quaternary_frame!`](@ref).
+
+# Arguments
+- `ax::Axes`: Target quaternary subplot axes.
+- `a::AbstractVector{<:Real}`: First component fractions along the trajectory.
+- `b::AbstractVector{<:Real}`: Second component fractions matching `length(a)`.
+- `c::AbstractVector{<:Real}`: Third component fractions matching `length(a)`.
+- `d::AbstractVector{<:Real}`: Fourth component fractions matching `length(a)`.
+
+# Keywords
+- `azim_deg::Real = -45.0`: Camera azimuth viewing angle in degrees.
+- `elev_deg::Real = 20.0`: Camera elevation viewing angle in degrees.
+- `color::Union{Nothing, AbstractString} = nothing`: Path stroke color override.
+- `linewidth::Real = 1.5`: Path line width in points.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label for the reaction/crystallization path.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 4.8))
+quaternary_frame!(ax; labels=("A", "B", "C", "D"))
+s = range(0.0, 1.0, length=25)
+quaternary_line!(ax, 0.6 .- 0.3 .* s, 0.2 .+ 0.2 .* s, 0.1 .+ 0.1 .* s, fill(0.1, 25); color="#1b9e77", linewidth=2.0, label="Mixing path")
+format!(ax; title="Quaternary Reaction Path")
+```
 """
 function quaternary_line!(
     ax::Axes,
@@ -753,10 +1144,34 @@ end
 """
     fixed_points!(ax::Axes, x, y, stability; labels=nothing, color=nothing, marker_size=48.0) -> Axes
 
-Plot Strogatz-style equilibrium and bifurcation markers on `ax`.
-Each element of `stability` may be a `String`/`Symbol` (`"stable"`, `"unstable"`,
-`"saddle"`, `"bifurcation"` and common aliases), a `Bool` (`true` = stable,
-`false` = unstable), or an `Integer` code (`1`, `-1`, `0`, `2`).
+Plot Strogatz-style dynamical-system equilibrium and bifurcation markers on `ax`
+(filled circles for stable attractors, hollow circles for unstable repellers,
+half-filled markers for saddles, and diamonds for bifurcation points).
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal coordinates of the equilibria.
+- `y::AbstractVector{<:Real}`: Vertical coordinates of the equilibria matching `length(x)`.
+- `stability::AbstractVector`: Stability classification per point (`"stable"`, `"unstable"`, `"saddle"`, `"bifurcation"`, booleans, or integer codes `1`, `-1`, `0`, `2`).
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector} = nothing`: Optional annotation labels per equilibrium.
+- `color::Union{Nothing, AbstractString} = nothing`: Marker stroke/fill color override.
+- `marker_size::Real = 48.0`: Marker area in `pt^2`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 3.8))
+x = range(-2.0, 2.0, length=120)
+plot!(ax, x, x .- x.^3; color="#2b5b84", label="dx/dt = x - x^3")
+fixed_points!(ax, [-1.0, 0.0, 1.0], [0.0, 0.0, 0.0], [:stable, :unstable, :stable]; labels=["x*=-1", "x*=0", "x*=+1"])
+format!(ax; title="Supercritical Pitchfork Equilibria", xlabel="State x", ylabel="dx/dt")
+```
 """
 function fixed_points!(
     ax::Axes,
@@ -819,9 +1234,36 @@ end
 """
     bifurcation!(ax::Axes, x, y, stable; color=nothing, linewidth=2.0, mark_bifurcations=true) -> Axes
 
-Plot a bifurcation branch `(x, y)` split into solid (stable) and dashed (unstable)
-segments according to boolean/integer `stable` flags, with shared transition midpoints
-and optional bifurcation diamond markers.
+Plot a dynamical-system bifurcation branch `(x, y)` automatically split into
+solid (stable) and dashed (unstable) segments according to `stable` flags, with
+optional diamond markers at stability transitions.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Control parameter values along the branch.
+- `y::AbstractVector{<:Real}`: Equilibrium state values matching `length(x)`.
+- `stable::AbstractVector`: Boolean or `0`/`1` stability indicator at each branch point.
+
+# Keywords
+- `color::Union{Nothing, AbstractString} = nothing`: Branch stroke color override.
+- `linewidth::Real = 2.0`: Branch stroke width in points.
+- `mark_bifurcations::Bool = true`: Place diamond markers at points where stability switches.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.8))
+r = range(-1.0, 2.0, length=90)
+bifurcation!(ax, r, zeros(length(r)), r .< 0.0; color="#1b6ca8", mark_bifurcations=true)
+r_pos = range(0.0, 2.0, length=60)
+bifurcation!(ax, r_pos, sqrt.(r_pos), fill(true, length(r_pos)); color="#1b6ca8")
+bifurcation!(ax, r_pos, -sqrt.(r_pos), fill(true, length(r_pos)); color="#1b6ca8")
+format!(ax; title="Pitchfork Bifurcation Diagram", xlabel="Parameter r", ylabel="Equilibrium x*")
+```
 """
 function bifurcation!(
     ax::Axes,
@@ -873,8 +1315,33 @@ end
 """
     trajectory!(ax::Axes, x, y; color=nothing, linewidth=1.6, n_arrows=3, label=nothing) -> Axes
 
-Plot a NaN-safe phase-space trajectory `(x, y)` with `n_arrows` normalized arc-length
-directional arrowheads on `ax`.
+Plot a NaN-safe phase-space orbit `(x, y)` on `ax` decorated with `n_arrows`
+arc-length-spaced directional flow arrowheads.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal state variable coordinates along the orbit.
+- `y::AbstractVector{<:Real}`: Vertical state variable coordinates matching `length(x)`.
+
+# Keywords
+- `color::Union{Nothing, AbstractString} = nothing`: Orbit stroke color override.
+- `linewidth::Real = 1.6`: Stroke width in points.
+- `n_arrows::Integer = 3`: Number of directional arrowheads placed along the trajectory (`>= 0`).
+- `label::Union{Nothing, AbstractString} = nothing`: Legend label for the orbit.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.4))
+t = range(0.0, 4pi, length=180)
+r = 1.0 .+ 0.7 .* exp.(-0.25 .* t)
+trajectory!(ax, r .* cos.(t), r .* sin.(t); color="#d95f02", linewidth=1.8, n_arrows=4, label="Limit cycle approach")
+format!(ax; title="Hopf Limit Cycle Phase Portrait", xlabel="x(t)", ylabel="y(t)")
+```
 """
 function trajectory!(
     ax::Axes,

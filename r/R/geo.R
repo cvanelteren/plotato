@@ -1,18 +1,22 @@
-#' Geographic Projections, Basemaps, Choropleths, Rasters, and Cartographic Overlays
+#' Configure Geographic Map Projection on a Subplot
 #'
-#' Pipe-friendly R interface to Plotato's 51 built-in map projections,
-#' Natural Earth country choropleths, GeoJSON choropleths, inverse-projected
-#' geographic rasters, hillshade relief, great circles, Tissot indicatrices,
-#' wind barbs, North arrows, and geodesic scalebars.
+#' Switches subplot `ax` into one of Plotato's 51 built-in cartographic
+#' projections (such as `"robinson"`, `"mollweide"`, `"orthographic"`,
+#' `"natural_earth"`, `"spilhaus"`, or `"healpix"`).
 #'
 #' @param fig A `plotato_figure` object.
-#' @param projection Canonical projection name (see `plt_geo_projections()`), e.g.
-#'   `"robinson"`, `"mollweide"`, `"orthographic"`, `"natural_earth"`, `"spilhaus"`, `"healpix"`.
+#' @param projection Canonical projection name (see `plt_geo_projections()`).
 #' @param ax 1-based subplot index (default `1L`).
 #' @param center_lon Optional central longitude in degrees (`NaN` for projection default).
 #' @param center_lat Optional central latitude in degrees (`NaN` for projection default).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes(projection = "robinson", center_lon = 10) |>
+#'   plt_basemap("minimal") |>
+#'   plt_great_circle(-74.0, 40.7, 139.7, 35.7, color = "#c0392b", label = "NYC-Tokyo") |>
+#'   plt_format(title = "Trans-Pacific Geodesic Corridor")
 plt_geo_axes <- function(fig, projection = "robinson", ax = 1L, center_lon = NaN, center_lat = NaN) {
   .Call(
     C_plotato_set_axes_geo,
@@ -25,20 +29,51 @@ plt_geo_axes <- function(fig, projection = "robinson", ax = 1L, center_lon = NaN
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
+#' Apply a Curated Cartographic Basemap Preset
+#'
+#' Styles coastlines, land/ocean fills, borders, and graticules on a geographic
+#' axes panel using a built-in basemap preset.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param preset Basemap preset name (`"physical"`, `"dark"`, `"minimal"`,
 #'   `"voyager"`, `"ocean"`, `"blueprint"`).
+#' @param ax 1-based subplot index (default `1L`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes("natural_earth") |>
+#'   plt_basemap("ocean") |>
+#'   plt_north_arrow(x = 0.92, y = 0.85) |>
+#'   plt_format(title = "Global Ocean Basemap")
 plt_basemap <- function(fig, preset = "physical", ax = 1L) {
   .Call(C_plotato_set_basemap, assert_figure(fig), resolve_ax(ax), as.character(preset))
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
+#' Add a Global Country-Level Choropleth Layer
+#'
+#' Shades bundled Natural Earth 110m country polygons according to numeric
+#' `values` keyed by ISO-A3, ISO-A2, or canonical country names.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param codes Character vector of ISO-A3, ISO-A2, or country names.
 #' @param values Numeric vector of country values (same length as `codes`).
+#' @param ax 1-based subplot index (default `1L`).
 #' @param cmap Colormap name (default `"Viridis"`).
-#' @param vmin,vmax Optional color scale limits (`NaN` for auto).
-#' @param missing_color Optional fill color for missing countries.
+#' @param vmin Optional lower color scale limit (`NaN` for auto).
+#' @param vmax Optional upper color scale limit (`NaN` for auto).
+#' @param missing_color Optional fill color for countries absent from `codes`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' codes <- c("USA", "DEU", "JPN", "BRA", "IND", "AUS", "NOR", "CAN")
+#' renew_pct <- c(22.4, 46.8, 25.1, 84.2, 31.5, 35.9, 98.4, 67.2)
+#' fig <- plotato_figure(width = 6.8, height = 3.8) |>
+#'   plt_geo_axes("robinson") |>
+#'   plt_choropleth(codes, renew_pct, cmap = "Viridis", vmin = 0, vmax = 100, missing_color = "#e5e7eb") |>
+#'   plt_colorbar(cmap = "Viridis", vmin = 0, vmax = 100, label = "Renewable share (%)") |>
+#'   plt_format(title = "Renewable Electricity Generation")
 plt_choropleth <- function(
   fig,
   codes,
@@ -63,9 +98,30 @@ plt_choropleth <- function(
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
+#' Add a GeoJSON Feature Choropleth Layer
+#'
+#' Parses an inline GeoJSON polygon or feature collection and shades each
+#' feature by the numeric property named `value_property`.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param geojson Character scalar containing a GeoJSON document.
 #' @param value_property Feature property name containing numeric values.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param cmap Colormap name (default `"Viridis"`).
+#' @param vmin Optional lower color scale limit (`NaN` for auto).
+#' @param vmax Optional upper color scale limit (`NaN` for auto).
+#' @param missing_color Optional fill color for features missing `value_property`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' gj <- paste0(
+#'   '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"aqi":42.0},',
+#'   '"geometry":{"type":"Polygon","coordinates":[[[-10,40],[10,40],[10,55],[-10,55],[-10,40]]]}}]}'
+#' )
+#' fig <- plotato_figure(width = 6.0, height = 3.8) |>
+#'   plt_geo_axes("equirectangular") |>
+#'   plt_geojson(gj, value_property = "aqi", cmap = "Plasma", vmin = 0, vmax = 100) |>
+#'   plt_format(title = "Regional Air Quality Index")
 plt_geojson <- function(
   fig,
   geojson,
@@ -90,13 +146,34 @@ plt_geojson <- function(
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
+#' Reproject a 2D Geographic Scalar Raster onto Map Axes
+#'
+#' Inverse-projects a north-up scalar raster matrix (`nrow` latitudes by `ncol`
+#' longitudes) onto any of Plotato's 51 geographic projections with transparent
+#' outside-limb and nodata masking.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param data Numeric 2D matrix (`nrows x ncols`, row 1 = `lat_max` north-up).
+#' @param ax 1-based subplot index (default `1L`).
 #' @param extent Length-4 numeric vector `c(lon_min, lon_max, lat_min, lat_max)`.
+#' @param cmap Colormap name (default `"Viridis"`).
+#' @param vmin Optional lower color scale limit (`NaN` for auto).
+#' @param vmax Optional upper color scale limit (`NaN` for auto).
 #' @param interp Resampling interpolation (`"bilinear"` or `"nearest"`).
 #' @param nodata Optional sentinel nodata value (`NaN` disables sentinel masking).
-#' @param out_rows,out_cols Output projected raster grid dimensions (`0L` for default `256 x 512`).
+#' @param out_rows Output projected raster row count (`0L` for default `256L`).
+#' @param out_cols Output projected raster column count (`0L` for default `512L`).
 #' @param alpha Layer opacity in `(0, 1]`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lats <- seq(88, -88, length.out = 40)
+#' lons <- seq(-180, 180, length.out = 80)
+#' sst <- outer(lats, lons, function(lat, lon) 28 * cos(lat * pi / 180)^2 + 2 * sin(lon * pi / 180))
+#' fig <- plotato_figure(width = 6.8, height = 3.8) |>
+#'   plt_geo_axes("mollweide") |>
+#'   plt_geo_raster(sst, cmap = "Inferno", out_rows = 180L, out_cols = 360L) |>
+#'   plt_format(title = "Synthetic Sea Surface Temperature (deg C)")
 plt_geo_raster <- function(
   fig,
   data,
@@ -138,13 +215,30 @@ plt_geo_raster <- function(
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
-#' @param lon0,lat0 Start longitude and latitude in degrees.
-#' @param lon1,lat1 End longitude and latitude in degrees.
-#' @param color Optional stroke/fill color string.
+#' Add an Antimeridian-Safe Spherical Great-Circle Geodesic
+#'
+#' Draws a geodesic arc between `(lon0, lat0)` and `(lon1, lat1)` with optional
+#' directional arrowheads along the route.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lon0 Origin longitude in degrees.
+#' @param lat0 Origin latitude in degrees.
+#' @param lon1 Destination longitude in degrees.
+#' @param lat1 Destination latitude in degrees.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param color Optional line color string.
 #' @param linewidth Line width in points (`0` for default).
 #' @param n_arrows Number of directional arrowheads along the great circle.
 #' @param label Optional legend label.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes("robinson") |>
+#'   plt_basemap("minimal") |>
+#'   plt_great_circle(-0.1, 51.5, 151.2, -33.9, color = "#1b6ca8", n_arrows = 2L, label = "London-Sydney") |>
+#'   plt_format(title = "Intercontinental Geodesic Path") |>
+#'   plt_legend(loc = "lower left")
 plt_great_circle <- function(
   fig,
   lon0,
@@ -173,9 +267,28 @@ plt_great_circle <- function(
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
-#' @param lons,lats Numeric vectors of longitudes and latitudes in degrees.
-#' @param radius_km Spherical circle radius in kilometers.
+#' Overlay Tissot Indicatrix Distortion Circles on a Map
+#'
+#' Draws equal-radius spherical ground circles centered at `(lons, lats)` to
+#' visualize local area and angular projection distortion.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lons Numeric vector of center longitudes in degrees.
+#' @param lats Numeric vector of center latitudes in degrees.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param radius_km Spherical circle ground radius in kilometers.
+#' @param color Optional fill/stroke color string.
+#' @param alpha Fill opacity in `(0, 1]`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lons <- rep(c(-120, -60, 0, 60, 120), 2L)
+#' lats <- c(rep(0, 5L), rep(60, 5L))
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes("mercator") |>
+#'   plt_basemap("minimal") |>
+#'   plt_tissot(lons, lats, radius_km = 550, color = "#c0392b", alpha = 0.32) |>
+#'   plt_format(title = "Mercator Projection Distortion")
 plt_tissot <- function(fig, lons, lats, ax = 1L, radius_km = 500.0, color = NULL, alpha = 0.35) {
   .Call(
     C_plotato_add_tissot,
@@ -190,9 +303,25 @@ plt_tissot <- function(fig, lons, lats, ax = 1L, radius_km = 500.0, color = NULL
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
-#' @param x,y Axes-fraction anchor coordinates in `[0, 1]`.
-#' @param size Widget size fraction (`0` for default `0.11`).
+#' Add a Cartographic North Arrow Overlay
+#'
+#' Places a crisp two-tone compass North arrow anchored at axes-fraction
+#' coordinates `(x, y)`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param x Horizontal axes-fraction anchor in `[0, 1]`.
+#' @param y Vertical axes-fraction anchor in `[0, 1]`.
+#' @param size Arrow height fraction (`0` for default `0.11`).
+#' @param label Cardinal label text (default `"N"`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' fig <- plotato_figure(width = 6.4, height = 3.8) |>
+#'   plt_geo_axes("natural_earth") |>
+#'   plt_basemap("physical") |>
+#'   plt_north_arrow(x = 0.93, y = 0.84, size = 0.11, label = "N") |>
+#'   plt_format(title = "Global Relief with North Arrow")
 plt_north_arrow <- function(fig, ax = 1L, x = 0.92, y = 0.86, size = 0.10, label = "N") {
   .Call(
     C_plotato_add_north_arrow,
@@ -206,9 +335,25 @@ plt_north_arrow <- function(fig, ax = 1L, x = 0.92, y = 0.86, size = 0.10, label
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
+#' Add a Geodesic Cartographic Scalebar Overlay
+#'
+#' Draws a latitude-aware alternating geodesic distance bar anchored at
+#' axes-fraction coordinates `(x, y)`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param x Horizontal axes-fraction anchor in `[0, 1]`.
+#' @param y Vertical axes-fraction anchor in `[0, 1]`.
 #' @param length_km Explicit scalebar distance in km (`0` for auto-selection).
 #' @param units Distance units (`"km"` or `"mi"`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' fig <- plotato_figure(width = 6.4, height = 3.8) |>
+#'   plt_geo_axes("robinson") |>
+#'   plt_basemap("voyager") |>
+#'   plt_geo_scalebar(x = 0.08, y = 0.09, length_km = 2000, units = "km") |>
+#'   plt_format(title = "Global Map with Geodesic Scalebar")
 plt_geo_scalebar <- function(fig, ax = 1L, x = 0.08, y = 0.08, length_km = 0.0, units = "km") {
   .Call(
     C_plotato_add_geo_scalebar,
@@ -222,10 +367,34 @@ plt_geo_scalebar <- function(fig, ax = 1L, x = 0.08, y = 0.08, length_km = 0.0, 
   invisible(fig)
 }
 
-#' @rdname plt_geo_axes
-#' @param lon,lat Numeric vectors of longitudes and latitudes in degrees.
+#' Plot Projected Geographic Scatter Points
+#'
+#' Projects `(lon, lat)` station or event markers onto active geographic axes,
+#' with optional scalar colormapping via `c` and `cmap`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lon Numeric vector of longitudes in degrees.
+#' @param lat Numeric vector of latitudes in degrees.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param size Marker area in `pt^2` (default `24.0`).
+#' @param label Optional legend label.
+#' @param color Optional uniform marker color string.
 #' @param marker Optional marker symbol.
+#' @param alpha Optional opacity in `(0, 1]`.
 #' @param c Optional scalar values mapped through `cmap`.
+#' @param cmap Optional colormap name when `c` is provided.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lon <- c(-122.4, -74.0, -0.1, 13.4, 139.7, 151.2)
+#' lat <- c(37.8, 40.7, 51.5, 52.5, 35.7, -33.9)
+#' mag <- c(5.2, 4.1, 3.8, 4.5, 6.4, 4.9)
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes("robinson") |>
+#'   plt_basemap("minimal") |>
+#'   plt_geo_scatter(lon, lat, size = 48, c = mag, cmap = "Inferno", label = "Stations") |>
+#'   plt_series_colorbar(label = "Magnitude (Mw)") |>
+#'   plt_format(title = "Seismic Monitoring Network")
 plt_geo_scatter <- function(
   fig,
   lon,
@@ -254,8 +423,32 @@ plt_geo_scatter <- function(
   )
 }
 
-#' @rdname plt_geo_axes
+#' Plot a Projected Geographic Polyline Track
+#'
+#' Projects an ordered `(lon, lat)` trajectory (such as a storm track, drift
+#' buoy, or vessel transect) onto active geographic axes.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lon Numeric vector of longitudes in degrees.
+#' @param lat Numeric vector of latitudes in degrees.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param label Optional legend label.
+#' @param color Optional line color string.
+#' @param linewidth Line width in points (default `1.5`).
 #' @param linestyle Optional line style (`"-"`, `"--"`, `"-."`, `":"`).
+#' @param marker Optional vertex marker symbol.
+#' @param alpha Optional opacity in `(0, 1]`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lon <- c(-42, -49, -56, -63, -70, -75, -72)
+#' lat <- c(14, 17, 21, 25, 30, 36, 43)
+#' fig <- plotato_figure(width = 6.4, height = 3.8) |>
+#'   plt_geo_axes("robinson", center_lon = -45) |>
+#'   plt_basemap("ocean") |>
+#'   plt_geo_line(lon, lat, color = "#c0392b", linewidth = 2.0, marker = "o", label = "Storm track") |>
+#'   plt_format(title = "North Atlantic Cyclone Track") |>
+#'   plt_legend(loc = "lower left")
 plt_geo_line <- function(
   fig,
   lon,
@@ -282,11 +475,32 @@ plt_geo_line <- function(
   )
 }
 
-#' @rdname plt_geo_axes
+#' Plot Projected Filled Contours on Geographic Axes
+#'
+#' Draws filled contour bands for a 2D geophysical scalar field `z` defined on
+#' longitude-latitude grids `(lon, lat)`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lon Numeric vector of longitudes in degrees (length `ncol(z)`).
+#' @param lat Numeric vector of latitudes in degrees (length `nrow(z)`).
 #' @param z Numeric 2D matrix (`length(lat) x length(lon)`).
+#' @param ax 1-based subplot index (default `1L`).
 #' @param levels Optional explicit contour levels.
 #' @param n_levels Number of automatic contour levels.
 #' @param extend Contour extension mode (`"neither"`, `"min"`, `"max"`, `"both"`).
+#' @param cmap Colormap name (default `"Viridis"`).
+#' @param alpha Band opacity in `(0, 1]` (default `0.85`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lon <- seq(-180, 180, length.out = 60)
+#' lat <- seq(-80, 80, length.out = 40)
+#' slp <- outer(lat, lon, function(y, x) 1013 + 12 * cos(y * pi / 90) * sin(x * pi / 180))
+#' fig <- plotato_figure(width = 6.8, height = 3.8) |>
+#'   plt_geo_axes("robinson") |>
+#'   plt_geo_contourf(lon, lat, slp, n_levels = 10L, cmap = "RdBu_r", alpha = 0.85) |>
+#'   plt_series_colorbar(label = "SLP (hPa)") |>
+#'   plt_format(title = "Mean Sea-Level Pressure")
 plt_geo_contourf <- function(
   fig,
   lon,
@@ -313,9 +527,33 @@ plt_geo_contourf <- function(
   )
 }
 
-#' @rdname plt_geo_axes
-#' @param u,v Wind vector components (same length as `lon` and `lat`).
-#' @param length_pt Wind barb shaft length in points.
+#' Plot Meteorological Wind Barbs on Geographic Axes
+#'
+#' Renders standard WMO meteorological wind barbs at `(lon, lat)` stations from
+#' zonal (`u`) and meridional (`v`) wind vector components.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param lon Numeric vector of station longitudes in degrees.
+#' @param lat Numeric vector of station latitudes in degrees.
+#' @param u Zonal (eastward) wind component matching `length(lon)`.
+#' @param v Meridional (northward) wind component matching `length(lon)`.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param color Barb stroke color string (default `"#1f2937"`).
+#' @param length_pt Wind barb shaft length in points (default `7.0`).
+#' @param linewidth Barb stroke width in points (default `0.9`).
+#' @param alpha Opacity in `(0, 1]` (default `1.0`).
+#' @param label Optional legend label.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' grid <- expand.grid(lon = seq(-60, 20, by = 20), lat = seq(25, 65, by = 10))
+#' u_kt <- 20 + 15 * sin(grid$lat * pi / 90)
+#' v_kt <- 8 * cos(grid$lon * pi / 90)
+#' fig <- plotato_figure(width = 6.6, height = 3.8) |>
+#'   plt_geo_axes("robinson", center_lon = -20) |>
+#'   plt_basemap("minimal") |>
+#'   plt_geo_barbs(grid$lon, grid$lat, u_kt, v_kt, color = "#1b6ca8", length_pt = 8.0) |>
+#'   plt_format(title = "500 hPa Jet Stream Wind Barbs")
 plt_geo_barbs <- function(
   fig,
   lon,
@@ -360,13 +598,32 @@ plt_geo_barbs <- function(
   plt_apply_patch(fig, plotato_to_json(patch_obj, auto_unbox = TRUE))
 }
 
-#' @rdname plt_geo_axes
+#' Compute and Render Shaded Terrain Relief (Hillshade)
+#'
+#' Computes directional Lambertian illumination from a 2D digital elevation
+#' matrix `elevation` and renders it as a shaded Cartesian heatmap or
+#' inverse-projected geographic raster.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param elevation Numeric 2D elevation matrix (`nrows x ncols`).
+#' @param ax 1-based subplot index (default `1L`).
 #' @param azimuth_deg Light source azimuth in degrees clockwise from north (default `315`).
 #' @param altitude_deg Light source altitude angle in degrees above horizon (default `45`).
 #' @param vert_exag Vertical exaggeration factor (default `1.0`).
+#' @param extent Optional length-4 numeric vector `c(xmin, xmax, ymin, ymax)`.
+#' @param cmap Colormap name for illumination intensity (default `"Greys"`).
+#' @param alpha Layer opacity in `(0, 1]` (default `1.0`).
 #' @param geo Logical; reproject onto active geo axes via `plt_geo_raster()` when `TRUE`,
 #'   otherwise render as a Cartesian heatmap.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-3, 3, length.out = 48)
+#' ys <- seq(-3, 3, length.out = 48)
+#' dem <- outer(ys, xs, function(y, x) 1200 * exp(-0.4 * (x^2 + y^2)) + 350 * sin(2 * x) * cos(1.5 * y))
+#' fig <- plotato_figure(width = 5.6, height = 4.6) |>
+#'   plt_hillshade(dem, azimuth_deg = 315, altitude_deg = 40, vert_exag = 0.02, cmap = "Greys") |>
+#'   plt_format(title = "Volcanic Caldera Shaded Relief", xlabel = "Easting (km)", ylabel = "Northing (km)")
 plt_hillshade <- function(
   fig,
   elevation,

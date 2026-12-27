@@ -1,7 +1,33 @@
 """
     beeswarm!(ax::Axes, groups; labels=nothing, max_width=0.72, marker_size=22.0, horizontal=false) -> Axes
 
-Add a deterministic collision-avoiding beeswarm plot on `ax` for `groups` (a vector of numeric vectors).
+Add a deterministic collision-avoiding beeswarm plot on `ax` displaying every
+individual observation in each group without point overlap.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `groups::AbstractVector{<:AbstractVector{<:Real}}`: Vector of numeric sample vectors, one per group.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional group tick labels matching `length(groups)`.
+- `max_width::Real = 0.72`: Maximum swarm lateral spread in category units.
+- `marker_size::Real = 22.0`: Point marker area in `pt^2`.
+- `horizontal::Bool = false`: Draw horizontal swarms along the Y category axis when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 3.6))
+ctrl = [11.2, 11.8, 12.1, 12.4, 12.6, 13.0, 11.5, 12.2, 12.8, 11.9]
+low_dose = [13.5, 14.1, 14.4, 14.8, 15.0, 13.9, 14.2, 14.6, 15.3, 14.0]
+high_dose = [16.2, 16.8, 17.4, 17.9, 18.1, 16.6, 17.1, 17.5, 18.4, 17.0]
+beeswarm!(ax, [ctrl, low_dose, high_dose]; labels=["Control", "5 mg", "20 mg"], marker_size=26.0)
+format!(ax; title="Cytokine Response by Dose", xlabel="Treatment", ylabel="IFN-gamma (pg/mL)")
+```
 """
 function beeswarm!(
     ax::Axes,
@@ -131,7 +157,34 @@ end
 """
     grouped_boxplot!(ax::Axes, categories, hue_groups; hue_labels=nothing, group_width=0.78, horizontal=false) -> Axes
 
-Add a dodged grouped boxplot on `ax`. `hue_groups[h][c]` contains the samples for hue `h` and category `c`.
+Add a dodged multi-hue grouped boxplot to `ax`. `hue_groups[h][c]` holds the
+numeric observations for hue level `h` within category `c`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `categories::AbstractVector{<:AbstractString}`: Primary category axis labels.
+- `hue_groups::AbstractVector{<:AbstractVector{<:AbstractVector{<:Real}}}`: Nested vector of sample vectors indexed as `hue_groups[hue][category]`.
+
+# Keywords
+- `hue_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Legend labels for each hue level matching `length(hue_groups)`.
+- `group_width::Real = 0.78`: Total horizontal span occupied by each dodged category cluster.
+- `horizontal::Bool = false`: Orient boxes horizontally when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.0, 3.6))
+sites = ["Alpine", "Boreal", "Temperate"]
+wt = [[4.1, 4.5, 4.8, 5.2, 5.6], [6.2, 6.7, 7.0, 7.4, 7.8], [8.1, 8.6, 9.0, 9.4, 9.8]]
+mut = [[3.4, 3.8, 4.0, 4.3, 4.6], [5.1, 5.5, 5.9, 6.2, 6.6], [6.8, 7.3, 7.6, 8.0, 8.5]]
+grouped_boxplot!(ax, sites, [wt, mut]; hue_labels=["Wild-type", "Knockout"])
+format!(ax; title="Soil Respiration by Biome", xlabel="Biome", ylabel="Flux (umol/m^2/s)")
+legend!(ax; loc="upper left")
+```
 """
 function grouped_boxplot!(
     ax::Axes,
@@ -155,7 +208,34 @@ end
 """
     grouped_violin!(ax::Axes, categories, hue_groups; hue_labels=nothing, group_width=0.80, horizontal=false) -> Axes
 
-Add a dodged grouped violin plot on `ax`. `hue_groups[h][c]` contains the samples for hue `h` and category `c`.
+Add a dodged multi-hue grouped violin plot to `ax`. `hue_groups[h][c]` holds
+the numeric observations for hue level `h` within category `c`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `categories::AbstractVector{<:AbstractString}`: Primary category axis labels.
+- `hue_groups::AbstractVector{<:AbstractVector{<:AbstractVector{<:Real}}}`: Nested vector of sample vectors indexed as `hue_groups[hue][category]`.
+
+# Keywords
+- `hue_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Legend labels for each hue level matching `length(hue_groups)`.
+- `group_width::Real = 0.80`: Total span allocated to each category group of violins.
+- `horizontal::Bool = false`: Orient violins horizontally when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.0, 3.6))
+tissues = ["Liver", "Kidney", "Cortex"]
+ctrl = [[2.1, 2.4, 2.7, 2.9, 3.2, 3.5], [1.8, 2.0, 2.3, 2.6, 2.9, 3.1], [3.5, 3.8, 4.1, 4.4, 4.6, 4.9]]
+drug = [[3.4, 3.8, 4.1, 4.5, 4.8, 5.2], [2.5, 2.8, 3.1, 3.4, 3.7, 4.0], [3.7, 4.0, 4.3, 4.5, 4.8, 5.0]]
+grouped_violin!(ax, tissues, [ctrl, drug]; hue_labels=["Vehicle", "Treated"])
+format!(ax; title="Transcript Expression", xlabel="Tissue", ylabel="log2(TPM + 1)")
+legend!(ax; loc="upper left")
+```
 """
 function grouped_violin!(
     ax::Axes,
@@ -179,7 +259,35 @@ end
 """
     raincloud!(ax::Axes, groups; labels=nothing, horizontal=true, width=0.38, show_box=true, show_means=false, show_rain=true) -> Axes
 
-Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box + deterministic beeswarm rain) to `ax`.
+Add a publication-grade raincloud plot combining a half-KDE density cloud,
+compact quartile box summary, and deterministic beeswarm raw-data points.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `groups::AbstractVector{<:AbstractVector{<:Real}}`: Vector of numeric sample vectors, one per condition.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional condition labels matching `length(groups)`.
+- `horizontal::Bool = true`: Draw horizontal rainclouds (`true`) or vertical orientation (`false`).
+- `width::Real = 0.38`: Half-density cloud amplitude in category units.
+- `show_box::Bool = true`: Overlay a compact interquartile range box and median bar.
+- `show_means::Bool = false`: Draw group mean diamonds when `true`.
+- `show_rain::Bool = true`: Draw individual observations underneath the density cloud.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.2, 3.8))
+g1 = [210.0 + 18.0 * sin(i) + 6.0 * cos(2.3 * i) for i in 1:35]
+g2 = [245.0 + 22.0 * sin(i + 0.5) + 8.0 * cos(1.7 * i) for i in 1:35]
+g3 = [192.0 + 14.0 * sin(i + 1.1) + 5.0 * cos(2.1 * i) for i in 1:35]
+raincloud!(ax, [g1, g2, g3]; labels=["Baseline", "Sleep Deprived", "Caffeine"], show_means=true)
+format!(ax; title="Visual Reaction Time", xlabel="Reaction time (ms)", ylabel="Condition")
+```
 """
 function raincloud!(
     ax::Axes,
@@ -273,7 +381,34 @@ end
 """
     ridgeline!(ax::Axes, groups; labels=nothing, overlap=1.5, bandwidth=nothing, show_medians=false, cmap=nothing) -> Axes
 
-Add a stacked overlapping KDE ridgeline (joy) plot to `ax`.
+Add a stacked overlapping kernel-density ridgeline (joy) plot to `ax` for
+comparing distribution shifts across ordered groups or time slices.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `groups::AbstractVector{<:AbstractVector{<:Real}}`: Vector of numeric sample vectors, ordered bottom-to-top.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional row labels matching `length(groups)`.
+- `overlap::Real = 1.5`: Vertical ridge height multiplier controlling overlap between adjacent densities.
+- `bandwidth::Union{Nothing, Real} = nothing`: Fixed Gaussian KDE bandwidth (`nothing` uses Silverman's rule).
+- `show_medians::Bool = false`: Mark each distribution's median with a vertical tick when `true`.
+- `cmap::Union{Nothing, AbstractString} = nothing`: Colormap name shading ridges across groups.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.0, 4.2))
+months = ["Jan", "Apr", "Jul", "Oct"]
+means = [2.5, 11.4, 23.2, 12.8]
+temps = [[m + 3.5 * sin(0.6 * i) + 1.4 * cos(1.7 * i) for i in 1:45] for m in means]
+ridgeline!(ax, temps; labels=months, overlap=1.6, show_medians=true, cmap="plasma")
+format!(ax; title="Seasonal Daily Temperature", xlabel="Temperature (deg C)", ylabel="Month")
+```
 """
 function ridgeline!(
     ax::Axes,
@@ -360,7 +495,35 @@ end
 """
     volcano!(ax::Axes, log2fc, pvalues; labels=nothing, fc_thresh=1.0, p_thresh=0.05, top_n_labels=10) -> Axes
 
-Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`) to `ax`.
+Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`) on
+`ax` with significance threshold guides, color-coded up/down-regulated hits,
+and automatic top-hit gene labeling.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `log2fc::AbstractVector{<:Real}`: Log2 fold-change values for each feature/gene.
+- `pvalues::AbstractVector{<:Real}`: Statistical p-values (or adjusted q-values) matching `length(log2fc)`.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional feature names for annotating top significant hits.
+- `fc_thresh::Real = 1.0`: Symmetric `|log2fc|` fold-change significance threshold.
+- `p_thresh::Real = 0.05`: P-value significance threshold.
+- `top_n_labels::Integer = 10`: Maximum number of top-ranked significant points to label.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 4.2))
+lfc = [-3.1, -2.4, -1.7, -0.4, 0.1, 0.3, 1.5, 2.2, 2.9, 3.6]
+pvals = [1e-8, 3e-6, 4e-4, 0.42, 0.81, 0.29, 8e-4, 2e-6, 5e-8, 1e-10]
+genes = ["TP53", "BRCA1", "CDKN1A", "ACTB", "GAPDH", "TUBB", "CCND1", "MYC", "EGFR", "VEGFA"]
+volcano!(ax, lfc, pvals; labels=genes, fc_thresh=1.0, p_thresh=0.01, top_n_labels=6)
+format!(ax; title="RNA-seq Differential Expression", xlabel="log2(fold change)", ylabel="-log10(p-value)")
+```
 """
 function volcano!(
     ax::Axes,
@@ -422,7 +585,37 @@ end
 """
     forest!(ax::Axes, labels, estimates, ci_low, ci_high; weights=nothing, null_value=0.0, show_pooled=false) -> Axes
 
-Add a meta-analysis / effect-size forest plot to `ax`.
+Add a meta-analysis or regression effect-size forest plot displaying point
+estimates, confidence intervals, study-weight markers, a null reference line,
+and an optional pooled summary diamond.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `labels::AbstractVector{<:AbstractString}`: Study or covariate names displayed along the Y axis.
+- `estimates::AbstractVector{<:Real}`: Point effect estimates matching `length(labels)`.
+- `ci_low::AbstractVector{<:Real}`: Lower confidence interval bounds matching `length(labels)`.
+- `ci_high::AbstractVector{<:Real}`: Upper confidence interval bounds matching `length(labels)`.
+
+# Keywords
+- `weights::Union{Nothing, AbstractVector{<:Real}} = nothing`: Optional inverse-variance study weights scaling marker sizes and pooled estimates.
+- `null_value::Real = 0.0`: Vertical null-effect reference line (e.g. `0.0` for log odds ratio, `1.0` for odds ratio).
+- `show_pooled::Bool = false`: Draw a pooled summary diamond at the bottom when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.2, 3.8))
+studies = ["Cohort A (2021)", "Cohort B (2022)", "Cohort C (2023)", "Cohort D (2024)"]
+est = [-0.42, -0.28, -0.51, -0.35]
+lo = [-0.68, -0.55, -0.79, -0.58]
+hi = [-0.16, -0.01, -0.23, -0.12]
+forest!(ax, studies, est, lo, hi; weights=[18.0, 14.0, 16.0, 24.0], null_value=0.0, show_pooled=true)
+format!(ax; title="Random-Effects Meta-Analysis", xlabel="Log hazard ratio", ylabel="Study")
+```
 """
 function forest!(
     ax::Axes,
@@ -482,7 +675,30 @@ end
 """
     qqplot!(ax::Axes, samples; show_ci=true, ci_level=0.95) -> Axes
 
-Add a Normal Q-Q plot with reference line and optional pointwise confidence band to `ax`.
+Add a Normal quantile-quantile (Q-Q) diagnostic plot comparing empirical sample
+quantiles against theoretical standard Normal quantiles, with a reference line
+and optional pointwise confidence envelope.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `samples::AbstractVector{<:Real}`: Numeric observations or model residuals to assess for normality.
+
+# Keywords
+- `show_ci::Bool = true`: Shade the pointwise normal-theory confidence envelope around the reference line.
+- `ci_level::Real = 0.95`: Two-sided confidence level in `(0, 1)` (e.g. `0.95` or `0.99`).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.0))
+residuals = [0.85 * sin(0.9 * i) + 0.45 * cos(2.1 * i) for i in 1:60]
+qqplot!(ax, residuals; show_ci=true, ci_level=0.95)
+format!(ax; title="Model Residual Normality Check", xlabel="Theoretical quantiles", ylabel="Sample quantiles")
+```
 """
 function qqplot!(
     ax::Axes,
@@ -510,7 +726,32 @@ end
 """
     bland_altman!(ax::Axes, m1, m2; loa_sd=1.96, show_band=true) -> Axes
 
-Add a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`) to `ax`.
+Add a Bland-Altman method-comparison plot displaying paired differences
+`m1 - m2` against paired means `(m1 + m2) / 2`, along with mean bias and
+limits of agreement (`mean +/- loa_sd * SD`).
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `m1::AbstractVector{<:Real}`: Measurements from method 1.
+- `m2::AbstractVector{<:Real}`: Paired measurements from method 2 matching `length(m1)`.
+
+# Keywords
+- `loa_sd::Real = 1.96`: Standard-deviation multiplier for upper and lower limits of agreement.
+- `show_band::Bool = true`: Shade the agreement region between the lower and upper limits of agreement.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.8))
+ref_bp = [108.0, 114.0, 119.0, 124.0, 129.0, 134.0, 141.0, 147.0, 152.0, 158.0]
+cuff_bp = [109.5, 113.2, 120.4, 125.1, 128.0, 135.8, 140.2, 148.6, 151.1, 159.4]
+bland_altman!(ax, cuff_bp, ref_bp; loa_sd=1.96, show_band=true)
+format!(ax; title="Systolic BP Device Agreement", xlabel="Mean systolic BP (mmHg)", ylabel="Difference (mmHg)")
+```
 """
 function bland_altman!(
     ax::Axes,

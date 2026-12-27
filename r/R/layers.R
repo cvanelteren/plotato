@@ -13,6 +13,15 @@
 #' @param step Optional step mode (`"pre"`, `"post"`, `"mid"`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' t_ms <- seq(0, 12, length.out = 120)
+#' signal <- exp(-0.22 * t_ms) * sin(2.4 * t_ms)
+#' envelope <- exp(-0.22 * t_ms)
+#' fig <- plotato_figure(width = 5.8, height = 3.5) |>
+#'   plt_plot(t_ms, signal, color = "#1b6ca8", linewidth = 1.6, label = "Underdamped") |>
+#'   plt_plot(t_ms, envelope, color = "#c0392b", linestyle = "--", alpha = 0.8, label = "Envelope") |>
+#'   plt_format(title = "RLC Circuit Transient", xlabel = "Time (ms)", ylabel = "Current (mA)") |>
+#'   plt_legend(loc = "upper right")
 plt_plot <- function(
   fig,
   x,
@@ -58,6 +67,13 @@ plt_plot <- function(
 #' @param cmap Optional colormap name when `c` is provided.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' temp_k <- c(3200, 4100, 5200, 5778, 6800, 8400, 11200, 18500)
+#' lum_log <- c(-1.8, -0.9, -0.2, 0.0, 0.7, 1.4, 2.3, 3.6)
+#' fig <- plotato_figure(width = 5.8, height = 3.8) |>
+#'   plt_scatter(temp_k, lum_log, size = 44, c = temp_k, cmap = "Plasma", alpha = 0.9, label = "Stars") |>
+#'   plt_series_colorbar(label = "Effective T (K)") |>
+#'   plt_format(title = "Main Sequence Sample", xlabel = "Temperature (K)", ylabel = "log10(L / L_sun)")
 plt_scatter <- function(
   fig,
   x,
@@ -103,6 +119,12 @@ plt_scatter <- function(
 #' @param category_labels Optional character vector of category tick labels.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' solvents <- c("Hexane", "Toluene", "THF", "EtOH", "DMSO")
+#' yields <- c(68.4, 74.2, 81.9, 88.5, 92.1)
+#' fig <- plotato_figure(width = 5.8, height = 3.5) |>
+#'   plt_bar(solvents, yields, width = 0.65, color = "#2b5b84", label = "Isolated yield") |>
+#'   plt_format(title = "Solvent Screening", xlabel = "Solvent", ylabel = "Yield (%)")
 plt_bar <- function(
   fig,
   x,
@@ -150,6 +172,13 @@ plt_bar <- function(
 #' @param color Optional bar color string.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' idx <- seq_len(240)
+#' energies <- 511.0 + 12.0 * sin(0.7 * idx) + 4.5 * cos(1.9 * idx)
+#' fig <- plotato_figure(width = 5.6, height = 3.4) |>
+#'   plt_hist(energies, bins = 24L, density = TRUE, color = "#1b9e77", label = "511 keV") |>
+#'   plt_format(title = "Positron Annihilation Line", xlabel = "Energy (keV)", ylabel = "Density") |>
+#'   plt_legend(loc = "upper right")
 plt_hist <- function(
   fig,
   values,
@@ -188,6 +217,14 @@ plt_hist <- function(
 #' @param interpolation Optional interpolation mode (`"nearest"` or `"bilinear"`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-3, 3, length.out = 40)
+#' ys <- seq(-2.5, 2.5, length.out = 36)
+#' field <- outer(ys, xs, function(y, x) exp(-(x^2 + y^2)) * cos(2 * x))
+#' fig <- plotato_figure(width = 5.8, height = 4.2) |>
+#'   plt_heatmap(field, cmap = "RdBu_r", vmin = -1, vmax = 1, extent = c(-3, 3, -2.5, 2.5), origin_lower = TRUE) |>
+#'   plt_series_colorbar(label = "Amplitude (AU)") |>
+#'   plt_format(title = "Gabor Wave Packet", xlabel = "x (mm)", ylabel = "y (mm)")
 plt_heatmap <- function(
   fig,
   z,
@@ -235,6 +272,14 @@ plt_heatmap <- function(
 #' @param linewidth Optional line width in points (`0` for default).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' conc <- c(0.5, 1.0, 2.0, 4.0, 8.0, 16.0)
+#' rate <- c(0.18, 0.31, 0.52, 0.71, 0.85, 0.93)
+#' sem <- c(0.02, 0.03, 0.04, 0.04, 0.03, 0.02)
+#' fig <- plotato_figure(width = 5.6, height = 3.5) |>
+#'   plt_errorbar(conc, rate, yerr = sem, color = "#2b5b84", linewidth = 1.4, label = "Velocity") |>
+#'   plt_format(title = "Michaelis-Menten Kinetics", xlabel = "Substrate [S] (mM)", ylabel = "Rate (umol/min)") |>
+#'   plt_legend(loc = "lower right")
 plt_errorbar <- function(
   fig,
   x,
@@ -271,6 +316,15 @@ plt_errorbar <- function(
 #' @param alpha Opacity in `(0, 1]` (`0` for default `0.35`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' day <- seq(0, 12, length.out = 100)
+#' mean_bio <- 2.0 * (1 - exp(-0.3 * day))
+#' ci <- 0.12 + 0.02 * day
+#' fig <- plotato_figure(width = 5.8, height = 3.5) |>
+#'   plt_fill_between(day, mean_bio - ci, mean_bio + ci, color = "#1b6ca8", alpha = 0.25, label = "95% CI") |>
+#'   plt_plot(day, mean_bio, color = "#1b6ca8", linewidth = 1.8, label = "Posterior mean") |>
+#'   plt_format(title = "Biomass Growth Envelope", xlabel = "Day", ylabel = "Biomass (g/L)") |>
+#'   plt_legend(loc = "lower right")
 plt_fill_between <- function(
   fig,
   x,
@@ -310,6 +364,13 @@ plt_fill_between <- function(
 #' @param alpha Optional opacity in `(0, 1]`.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-2.5, 2.5, length.out = 48)
+#' ys <- seq(-2.0, 2.0, length.out = 42)
+#' psi <- outer(ys, xs, function(y, x) x^2 - y^2 + 0.3 * sin(3 * x))
+#' fig <- plotato_figure(width = 5.6, height = 4.2) |>
+#'   plt_contour(xs, ys, psi, n_levels = 12L, filled = FALSE, cmap = "Viridis") |>
+#'   plt_format(title = "Streamfunction Isolines", xlabel = "x (m)", ylabel = "y (m)")
 plt_contour <- function(
   fig,
   x,
@@ -359,6 +420,13 @@ plt_contour <- function(
 #' @param color Optional text color string.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' wl <- seq(400, 700, length.out = 180)
+#' spec <- exp(-((wl - 532) / 14)^2)
+#' fig <- plotato_figure(width = 5.6, height = 3.4) |>
+#'   plt_plot(wl, spec, color = "#1b9e77", label = "Emission") |>
+#'   plt_annotate("532 nm Nd:YAG peak", x = 545, y = 0.92, fontsize = 9.5, color = "#1b9e77") |>
+#'   plt_format(title = "Laser Fluorescence Spectrum", xlabel = "Wavelength (nm)", ylabel = "Intensity (AU)")
 plt_annotate <- function(fig, text, x, y, ax = 1L, fontsize = 0.0, color = NULL) {
   .Call(
     C_plotato_add_annotation,
@@ -390,6 +458,19 @@ plt_annotate <- function(fig, text, x, y, ax = 1L, fontsize = 0.0, color = NULL)
 #' @param ybounds Optional length-2 numeric vector for Tufte y-spine bounds.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' freq <- 10^seq(0, 4, length.out = 120)
+#' gain_db <- -10 * log10(1 + (freq / 120)^2)
+#' fig <- plotato_figure(width = 5.6, height = 3.4) |>
+#'   plt_plot(freq, gain_db, color = "#2b5b84", label = "RC filter") |>
+#'   plt_format(
+#'     title = "Low-Pass Bode Magnitude",
+#'     xlabel = "Frequency (Hz)",
+#'     ylabel = "Gain (dB)",
+#'     xscale = "log",
+#'     ylim = c(-40, 2),
+#'     grid = TRUE
+#'   )
 plt_format <- function(
   fig,
   ax = 1L,
@@ -463,6 +544,13 @@ plt_format <- function(
 #'   `"lower left"`, `"outer top"`, `"outer bottom"`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' t_min <- seq(0, 10, length.out = 90)
+#' fig <- plotato_figure(width = 5.8, height = 3.5) |>
+#'   plt_plot(t_min, exp(-0.25 * t_min), color = "#1b6ca8", label = "Catalyst A") |>
+#'   plt_plot(t_min, exp(-0.55 * t_min), color = "#d95f02", label = "Catalyst B") |>
+#'   plt_format(title = "First-Order Kinetics", xlabel = "Time (min)", ylabel = "Remaining fraction") |>
+#'   plt_legend(loc = "upper right")
 plt_legend <- function(fig, ax = 1L, loc = "upper right") {
   .Call(C_plotato_add_legend, assert_figure(fig), resolve_ax(ax), loc)
   invisible(fig)
@@ -479,6 +567,13 @@ plt_legend <- function(fig, ax = 1L, loc = "upper right") {
 #' @param label Optional colorbar axis label.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-2, 2, length.out = 30)
+#' grid <- outer(xs, xs, function(y, x) sin(1.5 * x) * cos(1.5 * y))
+#' fig <- plotato_figure(width = 5.6, height = 4.0) |>
+#'   plt_heatmap(grid, cmap = "RdBu_r", vmin = -1, vmax = 1) |>
+#'   plt_colorbar(side = "right", cmap = "RdBu_r", vmin = -1, vmax = 1, label = "Vorticity (1/s)") |>
+#'   plt_format(title = "2D Shear Field", xlabel = "Grid X", ylabel = "Grid Y")
 plt_colorbar <- function(
   fig,
   ax = 1L,
@@ -501,13 +596,14 @@ plt_colorbar <- function(
   invisible(fig)
 }
 
-#' Add Filled Contours, Pcolormesh, and Image Heatmaps
+#' Add Filled Contour Bands to a Plotato Figure
 #'
-#' Convenience wrappers around `plt_contour()` and `plt_heatmap()`.
+#' Convenience wrapper around `plt_contour(..., filled = TRUE)` rendering
+#' shaded iso-value bands for a 2D scalar field `z` defined on `(x, y)`.
 #'
 #' @param fig A `plotato_figure` object.
-#' @param x Numeric vector of x grid coordinates.
-#' @param y Numeric vector of y grid coordinates.
+#' @param x Numeric vector of x grid coordinates (length `ncol(z)`).
+#' @param y Numeric vector of y grid coordinates (length `nrow(z)`).
 #' @param z Numeric 2D matrix (`length(y) x length(x)`).
 #' @param ax 1-based subplot index (default `1L`).
 #' @param levels Optional numeric vector of explicit contour levels.
@@ -517,6 +613,14 @@ plt_colorbar <- function(
 #' @param alpha Optional opacity in `(0, 1]`.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-3, 3, length.out = 55)
+#' ys <- seq(-2.5, 2.5, length.out = 45)
+#' pot <- outer(ys, xs, function(y, x) exp(-0.5 * ((x - 0.8)^2 + y^2)) - 0.8 * exp(-0.6 * ((x + 0.9)^2 + y^2)))
+#' fig <- plotato_figure(width = 5.8, height = 4.2) |>
+#'   plt_contourf(xs, ys, pot, n_levels = 14L, extend = "both", cmap = "RdBu_r") |>
+#'   plt_series_colorbar(label = "Potential (V)") |>
+#'   plt_format(title = "Electric Dipole Potential", xlabel = "x (cm)", ylabel = "y (cm)")
 plt_contourf <- function(
   fig,
   x,
@@ -544,12 +648,29 @@ plt_contourf <- function(
   )
 }
 
-#' @rdname plt_contourf
+#' Display a 2D Raster Image Matrix on a Plotato Figure
+#'
+#' Renders a 2D matrix `z` as an uninterpolated or bilinearly interpolated
+#' image heatmap, defaulting to top-down image orientation (`origin_lower = FALSE`).
+#'
+#' @param fig A `plotato_figure` object.
+#' @param z Numeric 2D matrix (`nrow(z) x ncol(z)`).
+#' @param ax 1-based subplot index (default `1L`).
+#' @param cmap Optional colormap name.
 #' @param vmin Optional lower color scale limit (`NaN` for auto).
 #' @param vmax Optional upper color scale limit (`NaN` for auto).
 #' @param extent Optional length-4 numeric vector `c(xmin, xmax, ymin, ymax)`.
 #' @param origin_lower Logical; place row 1 at the bottom if `TRUE`.
 #' @param interpolation Optional interpolation mode (`"nearest"` or `"bilinear"`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' coords <- seq(-2, 2, length.out = 36)
+#' psf <- outer(coords, coords, function(y, x) exp(-1.8 * (x^2 + y^2)))
+#' fig <- plotato_figure(width = 5.2, height = 4.2) |>
+#'   plt_imshow(psf, cmap = "Inferno", interpolation = "bilinear") |>
+#'   plt_series_colorbar(label = "Photon count") |>
+#'   plt_format(title = "Microscope Point-Spread Function", xlabel = "Pixel X", ylabel = "Pixel Y")
 plt_imshow <- function(
   fig,
   z,
@@ -574,7 +695,30 @@ plt_imshow <- function(
   )
 }
 
-#' @rdname plt_contourf
+#' Add a Pseudocolor Grid Mesh to a Plotato Figure
+#'
+#' Maps a 2D scalar array `z` over coordinate vectors `(x, y)` (or a matrix
+#' alone as `x`) with bottom-up origin (`origin_lower = TRUE`).
+#'
+#' @param fig A `plotato_figure` object.
+#' @param x Numeric vector of x coordinates, or a 2D matrix when `y` and `z` are omitted.
+#' @param y Optional numeric vector of y coordinates.
+#' @param z Optional numeric 2D scalar matrix (`length(y) x length(x)`).
+#' @param ax 1-based subplot index (default `1L`).
+#' @param cmap Optional colormap name.
+#' @param vmin Optional lower color scale limit (`NaN` for auto).
+#' @param vmax Optional upper color scale limit (`NaN` for auto).
+#' @param interpolation Optional interpolation mode (`"nearest"` or `"bilinear"`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' freq <- seq(0, 50, length.out = 32)
+#' time_s <- seq(0, 4, length.out = 40)
+#' spec <- outer(freq, time_s, function(f, t) exp(-((f - 18 - 6 * sin(t)) / 5)^2))
+#' fig <- plotato_figure(width = 6.0, height = 3.8) |>
+#'   plt_pcolormesh(time_s, freq, spec, cmap = "Magma") |>
+#'   plt_series_colorbar(label = "Power (dB)") |>
+#'   plt_format(title = "Chirp Spectrogram", xlabel = "Time (s)", ylabel = "Frequency (Hz)")
 plt_pcolormesh <- function(
   fig,
   x,
@@ -645,7 +789,10 @@ plotato_parse_linestyle <- function(linestyle) {
   )
 }
 
-#' Add Horizontal and Vertical Reference Lines
+#' Add a Horizontal Reference Line Across a Subplot
+#'
+#' Draws a horizontal guide line at data coordinate `y` spanning axes-fraction
+#' interval `[xmin, xmax]`.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param y Data y-coordinate for the horizontal reference line.
@@ -659,6 +806,14 @@ plotato_parse_linestyle <- function(linestyle) {
 #' @param label Optional legend label.
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' days <- seq(1, 30)
+#' temp <- 19.5 + 3.2 * sin(days / 5)
+#' fig <- plotato_figure(width = 5.8, height = 3.4) |>
+#'   plt_plot(days, temp, color = "#1b6ca8", label = "Daily mean") |>
+#'   plt_axhline(20.0, color = "#c0392b", linestyle = "--", linewidth = 1.2, label = "Target 20 C") |>
+#'   plt_format(title = "Greenhouse Climate Control", xlabel = "Day", ylabel = "Temperature (deg C)") |>
+#'   plt_legend(loc = "upper right")
 plt_axhline <- function(
   fig,
   y,
@@ -693,10 +848,31 @@ plt_axhline <- function(
   plt_apply_patch(fig, plotato_to_json(patch_obj, auto_unbox = TRUE))
 }
 
-#' @rdname plt_axhline
+#' Add a Vertical Reference Line Across a Subplot
+#'
+#' Draws a vertical guide line at data coordinate `x` spanning axes-fraction
+#' interval `[ymin, ymax]`.
+#'
+#' @param fig A `plotato_figure` object.
 #' @param x Data x-coordinate for the vertical reference line.
+#' @param ax 1-based subplot index (default `1L`).
 #' @param ymin Lower axes-fraction y bound in `[0, 1]`.
 #' @param ymax Upper axes-fraction y bound in `[0, 1]`.
+#' @param color Line color string (hex or R color name).
+#' @param linewidth Line width in points.
+#' @param linestyle Line style (`"-"`, `"--"`, `":"`, `"-."`).
+#' @param alpha Line opacity in `(0, 1]`.
+#' @param label Optional legend label.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' t_sec <- seq(-2, 10, length.out = 100)
+#' resp <- ifelse(t_sec < 0, 0.05, 1.0 - exp(-0.5 * t_sec))
+#' fig <- plotato_figure(width = 5.8, height = 3.4) |>
+#'   plt_plot(t_sec, resp, color = "#2b5b84", label = "Step response") |>
+#'   plt_axvline(0.0, color = "#d95f02", linestyle = "--", linewidth = 1.2, label = "Stimulus onset") |>
+#'   plt_format(title = "Evoked Response", xlabel = "Time (s)", ylabel = "Normalized signal") |>
+#'   plt_legend(loc = "lower right")
 plt_axvline <- function(
   fig,
   x,
@@ -731,7 +907,10 @@ plt_axvline <- function(
   plt_apply_patch(fig, plotato_to_json(patch_obj, auto_unbox = TRUE))
 }
 
-#' Configure Date/Time Tick Formatting, Mappable Colorbars, Cards, and Smart Labels
+#' Configure Date/Time Axis Tick Formatting
+#'
+#' Applies a strftime-style date/time tick formatter and optional UTC timezone
+#' offset to the X or Y axis of a subplot holding Unix-second timestamps.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param ax 1-based subplot index (default `1L`).
@@ -740,6 +919,13 @@ plt_axvline <- function(
 #' @param tz_offset_secs UTC offset in seconds (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' dates <- seq(as.POSIXct("2025-01-01", tz = "UTC"), by = "1 week", length.out = 40)
+#' anomaly <- 0.7 * sin(seq_along(dates) * 2 * pi / 52)
+#' fig <- plotato_figure(width = 6.2, height = 3.4) |>
+#'   plt_plot(as.numeric(dates), anomaly, color = "#1b6ca8") |>
+#'   plt_format(title = "Weekly SST Anomaly", xlabel = "Date", ylabel = "Anomaly (deg C)", xscale = "datetime") |>
+#'   plt_date_format(axis = "x", fmt = "%b %Y")
 plt_date_format <- function(fig, ax = 1L, axis = c("x", "y"), fmt = NULL, tz_offset_secs = 0L) {
   axis <- match.arg(axis)
   axis_code <- if (identical(axis, "x")) 0L else 1L
@@ -754,10 +940,25 @@ plt_date_format <- function(fig, ax = 1L, axis = c("x", "y"), fmt = NULL, tz_off
   invisible(fig)
 }
 
-#' @rdname plt_date_format
+#' Attach a Mappable-Synced Series Colorbar
+#'
+#' Automatically derives colormap, `vmin`, `vmax`, and contour extension arrows
+#' from a colormapped series already plotted on subplot `ax`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param ax 1-based subplot index (default `1L`).
 #' @param series_idx 1-based series index, or `NULL` / `-1L` for the most recent colormapped series.
 #' @param side Colorbar placement side (`"right"`, `"left"`, `"top"`, `"bottom"`).
 #' @param label Optional colorbar label.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' xs <- seq(-2, 2, length.out = 36)
+#' z <- outer(xs, xs, function(y, x) exp(-(x^2 + y^2)))
+#' fig <- plotato_figure(width = 5.6, height = 4.0) |>
+#'   plt_contourf(xs, xs, z, n_levels = 12L, cmap = "Inferno") |>
+#'   plt_series_colorbar(side = "right", label = "Intensity (W/m^2)") |>
+#'   plt_format(title = "Gaussian Beam Profile", xlabel = "x (mm)", ylabel = "y (mm)")
 plt_series_colorbar <- function(fig, ax = 1L, series_idx = NULL, side = "right", label = NULL) {
   sidx <- if (is.null(series_idx)) {
     -1L
@@ -776,14 +977,29 @@ plt_series_colorbar <- function(fig, ax = 1L, series_idx = NULL, side = "right",
   invisible(fig)
 }
 
-#' @rdname plt_date_format
-#' @param x Card anchor x coordinate (or vector of label anchor x coordinates for `plt_adjust_text`).
-#' @param y Card anchor y coordinate (or vector of label anchor y coordinates for `plt_adjust_text`).
-#' @param width Card width in axes/data coordinates.
-#' @param height Card height in axes/data coordinates.
-#' @param title Optional card title.
-#' @param body Optional card body text.
-#' @param accent Optional accent color string.
+#' Add a Rounded Editorial Callout Card to a Subplot
+#'
+#' Places a styled callout annotation card with optional title, body text, and
+#' accent bar at data coordinates `(x, y)` with dimensions `(width, height)`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param x Card lower-left anchor x coordinate in data units.
+#' @param y Card lower-left anchor y coordinate in data units.
+#' @param width Card width in data units.
+#' @param height Card height in data units.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param title Optional bold card title.
+#' @param body Optional body text displayed inside the card.
+#' @param accent Optional accent bar color string.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' years <- 2015:2025
+#' cap_gw <- c(42, 51, 64, 79, 96, 118, 148, 185, 232, 286, 348)
+#' fig <- plotato_figure(width = 6.0, height = 3.6) |>
+#'   plt_plot(years, cap_gw, color = "#1b9e77", linewidth = 2.0) |>
+#'   plt_card(2016, 210, 4.2, 95, title = "Grid Milestone", body = "8.3x solar growth", accent = "#1b9e77") |>
+#'   plt_format(title = "Installed Solar Capacity", xlabel = "Year", ylabel = "Capacity (GW)")
 plt_card <- function(
   fig,
   x,
@@ -810,9 +1026,18 @@ plt_card <- function(
   invisible(fig)
 }
 
-#' @rdname plt_date_format
+#' Place Non-Overlapping Point Labels with Collision Avoidance
+#'
+#' Runs Plotato's deterministic pure-Rust bounding-box relaxation solver to
+#' reposition dense point labels cleanly with optional leader arrows.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param x Numeric vector of label anchor x coordinates.
+#' @param y Numeric vector of label anchor y coordinates.
 #' @param labels Character vector of point labels to place without collisions.
-#' @param obstacle_x,obstacle_y Optional numeric vectors of obstacle point coordinates.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param obstacle_x Optional numeric vector of unlabeled obstacle x coordinates.
+#' @param obstacle_y Optional numeric vector of unlabeled obstacle y coordinates.
 #' @param pad_pt Label-to-label padding in points (`NaN` for default).
 #' @param point_pad_pt Label-to-point padding in points (`NaN` for default).
 #' @param max_iter Maximum solver iterations (`0L` for default).
@@ -824,6 +1049,16 @@ plt_card <- function(
 #' @param text_color Optional text color string.
 #' @param bold Logical; render labels in bold.
 #' @param clamp_to_box Logical; keep labels within the axes box.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' lfc <- c(-2.8, -2.4, -2.1, 1.9, 2.3, 2.5, 3.1)
+#' neglogp <- c(6.2, 5.9, 5.7, 4.8, 5.2, 5.4, 7.8)
+#' genes <- c("BRCA1", "TP53", "RB1", "MYC", "EGFR", "KRAS", "CDK2")
+#' fig <- plotato_figure(width = 5.8, height = 4.0) |>
+#'   plt_scatter(lfc, neglogp, size = 34, color = "#c0392b") |>
+#'   plt_adjust_text(lfc, neglogp, genes, pad_pt = 3.0, draw_arrows = TRUE, bold = TRUE) |>
+#'   plt_format(title = "Top Significant Genes", xlabel = "log2(fold change)", ylabel = "-log10(p-value)")
 plt_adjust_text <- function(
   fig,
   x,

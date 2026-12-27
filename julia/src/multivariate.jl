@@ -1,8 +1,31 @@
 """
     ternary!(ax::Axes; scale=1.0, nticks=5, tlabel=nothing, llabel=nothing, rlabel=nothing) -> Axes
 
-Configure `ax` as a native ternary simplex diagram with interior gridlines, ticks,
-and optional vertex labels.
+Configure `ax` as a native equilateral ternary simplex diagram with interior
+gridlines, axis ticks, and optional vertex component labels.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+
+# Keywords
+- `scale::Real = 1.0`: Simplex component sum scale (typically `1.0` for mole fractions or `100.0` for weight percent).
+- `nticks::Integer = 5`: Number of tick intervals along each simplex edge.
+- `tlabel::Union{Nothing, AbstractString} = nothing`: Label for the top vertex component.
+- `llabel::Union{Nothing, AbstractString} = nothing`: Label for the bottom-left vertex component.
+- `rlabel::Union{Nothing, AbstractString} = nothing`: Label for the bottom-right vertex component.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.6))
+ternary!(ax; scale=100.0, nticks=5, tlabel="SiO2 (%)", llabel="Al2O3 (%)", rlabel="CaO (%)")
+ternary_scatter!(ax, [55.0, 42.0, 65.0, 35.0], [20.0, 33.0, 15.0, 25.0], [25.0, 25.0, 20.0, 40.0]; color="#1b6ca8", size=44.0)
+format!(ax; title="Silicate Slag Composition")
+```
 """
 function ternary!(
     ax::Axes;
@@ -33,8 +56,34 @@ end
 """
     ternary_scatter!(ax::Axes, t, l, r; color=nothing, size=0.0) -> Axes
 
-Project barycentric `(t, l, r)` points onto the equilateral ternary simplex and add
-them as a scatter series on `ax`.
+Project barycentric `(t, l, r)` composition points onto the equilateral ternary
+simplex configured by [`ternary!`](@ref) and plot them as a scatter series.
+
+# Arguments
+- `ax::Axes`: Target subplot axes configured with [`ternary!`](@ref).
+- `t::AbstractVector{<:Real}`: Top vertex component values.
+- `l::AbstractVector{<:Real}`: Bottom-left vertex component values matching `length(t)`.
+- `r::AbstractVector{<:Real}`: Bottom-right vertex component values matching `length(t)`.
+
+# Keywords
+- `color::Union{Nothing, AbstractString} = nothing`: Marker fill color override.
+- `size::Real = 0.0`: Marker area in `pt^2` (`0.0` uses theme default).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.6))
+ternary!(ax; scale=1.0, nticks=5, tlabel="Sand", llabel="Silt", rlabel="Clay")
+sand = [0.65, 0.45, 0.30, 0.20, 0.52]
+silt = [0.20, 0.35, 0.45, 0.30, 0.28]
+clay = [0.15, 0.20, 0.25, 0.50, 0.20]
+ternary_scatter!(ax, sand, silt, clay; color="#d95f02", size=48.0)
+format!(ax; title="USDA Soil Texture Samples")
+```
 """
 function ternary_scatter!(
     ax::Axes,
@@ -71,7 +120,31 @@ end
     treemap!(ax::Axes, labels, values; pad=0.015, show_values=false) -> Axes
     treemap!(ax::Axes, values; labels=nothing, pad=0.015, show_values=false) -> Axes
 
-Add a squarified treemap to `ax`.
+Add a squarified hierarchical area treemap to `ax` partitioning a unit rectangle
+proportionally to positive `values`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `labels::AbstractVector{<:AbstractString}`: Tile labels matching `length(values)`.
+- `values::AbstractVector{<:Real}`: Positive numeric tile weights.
+
+# Keywords
+- `pad::Real = 0.015`: Fractional gutter padding between neighboring tiles.
+- `show_values::Bool = false`: Print numeric values beneath tile labels when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.0, 4.0))
+phyla = ["Firmicutes", "Bacteroidota", "Actinobacteriota", "Proteobacteria", "Verrucomicrobia"]
+abund = [46.2, 31.8, 10.4, 7.9, 3.7]
+treemap!(ax, phyla, abund; pad=0.018, show_values=true)
+format!(ax; title="Gut Microbiome Phylum Composition (%)")
+```
 """
 function treemap!(
     ax::Axes,
@@ -136,8 +209,36 @@ end
     sankey!(ax::Axes, sources, targets, values; node_width=0.035, node_pad=0.04, flow_alpha=0.72, show_values=false) -> Axes
     sankey!(ax::Axes, flows; ...) -> Axes
 
-Add a layered Sankey flow diagram to `ax`. `flows` may be passed as parallel vectors
-`(sources, targets, values)` or a vector of `(source, target, value)` 3-tuples.
+Add a layered Sankey flow diagram to `ax`. Flows may be specified either as
+parallel `(sources, targets, values)` vectors or as a vector of
+`(source, target, value)` 3-tuples.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `sources::AbstractVector{<:AbstractString}`: Source node names for each directed flow.
+- `targets::AbstractVector{<:AbstractString}`: Target node names matching `length(sources)`.
+- `values::AbstractVector{<:Real}`: Positive flow magnitudes matching `length(sources)`.
+
+# Keywords
+- `node_width::Real = 0.035`: Node rectangle width in normalized axes coordinates.
+- `node_pad::Real = 0.04`: Vertical gap between stacked nodes within a layer.
+- `flow_alpha::Real = 0.72`: Opacity of curved flow ribbons in `[0.0, 1.0]`.
+- `show_values::Bool = false`: Annotate node totals alongside node labels when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.8, 3.8))
+src = ["Solar", "Wind", "Gas", "Grid", "Grid", "Grid"]
+dst = ["Grid", "Grid", "Grid", "Industry", "Buildings", "Transport"]
+vals = [42.0, 58.0, 65.0, 72.0, 61.0, 32.0]
+sankey!(ax, src, dst, vals; flow_alpha=0.68, show_values=true)
+format!(ax; title="Regional Energy Balance (TWh)")
+```
 """
 function sankey!(
     ax::Axes,
@@ -215,8 +316,32 @@ end
 """
     chord!(ax::Axes, matrix::AbstractMatrix{<:Real}; labels=nothing, gap_deg=1.2, alpha=0.52) -> Axes
 
-Add a native circular chord diagram for a square flow `matrix` to `ax`.
-Julia's column-major matrix is converted to row-major order for the C ABI.
+Add a native circular chord diagram visualizing pairwise flow magnitudes from a
+square `matrix` on `ax`. Julia's column-major matrix is converted to row-major
+order for the C ABI.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `matrix::AbstractMatrix{<:Real}`: Square `(N, N)` non-negative interaction or migration matrix.
+
+# Keywords
+- `labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional sector labels matching `size(matrix, 1)`.
+- `gap_deg::Real = 1.2`: Angular spacing between outer sectors in degrees.
+- `alpha::Real = 0.52`: Opacity of connecting chord ribbons in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 5.0))
+regions = ["North America", "Europe", "Asia", "South America"]
+flows = [0.0 18.0 24.0 9.0; 15.0 0.0 21.0 7.0; 28.0 19.0 0.0 11.0; 8.0 6.0 10.0 0.0]
+chord!(ax, flows; labels=regions, gap_deg=2.0, alpha=0.58)
+format!(ax; title="Inter-Regional Trade Flows (B USD)")
+```
 """
 function chord!(
     ax::Axes,
@@ -270,10 +395,33 @@ end
 """
     parallel_coords!(ax::Axes, columns, rows::AbstractMatrix{<:Real}; group_ids=nothing, group_labels=nothing, normalize=true, curved=false) -> Axes
 
-Add a native parallel coordinates plot to `ax`.
-`rows` has shape `(n_rows, length(columns))`. If `group_ids` is provided with
-1-based Julia class indices (all `>= 1`), they are automatically shifted to 0-based
-indices matching `group_labels`; 0-based indices (containing `0`) are passed as-is.
+Add a native parallel-coordinates multivariate plot to `ax`. Each row of `rows`
+represents one observation across the axes named in `columns`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `columns::AbstractVector{<:AbstractString}`: Axis names matching `size(rows, 2)`.
+- `rows::AbstractMatrix{<:Real}`: Observation matrix of shape `(n_rows, length(columns))`.
+
+# Keywords
+- `group_ids::Union{Nothing, AbstractVector{<:Integer}} = nothing`: Optional class index per row (1-based Julia indices or 0-based indices).
+- `group_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional legend labels corresponding to `group_ids`.
+- `normalize::Bool = true`: Min-max normalize each column independently to `[0, 1]` when `true`.
+- `curved::Bool = false`: Draw smooth cubic spline polylines between axes when `true`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.4, 3.8))
+cols = ["Sepal L", "Sepal W", "Petal L", "Petal W"]
+obs = [5.1 3.5 1.4 0.2; 4.9 3.0 1.4 0.2; 6.4 3.2 4.5 1.5; 6.0 2.9 4.5 1.5; 6.9 3.1 5.4 2.1; 6.5 3.0 5.8 2.2]
+parallel_coords!(ax, cols, obs; group_ids=[1, 1, 2, 2, 3, 3], group_labels=["Setosa", "Versicolor", "Virginica"], curved=true)
+format!(ax; title="Iris Morphological Profiles", ylabel="Normalized feature value")
+```
 """
 function parallel_coords!(
     ax::Axes,
@@ -344,8 +492,34 @@ end
     radar!(ax::Axes, axes_labels, series::AbstractMatrix{<:Real}; series_labels=nothing, n_rings=4, circular=false, fill_alpha=0.24) -> Axes
     radar!(ax::Axes, axes_labels, series::AbstractVector{<:Real}; label=nothing, ...) -> Axes
 
-Add a native radar / spider chart to `ax`. For a matrix `series`, each row is one
-series of length `length(axes_labels)`.
+Add a native multi-axis radar (spider) chart to `ax`. Each row of `series`
+defines one closed polygon across `axes_labels`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `axes_labels::AbstractVector{<:AbstractString}`: Spoke axis labels matching `size(series, 2)`.
+- `series::AbstractMatrix{<:Real}`: Matrix of shape `(n_series, n_axes)` (or a single `AbstractVector` of length `n_axes`).
+
+# Keywords
+- `series_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional legend labels matching `size(series, 1)`.
+- `n_rings::Integer = 4`: Number of concentric radial reference rings.
+- `circular::Bool = false`: Use circular rings (`true`) instead of polygonal grid rings (`false`).
+- `fill_alpha::Real = 0.24`: Polygon fill opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.2, 4.6))
+metrics = ["Accuracy", "Recall", "Calibration", "Throughput", "Memory"]
+scores = [0.92 0.88 0.85 0.78 0.82; 0.86 0.91 0.90 0.94 0.89]
+radar!(ax, metrics, scores; series_labels=["Model A", "Model B"], n_rings=4, circular=true, fill_alpha=0.22)
+format!(ax; title="Benchmark Profile Comparison")
+legend!(ax; loc="upper right")
+```
 """
 function radar!(
     ax::Axes,

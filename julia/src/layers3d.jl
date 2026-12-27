@@ -104,6 +104,8 @@ binary byte buffers via `plotato_add_layer` (zero JSON array serialization).
 
 # Examples
 ```julia
+using Plotato
+
 fig, ax = subplots(1, 1; figsize=(5.0, 4.0))
 pts = Float32[0.0, 0.0, 0.0, 1.0, 0.0, 0.2, 0.4, 1.0, 0.8]
 idx = UInt32[0, 1, 2]
@@ -241,6 +243,8 @@ Attach an indexed 3D triangle mesh layer (`LayerSpec::Mesh`) to `ax` using binar
 
 # Examples
 ```julia
+using Plotato
+
 fig, ax = subplots(1, 1; figsize=(5.0, 4.0))
 verts = Float32[0.0 0.0 0.0; 1.0 0.0 0.2; 0.4 1.0 0.8; 0.2 0.3 1.1]
 tris = UInt32[0 1 2; 0 1 3; 1 2 3; 0 2 3]
@@ -316,6 +320,8 @@ Attach an instanced 3D point cloud layer (`LayerSpec::Points`) to `ax` via binar
 
 # Examples
 ```julia
+using Plotato
+
 fig, ax = subplots(1, 1; figsize=(5.0, 4.0))
 t = collect(range(0.0f0, 6.0f0 * Float32(pi); length=120))
 pts = hcat(cos.(t), sin.(t), t ./ (6.0f0 * Float32(pi)))
@@ -389,6 +395,8 @@ Attach a 3D volumetric scalar field (`LayerSpec::Volume`) in `[z, y, x]` order v
 
 # Examples
 ```julia
+using Plotato
+
 fig, ax = subplots(1, 1; figsize=(5.0, 4.0))
 g = collect(range(-1.0f0, 1.0f0; length=12))
 vol = [exp(-3.0f0 * (x^2 + y^2 + z^2)) for z in g, y in g, x in g]
@@ -456,6 +464,8 @@ Attach a 3D marching-cubes isosurface layer (`LayerSpec::Isosurface`) to `ax` vi
 
 # Examples
 ```julia
+using Plotato
+
 fig, ax = subplots(1, 1; figsize=(5.0, 4.0))
 g = collect(range(-2.0f0, 2.0f0; length=12))
 field = [sin(x) * cos(y) + sin(y) * cos(z) + sin(z) * cos(x) for z in g, y in g, x in g]
