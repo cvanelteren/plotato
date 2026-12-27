@@ -17,11 +17,12 @@ use crate::camera::collect_3d_octants;
 /// Interactive preview DPI used during active pointer pan/zoom/orbit and slider scrubs.
 pub(crate) const INTERACTIVE_DPI: f64 = 110.0;
 
-/// Held `false` until GPU PR-A lands dynamic per-frame 3D chrome and dynamic translucent sorting.
+/// Enabled now that GPU Wave 3 PR-A (`axes_3d_frame.rs`) renders dynamic per-frame 3D chrome
+/// and dynamically re-sorts translucent triangles on camera changes.
 ///
-/// Skipping `RetainedGpuScene::build` on same-octant 3D `SettleHq` would currently leave baked
-/// translucent triangle draw order, 3D ticks, and 3D tick labels stale at the previous camera.
-pub(crate) const ALLOW_SAME_OCTANT_3D_SETTLE_SKIP: bool = false;
+/// Same-octant 3D `SettleHq` transitions can therefore skip redundant `RetainedGpuScene::build`
+/// work while cross-octant transitions and `fast_mode` toggles still trigger a full rebuild.
+pub(crate) const ALLOW_SAME_OCTANT_3D_SETTLE_SKIP: bool = true;
 
 /// Wrap a Plotato BGRA8 framebuffer directly into a `gpui::RenderImage` with zero allocation
 /// and zero channel swizzling.
@@ -216,7 +217,9 @@ pub(crate) fn is_same_octant_3d_only_change(
 
 /// Guarded predicate deciding whether 3D `SettleHq` may skip `RetainedGpuScene::build`.
 ///
-/// Always returns `false` while [`ALLOW_SAME_OCTANT_3D_SETTLE_SKIP`] is held `false`.
+/// Returns `true` for same-octant 3D-only camera updates when `fast_mode` has not changed and
+/// [`ALLOW_SAME_OCTANT_3D_SETTLE_SKIP`] is enabled; returns `false` on octant flips, 2D limit or
+/// grid changes, or `fast_mode` changes.
 pub(crate) fn should_skip_3d_settle_build(
     before: &FigureSpec,
     after: &FigureSpec,
@@ -646,8 +649,8 @@ mod tests {
     }
 
     #[test]
-    fn same_octant_3d_settle_skip_is_held_disabled_until_gpu_pr_a() {
-        const { assert!(!ALLOW_SAME_OCTANT_3D_SETTLE_SKIP) };
+    fn same_octant_3d_settle_skips_rebuild_while_cross_octant_rebuilds() {
+        const { assert!(ALLOW_SAME_OCTANT_3D_SETTLE_SKIP) };
 
         let mut before = FigureSpec::subplots(1, 1);
         before.axes[0].projection = AxesProjection::ThreeD(Camera3D {
@@ -668,8 +671,12 @@ mod tests {
             &octants
         ));
         assert!(
-            !should_skip_3d_settle_build(&before, &after_same, &octants, false),
-            "must remain false until GPU PR-A lands dynamic per-frame 3D chrome"
+            should_skip_3d_settle_build(&before, &after_same, &octants, false),
+            "same-octant 3D settle should skip RetainedGpuScene::build when fast_mode is unchanged"
+        );
+        assert!(
+            !should_skip_3d_settle_build(&before, &after_same, &octants, true),
+            "fast_mode change must still trigger a full rebuild"
         );
 
         let mut after_flip = before.clone();
@@ -681,5 +688,9 @@ mod tests {
             &after_flip,
             &octants
         ));
+        assert!(
+            !should_skip_3d_settle_build(&before, &after_flip, &octants, false),
+            "cross-octant 3D settle must still trigger a full rebuild"
+        );
     }
 }
