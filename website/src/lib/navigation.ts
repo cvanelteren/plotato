@@ -24,6 +24,7 @@ export const GUIDE_NAV: NavItem[] = [
 
 export const TOP_NAV: NavItem[] = [
   { label: "Get started", href: "/getting-started" },
+  { label: "Showcase", href: "/showcase" },
   { label: "Migration", href: "/migration" },
   { label: "API", href: "/api" },
   { label: "Benchmarks", href: "/benchmarks" },
@@ -47,6 +48,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     items: [
       { label: "Overview", href: "/" },
       { label: "Getting started", href: "/getting-started" },
+      { label: "Showcase", href: "/showcase" },
     ],
   },
   {
@@ -98,6 +100,7 @@ export const PAGE_ORDER: NavItem[] = [
 ];
 
 export function getSectionTone(currentPath: string): SectionTone {
+  if (currentPath.startsWith("/showcase")) return "start";
   if (
     currentPath.startsWith("/cookbook") ||
     currentPath.startsWith("/dynamical-systems") ||

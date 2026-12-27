@@ -22,6 +22,7 @@ const lastmod = new Date().toISOString().slice(0, 10);
 
 const HIGH_PRIORITY_ROUTES = new Set([
   "/getting-started",
+  "/showcase",
   "/migration",
   "/benchmarks",
   "/maps",
@@ -74,6 +75,7 @@ function toRoute(htmlPath) {
 function getPriority(route) {
   if (route === "/") return "1.0";
   if (HIGH_PRIORITY_ROUTES.has(route)) return "0.9";
+  if (route.startsWith("/showcase/")) return "0.8";
   if (route.startsWith("/api/")) return "0.6";
   return "0.5";
 }
