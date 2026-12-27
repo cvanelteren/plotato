@@ -7,7 +7,8 @@ use plotato_core::{
     compute_streamlines, compute_tricontours, delaunay_triangulate,
 };
 use plotato_geo::{
-    lonlat_to_sphere3d, project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+    lonlat_to_sphere3d, project_curvilinear_quad, project_lonlat_shifted,
+    project_polyline_lonlat_shifted, project_spherical_cell, projection_bounds,
 };
 use plotato_style::{Color, HatchPattern, LineStyle, Theme};
 
@@ -17,7 +18,7 @@ use crate::tessellate::{
 };
 use crate::tessellate_v3::{orthographic_clip_polyline, push_hatch_polygon, resolve_hatch_color};
 
-use super::cartesian::push_circle_outline;
+use super::cartesian::{push_circle_outline, push_polygon_ear_clip};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tessellate_geo_quadmesh(
@@ -34,16 +35,20 @@ pub(super) fn tessellate_geo_quadmesh(
     vmax: Option<f64>,
     norm: &ColorNorm,
     alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
     projection: GeoProjection,
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || nrows.checked_mul(ncols) != Some(z.len())
-    {
+    if nrows == 0 || ncols == 0 || nrows.checked_mul(ncols) != Some(z.len()) {
+        return;
+    }
+    let nc1 = ncols + 1;
+    let nr1 = nrows + 1;
+    let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+    let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+    if !is_1d && !is_2d {
         return;
     }
     let eff_alpha = alpha.clamp(0.0, 1.0);
@@ -52,89 +57,220 @@ pub(super) fn tessellate_geo_quadmesh(
     }
     let cmap = resolve_cmap(spec, colormap);
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.45);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+
+    let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
+    let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
+    let jump_y = 0.45 * (bymax - bymin).abs().max(1e-9);
 
     let max_dim = 360usize;
     let step_r = (nrows / max_dim).max(1);
     let mut r_edges_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
     r_edges_idx.push(nrows);
 
-    let all_strips =
-        plotato_geo::prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
-    let step_s = (all_strips.len() / max_dim).max(1);
-    let strips: Vec<plotato_geo::QuadLonStrip> = if step_s == 1 {
-        all_strips
-    } else {
-        let mut downsampled = Vec::with_capacity(max_dim + 4);
-        let mut i = 0usize;
-        while i < all_strips.len() {
-            let mut end = (i + step_s - 1).min(all_strips.len() - 1);
-            // Never merge across a cut-meridian jump (where strip lon jumps backwards).
-            for k in (i + 1)..=end {
-                if (all_strips[k].lon0 - all_strips[k - 1].lon1).abs() > 1e-3 {
-                    end = k - 1;
-                    break;
-                }
-            }
-            let mid = i + (end - i) / 2;
-            downsampled.push(plotato_geo::QuadLonStrip {
-                lon0: all_strips[i].lon0,
-                lon1: all_strips[end].lon1,
-                src_col: all_strips[mid].src_col,
-            });
-            i = end + 1;
+    let sr = r_edges_idx.len();
+    let mut emit_quad = |val: f64, [p0, p1, p2, p3]: [[f64; 2]; 4]| {
+        let (Some(s00), Some(s10), Some(s11), Some(s01)) = (
+            mapper.map_point(p0[0], p0[1]),
+            mapper.map_point(p1[0], p1[1]),
+            mapper.map_point(p2[0], p2[1]),
+            mapper.map_point(p3[0], p3[1]),
+        ) else {
+            return;
+        };
+        let col = color_to_arr(cmap.sample(norm.normalize(val, lo, hi)), eff_alpha);
+        b2.push_quad(s00, s10, s11, s01, col);
+        if let Some(ec) = active_ec {
+            let ecol = color_to_arr(ec, eff_alpha);
+            b2.push_solid_polyline(&[s00, s10, s11, s01, s00], eff_lw, ecol);
         }
-        downsampled
     };
+
+    if is_1d {
+        let no_jump = |a: [f64; 2], b: [f64; 2]| {
+            (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
+        };
+        let all_strips =
+            plotato_geo::prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
+        let step_s = (all_strips.len() / max_dim).max(1);
+        let strips: Vec<plotato_geo::QuadLonStrip> = if step_s == 1 {
+            all_strips
+        } else {
+            let mut downsampled = Vec::with_capacity(max_dim + 4);
+            let mut i = 0usize;
+            while i < all_strips.len() {
+                let mut end = (i + step_s - 1).min(all_strips.len() - 1);
+                // Never merge across a cut-meridian jump (where strip lon jumps backwards).
+                for k in (i + 1)..=end {
+                    if (all_strips[k].lon0 - all_strips[k - 1].lon1).abs() > 1e-3 {
+                        end = k - 1;
+                        break;
+                    }
+                }
+                let mid = i + (end - i) / 2;
+                downsampled.push(plotato_geo::QuadLonStrip {
+                    lon0: all_strips[i].lon0,
+                    lon1: all_strips[end].lon1,
+                    src_col: all_strips[mid].src_col,
+                });
+                i = end + 1;
+            }
+            downsampled
+        };
+
+        for ri in 0..(sr - 1) {
+            let r0 = r_edges_idx[ri];
+            let r1 = r_edges_idx[ri + 1];
+            let lat0 = y_edges[r0];
+            let lat1 = y_edges[r1];
+            if !lat0.is_finite() || !lat1.is_finite() {
+                continue;
+            }
+            let r_mid_raw = r0 + (r1 - r0) / 2;
+            let r_mid = if flip_y {
+                nrows - 1 - r_mid_raw.min(nrows - 1)
+            } else {
+                r_mid_raw.min(nrows - 1)
+            };
+            for strip in &strips {
+                let val = z[r_mid * ncols + strip.src_col];
+                if !val.is_finite() {
+                    continue;
+                }
+                let (Some(m00), Some(m10), Some(m11), Some(m01)) = (
+                    project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
+                    project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
+                    project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
+                    project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
+                ) else {
+                    continue;
+                };
+                if !no_jump(m00, m10)
+                    || !no_jump(m10, m11)
+                    || !no_jump(m11, m01)
+                    || !no_jump(m01, m00)
+                {
+                    continue;
+                }
+                emit_quad(val, [m00, m10, m11, m01]);
+            }
+        }
+    } else {
+        let step_c = (ncols / max_dim).max(1);
+        let mut c_edges_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
+        c_edges_idx.push(ncols);
+        let sc = c_edges_idx.len();
+        let corner_ll = |r_edge: usize, c_edge: usize| -> (f64, f64) {
+            let idx = r_edge * nc1 + c_edge;
+            (x_edges[idx], y_edges[idx])
+        };
+        for ri in 0..(sr - 1) {
+            let r0 = r_edges_idx[ri];
+            let r1 = r_edges_idx[ri + 1];
+            let r_mid_raw = r0 + (r1 - r0) / 2;
+            let r_mid = if flip_y {
+                nrows - 1 - r_mid_raw.min(nrows - 1)
+            } else {
+                r_mid_raw.min(nrows - 1)
+            };
+            for ci in 0..(sc - 1) {
+                let c0 = c_edges_idx[ci];
+                let c1 = c_edges_idx[ci + 1];
+                let c_mid = (c0 + (c1 - c0) / 2).min(ncols - 1);
+                let val = z[r_mid * ncols + c_mid];
+                if !val.is_finite() {
+                    continue;
+                }
+                let corners = [
+                    corner_ll(r0, c0),
+                    corner_ll(r0, c1),
+                    corner_ll(r1, c1),
+                    corner_ll(r1, c0),
+                ];
+                let Some(quad) =
+                    project_curvilinear_quad(corners, projection, center_lon, jump_x, jump_y)
+                else {
+                    continue;
+                };
+                emit_quad(val, quad);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tessellate_geo_mesh(
+    b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
+    lons: &[f64],
+    lats: &[f64],
+    cell_offsets: &[usize],
+    values: &[f64],
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    if values.is_empty() || cell_offsets.len() != values.len() + 1 || lons.len() != lats.len() {
+        return;
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+    let cmap = resolve_cmap(spec, colormap);
+    let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
     let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
     let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
     let jump_y = 0.45 * (bymax - bymin).abs().max(1e-9);
-    let no_jump = |a: [f64; 2], b: [f64; 2]| -> bool {
-        (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
-    };
 
-    let sr = r_edges_idx.len();
-    for ri in 0..(sr - 1) {
-        let r0 = r_edges_idx[ri];
-        let r1 = r_edges_idx[ri + 1];
-        let lat0 = y_edges[r0];
-        let lat1 = y_edges[r1];
-        if !lat0.is_finite() || !lat1.is_finite() {
+    for (ci, &val) in values.iter().enumerate() {
+        if !val.is_finite() {
             continue;
         }
-        let r_mid_raw = r0 + (r1 - r0) / 2;
-        let r_mid = if flip_y {
-            nrows - 1 - r_mid_raw.min(nrows - 1)
-        } else {
-            r_mid_raw.min(nrows - 1)
-        };
-        for strip in &strips {
-            let val = z[r_mid * ncols + strip.src_col];
-            if !val.is_finite() {
+        let start = cell_offsets[ci];
+        let end = cell_offsets[ci + 1];
+        if end < start + 3 || end > lons.len() {
+            continue;
+        }
+        let rings = project_spherical_cell(
+            &lons[start..end],
+            &lats[start..end],
+            projection,
+            center_lon,
+            jump_x,
+            jump_y,
+        );
+        if rings.is_empty() {
+            continue;
+        }
+        let col = color_to_arr(cmap.sample(norm.normalize(val, lo, hi)), eff_alpha);
+        for ring in rings {
+            let pts: Vec<(f64, f64)> = ring
+                .iter()
+                .filter_map(|&[px, py]| mapper.map_point(px, py))
+                .collect();
+            if pts.len() < 3 {
                 continue;
             }
-            let (Some(m00), Some(m10), Some(m11), Some(m01)) = (
-                project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
-                project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
-                project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
-                project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
-            ) else {
-                continue;
-            };
-            if !no_jump(m00, m10) || !no_jump(m10, m11) || !no_jump(m11, m01) || !no_jump(m01, m00)
-            {
-                continue;
+            push_polygon_ear_clip(b2, &pts, col);
+            if let Some(ec) = active_ec {
+                let ecol = color_to_arr(ec, eff_alpha);
+                let mut closed = Vec::with_capacity(pts.len() + 1);
+                closed.extend_from_slice(&pts);
+                closed.push(pts[0]);
+                b2.push_solid_polyline(&closed, eff_lw, ecol);
             }
-            let (Some(s00), Some(s10), Some(s11), Some(s01)) = (
-                mapper.map_point(m00[0], m00[1]),
-                mapper.map_point(m10[0], m10[1]),
-                mapper.map_point(m11[0], m11[1]),
-                mapper.map_point(m01[0], m01[1]),
-            ) else {
-                continue;
-            };
-            let col = color_to_arr(cmap.sample(norm.normalize(val, lo, hi)), eff_alpha);
-            b2.push_quad(s00, s10, s11, s01, col);
         }
     }
 }

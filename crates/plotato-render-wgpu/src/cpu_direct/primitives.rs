@@ -112,7 +112,8 @@ pub(super) fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::Image { zorder, .. }
         | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. } => *zorder,
+        | SeriesSpec::Contour { zorder, .. }
+        | SeriesSpec::GeoMesh { zorder, .. } => *zorder,
         _ => 0,
     }
 }

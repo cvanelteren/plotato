@@ -10,7 +10,10 @@ use crate::hatch::{HatchRegistry, resolve_hatch};
 use crate::util::{DataMapper2D, push_opacity_attr};
 use distributions::{render_bar, render_boxplot, render_histogram, render_pie, render_violinplot};
 pub(crate) use fields::{clip_tri_to_band, render_geo_raster};
-use fields::{render_contour, render_image, render_quadmesh, render_tricolor, render_tricontour};
+use fields::{
+    render_contour, render_geo_mesh_cartesian, render_image, render_quadmesh, render_tricolor,
+    render_tricontour,
+};
 use lines::{render_errorbar, render_fill_between, render_line, render_stem};
 use plotato_core::{FigureSpec, SeriesSpec};
 use plotato_style::{Color, HatchPattern, Theme};
@@ -361,6 +364,35 @@ pub fn render_series_2d(
             render_quadmesh(
                 out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
                 *edgecolor, *linewidth, mapper,
+            )?;
+        }
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            render_geo_mesh_cartesian(
+                out,
+                spec,
+                lons,
+                lats,
+                cell_offsets,
+                values,
+                colormap,
+                *vmin,
+                *vmax,
+                *alpha,
+                *edgecolor,
+                *linewidth,
+                mapper,
             )?;
         }
         SeriesSpec::Contour {

@@ -484,7 +484,10 @@ pub(super) fn render_wcs_overlays(
     let has_img = ax.series.iter().any(|s| {
         matches!(
             s,
-            SeriesSpec::Image { .. } | SeriesSpec::GeoRaster { .. } | SeriesSpec::QuadMesh { .. }
+            SeriesSpec::Image { .. }
+                | SeriesSpec::GeoRaster { .. }
+                | SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::GeoMesh { .. }
         )
     });
     let grid_ls = LineStyle::from_str_spec(&wcs.grid_linestyle).unwrap_or(LineStyle::Dashed);

@@ -26,7 +26,7 @@ use crate::text::TextLabel;
 use super::cartesian::{push_arrow_2d, push_polygon_ear_clip};
 use super::geo_series::{
     tessellate_geo_barbs, tessellate_geo_contour, tessellate_geo_fill_between,
-    tessellate_geo_hexbin, tessellate_geo_quadmesh, tessellate_geo_streamplot,
+    tessellate_geo_hexbin, tessellate_geo_mesh, tessellate_geo_quadmesh, tessellate_geo_streamplot,
     tessellate_geo_tricolor, tessellate_geo_tricontour,
 };
 
@@ -468,6 +468,7 @@ pub(crate) fn tessellate_axes_geo(
         matches!(
             s,
             SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::GeoMesh { .. }
                 | SeriesSpec::Image { .. }
                 | SeriesSpec::GeoRaster { .. }
                 | SeriesSpec::Contour { filled: true, .. }
@@ -532,11 +533,46 @@ pub(crate) fn tessellate_axes_geo(
                 vmin,
                 vmax,
                 alpha,
+                edgecolor,
+                linewidth,
                 ..
             } => {
                 tessellate_geo_quadmesh(
                     &mut sb.b2, sb.spec, x_edges, y_edges, z, *nrows, *ncols, false, colormap,
-                    *vmin, *vmax, norm, *alpha, projection, center_lon, &mapper,
+                    *vmin, *vmax, norm, *alpha, *edgecolor, *linewidth, projection, center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::GeoMesh {
+                lons,
+                lats,
+                cell_offsets,
+                values,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                edgecolor,
+                linewidth,
+                ..
+            } => {
+                tessellate_geo_mesh(
+                    &mut sb.b2,
+                    sb.spec,
+                    lons,
+                    lats,
+                    cell_offsets,
+                    values,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *alpha,
+                    *edgecolor,
+                    *linewidth,
+                    projection,
+                    center_lon,
+                    &mapper,
                 );
             }
             SeriesSpec::Image {
@@ -573,6 +609,8 @@ pub(crate) fn tessellate_axes_geo(
                         *vmax,
                         norm,
                         *alpha,
+                        None,
+                        None,
                         projection,
                         center_lon,
                         &mapper,
@@ -1373,11 +1411,46 @@ pub(crate) fn tessellate_axes_geo(
                 vmin,
                 vmax,
                 alpha,
+                edgecolor,
+                linewidth,
                 ..
             } => {
                 tessellate_geo_quadmesh(
                     &mut sb.b2, sb.spec, x_edges, y_edges, z, *nrows, *ncols, false, colormap,
-                    *vmin, *vmax, norm, *alpha, projection, center_lon, &mapper,
+                    *vmin, *vmax, norm, *alpha, *edgecolor, *linewidth, projection, center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::GeoMesh {
+                lons,
+                lats,
+                cell_offsets,
+                values,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                edgecolor,
+                linewidth,
+                ..
+            } => {
+                tessellate_geo_mesh(
+                    &mut sb.b2,
+                    sb.spec,
+                    lons,
+                    lats,
+                    cell_offsets,
+                    values,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *alpha,
+                    *edgecolor,
+                    *linewidth,
+                    projection,
+                    center_lon,
+                    &mapper,
                 );
             }
             SeriesSpec::Image {
@@ -1415,6 +1488,8 @@ pub(crate) fn tessellate_axes_geo(
                         *vmax,
                         norm,
                         *alpha,
+                        None,
+                        None,
                         projection,
                         center_lon,
                         &mapper,

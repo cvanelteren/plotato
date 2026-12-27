@@ -443,6 +443,7 @@ fn topic_series() -> Value {
             {"name": "Image", "key_fields": ["data", "nrows", "ncols", "extent", "colormap", "vmin", "vmax", "origin_lower", "interpolation", "alpha", "label", "zorder"]},
             {"name": "GeoRaster", "key_fields": ["values", "rgba", "nrows", "ncols", "x_bounds", "y_bounds", "colormap", "vmin", "vmax", "interpolation", "alpha", "label", "zorder", "source_crs", "affine"]},
             {"name": "QuadMesh", "key_fields": ["x_edges", "y_edges", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"]},
+            {"name": "GeoMesh", "key_fields": ["lons", "lats", "cell_offsets", "values", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"]},
             {"name": "Contour", "key_fields": ["x", "y", "z", "nrows", "ncols", "levels", "filled", "extend", "colormap", "vmin", "vmax", "linewidth", "linestyles", "alpha", "label", "zorder"]},
             {"name": "Quiver", "key_fields": ["x", "y", "u", "v", "color", "scale", "linewidth", "head_length", "head_width", "alpha", "label", "zorder"]},
             {"name": "Surface3D", "key_fields": ["x", "y", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "wireframe", "alpha", "label"]},
@@ -845,10 +846,10 @@ mod tests {
     }
 
     #[test]
-    fn all_24_advertised_series_variants_deserialize_and_validate() {
+    fn all_25_advertised_series_variants_deserialize_and_validate() {
         let doc = query_schema(Some("series"), None, 50).unwrap();
         let variants = doc["variants"].as_array().unwrap();
-        assert_eq!(variants.len(), 24);
+        assert_eq!(variants.len(), 25);
 
         let color = json!({"r": 0.1, "g": 0.4, "b": 0.8, "a": 1.0});
         for variant in variants {
@@ -870,6 +871,10 @@ mod tests {
                     ("TriColor" | "TriContour", "z") => json!([1.0, 2.0, 3.0]),
                     ("Quiver" | "Barbs", "u" | "v") => json!([1.0, 2.0]),
                     ("GeoRaster", "values") => json!([]),
+                    ("GeoMesh", "lons") => json!([0.0, 1.0, 0.5]),
+                    ("GeoMesh", "lats") => json!([0.0, 0.0, 1.0]),
+                    ("GeoMesh", "cell_offsets") => json!([0, 3]),
+                    ("GeoMesh", "values") => json!([1.0]),
                     ("Histogram", "density") => json!(false),
                     ("StreamPlot", "density") => json!(1.0),
                     (_, "x" | "y" | "y1" | "y2" | "positions" | "heights" | "sizes") => {

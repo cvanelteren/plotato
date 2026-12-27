@@ -225,8 +225,18 @@ pub(super) fn is_polar_series_supported(
                 true
             }
         }
-        SeriesSpec::Contour { colormap, .. } | SeriesSpec::QuadMesh { colormap, .. } => {
-            spec.resolve_colormap(colormap).is_ok()
+        SeriesSpec::Contour { colormap, .. } => spec.resolve_colormap(colormap).is_ok(),
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            nrows,
+            ncols,
+            colormap,
+            ..
+        } => {
+            x_edges.len() == ncols + 1
+                && y_edges.len() == nrows + 1
+                && spec.resolve_colormap(colormap).is_ok()
         }
         _ => false,
     }

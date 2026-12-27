@@ -7,8 +7,9 @@ use plotato_core::{
     ColorbarExtend, FigureSpec, compute_contours, compute_tricontours, delaunay_triangulate,
 };
 use plotato_geo::{
-    GeoProjection, prepare_geo_grid_1d, prepare_geo_quadmesh_strips, project_lonlat_shifted,
-    project_polyline_lonlat_shifted, projection_bounds, try_extract_rectilinear_1d,
+    GeoProjection, prepare_geo_grid_1d, prepare_geo_quadmesh_strips, project_curvilinear_quad,
+    project_lonlat_shifted, project_polyline_lonlat_shifted, project_spherical_cell,
+    projection_bounds, try_extract_rectilinear_1d,
 };
 use plotato_style::Color;
 use std::fmt::Write as _;
@@ -26,16 +27,20 @@ pub(super) fn render_geo_quadmesh(
     vmin: Option<f64>,
     vmax: Option<f64>,
     alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
     projection: GeoProjection,
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || z.len() != nrows * ncols
-    {
+    if nrows == 0 || ncols == 0 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let nc1 = ncols + 1;
+    let nr1 = nrows + 1;
+    let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+    let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+    if !is_1d && !is_2d {
         return Ok(());
     }
     let cmap = spec.resolve_colormap(colormap)?;
@@ -44,68 +49,220 @@ pub(super) fn render_geo_quadmesh(
     if eff_alpha <= 0.0 {
         return Ok(());
     }
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.45);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
     let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax_p - xmin_p);
-    let jump_y = 0.45 * (ymax_p - ymin_p);
-    let strips = prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
+    let jump_x = 0.45 * (xmax_p - xmin_p).abs().max(1e-9);
+    let jump_y = 0.45 * (ymax_p - ymin_p).abs().max(1e-9);
 
-    out.push_str("<g shape-rendering=\"crispEdges\">\n");
-    for r in 0..nrows {
-        let lat0 = y_edges[r];
-        let lat1 = y_edges[r + 1];
-        for strip in &strips {
-            let val = z[r * ncols + strip.src_col];
-            if !val.is_finite() {
-                continue;
-            }
-            let Some(p0) = project_lonlat_shifted(strip.lon0, lat0, projection, center_lon) else {
-                continue;
-            };
-            let Some(p1) = project_lonlat_shifted(strip.lon1, lat0, projection, center_lon) else {
-                continue;
-            };
-            let Some(p2) = project_lonlat_shifted(strip.lon1, lat1, projection, center_lon) else {
-                continue;
-            };
-            let Some(p3) = project_lonlat_shifted(strip.lon0, lat1, projection, center_lon) else {
-                continue;
-            };
-            let min_px = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
-            let max_px = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
-            if max_px - min_px > jump_x {
-                continue;
-            }
-            let min_py = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
-            let max_py = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
-            if max_py - min_py > jump_y {
-                continue;
-            }
-            let (Some(s0), Some(s1), Some(s2), Some(s3)) = (
-                mapper.map_point(p0[0], p0[1]),
-                mapper.map_point(p1[0], p1[1]),
-                mapper.map_point(p2[0], p2[1]),
-                mapper.map_point(p3[0], p3[1]),
-            ) else {
-                continue;
-            };
-            let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
-            let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
-            if fill_alpha <= 0.0 {
-                continue;
-            }
-            let rgb = col.to_svg_rgb();
+    if active_ec.is_none() {
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+    let mut emit_quad = |val: f64, [p0, p1, p2, p3]: [[f64; 2]; 4]| {
+        let (Some(s0), Some(s1), Some(s2), Some(s3)) = (
+            mapper.map_point(p0[0], p0[1]),
+            mapper.map_point(p1[0], p1[1]),
+            mapper.map_point(p2[0], p2[1]),
+            mapper.map_point(p3[0], p3[1]),
+        ) else {
+            return;
+        };
+        let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            return;
+        }
+        let rgb = col.to_svg_rgb();
+        let _ = write!(
+            out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+            s0.0, s0.1, s1.0, s1.1, s2.0, s2.1, s3.0, s3.1
+        );
+        push_opacity_attr(out, "fill-opacity", fill_alpha);
+        if let Some(ec) = active_ec {
+            let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
             let _ = write!(
                 out,
-                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-                s0.0, s0.1, s1.0, s1.1, s2.0, s2.1, s3.0, s3.1
+                " stroke=\"{}\" stroke-width=\"{eff_lw:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
             );
-            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            push_opacity_attr(out, "stroke-opacity", sa);
+        } else {
             let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
             push_opacity_attr(out, "stroke-opacity", fill_alpha);
+        }
+        out.push_str("/>\n");
+    };
+
+    if is_1d {
+        let strips = prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
+        for r in 0..nrows {
+            let lat0 = y_edges[r];
+            let lat1 = y_edges[r + 1];
+            for strip in &strips {
+                let val = z[r * ncols + strip.src_col];
+                if !val.is_finite() {
+                    continue;
+                }
+                let Some(p0) = project_lonlat_shifted(strip.lon0, lat0, projection, center_lon)
+                else {
+                    continue;
+                };
+                let Some(p1) = project_lonlat_shifted(strip.lon1, lat0, projection, center_lon)
+                else {
+                    continue;
+                };
+                let Some(p2) = project_lonlat_shifted(strip.lon1, lat1, projection, center_lon)
+                else {
+                    continue;
+                };
+                let Some(p3) = project_lonlat_shifted(strip.lon0, lat1, projection, center_lon)
+                else {
+                    continue;
+                };
+                let min_px = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
+                let max_px = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
+                if max_px - min_px > jump_x {
+                    continue;
+                }
+                let min_py = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
+                let max_py = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
+                if max_py - min_py > jump_y {
+                    continue;
+                }
+                emit_quad(val, [p0, p1, p2, p3]);
+            }
+        }
+    } else {
+        let corner_ll = |r: usize, c: usize| -> (f64, f64) {
+            let idx = r * nc1 + c;
+            (x_edges[idx], y_edges[idx])
+        };
+        for r in 0..nrows {
+            for c in 0..ncols {
+                let val = z[r * ncols + c];
+                if !val.is_finite() {
+                    continue;
+                }
+                let corners = [
+                    corner_ll(r, c),
+                    corner_ll(r, c + 1),
+                    corner_ll(r + 1, c + 1),
+                    corner_ll(r + 1, c),
+                ];
+                let Some(quad) =
+                    project_curvilinear_quad(corners, projection, center_lon, jump_x, jump_y)
+                else {
+                    continue;
+                };
+                emit_quad(val, quad);
+            }
+        }
+    }
+    if active_ec.is_none() {
+        out.push_str("</g>\n");
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_geo_mesh(
+    out: &mut String,
+    spec: &FigureSpec,
+    lons: &[f64],
+    lats: &[f64],
+    cell_offsets: &[usize],
+    values: &[f64],
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if values.is_empty() || cell_offsets.len() != values.len() + 1 || lons.len() != lats.len() {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p).abs().max(1e-9);
+    let jump_y = 0.45 * (ymax_p - ymin_p).abs().max(1e-9);
+
+    if active_ec.is_none() {
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+    for (cell_idx, &val) in values.iter().enumerate() {
+        if !val.is_finite() {
+            continue;
+        }
+        let start = cell_offsets[cell_idx];
+        let end = cell_offsets[cell_idx + 1];
+        if end < start + 3 || end > lons.len() {
+            continue;
+        }
+        let rings = project_spherical_cell(
+            &lons[start..end],
+            &lats[start..end],
+            projection,
+            center_lon,
+            jump_x,
+            jump_y,
+        );
+        if rings.is_empty() {
+            continue;
+        }
+        let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            continue;
+        }
+        let rgb = col.to_svg_rgb();
+
+        for ring in rings {
+            let mut pts_str = String::new();
+            let mut count = 0usize;
+            for &[px, py] in &ring {
+                if let Some((sx, sy)) = mapper.map_point(px, py) {
+                    if count > 0 {
+                        pts_str.push(' ');
+                    }
+                    let _ = write!(pts_str, "{sx:.2},{sy:.2}");
+                    count += 1;
+                }
+            }
+            if count < 3 {
+                continue;
+            }
+            let _ = write!(out, "<polygon points=\"{pts_str}\" fill=\"{rgb}\"");
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            if let Some(ec) = active_ec {
+                let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{eff_lw:.2}\" stroke-linejoin=\"round\"",
+                    ec.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+            } else {
+                let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+                push_opacity_attr(out, "stroke-opacity", fill_alpha);
+            }
             out.push_str("/>\n");
         }
     }
-    out.push_str("</g>\n");
+    if active_ec.is_none() {
+        out.push_str("</g>\n");
+    }
     Ok(())
 }
 
@@ -158,6 +315,8 @@ pub(super) fn render_geo_image(
         vmin,
         vmax,
         alpha,
+        None,
+        None,
         projection,
         center_lon,
         mapper,
