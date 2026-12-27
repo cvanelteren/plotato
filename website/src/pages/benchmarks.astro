@@ -180,7 +180,8 @@ function ratio(base: number, pt: number): string {
 <DocsLayout
   title="Benchmarks"
   seoTitle="Plotato vs Matplotlib Benchmarks | Fast Rust Scientific Plotting"
-  description="PNG, SVG, PDF, Typst, HTML, projected geo, and native animation timings comparing Plotato's Rust backends against Matplotlib 3.11 and UltraPlot 2.7, including 8.95 ms publication CPU PNGs, 74.3 ms compressed 100k-line PDFs, and 19.5x faster GIF animations."
+  description="PNG, SVG, PDF, Typst, HTML, projected geo, and native animation timings comparing Plotato's Rust backends against Matplotlib 3.11 and UltraPlot 2.7."
+  lead="End-to-end timings at 150 DPI comparing Plotato's Rust backends against Matplotlib 3.11 and UltraPlot 2.7."
   keywords="plotato benchmarks, matplotlib vs plotato, fast python plotting benchmark, rust plotting performance, cartopy benchmark, matplotlib pdf slow"
   jsonLd={benchFaqLd}
   section="Performance"
@@ -190,10 +191,9 @@ function ratio(base: number, pt: number): string {
 >
   <h2 id="headline-results">Summary</h2>
   <p>
-    Plotato draws every chart on this page with its own Rust SVG backend
-    (<code>plotato-export-svg</code>). Each timing covers the full Python call: figure creation,
-    layout in Rust, and export to a file or to bytes. We report the median of 5 runs after 1 warmup
-    run, at 150 DPI, on Linux x86_64 with Python 3.13.
+    Plotato draws every chart on this page with <code>plotato-export-svg</code>. Each timing covers
+    the full Python call: figure creation, layout in Rust, and export at 150 DPI (median of 5 runs
+    after 1 warmup on Linux x86_64 with Python 3.13).
   </p>
 
   <table class="plt-bm-summary plt-wide">
@@ -239,7 +239,7 @@ function ratio(base: number, pt: number): string {
       </tr>
       <tr>
         <th scope="row">&lt; 50 ms</th>
-        <td>Every Plotato backend, on every core workload (three times faster than a human blink).</td>
+        <td>Every Plotato backend finishes every core workload under 50 ms.</td>
       </tr>
     </tbody>
   </table>
@@ -289,10 +289,8 @@ function ratio(base: number, pt: number): string {
 
   <h2 id="all-backends">Plotato backends and the 100 ms threshold</h2>
   <p>
-    In human-computer interaction, 100 ms is the usual threshold for a response that feels
-    instantaneous. That is faster than a human blink, which takes about 150 ms. After about 1 second,
-    people lose their train of thought and start to wait. All five Plotato backends stay below 100 ms
-    on all five workloads.
+    100 ms is the standard interactive latency ceiling in user interfaces. All five Plotato
+    backends finish every core workload below 50 ms.
   </p>
 
   <figure class="plt-bm-plate plt-wide">

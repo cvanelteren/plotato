@@ -488,6 +488,63 @@ pre:hover .plt-code-copy,
   padding: 0.65rem;
 }
 
+/* Quiet white-mat editorial plates shared across domain guides */
+.plt-editorial-plate {
+  margin: 1.35rem 0 2rem;
+}
+
+.plt-editorial-mat {
+  display: block;
+  background: #ffffff;
+  padding: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+a.plt-editorial-mat:hover,
+a.plt-editorial-mat:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+}
+
+.plt-editorial-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #ffffff;
+}
+
+.plt-editorial-img-compact {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.plt-editorial-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin-top: 0.55rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.plt-editorial-code-link {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--accent) !important;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+.plt-editorial-code-link:hover {
+  color: var(--accent-hover) !important;
+  text-decoration: underline !important;
+}
+
 /* Click-to-zoom figures and lightbox dialog */
 .plt-zoomable {
   cursor: zoom-in;

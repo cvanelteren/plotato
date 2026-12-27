@@ -233,26 +233,40 @@ bax.save("broken_ir_spectrum.svg")`;
 <DocsLayout
   title="Projections & coordinate systems"
   seoTitle="Stereonet, Smith Chart, Skew-T & 51+ Projections in Python"
-  description="Render Wulff and Schmidt stereonets, cubic IPF triangles, RF Smith charts, Skew-T log-P soundings (MetPy alternative), Poincaré hyperbolic disks, quaternary tetrahedra, broken axes, and 51+ geographic projections in Python without Cartopy."
-  ogImage="/images/showcase_sci_projections.png"
-  ogImageAlt="Six scientific projections in Plotato: Schmidt stereonet, Smith chart, Skew-T log-P, Poincaré disk, quaternary tetrahedron, and broken axis"
+  description="Render Wulff and Schmidt stereonets, cubic IPF triangles, RF Smith charts, Skew-T log-P soundings, Poincaré hyperbolic disks, quaternary tetrahedra, broken axes, and 51 geographic projections in Python without Cartopy."
+  lead="51 geographic projections plus stereonets, IPF triangles, Smith charts, Skew-T log-P, Poincaré disks, quaternary tetrahedra, and broken axes in pure Rust."
+  ogImage="/images/showcase/geology-materials.png"
+  ogImageAlt="Three-panel geology and materials figure combining an equal-area stereonet, silicate ternary diagram, and Swiss terrain hillshading rendered at 240 DPI by Plotato"
   keywords="stereonet python, smith chart python, skew-t log-p python, metpy alternative, healpix python, spilhaus projection, poincare disk python, broken axis python"
   section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/geology-materials")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/geology-materials.png")}
+        alt="Three-panel geology and materials science figure combining an equal-area structural stereonet, a silicate ternary phase diagram, and Swiss multi-directional terrain hillshading rendered by Plotato"
+        width="1644"
+        height="811"
+        loading="eager"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Equal-area Schmidt stereonet, silicate ternary diagram, and Swiss terrain relief (240 DPI).</span>
+      <a href={withBase("/showcase/geology-materials")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <h2 id="overview">Geographic and scientific projections</h2>
   <p>
     Plotato implements 51 map projections in <code>plotato-geo</code> and 7 scientific coordinate
-    systems in <code>plotato-core</code>. You do not need Cartopy, PROJ, or Matplotlib toolkits.
-    Call <code>plt.available_geo_projections()</code> to list all 58 registered names, presets,
-    and the 3D <code>globe</code> view.
-  </p>
-  <p>
-    Each projection writes standard <code>SeriesSpec</code>, <code>PatchSpec</code>, and{" "}
-    <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>. SVG, PDF, WGPU, CPU PNG, Typst,
-    and interactive HTML all read that shared geometry and match.
+    systems in <code>plotato-core</code> without Cartopy, PROJ, or Matplotlib toolkits. Call{" "}
+    <code>plt.available_geo_projections()</code> to list all 58 registered names, presets, and the
+    3D <code>globe</code> view.
   </p>
 
   <div class="plt-table-wrap">
@@ -312,18 +326,18 @@ bax.save("broken_ir_spectrum.svg")`;
     </table>
   </div>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <img
-      src={withBase("/images/showcase_sci_projections.png")}
-      alt="Six scientific projections rendered by Plotato: Schmidt stereonet, Smith impedance chart, Skew-T log-P sounding, Poincaré hyperbolic disk, quaternary 3D tetrahedron, and broken-axis relaxation profile"
-      loading="lazy"
-      decoding="async"
-      class="plt-showcase-img"
-    />
-    <figcaption class="plt-showcase-caption">
-      Scientific coordinate systems in Rust: (a) Schmidt stereonet, (b) Smith impedance chart,
-      (c) Skew-T log-P sounding with CAPE shading, (d) Poincaré hyperbolic tree, (e) quaternary
-      3D mixture tetrahedron, and (f) broken-axis relaxation profile.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase_sci_projections.png")}
+        alt="Six scientific projections rendered by Plotato: Schmidt stereonet, Smith impedance chart, Skew-T log-P sounding, Poincaré hyperbolic disk, quaternary 3D tetrahedron, and broken-axis relaxation profile"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Schmidt stereonet, Smith impedance chart, Skew-T log-P sounding, Poincaré hyperbolic tree, quaternary tetrahedron, and broken-axis profile.</span>
     </figcaption>
   </figure>
 
@@ -395,18 +409,18 @@ bax.save("broken_ir_spectrum.svg")`;
     HEALPix, Spilhaus, Oblique Mercator, and Natural Earth I.
   </p>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <img
-      src={withBase("/images/showcase_geo_extended.png")}
-      alt="Extended pure-Rust geographic projections: HEALPix all-sky map, Spilhaus ocean-centric world, Hotine Oblique Mercator, Natural Earth, Wagner IV equal-area, and Bonne equal-area"
-      loading="lazy"
-      decoding="async"
-      class="plt-showcase-img"
-    />
-    <figcaption class="plt-showcase-caption">
-      Extended map projections: (a) HEALPix all-sky map, (b) Spilhaus ocean-centric world with
-      shipping routes, (c) Hotine Oblique Mercator with Tissot ellipses, (d) Natural Earth with
-      great circles, (e) Wagner IV equal-area, and (f) Bonne equal-area.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase_geo_extended.png")}
+        alt="Extended pure-Rust geographic projections: HEALPix all-sky map, Spilhaus ocean-centric world, Hotine Oblique Mercator, Natural Earth, Wagner IV equal-area, and Bonne equal-area"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>HEALPix all-sky, Spilhaus ocean-centric world, Hotine Oblique Mercator, Natural Earth, Wagner IV, and Bonne equal-area.</span>
     </figcaption>
   </figure>
 
@@ -538,6 +552,24 @@ bax.save("broken_ir_spectrum.svg")`;
     </div>
   </div>
 
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/rf-photonics")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/rf-photonics.png")}
+        alt="Two-panel RF and electrical engineering figure pairing a Smith impedance chart with VSWR circles next to a Bode magnitude and phase response rendered by Plotato"
+        width="1584"
+        height="876"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Smith impedance chart with constant-VSWR circles alongside linked Bode magnitude and phase plots (240 DPI).</span>
+      <a href={withBase("/showcase/rf-photonics")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <Code code={smithCode} lang="python" theme="github-dark-dimmed" />
 
   <h2 id="skewt">Skew-T log-P atmospheric diagrams</h2>
@@ -565,6 +597,24 @@ bax.save("broken_ir_spectrum.svg")`;
       </p>
     </div>
   </div>
+
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/atmospheric-climate")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/atmospheric-climate.png")}
+        alt="Two-panel atmospheric and climate science figure pairing a Skew-T log-P thermodynamic sounding with CAPE shading and a global wind field with spherical streamlines and wind barbs rendered by Plotato"
+        width="1596"
+        height="893"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Skew-T log-P radiosonde sounding with CAPE shading next to spherical wind streamlines and barbs (240 DPI).</span>
+      <a href={withBase("/showcase/atmospheric-climate")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
 
   <Code code={skewtCode} lang="python" theme="github-dark-dimmed" />
 
