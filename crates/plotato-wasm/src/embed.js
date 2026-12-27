@@ -1347,11 +1347,11 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     return [pos, pos + sign * size];
   }
 
-  function updateDynamicTicks(ax) {
+  function updateDynamicTicks(ax, forceDynamic) {
     if (!ax || !ax.dynamic_ticks || ax.is_3d || !ax.tick_geom) return;
     const v = view2d.get(ax.axes_id);
     if (!v) return;
-    const isTransformed = Math.abs(v.zx - 1) > 1e-5 || Math.abs(v.zy - 1) > 1e-5 || Math.abs(v.tx) > 0.05 || Math.abs(v.ty) > 0.05;
+    const isTransformed = !!forceDynamic || !!ax._streamBoundsUpdated || Math.abs(v.zx - 1) > 1e-5 || Math.abs(v.zy - 1) > 1e-5 || Math.abs(v.tx) > 0.05 || Math.abs(v.ty) > 0.05;
     const staticTicksX = svg.querySelector('[data-mp-static-ticks-x="' + ax.axes_id + '"]');
     const staticTicksY = svg.querySelector('[data-mp-static-ticks-y="' + ax.axes_id + '"]');
     const staticGrid = svg.querySelector('[data-mp-static-grid="' + ax.axes_id + '"]');
@@ -3131,8 +3131,108 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       }
     }
   };
+  function buildStreamPathD(ax, xs, ys) {
+    const n = Math.min(xs ? xs.length : 0, ys ? ys.length : 0);
+    if (n === 0) return "";
+    const parts = [];
+    let drawing = false;
+    for (let i = 0; i < n; i++) {
+      const xv = xs[i];
+      const yv = ys[i];
+      if (!Number.isFinite(xv) || !Number.isFinite(yv)) {
+        drawing = false;
+        continue;
+      }
+      const sp = dataToSvg0(ax, xv, yv);
+      if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) {
+        drawing = false;
+        continue;
+      }
+      parts.push((drawing ? "L" : "M") + sp.x.toFixed(2) + " " + sp.y.toFixed(2));
+      drawing = true;
+    }
+    return parts.join(" ");
+  }
+
+  function applyStreamDelta(deltaBatch) {
+    const batch = typeof deltaBatch === "string" ? JSON.parse(deltaBatch) : deltaBatch;
+    if (!batch || !Array.isArray(batch.streams)) return false;
+    let applied = false;
+    for (let si = 0; si < batch.streams.length; si++) {
+      const sd = batch.streams[si];
+      if (!sd) continue;
+      const ax = all2dAxes.find(function(a) { return a.axes_id === sd.axes_id; });
+      if (!ax) continue;
+      let boundsChanged = false;
+      if (Array.isArray(sd.xlim) && sd.xlim.length === 2 && Number.isFinite(sd.xlim[0]) && Number.isFinite(sd.xlim[1])) {
+        if (!ax.x_bounds || ax.x_bounds[0] !== sd.xlim[0] || ax.x_bounds[1] !== sd.xlim[1]) {
+          ax.x_bounds = [sd.xlim[0], sd.xlim[1]];
+          boundsChanged = true;
+        }
+      }
+      if (Array.isArray(sd.ylim) && sd.ylim.length === 2 && Number.isFinite(sd.ylim[0]) && Number.isFinite(sd.ylim[1])) {
+        if (!ax.y_bounds || ax.y_bounds[0] !== sd.ylim[0] || ax.y_bounds[1] !== sd.ylim[1]) {
+          ax.y_bounds = [sd.ylim[0], sd.ylim[1]];
+          boundsChanged = true;
+        }
+      }
+      if (boundsChanged) {
+        ax._streamBoundsUpdated = true;
+        updateDynamicTicks(ax, true);
+      }
+      const channels = Array.isArray(sd.channels) ? sd.channels : [];
+      const zoomLayer = svg.querySelector('[data-mp-zoom-layer="' + ax.axes_id + '"]');
+      for (let ci = 0; ci < channels.length; ci++) {
+        const ch = channels[ci];
+        if (!ch || typeof ch.series_idx !== "number") continue;
+        const dStr = buildStreamPathD(ax, ch.x, ch.y);
+        let serEl = svg.querySelector(
+          '[data-mp-series-ax="' + ax.axes_id + '"][data-mp-series-idx="' + ch.series_idx + '"]'
+        );
+        if (!serEl && zoomLayer) {
+          serEl = svgEl("g", {
+            "data-mp-series-ax": String(ax.axes_id),
+            "data-mp-series-idx": String(ch.series_idx)
+          });
+          zoomLayer.appendChild(serEl);
+        }
+        if (serEl) {
+          let pathEl = serEl.tagName && serEl.tagName.toLowerCase() === "path"
+            ? serEl
+            : serEl.querySelector("path");
+          if (!pathEl) {
+            pathEl = svgEl("path", {
+              fill: "none",
+              stroke: ch.color || "#2b5b84",
+              "stroke-width": "1.5",
+              "stroke-linejoin": "round",
+              "stroke-linecap": "round"
+            });
+            serEl.appendChild(pathEl);
+          }
+          pathEl.setAttribute("d", dStr);
+        }
+        if (Array.isArray(ax.series)) {
+          const metaSer = ax.series.find(function(s) { return s.series_idx === ch.series_idx; });
+          if (metaSer && Array.isArray(ch.x) && Array.isArray(ch.y)) {
+            metaSer.x = ch.x;
+            metaSer.y = ch.y;
+          }
+        }
+        applied = true;
+      }
+    }
+    return applied;
+  }
+
+  root.__plotatoApplyStreamDelta = applyStreamDelta;
   root.__plotatoDispose = dispose;
   return dispose;
+};
+window.__plotatoApplyStreamDelta = window.__plotatoApplyStreamDelta || function (rootId, deltaBatch) {
+  const root = typeof rootId === "string" ? document.getElementById(rootId) : rootId;
+  if (!root || typeof root.__plotatoApplyStreamDelta !== "function") return false;
+  return root.__plotatoApplyStreamDelta(deltaBatch);
 };
 if (Array.isArray(window.__plotatoEmbedQueue)) {
   var q = window.__plotatoEmbedQueue.splice(0);

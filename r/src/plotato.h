@@ -2090,6 +2090,85 @@ int32_t plotato_simulate_cvd_rgb(
     uint8_t *out_b
 );
 
+/* ── Streaming telemetry ring buffers ────────────────────────────────────── */
+
+/**
+ * Register a fixed-capacity single-channel streaming telemetry line on subplot `ax_idx`.
+ *
+ * Pass `window_width <= 0.0` or `NaN` to disable fixed sliding-window clipping.
+ * Pass `label`, `color`, or `downsample` as `NULL` for defaults (`"minmax"`).
+ * Pass `linewidth <= 0.0` or `NaN` for theme default line width, and `max_points = 0`
+ * for the default downsampling budget (`2048`).
+ * Returns a non-zero `stream_id` on success, or `0` on error.
+ */
+uint64_t plotato_add_stream_line(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    size_t capacity,
+    double window_width,
+    const char *label,
+    const char *color,
+    double linewidth,
+    const char *downsample,
+    size_t max_points
+);
+
+/**
+ * Push a single `(x, y)` sample into `stream_id` with zero heap allocation.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_stream_push(
+    PlotatoFigure *fig,
+    uint64_t stream_id,
+    double x,
+    double y
+);
+
+/**
+ * Push `n` `(xs[i], ys[i])` samples into `stream_id`.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_stream_push_batch(
+    PlotatoFigure *fig,
+    uint64_t stream_id,
+    const double *xs,
+    const double *ys,
+    size_t n
+);
+
+/**
+ * Clear all buffered telemetry samples for `stream_id` while retaining ring-buffer capacity.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_stream_clear(
+    PlotatoFigure *fig,
+    uint64_t stream_id
+);
+
+/**
+ * Sync all dirty streams into `fig`'s scene graph in-place.
+ *
+ * Pass `target_points = 0` to use each stream's configured downsampling budget.
+ * Returns `1` if any axes bounds changed (layout dirty), `0` if synced without layout
+ * change, or `-1` on error.
+ */
+int32_t plotato_stream_sync(
+    PlotatoFigure *fig,
+    size_t target_points
+);
+
+/**
+ * Sync all dirty streams into `fig` and return a UTF-8 JSON `StreamDeltaBatch` payload
+ * for live desktop viewers and browser embed telemetry.
+ *
+ * Pass `target_points = 0` to use each stream's configured downsampling budget.
+ * Release the returned buffer with `plotato_free_buffer`.
+ */
+PlotatoBuffer plotato_stream_frame_delta_json(
+    PlotatoFigure *fig,
+    size_t target_points
+);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

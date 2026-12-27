@@ -29,6 +29,7 @@ mod index;
 #[cfg(feature = "polars")]
 mod polars_ext;
 pub mod sci;
+pub mod streaming;
 
 pub use animation::{
     AnimationBackend, AnimationConfig, AnimationFormat, encode_apng, encode_gif,
@@ -43,29 +44,34 @@ pub use index::AxesIndex;
 #[cfg(feature = "polars")]
 pub use polars_ext::series_to_f64;
 pub use sci::*;
+pub use streaming::{StreamAxesHandle, StreamPlot};
 
 pub use chrono;
 pub use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
-    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ChordLayout, ChordSector,
-    ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode,
-    ComposeOptions, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
+    AbcConfig, AbcLocation, AnnotationSpec, AutoscaleY, AxesConfig, AxesProjection, AxesSpec,
+    AxesStreamState, BackendKind, BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig,
+    BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ChordLayout,
+    ChordSector, ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
+    ComposeNode, ComposeOptions, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
+    CurvedQuiverTrajectory, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS, DEFAULT_Y_PAD_FRAC,
     DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba,
-    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
+    DownsampleMethod, FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, FixedPoint,
+    FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig,
+    GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
     GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs,
     InsetSpec, IntegratorKind, Interpolation, LabelPlacementConfig, LabelPlacementInput,
     LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, NorthArrowConfig, PanelSpec,
     ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig,
-    RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, RenderBackend, RenderOptions,
-    RenderOutput, ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig, SQRT3_OVER_2,
-    SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout,
-    ScaleKind, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpecValidationIssue,
-    SpecValidationReport, SpineOffset, StabilityKind, StepMode, TernaryConfig, TextMode,
-    ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind,
-    ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow, add_rounded_rect,
+    RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, RegistrySyncReport, RenderBackend,
+    RenderOptions, RenderOutput, ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig,
+    RingBuffer, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout,
+    SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, ScalebarUnit, SecondaryAxisSpec, SeriesSpec,
+    ShareMode, Side, SpecValidationIssue, SpecValidationReport, SpineOffset, StabilityKind,
+    StepMode, StreamChannel, StreamChannelConfig, StreamChannelDelta, StreamConfig,
+    StreamDeltaBatch, StreamFrameDelta, StreamRegistry, StreamSeries, StreamSyncReport,
+    StreamWindowBounds, TernaryConfig, TextMode, ThemeOverride, TickLoc, TissotConfig,
+    TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind, ViolinGroupData, ViolinSide,
+    VolcanoConfig, WcsSpec, YRangeTracker, add_curved_arrow, add_rounded_rect,
     aggregate_categorical_points, aggregate_lines, aggregate_points, apply_adjust_text,
     apply_adjust_text_with_bounds, apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation,
     apply_bland_altman, apply_card, apply_chord, apply_choropleth, apply_country_choropleth,
@@ -80,9 +86,9 @@ pub use plotato_core::{
     barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
     cartesian_to_barycentric_slice, collect_axes_obstacles, compose_grid, compose_h, compose_specs,
     compose_v, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
-    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout,
+    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, downsample_ring_into,
     figure_spec_json_schema, is_dark_theme, norm_pdf, norm_ppf, parse_json_pointer,
-    place_labels_2d, reproject_rgba_raster, reproject_rgba_raster_crs,
+    parse_stream_color, place_labels_2d, reproject_rgba_raster, reproject_rgba_raster_crs,
     reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_crs,
     reproject_scalar_raster_shifted, rounded_rect_points, shade_grid, shade_grid_with_options,
     source_raster_wgs84_bounds, squarify_treemap, try_shade_grid, validate_figure_spec_json,

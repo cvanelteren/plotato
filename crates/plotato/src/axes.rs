@@ -6,10 +6,10 @@ use plotato_core::{
     GroupedBoxConfig, GroupedViolinConfig, GuideTarget, InsetSpec, Interpolation, LegendLocation,
     LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
     QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
-    ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
+    ScaleKind, SeriesSpec, Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig,
+    TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
+    apply_chord, apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
     apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
     apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
     apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
@@ -1737,5 +1737,25 @@ impl<'a> AxesHandle<'a> {
         let theme = self.spec.effective_theme();
         apply_trajectory(self.spec_mut(), x.as_ref(), y.as_ref(), cfg, &theme)?;
         Ok(self)
+    }
+
+    /// Attach a fixed-capacity ring-buffer streaming line to this subplot.
+    ///
+    /// Returns a bound [`StreamSeries`] that can be pushed to with zero steady-state allocations
+    /// and synced back into the owning [`Figure`](crate::Figure) via
+    /// [`Figure::sync_stream`](crate::Figure::sync_stream).
+    pub fn stream_line(
+        &mut self,
+        capacity: usize,
+        window: Option<f64>,
+    ) -> Result<StreamSeries, PlotatoError> {
+        self.stream_line_with(StreamConfig::single(capacity, window))
+    }
+
+    /// Attach a ring-buffer streaming series configured by [`StreamConfig`] to this subplot.
+    pub fn stream_line_with(&mut self, config: StreamConfig) -> Result<StreamSeries, PlotatoError> {
+        let mut stream = StreamSeries::try_new(1, self.axes_id, config)?;
+        stream.attach_to_spec(self.spec)?;
+        Ok(stream)
     }
 }
