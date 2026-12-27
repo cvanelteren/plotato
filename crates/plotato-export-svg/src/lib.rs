@@ -9,6 +9,7 @@ mod hatch;
 mod markers;
 mod polar;
 mod scene3d;
+mod scene3d_layers;
 mod series2d;
 mod util;
 

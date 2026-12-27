@@ -362,7 +362,7 @@ pub(super) fn is_3d_series_supported(
                 true
             }
         }
-        SeriesSpec::Layer(_) => false,
+        SeriesSpec::Layer(l) => super::scene3d_layers::is_layer_3d_supported(spec, l),
         _ => false,
     }
 }
@@ -380,8 +380,6 @@ pub(super) fn render_axes_3d_direct(
     sy: f64,
     scale: f32,
 ) -> Result<(), WgpuError> {
-    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "cpu-direct")
-        .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let pb_x_px = (pb.x * sx) as f32;
@@ -566,421 +564,426 @@ pub(super) fn render_axes_3d_direct(
     }
 
     // 3. Software Depth32Float Z-buffer rasterization inside plot_box pixel rect
-    let img_w = pixmap.width() as usize;
-    let img_h = pixmap.height() as usize;
-    let clip_x0 = (pb_x_px.floor() as i32).clamp(0, img_w as i32);
-    let clip_y0 = (pb_y_px.floor() as i32).clamp(0, img_h as i32);
-    let clip_x1 = ((pb_x_px + pb_w_px).ceil() as i32).clamp(clip_x0, img_w as i32);
-    let clip_y1 = ((pb_y_px + pb_h_px).ceil() as i32).clamp(clip_y0, img_h as i32);
+    if super::scene3d_layers::has_layer_series(ax) {
+        super::scene3d_layers::render_axes_3d_layers(pixmap, spec, ax, al, cam, theme, sx, sy)?;
+    } else {
+        let img_w = pixmap.width() as usize;
+        let img_h = pixmap.height() as usize;
+        let clip_x0 = (pb_x_px.floor() as i32).clamp(0, img_w as i32);
+        let clip_y0 = (pb_y_px.floor() as i32).clamp(0, img_h as i32);
+        let clip_x1 = ((pb_x_px + pb_w_px).ceil() as i32).clamp(clip_x0, img_w as i32);
+        let clip_y1 = ((pb_y_px + pb_h_px).ceil() as i32).clamp(clip_y0, img_h as i32);
 
-    let mut zbuf = vec![1.0_f32; img_w * img_h];
-    let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize();
+        let mut zbuf = vec![1.0_f32; img_w * img_h];
+        let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize();
 
-    struct TranslucentTri {
-        depth: f32,
-        p0: [f32; 3],
-        p1: [f32; 3],
-        p2: [f32; 3],
-        c0: [f32; 4],
-        c1: [f32; 4],
-        c2: [f32; 4],
-    }
-    let mut translucent_tris: Vec<TranslucentTri> = Vec::new();
-    let pixels = pixmap.data_mut();
+        struct TranslucentTri {
+            depth: f32,
+            p0: [f32; 3],
+            p1: [f32; 3],
+            p2: [f32; 3],
+            c0: [f32; 4],
+            c1: [f32; 4],
+            c2: [f32; 4],
+        }
+        let mut translucent_tris: Vec<TranslucentTri> = Vec::new();
+        let pixels = pixmap.data_mut();
 
-    // 3a. Opaque solids (`Surface3D`, `Mesh3D`, `Scatter3D`)
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                vertex_colors,
-                ..
-            } => {
-                if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
-                    continue;
+        // 3a. Opaque solids (`Surface3D`, `Mesh3D`, `Scatter3D`)
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    vertex_colors,
+                    ..
+                } => {
+                    if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                        continue;
+                    }
+                    let is_1d = x.len() == *ncols && y.len() == *nrows;
+                    let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+                    if !is_1d && !is_2d {
+                        continue;
+                    }
+                    let valid_vc = vertex_colors
+                        .as_deref()
+                        .filter(|vc| vc.len() == *nrows * *ncols);
+                    let cmap = if valid_vc.is_some() {
+                        None
+                    } else {
+                        Some(
+                            spec.resolve_colormap(colormap)
+                                .map_err(|e| WgpuError::CpuRaster(e.to_string()))?,
+                        )
+                    };
+                    let (lo, hi) = resolve_vmin_vmax(z, *vmin, *vmax);
+                    let is_opaque = *alpha >= 0.999;
+
+                    let mut norm_pts: Vec<Option<Vec3>> = Vec::with_capacity(*nrows * *ncols);
+                    let mut proj_pts: Vec<[f32; 3]> = Vec::with_capacity(*nrows * *ncols);
+                    let mut base_cols: Vec<Color> = Vec::with_capacity(*nrows * *ncols);
+                    for r in 0..*nrows {
+                        for c in 0..*ncols {
+                            let idx = r * *ncols + c;
+                            let (xv, yv) = if is_1d {
+                                (x[c], y[r])
+                            } else {
+                                (x[idx], y[idx])
+                            };
+                            let zv = z[idx];
+                            let np = mapper.to_norm(xv, yv, zv);
+                            if let Some(p) = np {
+                                proj_pts.push(mapper.project_px(p));
+                            } else {
+                                proj_pts.push([f32::NAN; 3]);
+                            }
+                            norm_pts.push(np);
+                            if zv.is_finite() {
+                                if let Some(vc) = valid_vc {
+                                    base_cols.push(vc[idx]);
+                                } else {
+                                    base_cols.push(
+                                        cmap.as_ref()
+                                            .unwrap()
+                                            .sample(ax.config.color_norm.normalize(zv, lo, hi)),
+                                    );
+                                }
+                            } else {
+                                base_cols.push(Color::TRANSPARENT);
+                            }
+                        }
+                    }
+                    let mut shaded_cols: Vec<[f32; 4]> = vec![[0.0; 4]; *nrows * *ncols];
+                    for r in 0..*nrows {
+                        for c in 0..*ncols {
+                            let idx = r * *ncols + c;
+                            let Some(p) = norm_pts[idx] else {
+                                continue;
+                            };
+                            if valid_vc.is_some() {
+                                let col = base_cols[idx];
+                                shaded_cols[idx] =
+                                    [col.r, col.g, col.b, (col.a * *alpha).clamp(0.0, 1.0)];
+                                continue;
+                            }
+                            let pl = if c > 0 {
+                                norm_pts[r * *ncols + (c - 1)]
+                            } else {
+                                None
+                            }
+                            .unwrap_or(p);
+                            let pr = if c + 1 < *ncols {
+                                norm_pts[r * *ncols + (c + 1)]
+                            } else {
+                                None
+                            }
+                            .unwrap_or(p);
+                            let pd = if r > 0 {
+                                norm_pts[(r - 1) * *ncols + c]
+                            } else {
+                                None
+                            }
+                            .unwrap_or(p);
+                            let pu = if r + 1 < *nrows {
+                                norm_pts[(r + 1) * *ncols + c]
+                            } else {
+                                None
+                            }
+                            .unwrap_or(p);
+                            let normal = (pr - pl).cross(pu - pd).normalize_or_zero();
+                            shaded_cols[idx] =
+                                shade_vert_color(base_cols[idx], normal, light_dir, *alpha);
+                        }
+                    }
+
+                    for r in 0..(*nrows - 1) {
+                        for c in 0..(*ncols - 1) {
+                            let i00 = r * *ncols + c;
+                            let i01 = r * *ncols + (c + 1);
+                            let i11 = (r + 1) * *ncols + (c + 1);
+                            let i10 = (r + 1) * *ncols + c;
+                            if norm_pts[i00].is_none()
+                                || norm_pts[i01].is_none()
+                                || norm_pts[i11].is_none()
+                                || norm_pts[i10].is_none()
+                            {
+                                continue;
+                            }
+                            for (a, b, d) in [(i00, i01, i11), (i00, i11, i10)] {
+                                if is_opaque {
+                                    rasterize_tri_zbuf(
+                                        pixels,
+                                        img_w,
+                                        &mut zbuf,
+                                        clip_x0,
+                                        clip_y0,
+                                        clip_x1,
+                                        clip_y1,
+                                        proj_pts[a],
+                                        proj_pts[b],
+                                        proj_pts[d],
+                                        shaded_cols[a],
+                                        shaded_cols[b],
+                                        shaded_cols[d],
+                                        true,
+                                    );
+                                } else {
+                                    translucent_tris.push(TranslucentTri {
+                                        depth: (proj_pts[a][2] + proj_pts[b][2] + proj_pts[d][2])
+                                            / 3.0,
+                                        p0: proj_pts[a],
+                                        p1: proj_pts[b],
+                                        p2: proj_pts[d],
+                                        c0: shaded_cols[a],
+                                        c1: shaded_cols[b],
+                                        c2: shaded_cols[d],
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
-                let is_1d = x.len() == *ncols && y.len() == *nrows;
-                let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
-                if !is_1d && !is_2d {
-                    continue;
+                SeriesSpec::Mesh3D {
+                    vertices,
+                    indices,
+                    vertex_colors,
+                    face_color,
+                    alpha,
+                    ..
+                } => {
+                    for &[i0, i1, i2] in indices {
+                        let (Some(&v0), Some(&v1), Some(&v2)) = (
+                            vertices.get(i0 as usize),
+                            vertices.get(i1 as usize),
+                            vertices.get(i2 as usize),
+                        ) else {
+                            continue;
+                        };
+                        let (Some(n0), Some(n1), Some(n2)) = (
+                            mapper.to_norm(v0[0], v0[1], v0[2]),
+                            mapper.to_norm(v1[0], v1[1], v1[2]),
+                            mapper.to_norm(v2[0], v2[1], v2[2]),
+                        ) else {
+                            continue;
+                        };
+                        let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
+                        let (bc0, bc1, bc2) = if let Some(vc) = vertex_colors.as_deref()
+                            && let (Some(&ca), Some(&cb), Some(&cc)) = (
+                                vc.get(i0 as usize),
+                                vc.get(i1 as usize),
+                                vc.get(i2 as usize),
+                            ) {
+                            (ca, cb, cc)
+                        } else {
+                            (*face_color, *face_color, *face_color)
+                        };
+                        let c0 = shade_vert_color(bc0, normal, light_dir, *alpha);
+                        let c1 = shade_vert_color(bc1, normal, light_dir, *alpha);
+                        let c2 = shade_vert_color(bc2, normal, light_dir, *alpha);
+                        let p0 = mapper.project_px(n0);
+                        let p1 = mapper.project_px(n1);
+                        let p2 = mapper.project_px(n2);
+                        let is_opaque = c0[3] >= 0.999 && c1[3] >= 0.999 && c2[3] >= 0.999;
+                        if is_opaque {
+                            rasterize_tri_zbuf(
+                                pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p0,
+                                p1, p2, c0, c1, c2, true,
+                            );
+                        } else {
+                            translucent_tris.push(TranslucentTri {
+                                depth: (p0[2] + p1[2] + p2[2]) / 3.0,
+                                p0,
+                                p1,
+                                p2,
+                                c0,
+                                c1,
+                                c2,
+                            });
+                        }
+                    }
                 }
-                let valid_vc = vertex_colors
-                    .as_deref()
-                    .filter(|vc| vc.len() == *nrows * *ncols);
-                let cmap = if valid_vc.is_some() {
-                    None
-                } else {
-                    Some(
-                        spec.resolve_colormap(colormap)
-                            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?,
-                    )
-                };
-                let (lo, hi) = resolve_vmin_vmax(z, *vmin, *vmax);
-                let is_opaque = *alpha >= 0.999;
+                SeriesSpec::Scatter3D {
+                    x,
+                    y,
+                    z,
+                    sizes,
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    let n = x.len().min(y.len()).min(z.len());
+                    let cmap_ctx = if let Some(cv) = c_values.as_deref() {
+                        let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                        let cm = spec
+                            .resolve_colormap(name)
+                            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
+                        let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
+                        Some((cv, cm, lo, hi))
+                    } else {
+                        None
+                    };
+                    let default_area = theme.marker_size * theme.marker_size;
+                    let edge_col = [
+                        theme.axes_edgecolor.r,
+                        theme.axes_edgecolor.g,
+                        theme.axes_edgecolor.b,
+                        0.45 * alpha,
+                    ];
+                    let mut pts: Vec<([f32; 3], f32, [f32; 4])> = Vec::with_capacity(n);
+                    for i in 0..n {
+                        let Some(np) = mapper.to_norm(x[i], y[i], z[i]) else {
+                            continue;
+                        };
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let pt_col = if let Some((cv, ref cm, lo, hi)) = cmap_ctx {
+                            let v = cv.get(i).copied().unwrap_or(f64::NAN);
+                            if !v.is_finite() {
+                                continue;
+                            }
+                            cm.sample(ax.config.color_norm.normalize(v, lo, hi))
+                        } else {
+                            *color
+                        };
+                        let p = mapper.project_px(np);
+                        let r_px = (0.5 * area.sqrt() as f32) * scale;
+                        pts.push((p, r_px, [pt_col.r, pt_col.g, pt_col.b, pt_col.a * alpha]));
+                    }
+                    // Draw farthest scatter points first so overlapping translucent points blend cleanly
+                    pts.sort_by(|a, b| b.0[2].total_cmp(&a.0[2]));
+                    for (p, r_px, col) in pts {
+                        rasterize_point_zbuf(
+                            pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p, r_px,
+                            col, edge_col,
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
 
-                let mut norm_pts: Vec<Option<Vec3>> = Vec::with_capacity(*nrows * *ncols);
-                let mut proj_pts: Vec<[f32; 3]> = Vec::with_capacity(*nrows * *ncols);
-                let mut base_cols: Vec<Color> = Vec::with_capacity(*nrows * *ncols);
-                for r in 0..*nrows {
-                    for c in 0..*ncols {
+        // 3b. Depth-tested 3D lines & surface wireframes
+        for series in &ax.series {
+            match series {
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    let col = [color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)];
+                    let lw_px = (*linewidth as f32) * scale;
+                    let n = x.len().min(y.len()).min(z.len());
+                    let mut prev: Option<[f32; 3]> = None;
+                    for i in 0..n {
+                        if let Some(np) = mapper.to_norm(x[i], y[i], z[i]) {
+                            let cur = mapper.project_px(np);
+                            if let Some(p0) = prev {
+                                rasterize_line_zbuf(
+                                    pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1,
+                                    p0, cur, col, lw_px,
+                                );
+                            }
+                            prev = Some(cur);
+                        } else {
+                            prev = None;
+                        }
+                    }
+                }
+                SeriesSpec::Surface3D {
+                    x,
+                    y,
+                    z,
+                    nrows,
+                    ncols,
+                    wireframe: true,
+                    alpha,
+                    ..
+                } => {
+                    if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                        continue;
+                    }
+                    let is_1d = x.len() == *ncols && y.len() == *nrows;
+                    let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+                    if !is_1d && !is_2d {
+                        continue;
+                    }
+                    let wire_col = [
+                        30.0 / 255.0,
+                        34.0 / 255.0,
+                        42.0 / 255.0,
+                        (165.0 / 255.0) * alpha,
+                    ];
+                    let wire_lw = (0.45 * scale).max(0.5);
+                    let get_p = |r: usize, c: usize| -> Option<[f32; 3]> {
                         let idx = r * *ncols + c;
                         let (xv, yv) = if is_1d {
                             (x[c], y[r])
                         } else {
                             (x[idx], y[idx])
                         };
-                        let zv = z[idx];
-                        let np = mapper.to_norm(xv, yv, zv);
-                        if let Some(p) = np {
-                            proj_pts.push(mapper.project_px(p));
-                        } else {
-                            proj_pts.push([f32::NAN; 3]);
-                        }
-                        norm_pts.push(np);
-                        if zv.is_finite() {
-                            if let Some(vc) = valid_vc {
-                                base_cols.push(vc[idx]);
-                            } else {
-                                base_cols.push(
-                                    cmap.as_ref()
-                                        .unwrap()
-                                        .sample(ax.config.color_norm.normalize(zv, lo, hi)),
+                        Some(mapper.project_px(mapper.to_norm(xv, yv, z[idx])?))
+                    };
+                    for r in 0..*nrows {
+                        for c in 0..*ncols {
+                            let Some(p) = get_p(r, c) else {
+                                continue;
+                            };
+                            if c + 1 < *ncols
+                                && let Some(pr) = get_p(r, c + 1)
+                            {
+                                rasterize_line_zbuf(
+                                    pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1,
+                                    p, pr, wire_col, wire_lw,
                                 );
                             }
-                        } else {
-                            base_cols.push(Color::TRANSPARENT);
-                        }
-                    }
-                }
-                let mut shaded_cols: Vec<[f32; 4]> = vec![[0.0; 4]; *nrows * *ncols];
-                for r in 0..*nrows {
-                    for c in 0..*ncols {
-                        let idx = r * *ncols + c;
-                        let Some(p) = norm_pts[idx] else {
-                            continue;
-                        };
-                        if valid_vc.is_some() {
-                            let col = base_cols[idx];
-                            shaded_cols[idx] =
-                                [col.r, col.g, col.b, (col.a * *alpha).clamp(0.0, 1.0)];
-                            continue;
-                        }
-                        let pl = if c > 0 {
-                            norm_pts[r * *ncols + (c - 1)]
-                        } else {
-                            None
-                        }
-                        .unwrap_or(p);
-                        let pr = if c + 1 < *ncols {
-                            norm_pts[r * *ncols + (c + 1)]
-                        } else {
-                            None
-                        }
-                        .unwrap_or(p);
-                        let pd = if r > 0 {
-                            norm_pts[(r - 1) * *ncols + c]
-                        } else {
-                            None
-                        }
-                        .unwrap_or(p);
-                        let pu = if r + 1 < *nrows {
-                            norm_pts[(r + 1) * *ncols + c]
-                        } else {
-                            None
-                        }
-                        .unwrap_or(p);
-                        let normal = (pr - pl).cross(pu - pd).normalize_or_zero();
-                        shaded_cols[idx] =
-                            shade_vert_color(base_cols[idx], normal, light_dir, *alpha);
-                    }
-                }
-
-                for r in 0..(*nrows - 1) {
-                    for c in 0..(*ncols - 1) {
-                        let i00 = r * *ncols + c;
-                        let i01 = r * *ncols + (c + 1);
-                        let i11 = (r + 1) * *ncols + (c + 1);
-                        let i10 = (r + 1) * *ncols + c;
-                        if norm_pts[i00].is_none()
-                            || norm_pts[i01].is_none()
-                            || norm_pts[i11].is_none()
-                            || norm_pts[i10].is_none()
-                        {
-                            continue;
-                        }
-                        for (a, b, d) in [(i00, i01, i11), (i00, i11, i10)] {
-                            if is_opaque {
-                                rasterize_tri_zbuf(
-                                    pixels,
-                                    img_w,
-                                    &mut zbuf,
-                                    clip_x0,
-                                    clip_y0,
-                                    clip_x1,
-                                    clip_y1,
-                                    proj_pts[a],
-                                    proj_pts[b],
-                                    proj_pts[d],
-                                    shaded_cols[a],
-                                    shaded_cols[b],
-                                    shaded_cols[d],
-                                    true,
+                            if r + 1 < *nrows
+                                && let Some(pd) = get_p(r + 1, c)
+                            {
+                                rasterize_line_zbuf(
+                                    pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1,
+                                    p, pd, wire_col, wire_lw,
                                 );
-                            } else {
-                                translucent_tris.push(TranslucentTri {
-                                    depth: (proj_pts[a][2] + proj_pts[b][2] + proj_pts[d][2]) / 3.0,
-                                    p0: proj_pts[a],
-                                    p1: proj_pts[b],
-                                    p2: proj_pts[d],
-                                    c0: shaded_cols[a],
-                                    c1: shaded_cols[b],
-                                    c2: shaded_cols[d],
-                                });
                             }
                         }
                     }
                 }
+                _ => {}
             }
-            SeriesSpec::Mesh3D {
-                vertices,
-                indices,
-                vertex_colors,
-                face_color,
-                alpha,
-                ..
-            } => {
-                for &[i0, i1, i2] in indices {
-                    let (Some(&v0), Some(&v1), Some(&v2)) = (
-                        vertices.get(i0 as usize),
-                        vertices.get(i1 as usize),
-                        vertices.get(i2 as usize),
-                    ) else {
-                        continue;
-                    };
-                    let (Some(n0), Some(n1), Some(n2)) = (
-                        mapper.to_norm(v0[0], v0[1], v0[2]),
-                        mapper.to_norm(v1[0], v1[1], v1[2]),
-                        mapper.to_norm(v2[0], v2[1], v2[2]),
-                    ) else {
-                        continue;
-                    };
-                    let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
-                    let (bc0, bc1, bc2) = if let Some(vc) = vertex_colors.as_deref()
-                        && let (Some(&ca), Some(&cb), Some(&cc)) = (
-                            vc.get(i0 as usize),
-                            vc.get(i1 as usize),
-                            vc.get(i2 as usize),
-                        ) {
-                        (ca, cb, cc)
-                    } else {
-                        (*face_color, *face_color, *face_color)
-                    };
-                    let c0 = shade_vert_color(bc0, normal, light_dir, *alpha);
-                    let c1 = shade_vert_color(bc1, normal, light_dir, *alpha);
-                    let c2 = shade_vert_color(bc2, normal, light_dir, *alpha);
-                    let p0 = mapper.project_px(n0);
-                    let p1 = mapper.project_px(n1);
-                    let p2 = mapper.project_px(n2);
-                    let is_opaque = c0[3] >= 0.999 && c1[3] >= 0.999 && c2[3] >= 0.999;
-                    if is_opaque {
-                        rasterize_tri_zbuf(
-                            pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p0, p1,
-                            p2, c0, c1, c2, true,
-                        );
-                    } else {
-                        translucent_tris.push(TranslucentTri {
-                            depth: (p0[2] + p1[2] + p2[2]) / 3.0,
-                            p0,
-                            p1,
-                            p2,
-                            c0,
-                            c1,
-                            c2,
-                        });
-                    }
-                }
-            }
-            SeriesSpec::Scatter3D {
-                x,
-                y,
-                z,
-                sizes,
-                color,
-                c_values,
-                colormap,
-                vmin,
-                vmax,
-                alpha,
-                ..
-            } => {
-                let n = x.len().min(y.len()).min(z.len());
-                let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                    let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
-                    let cm = spec
-                        .resolve_colormap(name)
-                        .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-                    let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
-                    Some((cv, cm, lo, hi))
-                } else {
-                    None
-                };
-                let default_area = theme.marker_size * theme.marker_size;
-                let edge_col = [
-                    theme.axes_edgecolor.r,
-                    theme.axes_edgecolor.g,
-                    theme.axes_edgecolor.b,
-                    0.45 * alpha,
-                ];
-                let mut pts: Vec<([f32; 3], f32, [f32; 4])> = Vec::with_capacity(n);
-                for i in 0..n {
-                    let Some(np) = mapper.to_norm(x[i], y[i], z[i]) else {
-                        continue;
-                    };
-                    let area = if sizes.is_empty() {
-                        default_area
-                    } else if sizes.len() == 1 {
-                        sizes[0]
-                    } else {
-                        sizes.get(i).copied().unwrap_or(default_area)
-                    };
-                    if !area.is_finite() || area <= 0.0 {
-                        continue;
-                    }
-                    let pt_col = if let Some((cv, ref cm, lo, hi)) = cmap_ctx {
-                        let v = cv.get(i).copied().unwrap_or(f64::NAN);
-                        if !v.is_finite() {
-                            continue;
-                        }
-                        cm.sample(ax.config.color_norm.normalize(v, lo, hi))
-                    } else {
-                        *color
-                    };
-                    let p = mapper.project_px(np);
-                    let r_px = (0.5 * area.sqrt() as f32) * scale;
-                    pts.push((p, r_px, [pt_col.r, pt_col.g, pt_col.b, pt_col.a * alpha]));
-                }
-                // Draw farthest scatter points first so overlapping translucent points blend cleanly
-                pts.sort_by(|a, b| b.0[2].total_cmp(&a.0[2]));
-                for (p, r_px, col) in pts {
-                    rasterize_point_zbuf(
-                        pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p, r_px, col,
-                        edge_col,
-                    );
-                }
-            }
-            _ => {}
         }
-    }
 
-    // 3b. Depth-tested 3D lines & surface wireframes
-    for series in &ax.series {
-        match series {
-            SeriesSpec::Line3D {
-                x,
-                y,
-                z,
-                color,
-                linewidth,
-                alpha,
-                ..
-            } => {
-                let col = [color.r, color.g, color.b, (color.a * alpha).clamp(0.0, 1.0)];
-                let lw_px = (*linewidth as f32) * scale;
-                let n = x.len().min(y.len()).min(z.len());
-                let mut prev: Option<[f32; 3]> = None;
-                for i in 0..n {
-                    if let Some(np) = mapper.to_norm(x[i], y[i], z[i]) {
-                        let cur = mapper.project_px(np);
-                        if let Some(p0) = prev {
-                            rasterize_line_zbuf(
-                                pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p0,
-                                cur, col, lw_px,
-                            );
-                        }
-                        prev = Some(cur);
-                    } else {
-                        prev = None;
-                    }
-                }
+        // 3c. Depth-tested back-to-front translucent solids
+        if !translucent_tris.is_empty() {
+            translucent_tris.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+            for tri in translucent_tris {
+                rasterize_tri_zbuf(
+                    pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, tri.p0, tri.p1,
+                    tri.p2, tri.c0, tri.c1, tri.c2, false,
+                );
             }
-            SeriesSpec::Surface3D {
-                x,
-                y,
-                z,
-                nrows,
-                ncols,
-                wireframe: true,
-                alpha,
-                ..
-            } => {
-                if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
-                    continue;
-                }
-                let is_1d = x.len() == *ncols && y.len() == *nrows;
-                let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
-                if !is_1d && !is_2d {
-                    continue;
-                }
-                let wire_col = [
-                    30.0 / 255.0,
-                    34.0 / 255.0,
-                    42.0 / 255.0,
-                    (165.0 / 255.0) * alpha,
-                ];
-                let wire_lw = (0.45 * scale).max(0.5);
-                let get_p = |r: usize, c: usize| -> Option<[f32; 3]> {
-                    let idx = r * *ncols + c;
-                    let (xv, yv) = if is_1d {
-                        (x[c], y[r])
-                    } else {
-                        (x[idx], y[idx])
-                    };
-                    Some(mapper.project_px(mapper.to_norm(xv, yv, z[idx])?))
-                };
-                for r in 0..*nrows {
-                    for c in 0..*ncols {
-                        let Some(p) = get_p(r, c) else {
-                            continue;
-                        };
-                        if c + 1 < *ncols
-                            && let Some(pr) = get_p(r, c + 1)
-                        {
-                            rasterize_line_zbuf(
-                                pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p,
-                                pr, wire_col, wire_lw,
-                            );
-                        }
-                        if r + 1 < *nrows
-                            && let Some(pd) = get_p(r + 1, c)
-                        {
-                            rasterize_line_zbuf(
-                                pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, p,
-                                pd, wire_col, wire_lw,
-                            );
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // 3c. Depth-tested back-to-front translucent solids
-    if !translucent_tris.is_empty() {
-        translucent_tris.sort_by(|a, b| b.depth.total_cmp(&a.depth));
-        for tri in translucent_tris {
-            rasterize_tri_zbuf(
-                pixels, img_w, &mut zbuf, clip_x0, clip_y0, clip_x1, clip_y1, tri.p0, tri.p1,
-                tri.p2, tri.c0, tri.c1, tri.c2, false,
-            );
         }
     }
 

@@ -140,23 +140,20 @@ mod tests {
             .scene3d_options(Scene3DOptions::default())
             .unwrap();
 
-        let svg_err = fig.to_svg().unwrap_err().to_string();
+        let svg = fig.to_svg().unwrap();
+        assert!(svg.contains("<svg"), "expected valid SVG output");
+
+        let pdf = fig.to_pdf().unwrap();
+        assert!(pdf.starts_with(b"%PDF-"), "expected valid PDF output");
+
+        let png = fig.to_png_cpu(96.0).unwrap();
         assert!(
-            svg_err.contains("mesh") && svg_err.contains("svg"),
-            "svg_err={svg_err}"
+            png.starts_with(&[137, 80, 78, 71]),
+            "expected valid PNG output"
         );
 
-        let pdf_err = fig.to_pdf().unwrap_err().to_string();
-        assert!(
-            pdf_err.contains("mesh") && pdf_err.contains("pdf"),
-            "pdf_err={pdf_err}"
-        );
-
-        let png_err = fig.to_png_cpu(96.0).unwrap_err().to_string();
-        assert!(png_err.contains("mesh"), "png_err={png_err}");
-
-        let html_err = fig.to_html().unwrap_err().to_string();
-        assert!(html_err.contains("mesh"), "html_err={html_err}");
+        let html = fig.to_html().unwrap();
+        assert!(html.contains("<svg"), "expected valid HTML output");
 
         // 2D axes with a cube layer also fails explicitly rather than silently dropping.
         let mut fig2d = subplots(1, 1);

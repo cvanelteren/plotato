@@ -9,6 +9,7 @@ mod patches;
 mod polar_taylor;
 mod primitives;
 mod projection_3d;
+mod projection_3d_layers;
 mod series_2d;
 
 pub(super) mod prelude {
