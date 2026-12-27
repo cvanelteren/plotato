@@ -1,6 +1,7 @@
 ---
 import DocsLayout from "../layouts/DocsLayout.astro";
 import { Code } from "astro:components";
+import { withBase } from "../lib/url";
 
 const headings = [
   { slug: "python-drop-in", text: "Python" },
@@ -9,37 +10,39 @@ const headings = [
   { slug: "notebook-magic", text: "Notebook commands" },
   { slug: "native-rust", text: "Rust" },
   { slug: "julia-ffi", text: "Julia" },
+  { slug: "r-package", text: "R" },
   { slug: "c99-abi", text: "C99" },
 ];
 
 const pyQuickstart = `import numpy as np
 import plotato as plt
 
-x = np.linspace(0, 4 * np.pi, 300)
-X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 64), np.linspace(-2, 2, 56))
+t = np.linspace(0, 4 * np.pi, 300)
+X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 64), np.linspace(-2.0, 2.0, 56))
 Z = (
     np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2))
     - 0.85 * np.exp(-((X + 0.9) ** 2 + (Y + 0.5) ** 2))
 )
 
 fig, axs = plt.subplots(ncols=2, refwidth=2.6, share=False)
-axs[0].plot(x, np.sin(x) * np.exp(-0.1 * x), color="#e87d4b", label="damped wave")
+axs[0].plot(t, np.sin(t) * np.exp(-0.1 * t), color="#e87d4b", label="Damped wave")
 axs[0].legend(loc="ur")
-axs[0].format(xlabel="time (s)", ylabel="amplitude", title="Signal")
+axs[0].format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)", title="Signal")
 
 m = axs[1].contourf(X, Y, Z, levels=11, cmap="IceFire", extend="both")
-axs[1].colorbar(m, loc="r", label="potential")
-axs[1].format(xlabel="x", ylabel="y", title="Scalar field")
+axs[1].colorbar(m, loc="r", label="Potential ($\\Phi$)")
+axs[1].format(xlabel="Position ($x$)", ylabel="Position ($y$)", title="Scalar field")
 
-fig.format(abc="A.", suptitle="Damped wave and potential")
+fig.format(abc="A.", suptitle="Damped wave and dipole potential")
 
-fig.save("figure.png")                  # wgpu GPU with 4x MSAA
-fig.save("figure_cpu.png", backend="cpu") # 14 ms cold-start pure-Rust CPU PNG
-fig.save("figure.svg")                  # Vector graphics in points
-fig.save("figure.pdf")                  # PDF with krilla
-fig.save("figure.typ")                  # Typst with LaTeX math
-fig.save("figure.html")                 # Standalone interactive HTML
-fragment = fig.to_embed_html()          # Collision-free embeddable HTML <div>`;
+fig.save("figure.png")                                   # wgpu GPU with 4x MSAA
+fig.save("figure_cpu.png", backend="cpu")                # 14 ms cold-start pure-Rust CPU PNG
+fig.save("figure.tiff", dpi=300, compression="lzw")      # Lossless 300 DPI journal TIFF
+fig.save("figure.svg")                                   # Vector graphics in points
+fig.save("figure.pdf")                                   # Vector PDF with krilla
+fig.save("figure.typ")                                   # Typst with native math
+fig.save("figure.html")                                  # Standalone interactive HTML
+fragment = fig.to_embed_html()                           # Collision-free embeddable <div>`;
 
 const plotatorcExample = `backend: wgpu-quality
 rosti_messages: true
@@ -52,13 +55,17 @@ grid: true
 grid.alpha: 0.25
 legend.frameon: false`;
 
-const gpuiExample = `import plotato as plt
-import numpy as np
+const gpuiExample = `import numpy as np
+import plotato as plt
 
-x = np.linspace(0, 10, 100_000)
+t = np.linspace(0, 10, 100_000)
 fig, ax = plt.subplots(refwidth=4.5)
-ax.plot(x, np.sin(x * 8) * np.exp(-0.15 * x), color="#e87d4b")
-ax.format(title="Damped wave (100,000 points)", xlabel="t", ylabel="signal")
+ax.plot(t, np.sin(t * 8.0) * np.exp(-0.15 * t), color="#e87d4b")
+ax.format(
+    title="Damped wave (100,000 points)",
+    xlabel="Time ($t$, s)",
+    ylabel="Signal ($y$)",
+)
 fig.show(window=True)`;
 
 const magicExample = `import plotato as plt
@@ -94,44 +101,67 @@ fn main() -> Result<(), PlotatoError> {
         NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
         NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
         NaiveDate::from_ymd_opt(2025, 4, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 5, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 6, 1).unwrap(),
     ];
+    let temp_c = [3.2, 4.8, 8.9, 12.6, 16.4, 20.1];
+    let humidity = [82.0, 78.0, 71.0, 66.0, 62.0, 58.0];
 
     let mut fig = subplots(1, 2);
-    fig.suptitle("Time-series and filled contours")
+    fig.suptitle("Station climatology and dipole field")
         .share_x(ShareMode::None)
         .wspace(24.0);
 
-    // Left panel: chrono dates, secondary right axis (twinx), and zoom inset
+    // Left panel: chrono dates, secondary right axis (twinx), and high-resolution zoom inset
     {
         let mut ax = fig.axes(0);
-        ax.plot_dates(&dates, &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
+        ax.plot_dates(&dates, &temp_c, Some("Temperature"))
             .xdate_format("%b %Y", 0)
-            .title("Wave")
-            .ylabel("Amplitude")
+            .title("Monthly station record")
+            .ylabel("Temperature ($T$, C)")
             .legend(LegendLocation::UpperLeft);
+        let months: Vec<f64> = (0..dates.len()).map(|i| i as f64).collect();
         ax.twinx()
-            .plot(&[0.0, 1.0, 2.0, 3.0], &[62.0, 58.0, 65.0, 54.0], Some("Humidity"))
-            .ylabel("Humidity (%)");
-        ax.inset([0.58, 0.56, 0.36, 0.34], true)
-            .plot(&[0.0, 1.0, 2.0], &[1.2, 1.8, 1.5], None);
+            .plot(&months, &humidity, Some("Relative humidity"))
+            .ylabel("Humidity ($RH$, %)");
+
+        let tau: Vec<f64> = (0..64).map(|i| i as f64 * 0.1).collect();
+        let transient: Vec<f64> = tau.iter().map(|t| (-0.35 * t).exp() * (2.4 * t).cos()).collect();
+        ax.inset([0.56, 0.54, 0.38, 0.36], true)
+            .plot(&tau, &transient, None)
+            .title("Sensor impulse");
     }
 
-    // Right panel: filled contours with extend="both" and a side panel
+    // Right panel: 24x24 smooth dipole scalar field with filled contours and marginal bar summary
     {
         let mut ax = fig.axes(1);
-        let x = [0.0, 1.0, 2.0];
-        let y = [0.0, 1.0, 2.0];
-        let z = [0.1, 0.8, 1.6, 0.7, 2.1, 2.8, 1.4, 2.5, 3.2];
-        ax.contourf(&x, &y, &z, 3, 3, &[0.5, 1.5, 2.5], "IceFire", ColorbarExtend::Both)
-            .title("Field")
-            .colorbar(Side::Right, "IceFire", 0.5, 2.5, Some("Intensity"));
-        ax.panel(Side::Top, 0.55)
-            .bar(&[0.0, 1.0, 2.0], &[0.7, 1.8, 2.5], None);
+        let n = 24usize;
+        let xs: Vec<f64> = (0..n).map(|i| -2.4 + 4.8 * (i as f64) / ((n - 1) as f64)).collect();
+        let ys: Vec<f64> = (0..n).map(|j| -2.0 + 4.0 * (j as f64) / ((n - 1) as f64)).collect();
+        let mut z = Vec::with_capacity(n * n);
+        for &y in &ys {
+            for &x in &xs {
+                let pos = (-((x - 0.8).powi(2) + (y - 0.4).powi(2))).exp();
+                let neg = (-((x + 0.8).powi(2) + (y + 0.4).powi(2))).exp();
+                z.push(pos - 0.85 * neg);
+            }
+        }
+        let levels = [-0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75];
+        ax.contourf(&xs, &ys, &z, n, n, &levels, "IceFire", ColorbarExtend::Both)
+            .title("Dipole potential")
+            .xlabel("Position ($x$)")
+            .ylabel("Position ($y$)")
+            .colorbar(Side::Right, "IceFire", -0.75, 0.75, Some("Potential ($\\Phi$)"));
+
+        let col_means: Vec<f64> = (0..n)
+            .map(|c| (0..n).map(|r| z[r * n + c]).sum::<f64>() / (n as f64))
+            .collect();
+        ax.panel(Side::Top, 0.55).bar(&xs, &col_means, None);
     }
 
     fig.save("output.pdf")?;
-    let png_cpu = fig.to_png_cpu(150.0)?;      // 14 ms cold-start CPU rasterizer
-    let embed = fig.to_embed_html()?;          // Scoped offline HTML fragment
+    let png_cpu = fig.to_png_cpu(150.0)?; // 14 ms cold-start CPU rasterizer
+    let embed = fig.to_embed_html()?;     // Scoped offline HTML fragment
     std::fs::write("output_cpu.png", png_cpu)?;
     std::fs::write("embed.html", embed)?;
     Ok(())
@@ -143,25 +173,71 @@ fig, axs = subplots(1, 2; figsize=(7.6, 3.3), dpi=150.0)
 
 # Duck-typed Tables.jl / DataFrames.jl input with Dates.Date axis
 df = (
-    time = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1), Date(2025, 4, 1)],
-    val = [12.4, 15.1, 14.3, 17.0],
+    time = [Date(2025, m, 1) for m in 1:6],
+    temp = [3.2, 4.8, 8.9, 12.6, 16.4, 20.1],
 )
-plot!(axs[1], df, :time, :val; label="Sensor A", color="#e87d4b", linewidth=1.8)
+plot!(axs[1], df, :time, :temp; label="Station A", color="#e87d4b", linewidth=1.8)
 date_format!(axs[1], "%b %Y")
-format!(axs[1]; title="Time-series", ylabel="Value")
+format!(axs[1]; title="Station record", ylabel="Temperature (\$T\$, C)")
 legend!(axs[1]; loc="upper left")
 
 # Filled contours with extend="both" and mappable-synced series_colorbar!
-xs = range(-2.0, 2.0, length=24)
-ys = range(-2.0, 2.0, length=24)
-Z = [exp(-(x^2 + y^2)) - 0.5 * exp(-((x - 1)^2 + (y + 1)^2)) for y in ys, x in xs]
+xs = range(-2.4, 2.4, length=32)
+ys = range(-2.0, 2.0, length=28)
+Z = [exp(-((x - 0.8)^2 + (y - 0.4)^2)) - 0.85 * exp(-((x + 0.8)^2 + (y + 0.4)^2)) for y in ys, x in xs]
 contourf!(axs[2], xs, ys, Z; levels=9, extend="both", cmap="IceFire")
-series_colorbar!(axs[2]; side="right", label="Potential")
-format!(axs[2]; title="Scalar field", xlabel="x", ylabel="y")
+series_colorbar!(axs[2]; side="right", label="Potential (\$\\Phi\$)")
+format!(axs[2]; title="Dipole field", xlabel="Position (\$x\$)", ylabel="Position (\$y\$)")
 
 savefig(fig, "signals.svg")
 savefig(fig, "signals.pdf")
-embed = to_embed_html(fig) # Also auto-rendered via MIME"text/html" in Pluto.jl and IJulia`;
+embed = to_embed_html(fig) # Auto-rendered via MIME"text/html" in Pluto.jl and IJulia`;
+
+const rInstallCode = `# Option 1: Prebuilt binaries from R-universe (Linux, macOS, Windows)
+install.packages(
+  "plotato",
+  repos = c("https://cvanelteren.r-universe.dev", "https://cloud.r-project.org")
+)
+
+# Option 2: Build slim CPU-only libplotato_ffi locally and bundle into R package
+# (Run in shell from a local Plotato checkout)
+# cargo build --release --no-default-features -p plotato-ffi
+# PLOTATO_LIB_DIR="$(pwd)/target/release" PLOTATO_R_BUNDLE_LIB=1 R CMD INSTALL r`;
+
+const rExample = `library(plotato)
+
+# Panel 1: Damped harmonic response with pipe-friendly S3 builders
+t <- seq(0, 4 * pi, length.out = 240)
+signal <- sin(t) * exp(-0.12 * t)
+
+p1 <- plotato_figure(width = 4.2, height = 3.2, dpi = 150) |>
+  plt_theme("publication") |>
+  plt_plot(t, signal, label = "Damped oscillator", color = "#1d4e89", linewidth = 1.8) |>
+  plt_axhline(0.0, linestyle = "--", color = "#64748b") |>
+  plt_format(
+    title = "Transient response",
+    xlabel = "Time ($t$, s)",
+    ylabel = "Amplitude ($y$)",
+    grid = TRUE
+  ) |>
+  plt_legend(loc = "upper right")
+
+# Panel 2: Declarative grammar over an R data.frame with OLS fit
+p2 <- plt_grammar(iris, x = "Sepal.Length", y = "Petal.Length", color = "Species") |>
+  plt_geom_point(alpha = 0.8) |>
+  plt_geom_smooth(method = "ols") |>
+  plt_grammar_labs(
+    title = "Iris morphology",
+    x = "Sepal length ($L_s$, cm)",
+    y = "Petal length ($L_p$, cm)"
+  ) |>
+  plt_grammar_build()
+
+# Patchwork composition (| side-by-side, / stacked) and publication export
+composite <- p1 | p2
+plt_save(composite, "r_quickstart.svg")
+plt_save(composite, "r_quickstart.pdf")
+plt_save(composite, "r_quickstart.tiff", dpi = 300, compression = "lzw")`;
 
 const c99Example = `#include <math.h>
 #include <stdio.h>
@@ -170,16 +246,28 @@ const c99Example = `#include <math.h>
 int main(void) {
     PlotatoFigure *fig = plotato_figure_new(1, 2, 7.6, 3.3, 150.0);
 
-    double x[4] = {0.0, 1.0, 2.0, 3.0};
-    double y[4] = {0.5, 1.8, 1.2, 2.9};
-    PlotatoLineOpts line_opts = { .linestyle = "--", .marker = "o", .alpha = 0.9, .step = NULL };
-    plotato_add_line_styled(fig, 0, x, y, 4, "Signal", "#e87d4b", 1.8, &line_opts);
-    plotato_format_axes(fig, 0, "Styled line", "x", "y");
+    double t[64], y[64];
+    for (int i = 0; i < 64; ++i) {
+        t[i] = 12.0 * (double)i / 63.0;
+        y[i] = sin(t[i]) * exp(-0.14 * t[i]);
+    }
+    PlotatoLineOpts line_opts = { .linestyle = "-", .marker = NULL, .alpha = 0.95, .step = NULL };
+    plotato_add_line_styled(fig, 0, t, y, 64, "Damped wave", "#e87d4b", 1.8, &line_opts);
+    plotato_format_axes(fig, 0, "Transient response", "Time ($t$, s)", "Amplitude ($y$)");
 
-    double z[4] = {0.1, 1.2, 1.8, 2.9};
-    PlotatoHeatmapOpts hm_opts = { .vmin = 0.0, .vmax = 3.0, .has_extent = 0, .origin_lower = 1 };
-    plotato_add_heatmap_styled(fig, 1, z, 2, 2, "IceFire", &hm_opts);
-    plotato_add_series_colorbar(fig, 1, -1, "right", "Intensity");
+    double field[256];
+    for (int r = 0; r < 16; ++r) {
+        double py = -2.0 + 4.0 * (double)r / 15.0;
+        for (int c = 0; c < 16; ++c) {
+            double px = -2.0 + 4.0 * (double)c / 15.0;
+            field[r * 16 + c] = exp(-((px - 0.7) * (px - 0.7) + py * py))
+                              - 0.8 * exp(-((px + 0.7) * (px + 0.7) + py * py));
+        }
+    }
+    PlotatoHeatmapOpts hm_opts = { .vmin = -0.8, .vmax = 1.0, .has_extent = 0, .origin_lower = 1 };
+    plotato_add_heatmap_styled(fig, 1, field, 16, 16, "IceFire", &hm_opts);
+    plotato_add_series_colorbar(fig, 1, -1, "right", "Potential ($\\Phi$)");
+    plotato_format_axes(fig, 1, "Dipole field", "Position ($x$)", "Position ($y$)");
 
     PlotatoBuffer svg = plotato_render_svg(fig);
     if (svg.ptr != NULL) {
@@ -193,10 +281,10 @@ int main(void) {
 
 <DocsLayout
   title="Getting started"
-  seoTitle="Install Plotato (pip install plotato) | Fast Matplotlib Alternative"
-  description="Install Plotato via pip, cargo, or Julia Pkg and switch from Matplotlib with import plotato as plt. Export PNG (wgpu GPU or CPU), SVG, PDF, Typst, and interactive HTML."
-  lead="Install via pip, cargo, or Julia Pkg, switch from Matplotlib with import plotato as plt, and export to PNG, SVG, PDF, Typst, or HTML."
-  keywords="pip install plotato, install plotato, fast matplotlib alternative, cargo add plotato, julia plotting, ultraplot python"
+  seoTitle="Install Plotato (Python, Rust, Julia, R, C99) | Fast Matplotlib Alternative"
+  description="Install Plotato via pip, cargo, Julia Pkg, or R-universe and switch from Matplotlib with import plotato as plt. Export PNG (wgpu GPU or CPU), lossless TIFF, SVG, PDF, Typst, and interactive HTML."
+  lead="Install via pip, cargo, Julia Pkg, or R-universe, switch from Matplotlib with import plotato as plt, and export to PNG, lossless TIFF, SVG, PDF, Typst, or HTML."
+  keywords="pip install plotato, install plotato, fast matplotlib alternative, cargo add plotato, julia plotting, r plotato r-universe, ultraplot python"
   section="Start"
   tone="start"
   headings={headings}
@@ -209,9 +297,10 @@ int main(void) {
     <code>import plotato as plt</code>.
   </p>
   <p>
-    This example plots a damped wave next to a contour map. In <code>plt.subplots()</code>,
+    This example plots a damped wave next to a dipole contour field. In <code>plt.subplots()</code>,
     <code>refwidth</code> sets the width of the reference panel in inches.
-    Use <code>ax.format()</code> to label each panel.
+    Use <code>ax.format()</code> to label each panel and <code>fig.save()</code> to export across
+    GPU PNG, headless CPU PNG, 300-600 DPI lossless LZW TIFF, SVG, PDF, Typst, and interactive HTML.
   </p>
 
   <Code code={pyQuickstart} lang="python" theme="github-dark-dimmed" />
@@ -275,8 +364,10 @@ int main(void) {
   <Code code={gpuiExample} lang="python" theme="github-dark-dimmed" />
 
   <p>
-    The viewer uses Zed's GPUI 0.3 and caches the scene on the GPU as you pan and zoom.
-    It uses Metal on macOS, Vulkan on Linux and DX12 on Windows.
+    The viewer uses Zed's GPUI 0.3 and caches the scene on the GPU as you pan, zoom, and orbit 3D
+    scenes across Metal, Vulkan, and DX12. It ships with a 1-click Publish menu (vector PDF/SVG and
+    300/600 DPI lossless LZW TIFF) and bidirectional <code>--stdio-ipc</code> for live updates; see
+    the <a href={withBase("/interactivity#gpui-ipc")}>Interactive &amp; reactive guide</a>.
   </p>
 
   <h2 id="notebook-magic">Notebook commands</h2>
@@ -292,10 +383,12 @@ int main(void) {
   <p>
     Run <code>cargo add plotato</code> to add the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">Rust crate</a>
-    to your project. The crate works without Python and builds the same <code>FigureSpec</code> as
-    the Python API. It includes UltraPlot helpers such as <code>twinx()</code>, <code>panel()</code>,{" "}
-    <code>inset()</code>, <code>contourf()</code>, <code>share_x()</code>, <code>wspace()</code>,{" "}
-    <code>legend_span()</code>, <code>colorbar_span()</code>, and <code>chrono</code> date axes.
+    to your project (or use <code>--no-default-features</code> for slim CPU-only builds with zero
+    <code>wgpu</code> dependencies). The crate works without Python and builds the same{" "}
+    <code>FigureSpec</code> as the Python API, including UltraPlot helpers such as{" "}
+    <code>twinx()</code>, <code>panel()</code>, <code>inset()</code>, <code>contourf()</code>,{" "}
+    <code>share_x()</code>, <code>wspace()</code>, <code>legend_span()</code>,{" "}
+    <code>colorbar_span()</code>, and <code>chrono</code> date axes.
   </p>
 
   <Code code={rustExample} lang="rust" theme="github-dark-dimmed" />
@@ -318,6 +411,27 @@ int main(void) {
     repository root. In Julia, run <code>include("julia/Plotato.jl")</code> and
     <code>using .Plotato</code> to load the local module.
   </p>
+
+  <h2 id="r-package">R</h2>
+  <p>
+    The R package wraps <code>libplotato_ffi</code> with 162 exported functions and a pipe-friendly
+    S3 API (<code>|&gt;</code>) for R 4.1+. Install prebuilt binaries directly from{" "}
+    <a href="https://cvanelteren.r-universe.dev/plotato" target="_blank" rel="noopener noreferrer">R-universe</a>{" "}
+    or build from source with <code>PLOTATO_R_BUNDLE_LIB=1</code> to embed a relocatable{" "}
+    <code>libplotato_ffi</code> shared library into the installed package.
+  </p>
+
+  <Code code={rInstallCode} lang="r" theme="github-dark-dimmed" />
+
+  <p>
+    Use <code>plotato_figure()</code>, <code>plt_plot()</code>, and <code>plt_grammar()</code>{" "}
+    over R <code>data.frame</code>s, compose multi-panel layouts with patchwork operators{" "}
+    (<code>|</code> and <code>/</code>), and export publication SVG, PDF, PNG, lossless TIFF, or
+    interactive HTML with <code>plt_save()</code>. Browse all R symbols in the{" "}
+    <a href={withBase("/api#r")}>R API reference</a>.
+  </p>
+
+  <Code code={rExample} lang="r" theme="github-dark-dimmed" />
 
   <h2 id="c99-abi">C99</h2>
   <p>

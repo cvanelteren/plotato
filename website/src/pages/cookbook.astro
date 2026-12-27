@@ -383,6 +383,12 @@ plotato = "=0.7.0"
 Pkg.add(name="Plotato", version="0.5.0")
 Pkg.pin("Plotato")
 
+# R (R-universe)
+install.packages(
+  "plotato",
+  repos = c("https://cvanelteren.r-universe.dev", "https://cloud.r-project.org")
+)
+
 # CI environment: ignore ~/.plotatorc and ./plotatorc overrides
 PLOTATO_NO_RC=1 python build_figures.py`;
 ---
@@ -432,6 +438,8 @@ PLOTATO_NO_RC=1 python build_figures.py`;
   <p>
     Every frontend exposes the same collision-free embed generator. Jupyter and Marimo use it through{" "}
     <code>_repr_html_()</code>, and Pluto.jl and IJulia use it through <code>MIME"text/html"</code>.
+    For sliders, toggles, linked brushing, <code>PlotatoWidget</code>, <code>StreamPlot</code>, and
+    the native GPUI viewer, see the <a href={withBase("/interactivity")}>Interactive &amp; reactive guide</a>.
   </p>
 
   <div class="plt-embed-code plt-wide" data-embed-tabs>
@@ -492,8 +500,11 @@ PLOTATO_NO_RC=1 python build_figures.py`;
   <Code code={smartDefaultsCode} lang="python" theme="github-dark-dimmed" />
 
   <p>
-    For bifurcation diagrams, equilibrium stability markers, and arrowed phase trajectories, see the{" "}
-    <a href={withBase("/dynamical-systems")}>Dynamical systems</a> guide.
+    For additive Grammar of Graphics (<code>plt.ggplot</code>), patchwork plates (<code>|</code>,{" "}
+    <code>/</code>), <code>fig.check()</code> CVD QA, Sanzo Wada palettes, and lossless TIFF export,
+    see <a href={withBase("/grammar")}>Grammar, composition &amp; QA</a>. For bifurcation diagrams,
+    equilibrium stability markers, and arrowed phase trajectories, see{" "}
+    <a href={withBase("/dynamical-systems")}>Dynamical systems</a>.
   </p>
 
   <h2 id="typst-papers">Typst scientific papers</h2>
@@ -521,7 +532,9 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
   <p>
     Compile <code>fig1.typ</code> directly with <code>fig.save("fig1.pdf", backend="typst")</code>
-    and place the PDF inside your paper's <code>#figure(...)</code> block.
+    and place the PDF inside your paper's <code>#figure(...)</code> block. For Sphinx{" "}
+    (<code>plotato.sphinx_ext</code>) and Quarto (<code>plotato.quarto</code>) manuscripts, see{" "}
+    <a href={withBase("/how-about#sphinx-quarto")}>Integrations: Sphinx &amp; Quarto</a>.
   </p>
 
   <Code code={typstDocCode} lang="typst" theme="github-dark-dimmed" />

@@ -6,11 +6,158 @@ import { withBase } from "../lib/url";
 const headings = [
   { slug: "overview", text: "Pure-Rust cartography without Cartopy" },
   { slug: "choropleth-routes", text: "Country choropleths, GeoJSON, and great-circle routes" },
+  { slug: "gis-readers", text: "Pure-Rust GIS readers, GeoTIFF & slippy basemaps" },
+  { slug: "terrain-tiff", text: "Hillshading, SeaLevelNorm & lossless TIFF" },
+  { slug: "regional-crs-cf", text: "Regional CRSs & xarray CF auto-mapping" },
+  { slug: "geoscience-recipes", text: "Geoscience & atmospheric recipes" },
   { slug: "basemaps-tissot", text: "Basemap presets, Tissot indicatrices, and map overlays" },
   { slug: "hawkeye", text: "Regional hawkeye locator insets" },
-  { slug: "languages", text: "Python, Rust, Julia, and C99 API" },
+  { slug: "languages", text: "Python, Rust, Julia, R, and C99 API" },
   { slug: "reference", text: "Basemap presets and cartographic reference" },
 ];
+
+const gisReadersCode = `import plotato as plt
+from plotato.geo_io import read_shapefile, read_geopackage, read_geoparquet, read_geotiff
+
+# Pure-Rust vector GIS loaders (zero GDAL, Fiona, or pyogrio required)
+watersheds = read_shapefile("basins.shp")
+stations = read_geopackage("hydro_network.gpkg", layer="gauges")
+parcels = read_geoparquet("land_cover.parquet")
+
+# Multi-band GeoTIFF loader (LZW, PackBits, float Predictor=3, BigTIFF)
+elevation, extent, meta = read_geotiff("srtm_alps.tif", prefer_rust=True)
+
+fig, ax = plt.subplots(proj="merc", refwidth=4.6)
+ax.add_basemap("osm", extent=(5.5, 11.5, 45.2, 47.8), zoom="auto")
+ax.choropleth(watersheds, "runoff_mm", cmap="Viridis", alpha=0.72)
+ax.geo_imshow(elevation, extent=extent, cmap="terrain", alpha=0.45)
+ax.format(
+    lonlim=(5.5, 11.5),
+    latlim=(45.2, 47.8),
+    title="Pure-Rust Shapefile, GeoTIFF & cached slippy basemap",
+)
+fig.save("alpine_hydrology.png")`;
+
+const satelliteRustCode = `use plotato_geo::{InputCrs, StretchMode, compose_rgb_rgba8, compute_ndvi, read_geotiff_file};
+use std::path::Path;
+
+// Pure-Rust multi-band Sentinel-2 / GOES GeoTIFF -> stretched RGB + NDVI (zero GDAL)
+let raster = read_geotiff_file(Path::new("sentinel2_l2a.tif"), None)?;
+let rgb_rgba = compose_rgb_rgba8(&raster, [3, 2, 1], StretchMode::Percentile(2.0, 98.0), 1.0)?;
+let ndvi = compute_ndvi(&raster, 7, 3)?; // (NIR - Red) / (NIR + Red), NaN on nodata
+let crs = InputCrs::EURO_CORDEX; // Also GOES_EAST, EPSG_6931/6932/6933 (EASE-Grid 2.0)`;
+
+const terrainTiffCode = `import numpy as np
+import plotato as plt
+
+lon = np.linspace(-10.0, 20.0, 180)
+lat = np.linspace(35.0, 52.0, 120)
+LON, LAT = np.meshgrid(lon, lat)
+# Synthetic bathymetry (-2400 m) and mountain relief (+3200 m)
+elev_m = (
+    2600.0 * np.exp(-(((LON - 8.5) / 4.2) ** 2 + ((LAT - 46.2) / 2.4) ** 2))
+    - 1800.0 * np.exp(-(((LON + 4.0) / 5.5) ** 2 + ((LAT - 41.0) / 4.0) ** 2))
+    - 350.0
+)
+
+# Horn and Swiss multi-directional hillshading paired with split SeaLevelNorm hypsometry
+ls = plt.LightSource.swiss()
+norm = plt.SeaLevelNorm(sea_level=0.0, vmin=-2500.0, vmax=3000.0)
+rgb = ls.shade(elev_m, cmap="terrain", norm=norm, blend_mode="soft", vert_exag=2.0)
+
+fig, ax = plt.subplots(proj="merc", refwidth=4.8)
+ax.geo_imshow(rgb, extent=(-10.0, 20.0, 35.0, 52.0))
+ax.format(
+    lonlim=(-10.0, 20.0),
+    latlim=(35.0, 52.0),
+    coast=True,
+    lonlabels="b",
+    latlabels="l",
+    title="Swiss hillshading & SeaLevelNorm hypsometry",
+)
+# Export lossless 300 DPI LZW TIFF directly for journal submission
+fig.save("europe_hypsometry.tiff", dpi=300, compression="lzw")`;
+
+const cfPlotCode = `import numpy as np
+import xarray as xr
+import plotato as plt
+
+# CF-Convention xarray DataArray with coordinate metadata and grid mapping
+lon = np.linspace(-180.0, 180.0, 144)
+lat = np.linspace(-88.0, 88.0, 72)
+LON, LAT = np.meshgrid(lon, lat)
+sst_anom = 2.4 * np.exp(-((LAT / 16.0) ** 2)) * np.cos(np.deg2rad(LON - 150.0))
+
+da = xr.DataArray(
+    sst_anom,
+    coords={"lat": ("lat", lat, {"units": "degrees_north"}), "lon": ("lon", lon, {"units": "degrees_east"})},
+    dims=("lat", "lon"),
+    attrs={"long_name": "Sea surface temperature anomaly", "units": "K"},
+)
+
+# plt.cf_plot() inspects CF attributes, cyclic longitude wrapping, projection, and colorbar units
+fig, ax = plt.cf_plot(
+    da,
+    proj="robin",
+    cmap="IceFire",
+    vcenter=0.0,
+    coast=True,
+    borders=True,
+    title="CF-Convention xarray auto-mapping",
+)
+fig.save("cf_sst_anomaly.svg")`;
+
+const geoscienceRecipesCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(nrows=2, ncols=3, refwidth=2.8, share=False)
+
+# 1. Pole-safe significance stippling on a geographic map
+lon = np.linspace(-180.0, 180.0, 72)
+lat = np.linspace(-80.0, 80.0, 36)
+LON, LAT = np.meshgrid(lon, lat)
+trend = np.sin(np.deg2rad(LON * 2.0)) * np.cos(np.deg2rad(LAT * 2.0))
+pvals = np.where(np.abs(trend) > 0.55, 0.01, 0.25)
+axs[0].contourf(lon, lat, trend, levels=9, cmap="IceFire")
+axs[0].geo_stipple(lon, lat, pvalues=pvals, alpha_level=0.05, pole_safe=True, size=5.0)
+axs[0].format(xlabel="Longitude ($\\lambda$, deg)", ylabel="Latitude ($\\phi$, deg)", title="geo_stipple()")
+
+# 2. Atmospheric log-pressure cross-section with secondary altitude axis
+lats = np.linspace(-60.0, 60.0, 48)
+press_hpa = np.array([1000, 850, 700, 500, 300, 200, 100, 50], dtype=float)
+LAT2, P2 = np.meshgrid(lats, press_hpa)
+zonal_u = 38.0 * np.exp(-(((np.abs(LAT2) - 35.0) / 14.0) ** 2 + (np.log(P2 / 220.0) / 0.65) ** 2))
+axs[1].pressure_section(lats, press_hpa, zonal_u, cmap="Fire", altitude_axis=True, title="pressure_section()")
+
+# 3. Longitude-time Hovmoller diagram
+hov_lon = np.linspace(120.0, 280.0, 60)
+days = np.arange(0, 90, dtype=float)
+HLON, HDAY = np.meshgrid(hov_lon, days)
+kelvin = np.sin(np.deg2rad(HLON - 1.6 * HDAY)) * np.exp(-((HDAY - 45.0) / 32.0) ** 2)
+axs[2].hovmoller(hov_lon, days, kelvin, cmap="IceFire", xlabel="Longitude ($\\lambda$, deg)", ylabel="Time ($t$, days)", title="hovmoller()")
+
+# 4. Synoptic cold and warm weather fronts
+front_lon = np.linspace(-18.0, 12.0, 40)
+axs[3].weather_front(front_lon, 48.0 + 4.0 * np.sin(front_lon * 0.15), kind="cold", label="Cold front")
+axs[3].weather_front(front_lon, 52.0 - 2.5 * np.cos(front_lon * 0.12), kind="warm", label="Warm front")
+axs[3].format(xlabel="Longitude ($\\lambda$, deg)", ylabel="Latitude ($\\phi$, deg)", title="weather_front()")
+axs[3].legend(loc="ll")
+
+# 5. Seismic focal mechanism beachballs (strike, dip, rake)
+axs[4].beachball([215.0, 48.0, -72.0], xy=(-1.5, 0.0), radius=0.9, facecolor="#1d4e89")
+axs[4].beachball([305.0, 76.0, 12.0], xy=(1.5, 0.0), radius=0.9, facecolor="#d95f2b")
+axs[4].format(xlim=(-3.2, 3.2), ylim=(-1.8, 1.8), xlabel="Strike offset ($x$)", ylabel="Dip offset ($y$)", title="beachball()")
+
+# 6. Lithologic stratigraphic column with grain-size profile
+beds = [
+    {"top": 0.0, "bottom": 12.0, "lithology": "sandstone", "grain_size": 0.75, "label": "Cross-bedded sst"},
+    {"top": 12.0, "bottom": 26.0, "lithology": "shale", "grain_size": 0.25, "label": "Marine shale"},
+    {"top": 26.0, "bottom": 42.0, "lithology": "limestone", "grain_size": 0.55, "label": "Bioclastic lst"},
+    {"top": 42.0, "bottom": 55.0, "lithology": "conglomerate", "grain_size": 0.95, "label": "Basal cgl"},
+]
+axs[5].stratigraphic_column(beds, depth_mode="depth", title="stratigraphic_column()")
+
+fig.save("geoscience_recipes.svg")`;
 
 const hawkeyeCode = `import plotato as plt
 
@@ -237,6 +384,35 @@ format!(axs[2]; title="Voyager basemap & Tissot indicatrices")
 savefig(fig, "maps.svg")`,
   },
   {
+    id: "r",
+    label: "R",
+    lang: "r" as const,
+    code: `library(plotato)
+
+fig <- plotato_figure(nrows = 1L, ncols = 2L, width = 10.4, height = 4.0) |>
+  plt_geo_axes(ax = 1L, proj = "robin") |>
+  plt_basemap(ax = 1L, preset = "physical") |>
+  plt_choropleth(
+    c(USA = 42.0, FRA = 68.0, DEU = 74.0, JPN = 91.0, BRA = 35.0),
+    ax = 1L, cmap = "Viridis"
+  ) |>
+  plt_great_circle(
+    -74.006, 40.7128, 139.6917, 35.6895,
+    ax = 1L, color = "#d95f2b", linewidth = 1.8, n_arrows = 2L, label = "NYC -> Tokyo"
+  ) |>
+  plt_north_arrow(ax = 1L) |>
+  plt_geo_scalebar(ax = 1L, units = "km") |>
+  plt_format(ax = 1L, title = "Country choropleth & route") |>
+  plt_geo_axes(ax = 2L, proj = "moll") |>
+  plt_basemap(ax = 2L, preset = "voyager") |>
+  plt_tissot(c(-120.0, 0.0, 120.0), c(-30.0, 0.0, 45.0), ax = 2L, radius_km = 600.0) |>
+  plt_geo_scalebar(ax = 2L, units = "mi") |>
+  plt_north_arrow(ax = 2L) |>
+  plt_format(ax = 2L, title = "Voyager basemap & Tissot indicatrices")
+
+plt_save(fig, "maps_r.svg")`,
+  },
+  {
     id: "c",
     label: "C99",
     lang: "c" as const,
@@ -387,6 +563,64 @@ int main(void) {
 
   <Code code={choroplethRoutesCode} lang="python" theme="github-dark-dimmed" />
 
+  <h2 id="gis-readers">Pure-Rust GIS readers, GeoTIFF &amp; slippy basemaps</h2>
+  <p>
+    Read vector and raster geospatial files natively in Rust with zero GDAL, Fiona, or rasterio
+    installations: <code>read_shapefile()</code> (<code>.shp</code>, <code>.dbf</code>,{" "}
+    <code>.prj</code>), zero-C OGC GeoPackage via <code>read_geopackage()</code> (<code>.gpkg</code>),
+    columnar <code>read_geoparquet()</code> (<code>.parquet</code>), and GeoTIFF via{" "}
+    <code>read_geotiff()</code> (supporting LZW, PackBits, floating-point <code>Predictor=3</code>,
+    and BigTIFF). Overlay cached Web Mercator tiles on regional maps with{" "}
+    <code>ax.add_basemap("osm")</code>.
+  </p>
+
+  <Code code={gisReadersCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    In Rust (<code>plotato-geo</code>), multi-band satellite imagery (Sentinel-2, Landsat, GOES ABI)
+    can be stretched directly into RGB composites with <code>compose_rgb_rgba8()</code> and
+    converted to spectral vegetation indices with <code>compute_ndvi()</code> while respecting
+    nodata masks.
+  </p>
+
+  <Code code={satelliteRustCode} lang="rust" theme="github-dark-dimmed" />
+
+  <h2 id="terrain-tiff">Hillshading, SeaLevelNorm &amp; lossless TIFF</h2>
+  <p>
+    Combine <code>plt.LightSource</code> (standard Horn or Swiss multi-directional illumination via{" "}
+    <code>LightSource.swiss()</code>) with <code>plt.SeaLevelNorm</code> split bathymetry/topography
+    normalization for publication relief maps, then export 300 or 600 DPI lossless LZW or Deflate
+    TIFF files straight from Rust.
+  </p>
+
+  <Code code={terrainTiffCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="regional-crs-cf">Regional CRSs &amp; xarray CF auto-mapping</h2>
+  <p>
+    <code>plotato-geo</code> implements WGS84 ellipsoidal transforms for regional climate and
+    satellite grids without PROJ: rotated-pole <strong>EURO-CORDEX</strong> (<code>euro_cordex</code>),
+    geostationary <strong>GOES-16 / GOES-East</strong> &amp; Meteosat SEVIRI (<code>geostationary</code>),
+    NSIDC <strong>EASE-Grid 2.0</strong> North, South, and Global (<code>EPSG:6931</code>,{" "}
+    <code>EPSG:6932</code>, <code>EPSG:6933</code>), Europe LAEA (<code>EPSG:3035</code>), and CONUS
+    Albers (<code>EPSG:5070</code>). For CF-Convention <code>xarray.DataArray</code> datasets, call{" "}
+    <code>plt.cf_plot(da)</code> to automatically detect latitude/longitude axes, cyclic wrapping,
+    units, and colorbar labels.
+  </p>
+
+  <Code code={cfPlotCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="geoscience-recipes">Geoscience &amp; atmospheric recipes</h2>
+  <p>
+    Plotato ships six dedicated geoscience recipes directly on <code>Axes</code> for climate,
+    synoptic meteorology, seismology, and sedimentology: pole-safe <code>geo_stipple()</code>,
+    log-pressure <code>pressure_section()</code> with an automatic altitude twin axis,{" "}
+    <code>hovmoller()</code> longitude-time diagrams, synoptic <code>weather_front()</code> curves,
+    focal-mechanism <code>beachball()</code> diagrams, and lithologic{" "}
+    <code>stratigraphic_column()</code> logs.
+  </p>
+
+  <Code code={geoscienceRecipesCode} lang="python" theme="github-dark-dimmed" />
+
   <h2 id="basemaps-tissot">Basemap presets, Tissot indicatrices, and map overlays</h2>
   <p>
     Call <code>ax.basemap(preset)</code> or pass <code>basemap="..."</code> in{" "}
@@ -442,9 +676,9 @@ int main(void) {
 
   <Code code={hawkeyeCode} lang="python" theme="github-dark-dimmed" />
 
-  <h2 id="languages">Python, Rust, Julia, and C99 API</h2>
+  <h2 id="languages">Python, Rust, Julia, R, and C99 API</h2>
   <p>
-    All four Plotato frontends call the same Rust cartography engine in <code>plotato-core</code>{" "}
+    All five Plotato frontends call the same Rust cartography engine in <code>plotato-core</code>{" "}
     and <code>plotato-geo</code>. Select a tab to compare call signatures.
   </p>
 
