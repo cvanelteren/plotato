@@ -25,7 +25,7 @@ pub unsafe extern "C" fn plotato_add_stream_line(
 ) -> u64 {
     clear_last_error();
     let res = catch_unwind(AssertUnwindSafe(|| -> Result<u64, String> {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let window = if window_width.is_finite() && window_width > 0.0 {
             Some(window_width)
         } else {
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn plotato_stream_push(
     y: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         fig.streams.push(stream_id, x, y).map_err(|e| e.to_string())
     })
 }
@@ -104,7 +104,7 @@ pub unsafe extern "C" fn plotato_stream_push_batch(
     n: usize,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n == 0 {
             return Ok(());
         }
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn plotato_stream_push_batch(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_clear(fig: *mut PlotatoFigure, stream_id: u64) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         fig.streams
             .clear_stream(stream_id)
             .map_err(|e| e.to_string())
@@ -156,7 +156,7 @@ pub unsafe extern "C" fn plotato_stream_clear(fig: *mut PlotatoFigure, stream_id
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_sync(fig: *mut PlotatoFigure, target_points: usize) -> i32 {
     run_count(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let budget = (target_points > 0).then_some(target_points);
         let report = fig
             .streams
@@ -177,7 +177,7 @@ pub unsafe extern "C" fn plotato_stream_frame_delta_json(
     target_points: usize,
 ) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let budget = (target_points > 0).then_some(target_points);
         let batch = fig
             .streams

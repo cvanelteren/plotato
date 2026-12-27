@@ -207,6 +207,10 @@ function _as_f64_axis(v::AbstractVector{<:Dates.TimeType})::Tuple{Vector{Float64
     return out, true
 end
 
+function _as_f64_axis(v::Vector{Float64})::Tuple{Vector{Float64}, Bool}
+    return v, false
+end
+
 function _as_f64_axis(v::AbstractVector{<:Real})::Tuple{Vector{Float64}, Bool}
     return collect(Float64, v), false
 end

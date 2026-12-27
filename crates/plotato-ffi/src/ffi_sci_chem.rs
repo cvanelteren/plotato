@@ -54,7 +54,7 @@ pub unsafe extern "C" fn plotato_set_axes_geo(
     center_lat: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if center_lon.is_infinite() || center_lat.is_infinite() {
             return Err("geo center_lon and center_lat must be finite or NaN".to_string());
         }
@@ -122,7 +122,7 @@ pub unsafe extern "C" fn plotato_add_stereonet_grid(
     show_cardinals: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if grid_spacing_deg.is_infinite() {
             return Err("grid_spacing_deg must be finite or NaN".to_string());
         }
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn plotato_add_stereonet_planes(
     linewidth: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn plotato_add_stereonet_poles(
     marker_size: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if marker_size.is_infinite() {
             return Err("marker_size must be finite or NaN".to_string());
         }
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn plotato_add_smith_grid(
     show_vswr_circles: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
@@ -274,7 +274,7 @@ pub unsafe extern "C" fn plotato_add_smith_impedance(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -314,7 +314,7 @@ pub unsafe extern "C" fn plotato_add_skewt_grid(
     tmax: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if p_top.is_infinite() || p_bottom.is_infinite() || tmin.is_infinite() || tmax.is_infinite()
         {
             return Err("skewt bounds must be finite or NaN".to_string());
@@ -353,7 +353,7 @@ pub unsafe extern "C" fn plotato_add_skewt_sounding(
     shade_cape_cin: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let p = unsafe { copy_f64_slice(pressure_hpa, n, "pressure_hpa") }?;
         let t = unsafe { copy_f64_slice(temp_c, n, "temp_c") }?;
         let td = if dewpoint_c.is_null() {
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn plotato_add_poincare_grid(
     tiling_q: u32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
@@ -427,7 +427,7 @@ pub unsafe extern "C" fn plotato_add_quaternary_frame(
     label_d: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if azim_deg.is_infinite() || elev_deg.is_infinite() {
             return Err("quaternary camera angles must be finite or NaN".to_string());
         }
@@ -481,7 +481,7 @@ pub unsafe extern "C" fn plotato_add_quaternary_scatter(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if azim_deg.is_infinite() || elev_deg.is_infinite() || marker_size.is_infinite() {
             return Err("quaternary scatter numeric options must be finite or NaN".to_string());
         }
@@ -538,7 +538,7 @@ pub unsafe extern "C" fn plotato_configure_broken_axes(
     apply_ratios: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n == 0 {
             return Err("broken axes require at least 1 segment".to_string());
         }
@@ -624,7 +624,7 @@ pub unsafe extern "C" fn plotato_add_nmr_spectrum(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -669,7 +669,7 @@ pub unsafe extern "C" fn plotato_add_ir_spectrum(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -718,7 +718,7 @@ pub unsafe extern "C" fn plotato_add_cyclic_voltammetry(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -767,7 +767,7 @@ pub unsafe extern "C" fn plotato_add_nyquist(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if marker_size.is_infinite() {
             return Err("marker_size must be finite or NaN".to_string());
         }
@@ -811,7 +811,7 @@ pub unsafe extern "C" fn plotato_add_arrhenius(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let tk = unsafe { copy_f64_slice(temperatures_k, n, "temperatures_k") }?;
         let k = unsafe { copy_f64_slice(rate_constants, n, "rate_constants") }?;
         let col_str = unsafe { cstr_nonempty(color, "color") }?;
@@ -854,7 +854,7 @@ pub unsafe extern "C" fn plotato_add_tie_line(
     show_brackets: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let a_opt = unsafe { cstr_nonempty(alpha_name, "alpha_name") }?;
         let b_opt = unsafe { cstr_nonempty(beta_name, "beta_name") }?;
 
@@ -892,7 +892,7 @@ pub unsafe extern "C" fn plotato_add_molecule2d_preset(
     height: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if x.is_infinite() || y.is_infinite() || width.is_infinite() || height.is_infinite() {
             return Err("molecule2d box coordinates must be finite or NaN".to_string());
         }
@@ -958,7 +958,7 @@ pub unsafe extern "C" fn plotato_add_stereonet_small_circle(
     linewidth: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !trend_deg.is_finite() || !plunge_deg.is_finite() || !half_angle_deg.is_finite() {
             return Err("trend_deg, plunge_deg, and half_angle_deg must be finite".to_string());
         }
@@ -1005,7 +1005,7 @@ pub unsafe extern "C" fn plotato_add_ipf_triangle(
     labels: *const *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if marker_size.is_infinite() {
             return Err("marker_size must be finite or NaN".to_string());
         }
@@ -1060,7 +1060,7 @@ pub unsafe extern "C" fn plotato_add_poincare_geodesics(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -1111,7 +1111,7 @@ pub unsafe extern "C" fn plotato_add_poincare_nodes(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if marker_size.is_infinite() {
             return Err("marker_size must be finite or NaN".to_string());
         }
@@ -1164,7 +1164,7 @@ pub unsafe extern "C" fn plotato_add_quaternary_line(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if azim_deg.is_infinite() || elev_deg.is_infinite() || linewidth.is_infinite() {
             return Err("quaternary line numeric options must be finite or NaN".to_string());
         }
@@ -1218,7 +1218,7 @@ pub unsafe extern "C" fn plotato_add_energy_diagram(
     spec_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let raw = unsafe { cstr_nonempty(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-null and non-empty".to_string())?;
         let root = mini_json::parse(&raw)?;
@@ -1395,7 +1395,7 @@ pub unsafe extern "C" fn plotato_add_ms_mirror(
     ref_label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if mz_tolerance.is_infinite() {
             return Err("mz_tolerance must be finite or NaN".to_string());
         }
@@ -1440,7 +1440,7 @@ pub unsafe extern "C" fn plotato_add_bode_magnitude(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -1485,7 +1485,7 @@ pub unsafe extern "C" fn plotato_add_bode_phase(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
