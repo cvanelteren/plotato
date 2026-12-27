@@ -123,7 +123,7 @@ layer3d_append <- function(fig, ax, layer_json) {
 
 #' Add an Indexed 3D Triangle Mesh Layer
 #'
-#' Attaches a unified v0.9 `LayerSpec::Mesh` using compact base64 little-endian
+#' Attaches a unified v0.8.0 `LayerSpec::Mesh` using compact base64 little-endian
 #' binary buffers without JSON array expansion.
 #'
 #' @param fig A `plotato_figure` object.
@@ -215,7 +215,7 @@ plt_mesh <- function(
 
 #' Add an Instanced 3D Point Cloud Layer
 #'
-#' Attaches a unified v0.9 `LayerSpec::Points` rendered as screen-space point-size discs.
+#' Attaches a unified v0.8.0 `LayerSpec::Points` rendered as screen-space point-size discs.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param positions Numeric matrix of shape `(N, 3)` holding point `[x, y, z]` coordinates.
@@ -296,7 +296,7 @@ plt_points3d <- function(
 
 #' Add a 3D Volumetric Scalar Field Layer
 #'
-#' Attaches a unified v0.9 `LayerSpec::Volume` from a 3D array of shape `(nz, ny, nx)`.
+#' Attaches a unified v0.8.0 `LayerSpec::Volume` from a 3D array of shape `(nz, ny, nx)`.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param data 3D numeric array of shape `(nz, ny, nx)`.
@@ -378,7 +378,7 @@ plt_volume <- function(
 
 #' Add a 3D Marching-Cubes Isosurface Layer
 #'
-#' Attaches a unified v0.9 `LayerSpec::Isosurface` from a 3D array of shape `(nz, ny, nx)`.
+#' Attaches a unified v0.8.0 `LayerSpec::Isosurface` from a 3D array of shape `(nz, ny, nx)`.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param data 3D numeric array of shape `(nz, ny, nx)`.
@@ -455,7 +455,7 @@ plt_isosurface <- function(
 
 #' Add a 3D or 4D Image Cube Slice Layer
 #'
-#' Attaches a unified v0.9 `LayerSpec::Cube` viewed through a 2D `SliceView` plane.
+#' Attaches a unified v0.8.0 `LayerSpec::Cube` viewed through a 2D `SliceView` plane.
 #'
 #' @param fig A `plotato_figure` object.
 #' @param data 3D `(nz, ny, nx)` or 4D `(nt, nz, ny, nx)` numeric array.

@@ -6,7 +6,7 @@
 \alias{plt_image_cube}
 \title{Unified 3D Layers (Mesh, Point Clouds, Volumes, Isosurfaces) and 4D Image Cubes}
 \description{
-Attach unified v0.9 3D primitives (\code{LayerSpec::Mesh}, \code{LayerSpec::Points}, \code{LayerSpec::Volume}, \code{LayerSpec::Isosurface}) and 3D/4D image cubes (\code{LayerSpec::Cube}) to a \code{plotato_figure} using compact base64 little-endian binary payloads.
+Attach unified v0.8.0 3D primitives (\code{LayerSpec::Mesh}, \code{LayerSpec::Points}, \code{LayerSpec::Volume}, \code{LayerSpec::Isosurface}) and 3D/4D image cubes (\code{LayerSpec::Cube}) to a \code{plotato_figure} using compact base64 little-endian binary payloads.
 }
 \usage{
 plt_mesh(

@@ -99134,8 +99134,8 @@
       "kind": "function",
       "signature": "add_layer!(ax::Axes, meta_json::AbstractString, buffers::AbstractDict{<:AbstractString, <:AbstractVector{UInt8}})",
       "full_signature": "add_layer!(ax::Axes, meta_json::AbstractString, buffers::AbstractDict{<:AbstractString, <:AbstractVector{UInt8}})",
-      "desc": "Attach a generic v0.9 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
-      "full_desc": "Attach a generic v0.9 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
+      "desc": "Attach a generic v0.8.0 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
+      "full_desc": "Attach a generic v0.8.0 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
       "params": [
         {
           "name": "ax",
@@ -104470,7 +104470,7 @@
       "signature": "plt_image_cube(fig, data, ax=1L, extent=NULL, axis=\"z\", index=0L, time=0L, cmap=\"Viridis\", norm=\"linear\", ...)",
       "full_signature": "plt_image_cube(fig, data, ax=1L, extent=NULL, axis=\"z\", index=0L, time=0L, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, interpolation=\"bilinear\", alpha=1.0, label=NULL, zorder=0L)",
       "desc": "Add a 3D or 4D Image Cube Slice Layer",
-      "full_desc": "Add a 3D or 4D Image Cube Slice Layer\n\nAttaches a unified v0.9 `LayerSpec::Cube` viewed through a 2D `SliceView` plane.",
+      "full_desc": "Add a 3D or 4D Image Cube Slice Layer\n\nAttaches a unified v0.8.0 `LayerSpec::Cube` viewed through a 2D `SliceView` plane.",
       "params": [
         {
           "name": "fig",
@@ -104818,7 +104818,7 @@
       "signature": "plt_isosurface(fig, data, levels, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NUL, ...)",
       "full_signature": "plt_isosurface(fig, data, levels, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, shading=\"smooth\", alpha=1.0, label=NULL, zorder=0L)",
       "desc": "Add a 3D Marching-Cubes Isosurface Layer",
-      "full_desc": "Add a 3D Marching-Cubes Isosurface Layer\n\nAttaches a unified v0.9 `LayerSpec::Isosurface` from a 3D array of shape `(nz, ny, nx)`.",
+      "full_desc": "Add a 3D Marching-Cubes Isosurface Layer\n\nAttaches a unified v0.8.0 `LayerSpec::Isosurface` from a 3D array of shape `(nz, ny, nx)`.",
       "params": [
         {
           "name": "fig",
@@ -105250,7 +105250,7 @@
       "signature": "plt_mesh(fig, positions, indices, ax=1L, normals=NULL, values=NULL, color=NULL, cmap=\"Viridis\", no, ...)",
       "full_signature": "plt_mesh(fig, positions, indices, ax=1L, normals=NULL, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, shading=\"smooth\", alpha=1.0, label=NULL, zorder=0L)",
       "desc": "Add an Indexed 3D Triangle Mesh Layer",
-      "full_desc": "Add an Indexed 3D Triangle Mesh Layer\n\nAttaches a unified v0.9 `LayerSpec::Mesh` using compact base64 little-endian binary buffers without JSON array expansion.",
+      "full_desc": "Add an Indexed 3D Triangle Mesh Layer\n\nAttaches a unified v0.8.0 `LayerSpec::Mesh` using compact base64 little-endian binary buffers without JSON array expansion.",
       "params": [
         {
           "name": "fig",
@@ -106288,7 +106288,7 @@
       "signature": "plt_points3d(fig, positions, ax=1L, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, ...)",
       "full_signature": "plt_points3d(fig, positions, ax=1L, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, radius_pt=3.0, radii_pt=NULL, alpha=1.0, label=NULL, zorder=0L)",
       "desc": "Add an Instanced 3D Point Cloud Layer",
-      "full_desc": "Add an Instanced 3D Point Cloud Layer\n\nAttaches a unified v0.9 `LayerSpec::Points` rendered as screen-space point-size discs.",
+      "full_desc": "Add an Instanced 3D Point Cloud Layer\n\nAttaches a unified v0.8.0 `LayerSpec::Points` rendered as screen-space point-size discs.",
       "params": [
         {
           "name": "fig",
@@ -109690,7 +109690,7 @@
       "signature": "plt_volume(fig, data, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, opaci, ...)",
       "full_signature": "plt_volume(fig, data, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, opacity=NULL, mode=\"alpha\", quality=2.0, alpha=1.0, label=NULL, zorder=0L)",
       "desc": "Add a 3D Volumetric Scalar Field Layer",
-      "full_desc": "Add a 3D Volumetric Scalar Field Layer\n\nAttaches a unified v0.9 `LayerSpec::Volume` from a 3D array of shape `(nz, ny, nx)`.",
+      "full_desc": "Add a 3D Volumetric Scalar Field Layer\n\nAttaches a unified v0.8.0 `LayerSpec::Volume` from a 3D array of shape `(nz, ny, nx)`.",
       "params": [
         {
           "name": "fig",
