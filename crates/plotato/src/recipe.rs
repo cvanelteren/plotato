@@ -337,8 +337,10 @@ mod tests {
         let mut diff_sum: u64 = 0;
         for (a, b) in direct_img
             .pixels
-            .chunks_exact(4)
-            .zip(svg_img.pixels.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(svg_img.pixels.as_chunks::<4>().0.iter())
         {
             if a[0] < 245 || a[1] < 245 || a[2] < 245 {
                 colored_direct += 1;
@@ -386,7 +388,7 @@ mod tests {
                 assert_eq!(gpu_img.width, direct_img.width);
                 assert_eq!(gpu_img.height, direct_img.height);
                 let mut gpu_colored = 0usize;
-                for px in gpu_img.pixels.chunks_exact(4) {
+                for px in gpu_img.pixels.as_chunks::<4>().0 {
                     if px[0] < 245 || px[1] < 245 || px[2] < 245 {
                         gpu_colored += 1;
                     }
@@ -448,8 +450,10 @@ mod tests {
         let total_px = (direct_img.width * direct_img.height) as usize;
         let diff_sum: u64 = direct_img
             .pixels
-            .chunks_exact(4)
-            .zip(svg_img.pixels.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(svg_img.pixels.as_chunks::<4>().0.iter())
             .map(|(a, b)| {
                 (a[0].abs_diff(b[0]) as u64)
                     + (a[1].abs_diff(b[1]) as u64)

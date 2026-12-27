@@ -479,6 +479,7 @@ fn scale_series_alpha(series: &mut SeriesSpec, factor: f32) {
         | SeriesSpec::TriContour { alpha, .. } => {
             *alpha = (*alpha * f).clamp(0.0, 1.0);
         }
+        SeriesSpec::DisplayList { .. } => {}
     }
 }
 

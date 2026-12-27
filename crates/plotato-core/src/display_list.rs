@@ -1256,6 +1256,7 @@ pub fn sample_arc_points(
 }
 
 /// Sample a closed solid or annular wedge polygon in y-down screen coordinates.
+#[allow(clippy::too_many_arguments)]
 pub fn sample_wedge_polygon(
     cx: f64,
     cy: f64,

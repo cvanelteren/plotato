@@ -330,10 +330,10 @@ fn paint_commands(
                 if let Some((fcol, falpha)) = fill_info {
                     let _ = write!(out, "<path d=\"{d}\"{fill_rule} fill=\"{fcol}\"");
                     push_opacity_attr(out, "fill-opacity", falpha);
-                    if hatch_id.is_none() {
-                        if let Some(st) = visible_stroke {
-                            write_stroke_attrs(out, st);
-                        }
+                    if hatch_id.is_none()
+                        && let Some(st) = visible_stroke
+                    {
+                        write_stroke_attrs(out, st);
                     }
                     out.push_str("/>\n");
                     if let Some(hid) = hatch_id {
@@ -390,10 +390,10 @@ fn paint_commands(
                     write_geom(out);
                     let _ = write!(out, " fill=\"{fcol}\"");
                     push_opacity_attr(out, "fill-opacity", falpha);
-                    if hatch_id.is_none() {
-                        if let Some(st) = visible_stroke {
-                            write_stroke_attrs(out, st);
-                        }
+                    if hatch_id.is_none()
+                        && let Some(st) = visible_stroke
+                    {
+                        write_stroke_attrs(out, st);
                     }
                     out.push_str("/>\n");
                     if let Some(hid) = hatch_id {
@@ -486,10 +486,10 @@ fn paint_commands(
                 if let Some((fcol, falpha)) = fill_info {
                     let _ = write!(out, "<path d=\"{d}\" fill=\"{fcol}\"");
                     push_opacity_attr(out, "fill-opacity", falpha);
-                    if hatch_id.is_none() {
-                        if let Some(st) = visible_stroke {
-                            write_stroke_attrs(out, st);
-                        }
+                    if hatch_id.is_none()
+                        && let Some(st) = visible_stroke
+                    {
+                        write_stroke_attrs(out, st);
                     }
                     out.push_str("/>\n");
                     if let Some(hid) = hatch_id {
@@ -531,10 +531,10 @@ fn paint_commands(
                         "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{fcol}\""
                     );
                     push_opacity_attr(out, "fill-opacity", falpha);
-                    if hatch_id.is_none() {
-                        if let Some(st) = visible_stroke {
-                            write_stroke_attrs(out, st);
-                        }
+                    if hatch_id.is_none()
+                        && let Some(st) = visible_stroke
+                    {
+                        write_stroke_attrs(out, st);
                     }
                     out.push_str("/>\n");
                     if let Some(hid) = hatch_id {

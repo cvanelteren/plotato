@@ -238,8 +238,14 @@ fn merge_polygon_holes(exterior: &[(f64, f64)], holes: &[Vec<(f64, f64)>]) -> Ve
     if signed_area(&poly) < 0.0 {
         poly.reverse();
     }
+    struct HoleRing {
+        max_x: f64,
+        max_idx: usize,
+        ring: Vec<(f64, f64)>,
+    }
+
     // Sort holes by rightmost vertex descending so inner bridges never cross unmerged holes.
-    let mut ordered_holes: Vec<(f64, usize, Vec<(f64, f64)>)> = holes
+    let mut ordered_holes: Vec<HoleRing> = holes
         .iter()
         .filter(|h| h.len() >= 3)
         .map(|h| {
@@ -253,12 +259,21 @@ fn merge_polygon_holes(exterior: &[(f64, f64)], holes: &[Vec<(f64, f64)>]) -> Ve
                     .fold((0, f64::NEG_INFINITY), |(bi, bx), (i, &(x, _))| {
                         if x > bx { (i, x) } else { (bi, bx) }
                     });
-            (max_x, max_i, ring)
+            HoleRing {
+                max_x,
+                max_idx: max_i,
+                ring,
+            }
         })
         .collect();
-    ordered_holes.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ordered_holes.sort_by(|a, b| b.max_x.total_cmp(&a.max_x));
 
-    for (_, m_idx, hole) in ordered_holes {
+    for HoleRing {
+        max_idx: m_idx,
+        ring: hole,
+        ..
+    } in ordered_holes
+    {
         let m = hole[m_idx];
         // Cast horizontal ray (+x) from m to find closest intersection with poly.
         let mut best_ix = f64::INFINITY;

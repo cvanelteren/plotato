@@ -253,6 +253,11 @@ pub(super) fn paint_display_list_in_rect(
     )
 }
 
+struct ClipLayer {
+    box_px: (f32, f32, f32, f32),
+    mask: Mask,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_display_list_viewport(
     pixmap: &mut Pixmap,
@@ -269,7 +274,7 @@ fn paint_display_list_viewport(
     if dl.commands.is_empty() {
         return Ok(());
     }
-    let mut clip_stack: Vec<((f32, f32, f32, f32), Mask)> = Vec::new();
+    let mut clip_stack: Vec<ClipLayer> = Vec::new();
     paint_commands(
         pixmap,
         &dl.commands,
@@ -336,14 +341,20 @@ fn paint_commands(
     font_stack: &str,
     base_clip_box: (f32, f32, f32, f32),
     base_clip_mask: &Mask,
-    clip_stack: &mut Vec<((f32, f32, f32, f32), Mask)>,
+    clip_stack: &mut Vec<ClipLayer>,
 ) -> Result<(), WgpuError> {
     let order = ordered_command_indices(commands);
     let initial_depth = clip_stack.len();
 
     for idx in order {
-        let active_mask = clip_stack.last().map(|(_, m)| m).unwrap_or(base_clip_mask);
-        let active_box = clip_stack.last().map(|(b, _)| *b).unwrap_or(base_clip_box);
+        let active_mask = clip_stack
+            .last()
+            .map(|layer| &layer.mask)
+            .unwrap_or(base_clip_mask);
+        let active_box = clip_stack
+            .last()
+            .map(|layer| layer.box_px)
+            .unwrap_or(base_clip_box);
 
         match &commands[idx] {
             PaintCmd::Polyline {
@@ -706,7 +717,10 @@ fn paint_commands(
                     (0.0, 0.0, 0.0, 0.0)
                 };
                 if let Some(m) = build_rect_clip_mask(pixmap.width(), pixmap.height(), next_box) {
-                    clip_stack.push((next_box, m));
+                    clip_stack.push(ClipLayer {
+                        box_px: next_box,
+                        mask: m,
+                    });
                 }
             }
             PaintCmd::PopClip => {
