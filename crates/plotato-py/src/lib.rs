@@ -728,6 +728,185 @@ fn builtin_countries() -> Vec<(String, String, String)> {
 }
 
 #[pyfunction]
+#[pyo3(signature = (topojson, object_name = None))]
+fn topojson_to_geojson(topojson: &str, object_name: Option<&str>) -> PyResult<String> {
+    plotato_geo::topojson_to_geojson(topojson, object_name).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn topojson_object_names(topojson: &str) -> PyResult<Vec<String>> {
+    plotato_geo::topojson_object_names(topojson).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn parse_wkb_geojson(data: &[u8]) -> PyResult<String> {
+    let val = plotato_geo::parse_wkb_to_geojson_value(data).map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn parse_wkb_batch_geojson(items: Vec<Vec<u8>>) -> PyResult<String> {
+    let slices: Vec<&[u8]> = items.iter().map(Vec::as_slice).collect();
+    let val = plotato_geo::parse_wkb_batch_to_geojson_collection(&slices, None)
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(signature = (path, band = None))]
+fn read_geotiff_rust(py: Python<'_>, path: &str, band: Option<usize>) -> PyResult<Py<PyAny>> {
+    let raster = plotato_geo::read_geotiff_file(std::path::Path::new(path), band)
+        .map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("width", raster.width)?;
+    d.set_item("height", raster.height)?;
+    d.set_item("bands", raster.bands)?;
+    d.set_item(
+        "extent",
+        (
+            raster.extent.lon_min,
+            raster.extent.lon_max,
+            raster.extent.lat_min,
+            raster.extent.lat_max,
+        ),
+    )?;
+    d.set_item("affine", raster.affine.map(|a| a.to_vec()))?;
+    d.set_item("is_rotated", raster.is_rotated)?;
+    d.set_item("crs", raster.crs)?;
+    d.set_item("source_crs", raster.source_crs.map(|c| c.canonical_name()))?;
+    d.set_item("is_geographic", raster.is_geographic)?;
+    d.set_item("nodata", raster.nodata)?;
+    d.set_item("compression", raster.compression)?;
+    match raster.data {
+        plotato_geo::GeoTiffData::Scalar(vals) => {
+            let nd = numpy::ndarray::Array2::from_shape_vec((raster.height, raster.width), vals)
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            d.set_item("is_rgba", false)?;
+            d.set_item("data", numpy::PyArray2::from_owned_array(py, nd))?;
+        }
+        plotato_geo::GeoTiffData::Rgba(bytes) => {
+            let nd =
+                numpy::ndarray::Array3::from_shape_vec((raster.height, raster.width, 4), bytes)
+                    .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            d.set_item("is_rgba", true)?;
+            d.set_item("data", PyArray3::from_owned_array(py, nd))?;
+        }
+    }
+    Ok(d.into_any().unbind())
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, extent, epsg = 4326, nodata = None, deflate = true))]
+fn encode_geotiff_f32_rust<'py>(
+    py: Python<'py>,
+    data: &Bound<'_, PyAny>,
+    extent: (f64, f64, f64, f64),
+    epsg: u16,
+    nodata: Option<f64>,
+    deflate: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let (vals, nrows, ncols) = numpy_extract::extract_2d_f64(data)?;
+    let f32_vals: Vec<f32> = vals.into_iter().map(|v| v as f32).collect();
+    let ext = plotato_geo::GeoRasterExtent::new(extent.0, extent.1, extent.2, extent.3);
+    let bytes =
+        plotato_geo::encode_geotiff_f32_bytes(&f32_vals, ncols, nrows, ext, epsg, nodata, deflate)
+            .map_err(PyValueError::new_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
+fn default_natural_earth_cache_dir() -> String {
+    plotato_geo::default_natural_earth_cache_dir()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[pyfunction]
+#[pyo3(signature = (resolution, layer, payload, cache_dir = None))]
+fn store_natural_earth_cache(
+    resolution: &str,
+    layer: &str,
+    payload: &str,
+    cache_dir: Option<&str>,
+) -> PyResult<String> {
+    let res = plotato_geo::NaturalEarthResolution::from_name(resolution)
+        .map_err(PyValueError::new_err)?;
+    let lyr = plotato_geo::NaturalEarthLayer::from_name(layer).map_err(PyValueError::new_err)?;
+    let path = plotato_geo::store_natural_earth_cache(
+        res,
+        lyr,
+        payload,
+        cache_dir.map(std::path::Path::new),
+    )
+    .map_err(PyValueError::new_err)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[pyfunction]
+#[pyo3(signature = (resolution = "110m", cache_dir = None))]
+fn load_natural_earth_countries_info(
+    py: Python<'_>,
+    resolution: &str,
+    cache_dir: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let res = plotato_geo::NaturalEarthResolution::from_name(resolution)
+        .map_err(PyValueError::new_err)?;
+    let loaded =
+        plotato_geo::load_natural_earth_countries(res, cache_dir.map(std::path::Path::new))
+            .map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("requested", loaded.requested.as_str())?;
+    d.set_item("resolved", loaded.resolved.as_str())?;
+    d.set_item("from_cache", loaded.from_cache)?;
+    d.set_item("used_fallback", loaded.used_fallback)?;
+    d.set_item(
+        "cache_path",
+        loaded.cache_path.map(|p| p.to_string_lossy().into_owned()),
+    )?;
+    let rows: Vec<(String, String, String, usize)> = loaded
+        .countries
+        .iter()
+        .map(|c| {
+            (
+                c.iso_a3.clone(),
+                c.iso_a2.clone(),
+                c.name.clone(),
+                c.rings.len(),
+            )
+        })
+        .collect();
+    d.set_item("countries", rows)?;
+    Ok(d.into_any().unbind())
+}
+
+#[pyfunction]
+#[pyo3(signature = (resolution = "110m", layer = "coastlines", cache_dir = None))]
+fn load_natural_earth_lines_info(
+    py: Python<'_>,
+    resolution: &str,
+    layer: &str,
+    cache_dir: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let res = plotato_geo::NaturalEarthResolution::from_name(resolution)
+        .map_err(PyValueError::new_err)?;
+    let lyr = plotato_geo::NaturalEarthLayer::from_name(layer).map_err(PyValueError::new_err)?;
+    let loaded =
+        plotato_geo::load_natural_earth_lines(res, lyr, cache_dir.map(std::path::Path::new))
+            .map_err(PyValueError::new_err)?;
+    let d = PyDict::new(py);
+    d.set_item("requested", loaded.requested.as_str())?;
+    d.set_item("resolved", loaded.resolved.as_str())?;
+    d.set_item("from_cache", loaded.from_cache)?;
+    d.set_item("used_fallback", loaded.used_fallback)?;
+    d.set_item(
+        "cache_path",
+        loaded.cache_path.map(|p| p.to_string_lossy().into_owned()),
+    )?;
+    d.set_item("lines", loaded.lines)?;
+    Ok(d.into_any().unbind())
+}
+
+#[pyfunction]
 fn colormap_lut(name: &str) -> PyResult<Vec<[u8; 4]>> {
     Colormap::by_name(name)
         .map(|cm| cm.lut)
@@ -1321,6 +1500,16 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reproject_coords_to_wgs84, m)?)?;
     m.add_function(wrap_pyfunction!(reproject_coords_from_wgs84, m)?)?;
     m.add_function(wrap_pyfunction!(builtin_countries, m)?)?;
+    m.add_function(wrap_pyfunction!(topojson_to_geojson, m)?)?;
+    m.add_function(wrap_pyfunction!(topojson_object_names, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_wkb_geojson, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_wkb_batch_geojson, m)?)?;
+    m.add_function(wrap_pyfunction!(read_geotiff_rust, m)?)?;
+    m.add_function(wrap_pyfunction!(encode_geotiff_f32_rust, m)?)?;
+    m.add_function(wrap_pyfunction!(default_natural_earth_cache_dir, m)?)?;
+    m.add_function(wrap_pyfunction!(store_natural_earth_cache, m)?)?;
+    m.add_function(wrap_pyfunction!(load_natural_earth_countries_info, m)?)?;
+    m.add_function(wrap_pyfunction!(load_natural_earth_lines_info, m)?)?;
     m.add_function(wrap_pyfunction!(colormap_lut, m)?)?;
     m.add_function(wrap_pyfunction!(cycle_colors, m)?)?;
     m.add_function(wrap_pyfunction!(named_color_rgba8, m)?)?;

@@ -240,8 +240,9 @@ fn extract_property_f64(props: &serde_json::Map<String, Value>, key: &str) -> f6
     }
 }
 
-/// Parse a GeoJSON document (`FeatureCollection`, `Feature`, `Polygon`, `MultiPolygon`,
-/// or `GeometryCollection`) and apply a choropleth keyed by `value_property`.
+/// Parse a GeoJSON or TopoJSON document (`FeatureCollection`, `Feature`, `Polygon`,
+/// `MultiPolygon`, `GeometryCollection`, or TopoJSON `Topology`) and apply a choropleth
+/// keyed by `value_property`.
 ///
 /// Features missing `value_property` or holding non-numeric / `null` values are rendered
 /// with `cfg.missing_color`. Returns the `(vmin, vmax)` bounds used for normalization.
@@ -252,7 +253,8 @@ pub fn apply_geojson_choropleth(
     cfg: &ChoroplethConfig,
     theme: &Theme,
 ) -> Result<(f64, f64), CoreError> {
-    let features = plotato_geo::parse_geojson_features(geojson).map_err(CoreError::InvalidSpec)?;
+    let features =
+        plotato_geo::parse_geo_features_auto(geojson, None).map_err(CoreError::InvalidSpec)?;
     let mut rings_per_feature = Vec::with_capacity(features.len());
     let mut values = Vec::with_capacity(features.len());
     for feat in features {

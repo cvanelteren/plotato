@@ -1,23 +1,26 @@
 use plotato_core::{
     AnnotationSpec, AxesProjection, AxesSpec, BarbFlip, BarbIncrements, BasemapPreset,
-    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
+    BeeswarmConfig, BifurcationConfig, BivariateChoroplethConfig, BivariateChoroplethResult,
+    BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CartogramConfig, CartogramResult,
     ChordConfig, ChoroplethConfig, ColorbarExtend, CoreError, CurvedQuiverConfig,
     DrapeTerrainConfig, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
-    FormatterSpec, GeoMeshConfig, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideTarget,
-    HealpixConfig, HillshadeConfig, InsetSpec, Interpolation, LegendLocation, LocatorSpec,
-    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig, QqPlotConfig,
-    RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec,
-    Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    FormatterSpec, GeoInsetZoomConfig, GeoMeshConfig, GeoProjection, GeoRasterConfig,
+    GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig,
+    GuideTarget, HealpixConfig, HillshadeConfig, InsetSpec, Interpolation, LegendLocation,
+    LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
+    QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
+    ScaleKind, SeriesSpec, Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig,
+    TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
+    apply_chord, apply_country_bivariate_choropleth, apply_country_cartogram,
     apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh, apply_drape_terrain,
-    apply_fixed_points, apply_forest, apply_geo_mesh, apply_geo_mesh_rings, apply_geo_raster,
-    apply_geo_scalebar, apply_geo_trimesh, apply_geojson_choropleth, apply_great_circle,
-    apply_grouped_boxplot, apply_grouped_violin, apply_healpix, apply_hillshade, apply_north_arrow,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
+    apply_fixed_points, apply_forest, apply_geo_inset_zoom, apply_geo_mesh, apply_geo_mesh_rings,
+    apply_geo_raster, apply_geo_scalebar, apply_geo_trimesh, apply_geojson_bivariate_choropleth,
+    apply_geojson_cartogram, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+    apply_grouped_violin, apply_healpix, apply_hillshade, apply_north_arrow, apply_parallel_coords,
+    apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_tissot, apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
+    is_dark_theme,
 };
 use plotato_style::{
     Color, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, parse_color_with_cycle,
@@ -670,6 +673,94 @@ impl<'a> AxesHandle<'a> {
         cfg: &DrapeTerrainConfig,
     ) -> Result<(f64, f64), PlotatoError> {
         self.drape_terrain(x, y, z, nrows, ncols, cfg)
+    }
+
+    /// Draw a country-level bivariate choropleth with automatic 3x3 / 4x4 diamond or square legend.
+    pub fn bivariate_choropleth_countries(
+        &mut self,
+        country_xy: &[(&str, f64, f64)],
+        cfg: &BivariateChoroplethConfig,
+    ) -> Result<BivariateChoroplethResult, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let res = apply_country_bivariate_choropleth(
+            self.spec_mut(),
+            country_xy,
+            cfg,
+            &theme,
+            plotato_core::NaturalEarthResolution::Res110m,
+            None,
+        )?;
+        Ok(res)
+    }
+
+    /// Draw a GeoJSON or TopoJSON bivariate choropleth keyed by `x_property` and `y_property`.
+    pub fn bivariate_choropleth_geojson(
+        &mut self,
+        geo_json: &str,
+        x_property: &str,
+        y_property: &str,
+        cfg: &BivariateChoroplethConfig,
+    ) -> Result<BivariateChoroplethResult, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let res = apply_geojson_bivariate_choropleth(
+            self.spec_mut(),
+            geo_json,
+            x_property,
+            y_property,
+            cfg,
+            &theme,
+        )?;
+        Ok(res)
+    }
+
+    /// Draw a country-level Dorling or Contiguous area cartogram.
+    pub fn cartogram_countries(
+        &mut self,
+        country_values: &[(&str, f64)],
+        country_color_values: Option<&[(&str, f64)]>,
+        cfg: &CartogramConfig,
+    ) -> Result<CartogramResult, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let res = apply_country_cartogram(
+            self.spec_mut(),
+            country_values,
+            country_color_values,
+            cfg,
+            &theme,
+            plotato_core::NaturalEarthResolution::Res110m,
+            None,
+        )?;
+        Ok(res)
+    }
+
+    /// Draw a GeoJSON or TopoJSON Dorling or Contiguous area cartogram.
+    pub fn cartogram_geojson(
+        &mut self,
+        geo_json: &str,
+        value_property: &str,
+        color_property: Option<&str>,
+        label_property: Option<&str>,
+        cfg: &CartogramConfig,
+    ) -> Result<CartogramResult, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let res = apply_geojson_cartogram(
+            self.spec_mut(),
+            geo_json,
+            value_property,
+            color_property,
+            label_property,
+            cfg,
+            &theme,
+        )?;
+        Ok(res)
+    }
+
+    /// Add a regional geographic inset zoom callout with highlighted ROI box and leader lines.
+    pub fn geo_inset_zoom(&mut self, cfg: &GeoInsetZoomConfig) -> Result<usize, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let next_id = self.spec.axes.len() + 100 + self.spec_mut().insets.len();
+        let id = apply_geo_inset_zoom(self.spec_mut(), next_id, cfg, &theme)?;
+        Ok(id)
     }
 
     // ── Core 2D & 3D Series Helpers ──────────────────────────────────────────

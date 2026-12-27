@@ -1667,6 +1667,21 @@ def _load_geotiff_pure_python(
             arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
         return np.ascontiguousarray(arr), extent, meta
 
+    # Pure-Rust GeoTIFF decoder for Deflate-compressed or tiled rasters (no rasterio required)
+    if compression in (1, 8, 32946) and (compression in (8, 32946) or has_tiles):
+        try:
+            from . import _plotato
+
+            rust_res = _plotato.read_geotiff_rust(
+                str(path), band=int(band) if band is not None else None
+            )
+            arr_r = np.ascontiguousarray(rust_res["data"])
+            meta["reader"] = "rust_geotiff"
+            meta["compression"] = int(rust_res["compression"])
+            return arr_r, extent, meta
+        except Exception:
+            pass
+
     # Fallback to Pillow for compressed standard RGB / grayscale GeoTIFFs
     try:
         from PIL import Image as PilImage
@@ -1690,24 +1705,70 @@ def _load_geotiff_pure_python(
         ) from exc
 
 
+def load_geotiff_rust(
+    path: str | os.PathLike[str],
+    *,
+    band: int | None = None,
+    allow_projected: bool = False,
+) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
+    """Load an uncompressed or Deflate-compressed GeoTIFF directly in pure Rust."""
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"GeoTIFF file not found: {p}")
+    from . import _plotato
+
+    rust_res = _plotato.read_geotiff_rust(
+        str(p), band=int(band) if band is not None else None
+    )
+    crs_r = rust_res["crs"]
+    is_geo_r = bool(rust_res["is_geographic"])
+    builtin_r = rust_res["source_crs"]
+    if not is_geo_r and builtin_r == "EPSG:4326":
+        builtin_r = None
+    needs_pyproj_r = False
+    if not is_geo_r and builtin_r is None:
+        needs_pyproj_r = True
+        if not allow_projected:
+            _get_pyproj_transformer(crs_r, "EPSG:4326", context=f"GeoTIFF `{p}`")
+    arr_r = np.ascontiguousarray(rust_res["data"])
+    ext_r = tuple(float(v) for v in rust_res["extent"])
+    return (
+        arr_r,
+        (ext_r[0], ext_r[1], ext_r[2], ext_r[3]),
+        {
+            "crs": crs_r,
+            "source_crs": builtin_r,
+            "affine": rust_res["affine"],
+            "is_rotated": bool(rust_res["is_rotated"]),
+            "needs_pyproj": needs_pyproj_r,
+            "nodata": rust_res["nodata"],
+            "reader": "rust_geotiff",
+            "compression": int(rust_res["compression"]),
+            "is_geographic": is_geo_r,
+        },
+    )
+
+
 def load_geotiff(
     path: str | os.PathLike[str],
     *,
     band: int | None = None,
     prefer_rasterio: bool = True,
+    prefer_rust: bool = False,
     allow_projected: bool = False,
 ) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
     """Load a GeoTIFF file into ``(array, extent, metadata)``.
 
-    Uses ``rasterio`` when available (and ``prefer_rasterio=True``), otherwise falls
-    back to Plotato's pure-Python TIFF/GeoTIFF tag reader (supporting standard
-    uncompressed numeric GeoTIFFs and Pillow-decodable compressed GeoTIFFs).
-    Rejects projected CRS inputs (unless ``allow_projected=True``) and rotated/sheared
-    affine transforms with a clear ``ValueError``.
+    Uses ``rasterio`` when available (and ``prefer_rasterio=True``), or Plotato's
+    pure-Rust GeoTIFF reader (when ``prefer_rust=True`` or for Deflate/tiled TIFFs),
+    or the pure-Python TIFF/GeoTIFF tag reader for uncompressed TIFFs.
     """
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"GeoTIFF file not found: {p}")
+
+    if prefer_rust:
+        return load_geotiff_rust(p, band=band, allow_projected=allow_projected)
 
     if prefer_rasterio:
         try:
@@ -2281,25 +2342,204 @@ def load_geoparquet(
     prop_cols = [c for c in table.column_names if c != geom_col]
     prop_data = {c: table.column(c).to_pylist() for c in prop_cols}
 
-    features: list[dict[str, Any]] = []
+    # Native Rust batch WKB decoder fast path when all non-null cells are binary WKB
+    non_null_indices: list[int] = []
+    wkb_bytes_list: list[bytes] = []
+    all_binary = True
     for i, raw_geom in enumerate(geom_values):
         if raw_geom is None:
             continue
         if isinstance(raw_geom, (bytes, bytearray, memoryview)):
-            geom = parse_wkb(raw_geom)
-        elif isinstance(raw_geom, str) and raw_geom.lstrip().startswith("{"):
-            geom = json.loads(raw_geom)
+            non_null_indices.append(i)
+            wkb_bytes_list.append(bytes(raw_geom))
         else:
-            raise ValueError(
-                f"Unsupported geometry cell type {type(raw_geom).__name__} in column `{geom_col}`"
+            all_binary = False
+            break
+
+    features: list[dict[str, Any]] = []
+    if all_binary and wkb_bytes_list:
+        from . import _plotato
+
+        decoded_fc = json.loads(_plotato.parse_wkb_batch_geojson(wkb_bytes_list))
+        decoded_feats = decoded_fc.get("features", [])
+        for idx_row, feat in zip(non_null_indices, decoded_feats):
+            props = {c: prop_data[c][idx_row] for c in prop_cols}
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": feat["geometry"],
+                    "properties": props,
+                }
             )
-        props = {c: prop_data[c][i] for c in prop_cols}
-        features.append({"type": "Feature", "geometry": geom, "properties": props})
+    else:
+        for i, raw_geom in enumerate(geom_values):
+            if raw_geom is None:
+                continue
+            if isinstance(raw_geom, (bytes, bytearray, memoryview)):
+                geom = parse_wkb(raw_geom)
+            elif isinstance(raw_geom, str) and raw_geom.lstrip().startswith("{"):
+                geom = json.loads(raw_geom)
+            else:
+                raise ValueError(
+                    f"Unsupported geometry cell type {type(raw_geom).__name__} in column `{geom_col}`"
+                )
+            props = {c: prop_data[c][i] for c in prop_cols}
+            features.append({"type": "Feature", "geometry": geom, "properties": props})
 
     fc = {"type": "FeatureCollection", "features": features}
     if needs_reproj:
         return reproject_geojson_to_wgs84(fc, pq_crs, context=f"GeoParquet `{p}`")
     return fc
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Native Pure-Rust TopoJSON Arc Decoder & Multi-Resolution Natural Earth Cache
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def load_topojson(
+    source: str | os.PathLike[str] | Mapping[str, Any],
+    *,
+    object_name: str | None = None,
+    allow_projected: bool = False,
+    crs: Any = None,
+) -> dict[str, Any]:
+    """Decode a TopoJSON file, string, or dict into a GeoJSON ``FeatureCollection`` in pure Rust."""
+    from . import _plotato
+
+    if isinstance(source, Mapping):
+        text = json.dumps(source)
+    elif isinstance(source, (str, os.PathLike)):
+        s = os.fspath(source)
+        if isinstance(s, str) and s.lstrip().startswith("{"):
+            text = s
+        else:
+            p = Path(s)
+            if not p.exists():
+                raise FileNotFoundError(f"TopoJSON file not found: {p}")
+            text = p.read_text(encoding="utf-8")
+    else:
+        raise TypeError(f"Unsupported TopoJSON source of type {type(source).__name__}")
+
+    fc = json.loads(_plotato.topojson_to_geojson(text, object_name=object_name))
+    if crs is not None and not allow_projected and not _is_geographic_crs(crs):
+        fc = reproject_geojson_to_wgs84(fc, crs, context="TopoJSON source")
+    return fc
+
+
+def natural_earth_cache_dir() -> Path:
+    """Return the local cache directory for multi-resolution (50m/10m) Natural Earth datasets."""
+    from . import _plotato
+
+    return Path(_plotato.default_natural_earth_cache_dir())
+
+
+def store_natural_earth_cache(
+    resolution: str,
+    layer: str,
+    payload: str | Mapping[str, Any],
+    *,
+    cache_dir: str | os.PathLike[str] | None = None,
+) -> Path:
+    """Persist a GeoJSON or TopoJSON Natural Earth layer into the local cache directory."""
+    from . import _plotato
+
+    text = json.dumps(payload) if isinstance(payload, Mapping) else str(payload)
+    out = _plotato.store_natural_earth_cache(
+        str(resolution),
+        str(layer),
+        text,
+        cache_dir=os.fspath(cache_dir) if cache_dir is not None else None,
+    )
+    return Path(out)
+
+
+_NE_UPSTREAM_BASE = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson"
+)
+_NE_LAYER_FILES: dict[str, str] = {
+    "countries": "ne_{res}_admin_0_countries.geojson",
+    "coastlines": "ne_{res}_coastline.geojson",
+    "land": "ne_{res}_land.geojson",
+    "borders": "ne_{res}_admin_0_boundary_lines_land.geojson",
+    "rivers": "ne_{res}_rivers_lake_centerlines.geojson",
+    "lakes": "ne_{res}_lakes.geojson",
+}
+
+
+def load_natural_earth(
+    layer: str = "countries",
+    resolution: str = "110m",
+    *,
+    cache_dir: str | os.PathLike[str] | None = None,
+    download: bool = False,
+    timeout: float = 15.0,
+) -> dict[str, Any]:
+    """Load a Natural Earth layer at ``110m``, ``50m``, or ``10m`` with offline-safe fallback.
+
+    Checks the local cache directory for ``50m`` / ``10m`` GeoJSON or TopoJSON files.
+    When ``download=True`` and ``PLOTATO_OFFLINE`` is unset, attempts an on-demand
+    download into the cache directory. If unavailable or offline, cleanly falls back
+    to Plotato's bundled ``110m`` dataset without raising.
+    """
+    from . import _plotato
+
+    res_norm = str(resolution).strip().lower()
+    if res_norm in ("110", "low", "coarse", "bundled"):
+        res_norm = "110m"
+    elif res_norm in ("50", "medium", "med"):
+        res_norm = "50m"
+    elif res_norm in ("10", "high", "fine"):
+        res_norm = "10m"
+
+    lyr_norm = str(layer).strip().lower()
+    if lyr_norm in ("country", "admin_0_countries"):
+        lyr_norm = "countries"
+    elif lyr_norm in ("coast", "coastline"):
+        lyr_norm = "coastlines"
+    elif lyr_norm in ("boundary", "admin_0_boundary_lines_land"):
+        lyr_norm = "borders"
+    elif lyr_norm == "rivers_lake_centerlines":
+        lyr_norm = "rivers"
+
+    cdir = os.fspath(cache_dir) if cache_dir is not None else None
+    offline_env = os.environ.get("PLOTATO_OFFLINE", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
+    def _query_rust() -> dict[str, Any]:
+        if lyr_norm == "countries":
+            return dict(
+                _plotato.load_natural_earth_countries_info(res_norm, cache_dir=cdir)
+            )
+        return dict(
+            _plotato.load_natural_earth_lines_info(
+                res_norm, layer=lyr_norm, cache_dir=cdir
+            )
+        )
+
+    info = _query_rust()
+    if (
+        info.get("used_fallback")
+        and download
+        and not offline_env
+        and res_norm in ("50m", "10m")
+        and lyr_norm in _NE_LAYER_FILES
+    ):
+        url = f"{_NE_UPSTREAM_BASE}/{_NE_LAYER_FILES[lyr_norm].format(res=res_norm)}"
+        try:
+            import urllib.request
+
+            with urllib.request.urlopen(url, timeout=float(timeout)) as resp:
+                payload = resp.read().decode("utf-8")
+            store_natural_earth_cache(res_norm, lyr_norm, payload, cache_dir=cache_dir)
+            info = _query_rust()
+        except Exception:
+            # Offline-safe: keep bundled 110m fallback intact
+            pass
+    return info
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2311,6 +2551,8 @@ def _normalize_geojson_obj(obj: Any) -> dict[str, Any]:
     if not isinstance(obj, Mapping):
         raise TypeError(f"Expected GeoJSON mapping, got {type(obj).__name__}")
     gtype = obj.get("type")
+    if gtype == "Topology":
+        return load_topojson(obj)
     if gtype == "FeatureCollection":
         feats = [dict(f) for f in obj.get("features", []) if isinstance(f, Mapping)]
         return {"type": "FeatureCollection", "features": feats}
@@ -2338,9 +2580,9 @@ def load_geo_vector(
     """Normalize any supported geospatial vector source into a WGS84 GeoJSON ``FeatureCollection``.
 
     Accepts:
-    - Path or string to ``.geojson`` / ``.json``, ``.shp`` (ESRI Shapefile), or
+    - Path or string to ``.geojson`` / ``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile), or
       ``.parquet`` / ``.geoparquet`` (GeoParquet)
-    - Raw GeoJSON string or dict (``FeatureCollection``, ``Feature``, or bare Geometry)
+    - Raw GeoJSON or TopoJSON string or dict
     - Any Python object implementing ``__geo_interface__`` (e.g. ``geopandas.GeoDataFrame``,
       ``shapely`` geometries)
     - Iterable of GeoJSON features or ``__geo_interface__`` objects
@@ -2365,6 +2607,10 @@ def load_geo_vector(
                 )
             if suffix in (".parquet", ".geoparquet"):
                 return load_geoparquet(
+                    p, allow_projected=allow_projected, crs=detected_crs
+                )
+            if suffix == ".topojson":
+                return load_topojson(
                     p, allow_projected=allow_projected, crs=detected_crs
                 )
             if suffix in (".geojson", ".json") or p.exists():
