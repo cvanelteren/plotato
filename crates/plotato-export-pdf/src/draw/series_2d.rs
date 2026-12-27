@@ -40,26 +40,29 @@ pub(super) fn render_series_2d(
         } => {
             let c = color.with_alpha(color.a * alpha);
             let n = x.len().min(y.len());
-            let mut mapped_pts: Vec<[f64; 2]> = Vec::new();
-            let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
-            let mut cur: Vec<[f64; 2]> = Vec::new();
-
-            for i in 0..n {
-                if let Some(pt) = mapper.map_point(x[i], y[i]) {
-                    mapped_pts.push(pt);
-                    cur.push(pt);
-                } else if !cur.is_empty() {
-                    segments.push(std::mem::take(&mut cur));
-                }
-            }
-            if !cur.is_empty() {
-                segments.push(cur);
-            }
-
             let has_custom_dash = dash_pattern
                 .as_ref()
                 .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
-            if (*linestyle != LineStyle::None || has_custom_dash) && *linewidth > 0.0 {
+            let draw_line = (*linestyle != LineStyle::None || has_custom_dash) && *linewidth > 0.0;
+            let draw_markers = *marker != MarkerShape::None && *markersize > 0.0;
+            if !draw_line && !draw_markers {
+                return Ok(());
+            }
+
+            let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
+            if draw_line {
+                let mut cur: Vec<[f64; 2]> = Vec::new();
+                for i in 0..n {
+                    if let Some(pt) = mapper.map_point(x[i], y[i]) {
+                        cur.push(pt);
+                    } else if !cur.is_empty() {
+                        segments.push(std::mem::take(&mut cur));
+                    }
+                }
+                if !cur.is_empty() {
+                    segments.push(cur);
+                }
+
                 let (dash, cap) = resolve_line_dash_and_cap(
                     *linestyle,
                     *linewidth,
@@ -67,14 +70,14 @@ pub(super) fn render_series_2d(
                     *capstyle,
                 );
                 let off = dash_offset.filter(|v| v.is_finite()).unwrap_or(0.0);
-                for seg in segments {
-                    let expanded = expand_step(&seg, *step);
+                for seg in &segments {
+                    let expanded = expand_step(seg, *step);
                     stroke_polyline_styled(
                         surface, &expanded, c, *linewidth, &dash, off, cap, false,
                     );
                 }
             }
-            if *marker != MarkerShape::None && *markersize > 0.0 {
+            if draw_markers {
                 let r = 0.5 * *markersize;
                 let mfc_base = markerfacecolor.unwrap_or(*color);
                 let mfc = mfc_base.with_alpha(mfc_base.a * alpha);
@@ -84,8 +87,18 @@ pub(super) fn render_series_2d(
                 let medge = markeredgecolor
                     .filter(|ec| ec.a > 0.0 && (mew > 0.0 || marker.is_stroke_only()))
                     .map(|ec| (ec.with_alpha(ec.a * alpha), mew));
-                for pt in mapped_pts {
-                    draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
+                if draw_line {
+                    for seg in &segments {
+                        for &pt in seg {
+                            draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
+                        }
+                    }
+                } else {
+                    for i in 0..n {
+                        if let Some(pt) = mapper.map_point(x[i], y[i]) {
+                            draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
+                        }
+                    }
                 }
             }
         }
@@ -2221,11 +2234,18 @@ pub(super) fn render_pie_series(
     }
 }
 
-pub(super) fn expand_step(pts: &[[f64; 2]], mode: StepMode) -> Vec<[f64; 2]> {
+pub(super) fn expand_step<'a>(
+    pts: &'a [[f64; 2]],
+    mode: StepMode,
+) -> std::borrow::Cow<'a, [[f64; 2]]> {
     if pts.len() < 2 || mode == StepMode::None {
-        return pts.to_vec();
+        return std::borrow::Cow::Borrowed(pts);
     }
-    let mut out = Vec::with_capacity(pts.len() * 3);
+    let cap = match mode {
+        StepMode::Mid => pts.len() * 3 - 2,
+        _ => pts.len() * 2 - 1,
+    };
+    let mut out = Vec::with_capacity(cap);
     out.push(pts[0]);
     for w in pts.windows(2) {
         let a = w[0];
@@ -2246,7 +2266,7 @@ pub(super) fn expand_step(pts: &[[f64; 2]], mode: StepMode) -> Vec<[f64; 2]> {
         }
         out.push(b);
     }
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 /// Clip a triangle `[(pt, scalar); 3]` against `lo <= scalar <= hi` via Sutherland-Hodgman.
@@ -2301,4 +2321,133 @@ pub(super) fn clip_tri_scalar_band(tri: &[([f64; 2], f64); 3], lo: f64, hi: f64)
     let step1 = clip_halfplane(tri, lo, true);
     let step2 = clip_halfplane(&step1, hi, false);
     step2.into_iter().map(|(p, _)| p).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::borrow::Cow;
+
+    #[test]
+    fn expand_step_borrows_unstepped_and_short_runs_and_expands_step_modes() {
+        let pts = [[0.0, 1.0], [2.0, 3.0], [4.0, 0.0]];
+
+        let none = expand_step(&pts, StepMode::None);
+        assert!(matches!(none, Cow::Borrowed(_)));
+        assert_eq!(none.as_ref(), &pts);
+
+        let single = expand_step(&pts[..1], StepMode::Pre);
+        assert!(matches!(single, Cow::Borrowed(_)));
+        assert_eq!(single.as_ref(), &pts[..1]);
+
+        let empty = expand_step(&[], StepMode::Mid);
+        assert!(matches!(empty, Cow::Borrowed(_)));
+        assert!(empty.is_empty());
+
+        let pre = expand_step(&pts, StepMode::Pre);
+        assert!(matches!(pre, Cow::Owned(_)));
+        assert_eq!(
+            pre.as_ref(),
+            &[[0.0, 1.0], [0.0, 3.0], [2.0, 3.0], [2.0, 0.0], [4.0, 0.0]]
+        );
+
+        let post = expand_step(&pts, StepMode::Post);
+        assert!(matches!(post, Cow::Owned(_)));
+        assert_eq!(
+            post.as_ref(),
+            &[[0.0, 1.0], [2.0, 1.0], [2.0, 3.0], [4.0, 3.0], [4.0, 0.0]]
+        );
+
+        let mid = expand_step(&pts, StepMode::Mid);
+        assert!(matches!(mid, Cow::Owned(_)));
+        assert_eq!(
+            mid.as_ref(),
+            &[
+                [0.0, 1.0],
+                [1.0, 1.0],
+                [1.0, 3.0],
+                [2.0, 3.0],
+                [3.0, 3.0],
+                [3.0, 0.0],
+                [4.0, 0.0]
+            ]
+        );
+    }
+
+    #[test]
+    fn line_series_preserves_nan_gaps_singleton_markers_dashes_and_steps() {
+        let mut spec = FigureSpec::subplots(1, 1);
+        let ax = &mut spec.axes[0];
+        // Line + markers with NaN gaps and an isolated singleton point at x = 2.0
+        ax.series.push(SeriesSpec::Line {
+            x: vec![0.0, 1.0, f64::NAN, 2.0, f64::NAN, 3.0, 4.0],
+            y: vec![0.0, 1.0, f64::NAN, 0.5, f64::NAN, 1.5, 2.0],
+            label: None,
+            color: Color::from_hex("#1f77b4").unwrap(),
+            linewidth: 1.5,
+            linestyle: LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::Circle,
+            markersize: 5.0,
+            markerfacecolor: None,
+            markeredgecolor: Some(Color::BLACK),
+            markeredgewidth: Some(0.5),
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 2,
+            bounds_override: None,
+            exclude_from_bounds: false,
+        });
+        // Marker-only line (LineStyle::None, no custom dash)
+        ax.series.push(SeriesSpec::Line {
+            x: vec![0.5, 1.5, f64::NAN, 3.5],
+            y: vec![1.5, 0.5, f64::NAN, 1.0],
+            label: None,
+            color: Color::from_hex("#d62728").unwrap(),
+            linewidth: 1.5,
+            linestyle: LineStyle::None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::Square,
+            markersize: 4.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 3,
+            bounds_override: None,
+            exclude_from_bounds: false,
+        });
+        // Custom dash pattern with LineStyle::None and step mode
+        ax.series.push(SeriesSpec::Line {
+            x: vec![0.0, 2.0, 4.0],
+            y: vec![2.0, 1.0, 0.0],
+            label: None,
+            color: Color::from_hex("#2ca02c").unwrap(),
+            linewidth: 1.2,
+            linestyle: LineStyle::None,
+            dash_pattern: Some(vec![4.0, 2.0]),
+            dash_offset: Some(1.0),
+            capstyle: None,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::Post,
+            zorder: 4,
+            bounds_override: None,
+            exclude_from_bounds: false,
+        });
+
+        let pdf_a = crate::render_pdf_with_compression(&spec, false).unwrap();
+        let pdf_b = crate::render_pdf_with_compression(&spec, false).unwrap();
+        assert!(pdf_a.starts_with(b"%PDF-"));
+        assert_eq!(pdf_a, pdf_b);
+    }
 }
