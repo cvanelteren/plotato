@@ -19,35 +19,7 @@ use super::{
     DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax,
 };
 
-pub(crate) fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::Quiver { zorder, .. }
-        | SeriesSpec::HexBin { zorder, .. }
-        | SeriesSpec::Stem { zorder, .. }
-        | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. }
-        | SeriesSpec::Barbs { zorder, .. }
-        | SeriesSpec::TriColor { zorder, .. }
-        | SeriesSpec::TriContour { zorder, .. } => *zorder,
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => 0,
-    }
-}
+pub(crate) use plotato_core::render_math::series_zorder;
 
 pub(super) fn tessellate_series_2d(
     sb: &mut SceneBuilder<'_>,
