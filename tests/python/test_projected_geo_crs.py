@@ -901,13 +901,15 @@ def test_blocker4_rotated_pole_wkt2_and_cf_not_geographic() -> None:
     crs_rot = CRS.from_cf(cf_rot)
     wkt2 = crs_rot.to_wkt()
 
+    expected_rot = "ROTATED_POLE:-162.000000000:39.250000000:0.000000000"
     assert _is_geographic_crs(wkt2) is False
     assert _is_geographic_crs(crs_rot) is False
     assert _is_geographic_crs(cf_rot) is False
-    assert parse_builtin_crs(wkt2) is None
-    assert parse_builtin_crs(crs_rot) is None
+    assert parse_builtin_crs(wkt2) == expected_rot
+    assert parse_builtin_crs(crs_rot) == expected_rot
+    assert parse_builtin_crs("EPSG:2056") is None
 
-    # Coordinates (0, 0) in rotated pole MUST map to (18.0, 50.75) via pyproj, NOT (0, 0)!
+    # Coordinates (0, 0) in rotated pole MUST map to (18.0, 50.75), NOT (0, 0)!
     for spec in (wkt2, crs_rot, cf_rot):
         lon, lat = reproject_coords_to_wgs84([0.0], [0.0], spec)
         assert abs(float(lon[0]) - 18.0) < 1e-4
