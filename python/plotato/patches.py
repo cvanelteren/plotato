@@ -1804,12 +1804,19 @@ def _extract_patch_style(patch: Any) -> dict[str, Any]:
 
 def _next_patch_idx(ax: Any) -> int | None:
     handle = getattr(ax, "_handle", None)
-    if handle is None or not hasattr(handle, "to_json"):
+    if handle is None or not (
+        hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json")
+    ):
         return None
     try:
         import json as _json
 
-        cur_spec = _json.loads(handle.to_json())
+        raw_json = (
+            handle.spec_meta_json()
+            if hasattr(handle, "spec_meta_json")
+            else handle.to_json()
+        )
+        cur_spec = _json.loads(raw_json)
         ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
         if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
             return len(ax_entry["patches"])
@@ -1820,12 +1827,19 @@ def _next_patch_idx(ax: Any) -> int | None:
 
 def _next_series_idx(ax: Any) -> int | None:
     handle = getattr(ax, "_handle", None)
-    if handle is None or not hasattr(handle, "to_json"):
+    if handle is None or not (
+        hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json")
+    ):
         return None
     try:
         import json as _json
 
-        cur_spec = _json.loads(handle.to_json())
+        raw_json = (
+            handle.spec_meta_json()
+            if hasattr(handle, "spec_meta_json")
+            else handle.to_json()
+        )
+        cur_spec = _json.loads(raw_json)
         ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
         if ax_entry is not None and isinstance(ax_entry.get("series"), list):
             return len(ax_entry["series"])
@@ -3417,6 +3431,193 @@ def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
     return dirty
 
 
+def sync_fancy_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
+    """Recompute live `FancyArrowPatch` geometry directly in Rust without full JSON round-trips."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return False
+    candidates = [
+        a for a in _collect_live_figure_axes(fig) if getattr(a, "_fancy_arrows", None)
+    ]
+    if not candidates:
+        return False
+
+    try:
+        import json as _json
+
+        layout_doc = _json.loads(fig_handle.layout_json())
+    except Exception:
+        return False
+
+    dirty = False
+    for ax in candidates:
+        if getattr(ax, "_handle", None) is not fig_handle:
+            continue
+        records = getattr(ax, "_fancy_arrows", None)
+        if not records:
+            continue
+        ax_id = int(ax._id)
+        state = _extract_cartesian_transform_state(spec_meta_doc, layout_doc, ax_id)
+        if state is None:
+            continue
+        ax_spec, _, _ = _find_axes_spec_and_host(spec_meta_doc, ax_id)
+        if ax_spec is None:
+            continue
+        series_list = ax_spec.get("series")
+        patches_list = ax_spec.get("patches")
+        ax_lay, host_lay, _ = _find_axes_layout_with_host(layout_doc, ax_id)
+        pb_ref = (
+            (host_lay.get("plot_box") if host_lay is not None else None)
+            or (ax_lay.get("plot_box") if ax_lay is not None else None)
+            or {}
+        )
+        cur_key = (
+            state["layout_key"],
+            round(float(layout_doc.get("figure_width_pt", 0.0)), 4),
+            round(float(layout_doc.get("figure_height_pt", 0.0)), 4),
+            round(float(pb_ref.get("x", 0.0)), 4),
+            round(float(pb_ref.get("y", 0.0)), 4),
+        )
+
+        for rec in records:
+            if rec.get("owner_handle") is not fig_handle:
+                continue
+            if rec.get("layout_key") == cur_key:
+                continue
+            geom = _compute_fancy_arrow_display_geometry(
+                pos_a=rec["pos_a"],
+                pos_b=rec["pos_b"],
+                is_axes_transform=rec["is_axes_transform"],
+                rad=rec["rad"],
+                head_a=rec["head_a"],
+                head_b=rec["head_b"],
+                filled=rec["filled"],
+                hl_pt=rec["hl_pt"],
+                hw_half_pt=rec["hw_half_pt"],
+                shrink_a=rec["shrink_a"],
+                shrink_b=rec["shrink_b"],
+                state=state,
+                transform=rec.get("transform"),
+                ax=ax,
+            )
+            if geom is None:
+                continue
+
+            if rec["mode"] == "straight_arrow":
+                sa_d = geom["sa_data"]
+                sb_d = geom["sb_data"]
+                mid_d = geom["mid_data"]
+                p_b = rec.get("arrow_b_patch_idx")
+                p_a = rec.get("arrow_a_patch_idx")
+                if (
+                    p_b is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_b < len(patches_list)
+                    and isinstance(patches_list[p_b], dict)
+                    and isinstance(patches_list[p_b].get("Arrow"), dict)
+                ):
+                    tail = mid_d if p_a is not None else sa_d
+                    if all(math.isfinite(v) for v in (*sb_d, *tail)):
+                        fig_handle.patch_patch_geometry(
+                            ax_id,
+                            int(p_b),
+                            arrow_xy=(float(sb_d[0]), float(sb_d[1])),
+                            arrow_xytext=(float(tail[0]), float(tail[1])),
+                        )
+                        dirty = True
+                if (
+                    p_a is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_a < len(patches_list)
+                    and isinstance(patches_list[p_a], dict)
+                    and isinstance(patches_list[p_a].get("Arrow"), dict)
+                ):
+                    tail = mid_d if p_b is not None else sb_d
+                    if all(math.isfinite(v) for v in (*sa_d, *tail)):
+                        fig_handle.patch_patch_geometry(
+                            ax_id,
+                            int(p_a),
+                            arrow_xy=(float(sa_d[0]), float(sa_d[1])),
+                            arrow_xytext=(float(tail[0]), float(tail[1])),
+                        )
+                        dirty = True
+            else:
+                s_idx = rec.get("shaft_series_idx")
+                shaft_d = geom["shaft_data"]
+                if (
+                    s_idx is not None
+                    and len(shaft_d) >= 2
+                    and isinstance(series_list, list)
+                    and 0 <= s_idx < len(series_list)
+                    and isinstance(series_list[s_idx], dict)
+                    and isinstance(series_list[s_idx].get("Line"), dict)
+                ):
+                    line_body = series_list[s_idx]["Line"]
+                    if (
+                        line_body.get("bounds_override") is not None
+                        or line_body.get("exclude_from_bounds") is True
+                    ) and all(
+                        math.isfinite(float(p[0])) and math.isfinite(float(p[1]))
+                        for p in shaft_d
+                    ):
+                        fig_handle.patch_series_data(
+                            ax_id,
+                            int(s_idx),
+                            x=[float(p[0]) for p in shaft_d],
+                            y=[float(p[1]) for p in shaft_d],
+                        )
+                        dirty = True
+
+                for key_patch, key_line, head_pts in (
+                    ("head_b_patch_idx", "head_b_series_idx", geom["head_b_data"]),
+                    ("head_a_patch_idx", "head_a_series_idx", geom["head_a_data"]),
+                ):
+                    if head_pts is None or len(head_pts) < 3:
+                        continue
+                    if not all(
+                        math.isfinite(float(p[0])) and math.isfinite(float(p[1]))
+                        for p in head_pts
+                    ):
+                        continue
+                    p_idx = rec.get(key_patch)
+                    if (
+                        p_idx is not None
+                        and isinstance(patches_list, list)
+                        and 0 <= p_idx < len(patches_list)
+                        and isinstance(patches_list[p_idx], dict)
+                        and isinstance(patches_list[p_idx].get("Polygon"), dict)
+                    ):
+                        poly_body = patches_list[p_idx]["Polygon"]
+                        if poly_body.get("exclude_from_bounds") is True:
+                            fig_handle.patch_patch_geometry(
+                                ax_id,
+                                int(p_idx),
+                                points=[[float(p[0]), float(p[1])] for p in head_pts],
+                            )
+                            dirty = True
+                    l_idx = rec.get(key_line)
+                    if (
+                        l_idx is not None
+                        and isinstance(series_list, list)
+                        and 0 <= l_idx < len(series_list)
+                        and isinstance(series_list[l_idx], dict)
+                        and isinstance(series_list[l_idx].get("Line"), dict)
+                    ):
+                        head_line_body = series_list[l_idx]["Line"]
+                        if head_line_body.get("exclude_from_bounds") is True:
+                            fig_handle.patch_series_data(
+                                ax_id,
+                                int(l_idx),
+                                x=[float(p[0]) for p in head_pts],
+                                y=[float(p[1]) for p in head_pts],
+                            )
+                            dirty = True
+
+            rec["layout_key"] = cur_key
+
+    return dirty
+
+
 def _fallback_cartesian_state(
     ax: Any,
     p_a: tuple[float, float],
@@ -3609,13 +3810,18 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
     handle = getattr(ax, "_handle", None)
     if (
         handle is not None
-        and hasattr(handle, "to_json")
+        and (hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json"))
         and hasattr(handle, "layout_json")
     ):
         try:
             import json as _json
 
-            cur_spec = _json.loads(handle.to_json())
+            raw_json = (
+                handle.spec_meta_json()
+                if hasattr(handle, "spec_meta_json")
+                else handle.to_json()
+            )
+            cur_spec = _json.loads(raw_json)
             ax_entry, _, _ = _find_axes_spec_and_host(cur_spec, int(ax._id))
             if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
                 patch_count_before = len(ax_entry["patches"])

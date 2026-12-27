@@ -274,7 +274,7 @@ class _FigureGuidesMixin:
             for idx, a in enumerate(self._axes):
                 cell_by_id[a._id] = (idx // self._ncols, idx % self._ncols, 1, 1)
         else:
-            parsed = json.loads(self._handle.to_json())
+            parsed = json.loads(self._handle.spec_meta_json())
             for ax_spec in parsed.get("axes", []):
                 c = ax_spec.get("cell", {})
                 cell_by_id[int(ax_spec["id"])] = (
@@ -509,7 +509,7 @@ class _FigureGuidesMixin:
         collected: list[dict[str, Any]] = []
         id_set = set(int(i) for i in axes_ids)
         try:
-            spec_doc = json.loads(self._handle.to_json())
+            spec_doc = json.loads(self._handle.spec_meta_json())
         except Exception:
             return collected
         custom_cmaps = (
@@ -581,13 +581,13 @@ class _FigureGuidesMixin:
             text_colors.get(k) for k in ("label", "title", "spec", "items")
         )
         emitted_idx = (
-            len(json.loads(self._handle.to_json()).get("guides", []))
+            len(json.loads(self._handle.spec_meta_json()).get("guides", []))
             if callbacks or has_text_colors
             else None
         )
         self._emit_legend_from_kw(target_key, kw)
         if emitted_idx is not None:
-            after_len = len(json.loads(self._handle.to_json()).get("guides", []))
+            after_len = len(json.loads(self._handle.spec_meta_json()).get("guides", []))
             if after_len > emitted_idx:
                 if has_text_colors:
                     from .legends import _apply_slot_text_colors
@@ -887,39 +887,106 @@ class _FigureGuidesMixin:
         if not self._axes:
             return
 
-        # Fast path: apply cheap in-place Rust fixups and check whether any Python-side
-        # metadata or complex layout rule actually requires a full JSON spec roundtrip.
-        py_needs_json = bool(
-            getattr(self, "_fancy_arrow_axes", None)
-            or getattr(self, "_custom_arrow_axes", None)
-            or getattr(self, "_blended_annotation_axes", None)
-            or getattr(self, "_transformed_patch_axes", None)
-        )
-        has_suptitle = bool(self._handle.has_suptitle())
-        for a in self._axes:
-            if py_needs_json:
-                break
-            meta = getattr(a, "_format_meta", None)
-            if isinstance(meta, dict):
-                if not has_suptitle:
+        # 1. Propagate suptitle/figtitle set via `ax.format(..., suptitle=...)` via typed setter
+        if not self._handle.has_suptitle():
+            for a in self._axes:
+                meta = getattr(a, "_format_meta", None)
+                if isinstance(meta, dict):
                     st = meta.get("suptitle", meta.get("figtitle"))
                     if st is not None and str(st):
-                        py_needs_json = True
+                        self._handle.set_suptitle(str(st))
                         break
-                if (
-                    meta.get("xticklabelloc") is not None
-                    or meta.get("yticklabelloc") is not None
-                    or "_raw_geo_labels" in meta
-                    or "_raw_geo_lonlabels" in meta
-                    or "_raw_geo_latlabels" in meta
-                ):
-                    py_needs_json = True
-                    break
-            if (
-                getattr(a, "_custom_arrows", None)
-                or getattr(a, "_fancy_arrows", None)
-                or getattr(a, "_blended_annotations", None)
-                or getattr(a, "_transformed_patches", None)
+
+        # 2. Propagate per-axes `xticklabelloc` / `yticklabelloc` via `spec_meta_json()` + typed `format_axes`
+        tick_label_loc_axes = [
+            a
+            for a in self._axes
+            if isinstance(getattr(a, "_format_meta", None), dict)
+            and (
+                a._format_meta.get("xticklabelloc") is not None
+                or a._format_meta.get("yticklabelloc") is not None
+            )
+        ]
+        if tick_label_loc_axes:
+            try:
+                meta_doc = json.loads(self._handle.spec_meta_json())
+            except Exception:
+                meta_doc = None
+            if isinstance(meta_doc, dict) and isinstance(meta_doc.get("axes"), list):
+                meta_by_id = {
+                    int(ax_s.get("id", -1)): ax_s
+                    for ax_s in meta_doc["axes"]
+                    if isinstance(ax_s, dict)
+                }
+                xtl_map = {
+                    "t": "top",
+                    "top": "top",
+                    "b": "bottom",
+                    "bottom": "bottom",
+                    "both": "both",
+                    "all": "both",
+                    "neither": "neither",
+                    "none": "neither",
+                    "off": "neither",
+                    "false": "neither",
+                    "": "neither",
+                }
+                ytl_map = {
+                    "l": "left",
+                    "left": "left",
+                    "r": "right",
+                    "right": "right",
+                    "both": "both",
+                    "all": "both",
+                    "neither": "neither",
+                    "none": "neither",
+                    "off": "neither",
+                    "false": "neither",
+                    "": "neither",
+                }
+                for a in tick_label_loc_axes:
+                    ax_spec = meta_by_id.get(int(a._id))
+                    if ax_spec is None:
+                        continue
+                    cfg = ax_spec.get("config") or {}
+                    meta = a._format_meta
+                    fmt_kw: dict[str, Any] = {}
+                    xtl = meta.get("xticklabelloc")
+                    if xtl is not None and cfg.get("xtick_label_loc") is None:
+                        xtl_s = (
+                            str(xtl).strip().lower()
+                            if not isinstance(xtl, bool)
+                            else ("bottom" if xtl else "neither")
+                        )
+                        mapped_x = xtl_map.get(xtl_s)
+                        if mapped_x is not None:
+                            fmt_kw["xtick_label_loc"] = mapped_x
+                            if mapped_x == "top" and cfg.get("x_tick_loc") is None:
+                                fmt_kw["x_tick_loc"] = "top"
+                    ytl = meta.get("yticklabelloc")
+                    if ytl is not None and cfg.get("ytick_label_loc") is None:
+                        ytl_s = (
+                            str(ytl).strip().lower()
+                            if not isinstance(ytl, bool)
+                            else ("left" if ytl else "neither")
+                        )
+                        mapped_y = ytl_map.get(ytl_s)
+                        if mapped_y is not None:
+                            fmt_kw["ytick_label_loc"] = mapped_y
+                            if mapped_y == "right" and cfg.get("y_tick_loc") is None:
+                                fmt_kw["y_tick_loc"] = "right"
+                    if fmt_kw:
+                        self._handle.format_axes(int(a._id), **fmt_kw)
+
+        # Fast path: apply cheap in-place Rust fixups and check whether sections 3..6
+        # (ABC / geo labels / sharing / panels / insets) require a JSON spec pass.
+        py_needs_json = False
+        for a in self._axes:
+            meta = getattr(a, "_format_meta", None)
+            if isinstance(meta, dict) and (
+                "_raw_geo_labels" in meta
+                or "_raw_geo_lonlabels" in meta
+                or "_raw_geo_latlabels" in meta
             ):
                 py_needs_json = True
                 break
@@ -936,9 +1003,49 @@ class _FigureGuidesMixin:
 
         is_mosaic = bool(self._grid is not None and self._grid._is_mosaic)
         rust_needs_json = bool(self._handle.apply_fast_render_sync(is_mosaic))
-        if not py_needs_json and not rust_needs_json:
-            return
+        if py_needs_json or rust_needs_json:
+            self._sync_complex_layout_rules_json()
 
+        # 7. Refresh custom styled arrows in place via `spec_meta_json()` + typed patch setters
+        if getattr(self, "_custom_arrow_axes", None) or any(
+            getattr(a, "_custom_arrows", None) for a in self._axes
+        ):
+            from .annotate_helpers import sync_custom_arrows_in_handle
+
+            arrow_meta_doc = json.loads(self._handle.spec_meta_json())
+            sync_custom_arrows_in_handle(self, arrow_meta_doc)
+
+        # 8. Refresh live FancyArrowPatch geometry in place via `spec_meta_json()` + typed patch setters
+        if getattr(self, "_fancy_arrow_axes", None) or any(
+            getattr(a, "_fancy_arrows", None) for a in self._axes
+        ):
+            from .patches import sync_fancy_arrows_in_handle
+
+            fa_meta_doc = json.loads(self._handle.spec_meta_json())
+            sync_fancy_arrows_in_handle(self, fa_meta_doc)
+
+        # 9. Refresh blended-transform annotations (get_xaxis_transform / get_yaxis_transform)
+        if getattr(self, "_blended_annotation_axes", None) or any(
+            getattr(a, "_blended_annotations", None) for a in self._axes
+        ):
+            from .annotate_helpers import sync_blended_annotations_in_spec
+
+            ba_spec_doc = json.loads(self._handle.to_json())
+            if sync_blended_annotations_in_spec(self, ba_spec_doc):
+                self._handle.restore_from_json(json.dumps(ba_spec_doc))
+
+        # 10. Refresh non-data-transform patches & lines (transAxes / transFigure / blended)
+        if getattr(self, "_transformed_patch_axes", None) or any(
+            getattr(a, "_transformed_patches", None) for a in self._axes
+        ):
+            from .patches import sync_transformed_patches_in_spec
+
+            tp_spec_doc = json.loads(self._handle.to_json())
+            if sync_transformed_patches_in_spec(self, tp_spec_doc):
+                self._handle.restore_from_json(json.dumps(tp_spec_doc))
+
+    def _sync_complex_layout_rules_json(self) -> None:
+        """Apply multi-axes ABC, geo-label, sharing, panel-clearance, and inset-margin rules."""
         try:
             spec_doc = json.loads(self._handle.to_json())
         except Exception:
@@ -951,80 +1058,6 @@ class _FigureGuidesMixin:
 
         ax_by_id: dict[int, Axes] = {a._id: a for a in self._axes}
         dirty = False
-
-        # 1. Propagate suptitle/figtitle set via `ax.format(..., suptitle=...)`
-        if spec_doc.get("suptitle") is None:
-            for a in self._axes:
-                meta = getattr(a, "_format_meta", None)
-                if isinstance(meta, dict):
-                    st = meta.get("suptitle", meta.get("figtitle"))
-                    if st is not None and str(st):
-                        spec_doc["suptitle"] = str(st)
-                        dirty = True
-                        break
-
-        # 2. Propagate per-axes `xticklabelloc` / `yticklabelloc` overrides without clobbering formatters
-        for ax_spec in axes_specs:
-            aid = int(ax_spec.get("id", -1))
-            ax_obj = ax_by_id.get(aid)
-            if ax_obj is None:
-                continue
-            meta = getattr(ax_obj, "_format_meta", None)
-            if not isinstance(meta, dict):
-                continue
-            cfg = ax_spec.setdefault("config", {})
-            xtl = meta.get("xticklabelloc")
-            if xtl is not None and cfg.get("xtick_label_loc") is None:
-                xtl_s = (
-                    str(xtl).strip().lower()
-                    if not isinstance(xtl, bool)
-                    else ("bottom" if xtl else "neither")
-                )
-                xtl_map = {
-                    "t": "Top",
-                    "top": "Top",
-                    "b": "Bottom",
-                    "bottom": "Bottom",
-                    "both": "Both",
-                    "all": "Both",
-                    "neither": "Neither",
-                    "none": "Neither",
-                    "off": "Neither",
-                    "false": "Neither",
-                    "": "Neither",
-                }
-                mapped_x = xtl_map.get(xtl_s)
-                if mapped_x is not None:
-                    cfg["xtick_label_loc"] = mapped_x
-                    if mapped_x == "Top" and cfg.get("x_tick_loc") is None:
-                        cfg["x_tick_loc"] = "Top"
-                    dirty = True
-            ytl = meta.get("yticklabelloc")
-            if ytl is not None and cfg.get("ytick_label_loc") is None:
-                ytl_s = (
-                    str(ytl).strip().lower()
-                    if not isinstance(ytl, bool)
-                    else ("left" if ytl else "neither")
-                )
-                ytl_map = {
-                    "l": "Left",
-                    "left": "Left",
-                    "r": "Right",
-                    "right": "Right",
-                    "both": "Both",
-                    "all": "Both",
-                    "neither": "Neither",
-                    "none": "Neither",
-                    "off": "Neither",
-                    "false": "Neither",
-                    "": "Neither",
-                }
-                mapped_y = ytl_map.get(ytl_s)
-                if mapped_y is not None:
-                    cfg["ytick_label_loc"] = mapped_y
-                    if mapped_y == "Right" and cfg.get("y_tick_loc") is None:
-                        cfg["y_tick_loc"] = "Right"
-                    dirty = True
 
         # 3. ABC deduplication (per-axes `abc="a."` -> `"a.", "b."`) & mosaic array-order ABC
         abc_cfg = spec_doc.get("abc")
@@ -1368,6 +1401,8 @@ class _FigureGuidesMixin:
 
             if sx_lvl >= 1:
                 for ax_spec in axes_specs:
+                    if ax_spec.get("projection", "Cartesian2D") != "Cartesian2D":
+                        continue
                     aid = int(ax_spec.get("id", -1))
                     if aid in bottom_ids:
                         continue
@@ -1385,6 +1420,11 @@ class _FigureGuidesMixin:
                         bspec = (
                             spec_by_id.get(best_bid) if best_bid is not None else None
                         )
+                        if (
+                            bspec is not None
+                            and bspec.get("projection", "Cartesian2D") != "Cartesian2D"
+                        ):
+                            continue
                         b_xl = (
                             (bspec.get("config") or {}).get("xlabel")
                             if bspec is not None
@@ -1400,6 +1440,8 @@ class _FigureGuidesMixin:
 
             if sy_lvl >= 1:
                 for ax_spec in axes_specs:
+                    if ax_spec.get("projection", "Cartesian2D") != "Cartesian2D":
+                        continue
                     aid = int(ax_spec.get("id", -1))
                     if aid in left_ids:
                         continue
@@ -1417,6 +1459,11 @@ class _FigureGuidesMixin:
                         lspec = (
                             spec_by_id.get(best_lid) if best_lid is not None else None
                         )
+                        if (
+                            lspec is not None
+                            and lspec.get("projection", "Cartesian2D") != "Cartesian2D"
+                        ):
+                            continue
                         l_yl = (
                             (lspec.get("config") or {}).get("ylabel")
                             if lspec is not None
@@ -1630,47 +1677,6 @@ class _FigureGuidesMixin:
 
         if dirty:
             self._handle.restore_from_json(json.dumps(spec_doc))
-
-        # 7. Refresh custom styled arrows in place without rebuilding the native handle
-        if getattr(self, "_custom_arrow_axes", None) or any(
-            getattr(a, "_custom_arrows", None) for a in self._axes
-        ):
-            from .annotate_helpers import sync_custom_arrows_in_spec
-
-            arrow_spec_doc = json.loads(self._handle.to_json())
-            if sync_custom_arrows_in_spec(self, arrow_spec_doc):
-                self._handle.restore_from_json(json.dumps(arrow_spec_doc))
-
-        # 8. Refresh live FancyArrowPatch geometry in place (handles resize, late limits,
-        # log/symlog scales, inverted axes, and exact arc-length shrinkA/shrinkB)
-        if getattr(self, "_fancy_arrow_axes", None) or any(
-            getattr(a, "_fancy_arrows", None) for a in self._axes
-        ):
-            from .patches import sync_fancy_arrows_in_spec
-
-            fa_spec_doc = json.loads(self._handle.to_json())
-            if sync_fancy_arrows_in_spec(self, fa_spec_doc):
-                self._handle.restore_from_json(json.dumps(fa_spec_doc))
-
-        # 9. Refresh blended-transform annotations (get_xaxis_transform / get_yaxis_transform)
-        if getattr(self, "_blended_annotation_axes", None) or any(
-            getattr(a, "_blended_annotations", None) for a in self._axes
-        ):
-            from .annotate_helpers import sync_blended_annotations_in_spec
-
-            ba_spec_doc = json.loads(self._handle.to_json())
-            if sync_blended_annotations_in_spec(self, ba_spec_doc):
-                self._handle.restore_from_json(json.dumps(ba_spec_doc))
-
-        # 10. Refresh non-data-transform patches & lines (transAxes / transFigure / blended)
-        if getattr(self, "_transformed_patch_axes", None) or any(
-            getattr(a, "_transformed_patches", None) for a in self._axes
-        ):
-            from .patches import sync_transformed_patches_in_spec
-
-            tp_spec_doc = json.loads(self._handle.to_json())
-            if sync_transformed_patches_in_spec(self, tp_spec_doc):
-                self._handle.restore_from_json(json.dumps(tp_spec_doc))
 
     def _collect_live_datashade_colormaps(self) -> list[str]:
         """Return `__datashade_*` colormap names referenced by queued guides and live datashade layer inputs."""

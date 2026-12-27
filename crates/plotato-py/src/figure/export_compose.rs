@@ -662,6 +662,90 @@ impl FigureHandle {
         Ok(())
     }
 
+    pub(super) fn impl_patch_patch_geometry(
+        &mut self,
+        axes_id: usize,
+        patch_idx: usize,
+        points: Option<&Bound<'_, PyAny>>,
+        arrow_xy: Option<(f64, f64)>,
+        arrow_xytext: Option<(f64, f64)>,
+    ) -> PyResult<()> {
+        let parsed_pts = match points {
+            Some(obj) => {
+                let pts = extract_points_2d(obj)?;
+                if pts.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+                    return Err(PyValueError::new_err(
+                        "patch_patch_geometry: 'points' contains non-finite values (NaN or Inf)",
+                    ));
+                }
+                Some(pts)
+            }
+            None => None,
+        };
+        if let Some((ax_x, ax_y)) = arrow_xy
+            && (!ax_x.is_finite() || !ax_y.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "patch_patch_geometry: 'arrow_xy' contains non-finite values",
+            ));
+        }
+        if let Some((tx, ty)) = arrow_xytext
+            && (!tx.is_finite() || !ty.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "patch_patch_geometry: 'arrow_xytext' contains non-finite values",
+            ));
+        }
+
+        let ax = self.axes_mut(axes_id)?;
+        let n_patches = ax.patches.len();
+        let patch = ax.patches.get_mut(patch_idx).ok_or_else(|| {
+            PyIndexError::new_err(format!(
+                "patch_idx {patch_idx} out of range for axes {axes_id} (has {n_patches} patches)"
+            ))
+        })?;
+
+        match patch {
+            PatchSpec::Polygon { points: dst, .. } => {
+                if arrow_xy.is_some() || arrow_xytext.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_patch_geometry: 'arrow_xy'/'arrow_xytext' are only valid for Arrow patches",
+                    ));
+                }
+                if let Some(pts) = parsed_pts {
+                    *dst = pts;
+                }
+            }
+            PatchSpec::Arrow { x, y, xytext, .. } => {
+                if parsed_pts.is_some() {
+                    return Err(PyValueError::new_err(
+                        "patch_patch_geometry: 'points' is only valid for Polygon patches",
+                    ));
+                }
+                if let Some((nx, ny)) = arrow_xy {
+                    *x = nx;
+                    *y = ny;
+                }
+                if let Some((tx, ty)) = arrow_xytext {
+                    *xytext = [tx, ty];
+                }
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "patch_patch_geometry does not support patch variant {:?}",
+                    std::mem::discriminant(other)
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn impl_spec_meta_json(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| serialize_spec_meta_json(spec))
+            .map_err(PyRuntimeError::new_err)
+    }
+
     pub(super) fn impl_axes_projection(&self, axes_id: usize) -> Option<&'static str> {
         let ax = self
             .spec
@@ -1476,5 +1560,765 @@ impl FigureHandle {
             out.push((color.to_hex(), clean_label));
         }
         Ok(out)
+    }
+}
+
+pub(crate) const SPEC_META_ONLY_MARKER: &str = "__plotato_meta_only__";
+
+pub(crate) fn reject_meta_only_spec(json: &str) -> Result<(), String> {
+    if json.contains(SPEC_META_ONLY_MARKER)
+        && let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(json)
+        && map
+            .get(SPEC_META_ONLY_MARKER)
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+    {
+        return Err(
+            "cannot deserialize or restore a stripped spec_meta_json() payload; use to_json() for full figure serialization"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn strip_series_meta(ser: &SeriesSpec) -> SeriesSpec {
+    match ser {
+        SeriesSpec::Line {
+            label,
+            color,
+            linewidth,
+            linestyle,
+            dash_pattern,
+            dash_offset,
+            capstyle,
+            marker,
+            markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
+            alpha,
+            step,
+            zorder,
+            bounds_override,
+            exclude_from_bounds,
+            ..
+        } => SeriesSpec::Line {
+            x: Vec::new(),
+            y: Vec::new(),
+            label: label.clone(),
+            color: *color,
+            linewidth: *linewidth,
+            linestyle: *linestyle,
+            dash_pattern: dash_pattern.clone(),
+            dash_offset: *dash_offset,
+            capstyle: *capstyle,
+            marker: *marker,
+            markersize: *markersize,
+            markerfacecolor: *markerfacecolor,
+            markeredgecolor: *markeredgecolor,
+            markeredgewidth: *markeredgewidth,
+            alpha: *alpha,
+            step: *step,
+            zorder: *zorder,
+            bounds_override: *bounds_override,
+            exclude_from_bounds: *exclude_from_bounds,
+        },
+        SeriesSpec::Scatter {
+            color,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            label,
+            zorder,
+            source_len,
+            ..
+        } => SeriesSpec::Scatter {
+            x: Vec::new(),
+            y: Vec::new(),
+            sizes: Vec::new(),
+            color: *color,
+            c_values: None,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            marker: *marker,
+            edgecolor: *edgecolor,
+            edgewidth: *edgewidth,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+            source_len: *source_len,
+            source_indices: None,
+        },
+        SeriesSpec::Bar {
+            width,
+            horizontal,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            label,
+            category_labels,
+            hatch,
+            zorder,
+            ..
+        } => SeriesSpec::Bar {
+            positions: Vec::new(),
+            heights: Vec::new(),
+            bottoms: None,
+            width: *width,
+            horizontal: *horizontal,
+            color: *color,
+            edgecolor: *edgecolor,
+            edgewidth: *edgewidth,
+            alpha: *alpha,
+            label: label.clone(),
+            category_labels: category_labels.clone(),
+            hatch: *hatch,
+            zorder: *zorder,
+        },
+        SeriesSpec::Histogram {
+            bins,
+            range,
+            density,
+            cumulative,
+            horizontal,
+            color,
+            edgecolor,
+            alpha,
+            label,
+            hatch,
+            zorder,
+            ..
+        } => SeriesSpec::Histogram {
+            values: Vec::new(),
+            bins: *bins,
+            range: *range,
+            density: *density,
+            cumulative: *cumulative,
+            horizontal: *horizontal,
+            color: *color,
+            edgecolor: *edgecolor,
+            alpha: *alpha,
+            label: label.clone(),
+            hatch: *hatch,
+            zorder: *zorder,
+        },
+        SeriesSpec::BoxPlot {
+            width,
+            horizontal,
+            show_fliers,
+            show_means,
+            color,
+            edgecolor,
+            alpha,
+            label,
+            hatch,
+            zorder,
+            ..
+        } => SeriesSpec::BoxPlot {
+            groups: Vec::new(),
+            positions: Vec::new(),
+            width: *width,
+            horizontal: *horizontal,
+            show_fliers: *show_fliers,
+            show_means: *show_means,
+            color: *color,
+            edgecolor: *edgecolor,
+            alpha: *alpha,
+            label: label.clone(),
+            hatch: *hatch,
+            zorder: *zorder,
+        },
+        SeriesSpec::ViolinPlot {
+            width,
+            horizontal,
+            side,
+            show_box,
+            show_median,
+            color,
+            edgecolor,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::ViolinPlot {
+            groups: Vec::new(),
+            positions: Vec::new(),
+            width: *width,
+            horizontal: *horizontal,
+            side: *side,
+            show_box: *show_box,
+            show_median: *show_median,
+            color: *color,
+            edgecolor: *edgecolor,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::FillBetween {
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            label,
+            hatch,
+            zorder,
+            ..
+        } => SeriesSpec::FillBetween {
+            x: Vec::new(),
+            y1: Vec::new(),
+            y2: Vec::new(),
+            color: *color,
+            alpha: *alpha,
+            edgecolor: *edgecolor,
+            edgewidth: *edgewidth,
+            label: label.clone(),
+            hatch: *hatch,
+            zorder: *zorder,
+        },
+        SeriesSpec::ErrorBar {
+            color,
+            ecolor,
+            linewidth,
+            elinewidth,
+            capsize,
+            capthick,
+            marker,
+            markersize,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::ErrorBar {
+            x: Vec::new(),
+            y: Vec::new(),
+            xerr: None,
+            yerr: None,
+            xerr_low: None,
+            yerr_low: None,
+            color: *color,
+            ecolor: *ecolor,
+            linewidth: *linewidth,
+            elinewidth: *elinewidth,
+            capsize: *capsize,
+            capthick: *capthick,
+            marker: *marker,
+            markersize: *markersize,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Image {
+            nrows,
+            ncols,
+            extent,
+            colormap,
+            vmin,
+            vmax,
+            origin_lower,
+            interpolation,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::Image {
+            data: Vec::new(),
+            nrows: *nrows,
+            ncols: *ncols,
+            extent: *extent,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            origin_lower: *origin_lower,
+            interpolation: *interpolation,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::GeoRaster {
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            label,
+            zorder,
+            source_crs,
+            affine,
+            ..
+        } => SeriesSpec::GeoRaster {
+            values: Vec::new(),
+            rgba: None,
+            nrows: *nrows,
+            ncols: *ncols,
+            x_bounds: *x_bounds,
+            y_bounds: *y_bounds,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            interpolation: *interpolation,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+            source_crs: source_crs.clone(),
+            affine: *affine,
+        },
+        SeriesSpec::QuadMesh {
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::QuadMesh {
+            x_edges: Vec::new(),
+            y_edges: Vec::new(),
+            z: Vec::new(),
+            nrows: *nrows,
+            ncols: *ncols,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            alpha: *alpha,
+            edgecolor: *edgecolor,
+            linewidth: *linewidth,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::GeoMesh {
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::GeoMesh {
+            lons: Vec::new(),
+            lats: Vec::new(),
+            cell_offsets: Vec::new(),
+            values: Vec::new(),
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            alpha: *alpha,
+            edgecolor: *edgecolor,
+            linewidth: *linewidth,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Contour {
+            nrows,
+            ncols,
+            levels,
+            filled,
+            extend,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            linestyles,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::Contour {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            nrows: *nrows,
+            ncols: *ncols,
+            levels: levels.clone(),
+            filled: *filled,
+            extend: *extend,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            linewidth: *linewidth,
+            linestyles: linestyles.clone(),
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Quiver {
+            color,
+            scale,
+            linewidth,
+            head_length,
+            head_width,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::Quiver {
+            x: Vec::new(),
+            y: Vec::new(),
+            u: Vec::new(),
+            v: Vec::new(),
+            color: *color,
+            scale: *scale,
+            linewidth: *linewidth,
+            head_length: *head_length,
+            head_width: *head_width,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Surface3D {
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            wireframe,
+            alpha,
+            label,
+            ..
+        } => SeriesSpec::Surface3D {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            nrows: *nrows,
+            ncols: *ncols,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            wireframe: *wireframe,
+            alpha: *alpha,
+            label: label.clone(),
+            vertex_colors: None,
+        },
+        SeriesSpec::Scatter3D {
+            color,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            label,
+            ..
+        } => SeriesSpec::Scatter3D {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            sizes: Vec::new(),
+            color: *color,
+            c_values: None,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            alpha: *alpha,
+            label: label.clone(),
+        },
+        SeriesSpec::Line3D {
+            color,
+            linewidth,
+            alpha,
+            label,
+            ..
+        } => SeriesSpec::Line3D {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            color: *color,
+            linewidth: *linewidth,
+            alpha: *alpha,
+            label: label.clone(),
+        },
+        SeriesSpec::Mesh3D {
+            face_color,
+            alpha,
+            label,
+            ..
+        } => SeriesSpec::Mesh3D {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            vertex_colors: None,
+            face_color: *face_color,
+            alpha: *alpha,
+            label: label.clone(),
+        },
+        SeriesSpec::HexBin {
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::HexBin {
+            x: Vec::new(),
+            y: Vec::new(),
+            gridsize: *gridsize,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            norm: norm.clone(),
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Stem {
+            baseline,
+            line_color,
+            marker_color,
+            linewidth,
+            markersize,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::Stem {
+            x: Vec::new(),
+            y: Vec::new(),
+            baseline: *baseline,
+            line_color: *line_color,
+            marker_color: *marker_color,
+            linewidth: *linewidth,
+            markersize: *markersize,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::Pie {
+            labels,
+            colors,
+            start_angle_deg,
+            show_pct,
+            alpha,
+            zorder,
+            ..
+        } => SeriesSpec::Pie {
+            values: Vec::new(),
+            labels: labels.clone(),
+            colors: colors.clone(),
+            explode: Vec::new(),
+            start_angle_deg: *start_angle_deg,
+            show_pct: *show_pct,
+            alpha: *alpha,
+            zorder: *zorder,
+        },
+        SeriesSpec::StreamPlot {
+            nrows,
+            ncols,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            label,
+            zorder,
+            vmin,
+            vmax,
+            linewidth_range,
+            ..
+        } => SeriesSpec::StreamPlot {
+            x: Vec::new(),
+            y: Vec::new(),
+            u: Vec::new(),
+            v: Vec::new(),
+            nrows: *nrows,
+            ncols: *ncols,
+            density: *density,
+            color: *color,
+            colormap: colormap.clone(),
+            linewidth: *linewidth,
+            arrow_size: *arrow_size,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+            vmin: *vmin,
+            vmax: *vmax,
+            linewidth_range: *linewidth_range,
+            linewidth_field: None,
+        },
+        SeriesSpec::Barbs {
+            color,
+            length_pt,
+            linewidth,
+            alpha,
+            label,
+            zorder,
+            increments,
+            flip_barb,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => SeriesSpec::Barbs {
+            x: Vec::new(),
+            y: Vec::new(),
+            u: Vec::new(),
+            v: Vec::new(),
+            color: *color,
+            length_pt: *length_pt,
+            linewidth: *linewidth,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+            increments: *increments,
+            flip_barb: flip_barb.clone(),
+            c_values: None,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+        },
+        SeriesSpec::TriColor {
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::TriColor {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            triangles: None,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            edgecolor: *edgecolor,
+            edgewidth: *edgewidth,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+        SeriesSpec::TriContour {
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            label,
+            zorder,
+            ..
+        } => SeriesSpec::TriContour {
+            x: Vec::new(),
+            y: Vec::new(),
+            z: Vec::new(),
+            triangles: None,
+            levels: levels.clone(),
+            filled: *filled,
+            colormap: colormap.clone(),
+            vmin: *vmin,
+            vmax: *vmax,
+            linewidth: *linewidth,
+            alpha: *alpha,
+            label: label.clone(),
+            zorder: *zorder,
+        },
+    }
+}
+
+fn strip_axes_meta(ax: &AxesSpec) -> AxesSpec {
+    AxesSpec {
+        id: ax.id,
+        cell: ax.cell,
+        projection: ax.projection.clone(),
+        config: ax.config.clone(),
+        series: ax.series.iter().map(strip_series_meta).collect(),
+        annotations: ax.annotations.clone(),
+        panels: ax
+            .panels
+            .iter()
+            .map(|p| PanelSpec {
+                side: p.side,
+                width_pt: p.width_pt,
+                pad_pt: p.pad_pt,
+                axes: Box::new(strip_axes_meta(&p.axes)),
+                share: p.share,
+            })
+            .collect(),
+        twin_x: ax.twin_x.as_deref().map(|t| Box::new(strip_axes_meta(t))),
+        twin_y: ax.twin_y.as_deref().map(|t| Box::new(strip_axes_meta(t))),
+        extra_twins: ax.extra_twins.iter().map(strip_axes_meta).collect(),
+        twin_kind: ax.twin_kind,
+        patches: ax.patches.clone(),
+        insets: ax
+            .insets
+            .iter()
+            .map(|ins| InsetSpec {
+                bounds_frac: ins.bounds_frac,
+                bounds_in_figure: ins.bounds_in_figure,
+                is_figure_artist_overlay: ins.is_figure_artist_overlay,
+                is_positioned_axes: ins.is_positioned_axes,
+                indicate_zoom: ins.indicate_zoom,
+                indicator_color: ins.indicator_color,
+                indicator_linewidth: ins.indicator_linewidth,
+                indicator_facecolor: ins.indicator_facecolor,
+                indicator_dashed: ins.indicator_dashed,
+                axes: Box::new(strip_axes_meta(&ins.axes)),
+            })
+            .collect(),
+        external_image: ax.external_image.clone(),
+        share_group_x: ax.share_group_x,
+        share_group_y: ax.share_group_y,
+    }
+}
+
+fn strip_figure_spec_meta(spec: &FigureSpec) -> FigureSpec {
+    FigureSpec {
+        spec_version: spec.spec_version.clone(),
+        schema_version: spec.schema_version,
+        theme: spec.theme.clone(),
+        size_in: spec.size_in,
+        dpi: spec.dpi,
+        grid: spec.grid.clone(),
+        axes: spec.axes.iter().map(strip_axes_meta).collect(),
+        guides: spec.guides.clone(),
+        suptitle: spec.suptitle.clone(),
+        suptitle_color: spec.suptitle_color,
+        suptitle_x: spec.suptitle_x,
+        suptitle_y: spec.suptitle_y,
+        suptitle_ha: spec.suptitle_ha,
+        suptitle_va: spec.suptitle_va,
+        abc: spec.abc.clone(),
+        annotations: spec.annotations.clone(),
+        custom_colormaps: spec.custom_colormaps.clone(),
+        theme_override: spec.theme_override.clone(),
+        text_mode: spec.text_mode,
+        typst_preamble: spec.typst_preamble.clone(),
+    }
+}
+
+fn serialize_spec_meta_json(spec: &FigureSpec) -> Result<String, String> {
+    let stripped = strip_figure_spec_meta(spec);
+    let raw = serde_json::to_string(&stripped).map_err(|e| e.to_string())?;
+    let mut out = String::with_capacity(raw.len() + SPEC_META_ONLY_MARKER.len() + 12);
+    if let Some(rest) = raw.strip_prefix('{') {
+        out.push_str("{\"");
+        out.push_str(SPEC_META_ONLY_MARKER);
+        out.push_str("\":true");
+        if !rest.starts_with('}') {
+            out.push(',');
+        }
+        out.push_str(rest);
+        Ok(out)
+    } else {
+        Err("serialized FigureSpec did not produce a JSON object".to_string())
     }
 }

@@ -360,6 +360,7 @@ _LIVE_MUTATING_PREFIXES: tuple[str, ...] = (
     "clear_",
     "remove_",
     "update_",
+    "patch_",
     "create_",
     "apply_",
     "register_",
@@ -732,7 +733,7 @@ class Figure(_FigureMixinBase):
         override = self._handle.get_figure_facecolor_override()
         if override is not None:
             return str(override)
-        spec_theme = json.loads(self._handle.to_json()).get("theme")
+        spec_theme = json.loads(self._handle.spec_meta_json()).get("theme")
         if isinstance(spec_theme, dict):
             fc = spec_theme.get("figure_facecolor")
             if isinstance(fc, dict):
@@ -1019,7 +1020,7 @@ class Figure(_FigureMixinBase):
         except Exception:
             pass
         try:
-            sz = json.loads(self._handle.to_json()).get("size_in")
+            sz = json.loads(self._handle.spec_meta_json()).get("size_in")
             if isinstance(sz, (list, tuple)) and len(sz) == 2:
                 return (float(sz[0]), float(sz[1]))
         except Exception:
@@ -1156,7 +1157,7 @@ class Figure(_FigureMixinBase):
         """Return a `GridSpec` representing this figure's grid geometry and spacing."""
         from .gridspec import GridSpec
 
-        grid = json.loads(self._handle.to_json()).get("grid", {})
+        grid = json.loads(self._handle.spec_meta_json()).get("grid", {})
         wr = grid.get("width_ratios")
         hr = grid.get("height_ratios")
         w_ratios = wr if isinstance(wr, list) and len(wr) == self._ncols else None
@@ -1188,7 +1189,7 @@ class Figure(_FigureMixinBase):
 
     def get_axis_sharing(self) -> tuple[int, int]:
         """Return `(sharex, sharey)` sharing levels (0..4)."""
-        grid = json.loads(self._handle.to_json()).get("grid", {})
+        grid = json.loads(self._handle.spec_meta_json()).get("grid", {})
         mode_map = {"None": 0, "Auto": 3, "All": 3, "Row": 3, "Col": 3}
         sx_lvl = grid.get("share_x_level")
         sy_lvl = grid.get("share_y_level")
@@ -1570,7 +1571,7 @@ class Figure(_FigureMixinBase):
 
         sp_kw: dict[str, Any] = dict(self._figure_defaults)
         sp_kw.update(kwargs)
-        spec_doc = json.loads(self._handle.to_json())
+        spec_doc = json.loads(self._handle.spec_meta_json())
         if "dpi" not in sp_kw and "dpi" in spec_doc:
             sp_kw["dpi"] = spec_doc["dpi"]
         if "backend" not in sp_kw and self._backend is not None:
@@ -2066,7 +2067,7 @@ class Figure(_FigureMixinBase):
                     else (str(rc["abcloc"]) if rc.is_explicit("abcloc") else None),
                 )
         elif eff_abcloc is not None:
-            existing_abc = json.loads(self._handle.to_json()).get("abc")
+            existing_abc = json.loads(self._handle.spec_meta_json()).get("abc")
             if isinstance(existing_abc, dict) and existing_abc.get("style"):
                 self._handle.set_abc(str(existing_abc["style"]), str(eff_abcloc))
 
@@ -2207,7 +2208,7 @@ class Figure(_FigureMixinBase):
             base_ip = ip_pt if ip_pt is not None else self._innerpad_pt
             if base_ip is None:
                 base_ip = float(
-                    json.loads(self._handle.to_json())
+                    json.loads(self._handle.spec_meta_json())
                     .get("grid", {})
                     .get("inner_pad_pt", 0.0)
                 )
@@ -2225,7 +2226,7 @@ class Figure(_FigureMixinBase):
             base_ip = ip_pt if ip_pt is not None else self._innerpad_pt
             if base_ip is None:
                 base_ip = float(
-                    json.loads(self._handle.to_json())
+                    json.loads(self._handle.spec_meta_json())
                     .get("grid", {})
                     .get("inner_pad_pt", 0.0)
                 )

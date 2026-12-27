@@ -324,7 +324,7 @@ def _apply_default_axis_labels(
     ylabel: str | None = None,
 ) -> None:
     try:
-        ax_spec = _find_axes_spec(json.loads(handle.to_json()), axes_id)
+        ax_spec = _find_axes_spec(json.loads(handle.spec_meta_json()), axes_id)
         cfg = ax_spec.get("config", {}) if isinstance(ax_spec, dict) else {}
         ex_x, ex_y = cfg.get("xlabel"), cfg.get("ylabel")
     except (AttributeError, KeyError, IndexError, TypeError, ValueError):

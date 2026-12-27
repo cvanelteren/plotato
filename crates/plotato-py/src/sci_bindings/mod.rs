@@ -373,14 +373,11 @@ pub fn hierarchical_cluster_py(
     method: &str,
 ) -> PyResult<Py<PyAny>> {
     let (flat, n_rows, n_cols) = extract_2d_f64(data)?;
-    let layout = hierarchical_cluster(
-        &flat,
-        n_rows,
-        n_cols,
-        DistanceMetric::from_name(metric).map_err(core_err)?,
-        LinkageMethod::from_name(method).map_err(core_err)?,
-    )
-    .map_err(core_err)?;
+    let dist_metric = DistanceMetric::from_name(metric).map_err(core_err)?;
+    let linkage = LinkageMethod::from_name(method).map_err(core_err)?;
+    let layout = py
+        .detach(|| hierarchical_cluster(&flat, n_rows, n_cols, dist_metric, linkage))
+        .map_err(core_err)?;
     py_dict_obj!(py, {
         "leaf_order" => layout.leaf_order,
         "segments" => layout.segments,

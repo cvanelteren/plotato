@@ -205,12 +205,17 @@ def _get_layout_metrics_pt(
     if (
         (fig_w_pt is None or fig_h_pt is None)
         and handle is not None
-        and hasattr(handle, "to_json")
+        and (hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json"))
     ):
         with contextlib.suppress(
             TypeError, ValueError, KeyError, AttributeError, RuntimeError
         ):
-            spec = json.loads(handle.to_json())
+            raw_json = (
+                handle.spec_meta_json()
+                if hasattr(handle, "spec_meta_json")
+                else handle.to_json()
+            )
+            spec = json.loads(raw_json)
             sz = spec.get("size_in")
             if isinstance(sz, (list, tuple)) and len(sz) == 2:
                 w_in, h_in = float(sz[0]), float(sz[1])
@@ -257,13 +262,22 @@ def _get_axes_scale_and_inversion(ax: Any) -> tuple[Any, Any, bool, bool]:
     invert_y = bool(getattr(ax, "_invert_y", False))
     handle = getattr(ax, "_handle", None)
     axes_id = getattr(ax, "_id", None)
-    if handle is not None and axes_id is not None and hasattr(handle, "to_json"):
+    if (
+        handle is not None
+        and axes_id is not None
+        and (hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json"))
+    ):
         with contextlib.suppress(
             TypeError, ValueError, KeyError, AttributeError, RuntimeError
         ):
             from .patches import _find_axes_spec_and_host
 
-            spec_doc = json.loads(handle.to_json())
+            raw_json = (
+                handle.spec_meta_json()
+                if hasattr(handle, "spec_meta_json")
+                else handle.to_json()
+            )
+            spec_doc = json.loads(raw_json)
             ax_spec, host_spec, tw_kind = _find_axes_spec_and_host(
                 spec_doc, int(axes_id)
             )
@@ -957,7 +971,11 @@ def _active_font_family_for_axes(
     doc = spec_doc
     if doc is None:
         with contextlib.suppress(Exception):
-            doc = json.loads(ax._handle.to_json())
+            h = ax._handle
+            raw_json = (
+                h.spec_meta_json() if hasattr(h, "spec_meta_json") else h.to_json()
+            )
+            doc = json.loads(raw_json)
     if isinstance(doc, Mapping):
         t_ov = doc.get("theme_override")
         if isinstance(t_ov, Mapping):
@@ -1663,6 +1681,126 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
     return dirty
 
 
+def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
+    """Recompute custom styled-arrow shaft/head geometry directly in Rust without JSON round-trips."""
+    tracked_axes = _collect_custom_arrow_axes(fig)
+    if not tracked_axes:
+        return False
+
+    try:
+        layout = json.loads(fig._handle.layout_json())
+    except Exception:
+        return False
+
+    dirty = False
+    for ax in tracked_axes:
+        records = getattr(ax, "_custom_arrows", None)
+        if not records:
+            continue
+        ax_id = int(ax._id)
+        ax_lay = _find_axes_layout(layout, ax_id)
+        if ax_lay is None or not isinstance(ax_lay.get("plot_box"), Mapping):
+            continue
+        pb = ax_lay["plot_box"]
+        width_pt = float(pb.get("width", 0.0))
+        height_pt = float(pb.get("height", 0.0))
+        if not (
+            math.isfinite(width_pt)
+            and width_pt > 0.0
+            and math.isfinite(height_pt)
+            and height_pt > 0.0
+        ):
+            continue
+        (x0, x1), (y0, y1) = _get_axes_bounds(ax)
+        active_ff = _active_font_family_for_axes(ax, spec_meta_doc)
+        active_tm = _active_text_mode_for_axes(ax, spec_meta_doc)
+        cur_key = (
+            round(width_pt, 4),
+            round(height_pt, 4),
+            round(x0, 9),
+            round(x1, 9),
+            round(y0, 9),
+            round(y1, 9),
+            active_ff,
+            active_tm,
+        )
+        ax_spec = _find_axes_spec_entry(spec_meta_doc, ax_id)
+        if ax_spec is None:
+            continue
+        series_list = ax_spec.get("series")
+        patches_list = ax_spec.get("patches")
+
+        for rec in records:
+            if rec.get("layout_key") == cur_key:
+                continue
+            sync_geom_args = dict(rec["geom_args"])
+            sync_geom_args["font_family"] = active_ff
+            sync_geom_args["text_mode"] = active_tm
+            shaft_data, end_head_data, start_head_data, _, _ = (
+                _compute_custom_arrow_geometry(
+                    x0=x0,
+                    x1=x1,
+                    y0=y0,
+                    y1=y1,
+                    width_pt=width_pt,
+                    height_pt=height_pt,
+                    **sync_geom_args,
+                )
+            )
+            s_idx = rec.get("series_idx")
+            if (
+                s_idx is not None
+                and isinstance(series_list, list)
+                and 0 <= s_idx < len(series_list)
+                and isinstance(series_list[s_idx], dict)
+                and isinstance(series_list[s_idx].get("Line"), dict)
+            ):
+                if (
+                    shaft_data is not None
+                    and shaft_data.shape[0] >= 2
+                    and bool(np.all(np.isfinite(shaft_data)))
+                ):
+                    fig._handle.patch_series_data(
+                        ax_id,
+                        int(s_idx),
+                        x=np.ascontiguousarray(shaft_data[:, 0], dtype=np.float64),
+                        y=np.ascontiguousarray(shaft_data[:, 1], dtype=np.float64),
+                    )
+                else:
+                    fig._handle.patch_series_data(ax_id, int(s_idx), x=[], y=[])
+                dirty = True
+
+            for p_key, head_pts in (
+                ("end_patch_idx", end_head_data),
+                ("start_patch_idx", start_head_data),
+            ):
+                p_idx = rec.get(p_key)
+                if (
+                    p_idx is not None
+                    and isinstance(patches_list, list)
+                    and 0 <= p_idx < len(patches_list)
+                    and isinstance(patches_list[p_idx], dict)
+                    and isinstance(patches_list[p_idx].get("Polygon"), dict)
+                ):
+                    if (
+                        head_pts is not None
+                        and head_pts.shape[0] >= 3
+                        and bool(np.all(np.isfinite(head_pts)))
+                    ):
+                        fig._handle.patch_patch_geometry(
+                            ax_id,
+                            int(p_idx),
+                            points=np.ascontiguousarray(head_pts, dtype=np.float64),
+                        )
+                    else:
+                        fig._handle.patch_patch_geometry(ax_id, int(p_idx), points=[])
+                    dirty = True
+
+            rec["layout_key"] = cur_key
+
+    return dirty
+
+
 def draw_styled_arrow(
     ax: Any,
     xy: Sequence[float],
@@ -1977,7 +2115,11 @@ def draw_styled_arrow(
     patch_count_before: int | None = None
     if end_head_data is not None or start_head_data is not None:
         with contextlib.suppress(Exception):
-            cur_spec = json.loads(ax._handle.to_json())
+            h = ax._handle
+            raw_json = (
+                h.spec_meta_json() if hasattr(h, "spec_meta_json") else h.to_json()
+            )
+            cur_spec = json.loads(raw_json)
             ax_entry = _find_axes_spec_entry(cur_spec, int(ax._id))
             if ax_entry is not None and isinstance(ax_entry.get("patches"), list):
                 patch_count_before = len(ax_entry["patches"])

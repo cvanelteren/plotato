@@ -785,7 +785,7 @@ def _ensure_risk_table_left_margin(
     if not row_labels:
         return
     try:
-        spec_doc = json.loads(fig._handle.to_json())
+        spec_doc = json.loads(fig._handle.spec_meta_json())
     except (json.JSONDecodeError, RuntimeError, TypeError, ValueError):
         return
     grid_doc = spec_doc.get("grid") or {}

@@ -315,7 +315,7 @@ def _normalize_y_segments_top_to_bottom(
 
 def _resolve_figure_cycle_colors(fig: Figure) -> list[str]:
     try:
-        spec_doc = json.loads(fig._handle.to_json())
+        spec_doc = json.loads(fig._handle.spec_meta_json())
     except (TypeError, ValueError, RuntimeError):
         return list(_DEFAULT_CYCLE_HEX)
     axes_list = spec_doc.get("axes") or []
@@ -584,7 +584,7 @@ def _apply_custom_tilt_slashes(
     fs = _resolve_slash_font_size(slash_d)
     if fs is None:
         return
-    spec_doc = json.loads(handle.to_json())
+    spec_doc = json.loads(handle.spec_meta_json())
     theme_doc = spec_doc.get("theme") or {}
     default_spines = theme_doc.get("axes_spines") or {
         "left": True,
@@ -695,7 +695,7 @@ def _configure_grid_broken_axes(
 def _snapshot_axes_annotations(
     handle: Any, axs: AxesGrid
 ) -> dict[int, list[dict[str, Any]]]:
-    spec_doc = json.loads(handle.to_json())
+    spec_doc = json.loads(handle.spec_meta_json())
     out: dict[int, list[dict[str, Any]]] = {}
     for ax in axs.flat:
         ax_doc = _find_ax_spec_by_id(spec_doc, ax._id)
@@ -2341,7 +2341,7 @@ class BrokenAxes:
     def _clear_owned_slashes(self) -> None:
         if not any(self._owned_slashes.values()):
             return
-        spec_doc = json.loads(self.fig._handle.to_json())
+        spec_doc = json.loads(self.fig._handle.spec_meta_json())
         for ax in self.axs.flat:
             owned = self._owned_slashes.get(ax._id)
             if not owned:

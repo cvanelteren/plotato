@@ -239,7 +239,7 @@ class WcsAxisCoord:
         try:
             import json as _json
 
-            spec = _json.loads(self._axes._handle.to_json())
+            spec = _json.loads(self._axes._handle.spec_meta_json())
             ax_entry = None
             for item in spec.get("axes", ()):
                 if int(item.get("id", -1)) == self._axes._id:

@@ -348,10 +348,10 @@ class TestExternalOverlayAuditFixes:
 
         monkeypatch.setattr(fig, "to_json", counted_to_json)
 
-        # apply_theme=True, dpi=None -> at most 1 to_json() call (previously 2)
+        # apply_theme=True, dpi=None -> 0 to_json() calls (uses _handle.spec_meta_json())
         with matplotlib_axes_context(ax, apply_theme=True, dpi=None) as mpl_ax:
             mpl_ax.plot([0, 1], [0, 1])
-        assert calls == 1
+        assert calls == 0
         assert fig._external_slots[ax._id].dpi == pytest.approx(120.0)
 
         # apply_theme=False, dpi=None -> 0 to_json() calls (uses _handle.dpi())

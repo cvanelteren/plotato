@@ -222,8 +222,8 @@ def init_ternary_axes(
             x1, y1 = barycentric_to_cartesian([f, f], [1.0 - f, 0.0], [0.0, 1.0 - f])
             ax._handle.add_line(
                 ax._id,
-                x1.tolist(),
-                y1.tolist(),
+                x1,
+                y1,
                 color=grid_col,
                 linewidth=0.65,
                 linestyle="--",
@@ -234,8 +234,8 @@ def init_ternary_axes(
             x2, y2 = barycentric_to_cartesian([1.0 - f, 0.0], [f, f], [0.0, 1.0 - f])
             ax._handle.add_line(
                 ax._id,
-                x2.tolist(),
-                y2.tolist(),
+                x2,
+                y2,
                 color=grid_col,
                 linewidth=0.65,
                 linestyle="--",
@@ -246,8 +246,8 @@ def init_ternary_axes(
             x3, y3 = barycentric_to_cartesian([1.0 - f, 0.0], [0.0, 1.0 - f], [f, f])
             ax._handle.add_line(
                 ax._id,
-                x3.tolist(),
-                y3.tolist(),
+                x3,
+                y3,
                 color=grid_col,
                 linewidth=0.65,
                 linestyle="--",

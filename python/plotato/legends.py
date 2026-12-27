@@ -1097,9 +1097,16 @@ def _resolve_entry_color_with_alpha(color: Any, alpha: float) -> str:
 def _resolve_target_cycle(target: Any, axes_id: int | None = None) -> Cycle:
     """Resolve the active color cycle for `target` (respecting axes/theme overrides)."""
     handle = getattr(target, "_handle", None)
-    if handle is not None and hasattr(handle, "to_json"):
+    if handle is not None and (
+        hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json")
+    ):
         try:
-            spec = json.loads(handle.to_json())
+            raw_json = (
+                handle.spec_meta_json()
+                if hasattr(handle, "spec_meta_json")
+                else handle.to_json()
+            )
+            spec = json.loads(raw_json)
             if axes_id is not None:
                 for ax in spec.get("axes", ()):
                     if int(ax.get("id", -1)) == axes_id:
@@ -2365,7 +2372,11 @@ def _resolve_artist_handle_from_spec(
     ax = getattr(h, "_ax", None)
     handle = getattr(ax, "_handle", None) if ax is not None else None
     ax_id = getattr(ax, "_id", None) if ax is not None else None
-    if handle is None or ax_id is None or not hasattr(handle, "to_json"):
+    if (
+        handle is None
+        or ax_id is None
+        or not (hasattr(handle, "spec_meta_json") or hasattr(handle, "to_json"))
+    ):
         return {}
 
     docs_cache = figure_spec_cache.setdefault("docs", {})
@@ -2373,7 +2384,12 @@ def _resolve_artist_handle_from_spec(
     spec_doc = docs_cache.get(handle_key)
     if spec_doc is None:
         try:
-            spec_doc = json.loads(handle.to_json())
+            raw_json = (
+                handle.spec_meta_json()
+                if hasattr(handle, "spec_meta_json")
+                else handle.to_json()
+            )
+            spec_doc = json.loads(raw_json)
         except Exception:
             spec_doc = {}
         docs_cache[handle_key] = spec_doc

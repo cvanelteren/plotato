@@ -130,32 +130,43 @@ impl FigureHandle {
             clamp_to_box,
         };
 
-        let layout_geom = solve_layout(&self.spec)
-            .ok()
-            .and_then(|layout| find_axes_layout_geom_py(&layout.axes, axes_id));
-
         let fallback_size = self
             .spec
             .size_in
             .map(|(w, h)| ((w * 72.0 * 0.78).max(72.0), (h * 72.0 * 0.75).max(72.0)))
             .unwrap_or((240.0, 180.0));
 
-        let ax = self.axes_mut(axes_id)?;
-        let placed = if let Some((pb, xb, yb)) = layout_geom
-            && pb.width > 1.0
-            && pb.height > 1.0
-        {
-            apply_adjust_text_with_bounds(ax, &inputs, &obs_pts, xb, yb, pb.width, pb.height, &cfg)
-        } else {
-            apply_adjust_text(
-                ax,
-                &inputs,
-                &obs_pts,
-                fallback_size.0,
-                fallback_size.1,
-                &cfg,
-            )
-        };
+        let spec = &mut self.spec;
+        let placed = py
+            .detach(|| -> Result<Vec<_>, String> {
+                let layout_geom = solve_layout(spec)
+                    .ok()
+                    .and_then(|layout| find_axes_layout_geom_py(&layout.axes, axes_id));
+                let ax = spec
+                    .axes
+                    .iter_mut()
+                    .find_map(|a| Self::axes_mut_recursive(a, axes_id))
+                    .ok_or_else(|| format!("unknown axes_id {axes_id}"))?;
+                let placed = if let Some((pb, xb, yb)) = layout_geom
+                    && pb.width > 1.0
+                    && pb.height > 1.0
+                {
+                    apply_adjust_text_with_bounds(
+                        ax, &inputs, &obs_pts, xb, yb, pb.width, pb.height, &cfg,
+                    )
+                } else {
+                    apply_adjust_text(
+                        ax,
+                        &inputs,
+                        &obs_pts,
+                        fallback_size.0,
+                        fallback_size.1,
+                        &cfg,
+                    )
+                };
+                Ok(placed)
+            })
+            .map_err(val_err)?;
 
         Ok(py_dict_list!(py, placed, |p| {
             "anchor_x" => p.anchor_x,
