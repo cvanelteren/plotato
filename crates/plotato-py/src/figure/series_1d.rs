@@ -4,9 +4,32 @@ use super::FigureHandle;
 use super::helpers::prelude::*;
 use super::helpers::*;
 
+#[pymethods]
 impl FigureHandle {
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        label = None,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        marker = None,
+        markersize = None,
+        markerfacecolor = None,
+        markeredgecolor = None,
+        markeredgewidth = None,
+        alpha = 1.0,
+        step = None,
+        zorder = None,
+        dash_pattern = None,
+        dash_offset = None,
+        capstyle = None,
+        bounds_override = None,
+        exclude_from_bounds = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_line(
+    pub fn add_line(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -120,7 +143,7 @@ impl FigureHandle {
         Ok(idx)
     }
 
-    pub(super) fn impl_set_series_step(
+    pub fn set_series_step(
         &mut self,
         axes_id: usize,
         series_idx: usize,
@@ -142,8 +165,27 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        sizes = None,
+        color = None,
+        c_values = None,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        marker = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        source_len = None,
+        source_indices = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_scatter(
+    pub fn add_scatter(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -272,8 +314,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        positions,
+        heights,
+        width = 0.8,
+        bottoms = None,
+        horizontal = false,
+        color = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        label = None,
+        category_labels = None,
+        zorder = None,
+        hatch = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_bar(
+    pub fn add_bar(
         &mut self,
         axes_id: usize,
         positions: &Bound<'_, PyAny>,
@@ -349,8 +407,23 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        values,
+        bins = None,
+        range = None,
+        density = false,
+        cumulative = false,
+        horizontal = false,
+        color = None,
+        edgecolor = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        hatch = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_histogram(
+    pub fn add_histogram(
         &mut self,
         axes_id: usize,
         values: &Bound<'_, PyAny>,
@@ -402,8 +475,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        positions = None,
+        width = 0.5,
+        horizontal = false,
+        show_fliers = true,
+        show_means = false,
+        color = None,
+        edgecolor = None,
+        alpha = 0.8,
+        label = None,
+        labels = None,
+        zorder = None,
+        hatch = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_boxplot(
+    pub fn add_boxplot(
         &mut self,
         axes_id: usize,
         groups: &Bound<'_, PyAny>,
@@ -475,8 +564,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        positions = None,
+        width = 0.7,
+        horizontal = false,
+        show_box = true,
+        show_median = true,
+        color = None,
+        edgecolor = None,
+        alpha = 0.75,
+        label = None,
+        labels = None,
+        zorder = None,
+        side = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_violinplot(
+    pub fn add_violinplot(
         &mut self,
         axes_id: usize,
         groups: &Bound<'_, PyAny>,
@@ -549,8 +654,23 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        positions = None,
+        max_width = 0.72,
+        marker_size = 22.0,
+        alpha = 0.85,
+        horizontal = false,
+        seed = 0,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 0.0,
+        point_radius = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_beeswarm(
+    pub fn add_beeswarm(
         &mut self,
         axes_id: usize,
         groups: &Bound<'_, PyAny>,
@@ -633,8 +753,33 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        horizontal = true,
+        width = 0.38,
+        box_width = 0.10,
+        cloud_offset = 0.07,
+        rain_offset = 0.24,
+        jitter = 0.10,
+        cloud_alpha = 0.68,
+        rain_alpha = 0.72,
+        box_alpha = 0.92,
+        marker_size = 14.0,
+        show_cloud = true,
+        show_box = true,
+        show_rain = true,
+        show_means = false,
+        kde_points = 128,
+        seed = 0,
+        positions = None,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 1.0
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_raincloud(
+    pub fn add_raincloud(
         &mut self,
         axes_id: usize,
         groups: &Bound<'_, PyAny>,
@@ -742,8 +887,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        overlap = 1.5,
+        bandwidth = None,
+        show_medians = false,
+        cmap = None,
+        colors = None,
+        alpha = 0.85,
+        edgecolor = None,
+        linewidth = 1.1,
+        kde_points = 160,
+        normalize_each = true,
+        baseline_step = 1.0,
+        positions = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_ridgeline(
+    pub fn add_ridgeline(
         &mut self,
         axes_id: usize,
         groups: &Bound<'_, PyAny>,
@@ -875,8 +1037,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.78,
+        horizontal = false,
+        show_fliers = true,
+        show_means = false,
+        alpha = 0.8,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        hatch = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_grouped_boxplot(
+    pub fn add_grouped_boxplot(
         &mut self,
         axes_id: usize,
         categories: Vec<String>,
@@ -959,8 +1137,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.80,
+        horizontal = false,
+        show_box = true,
+        show_median = true,
+        alpha = 0.75,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        zorder = None,
+        side = None,
+        split = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_grouped_violin(
+    pub fn add_grouped_violin(
         &mut self,
         axes_id: usize,
         categories: Vec<String>,
@@ -1046,8 +1241,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y1,
+        y2 = None,
+        color = None,
+        alpha = 0.35,
+        edgecolor = None,
+        edgewidth = None,
+        label = None,
+        zorder = None,
+        hatch = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_fill_between(
+    pub fn add_fill_between(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1108,8 +1316,28 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        xerr = None,
+        yerr = None,
+        color = None,
+        linewidth = None,
+        capsize = 3.0,
+        marker = None,
+        markersize = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        yerr_low = None,
+        xerr_low = None,
+        ecolor = None,
+        elinewidth = None,
+        capthick = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_errorbar(
+    pub fn add_errorbar(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1235,8 +1463,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        baseline = 0.0,
+        line_color = None,
+        marker_color = None,
+        linewidth = None,
+        markersize = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_stem(
+    pub fn add_stem(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1295,8 +1536,19 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        values,
+        labels = None,
+        colors = None,
+        explode = None,
+        start_angle_deg = 90.0,
+        show_pct = false,
+        alpha = 1.0,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_pie(
+    pub fn add_pie(
         &mut self,
         axes_id: usize,
         values: &Bound<'_, PyAny>,

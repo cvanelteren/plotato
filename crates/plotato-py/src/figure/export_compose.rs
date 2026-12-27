@@ -22,12 +22,10 @@ pub(crate) fn parse_tiff_compression(
     }
 }
 
+#[pymethods]
 impl FigureHandle {
-    pub(super) fn impl_to_svg_with_backend(
-        &self,
-        py: Python<'_>,
-        backend: Option<&str>,
-    ) -> PyResult<String> {
+    #[pyo3(signature = (backend = None))]
+    pub fn to_svg_with_backend(&self, py: Python<'_>, backend: Option<&str>) -> PyResult<String> {
         let use_typst = match backend {
             Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Typst),
             None => false,
@@ -43,7 +41,8 @@ impl FigureHandle {
         .map_err(PyRuntimeError::new_err)
     }
 
-    pub(super) fn impl_to_pdf_with_backend(
+    #[pyo3(signature = (backend = None, compress = true))]
+    pub fn to_pdf_with_backend(
         &self,
         py: Python<'_>,
         backend: Option<&str>,
@@ -67,7 +66,8 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
-    pub(super) fn impl_to_png_with_backend(
+    #[pyo3(signature = (dpi = None, backend = None))]
+    pub fn to_png_with_backend(
         &self,
         py: Python<'_>,
         dpi: Option<f64>,
@@ -157,7 +157,8 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
-    pub(super) fn impl_to_rgba<'py>(
+    #[pyo3(signature = (dpi = None, fast = None, backend = None))]
+    pub fn to_rgba<'py>(
         &self,
         py: Python<'py>,
         dpi: Option<f64>,
@@ -231,7 +232,8 @@ impl FigureHandle {
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
 
-    pub(super) fn impl_to_tiff(
+    #[pyo3(signature = (dpi = None, compression = None, backend = None, alpha = None))]
+    pub fn to_tiff(
         &self,
         py: Python<'_>,
         dpi: Option<f64>,
@@ -321,7 +323,8 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &img).unbind())
     }
 
-    pub(super) fn impl_to_embed_html(
+    #[pyo3(signature = (include_js = true, facecolor = None, linked_brush = false))]
+    pub fn to_embed_html(
         &self,
         py: Python<'_>,
         include_js: bool,
@@ -352,7 +355,10 @@ impl FigureHandle {
         .map_err(PyRuntimeError::new_err)
     }
 
-    pub(super) fn impl_patch_series_data(
+    /// Fast direct in-place mutation of series `x`, `y`, and/or `z` arrays without JSON
+    /// serialization round-trips (for 60 FPS interactive slider callbacks).
+    #[pyo3(signature = (axes_id, series_idx, x = None, y = None, z = None))]
+    pub fn patch_series_data(
         &mut self,
         axes_id: usize,
         series_idx: usize,
@@ -768,7 +774,10 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_patch_patch_geometry(
+    /// Fast direct in-place mutation of `PatchSpec::Polygon` points or `PatchSpec::Arrow`
+    /// coordinates without JSON serialization round-trips.
+    #[pyo3(signature = (axes_id, patch_idx, points = None, arrow_xy = None, arrow_xytext = None))]
+    pub fn patch_patch_geometry(
         &mut self,
         axes_id: usize,
         patch_idx: usize,
@@ -846,13 +855,19 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_spec_meta_json(&self, py: Python<'_>) -> PyResult<String> {
+    /// Read-only metadata-only JSON representation of the figure specification with all
+    /// series data arrays stripped empty while preserving exact axes/series ordering, indices,
+    /// styling, config, theme, grid, patches, annotations, and guides.
+    ///
+    /// Tagged with `"__plotato_meta_only__": true`, which `from_json` and `restore_from_json`
+    /// reject so stripped payloads can never overwrite live figure data.
+    pub fn spec_meta_json(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| serialize_spec_meta_json(spec))
             .map_err(PyRuntimeError::new_err)
     }
 
-    pub(super) fn impl_axes_projection(&self, axes_id: usize) -> Option<&'static str> {
+    pub fn axes_projection(&self, axes_id: usize) -> Option<&'static str> {
         let ax = self
             .spec
             .axes
@@ -875,7 +890,7 @@ impl FigureHandle {
         })
     }
 
-    pub(super) fn impl_axes_has_labeled_mappable_or_panel(&self, axes_ids: Vec<usize>) -> bool {
+    pub fn axes_has_labeled_mappable_or_panel(&self, axes_ids: Vec<usize>) -> bool {
         for aid in axes_ids {
             if let Some(ax) = self
                 .spec
@@ -890,7 +905,9 @@ impl FigureHandle {
         false
     }
 
-    pub(super) fn impl_apply_fast_render_sync(&mut self, is_mosaic: bool) -> bool {
+    /// Apply cheap in-place pre-render fixups directly in Rust memory and report whether
+    /// Python's full JSON-based `_sync_spec_for_render` still has work to do.
+    pub fn apply_fast_render_sync(&mut self, is_mosaic: bool) -> bool {
         let n_axes = self.spec.axes.len();
         if n_axes == 0 {
             return false;
@@ -982,7 +999,10 @@ impl FigureHandle {
         needs_json || all_x_top || all_y_right
     }
 
-    pub(super) fn impl_compose_meta(
+    /// Return `(nrows, ncols, dpi, [(ax_id, (row, col, rowspan, colspan), is_3d, [(panel_side, panel_ax_id), ...]), ...])`
+    /// for zero-JSON Python `Figure` construction after native Rust composition.
+    #[allow(clippy::type_complexity)]
+    pub fn compose_meta(
         &self,
     ) -> (
         usize,
@@ -1033,8 +1053,26 @@ impl FigureHandle {
         )
     }
 
+    /// Compose a recursive Python tree (`FigureHandle`, `None`, or `("h"|"v", children, ratios)`)
+    /// directly in Rust without JSON serialization overhead.
+    #[staticmethod]
+    #[pyo3(signature = (
+        tree,
+        abc = None,
+        abc_loc = None,
+        suptitle = None,
+        collect_legends = None,
+        wspace_pt = None,
+        hspace_pt = None,
+        size_in = None,
+        theme = None,
+        align_labels = None,
+        align_row_titles = None,
+        share_x = None,
+        share_y = None,
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_compose_tree(
+    pub fn compose_tree(
         tree: &Bound<'_, PyAny>,
         abc: Option<String>,
         abc_loc: Option<String>,
@@ -1069,8 +1107,28 @@ impl FigureHandle {
         Ok(Self::from_spec(spec))
     }
 
+    /// Compose a 2D list of rows of optional `FigureHandle`s (supports rectangular and jagged
+    /// rows, with `None` as an empty spacer) directly in Rust.
+    #[staticmethod]
+    #[pyo3(signature = (
+        handles_2d,
+        width_ratios = None,
+        height_ratios = None,
+        abc = None,
+        abc_loc = None,
+        suptitle = None,
+        collect_legends = None,
+        wspace_pt = None,
+        hspace_pt = None,
+        size_in = None,
+        theme = None,
+        align_labels = None,
+        align_row_titles = None,
+        share_x = None,
+        share_y = None,
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_compose_grid(
+    pub fn compose_grid(
         handles_2d: Vec<Vec<Option<PyRef<'_, FigureHandle>>>>,
         width_ratios: Option<Vec<f64>>,
         height_ratios: Option<Vec<f64>>,
@@ -1119,7 +1177,7 @@ impl FigureHandle {
         Ok(Self::from_spec(spec))
     }
 
-    pub(super) fn impl_layout_json(&self, py: Python<'_>) -> PyResult<String> {
+    pub fn layout_json(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| {
             let layout = plotato_layout::solve_layout(spec).map_err(|e| e.to_string())?;
@@ -1128,8 +1186,19 @@ impl FigureHandle {
         .map_err(PyRuntimeError::new_err)
     }
 
+    #[pyo3(signature = (
+        journal = None,
+        strict = false,
+        cvd = true,
+        cvd_severity = 1.0,
+        min_font_pt = None,
+        min_contrast = 3.0,
+        min_series_contrast = 1.5,
+        min_cvd_delta_e = 12.0,
+        journal_spec_json = None,
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_check_json(
+    pub fn check_json(
         &self,
         py: Python<'_>,
         journal: Option<String>,
@@ -1175,7 +1244,8 @@ impl FigureHandle {
         }
     }
 
-    pub(super) fn impl_to_cvd_png<'py>(
+    #[pyo3(signature = (kind = "deuteranopia", severity = 1.0, dpi = None))]
+    pub fn to_cvd_png<'py>(
         &self,
         py: Python<'py>,
         kind: &str,
@@ -1213,12 +1283,8 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes))
     }
 
-    pub(super) fn impl_cvd_preview(
-        &self,
-        py: Python<'_>,
-        severity: f64,
-        dpi: f64,
-    ) -> PyResult<FigureHandle> {
+    #[pyo3(signature = (severity = 1.0, dpi = 120.0))]
+    pub fn cvd_preview(&self, py: Python<'_>, severity: f64, dpi: f64) -> PyResult<FigureHandle> {
         if !severity.is_finite() || !(0.0..=1.0).contains(&severity) {
             return Err(PyValueError::new_err(format!(
                 "severity must be finite and in [0.0, 1.0], got {severity}"
@@ -1309,7 +1375,7 @@ impl FigureHandle {
         Ok(FigureHandle::from_spec(preview_spec))
     }
 
-    pub(super) fn impl_set_series_color(
+    pub fn set_series_color(
         &mut self,
         axes_id: usize,
         series_indices: Vec<usize>,
@@ -1373,7 +1439,7 @@ impl FigureHandle {
         Ok(changed)
     }
 
-    pub(super) fn impl_set_scatter_facecolors(
+    pub fn set_scatter_facecolors(
         &mut self,
         axes_id: usize,
         series_idx: usize,
@@ -1549,7 +1615,8 @@ impl FigureHandle {
         Ok(Some((new_indices, Some(split_masks))))
     }
 
-    pub(super) fn impl_set_scatter_sizes(
+    #[pyo3(signature = (axes_id, series_indices, sizes, split_masks = None))]
+    pub fn set_scatter_sizes(
         &mut self,
         axes_id: usize,
         series_indices: Vec<usize>,
@@ -1593,7 +1660,8 @@ impl FigureHandle {
         Ok(changed)
     }
 
-    pub(super) fn impl_set_scatter_offsets(
+    #[pyo3(signature = (axes_id, series_indices, offsets, split_masks = None))]
+    pub fn set_scatter_offsets(
         &mut self,
         axes_id: usize,
         series_indices: Vec<usize>,
@@ -1641,7 +1709,7 @@ impl FigureHandle {
         Ok(changed)
     }
 
-    pub(super) fn impl_axes_1d_series_colors_labels(
+    pub fn axes_1d_series_colors_labels(
         &self,
         axes_id: usize,
     ) -> PyResult<Vec<(String, Option<String>)>> {
@@ -1666,6 +1734,159 @@ impl FigureHandle {
             out.push((color.to_hex(), clean_label));
         }
         Ok(out)
+    }
+
+    pub fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_export_svg::render_svg(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
+    }
+
+    #[pyo3(signature = (standalone = true, svg_passthrough = false))]
+    pub fn to_typst(
+        &self,
+        py: Python<'_>,
+        standalone: bool,
+        svg_passthrough: bool,
+    ) -> PyResult<String> {
+        let spec = &self.spec;
+        let opts = plotato_export_typst::TypstExportOptions {
+            standalone,
+            svg_passthrough,
+        };
+        py.detach(|| {
+            plotato_export_typst::render_typst_with_options(spec, opts).map_err(|e| e.to_string())
+        })
+        .map_err(PyRuntimeError::new_err)
+    }
+
+    #[pyo3(signature = (standalone = false))]
+    pub fn to_typst_svg_passthrough(&self, py: Python<'_>, standalone: bool) -> PyResult<String> {
+        self.to_typst(py, standalone, true)
+    }
+
+    #[pyo3(signature = (compress = true))]
+    pub fn to_pdf<'py>(&self, py: Python<'py>, compress: bool) -> PyResult<Bound<'py, PyBytes>> {
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| {
+                plotato_export_pdf::render_pdf_with_compression(spec, compress)
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    #[pyo3(signature = (dpi = None))]
+    pub fn to_png<'py>(&self, py: Python<'py>, dpi: Option<f64>) -> PyResult<Bound<'py, PyBytes>> {
+        let eff_dpi = dpi.unwrap_or(self.spec.dpi);
+        if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
+            return Err(PyValueError::new_err("dpi must be positive and finite"));
+        }
+        let spec = &self.spec;
+        let opts = plotato_core::RenderOptions::quality(eff_dpi);
+        let bytes = py
+            .detach(|| {
+                plotato_render_wgpu::render_png_auto_with_options(spec, &opts)
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    pub fn to_html(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_wasm::render_interactive_html(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
+    }
+
+    /// Atomically apply an RFC 6902 JSON Patch string in place to this figure's `FigureSpec`.
+    pub fn apply_patch(&mut self, patch_json: &str) -> PyResult<()> {
+        let patch: serde_json::Value =
+            serde_json::from_str(patch_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        // Entries created by `copy` get a fresh id (and no provenance) as soon as that op
+        // runs, so later ops in the same patch already treat them as distinct entries.
+        let (candidate, _) = plotato_core::json_patch_candidate_with_entry_ids(
+            &self.spec,
+            &patch,
+            self.next_legend_entry_id,
+            &self.seen_entry_ids_by_legend,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        candidate
+            .validate()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        self.check_legend_ids(&candidate)
+            .map_err(PyValueError::new_err)?;
+        self.spec = candidate;
+        self.sync_next_colorbar_id();
+        Ok(())
+    }
+
+    pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| spec.to_json().map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
+    }
+
+    #[getter]
+    pub fn schema_version(&self) -> u32 {
+        self.spec.schema_version
+    }
+
+    #[getter]
+    pub fn spec_version(&self) -> &str {
+        &self.spec.spec_version
+    }
+
+    #[staticmethod]
+    pub fn from_json(py: Python<'_>, json: &str) -> PyResult<Self> {
+        let spec = py
+            .detach(|| {
+                reject_meta_only_spec(json)?;
+                let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
+                spec.validate().map_err(|e| e.to_string())?;
+                Ok::<FigureSpec, String>(spec)
+            })
+            .map_err(PyValueError::new_err)?;
+        Self::check_legend_id_capacity(&spec, None).map_err(PyValueError::new_err)?;
+        Ok(Self::from_spec(spec))
+    }
+
+    /// Replace this handle's `FigureSpec` in place from JSON, preserving Python handle
+    /// identity across all axes, twins, panels, and insets attached to the figure.
+    pub fn restore_from_json(&mut self, py: Python<'_>, json: &str) -> PyResult<()> {
+        let spec = py
+            .detach(|| {
+                reject_meta_only_spec(json)?;
+                let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
+                spec.validate().map_err(|e| e.to_string())?;
+                Ok::<FigureSpec, String>(spec)
+            })
+            .map_err(PyValueError::new_err)?;
+        self.check_legend_ids(&spec)
+            .map_err(PyValueError::new_err)?;
+        self.spec = spec;
+        self.sync_next_colorbar_id();
+        Ok(())
+    }
+
+    #[pyo3(signature = (title = None))]
+    pub fn show(&self, py: Python<'_>, title: Option<&str>) -> PyResult<()> {
+        #[cfg(feature = "in-process-window")]
+        {
+            let spec = self.spec.clone();
+            let title_owned = title.map(str::to_owned);
+            py.detach(move || plotato_window::show_figure(spec, title_owned.as_deref()))
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+        }
+        #[cfg(not(feature = "in-process-window"))]
+        {
+            let _ = (py, title);
+            Err(PyRuntimeError::new_err(
+                "in-process gpui window is disabled in _plotato (use fig.show() which launches standalone plotato-view, or build with --features in-process-window)",
+            ))
+        }
     }
 }
 

@@ -18,8 +18,47 @@ fn native_fallback_text_mode(mode: TextMode) -> TextMode {
 }
 
 impl FigureHandle {
+    fn ensure_stream_layout(&mut self, target_points: Option<usize>) -> PyResult<()> {
+        if self.streams.is_dirty() {
+            let report = self
+                .streams
+                .sync_into_spec(&mut self.spec, target_points)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            if report.layout_dirty {
+                self.cached_stream_layout = None;
+            }
+        }
+        if self.cached_stream_layout.is_none() {
+            let mode = native_fallback_text_mode(self.spec.text_mode);
+            let layout = solve_layout_with_text_mode(&self.spec, mode)
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            self.cached_stream_layout = Some(layout);
+            self.stream_layout_solves = self.stream_layout_solves.wrapping_add(1);
+        }
+        Ok(())
+    }
+}
+#[pymethods]
+impl FigureHandle {
+    #[pyo3(signature = (
+        axes_id,
+        capacity = 4096,
+        window = None,
+        channels = 1,
+        labels = None,
+        colors = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = 1.0,
+        autoscale_y = true,
+        y_pad = 0.08,
+        y_hysteresis = 0.2,
+        ylim = None,
+        downsample = Some("minmax"),
+        max_points = 2048
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_register_stream(
+    pub fn register_stream(
         &mut self,
         axes_id: usize,
         capacity: usize,
@@ -130,13 +169,13 @@ impl FigureHandle {
         Ok(id)
     }
 
-    pub(super) fn impl_stream_push(&mut self, stream_id: u64, x: f64, y: f64) -> PyResult<()> {
+    pub fn stream_push(&mut self, stream_id: u64, x: f64, y: f64) -> PyResult<()> {
         self.streams
             .push(stream_id, x, y)
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    pub(super) fn impl_stream_push_multi(
+    pub fn stream_push_multi(
         &mut self,
         stream_id: u64,
         x: f64,
@@ -148,7 +187,7 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    pub(super) fn impl_stream_push_batch(
+    pub fn stream_push_batch(
         &mut self,
         stream_id: u64,
         xs: &Bound<'_, PyAny>,
@@ -161,7 +200,7 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    pub(super) fn impl_stream_push_batch_multi(
+    pub fn stream_push_batch_multi(
         &mut self,
         stream_id: u64,
         xs: &Bound<'_, PyAny>,
@@ -263,7 +302,7 @@ impl FigureHandle {
         )))
     }
 
-    pub(super) fn impl_stream_clear(&mut self, stream_id: u64) -> PyResult<()> {
+    pub fn stream_clear(&mut self, stream_id: u64) -> PyResult<()> {
         self.streams
             .clear_stream(stream_id)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -271,42 +310,42 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_stream_len(&self, stream_id: u64) -> PyResult<usize> {
+    pub fn stream_len(&self, stream_id: u64) -> PyResult<usize> {
         self.streams
             .get(stream_id)
             .map(|s| s.len())
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub(super) fn impl_stream_capacity(&self, stream_id: u64) -> PyResult<usize> {
+    pub fn stream_capacity(&self, stream_id: u64) -> PyResult<usize> {
         self.streams
             .get(stream_id)
             .map(|s| s.capacity())
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub(super) fn impl_stream_channel_count(&self, stream_id: u64) -> PyResult<usize> {
+    pub fn stream_channel_count(&self, stream_id: u64) -> PyResult<usize> {
         self.streams
             .get(stream_id)
             .map(|s| s.channel_count())
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub(super) fn impl_stream_generation(&self, stream_id: u64) -> PyResult<u64> {
+    pub fn stream_generation(&self, stream_id: u64) -> PyResult<u64> {
         self.streams
             .get(stream_id)
             .map(|s| s.generation())
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub(super) fn impl_stream_total_pushed(&self, stream_id: u64) -> PyResult<u64> {
+    pub fn stream_total_pushed(&self, stream_id: u64) -> PyResult<u64> {
         self.streams
             .get(stream_id)
             .map(|s| s.total_pushed())
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
-    pub(super) fn impl_stream_window_bounds(
+    pub fn stream_window_bounds(
         &mut self,
         stream_id: u64,
     ) -> PyResult<Option<((f64, f64), (f64, f64))>> {
@@ -317,10 +356,8 @@ impl FigureHandle {
         Ok(s.window_bounds().map(|b| (b.xlim, b.ylim)))
     }
 
-    pub(super) fn impl_stream_sync(
-        &mut self,
-        target_points: Option<usize>,
-    ) -> PyResult<(bool, bool, u64)> {
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_sync(&mut self, target_points: Option<usize>) -> PyResult<(bool, bool, u64)> {
         let report = self
             .streams
             .sync_into_spec(&mut self.spec, target_points)
@@ -331,10 +368,8 @@ impl FigureHandle {
         Ok((report.any_updated, report.layout_dirty, report.generation))
     }
 
-    pub(super) fn impl_stream_frame_delta_json(
-        &mut self,
-        target_points: Option<usize>,
-    ) -> PyResult<String> {
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_frame_delta_json(&mut self, target_points: Option<usize>) -> PyResult<String> {
         let batch = self
             .streams
             .take_frame_deltas(&mut self.spec, target_points)
@@ -347,27 +382,8 @@ impl FigureHandle {
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
 
-    fn ensure_stream_layout(&mut self, target_points: Option<usize>) -> PyResult<()> {
-        if self.streams.is_dirty() {
-            let report = self
-                .streams
-                .sync_into_spec(&mut self.spec, target_points)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?;
-            if report.layout_dirty {
-                self.cached_stream_layout = None;
-            }
-        }
-        if self.cached_stream_layout.is_none() {
-            let mode = native_fallback_text_mode(self.spec.text_mode);
-            let layout = solve_layout_with_text_mode(&self.spec, mode)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
-            self.cached_stream_layout = Some(layout);
-            self.stream_layout_solves = self.stream_layout_solves.wrapping_add(1);
-        }
-        Ok(())
-    }
-
-    pub(super) fn impl_stream_render_rgba<'py>(
+    #[pyo3(signature = (dpi = None, target_points = None))]
+    pub fn stream_render_rgba<'py>(
         &mut self,
         py: Python<'py>,
         dpi: Option<f64>,
@@ -394,7 +410,8 @@ impl FigureHandle {
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
 
-    pub(super) fn impl_stream_render_png(
+    #[pyo3(signature = (dpi = None, target_points = None))]
+    pub fn stream_render_png(
         &mut self,
         py: Python<'_>,
         dpi: Option<f64>,
@@ -419,7 +436,8 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
-    pub(super) fn impl_stream_render_svg(
+    #[pyo3(signature = (target_points = None))]
+    pub fn stream_render_svg(
         &mut self,
         py: Python<'_>,
         target_points: Option<usize>,
@@ -436,7 +454,8 @@ impl FigureHandle {
         .map_err(PyRuntimeError::new_err)
     }
 
-    pub(super) fn impl_stream_snapshot_data(
+    #[pyo3(signature = (stream_id, target_points = None))]
+    pub fn stream_snapshot_data(
         &mut self,
         stream_id: u64,
         target_points: Option<usize>,
@@ -460,5 +479,13 @@ impl FigureHandle {
             .map(|c| c.prepared_y().to_vec())
             .collect();
         Ok((x, ys))
+    }
+
+    pub fn stream_layout_solve_count(&self) -> u64 {
+        self.stream_layout_solves
+    }
+
+    pub fn stream_invalidate_layout(&mut self) {
+        self.cached_stream_layout = None;
     }
 }

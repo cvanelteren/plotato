@@ -4,9 +4,23 @@ use super::FigureHandle;
 use super::helpers::prelude::*;
 use super::helpers::*;
 
+#[pymethods]
 impl FigureHandle {
+    #[pyo3(signature = (
+        axes_id,
+        data,
+        extent = None,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        origin_lower = false,
+        interpolation = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_image(
+    pub fn add_image(
         &mut self,
         axes_id: usize,
         data: &Bound<'_, PyAny>,
@@ -47,8 +61,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x_edges,
+        y_edges,
+        z,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        edgecolor = None,
+        linewidth = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_quadmesh(
+    pub fn add_quadmesh(
         &mut self,
         axes_id: usize,
         x_edges: &Bound<'_, PyAny>,
@@ -142,8 +170,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        levels = None,
+        filled = false,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        linewidth = 1.0,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        extend = None,
+        linestyles = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_contour(
+    pub fn add_contour(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -221,8 +266,23 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        u,
+        v,
+        color = None,
+        scale = None,
+        linewidth = None,
+        head_length = 4.0,
+        head_width = 3.0,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_quiver(
+    pub fn add_quiver(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -273,8 +333,27 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        u,
+        v,
+        color = None,
+        length_pt = 14.0,
+        linewidth = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        increments = None,
+        flip_barb = None,
+        c_values = None,
+        colormap = None,
+        vmin = None,
+        vmax = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_barbs(
+    pub fn add_barbs(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -378,8 +457,23 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        triangles = None,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_tripcolor(
+    pub fn add_tripcolor(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -449,8 +543,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        triangles = None,
+        levels = None,
+        filled = false,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        linewidth = 1.0,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_tricontour(
+    pub fn add_tricontour(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -524,8 +634,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        wireframe = false,
+        alpha = 1.0,
+        label = None,
+        vertex_colors = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_surface3d(
+    pub fn add_surface3d(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -593,8 +716,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        sizes = None,
+        color = None,
+        c_values = None,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_scatter3d(
+    pub fn add_scatter3d(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -673,8 +810,18 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        color = None,
+        linewidth = None,
+        alpha = 1.0,
+        label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_line3d(
+    pub fn add_line3d(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -713,8 +860,17 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        vertices,
+        indices,
+        vertex_colors = None,
+        face_color = None,
+        alpha = 1.0,
+        label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_mesh3d(
+    pub fn add_mesh3d(
         &mut self,
         axes_id: usize,
         vertices: &Bound<'_, PyAny>,
@@ -766,8 +922,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        gridsize = 20,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        norm = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_hexbin(
+    pub fn add_hexbin(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -836,8 +1005,27 @@ impl FigureHandle {
         Ok((eff_vmin, eff_vmax))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        u,
+        v,
+        density = 1.0,
+        color = None,
+        colormap = None,
+        linewidth = None,
+        arrow_size = 4.0,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        vmin = None,
+        vmax = None,
+        linewidth_range = None,
+        linewidth_field = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_streamplot(
+    pub fn add_streamplot(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
