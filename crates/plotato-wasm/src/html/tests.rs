@@ -928,3 +928,288 @@ fn adaptive_embed_tags_outer_legend_but_not_inner_legend() {
         "outer legend untagged: <{outer}"
     );
 }
+
+#[test]
+fn zero_controls_emitted_when_interactive_is_none() {
+    let fig = adaptive_test_figure();
+    assert!(fig.interactive.is_none());
+    let html = render_interactive_html_impl(&fig).unwrap();
+    assert!(!html.contains("<div class=\"mp-controls\""));
+    assert!(!html.contains(".mp-controls"));
+    let payload = extract_embedded_json(&html);
+    assert!(payload.get("interactive").is_none());
+}
+
+#[test]
+fn interactive_html_compiles_controls_links_brushes_and_fast_path_a_keyframes() {
+    use plotato_core::{
+        AxisLinkSpec, BrushMode, ControlBinding, ControlDock, ControlSpec, KeyframeAxesDelta,
+        KeyframeEasing, KeyframeSeriesDelta, KeyframeStop, KeyframeTrackSpec, LoopMode,
+        PlaybackSpec, SelectionBrushSpec,
+    };
+
+    let mut fig = FigureSpec::subplots(1, 2);
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 2.0], Some("Wave"))
+        .unwrap();
+    fig.add_scatter(1, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("Pts"))
+        .unwrap();
+
+    let inter = fig.interactive_mut();
+    inter.layout.dock = ControlDock::Bottom;
+    inter.keyframes.push(KeyframeTrackSpec {
+        id: "wave_track".to_string(),
+        easing: KeyframeEasing::CubicInOut,
+        lock_bounds: true,
+        frames: vec![
+            KeyframeStop {
+                at: 0.0,
+                key: None,
+                label: Some("t=0".to_string()),
+                series_deltas: vec![KeyframeSeriesDelta {
+                    axes_id: 0,
+                    series_index: 0,
+                    x: None,
+                    y: Some(vec![0.0, 1.0, 2.0]),
+                    z: None,
+                    sizes: None,
+                    c_values: None,
+                    heights: None,
+                    alpha: None,
+                }],
+                axes_deltas: vec![KeyframeAxesDelta {
+                    axes_id: 0,
+                    xlim: None,
+                    ylim: Some((0.0, 5.0)),
+                    title: None,
+                    camera: None,
+                }],
+                patch: Vec::new(),
+            },
+            KeyframeStop {
+                at: 10.0,
+                key: None,
+                label: Some("t=10".to_string()),
+                series_deltas: vec![KeyframeSeriesDelta {
+                    axes_id: 0,
+                    series_index: 0,
+                    x: None,
+                    y: Some(vec![2.0, 4.0, 3.0]),
+                    z: None,
+                    sizes: None,
+                    c_values: None,
+                    heights: None,
+                    alpha: None,
+                }],
+                axes_deltas: vec![KeyframeAxesDelta {
+                    axes_id: 0,
+                    xlim: None,
+                    ylim: Some((0.0, 6.0)),
+                    title: None,
+                    camera: None,
+                }],
+                patch: Vec::new(),
+            },
+        ],
+    });
+    inter.controls.push(ControlSpec::Slider {
+        id: "t".to_string(),
+        label: "Time".to_string(),
+        min: 0.0,
+        max: 10.0,
+        step: 0.5,
+        value: 0.0,
+        unit: Some("s".to_string()),
+        format: Some("{:.1} s".to_string()),
+        play: Some(PlaybackSpec {
+            fps: 30.0,
+            loop_mode: LoopMode::PingPong,
+            autoplay: false,
+        }),
+        bindings: vec![ControlBinding::KeyframeTrack {
+            track_id: "wave_track".to_string(),
+            interpolate: true,
+        }],
+        throttle_ms: 33,
+        host_callback: false,
+    });
+    inter.controls.push(ControlSpec::Toggle {
+        id: "show_pts".to_string(),
+        label: "Show Points".to_string(),
+        value: true,
+        bindings: vec![ControlBinding::SeriesVisibility {
+            axes_id: 1,
+            series_indices: vec![0],
+            invert: false,
+        }],
+        host_callback: false,
+    });
+    inter.axis_links.push(AxisLinkSpec {
+        id: "link_x".to_string(),
+        axes_ids: vec![0, 1],
+        link_x: true,
+        link_y: false,
+    });
+    inter.brushes.push(SelectionBrushSpec {
+        id: "brush_main".to_string(),
+        axes_ids: vec![0, 1],
+        modes: vec![BrushMode::Box, BrushMode::Lasso],
+        default_mode: BrushMode::Lasso,
+        linked: true,
+        unselected_alpha: 0.25,
+        highlight_color: None,
+        host_callback: false,
+    });
+
+    let html = render_interactive_html_impl(&fig).unwrap();
+    assert!(html.contains("data-mp-controls=\"1\""));
+    assert!(html.contains("data-dock=\"bottom\""));
+    assert!(html.contains(".mp-controls"));
+    assert!(html.contains("__plotatoInitControls"));
+    assert!(html.contains("__plotatoRegisterControl"));
+
+    let payload = extract_embedded_json(&html);
+    assert_eq!(payload["linked_brush"], true);
+    let inter_json = &payload["interactive"];
+    assert_eq!(inter_json["dock"], "bottom");
+    assert_eq!(inter_json["controls"].as_array().unwrap().len(), 2);
+    assert_eq!(inter_json["axis_links"].as_array().unwrap().len(), 1);
+    assert_eq!(inter_json["brush_config"]["default_mode"], "lasso");
+    assert_eq!(inter_json["tracks"][0]["kind"], "numeric_delta");
+    assert_eq!(inter_json["tracks"][0]["easing"], "cubic_in_out");
+    assert_eq!(
+        inter_json["tracks"][0]["stops"].as_array().unwrap().len(),
+        2
+    );
+}
+
+#[test]
+fn interactive_html_compiles_fast_path_b_svg_snapshots_for_axis_scale_and_cap_guard() {
+    use plotato_core::{
+        AxisChannel, ControlBinding, ControlSpec, KeyframeSeriesDelta, KeyframeStop,
+        KeyframeTrackSpec,
+    };
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![1.0, 2.0, 3.0], vec![1.0, 10.0, 100.0], Some("Exp"))
+        .unwrap();
+
+    // Build a track with 150 stops to verify MAX_COMPILED_HTML_STATES = 120 guard.
+    let mut frames = Vec::with_capacity(150);
+    for i in 0..150 {
+        let t = i as f64;
+        frames.push(KeyframeStop {
+            at: t,
+            key: None,
+            label: None,
+            series_deltas: vec![KeyframeSeriesDelta {
+                axes_id: 0,
+                series_index: 0,
+                x: None,
+                y: Some(vec![1.0 + t * 0.01, 10.0 + t * 0.1, 100.0 + t]),
+                z: None,
+                sizes: None,
+                c_values: None,
+                heights: None,
+                alpha: None,
+            }],
+            axes_deltas: Vec::new(),
+            patch: Vec::new(),
+        });
+    }
+
+    let inter = fig.interactive_mut();
+    inter.keyframes.push(KeyframeTrackSpec {
+        id: "dense".to_string(),
+        frames,
+        easing: plotato_core::KeyframeEasing::Linear,
+        lock_bounds: true,
+    });
+    inter.controls.push(ControlSpec::Slider {
+        id: "step".to_string(),
+        label: "Step".to_string(),
+        min: 0.0,
+        max: 149.0,
+        step: 1.0,
+        value: 0.0,
+        unit: None,
+        format: None,
+        play: None,
+        bindings: vec![ControlBinding::KeyframeTrack {
+            track_id: "dense".to_string(),
+            interpolate: true,
+        }],
+        throttle_ms: 33,
+        host_callback: false,
+    });
+    inter.controls.push(ControlSpec::Toggle {
+        id: "log_y".to_string(),
+        label: "Log Y".to_string(),
+        value: false,
+        bindings: vec![ControlBinding::AxisScale {
+            axes_id: 0,
+            axis: AxisChannel::Y,
+            when_true: ScaleKind::Log { base: 10.0 },
+            when_false: ScaleKind::Linear,
+        }],
+        host_callback: false,
+    });
+
+    let html = render_embed_html_impl(&fig).unwrap();
+    let payload = extract_embedded_json(&html);
+    let inter_json = &payload["interactive"];
+    assert!(inter_json["state_cap_warning"].as_str().is_some());
+
+    let tracks = inter_json["tracks"].as_array().unwrap();
+    let dense = tracks.iter().find(|t| t["id"] == "dense").unwrap();
+    assert_eq!(dense["kind"], "numeric_delta");
+    assert!(dense["stops"].as_array().unwrap().len() <= MAX_COMPILED_HTML_STATES);
+
+    let scale_track = tracks
+        .iter()
+        .find(|t| t["kind"] == "svg_layer_snapshots")
+        .expect("AxisScale must compile to svg_layer_snapshots");
+    assert_eq!(scale_track["stops"].as_array().unwrap().len(), 2);
+    assert_eq!(scale_track["snapshots"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn interactive_html_escapes_script_injection_and_forbids_eval() {
+    use plotato_core::{ControlSpec, DropdownOption};
+
+    let mut fig = adaptive_test_figure();
+    let inter = fig.interactive_mut();
+    inter.controls.push(ControlSpec::Dropdown {
+        id: "mode".to_string(),
+        label: "Evil </script><script>alert(1)</script>".to_string(),
+        options: vec![
+            DropdownOption {
+                value: "a".to_string(),
+                label: "<b>A</b></script>".to_string(),
+            },
+            DropdownOption {
+                value: "b".to_string(),
+                label: "B & C".to_string(),
+            },
+        ],
+        selected: "a".to_string(),
+        bindings: Vec::new(),
+        host_callback: false,
+    });
+
+    let html = render_interactive_html_impl(&fig).unwrap();
+    let lower = html.to_ascii_lowercase();
+    assert_eq!(lower.matches("</script>").count(), 2);
+    assert!(!html.contains("<script>alert(1)</script>"));
+    assert!(html.contains("\\u003c/script\\u003e"));
+
+    let controls_js = include_str!("../embed_controls.js");
+    assert!(!controls_js.contains("eval("));
+    assert!(!controls_js.contains("new Function"));
+    assert!(
+        controls_js.lines().count() <= 500,
+        "embed_controls.js exceeded 500 LOC ceiling: {} lines",
+        controls_js.lines().count()
+    );
+    assert!(INTERACTIVE_JS.contains("__plotatoInitControls"));
+    assert!(INTERACTIVE_JS.contains("__plotatoRegisterControl"));
+}

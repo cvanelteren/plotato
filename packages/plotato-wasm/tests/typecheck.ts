@@ -4,6 +4,8 @@ import {
   mountPlotato,
   type BrushRectEventPayload,
   type BrushSelection,
+  type ControlEventPayload,
+  type ControlUpdate,
   type DatashadeOptions,
   type HitTestResult,
   type HoverOutEventPayload,
@@ -111,10 +113,23 @@ export async function verifyTypes(container: HTMLElement, wasm: WasmBindings): P
   const unsubBrush = canvas.on("brush", (ev: BrushRectEventPayload) => {
     void ev.x0;
   });
+  const unsubControl = canvas.on("control", (ev: ControlEventPayload) => {
+    void ev.controlId;
+    void ev.state;
+  });
+  const ctrlUpdate: ControlUpdate = canvas.setControlValue("t", 2.5, {
+    transitionMs: 250,
+    easing: "quadOut",
+    manual: true,
+  });
+  void ctrlUpdate.tier;
+  const ctrlState: Record<string, unknown> = canvas.getControlState();
+  void ctrlState;
   unsubClick();
   unsubHoverOut();
   unsubDrag();
   unsubBrush();
+  unsubControl();
   canvas.off("hover");
 
   canvas.dispose();

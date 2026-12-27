@@ -231,12 +231,41 @@ export function render({{ model, el }}) {{
     model.save_changes();
   }};
 
+  const onControl = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    const nextValues = Object.assign({{}}, model.get("control_values") || {{}}, detail.state || {{}});
+    if (detail.control_id != null) {{
+      nextValues[String(detail.control_id)] = detail.value;
+    }}
+    model.set("control_values", nextValues);
+    model.set("control_event", detail);
+    model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "control", detail }});
+    model.save_changes();
+  }};
+
+  const onControlCmd = () => {{
+    const cmd = model.get("_control_cmd") || {{}};
+    if (!cmd || cmd.control_id == null) return;
+    const roots = container.querySelectorAll(".plotato-embed");
+    for (const rootEl of roots) {{
+      if (typeof rootEl.__plotatoSetControl === "function") {{
+        try {{
+          rootEl.__plotatoSetControl(String(cmd.control_id), cmd.value, {{ emit: false, syncUi: true }});
+        }} catch (_) {{}}
+      }}
+    }}
+  }};
+
   container.addEventListener("plotato:selection", onSelection);
   container.addEventListener("plotato:select", onSelect);
   container.addEventListener("plotato:zoom", onZoom);
   container.addEventListener("plotato:click", onClick);
   container.addEventListener("plotato:camera3d", onCamera3d);
+  if (el && typeof el.addEventListener === "function") {{
+    el.addEventListener("plotato:control", onControl);
+  }}
   model.on("change:html", onHtmlChange);
+  model.on("change:_control_cmd", onControlCmd);
 
   const initPatch = model.get("last_patch") || {{}};
   if (typeof initPatch.seq === "number") lastAppliedPatchSeq = initPatch.seq;
@@ -249,8 +278,12 @@ export function render({{ model, el }}) {{
     container.removeEventListener("plotato:zoom", onZoom);
     container.removeEventListener("plotato:click", onClick);
     container.removeEventListener("plotato:camera3d", onCamera3d);
+    if (el && typeof el.removeEventListener === "function") {{
+      el.removeEventListener("plotato:control", onControl);
+    }}
     if (typeof model.off === "function") {{
       model.off("change:html", onHtmlChange);
+      model.off("change:_control_cmd", onControlCmd);
     }}
     container.innerHTML = "";
     if (container.parentNode) {{
@@ -366,6 +399,30 @@ def render_widget_html(
     return inner
 
 
+def _extract_initial_control_values(fig: Any | None) -> dict[str, Any]:
+    if fig is None or not callable(getattr(fig, "interactive_spec", None)):
+        return {}
+    try:
+        inter = fig.interactive_spec()
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return {}
+    if not isinstance(inter, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for ctrl in inter.get("controls", ()):
+        if not isinstance(ctrl, dict):
+            continue
+        cid = ctrl.get("id")
+        if not cid:
+            continue
+        kind = ctrl.get("kind")
+        if kind == "dropdown":
+            out[str(cid)] = ctrl.get("selected")
+        else:
+            out[str(cid)] = ctrl.get("value")
+    return out
+
+
 class _PlotatoWidgetMixin:
     """Shared Python callback, state-dispatch, and in-place update protocol for Plotato widgets."""
 
@@ -395,10 +452,29 @@ class _PlotatoWidgetMixin:
         self._zoom_callbacks: list[Callable[..., Any]] = []
         self._click_callbacks: list[Callable[..., Any]] = []
         self._camera_callbacks: list[Callable[..., Any]] = []
+        self._control_callbacks: dict[str, list[Callable[..., Any]]] = {}
+        self._control_cmd_seq: int = 0
         self._resetting_state: bool = False
         self._in_sync_batch: bool = False
         self._last_seen_seq_by_view: dict[str, int] = {}
         self._patch_counter: int = 0
+
+    def _wire_figure_callbacks(self, fig: Any | None) -> None:
+        """Auto-wire control and brush callbacks registered on a Plotato `Figure`."""
+        if fig is None:
+            return
+        ctrl_cbs = getattr(fig, "_control_callbacks", None)
+        if isinstance(ctrl_cbs, Mapping):
+            for cid, cbs in ctrl_cbs.items():
+                for cb in cbs:
+                    if callable(cb):
+                        self.on_control_change(str(cid), cb)
+        sel_cbs = getattr(fig, "_selection_callbacks", None)
+        if isinstance(sel_cbs, Mapping):
+            for cbs in sel_cbs.values():
+                for cb in cbs:
+                    if callable(cb):
+                        self.on_selection(cb)
 
     @property
     def html_content(self) -> str:
@@ -473,6 +549,35 @@ class _PlotatoWidgetMixin:
         """
         return self._register_callback(self._camera_callbacks, callback, remove=remove)
 
+    def on_control_change(
+        self,
+        control_id: str,
+        callback: Callable[..., Any],
+        *,
+        remove: bool = False,
+    ) -> Callable[..., Any]:
+        """Register a callback invoked when declarative control `control_id` changes.
+
+        Pass `control_id="*"` to receive the full `control_event` dict for all controls;
+        for a specific `control_id`, the callback receives the updated control value.
+        """
+        bucket = self._control_callbacks.setdefault(str(control_id), [])
+        return self._register_callback(bucket, callback, remove=remove)
+
+    def set_control(self, control_id: str, value: Any) -> Any:
+        """Push a new value for `control_id` to the frontend widget without recreating the DOM."""
+        cid = str(control_id)
+        next_vals = dict(getattr(self, "control_values", {}))
+        next_vals[cid] = value
+        self.control_values = next_vals
+        self._control_cmd_seq += 1
+        self._control_cmd = {
+            "seq": self._control_cmd_seq,
+            "control_id": cid,
+            "value": value,
+        }
+        return self
+
     def _invoke_callbacks(
         self,
         bucket: list[Callable[..., Any]],
@@ -507,6 +612,16 @@ class _PlotatoWidgetMixin:
         self._invoke_callbacks(
             self._camera_callbacks, dict(camera_3d), "on_camera_change"
         )
+
+    def _fire_control(self, event: dict[str, Any]) -> None:
+        cid = event.get("control_id")
+        if cid is not None:
+            bucket = self._control_callbacks.get(str(cid), [])
+            if bucket:
+                self._invoke_callbacks(bucket, event.get("value"), "on_control_change")
+        wildcard = self._control_callbacks.get("*", [])
+        if wildcard:
+            self._invoke_callbacks(wildcard, dict(event), "on_control_change")
 
     def _dispatch_sequenced_event(self, ev: dict[str, Any]) -> None:
         if not isinstance(ev, dict) or not ev:
@@ -550,6 +665,13 @@ class _PlotatoWidgetMixin:
         elif ev_type in ("camera3d", "camera"):
             payload = dict(detail) if isinstance(detail, dict) else dict(self.camera_3d)
             self._fire_camera(payload)
+        elif ev_type == "control":
+            payload = (
+                dict(detail)
+                if isinstance(detail, dict)
+                else dict(getattr(self, "control_event", {}))
+            )
+            self._fire_control(payload)
 
     def _reset_interaction_state(self) -> None:
         self.selected_points = []
@@ -559,6 +681,12 @@ class _PlotatoWidgetMixin:
         self.ylim = {}
         self.camera_3d = {}
         self.click_event = {}
+        if hasattr(self, "control_values"):
+            self.control_values = _extract_initial_control_values(self._fig)
+        if hasattr(self, "control_event"):
+            self.control_event = {}
+        if hasattr(self, "_control_cmd"):
+            self._control_cmd = {}
         if hasattr(self, "_event"):
             self._event = {}
         self._last_seen_seq_by_view.clear()
@@ -604,6 +732,7 @@ class _PlotatoWidgetMixin:
         self._resetting_state = True
         try:
             self._reset_interaction_state()
+            self._wire_figure_callbacks(fig)
             self.html = new_html
         finally:
             self._resetting_state = False
@@ -730,10 +859,21 @@ class _PlotatoWidgetMixin:
                 }
                 self.camera_3d = next_cam
                 self._fire_camera(next_cam)
+            elif ev in ("plotato:control", "control"):
+                ev_dict = dict(detail)
+                next_vals = dict(getattr(self, "control_values", {}))
+                if isinstance(ev_dict.get("state"), Mapping):
+                    next_vals.update(ev_dict["state"])
+                if ev_dict.get("control_id") is not None:
+                    next_vals[str(ev_dict["control_id"])] = ev_dict.get("value")
+                self.control_values = next_vals
+                self.control_event = ev_dict
+                self._fire_control(ev_dict)
             else:
                 raise ValueError(
                     f"Unknown widget event {event_name!r}; expected 'plotato:selection', "
-                    "'plotato:select', 'plotato:zoom', 'plotato:click', or 'plotato:camera3d'"
+                    "'plotato:select', 'plotato:zoom', 'plotato:click', 'plotato:camera3d', "
+                    "or 'plotato:control'"
                 )
         finally:
             self._in_sync_batch = prev_batch
@@ -774,6 +914,9 @@ class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
         self.ylim: dict[str, list[float]] = {}
         self.camera_3d: dict[str, dict[str, Any]] = {}
         self.click_event: dict[str, Any] = {}
+        self.control_values: dict[str, Any] = _extract_initial_control_values(fig)
+        self.control_event: dict[str, Any] = {}
+        self._control_cmd: dict[str, Any] = {}
         self._event: dict[str, Any] = {}
         if fig is not None:
             self.update(fig)
@@ -807,6 +950,9 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
         ylim = traitlets_mod.Dict(default_value={}).tag(sync=True)
         camera_3d = traitlets_mod.Dict(default_value={}).tag(sync=True)
         click_event = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        control_values = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        control_event = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        _control_cmd = traitlets_mod.Dict(default_value={}).tag(sync=True)
         _event = traitlets_mod.Dict(default_value={}).tag(sync=True)
 
         def __init__(
@@ -840,13 +986,17 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
                     linked_brush=self._linked_brush,
                     facecolor=self._facecolor,
                 )
+            if fig is not None and "control_values" not in kwargs:
+                kwargs["control_values"] = _extract_initial_control_values(fig)
             super().__init__(**kwargs)
+            self._wire_figure_callbacks(fig)
             self.observe(self._on_event_change, names=["_event"])
             self.observe(self._on_selected_points_change, names=["selected_points"])
             self.observe(self._on_selection_event_change, names=["selection_event"])
             self.observe(self._on_lim_change, names=["xlim", "ylim"])
             self.observe(self._on_click_event_change, names=["click_event"])
             self.observe(self._on_camera_3d_change, names=["camera_3d"])
+            self.observe(self._on_control_event_change, names=["control_event"])
 
         def set_state(self, sync_data: dict[str, Any]) -> None:
             """Coalesce a frontend state sync batch so each gesture fires exactly once
@@ -879,6 +1029,8 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
                 self._fire_click(self.click_event)
             if sync_data.get("camera_3d"):
                 self._fire_camera(self.camera_3d)
+            if sync_data.get("control_event"):
+                self._fire_control(self.control_event)
 
         def _on_event_change(self, change: Any) -> None:
             if self._resetting_state or self._in_sync_batch:
@@ -915,6 +1067,13 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
             new_val = change.get("new") or {}
             if new_val:
                 self._fire_camera(new_val)
+
+        def _on_control_event_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            new_val = change.get("new") or {}
+            if new_val:
+                self._fire_control(new_val)
 
     _LivePlotatoWidget.__name__ = "PlotatoWidget"
     _LivePlotatoWidget.__qualname__ = "PlotatoWidget"

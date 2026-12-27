@@ -1,3 +1,4 @@
+use super::interactive::compile_interactive_html;
 use super::payload::{
     AxesMeta, CameraMeta, GeoAxesMeta, InteractionPayload, LegendItemMeta, LegendMeta,
     MAX_HOVER_POINTS, ProjectionKindMeta, ScaleMeta, SecondaryAxisMeta, SeriesHoverMeta,
@@ -47,16 +48,23 @@ pub(super) fn extract_metadata(
     }
 
     let legends = extract_legend_bindings(spec, layout);
+    let interactive = compile_interactive_html(spec, uid, chrome_ctx.is_some())?;
+    let eff_linked_brush = linked_brush
+        || spec
+            .interactive
+            .as_ref()
+            .is_some_and(|i| i.brushes.iter().any(|b| b.linked));
 
     Ok(InteractionPayload {
         container_id: uid.to_string(),
         figure_width_pt: layout.figure_width_pt,
         figure_height_pt: layout.figure_height_pt,
         figure_facecolor: png_download_background(layout.theme.figure_facecolor),
-        linked_brush,
+        linked_brush: eff_linked_brush,
         adaptive_theme: chrome_ctx.is_some(),
         axes: axes_meta,
         legends,
+        interactive,
     })
 }
 

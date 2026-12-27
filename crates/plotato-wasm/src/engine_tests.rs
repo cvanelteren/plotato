@@ -623,3 +623,163 @@ fn mark_hit_test_coordinate_inversion_and_svg_annotations() {
     assert!(embed_html.contains("plotato:hover"));
     assert!(embed_html.contains("plotato:drag"));
 }
+
+#[test]
+fn engine_set_control_value_drives_reactive_runtime_and_chains_transitions() {
+    use plotato_core::{
+        ControlBinding, ControlSpec, KeyframeAxesDelta, KeyframeEasing, KeyframeSeriesDelta,
+        KeyframeStop, KeyframeTrackSpec,
+    };
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 2.0], Some("Wave"))
+        .unwrap();
+    {
+        let inter = fig.interactive_mut();
+        inter.keyframes.push(KeyframeTrackSpec {
+            id: "wave".to_string(),
+            easing: KeyframeEasing::Linear,
+            lock_bounds: true,
+            frames: vec![
+                KeyframeStop {
+                    at: 0.0,
+                    key: None,
+                    label: None,
+                    series_deltas: vec![KeyframeSeriesDelta {
+                        axes_id: 0,
+                        series_index: 0,
+                        x: None,
+                        y: Some(vec![0.0, 1.0, 2.0]),
+                        z: None,
+                        sizes: None,
+                        c_values: None,
+                        heights: None,
+                        alpha: None,
+                    }],
+                    axes_deltas: vec![KeyframeAxesDelta {
+                        axes_id: 0,
+                        xlim: None,
+                        ylim: Some((0.0, 10.0)),
+                        title: Some("t=0".to_string()),
+                        camera: None,
+                    }],
+                    patch: Vec::new(),
+                },
+                KeyframeStop {
+                    at: 10.0,
+                    key: None,
+                    label: None,
+                    series_deltas: vec![KeyframeSeriesDelta {
+                        axes_id: 0,
+                        series_index: 0,
+                        x: None,
+                        y: Some(vec![4.0, 5.0, 6.0]),
+                        z: None,
+                        sizes: None,
+                        c_values: None,
+                        heights: None,
+                        alpha: None,
+                    }],
+                    axes_deltas: vec![KeyframeAxesDelta {
+                        axes_id: 0,
+                        xlim: None,
+                        ylim: Some((0.0, 10.0)),
+                        title: Some("t=10".to_string()),
+                        camera: None,
+                    }],
+                    patch: Vec::new(),
+                },
+            ],
+        });
+        inter.controls.push(ControlSpec::Slider {
+            id: "t".to_string(),
+            label: "Time".to_string(),
+            min: 0.0,
+            max: 10.0,
+            step: 0.5,
+            value: 0.0,
+            unit: None,
+            format: None,
+            play: None,
+            bindings: vec![ControlBinding::KeyframeTrack {
+                track_id: "wave".to_string(),
+                interpolate: true,
+            }],
+            throttle_ms: 33,
+            host_callback: false,
+        });
+    }
+
+    let mut engine = PlotatoEngine::from_spec(fig).unwrap();
+    assert_eq!(engine.get_control_state().get("t"), Some(&json!(0.0)));
+
+    // Immediate update (transition_ms = None)
+    let upd = engine.set_control_value("t", "5.0", None, None).unwrap();
+    assert_eq!(upd.control_id, "t");
+    assert_eq!(upd.value, json!(5.0));
+    assert!(!upd.transitioning);
+    assert_eq!(upd.tier, "data_only_layout_invariant");
+    assert!(upd.svg.starts_with("<svg "));
+    if let SeriesSpec::Line { y, .. } = &engine.spec().axes[0].series[0] {
+        assert!((y[0] - 2.0).abs() < 1e-6);
+        assert!((y[2] - 4.0).abs() < 1e-6);
+    } else {
+        panic!("expected Line series");
+    }
+
+    // Smoothly chained transition (transition_ms > 0)
+    let anim = engine
+        .set_control_value("t", "10.0", Some(200.0), Some("linear"))
+        .unwrap();
+    assert!(anim.transitioning);
+    assert!(engine.is_transitioning());
+    let mid = engine.step_transition(100.0).unwrap();
+    assert!(!mid.done);
+    if let SeriesSpec::Line { y, .. } = &engine.spec().axes[0].series[0] {
+        assert!((y[0] - 3.0).abs() < 1e-6);
+    }
+    let fin = engine.step_transition(200.0).unwrap();
+    assert!(fin.done);
+    assert!(!engine.is_transitioning());
+    assert!(fin.svg.contains("t=10"));
+}
+
+#[test]
+fn engine_set_viewport_and_orbit_3d_propagate_axis_and_camera_links() {
+    use plotato_core::{AxisLinkSpec, CameraLinkSpec};
+
+    // 2D AxisLink propagation (explicit X-only link with implicit grid sharing disabled)
+    let mut fig2d = sample_scatter_figure();
+    fig2d.interactive_mut().layout.link_shared_grid_axes = false;
+    fig2d.interactive_mut().axis_links.push(AxisLinkSpec {
+        id: "sync_x".to_string(),
+        axes_ids: vec![0, 1],
+        link_x: true,
+        link_y: false,
+    });
+    let mut eng2d = PlotatoEngine::from_spec(fig2d).unwrap();
+    let _ = eng2d.set_viewport(0, 1.0, 3.0, 0.0, 6.0).unwrap();
+    assert_eq!(eng2d.spec().axes[0].config.xlim, Some((1.0, 3.0)));
+    assert_eq!(eng2d.spec().axes[1].config.xlim, Some((1.0, 3.0)));
+    assert_eq!(eng2d.spec().axes[1].config.ylim, None);
+
+    // 3D CameraLink propagation
+    let mut fig3d = FigureSpec::subplots(1, 2);
+    fig3d.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+    fig3d.axes[1].projection = AxesProjection::ThreeD(Camera3D::default());
+    fig3d.interactive_mut().camera_links.push(CameraLinkSpec {
+        id: "sync_cam".to_string(),
+        axes_ids: vec![0, 1],
+        sync_distance: true,
+        sync_fov: false,
+    });
+    let mut eng3d = PlotatoEngine::from_spec(fig3d).unwrap();
+    let _ = eng3d.orbit_3d(0, 42.0, -70.0, Some(3.2)).unwrap();
+    if let AxesProjection::ThreeD(cam1) = &eng3d.spec().axes[1].projection {
+        assert!((cam1.elev_deg - 42.0).abs() < 1e-6);
+        assert!((cam1.azim_deg - (-70.0)).abs() < 1e-6);
+        assert!((cam1.distance - 3.2).abs() < 1e-6);
+    } else {
+        panic!("expected ThreeD projection on axes 1");
+    }
+}

@@ -36,6 +36,7 @@ const SUPPORTED_EVENTS = new Set([
   "drag",
   "dragEnd",
   "brush",
+  "control",
 ]);
 
 function isJsonPatchInput(input) {
@@ -150,6 +151,9 @@ export class PlotatoCanvas {
     }
     if (typeof this.figure.onViewportChange === "function") {
       this.figure.onViewportChange(this._callbacks.onViewportChange ?? null);
+    }
+    if (typeof this.figure.onControl === "function") {
+      this.figure.onControl(this._callbacks.onControl ?? null);
     }
   }
 
@@ -461,6 +465,22 @@ export class PlotatoCanvas {
       this.resetViewport();
     };
 
+    const onControlDom = (ev) => {
+      if (this._disposed) return;
+      const detail = (ev && ev.detail) || {};
+      const payload = {
+        controlId: detail.control_id,
+        value: detail.value,
+        state: detail.state || {},
+        final: detail.final !== false,
+        rawEvent: ev,
+      };
+      this._emitEvent("control", payload);
+      if (typeof this._callbacks.onControl === "function") {
+        this._callbacks.onControl(detail);
+      }
+    };
+
     const bindings = [
       ["pointerdown", onPointerDown, false],
       ["pointermove", onPointerMove, false],
@@ -468,6 +488,7 @@ export class PlotatoCanvas {
       ["pointerleave", onPointerLeave, false],
       ["wheel", onWheel, { passive: false }],
       ["dblclick", onDblClick, false],
+      ["plotato:control", onControlDom, false],
     ];
     for (const [type, fn, opts] of bindings) {
       this.container.addEventListener(type, fn, opts);
@@ -527,27 +548,74 @@ export class PlotatoCanvas {
   }
 
   /**
-   * Smoothly transition the figure to a target `FigureSpec` or RFC 6902 JSON Patch.
-   *
-   * Returns a cancellable `TransitionHandle` with `{ cancel(), step(elapsedMs), isActive(), finished }`.
+   * Update a declarative interactive control via `ReactiveRuntime`.
+   * When `transitionMs > 0`, chains smoothly into a cancellable transition handle.
    */
-  transitionTo(
-    targetSpecOrPatch,
-    { durationMs = 450, easing = "cubicInOut", onFrame, onComplete, manual = false } = {}
+  setControlValue(
+    controlId,
+    value,
+    { transitionMs, easing, onFrame, onComplete, manual = false } = {}
   ) {
     this._assertAlive();
+    if (typeof this.figure.set_control_value !== "function") {
+      throw new TypeError("Loaded Plotato WASM bindings do not support set_control_value");
+    }
     if (this._activeTransition) {
       this._activeTransition.cancel();
     }
-
-    if (isJsonPatchInput(targetSpecOrPatch)) {
-      const patchJson = normalizePatchJson(targetSpecOrPatch);
-      this.figure.begin_transition_patch(patchJson, durationMs, easing);
-    } else {
-      const specJson = normalizeSpecJson(targetSpecOrPatch);
-      this.figure.begin_transition_spec(specJson, durationMs, easing);
+    const raw = this.figure.set_control_value(
+      String(controlId),
+      JSON.stringify(value),
+      typeof transitionMs === "number" ? transitionMs : null,
+      typeof easing === "string" ? easing : null
+    );
+    const update = parseJsonResult(raw);
+    if (update && typeof update.svg === "string") {
+      this._lastSvg = update.svg;
+      if (update.figure_width_pt > 0 && update.figure_height_pt > 0) {
+        this._figureSizePt = {
+          width: update.figure_width_pt,
+          height: update.figure_height_pt,
+        };
+      }
+      if (!update.transitioning) {
+        this._writeMarkup(
+          this._renderMode === "embed" ? this.figure.render_embed_html() : update.svg
+        );
+      }
     }
+    if (update && update.transitioning) {
+      update.transition = this._startTransitionLoop({
+        durationMs: typeof transitionMs === "number" ? transitionMs : 0,
+        onFrame,
+        onComplete,
+        manual,
+      });
+    }
+    this._emitEvent("control", {
+      controlId: update?.control_id ?? String(controlId),
+      value: update?.value ?? value,
+      state: update?.state ?? {},
+      tier: update?.tier ?? "full_layout_and_rebuild",
+      touchedAxes: update?.touched_axes ?? [],
+      transitioning: !!update?.transitioning,
+      final: true,
+      update,
+      rawEvent: null,
+    });
+    return update;
+  }
 
+  /** Return the current declarative interactive control values as a plain object. */
+  getControlState() {
+    this._assertAlive();
+    if (typeof this.figure.get_control_state !== "function") {
+      return {};
+    }
+    return parseJsonResult(this.figure.get_control_state()) || {};
+  }
+
+  _startTransitionLoop({ durationMs = 450, onFrame, onComplete, manual = false } = {}) {
     let settled = false;
     let cancelled = false;
     let rafId = null;
@@ -677,6 +745,31 @@ export class PlotatoCanvas {
     }
 
     return handle;
+  }
+
+  /**
+   * Smoothly transition the figure to a target `FigureSpec` or RFC 6902 JSON Patch.
+   *
+   * Returns a cancellable `TransitionHandle` with `{ cancel(), step(elapsedMs), isActive(), finished }`.
+   */
+  transitionTo(
+    targetSpecOrPatch,
+    { durationMs = 450, easing = "cubicInOut", onFrame, onComplete, manual = false } = {}
+  ) {
+    this._assertAlive();
+    if (this._activeTransition) {
+      this._activeTransition.cancel();
+    }
+
+    if (isJsonPatchInput(targetSpecOrPatch)) {
+      const patchJson = normalizePatchJson(targetSpecOrPatch);
+      this.figure.begin_transition_patch(patchJson, durationMs, easing);
+    } else {
+      const specJson = normalizeSpecJson(targetSpecOrPatch);
+      this.figure.begin_transition_spec(specJson, durationMs, easing);
+    }
+
+    return this._startTransitionLoop({ durationMs, onFrame, onComplete, manual });
   }
 
   /**
@@ -1026,6 +1119,9 @@ export class PlotatoCanvas {
       this.figure.onHover(null);
       this.figure.onClick(null);
       this.figure.onViewportChange(null);
+      if (typeof this.figure.onControl === "function") {
+        this.figure.onControl(null);
+      }
     } catch (_) {}
     if (typeof this.figure.free === "function") {
       this.figure.free();

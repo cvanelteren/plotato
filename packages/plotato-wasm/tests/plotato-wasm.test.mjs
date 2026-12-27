@@ -33,7 +33,8 @@ function createMockBindings() {
     constructor(specJson) {
       this.spec = JSON.parse(specJson);
       this.linked = false;
-      this.callbacks = { brush: null, hover: null, click: null, viewport: null };
+      this.callbacks = { brush: null, hover: null, click: null, viewport: null, control: null };
+      this.controls = { ...(this.spec.initialControls ?? {}) };
       this.transition = null;
       this.freed = false;
     }
@@ -84,6 +85,41 @@ function createMockBindings() {
         figure_width_pt: 400,
         figure_height_pt: 300,
       });
+    }
+
+    set_control_value(controlId, valueJson, transitionMs, easing) {
+      const val = JSON.parse(valueJson);
+      this.controls[controlId] = val;
+      const transitioning = typeof transitionMs === "number" && transitionMs > 0;
+      if (transitioning) {
+        const nextSpec = structuredClone(this.spec);
+        nextSpec.suptitle = `${controlId}=${val}`;
+        this.transition = {
+          from: structuredClone(this.spec),
+          to: nextSpec,
+          durationMs: transitionMs,
+          easing: easing ?? "cubicInOut",
+        };
+      } else {
+        this.spec.suptitle = `${controlId}=${val}`;
+      }
+      const payload = {
+        control_id: controlId,
+        value: val,
+        state: { ...this.controls },
+        tier: "data_only_layout_invariant",
+        touched_axes: [0],
+        transitioning,
+        svg: this.render_svg(),
+        figure_width_pt: 400,
+        figure_height_pt: 300,
+      };
+      this.callbacks.control?.(payload);
+      return JSON.stringify(payload);
+    }
+
+    get_control_state() {
+      return JSON.stringify({ ...this.controls });
     }
 
     begin_transition_spec(targetSpecJson, durationMs, easing) {
@@ -336,6 +372,10 @@ function createMockBindings() {
 
     onViewportChange(cb) {
       this.callbacks.viewport = cb ?? null;
+    }
+
+    onControl(cb) {
+      this.callbacks.control = cb ?? null;
     }
 
     free() {
@@ -745,3 +785,57 @@ if (realWasmDir) {
     canvas.dispose();
   });
 }
+
+test("setControlValue, getControlState, on('control') and transition chaining", async () => {
+  const container = createMockContainer();
+  const seenEvents = [];
+  const cbEvents = [];
+
+  const canvas = await mountPlotato(
+    container,
+    { suptitle: "Controls", initialControls: { t: 0.0, show: true } },
+    { onControl: (ev) => cbEvents.push(ev) },
+    { wasm: createMockBindings() }
+  );
+
+  assert.deepEqual(canvas.getControlState(), { t: 0.0, show: true });
+
+  const unsub = canvas.on("control", (ev) => seenEvents.push(ev));
+
+  const immediate = canvas.setControlValue("t", 3.5);
+  assert.equal(immediate.control_id, "t");
+  assert.equal(immediate.value, 3.5);
+  assert.equal(immediate.transitioning, false);
+  assert.match(container.innerHTML, /t=3.5/);
+  assert.deepEqual(canvas.getControlState(), { t: 3.5, show: true });
+  assert.equal(seenEvents.length, 1);
+  assert.equal(seenEvents[0].controlId, "t");
+  assert.equal(cbEvents.length, 1);
+
+  // Chained transition via transitionMs > 0
+  const animated = canvas.setControlValue("t", 8.0, {
+    transitionMs: 200,
+    easing: "quadOut",
+    manual: true,
+  });
+  assert.equal(animated.transitioning, true);
+  assert.ok(animated.transition);
+  assert.equal(canvas.isTransitioning(), true);
+  const mid = canvas.stepTransition(100);
+  assert.equal(mid.done, false);
+  const done = canvas.stepTransition(200);
+  assert.equal(done.done, true);
+  assert.equal(canvas.isTransitioning(), false);
+  assert.match(container.innerHTML, /t=8/);
+
+  // Embed DOM plotato:control forwarding
+  container.emit("plotato:control", {
+    detail: { control_id: "show", value: false, state: { t: 8.0, show: false }, final: true },
+  });
+  assert.equal(seenEvents.length, 3);
+  assert.equal(seenEvents[2].controlId, "show");
+  assert.equal(seenEvents[2].value, false);
+
+  unsub();
+  canvas.dispose();
+});
