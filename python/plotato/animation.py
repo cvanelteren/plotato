@@ -369,26 +369,71 @@ if (Array.isArray(window.__plotatoAnimQueue)) {
 
 
 def animation_runtime_js() -> str:
-    """Return the shared zero-dependency JavaScript runtime defining `window.__plotatoInitAnimation`.
+    """Return the shared zero-dependency JavaScript runtime defining ``window.__plotatoInitAnimation``.
 
-    Include once on multi-animation web pages when calling `anim.to_embed_html(include_js=False)`.
+    Include once on multi-animation web pages when calling ``anim.to_embed_html(include_js=False)``.
+
+    Returns
+    -------
+    str
+        JavaScript source code initializing Plotato's interactive HTML5 frame scrubber player.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> js = plt.animation_runtime_js()
+    >>> assert "__plotatoInitAnimation" in js
     """
     return _ANIMATION_RUNTIME_JS
 
 
 def animation_script_tag() -> str:
-    """Return a ready-to-paste `<script>` tag containing Plotato's shared animation player JS runtime."""
+    """Return a ready-to-paste ``<script>`` tag containing Plotato's shared animation player JS runtime.
+
+    Returns
+    -------
+    str
+        HTML ``<script>...</script>`` element wrapping :func:`animation_runtime_js`.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> tag = plt.animation_script_tag()
+    >>> js = plt.animation_runtime_js()
+    >>> assert tag.startswith("<script>") and js.strip() in tag and tag.endswith("</script>")
+    """
     return f"<script>\n{_ANIMATION_RUNTIME_JS.strip()}\n</script>"
 
 
 class AnimationWidget:
-    """Self-contained interactive HTML5 frame scrubber display wrapper for notebooks and web apps."""
+    """Self-contained interactive HTML5 frame scrubber display wrapper for notebooks and web apps.
+
+    Parameters
+    ----------
+    html : str
+        Self-contained HTML fragment emitted by ``to_embed_html()`` or ``to_jshtml()``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.animation import AnimationWidget
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> frames = []
+    >>> for phase in (0.0, 0.8, 1.6):
+    ...     fig, ax = plt.subplots(figsize=(3.5, 2.2))
+    ...     ax.plot(x, np.sin(x + phase))
+    ...     frames.append(fig)
+    >>> widget = plt.Animation(frames, fps=10.0).to_widget(format="svg")
+    >>> assert isinstance(widget, AnimationWidget) and "plotato-anim-embed" in widget.html_content
+    """
 
     def __init__(self, html: str) -> None:
         self.html: str = html
 
     @property
     def html_content(self) -> str:
+        """Raw HTML markup string rendered by this interactive animation widget."""
         return self.html
 
     def _repr_html_(self) -> str:
@@ -790,7 +835,26 @@ class _BaseAnimation:
         loops: int | None = None,
         fast: bool = True,
     ) -> bytes:
-        """Render all frames and encode lossless APNG bytes natively in Rust."""
+        """Render all frames and encode lossless APNG bytes natively in Rust.
+
+        Parameters
+        ----------
+        fps : float, optional
+            Playback frame rate in frames per second (defaults to the animation's configured rate).
+        dpi : float, optional
+            Raster resolution in dots per inch (defaults to ``self.dpi``).
+        backend : str, optional
+            Rendering backend override (for example ``"cpu"`` or ``"wgpu-quality"``).
+        loops : int, optional
+            Total playback repetitions (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+        fast : bool, default True
+            Prefer the fast CPU rasterizer when ``backend`` is not explicitly specified.
+
+        Returns
+        -------
+        bytes
+            Encoded lossless Animated PNG (APNG) byte buffer.
+        """
         eff_fps = self._resolve_fps(fps)
         eff_dpi = float(dpi) if dpi is not None else float(self.dpi)
         eff_loops = self._resolve_loops(loops)
@@ -822,7 +886,26 @@ class _BaseAnimation:
         loops: int | None = None,
         fast: bool = True,
     ) -> bytes:
-        """Render all frames and encode GIF89a bytes natively in Rust."""
+        """Render all frames and encode GIF89a bytes natively in Rust.
+
+        Parameters
+        ----------
+        fps : float, optional
+            Playback frame rate in frames per second (defaults to the animation's configured rate).
+        dpi : float, optional
+            Raster resolution in dots per inch (defaults to ``self.dpi``).
+        backend : str, optional
+            Rendering backend override (for example ``"cpu"`` or ``"wgpu-quality"``).
+        loops : int, optional
+            Total playback repetitions (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+        fast : bool, default True
+            Prefer the fast CPU rasterizer when ``backend`` is not explicitly specified.
+
+        Returns
+        -------
+        bytes
+            Encoded animated GIF89a byte buffer.
+        """
         eff_fps = self._resolve_fps(fps)
         eff_dpi = float(dpi) if dpi is not None else float(self.dpi)
         eff_loops = self._resolve_loops(loops)
@@ -855,7 +938,28 @@ class _BaseAnimation:
         loop: int | None = None,
         backend: str | None = None,
     ) -> Path:
-        """Render all frames and write an animated GIF89a file via Plotato's native Rust encoder."""
+        """Render all frames and write an animated GIF89a file via Plotato's native Rust encoder.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            Destination ``.gif`` file path (parent directories are created automatically).
+        fps : float, optional
+            Playback frame rate in frames per second (default ``20``).
+        dpi : float, default 150
+            Raster resolution in dots per inch for rendered frames.
+        fast : bool, default True
+            Prefer the fast CPU rasterizer when ``backend`` is omitted.
+        loop : int, optional
+            Total playback repetitions (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+        backend : str, optional
+            Explicit rendering backend override (for example ``"cpu"`` or ``"wgpu-quality"``).
+
+        Returns
+        -------
+        Path
+            Resolved filesystem path to the written animated GIF file.
+        """
         if self._frame_count() <= 0:
             raise ValueError("Cannot save GIF with 0 frames")
         gif_bytes = self.to_gif_bytes(
@@ -876,7 +980,22 @@ class _BaseAnimation:
         dpi: float | None = None,
         fast: bool = True,
     ) -> str:
-        """Render a self-contained HTML5 frame player with Play/Pause and scrubber slider."""
+        """Render a self-contained HTML5 frame player with Play/Pause and scrubber slider.
+
+        Parameters
+        ----------
+        fps : float, optional
+            Playback frame rate in frames per second (defaults to the animation's configured rate).
+        dpi : float, optional
+            Raster resolution in dots per inch for embedded PNG frames.
+        fast : bool, default True
+            Use the fast CPU rasterizer when encoding raster frames.
+
+        Returns
+        -------
+        str
+            Complete standalone HTML5 document string containing embedded frames and controls.
+        """
         eff_fps = self._resolve_fps(fps)
         eff_dpi = (
             float(dpi)
@@ -925,16 +1044,21 @@ class _BaseAnimation:
         show_speed : bool, default True
             Display the playback speed selector (`0.25x`–`4x`).
         show_frame_counter : bool, default True
-            Display the live frame and elapsed-time readout (`Frame 12 / 60 · 0.40s`).
+            Display the live frame and elapsed-time readout (for example ``Frame 12 / 60 - 0.40s``).
         width, height : int, float, or CSS length str, optional
-            Optional container dimensions (e.g. `640`, `"100%"`, `"480px"`).
+            Optional container dimensions (e.g. ``640``, ``"100%"``, ``"480px"``).
         format : {"svg", "png"}, optional
-            Frame encoding format. Defaults to crisp vector `"svg"` when all frames
-            are native Plotato `Figure`s, or `"png"` for raster/pixel arrays.
+            Frame encoding format. Defaults to crisp vector ``"svg"`` when all frames
+            are native Plotato ``Figure`` instances, or ``"png"`` for raster/pixel arrays.
         dpi : float, optional
-            Raster DPI used when `format="png"` (or fallback to raster).
+            Raster DPI used when ``format="png"`` (or fallback to raster).
         fast : bool, default True
             Use fast CPU rasterizer when encoding PNG frames.
+
+        Returns
+        -------
+        str
+            Embeddable HTML ``<div>`` fragment with scoped styles, frame payload, and scrubber controls.
         """
         eff_fps = self._resolve_fps(fps)
         eff_dpi = (
@@ -1200,7 +1324,37 @@ class _BaseAnimation:
         fast: bool = True,
         include_js: bool = True,
     ) -> str:
-        """Matplotlib-compatible alias returning the interactive HTML5 frame scrubber player."""
+        """Matplotlib-compatible alias returning the interactive HTML5 frame scrubber player.
+
+        Parameters
+        ----------
+        fps : float, optional
+            Playback frames per second (defaults to the animation's configured rate).
+        loop : bool or {'loop', 'once', 'reflect'}, default True
+            Initial playback loop mode (``True`` -> ``"loop"``, ``False`` -> ``"once"``,
+            or ``"reflect"`` for palindrome ping-pong playback).
+        autoplay : bool, default False
+            Start playing automatically when mounted in the browser.
+        show_speed : bool, default True
+            Show the playback speed selector dropdown (``0.25x`` to ``4x``).
+        show_frame_counter : bool, default True
+            Show the frame index and elapsed-time readout.
+        width, height : int, float, or CSS length str, optional
+            Optional player container width and maximum height.
+        format : {'svg', 'png'}, optional
+            Frame encoding format (defaults to ``"svg"`` for native figures, ``"png"`` for rasters).
+        dpi : float, optional
+            Raster resolution in dots per inch when encoding PNG frames.
+        fast : bool, default True
+            Use the fast CPU rasterizer when encoding PNG frames.
+        include_js : bool, default True
+            Inline Plotato's shared animation player JavaScript runtime.
+
+        Returns
+        -------
+        str
+            Embeddable HTML5 interactive animation player fragment.
+        """
         return self.to_embed_html(
             include_js=include_js,
             fps=fps,
@@ -1216,7 +1370,19 @@ class _BaseAnimation:
         )
 
     def to_widget(self, **kwargs: Any) -> AnimationWidget:
-        """Return a displayable interactive frame scrubber widget for Jupyter/Marimo."""
+        """Return a displayable interactive frame scrubber widget for Jupyter/Marimo.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded directly to :meth:`to_embed_html` (such as
+            ``fps``, ``loop``, ``autoplay``, ``format``, ``width``, and ``dpi``).
+
+        Returns
+        -------
+        AnimationWidget
+            Rich-display wrapper implementing ``_repr_html_()``.
+        """
         return AnimationWidget(self.to_embed_html(**kwargs))
 
     def _repr_html_(self) -> str:
@@ -1246,7 +1412,40 @@ class _BaseAnimation:
         progress_callback: Callable[[int, int], Any] | None = None,
         fast: bool = True,
     ) -> Path:
-        """Save animation to `.apng`, `.gif`, `.html`, or video (`.mp4`, `.webm`, `.mkv`, `.mov`, `.avi`) via native Rust / `ffmpeg`."""
+        """Save animation to ``.apng``, ``.gif``, ``.html``, or video (``.mp4``, ``.webm``, ``.mkv``, ``.mov``, ``.avi``).
+
+        Parameters
+        ----------
+        filename : str or os.PathLike
+            Destination output path; the file extension selects the container format.
+        writer : {'native', 'rust', 'apng', 'gif', 'pillow', 'html', 'ffmpeg'}, optional
+            Explicit encoder override (inferred automatically from ``filename`` when ``None``).
+        fps : float, optional
+            Playback frame rate in frames per second (defaults to the animation's configured rate).
+        dpi : float, optional
+            Raster resolution in dots per inch (defaults to ``self.dpi``).
+        backend : str, optional
+            Rendering backend override (for example ``"cpu"`` or ``"wgpu-quality"``).
+        loops : int, optional
+            Total playback repetitions (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+        codec : str, optional
+            Video codec name passed to ``ffmpeg`` (for example ``"libx264"`` or ``"libvpx-vp9"``).
+        bitrate : int or str, optional
+            Target video bitrate (integer kbps or explicit ``ffmpeg`` string such as ``"4M"``).
+        extra_args : sequence of str, optional
+            Additional command-line flags appended to the ``ffmpeg`` invocation.
+        metadata : Mapping of str to Any, optional
+            Key-value container metadata entries written via ``ffmpeg -metadata``.
+        progress_callback : callable, optional
+            Optional callback ``fn(frame_index, total_frames)`` invoked as each frame is rendered.
+        fast : bool, default True
+            Prefer the fast CPU rasterizer when ``backend`` is not explicitly specified.
+
+        Returns
+        -------
+        Path
+            Resolved path to the written animation file.
+        """
         out = Path(filename)
         ext = out.suffix.lower()
         eff_fps = self._resolve_fps(fps)
@@ -1528,10 +1727,40 @@ class _BaseAnimation:
 
 
 class Animation(_BaseAnimation):
-    """High-level native Rust animation container built from a sequence of `Figure`s or RGBA frames.
+    """High-level native Rust animation container built from a sequence of ``Figure`` objects or RGBA frames.
 
-    `loops` specifies total plays (`0` = infinite, `1` = play once, `k >= 2` = play `k` times).
-    When `loops` is `None`, `repeat=True` defaults to `0` (infinite) and `repeat=False` defaults to `1` (play once).
+    ``loops`` specifies total plays (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+    When ``loops`` is ``None``, ``repeat=True`` defaults to ``0`` (infinite) and ``repeat=False`` defaults to ``1`` (play once).
+
+    Parameters
+    ----------
+    frames : iterable of Figure, PIL.Image.Image, ndarray, or callable
+        Ordered frame sequence (Plotato figures, RGB/RGBA arrays, Pillow images, or zero-argument frame factories).
+    fps : float, default 30.0
+        Playback frame rate in frames per second.
+    dpi : float, default 144.0
+        Default raster resolution in dots per inch when exporting raster animations.
+    backend : str, default 'cpu'
+        Default rendering backend for native Plotato figure frames.
+    loops : int, optional
+        Explicit total play count (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+    repeat : bool, default True
+        Fallback repeat flag used when ``loops`` is ``None``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 60)
+    >>> frames = []
+    >>> for phi in np.linspace(0.0, np.pi, 4):
+    ...     fig, ax = plt.subplots(figsize=(3.6, 2.4))
+    ...     ax.plot(x, np.sin(x + phi))
+    ...     ax.format(xlabel="Phase ($\\theta$)", ylabel="Wave ($y$)")
+    ...     frames.append(fig)
+    >>> anim = plt.Animation(frames, fps=12.0, dpi=72.0)
+    >>> gif_bytes = anim.to_gif_bytes()
+    >>> assert gif_bytes[:6] in (b"GIF89a", b"GIF87a")
     """
 
     def __init__(
@@ -1566,7 +1795,47 @@ class Animation(_BaseAnimation):
 
 
 class FuncAnimation(Animation):
-    """Frame-based animation driver rendering natively in Rust (parallel CPU `cpu_direct` or `wgpu`)."""
+    """Frame-based animation driver rendering natively in Rust (parallel CPU ``cpu_direct`` or ``wgpu``).
+
+    Parameters
+    ----------
+    fig : Figure or None
+        Target figure mutated in place by ``func`` (or ``None`` if ``func`` returns a new figure per frame).
+    func : callable
+        Update function called as ``func(frame, *fargs)`` for each item in ``frames``.
+    frames : int or iterable
+        Total frame count (iterating ``0 .. frames - 1``) or explicit iterable of frame values.
+    interval : float, default 50
+        Delay between frames in milliseconds when ``fps`` is not provided.
+    fps : float, optional
+        Explicit playback frame rate in frames per second (overrides ``interval``).
+    init_func : callable, optional
+        Optional zero-argument setup hook invoked once at the start of rendering.
+    fargs : tuple, default ()
+        Extra positional arguments unpacked into every call to ``func``.
+    repeat : bool, default True
+        Whether playback loops continuously when ``loops`` is ``None``.
+    dpi : float, default 150
+        Default raster resolution in dots per inch.
+    backend : str, default 'cpu'
+        Default rendering backend for native Plotato figures.
+    loops : int, optional
+        Explicit total play count (``0`` = infinite, ``1`` = once, ``k >= 2`` = ``k`` plays).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 50)
+    >>> def make_frame(step):
+    ...     fig, ax = plt.subplots(figsize=(3.5, 2.2))
+    ...     ax.plot(x, np.cos(x + 0.5 * step))
+    ...     ax.format(xlabel="Angle ($\\theta$)", ylabel="Amplitude ($A$)")
+    ...     return fig
+    >>> anim = plt.FuncAnimation(None, make_frame, frames=4, fps=10.0, dpi=72.0)
+    >>> apng = anim.to_apng_bytes()
+    >>> assert apng[1:4] == b"PNG"
+    """
 
     def __init__(
         self,
@@ -1623,7 +1892,42 @@ class FuncAnimation(Animation):
 
 
 class ArtistAnimation(Animation):
-    """Animation driver built from a pre-populated sequence of Figures, RGBA arrays, or callables."""
+    """Animation driver built from a pre-populated sequence of Figures, RGBA arrays, or callables.
+
+    Parameters
+    ----------
+    fig : Figure or None
+        Fallback figure returned when a callable frame evaluates to ``None``.
+    frames_or_figs : iterable of Figure, ndarray, PIL.Image.Image, or callable
+        Ordered collection of pre-built frames or zero-argument frame factories.
+    interval : float, default 50
+        Delay between frames in milliseconds when ``fps`` is not provided.
+    fps : float, optional
+        Explicit playback frame rate in frames per second (overrides ``interval``).
+    repeat : bool, default True
+        Whether playback repeats when ``loops`` is ``None``.
+    dpi : float, default 120
+        Default raster resolution in dots per inch.
+    backend : str, default 'cpu'
+        Default rendering backend for native Plotato figures.
+    loops : int, optional
+        Explicit total play count (``0`` = infinite, ``1`` = once, ``k >= 2`` = ``k`` plays).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0, 40)
+    >>> figs = []
+    >>> for decay in (0.2, 0.5, 0.8):
+    ...     fig, ax = plt.subplots(figsize=(3.5, 2.2))
+    ...     ax.plot(x, np.exp(-decay * x))
+    ...     ax.format(xlabel="Time ($t$)", ylabel="Decay ($y$)")
+    ...     figs.append(fig)
+    >>> anim = plt.ArtistAnimation(figs[0], figs, fps=8.0, dpi=72.0)
+    >>> html_frag = anim.to_embed_html(format="svg")
+    >>> assert "plotato-anim-embed" in html_frag
+    """
 
     def __init__(
         self,
@@ -1681,11 +1985,54 @@ def save_animation(
     frames: int | Iterable[Any] | None = None,
     **kwargs: Any,
 ) -> Path:
-    """Save a sequence of `Figure`s, an `Animation`/`FuncAnimation`, or a frame callback to `.apng`, `.gif`, `.mp4`, or `.webm`.
+    """Save a sequence of ``Figure`` objects, an ``Animation``/``FuncAnimation``, or a frame callback to disk.
 
-    When `frames_or_callback` is already an `Animation`/`FuncAnimation`/`ArtistAnimation`,
-    omitted (`None`) keyword arguments preserve the animation's configured `fps`, `dpi`,
-    `backend`, `loops`, and `repeat` settings.
+    Supports ``.apng``, ``.gif``, ``.html``, ``.mp4``, ``.webm``, ``.mkv``, ``.mov``, and ``.avi``.
+    When ``frames_or_callback`` is already an ``Animation`` / ``FuncAnimation`` / ``ArtistAnimation``,
+    omitted (``None``) keyword arguments preserve the animation's configured ``fps``, ``dpi``,
+    ``backend``, ``loops``, and ``repeat`` settings.
+
+    Parameters
+    ----------
+    frames_or_callback : _BaseAnimation, iterable, or callable
+        Existing animation instance, iterable of figures/RGBA arrays, or update callback ``fn(frame)``.
+    path : str or os.PathLike
+        Destination output file path (extension selects format).
+    fps : float, optional
+        Playback frame rate in frames per second (defaults to ``30.0`` for raw iterables/callbacks).
+    dpi : float, optional
+        Raster resolution in dots per inch (defaults to ``144.0`` for raw iterables/callbacks).
+    backend : str, optional
+        Rendering backend override (defaults to ``"cpu"`` for raw iterables/callbacks).
+    loops : int, optional
+        Total play count (``0`` = infinite, ``1`` = once, ``k >= 2`` = ``k`` plays).
+    fig : Figure, optional
+        Target figure passed to :class:`FuncAnimation` when ``frames_or_callback`` is a callback.
+    frames : int or iterable, optional
+        Frame count or iterable required when ``frames_or_callback`` is a callback.
+    **kwargs : Any
+        Additional export options forwarded to :meth:`_BaseAnimation.save` (such as
+        ``writer``, ``codec``, ``bitrate``, ``metadata``, and ``progress_callback``).
+
+    Returns
+    -------
+    Path
+        Resolved path to the written animation file.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> from pathlib import Path
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> def frame_fn(k):
+    ...     fig, ax = plt.subplots(figsize=(3.2, 2.0))
+    ...     ax.plot(x, np.sin(x + 0.6 * k))
+    ...     return fig
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     out = plt.save_animation(frame_fn, Path(tmpdir) / "wave.apng", frames=3, fps=10.0, dpi=72.0)
+    ...     assert out.exists() and out.stat().st_size > 0
     """
     if isinstance(frames_or_callback, _BaseAnimation):
         return frames_or_callback.save(
@@ -1738,7 +2085,46 @@ def save_gif(
     loop: int | None = None,
     backend: str | None = None,
 ) -> Path:
-    """Save a `FuncAnimation`, `ArtistAnimation`, sequence of `Figure`s, or RGBA frames as an animated GIF."""
+    """Save a ``FuncAnimation``, ``ArtistAnimation``, sequence of ``Figure`` objects, or RGBA frames as an animated GIF.
+
+    Parameters
+    ----------
+    source : _BaseAnimation or iterable of Figure, PIL.Image.Image, or ndarray
+        Animation instance or ordered sequence of figures or RGB/RGBA frames.
+    path : str or os.PathLike
+        Destination ``.gif`` file path (parent directories are created automatically).
+    fps : float, optional
+        Playback frame rate in frames per second (default ``20``).
+    dpi : float, default 150
+        Raster resolution in dots per inch for rendered frames.
+    fast : bool, default True
+        Prefer the fast CPU rasterizer when ``backend`` is not explicitly specified.
+    loop : int, optional
+        Total play count (``0`` = infinite, ``1`` = play once, ``k >= 2`` = play ``k`` times).
+    backend : str, optional
+        Explicit rendering backend override (for example ``"cpu"`` or ``"wgpu-quality"``).
+
+    Returns
+    -------
+    Path
+        Resolved path to the written animated GIF file.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> from pathlib import Path
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> figs = []
+    >>> for k in range(3):
+    ...     fig, ax = plt.subplots(figsize=(3.2, 2.0))
+    ...     ax.plot(x, np.cos(x + 0.5 * k))
+    ...     figs.append(fig)
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     out = plt.save_gif(figs, Path(tmpdir) / "cosine.gif", fps=8.0, dpi=72.0)
+    ...     assert out.exists() and out.read_bytes()[:6] in (b"GIF89a", b"GIF87a")
+    """
     if isinstance(source, _BaseAnimation):
         return source.save_gif(
             path, fps=fps, dpi=dpi, fast=fast, loop=loop, backend=backend

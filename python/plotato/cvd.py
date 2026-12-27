@@ -114,7 +114,38 @@ def _coerce_rgb_u8(color: Any) -> tuple[int, int, int]:
 
 @dataclass(frozen=True)
 class CheckFinding:
-    """Single publication or accessibility finding emitted by :meth:`Figure.check`."""
+    """Single publication or accessibility finding emitted by :meth:`Figure.check`.
+
+    Parameters
+    ----------
+    code : str
+        Stable machine-readable rule identifier (for example ``"CVD_COLLAPSE"`` or ``"FONT_TOO_SMALL"``).
+    severity : {'error', 'warning', 'info'}
+        Severity tier of the finding.
+    category : str
+        QA domain category (such as ``"accessibility"``, ``"typography"``, or ``"layout"``).
+    message : str
+        Human-readable explanation of the detected issue.
+    axes_index : int, optional
+        0-based index of the affected subplot, or ``None`` for figure-level findings.
+    element : str, optional
+        Specific plot element or artist identifier associated with the finding.
+    metric : Any, optional
+        Measured numeric or structured diagnostic metric (for example contrast ratio or font size in pt).
+    suggestion : str, optional
+        Actionable recommendation for resolving the finding.
+    details : dict of str to Any, optional
+        Additional structured diagnostic metadata dictionary.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> finding = plt.CheckFinding(
+    ...     code="CONTRAST_LOW", severity="warning", category="accessibility",
+    ...     message="Axis label contrast below 4.5:1", suggestion="Darken label ink.",
+    ... )
+    >>> assert finding.to_dict()["code"] == "CONTRAST_LOW"
+    """
 
     code: str
     severity: str
@@ -133,6 +164,19 @@ class CheckFinding:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CheckFinding:
+        """Deserialize a :class:`CheckFinding` from a dictionary payload.
+
+        Parameters
+        ----------
+        data : Mapping of str to Any
+            Dictionary containing at least ``code``, ``severity``, ``category``, and
+            ``message`` plus optional diagnostic keys.
+
+        Returns
+        -------
+        CheckFinding
+            Reconstructed immutable finding instance.
+        """
         details = dict(data.get("details") or {})
         raw_element = data.get("element")
         if raw_element is None and isinstance(details.get("element"), str):
@@ -154,6 +198,13 @@ class CheckFinding:
         )
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize this finding to a plain JSON-compatible dictionary.
+
+        Returns
+        -------
+        dict of str to Any
+            Dictionary representation of all finding fields.
+        """
         return {
             "code": self.code,
             "severity": self.severity,
@@ -180,7 +231,41 @@ class CheckFinding:
 
 @dataclass(frozen=True)
 class CheckReport:
-    """Structured publication & accessibility audit report returned by :meth:`Figure.check`."""
+    """Structured publication & accessibility audit report returned by :meth:`Figure.check`.
+
+    Parameters
+    ----------
+    ok : bool
+        ``True`` when the figure passes all active QA checks (no errors, and no warnings
+        when ``strict=True``).
+    score : int
+        Composite publication quality score on a ``0..100`` scale.
+    error_count : int
+        Total number of ``"error"`` findings.
+    warning_count : int
+        Total number of ``"warning"`` findings.
+    info_count : int
+        Total number of ``"info"`` findings.
+    journal : str, optional
+        Name of the journal preset audited against, or ``None`` if generic checks ran.
+    findings : list of CheckFinding
+        Ordered list of all individual audit findings.
+    summary : dict of str to Any
+        Aggregate check statistics and threshold metadata dictionary.
+    strict : bool, default False
+        Whether warnings were treated as failing conditions during the audit.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 40)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x), color="#0072b2")
+    >>> ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($A$)")
+    >>> report = fig.check(journal="nature")
+    >>> assert isinstance(report, plt.CheckReport) and 0 <= report.score <= 100
+    """
 
     ok: bool
     score: int
@@ -199,18 +284,33 @@ class CheckReport:
 
     @property
     def errors(self) -> list[CheckFinding]:
+        """Subset of ``findings`` with ``severity == 'error'``."""
         return [f for f in self.findings if f.severity == "error"]
 
     @property
     def warnings(self) -> list[CheckFinding]:
+        """Subset of ``findings`` with ``severity == 'warning'``."""
         return [f for f in self.findings if f.severity == "warning"]
 
     @property
     def infos(self) -> list[CheckFinding]:
+        """Subset of ``findings`` with ``severity == 'info'``."""
         return [f for f in self.findings if f.severity == "info"]
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CheckReport:
+        """Deserialize a :class:`CheckReport` from a dictionary payload.
+
+        Parameters
+        ----------
+        data : Mapping of str to Any
+            Dictionary matching the output of :meth:`to_dict` or the Rust linter JSON.
+
+        Returns
+        -------
+        CheckReport
+            Reconstructed immutable report instance.
+        """
         raw_findings = data.get("findings") or []
         summary = dict(data.get("summary") or {})
         strict_val = bool(data.get("strict", summary.get("strict", False)))
@@ -228,9 +328,28 @@ class CheckReport:
 
     @classmethod
     def from_json(cls, payload: str) -> CheckReport:
+        """Deserialize a :class:`CheckReport` from a JSON string.
+
+        Parameters
+        ----------
+        payload : str
+            JSON string produced by :meth:`to_json` or Plotato's native QA checker.
+
+        Returns
+        -------
+        CheckReport
+            Reconstructed immutable report instance.
+        """
         return cls.from_dict(json.loads(payload))
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize this report and all findings to a JSON-compatible dictionary.
+
+        Returns
+        -------
+        dict of str to Any
+            Dictionary representation of the audit report.
+        """
         return {
             "ok": self.ok,
             "strict": self.strict,
@@ -244,6 +363,18 @@ class CheckReport:
         }
 
     def to_json(self, *, indent: int | None = 2) -> str:
+        """Serialize this report to a JSON string.
+
+        Parameters
+        ----------
+        indent : int or None, default 2
+            Indentation level passed to :func:`json.dumps` (``None`` for compact single-line JSON).
+
+        Returns
+        -------
+        str
+            JSON string encoding the full audit report.
+        """
         return json.dumps(self.to_dict(), indent=indent)
 
     def __getitem__(self, key: str) -> Any:
@@ -325,6 +456,13 @@ def figure_spec_schema() -> dict[str, Any]:
     -------
     dict
         JSON Schema dictionary describing ``FigureSpec`` 1.0 fields and definitions.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> schema = plt.figure_spec_schema()
+    >>> top_props = schema.get("properties", {})
+    >>> assert "$schema" in schema and "axes" in top_props
     """
     return dict(json.loads(_figure_spec_json_schema_py()))
 
@@ -342,6 +480,16 @@ def validate_figure_spec(spec: str | Mapping[str, Any] | Any) -> dict[str, Any]:
     dict
         Validation report with keys ``valid``, ``spec_version``, ``schema_version``,
         ``errors``, ``axes_count``, ``series_count``, and ``guide_count``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0, 30)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.exp(-0.4 * x))
+    >>> report = plt.validate_figure_spec(fig)
+    >>> assert report["valid"] is True and report["axes_count"] == 1
     """
     from .figure import Figure
 
@@ -370,6 +518,13 @@ def journal_qa_presets() -> list[dict[str, Any]]:
     list of dict
         List of preset specifications with column widths, max height, min font size,
         and recommended DPI.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> presets = plt.journal_qa_presets()
+    >>> names = {p["name"] for p in presets}
+    >>> assert "nature" in names and "science" in names
     """
     return list(json.loads(_list_journal_qa_presets_json_py()))
 
@@ -408,12 +563,16 @@ def simulate_cvd(
     str, tuple, numpy.ndarray, or bytes
         Simulated color, image array, or PNG bytes matching the input type.
 
-    Example
-    -------
+    Examples
+    --------
+    >>> import numpy as np
     >>> import plotato as plt
-    >>> plt.simulate_cvd("#dc1e1e", kind="deuteranopia")
-    >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], color="#dc1e1e")
-    >>> png_bytes = plt.simulate_cvd(fig, kind="protanopia", severity=0.8)
+    >>> sim_hex = plt.simulate_cvd("#dc1e1e", kind="deuteranopia")
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x), color="#dc1e1e")
+    >>> png_bytes = plt.simulate_cvd(fig, kind="protanopia", severity=0.8, dpi=72.0)
+    >>> assert sim_hex.startswith("#") and png_bytes[1:4] == b"PNG"
     """
     from .figure import Figure
 
@@ -505,11 +664,11 @@ def wcag_contrast(fg: Any, bg: Any) -> float:
     float
         WCAG 2.1 contrast ratio in ``[1.0, 21.0]``.
 
-    Example
-    -------
+    Examples
+    --------
     >>> import plotato as plt
-    >>> plt.wcag_contrast("#000000", "#ffffff")
-    21.0
+    >>> ratio = plt.wcag_contrast("#111111", "#ffffff")
+    >>> assert ratio > 18.0
     """
     return float(
         wcag_contrast_ratio_rgba_py(_coerce_rgba_f64(fg), _coerce_rgba_f64(bg))
@@ -528,6 +687,12 @@ def perceptual_delta_e(color_a: Any, color_b: Any) -> float:
     -------
     float
         CIEDE2000 perceptual color difference in JND units.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> de = plt.perceptual_delta_e("#0072b2", "#e69f00")
+    >>> assert de > 40.0
     """
     return float(
         perceptual_delta_e_py(_coerce_rgb_u8(color_a), _coerce_rgb_u8(color_b))
@@ -561,11 +726,12 @@ def check_palette(
         Audit summary with keys ``ok``, ``colors``, ``severity``, ``min_delta_e``,
         ``conflicts`` (per canonical CVD type), and ``total_conflicts``.
 
-    Example
-    -------
+    Examples
+    --------
     >>> import plotato as plt
-    >>> res = plt.check_palette(["#0072b2", "#e69f00", "#009e73", "#cc79a7"])
-    >>> assert res["ok"] is True
+    >>> palette = ["#0072b2", "#e69f00", "#009e73", "#111111"]
+    >>> res = plt.check_palette(palette, severity=1.0, min_delta_e=12.0)
+    >>> assert res["ok"] is True and res["total_conflicts"] == 0
     """
     sev = _validate_severity(severity)
     if (

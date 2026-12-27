@@ -862,6 +862,18 @@ class FacetGrid:
         Per-panel reference width or height forwarded to :func:`plotato.subplots`.
     aspect : float, optional
         Panel aspect ratio (width / height) forwarded to :func:`plotato.subplots`.
+    subplot_kw : dict of str to Any, optional
+        Optional subplot creation keyword overrides forwarded to :func:`plotato.subplots`
+        (for example ``{"proj": "polar"}``).
+    gridspec_kw : dict of str to Any, optional
+        Optional grid geometry overrides (``wspace``, ``hspace``, ``width_ratios``,
+        ``height_ratios``) forwarded to :func:`plotato.subplots`.
+    _preextracted : tuple, optional
+        Internal pre-extracted ``(columns, n_rows, raw_data)`` tuple supplied by
+        :func:`facet` to avoid re-scanning streaming tabular sources.
+    **figure_kwargs : Any
+        Additional figure creation options (``dpi``, ``theme``, ``facecolor``, ``backend``)
+        forwarded to :func:`plotato.subplots`.
     """
 
     def __init__(
@@ -1256,7 +1268,24 @@ class FacetGrid:
     def facet_data(
         self,
     ) -> Iterator[tuple[tuple[Any, Any], Any, Axes, dict[Any, np.ndarray]]]:
-        """Iterate over `(facet_key, hue_val, ax, subset_dict)` across all active panels."""
+        """Iterate over ``(facet_key, hue_val, ax, subset_dict)`` across all active panels.
+
+        Yields
+        ------
+        tuple of (tuple[Any, Any], Any, Axes, dict[Any, numpy.ndarray])
+            Four-tuple ``((row_val, col_val), hue_val, ax, subset)`` for each active
+            facet panel and hue level.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 20)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "panel": ["A"] * 20 + ["B"] * 20}
+        >>> g = plt.FacetGrid(data, col="panel")
+        >>> subsets = list(g.facet_data())
+        >>> assert len(subsets) == 2
+        """
         hue_iter: Sequence[Any] = self.hue_names if self.hue_var is not None else [None]
         for facet_key, ax in self.axes_map.items():
             for hue_val in hue_iter:
@@ -1394,6 +1423,16 @@ class FacetGrid:
         -------
         FacetGrid
             This grid for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(10)
+        >>> x = rng.normal(0.0, 1.0, 60)
+        >>> data = {"x": x, "y": 0.8 * x + rng.normal(0.0, 0.3, 60), "panel": ["A"] * 30 + ["B"] * 30}
+        >>> g = plt.FacetGrid(data, col="panel").map("scatter", "x", "y", s=18)
+        >>> assert len(g.to_svg()) > 0
         """
         if _is_bound_axes_method(func):
             raise TypeError(
@@ -1540,6 +1579,16 @@ class FacetGrid:
         -------
         FacetGrid
             This grid for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(11)
+        >>> x = np.linspace(0.0, 5.0, 30)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]) + rng.normal(0.0, 0.1, 60), "grp": ["A"] * 30 + ["B"] * 30}
+        >>> g = plt.FacetGrid(data, col="grp").map_dataframe("plot", x="x", y="y")
+        >>> assert len(g.to_svg()) > 0
         """
         if _is_bound_axes_method(func):
             raise TypeError(
@@ -1779,6 +1828,20 @@ class FacetGrid:
 
         Supports ``{col_var}``, ``{col_name}``, ``{row_var}``, and
         ``{row_name}`` placeholders.
+
+        Parameters
+        ----------
+        template : str, optional
+            Combined panel title format string (for example ``"{col_var}: {col_name}"``).
+        row_template : str, optional
+            Row-only title format string used for row facets or right-margin super-labels.
+        col_template : str, optional
+            Column-only title format string used for column facets or top-margin super-labels.
+
+        Returns
+        -------
+        FacetGrid
+            ``self`` for method chaining.
         """
         use_margin = (
             self.margin_titles
@@ -1897,6 +1960,22 @@ class FacetGrid:
         When ``clear_inner=True`` (default), x-axis labels are placed only on
         the bottom-most active panel in each column and y-axis labels only on
         the left-most panel in each row.
+
+        Parameters
+        ----------
+        x_var : str, optional
+            Horizontal x-axis label text applied to outer bottom panels (or all panels
+            when ``clear_inner=False``).
+        y_var : str, optional
+            Vertical y-axis label text applied to outer left panels (or all panels
+            when ``clear_inner=False``).
+        clear_inner : bool, default True
+            Suppress duplicate labels on interior panels when ``True``.
+
+        Returns
+        -------
+        FacetGrid
+            ``self`` for method chaining.
         """
         # Determine bottom-most active row per column (handles col_wrap trailing empty cells).
         bottom_row_for_col: dict[int, int] = {}
@@ -1933,6 +2012,26 @@ class FacetGrid:
         """Format the facet grid (forwards to ``self.axs.format(**kwargs)``).
 
         Preserves hidden trailing axes when ``col_wrap`` leaves unused cells.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Figure-level options (``suptitle``, ``abc``, ``wspace``, ``hspace``) and
+            axes-level formatting options broadcast across all active facet panels.
+
+        Returns
+        -------
+        FacetGrid
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "grp": ["A"] * 25 + ["B"] * 25}
+        >>> g = plt.facet(data, x="x", y="y", col="grp", kind="line").format(grid=True, abc="a.")
+        >>> assert len(g.to_svg()) > 0
         """
         if not self._unused_axes:
             self.axs.format(**kwargs)
@@ -1983,8 +2082,22 @@ class FacetGrid:
             Legend title. Defaults to ``self.hue_var`` when ``hue`` is set.
         loc : str, default "r"
             Outer figure-legend location (e.g. ``"r"``, ``"b"``, ``"t"``, ``"l"``).
-        **kwargs
+        **kwargs : Any
             Additional arguments forwarded to :meth:`plotato.Figure.legend`.
+
+        Returns
+        -------
+        FacetGrid
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "arm": ["Ctrl"] * 25 + ["Drug"] * 25}
+        >>> g = plt.FacetGrid(data, hue="arm").map("plot", "x", "y").add_legend(title="Treatment", loc="r")
+        >>> assert len(g.to_svg()) > 0
         """
         eff_title = self.hue_var if title is None else title
 
@@ -2145,35 +2258,197 @@ class FacetGrid:
     # ── Display & export delegation ─────────────────────────────────────────
 
     def save(self, path: str | Path | Any, **kwargs: Any) -> Path | None:
-        """Save the facet figure to disk (delegates to :meth:`Figure.save`)."""
+        """Save the facet figure to disk or a buffer (delegates to :meth:`Figure.save`).
+
+        Parameters
+        ----------
+        path : str, Path, or file-like
+            Destination file path or writable buffer.
+        **kwargs : Any
+            Export options (``dpi``, ``format``, ``backend``, ``transparent``) forwarded
+            to :meth:`Figure.save`.
+
+        Returns
+        -------
+        Path or None
+            Resolved output ``Path`` when writing to disk, or ``None`` for buffers.
+
+        Examples
+        --------
+        >>> import io
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> buf = io.BytesIO()
+        >>> plt.facet(data, x="x", y="y", col="p", kind="line").save(buf, format="svg")
+        >>> assert b"<svg" in buf.getvalue()
+        """
         return self.fig.save(path, **kwargs)
 
     def to_svg(self, **kwargs: Any) -> str:
-        """Render the facet figure to SVG (delegates to :meth:`Figure.to_svg`)."""
+        """Render the facet figure to SVG (delegates to :meth:`Figure.to_svg`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional backend overrides forwarded to :meth:`Figure.to_svg`.
+
+        Returns
+        -------
+        str
+            UTF-8 vector SVG document string.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> svg = plt.facet(data, x="x", y="y", col="p", kind="line").to_svg()
+        >>> assert "<svg" in svg
+        """
         return self.fig.to_svg(**kwargs)
 
     def to_png(self, **kwargs: Any) -> bytes:
-        """Render the facet figure to PNG bytes (delegates to :meth:`Figure.to_png`)."""
+        """Render the facet figure to PNG bytes (delegates to :meth:`Figure.to_png`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional ``dpi`` and ``backend`` overrides forwarded to :meth:`Figure.to_png`.
+
+        Returns
+        -------
+        bytes
+            PNG-encoded image bytes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> png = plt.facet(data, x="x", y="y", col="p", kind="line").to_png(dpi=72, backend="cpu")
+        >>> assert png[1:4] == b"PNG"
+        """
         return self.fig.to_png(**kwargs)
 
     def to_tiff(self, **kwargs: Any) -> bytes:
-        """Render the facet figure to publication TIFF bytes (delegates to :meth:`Figure.to_tiff`)."""
+        """Render the facet figure to publication lossless TIFF bytes (delegates to :meth:`Figure.to_tiff`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional ``dpi``, ``compression``, ``backend``, and ``alpha`` overrides
+            forwarded to :meth:`Figure.to_tiff`.
+
+        Returns
+        -------
+        bytes
+            Lossless TIFF-encoded image bytes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> tiff = plt.facet(data, x="x", y="y", col="p", kind="line").to_tiff(dpi=72, backend="cpu")
+        >>> assert tiff[:2] == b"II"
+        """
         return self.fig.to_tiff(**kwargs)
 
     def to_pdf(self, **kwargs: Any) -> bytes:
-        """Render the facet figure to PDF bytes (delegates to :meth:`Figure.to_pdf`)."""
+        """Render the facet figure to vector PDF bytes (delegates to :meth:`Figure.to_pdf`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional ``backend`` and ``compress`` overrides forwarded to :meth:`Figure.to_pdf`.
+
+        Returns
+        -------
+        bytes
+            Raw PDF document bytes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> pdf = plt.facet(data, x="x", y="y", col="p", kind="line").to_pdf()
+        >>> assert pdf.startswith(b"%PDF")
+        """
         return self.fig.to_pdf(**kwargs)
 
     def to_embed_html(self, **kwargs: Any) -> str:
-        """Render interactive embeddable HTML (delegates to :meth:`Figure.to_embed_html`)."""
+        """Render interactive embeddable HTML (delegates to :meth:`Figure.to_embed_html`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional ``include_js``, ``facecolor``, and ``linked_brush`` options
+            forwarded to :meth:`Figure.to_embed_html`.
+
+        Returns
+        -------
+        str
+            Self-contained interactive HTML fragment string.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> html = plt.facet(data, x="x", y="y", col="p", kind="line").to_embed_html()
+        >>> assert "<div" in html
+        """
         return self.fig.to_embed_html(**kwargs)
 
     def to_json(self) -> str:
-        """Serialize the figure specification to JSON (delegates to :meth:`Figure.to_json`)."""
+        """Serialize the figure specification to JSON (delegates to :meth:`Figure.to_json`).
+
+        Returns
+        -------
+        str
+            Canonical JSON string for the underlying ``FigureSpec``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> spec_json = plt.facet(data, x="x", y="y", col="p", kind="line").to_json()
+        >>> assert len(spec_json) > 0
+        """
         return self.fig.to_json()
 
     def show(self, **kwargs: Any) -> Figure | None:
-        """Display the facet figure (delegates to :meth:`Figure.show`)."""
+        """Display the facet figure (delegates to :meth:`Figure.show`).
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional ``title``, ``window``, and ``block`` options forwarded to :meth:`Figure.show`.
+
+        Returns
+        -------
+        Figure or None
+            Parent :class:`Figure` (or ``None`` when rendered inline in a notebook).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> data = {"x": np.tile(x, 2), "y": np.concatenate([np.sin(x), np.cos(x)]), "p": ["A"] * 25 + ["B"] * 25}
+        >>> g = plt.facet(data, x="x", y="y", col="p", kind="line")
+        >>> g.show(window=False)
+        """
         return self.fig.show(**kwargs)
 
     def _repr_png_(self) -> bytes | None:
@@ -2790,14 +3065,19 @@ def facet(
 
     Parameters
     ----------
-    data : tabular
-        Tidy (long-form) dataset.
-    x, y : str, optional
-        Column names mapped to the x- and y-axes.
+    data : Mapping, pandas.DataFrame, polars.DataFrame, pyarrow.Table, duckdb relation, narwhals.DataFrame, or xarray object
+        Tidy (long-form) tabular dataset providing columns referenced by ``x``, ``y``,
+        ``hue``, ``col``, and ``row``.
+    x : str, optional
+        Column name mapped to the horizontal x-axis.
+    y : str, optional
+        Column name mapped to the vertical y-axis.
     hue : str, optional
-        Column name mapped to consistent colors across every facet.
-    col, row : str, optional
-        Column names defining grid columns and rows.
+        Column name mapped to consistent colors across every facet panel.
+    col : str, optional
+        Column name defining horizontal grid facet columns.
+    row : str, optional
+        Column name defining vertical grid facet rows.
     kind : str, default "scatter"
         Plot geometry. Supported kinds: ``"scatter"``, ``"line"``/``"plot"``,
         ``"bar"``, ``"barh"``, ``"hist"``, ``"kde"``, ``"box"``/``"boxplot"``,
@@ -2807,12 +3087,21 @@ def facet(
     col_wrap : int, optional
         Wrap column facets after this many panels per row. Cannot be used with
         ``row``.
-    row_order, col_order, hue_order : sequence, optional
-        Explicit level ordering for facet and hue dimensions.
+    row_order : sequence of Any, optional
+        Explicit level ordering for the ``row`` facet dimension.
+    col_order : sequence of Any, optional
+        Explicit level ordering for the ``col`` facet dimension.
+    hue_order : sequence of Any, optional
+        Explicit level ordering for the ``hue`` color dimension.
     palette : str, Cycle, Colormap, sequence, or mapping, optional
-        Color palette for ``hue`` levels.
-    share, sharex, sharey : bool, int, or {"row", "col", "all", "none"}, optional
-        Axis sharing mode. Defaults to ``share=True``.
+        Color palette (name, :class:`Cycle`, :class:`Colormap`, sequence of colors,
+        or ``{level: color}`` dict) applied to ``hue`` levels.
+    share : bool, int, or {"row", "col", "all", "none"}, optional
+        Unified axis sharing mode across rows and columns (defaults to ``True``).
+    sharex : bool, int, or {"row", "col", "all", "none"}, optional
+        Horizontal axis sharing override.
+    sharey : bool, int, or {"row", "col", "all", "none"}, optional
+        Vertical axis sharing override.
     legend : bool, default True
         Whether to add a single shared figure-level legend when ``hue`` is set.
     legend_loc : str, default "r"
@@ -2831,16 +3120,19 @@ def facet(
         Panel lettering style (e.g. ``True``, ``"a."``, ``"(a)"``).
     suptitle : str, optional
         Figure super-title.
-    xlabel, ylabel : str, optional
-        Custom outer x- and y-axis labels. Defaults to ``x`` / ``y`` (or
-        ``"Count"`` / ``"Density"`` / ``"Proportion"`` for 1D distributions).
-    refwidth, axwidth : float or str, optional
-        Target panel width.
+    xlabel : str, optional
+        Custom outer x-axis label (defaults to ``x`` or distribution summary label).
+    ylabel : str, optional
+        Custom outer y-axis label (defaults to ``y`` or ``"Count"``/``"Density"``).
+    refwidth : float or str, optional
+        Target reference panel width in inches or unit string.
+    axwidth : float or str, optional
+        UltraPlot alias for ``refwidth``.
     aspect : float, optional
         Target panel aspect ratio (width / height).
     figsize : tuple of (width, height), optional
-        Explicit figure size.
-    **plot_kwargs
+        Explicit overall figure size in inches or unit strings.
+    **plot_kwargs : Any
         Extra keyword arguments forwarded to the underlying ``Axes`` plotting
         method.
 
@@ -2848,6 +3140,36 @@ def facet(
     -------
     FacetGrid
         The constructed and populated :class:`FacetGrid`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(23)
+    >>> x = np.linspace(0.0, 6.0, 30)
+    >>> data = {
+    ...     "time": np.tile(x, 4),
+    ...     "signal": np.concatenate([
+    ...         np.exp(-0.2 * x) + 0.05 * rng.normal(size=30),
+    ...         np.exp(-0.5 * x) + 0.05 * rng.normal(size=30),
+    ...         np.exp(-0.3 * x) + 0.05 * rng.normal(size=30),
+    ...         np.exp(-0.8 * x) + 0.05 * rng.normal(size=30),
+    ...     ]),
+    ...     "condition": (["Baseline"] * 30 + ["Inhibited"] * 30) * 2,
+    ...     "tissue": ["Liver"] * 60 + ["Kidney"] * 60,
+    ... }
+    >>> g = plt.facet(
+    ...     data,
+    ...     x="time",
+    ...     y="signal",
+    ...     hue="condition",
+    ...     col="tissue",
+    ...     kind="line",
+    ...     xlabel="Time ($t$, h)",
+    ...     ylabel="Concentration ($C$)",
+    ...     abc="a.",
+    ... )
+    >>> assert len(g.to_svg()) > 0
     """
     if not isinstance(kind, str) or kind.strip().lower() not in _KIND_ALIASES:
         supported_str = ", ".join(repr(k) for k in SUPPORTED_KINDS)

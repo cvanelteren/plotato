@@ -3,8 +3,12 @@
 Compiles additive layer, facet, scale, label, and theme compositions directly
 onto Plotato's zero-copy pure-Rust Arrow Grammar engine (`plotato-grammar`).
 
-Example
--------
+Examples
+--------
+>>> import numpy as np
+>>> import plotato as plt
+>>> t = np.tile(np.linspace(0.0, 5.0, 20), 2)
+>>> df = {"t": t, "y": np.sin(t) + np.repeat([0.0, 0.4], 20), "grp": np.repeat(["A", "B"], 20), "panel": np.repeat(["Run 1", "Run 2"], 20)}
 >>> p = (
 ...     plt.ggplot(df, plt.aes(x="t", y="y", color="grp"))
 ...     + plt.geom_line()
@@ -13,6 +17,7 @@ Example
 ...     + plt.labs(title="Additive Plotato Grammar", x="Time ($t$)", y="Signal ($y$)")
 ... )
 >>> fig = p.render()
+>>> assert len(fig.to_svg()) > 0
 """
 
 from __future__ import annotations
@@ -205,7 +210,18 @@ def _compute_gaussian_kde(
 
 
 class GrammarComponent:
-    """Base class for immutable additive `+` Grammar of Graphics components."""
+    """Base class for immutable additive ``+`` Grammar of Graphics components.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 40)
+    >>> layer = plt.geom_line(color="#2563eb")
+    >>> assert isinstance(layer, plt.GrammarComponent)
+    >>> fig = (plt.ggplot({"x": x, "y": np.sin(x)}, plt.aes("x", "y")) + layer).render()
+    >>> assert len(fig.to_svg()) > 0
+    """
 
     def _apply_to(self, plot: Grammar) -> Grammar:
         raise NotImplementedError
@@ -213,12 +229,48 @@ class GrammarComponent:
 
 @dataclass(frozen=True)
 class Aes(GrammarComponent):
-    """Immutable aesthetic mapping returned by `aes(...)`.
+    """Immutable aesthetic mapping returned by :func:`aes`.
 
-    Maps column names to visual channels (`x`, `y`, `color`, `fill`, `size`,
-    `shape`, `alpha`, `group`, `ymin`, `ymax`, `label`). Can be passed to
-    `ggplot(data, aes(...))`, to individual `geom_*(aes(...))` layers, or
-    added directly via `ggplot(data) + aes(...)`.
+    Maps column names to visual channels (``x``, ``y``, ``color``, ``fill``, ``size``,
+    ``shape``, ``alpha``, ``group``, ``ymin``, ``ymax``, ``label``). Can be passed to
+    ``ggplot(data, aes(...))``, to individual ``geom_*(aes(...))`` layers, or
+    added directly via ``ggplot(data) + aes(...)``.
+
+    Parameters
+    ----------
+    x : str, optional
+        Column name mapped to horizontal position.
+    y : str, optional
+        Column name mapped to vertical position.
+    color : str, optional
+        Column name mapped to stroke/fill color.
+    fill : str, optional
+        Column name mapped to area/bar fill color.
+    size : str, optional
+        Column name mapped to marker area.
+    shape : str, optional
+        Column name mapped to marker symbol.
+    alpha : str or float, optional
+        Column name or constant opacity in ``[0, 1]`` mapped to transparency.
+    group : str, optional
+        Column name grouping observations into distinct paths.
+    ymin : str, optional
+        Lower bound column name for ribbon layers.
+    ymax : str, optional
+        Upper bound column name for ribbon layers.
+    label : str, optional
+        Column name mapped to point text annotations.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 40)
+    >>> mapping = plt.aes(x="time", y="flux", color="run")
+    >>> assert mapping.to_dict()["x"] == "time"
+    >>> data = {"time": np.concatenate([x, x]), "flux": np.concatenate([np.exp(-x), np.exp(-0.5 * x)]), "run": ["A"] * 40 + ["B"] * 40}
+    >>> fig = (plt.ggplot(data, mapping) + plt.geom_line()).render()
+    >>> assert len(fig.to_svg()) > 0
     """
 
     x: str | None = None
@@ -234,7 +286,20 @@ class Aes(GrammarComponent):
     label: str | None = None
 
     def to_grammar_aes(self) -> dict[str, str]:
-        """Convert this mapping into the Rust `plotato-grammar` `Aes` dictionary."""
+        """Convert this mapping into the Rust ``plotato-grammar`` ``Aes`` dictionary.
+
+        Returns
+        -------
+        dict of str to str
+            Mapping of native Rust grammar aesthetic channels to column names.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> mapping = plt.aes(x="dose", y="response", color="strain")
+        >>> spec = mapping.to_grammar_aes()
+        >>> assert spec == {"x": "dose", "y": "response", "color": "strain"}
+        """
         out: dict[str, str] = {}
         if self.x is not None:
             out["x"] = str(self.x)
@@ -258,7 +323,20 @@ class Aes(GrammarComponent):
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        """Return all non-None aesthetic mappings as a plain dictionary."""
+        """Return all non-None aesthetic mappings as a plain dictionary.
+
+        Returns
+        -------
+        dict of str to Any
+            Dictionary of configured aesthetic fields and their bound values.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> mapping = plt.aes(x="time", y="voltage", alpha=0.8)
+        >>> d = mapping.to_dict()
+        >>> assert d["x"] == "time" and d["alpha"] == 0.8
+        """
         fields = (
             "x",
             "y",
@@ -302,25 +380,50 @@ def aes(
     ymax: str | None = None,
     label: str | None = None,
 ) -> Aes:
-    """Create an immutable aesthetic mapping for `ggplot(...)` and `geom_*` layers.
+    """Create an immutable aesthetic mapping for :func:`ggplot` and ``geom_*`` layers.
 
     Parameters
     ----------
-    x, y : str, optional
-        Column names mapped to horizontal and vertical position.
-    color, colour, fill, hue : str, optional
-        Column name mapped to stroke or fill color (categorical palette or continuous colormap).
-    size, shape, alpha, group : str or float, optional
-        Column names mapped to marker size, marker shape, transparency, or grouping.
-    ymin, ymax : str, optional
-        Lower and upper bound column names for ribbon layers.
+    x : str, optional
+        Column name mapped to horizontal position.
+    y : str, optional
+        Column name mapped to vertical position.
+    color : str, optional
+        Column name mapped to stroke or fill color.
+    colour : str, optional
+        British-spelling alias for ``color``.
+    fill : str, optional
+        Column name mapped to fill color on area, bar, box, and violin marks.
+    hue : str, optional
+        Seaborn-style alias for ``color``.
+    size : str, optional
+        Column name mapped to marker area.
+    shape : str, optional
+        Column name mapped to marker symbol.
+    alpha : str or float, optional
+        Column name or constant opacity in ``[0, 1]``.
+    group : str, optional
+        Column name grouping observations into distinct curves.
+    ymin : str, optional
+        Lower bound column name for ribbon layers.
+    ymax : str, optional
+        Upper bound column name for ribbon layers.
     label : str, optional
         Column name mapped to point text annotations.
 
     Returns
     -------
     Aes
-        Immutable aesthetic mapping composable with `ggplot(...)` and `geom_*`.
+        Immutable aesthetic mapping composable with :func:`ggplot` and ``geom_*``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 60)
+    >>> data = {"t": t, "y": np.sin(t)}
+    >>> fig = (plt.ggplot(data, plt.aes(x="t", y="y")) + plt.geom_line(color="#2563eb")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color = color if color is not None else (colour if colour is not None else hue)
     return Aes(
@@ -343,27 +446,46 @@ def ggplot(
     mapping: Aes | Mapping[str, Any] | None = None,
     **aes_kwargs: Any,
 ) -> Grammar:
-    """Create an immutable Plotato Grammar object supporting additive `+` composition.
+    """Create an immutable Plotato :class:`Grammar` object supporting additive ``+`` composition.
 
     Accepts pandas DataFrames, Polars DataFrames, PyArrow Tables, DuckDB relations,
     Narwhals frames, xarray Datasets, and dicts of arrays, compiling directly down
-    to Plotato's zero-copy pure-Rust Arrow Grammar (`plotato-grammar`).
+    to Plotato's zero-copy pure-Rust Arrow Grammar (``plotato-grammar``).
 
     Parameters
     ----------
-    data : DataFrame, Table, Relation, Dataset, or Mapping, optional
-        Columnar tabular data source.
+    data : Mapping, pandas.DataFrame, polars.DataFrame, pyarrow.Table, duckdb relation, or xarray.Dataset, optional
+        Columnar tabular data source converted zero-copy to Arrow for Rust compilation.
     mapping : Aes or Mapping, optional
-        Plot-level aesthetic mapping created via `aes(...)`.
+        Plot-level aesthetic mapping created via :func:`aes`.
     **aes_kwargs : Any
-        Optional shorthand aesthetic mappings (e.g. `x="t", y="y", color="grp"`).
+        Optional shorthand aesthetic mappings (e.g. ``x="t", y="y", color="grp"``).
 
     Returns
     -------
     Grammar
-        Immutable declarative plot object supporting `+ geom_*()`, `+ facet_*()`,
-        `+ labs(...)`, `+ lims(...)`, `+ scale_*()`, `+ theme_plotato(...)`,
-        `.render()`, `.save(...)`, and Jupyter SVG/PNG display.
+        Immutable declarative plot object supporting ``+ geom_*()``, ``+ facet_*()``,
+        ``+ labs(...)``, ``+ lims(...)``, ``+ scale_*()``, ``+ theme_plotato(...)``,
+        ``.render()``, ``.save(...)``, and Jupyter SVG/PNG display.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(14)
+    >>> dose = np.linspace(0.5, 10.0, 50)
+    >>> data = {
+    ...     "dose": dose,
+    ...     "response": 100.0 * dose / (3.0 + dose) + rng.normal(0.0, 3.0, size=50),
+    ... }
+    >>> p = (
+    ...     plt.ggplot(data, plt.aes(x="dose", y="response"))
+    ...     + plt.geom_point(color="#2563eb", alpha=0.8)
+    ...     + plt.geom_smooth(method="loess", color="#dc2626")
+    ...     + plt.labs(xlabel="Dose ($c$, uM)", ylabel="Response ($R$, %)")
+    ... )
+    >>> fig = p.render()
+    >>> assert len(fig.to_svg()) > 0
     """
     unknown = set(aes_kwargs) - _VALID_AES_FIELDS
     if unknown:
@@ -381,7 +503,31 @@ def ggplot(
 
 @dataclass(frozen=True)
 class GeomLayer(GrammarComponent):
-    """Immutable geometric mark layer added to a `ggplot(...)` via `+`."""
+    """Immutable geometric mark layer added to a :func:`ggplot` via ``+``.
+
+    Parameters
+    ----------
+    kind : str
+        Geometric mark identifier (``"point"``, ``"line"``, ``"bar"``, ``"col"``,
+        ``"area"``, ``"ribbon"``, ``"histogram"``, ``"density"``, ``"boxplot"``,
+        ``"violin"``, ``"smooth"``, ``"hline"``, ``"vline"``).
+    params : dict of str to Any, optional
+        Fixed styling and statistical parameters for this layer.
+    mapping : Aes, optional
+        Optional per-layer aesthetic mapping overrides.
+    label : str, optional
+        Optional legend label for ungrouped layers.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 40)
+    >>> layer = plt.geom_point(size=24.0, alpha=0.8, color="#2563eb")
+    >>> assert isinstance(layer, plt.GeomLayer) and layer.kind == "point"
+    >>> fig = (plt.ggplot({"x": x, "y": np.sin(x)}, plt.aes("x", "y")) + layer).render()
+    >>> assert len(fig.to_svg()) > 0
+    """
 
     kind: str
     params: dict[str, Any] = field(default_factory=dict)
@@ -603,7 +749,17 @@ def geom_point(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(1)
+    >>> x = rng.normal(0.0, 1.0, 60)
+    >>> data = {"x": x, "y": 1.4 * x + rng.normal(0.0, 0.5, 60)}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y")) + plt.geom_point(size=22.0, alpha=0.8, color="#2563eb")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, _ = _resolve_fixed_color(color=color, colour=colour, fill=fill)
     eff_marker = marker if marker is not None else shape
@@ -659,7 +815,16 @@ def geom_line(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 8.0, 80)
+    >>> data = {"t": t, "y": np.exp(-0.25 * t) * np.cos(2.0 * t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "y")) + plt.geom_line(linewidth=1.8, color="#0f766e")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, _ = _resolve_fixed_color(color=color, colour=colour)
     eff_lw = linewidth if linewidth is not None else size
@@ -716,7 +881,14 @@ def geom_bar(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> data = {"assay": ["RNA", "RNA", "RNA", "ATAC", "ATAC", "ChIP", "ChIP", "ChIP", "ChIP"]}
+    >>> fig = (plt.ggplot(data, plt.aes(x="assay")) + plt.geom_bar(fill="#2563eb", alpha=0.85)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, auto_edge = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -774,7 +946,14 @@ def geom_col(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> data = {"cohort": ["Ctrl", "Low", "Mid", "High"], "yield": [12.4, 18.1, 24.6, 29.0]}
+    >>> fig = (plt.ggplot(data, plt.aes(x="cohort", y="yield")) + plt.geom_col(fill="#0f766e")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, auto_edge = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -826,7 +1005,16 @@ def geom_area(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 80)
+    >>> data = {"t": t, "power": np.exp(-0.2 * t) * (1.0 + 0.3 * np.sin(t))}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "power")) + plt.geom_area(fill="#2563eb", alpha=0.35)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, _ = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -872,7 +1060,17 @@ def geom_ribbon(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 60)
+    >>> mu = np.sin(x)
+    >>> data = {"x": x, "y": mu, "lo": mu - 0.25, "hi": mu + 0.25}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y", ymin="lo", ymax="hi")) + plt.geom_ribbon(fill="#2563eb", alpha=0.25) + plt.geom_line(color="#2563eb")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, auto_edge = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -930,7 +1128,16 @@ def geom_histogram(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(3)
+    >>> data = {"residuals": rng.normal(0.0, 1.2, 200)}
+    >>> fig = (plt.ggplot(data, plt.aes(x="residuals")) + plt.geom_histogram(bins=20, fill="#0f766e", alpha=0.8)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, auto_edge = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -993,7 +1200,16 @@ def geom_density(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(5)
+    >>> data = {"score": rng.normal(2.0, 0.8, 160)}
+    >>> fig = (plt.ggplot(data, plt.aes(x="score")) + plt.geom_density(fill="#7c3aed", alpha=0.35)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_adjust = float(adjust) if adjust is not None else float(bw_adjust)
     eff_color, _ = _resolve_fixed_color(
@@ -1049,7 +1265,16 @@ def geom_boxplot(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(6)
+    >>> data = {"arm": ["Ctrl"] * 30 + ["Drug"] * 30, "val": np.concatenate([rng.normal(5.0, 1.0, 30), rng.normal(7.2, 1.1, 30)])}
+    >>> fig = (plt.ggplot(data, plt.aes("arm", "val")) + plt.geom_boxplot(fill="#2563eb", show_means=True)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_fliers = bool(outliers) if outliers is not None else bool(show_fliers)
     eff_color, _ = _resolve_fixed_color(
@@ -1103,7 +1328,16 @@ def geom_violin(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(8)
+    >>> data = {"group": ["WT"] * 40 + ["KO"] * 40, "expr": np.concatenate([rng.normal(4.0, 0.8, 40), rng.normal(6.1, 1.2, 40)])}
+    >>> fig = (plt.ggplot(data, plt.aes("group", "expr")) + plt.geom_violin(fill="#0f766e", alpha=0.7)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, _ = _resolve_fixed_color(
         color=color, colour=colour, fill=fill, fill_primary=True
@@ -1161,7 +1395,17 @@ def geom_smooth(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(9)
+    >>> x = np.linspace(0.0, 10.0, 50)
+    >>> data = {"x": x, "y": 0.6 * x + np.sin(x) + rng.normal(0.0, 0.4, 50)}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y")) + plt.geom_point() + plt.geom_smooth(method="loess", span=0.6)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_color, _ = _resolve_fixed_color(color=color, colour=colour)
     return GeomLayer(
@@ -1211,7 +1455,16 @@ def geom_hline(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 8.0, 60)
+    >>> data = {"t": t, "val": np.cos(t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "val")) + plt.geom_line() + plt.geom_hline(0.0, color="#dc2626", linestyle="--")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     vals = (
         [float(v) for v in yintercept]
@@ -1264,7 +1517,16 @@ def geom_vline(
     Returns
     -------
     GeomLayer
-        Immutable layer object composable via `+`.
+        Immutable layer object composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 8.0, 60)
+    >>> data = {"t": t, "val": np.sin(t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "val")) + plt.geom_line() + plt.geom_vline(np.pi, color="#dc2626", linestyle="--")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     vals = (
         [float(v) for v in xintercept]
@@ -1330,7 +1592,16 @@ def facet_wrap(
     Returns
     -------
     FacetWrap
-        Immutable faceting component composable via `+`.
+        Immutable faceting component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 30)
+    >>> data = {"x": np.tile(x, 3), "y": np.concatenate([np.sin(x), np.cos(x), np.exp(-0.4 * x)]), "mode": ["A"] * 30 + ["B"] * 30 + ["C"] * 30}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y")) + plt.geom_line() + plt.facet_wrap("mode", ncol=2)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     col = str(facets).strip()
     if col.startswith("~"):
@@ -1403,7 +1674,21 @@ def facet_grid(
     Returns
     -------
     FacetGrid
-        Immutable grid faceting component composable via `+`.
+        Immutable grid faceting component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0, 20)
+    >>> data = {
+    ...     "x": np.tile(x, 4),
+    ...     "y": np.concatenate([x, 2 * x, x ** 2, np.sqrt(x)]),
+    ...     "dose": ["Low"] * 40 + ["High"] * 40,
+    ...     "cohort": (["Ctrl"] * 20 + ["Drug"] * 20) * 2,
+    ... }
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y")) + plt.geom_line() + plt.facet_grid("dose ~ cohort")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_rows = rows
     eff_cols = cols
@@ -1482,7 +1767,16 @@ def labs(
     Returns
     -------
     Labs
-        Immutable labels component composable via `+`.
+        Immutable labels component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 6.0, 50)
+    >>> data = {"t": t, "v": np.exp(-0.4 * t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "v")) + plt.geom_line() + plt.labs(title="Decay", x="Time ($t$, s)", y="Voltage ($V$)")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_x = x if x is not None else xlabel
     eff_y = y if y is not None else ylabel
@@ -1539,7 +1833,16 @@ def lims(
     Returns
     -------
     Lims
-        Immutable axis-limits component composable via `+`.
+        Immutable axis-limits component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 60)
+    >>> data = {"t": t, "y": np.sin(t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "y")) + plt.geom_line() + plt.lims(x=(0.0, 6.0), y=(-1.2, 1.2))).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_x = _validate_lim_pair(x if x is not None else xlim, "x")
     eff_y = _validate_lim_pair(y if y is not None else ylim, "y")
@@ -1595,7 +1898,16 @@ def scale_x_log10(
     Returns
     -------
     ScaleAxis
-        Immutable x-scale component composable via `+`.
+        Immutable x-scale component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> freq = np.geomspace(1.0, 1e4, 60)
+    >>> data = {"freq": freq, "gain": 1.0 / np.sqrt(1.0 + (freq / 100.0) ** 2)}
+    >>> fig = (plt.ggplot(data, plt.aes("freq", "gain")) + plt.geom_line() + plt.scale_x_log10()).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     return ScaleAxis(
         axis="x",
@@ -1622,7 +1934,16 @@ def scale_y_log10(
     Returns
     -------
     ScaleAxis
-        Immutable y-scale component composable via `+`.
+        Immutable y-scale component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 60)
+    >>> data = {"t": t, "counts": 1e4 * np.exp(-0.5 * t)}
+    >>> fig = (plt.ggplot(data, plt.aes("t", "counts")) + plt.geom_line() + plt.scale_y_log10()).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     return ScaleAxis(
         axis="y",
@@ -1681,7 +2002,16 @@ def scale_color_cmap(
     Returns
     -------
     ScaleColorCmap
-        Immutable color-scale component composable via `+`.
+        Immutable color-scale component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 40)
+    >>> data = {"x": np.concatenate([x, x]), "y": np.concatenate([np.sin(x), np.cos(x)]), "grp": ["A"] * 40 + ["B"] * 40}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y", color="grp")) + plt.geom_line() + plt.scale_color_cmap("okabe_ito")).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_pal = cmap if cmap is not None else palette
     return ScaleColorCmap(
@@ -1760,7 +2090,16 @@ def theme_plotato(
     Returns
     -------
     ThemePlotato
-        Immutable theme component composable via `+`.
+        Immutable theme component composable via ``+``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 50)
+    >>> data = {"x": x, "y": np.sin(x) * np.exp(-0.2 * x)}
+    >>> fig = (plt.ggplot(data, plt.aes("x", "y")) + plt.geom_line() + plt.theme_plotato("publication", grid=True)).render()
+    >>> assert len(fig.to_svg()) > 0
     """
     eff_loc = legend_loc
     eff_show = show_legend

@@ -35,7 +35,43 @@ _SHADOW_COLOR = "#000000"
 
 @dataclass(frozen=True)
 class CardHandle:
-    """Lightweight handle storing geometry and metadata for a rendered card."""
+    """Lightweight handle storing geometry and metadata for a rendered card.
+
+    Parameters
+    ----------
+    x : float
+        Bottom-left horizontal origin in the requested coordinate system (``data`` or ``axes``).
+    y : float
+        Bottom-left vertical origin in the requested coordinate system (``data`` or ``axes``).
+    width : float
+        Positive card width in ``coords`` units.
+    height : float
+        Positive card height in ``coords`` units.
+    coords : {'data', 'axes'}
+        Coordinate space in which ``(x, y, width, height)`` were specified.
+    data_bounds : tuple of (float, float, float, float)
+        Resolved ``(xmin, ymin, xmax, ymax)`` bounding box of the card in data coordinates.
+    title : str, optional
+        Heading text displayed at the top of the card.
+    subtitle : str, optional
+        Secondary eyebrow/subtitle line displayed beside or beneath the title.
+    body : str, optional
+        Body copy text rendered inside the card.
+    footer : str, optional
+        Small footer attribution or note line rendered along the bottom edge.
+    zorder : int, default 20
+        Drawing order hint recorded for the card primitives.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 10.0, 50)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x))
+    >>> handle = plt.draw_card(ax, 0.55, 0.62, 0.38, 0.30, coords="axes", title="Peak", body="Max amplitude near 1.0")
+    >>> assert isinstance(handle, plt.CardHandle) and handle.title == "Peak"
+    """
 
     x: float
     y: float
@@ -371,6 +407,19 @@ def draw_card(
     CardHandle
         Handle storing the card's logical bounds, resolved data bounds, and
         text metadata.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(7)
+    >>> t = np.linspace(0.0, 12.0, 80)
+    >>> y = 2.4 * np.exp(-0.18 * t) + 0.08 * rng.standard_normal(t.size)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(t, y, color="#1f77b4")
+    >>> ax.format(xlabel="Time ($t$, h)", ylabel="Concentration ($C$, mM)")
+    >>> card = plt.draw_card(ax, 0.52, 0.58, 0.42, 0.34, coords="axes", title="Half-life", body="t_1/2 = 3.85 h", accent="#1f77b4")
+    >>> assert card.coords == "axes" and len(fig.to_svg()) > 0
     """
     coord_mode = str(coords).strip().lower()
     if coord_mode not in ("data", "axes"):

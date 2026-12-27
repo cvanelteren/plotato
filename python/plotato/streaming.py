@@ -28,7 +28,7 @@ LoopRenderMode = Literal["rgba", "png", "svg", "delta", "none"]
 class StreamSyncInfo:
     """Result returned by :meth:`StreamPlot.flush`.
 
-    Attributes
+    Parameters
     ----------
     updated : bool
         ``True`` if dirty samples were synced into the underlying figure spec.
@@ -36,6 +36,17 @@ class StreamSyncInfo:
         ``True`` if axis bounds changed and triggered layout invalidation.
     generation : int
         Monotonic stream mutation generation counter.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots()
+    >>> stream = ax.stream_plot(capacity=512, window=5.0, label="voltage")
+    >>> t = np.linspace(0.0, 1.0, 50)
+    >>> stream.extend(t, np.sin(2.0 * np.pi * t))
+    >>> info = stream.flush()
+    >>> assert isinstance(info, plt.StreamSyncInfo) and info.updated is True
     """
 
     updated: bool
@@ -47,7 +58,7 @@ class StreamSyncInfo:
 class StreamLoopStats:
     """Performance summary returned by :meth:`StreamPlot.run_loop`.
 
-    Attributes
+    Parameters
     ----------
     frames : int
         Total number of loop iterations processed.
@@ -59,6 +70,16 @@ class StreamLoopStats:
         Achieved frame rate (``frames / elapsed_s``).
     layout_solves : int
         Number of figure layout solves performed during the loop.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots()
+    >>> stream = ax.stream_plot(capacity=512, window=5.0, label="pressure")
+    >>> batches = [(np.linspace(k, k + 0.5, 10), np.cos(np.linspace(k, k + 0.5, 10))) for k in range(3)]
+    >>> stats = stream.run_loop(batches, render_mode="none")
+    >>> assert isinstance(stats, plt.StreamLoopStats) and stats.frames == 3
     """
 
     frames: int
@@ -76,15 +97,30 @@ class StreamPlot:
     buffers with zero heap reallocation (and zero-copy slice access for
     C-contiguous ``float64`` NumPy arrays).
 
+    Parameters
+    ----------
+    axes : Axes
+        Target axes that owns the ring-buffered streaming series.
+    stream_id : int
+        Internal numeric identifier assigned by the Rust figure handle.
+    channels : int
+        Number of synchronized Y channels stored in the ring buffer.
+    auto_refresh : bool, default False
+        Automatically push throttled live-viewer refreshes after ``append`` / ``extend``.
+    refresh_hz : float, default 60.0
+        Maximum live-viewer refresh rate in Hz when ``auto_refresh=True``.
+
     Examples
     --------
     >>> import numpy as np
     >>> import plotato as plt
     >>> fig, ax = plt.subplots()
+    >>> ax.format(xlabel="Time ($t$, s)", ylabel="Sensor ($V$)")
     >>> stream = ax.stream_plot(capacity=4096, window=10.0, label="sensor")
     >>> t = np.linspace(0.0, 2.0, 200)
     >>> stream.extend(t, np.sin(2.0 * np.pi * t))
     >>> frame = stream.render_rgba(dpi=96.0)
+    >>> assert frame.ndim == 3 and frame.shape[2] == 4
     """
 
     __slots__ = (
@@ -207,6 +243,16 @@ class StreamPlot:
         -------
         StreamPlot
             This stream instance for method chaining.
+
+        Examples
+        --------
+        >>> import math
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=256, window=5.0, label="imu_z")
+        >>> for step in range(10):
+        ...     stream.append(0.1 * step, math.sin(0.5 * step))
+        >>> assert len(stream) == 10
         """
         raw = self._raw_handle()
         if self._channels == 1 and np.isscalar(y):
@@ -241,6 +287,16 @@ class StreamPlot:
         -------
         StreamPlot
             This stream instance for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=1024, window=10.0, label="eeg")
+        >>> t = np.linspace(0.0, 2.0, 120)
+        >>> stream.extend(t, np.sin(4.0 * np.pi * t))
+        >>> assert len(stream) == 120
         """
         raw = self._raw_handle()
         if self._channels == 1:
@@ -251,7 +307,23 @@ class StreamPlot:
         return self
 
     def clear(self) -> StreamPlot:
-        """Clear all buffered samples while retaining pre-allocated ring capacity."""
+        """Clear all buffered samples while retaining pre-allocated ring capacity.
+
+        Returns
+        -------
+        StreamPlot
+            This stream instance for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=256, window=5.0, label="sensor")
+        >>> t = np.linspace(0.0, 1.0, 40)
+        >>> stream.extend(t, np.cos(t)).clear()
+        >>> assert len(stream) == 0 and stream.capacity == 256
+        """
         self._raw_handle().stream_clear(self._stream_id)
         self._maybe_auto_refresh()
         return self
@@ -268,6 +340,17 @@ class StreamPlot:
         -------
         StreamSyncInfo
             Dirty/layout status and current generation counter.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="thermocouple")
+        >>> t = np.linspace(0.0, 2.0, 60)
+        >>> stream.extend(t, 293.0 + 1.5 * np.sin(t))
+        >>> sync = stream.flush(target_points=256)
+        >>> assert sync.updated is True and sync.generation >= 1
         """
         updated, layout_dirty, generation = self._raw_handle().stream_sync(
             target_points
@@ -288,11 +371,55 @@ class StreamPlot:
 
         The payload conforms to Plotato's incremental browser embed telemetry
         protocol (``window.__plotatoApplyStreamDelta``).
+
+        Parameters
+        ----------
+        target_points : int, optional
+            Override downsampling point budget for this delta snapshot.
+
+        Returns
+        -------
+        str
+            Serialized JSON string encoding the ``StreamDeltaBatch`` update payload.
+
+        Examples
+        --------
+        >>> import json
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="telemetry")
+        >>> t = np.linspace(0.0, 1.5, 45)
+        >>> stream.extend(t, np.sin(3.0 * t))
+        >>> payload = json.loads(stream.frame_delta_json())
+        >>> assert isinstance(payload, dict)
         """
         return str(self._raw_handle().stream_frame_delta_json(target_points))
 
     def frame_delta(self, *, target_points: int | None = None) -> dict[str, Any]:
-        """Sync dirty streams and return the parsed ``StreamDeltaBatch`` dict."""
+        """Sync dirty streams and return the parsed ``StreamDeltaBatch`` dict.
+
+        Parameters
+        ----------
+        target_points : int, optional
+            Override downsampling point budget for this delta snapshot.
+
+        Returns
+        -------
+        dict of str to Any
+            Decoded ``StreamDeltaBatch`` dictionary ready for browser websocket transport.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="telemetry")
+        >>> t = np.linspace(0.0, 1.5, 45)
+        >>> stream.extend(t, np.cos(3.0 * t))
+        >>> delta = stream.frame_delta(target_points=128)
+        >>> assert isinstance(delta, dict)
+        """
         return json.loads(self.frame_delta_json(target_points=target_points))
 
     def render_rgba(
@@ -305,6 +432,29 @@ class StreamPlot:
 
         Reuses the cached figure layout when axis bounds are unchanged and runs
         Plotato's direct CPU rasterizer for low-latency headless frame loops.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to the figure's DPI).
+        target_points : int, optional
+            Override downsampling point budget for this frame render.
+
+        Returns
+        -------
+        numpy.ndarray
+            Contiguous ``uint8`` array of shape ``(H, W, 4)`` containing RGBA pixels.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="accelerometer")
+        >>> t = np.linspace(0.0, 2.0, 80)
+        >>> stream.extend(t, np.sin(2.0 * np.pi * t))
+        >>> rgba = stream.render_rgba(dpi=72.0)
+        >>> assert rgba.dtype == np.uint8 and rgba.shape[2] == 4
         """
         if self._figure._guide_queue or self._figure._pending_1d_colorbars:
             self._figure._flush_guide_queue()
@@ -319,14 +469,60 @@ class StreamPlot:
         *,
         target_points: int | None = None,
     ) -> bytes:
-        """Render the current streaming frame to PNG bytes reusing the cached layout."""
+        """Render the current streaming frame to PNG bytes reusing the cached layout.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to the figure's DPI).
+        target_points : int, optional
+            Override downsampling point budget for this frame render.
+
+        Returns
+        -------
+        bytes
+            PNG-encoded image bytes of the current streaming frame.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="accelerometer")
+        >>> t = np.linspace(0.0, 2.0, 80)
+        >>> stream.extend(t, np.cos(2.0 * np.pi * t))
+        >>> png = stream.render_png(dpi=72.0)
+        >>> assert png[1:4] == b"PNG"
+        """
         if self._figure._guide_queue or self._figure._pending_1d_colorbars:
             self._figure._flush_guide_queue()
             self._raw_handle().stream_invalidate_layout()
         return bytes(self._raw_handle().stream_render_png(dpi, target_points))
 
     def render_svg(self, *, target_points: int | None = None) -> str:
-        """Render the current streaming frame to SVG reusing the cached layout."""
+        """Render the current streaming frame to SVG reusing the cached layout.
+
+        Parameters
+        ----------
+        target_points : int, optional
+            Override downsampling point budget for this frame render.
+
+        Returns
+        -------
+        str
+            Complete SVG markup string representing the current streaming frame.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="strain")
+        >>> t = np.linspace(0.0, 2.0, 60)
+        >>> stream.extend(t, np.sin(t))
+        >>> svg = stream.render_svg()
+        >>> assert "<svg" in svg
+        """
         if self._figure._guide_queue or self._figure._pending_1d_colorbars:
             self._figure._flush_guide_queue()
             self._raw_handle().stream_invalidate_layout()
@@ -339,6 +535,27 @@ class StreamPlot:
 
         For single-channel streams returns ``(x_1d, y_1d)``; for multi-channel
         streams returns ``(x_1d, ys_2d)`` with shape ``(channel_count, len(x_1d))``.
+
+        Parameters
+        ----------
+        target_points : int, optional
+            Override downsampling point budget applied to the returned snapshot.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            Windowed and downsampled ``(x, y)`` float64 arrays.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> stream = ax.stream_plot(capacity=512, window=5.0, label="flow")
+        >>> t = np.linspace(0.0, 2.0, 50)
+        >>> stream.extend(t, np.sin(t))
+        >>> xs, ys = stream.snapshot_data()
+        >>> assert xs.size == 50 and ys.shape == xs.shape
         """
         x_list, ys_list = self._raw_handle().stream_snapshot_data(
             self._stream_id, target_points
@@ -390,6 +607,17 @@ class StreamPlot:
         -------
         StreamLoopStats
             Frame count, sample count, elapsed time, achieved FPS, and layout solve count.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots()
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Signal ($y$)")
+        >>> stream = ax.stream_plot(capacity=512, window=4.0, label="channel_0")
+        >>> frames = [(np.linspace(k, k + 0.5, 20), np.sin(2.0 * np.linspace(k, k + 0.5, 20))) for k in range(4)]
+        >>> stats = stream.run_loop(frames, render_mode="rgba", dpi=72.0)
+        >>> assert stats.frames == 4 and stats.samples_pushed == 80
         """
         if fps is not None and (not np.isfinite(fps) or fps <= 0.0):
             raise ValueError(f"fps must be positive and finite, got {fps!r}")

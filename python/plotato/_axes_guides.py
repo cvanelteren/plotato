@@ -67,7 +67,53 @@ class _AxesGuidesMixin:
         hatch: str | None = None,
         zorder: int | float | None = None,
     ) -> Axes:
-        """Add a rectangle patch (`add_rect((x, y), width, height)` or `add_rect(x, y, width, height)`)."""
+        """Add a rectangle patch in data coordinates.
+
+        Accepts either ``add_rect((x, y), width, height)`` or ``add_rect(x, y, width, height)``.
+
+        Parameters
+        ----------
+        x_or_xy : float or tuple of (float, float)
+            Lower-left x-coordinate, or a 2-element ``(x, y)`` anchor tuple.
+        y_or_width : float
+            Lower-left y-coordinate (when 4 positional args are given) or rectangle width
+            (when ``x_or_xy`` is a 2-tuple).
+        width_or_height : float
+            Rectangle width (4-arg form) or rectangle height (3-arg form).
+        height : float, optional
+            Rectangle height when calling the 4-argument form ``(x, y, width, height)``.
+        facecolor : str, optional
+            Interior fill color as a CSS/hex string or named color.
+        color : str, optional
+            Shorthand alias for ``facecolor``.
+        edgecolor : str, optional
+            Border stroke color as a CSS/hex string or named color.
+        edgewidth : float, optional
+            Border stroke width in points.
+        linewidth : float, optional
+            Alias for ``edgewidth``.
+        alpha : float, default 1.0
+            Opacity in ``[0, 1]`` for the rectangle fill and edge.
+        hatch : str, optional
+            Hatch pattern string (e.g. ``"/"``, ``"\\\\"``, ``"x"``, ``"."``).
+        zorder : int or float, optional
+            Drawing stack order relative to other series and patches.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.sin(t), color="#2563eb")
+        >>> ax.add_rect(2.0, -0.8, 3.0, 1.6, facecolor="#f59e0b", edgecolor="#b45309", alpha=0.25)
+        >>> assert len(fig.to_svg()) > 0
+        """
         if isinstance(x_or_xy, (tuple, list, np.ndarray)):
             rx, ry = float(x_or_xy[0]), float(x_or_xy[1])
             rw, rh = float(y_or_width), float(width_or_height)
@@ -108,7 +154,52 @@ class _AxesGuidesMixin:
         hatch: str | None = None,
         zorder: int | float | None = None,
     ) -> Axes:
-        """Add a circle patch (`add_circle((cx, cy), radius)` or `add_circle(cx, cy, radius)`)."""
+        """Add a circle patch in data coordinates.
+
+        Accepts either ``add_circle((cx, cy), radius)`` or ``add_circle(cx, cy, radius)``.
+
+        Parameters
+        ----------
+        cx_or_xy : float or tuple of (float, float)
+            Center x-coordinate, or a 2-element ``(cx, cy)`` center tuple.
+        cy_or_radius : float
+            Center y-coordinate (3-arg form) or circle radius (2-arg tuple form).
+        radius : float, optional
+            Circle radius in data units when calling the 3-argument form ``(cx, cy, radius)``.
+        facecolor : str, optional
+            Interior fill color as a CSS/hex string or named color.
+        color : str, optional
+            Shorthand alias for ``facecolor``.
+        edgecolor : str, optional
+            Border stroke color as a CSS/hex string or named color.
+        edgewidth : float, optional
+            Border stroke width in points.
+        linewidth : float, optional
+            Alias for ``edgewidth``.
+        alpha : float, default 1.0
+            Opacity in ``[0, 1]`` for the circle patch.
+        hatch : str, optional
+            Optional hatch pattern string (e.g. ``"/"``, ``"x"``).
+        zorder : int or float, optional
+            Drawing stack order relative to other artists.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(5)
+        >>> pts = rng.normal(0.0, 0.4, size=(40, 2))
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(pts[:, 0], pts[:, 1], s=18, color="#2563eb")
+        >>> ax.add_circle((0.0, 0.0), 1.0, facecolor="none", edgecolor="#dc2626", linewidth=1.2)
+        >>> ax.axis("equal")
+        >>> assert len(fig.to_svg()) > 0
+        """
         if isinstance(cx_or_xy, (tuple, list, np.ndarray)):
             cx, cy = float(cx_or_xy[0]), float(cx_or_xy[1])
             rad = float(cy_or_radius)
@@ -146,7 +237,46 @@ class _AxesGuidesMixin:
         hatch: str | None = None,
         zorder: int | float | None = None,
     ) -> Axes:
-        """Add a closed polygon patch from `(N, 2)` coordinates."""
+        """Add a closed polygon patch from ``(N, 2)`` vertex coordinates in data space.
+
+        Parameters
+        ----------
+        points : array-like of shape (N, 2)
+            Sequence or 2D NumPy array of ``(x, y)`` polygon vertices in data coordinates
+            (automatically closed between the last and first vertex).
+        facecolor : str, optional
+            Interior fill color as a CSS/hex string or named color.
+        color : str, optional
+            Shorthand alias for ``facecolor``.
+        edgecolor : str, optional
+            Border stroke color as a CSS/hex string or named color.
+        edgewidth : float, optional
+            Border stroke width in points.
+        linewidth : float, optional
+            Alias for ``edgewidth``.
+        alpha : float, default 1.0
+            Opacity in ``[0, 1]`` for the polygon fill and edge.
+        hatch : str, optional
+            Optional hatch pattern string (e.g. ``"/"``, ``"+"``).
+        zorder : int or float, optional
+            Drawing stack order relative to other artists.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> angles = np.linspace(0.0, 2.0 * np.pi, 7)[:-1]
+        >>> hex_pts = np.column_stack([np.cos(angles), np.sin(angles)])
+        >>> fig, ax = plt.subplots()
+        >>> ax.add_polygon(hex_pts, facecolor="#0f766e", edgecolor="#134e4a", alpha=0.35)
+        >>> ax.format(xlim=(-1.5, 1.5), ylim=(-1.5, 1.5), aspect="equal")
+        >>> assert len(fig.to_svg()) > 0
+        """
         pts = np.asarray(points, dtype=np.float64)
         self._handle.add_polygon(
             self._id,
@@ -194,30 +324,92 @@ class _AxesGuidesMixin:
         clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add styled text at ``(x, y)`` in data, axes-fraction, or WCS world coordinates.
+        """Add styled text at ``(x, y)`` in data, axes-fraction, figure, or WCS world coordinates.
 
         Parameters
         ----------
         *args : float or str
-            ``(x, y, s)`` (or barycentric ``(t, l, r, s)`` on ternary axes).
-        color, fontsize, weight : Any, optional
-            Text color, size in points, and font weight.
-        ha, va : str, optional
-            Horizontal (``"left"``, ``"center"``, ``"right"``) and vertical alignment.
-        transform : {"data", "axes", "figure"} or Transform, optional
-            Coordinate system for ``(x, y)`` (default ``"data"``).
-        bbox, border : bool or dict, optional
-            Optional background callout box or text halo outline.
+            Positional ``(x, y, s)`` (or barycentric ``(t, l, r, s)`` on ternary axes).
+        x : float or datetime-like, optional
+            Horizontal text anchor coordinate in ``transform`` units.
+        y : float or datetime-like, optional
+            Vertical text anchor coordinate in ``transform`` units.
+        s : str, optional
+            Text string to render (supports Plotato mathtext and Typst markup).
+        color : str, optional
+            Text fill color as a CSS/hex string or named color.
+        fontsize : float or str, optional
+            Font size in points or named size (``"small"``, ``"medium"``, ``"large"``).
+        font_size : float or str, optional
+            Snake-case alias for ``fontsize``.
+        size : float or str, optional
+            Matplotlib-compatible alias for ``fontsize``.
+        ha : {'left', 'center', 'right'}, optional
+            Horizontal alignment relative to ``x``.
+        horizontalalignment : {'left', 'center', 'right'}, optional
+            Matplotlib-compatible alias for ``ha``.
+        va : {'bottom', 'center', 'top', 'baseline'}, optional
+            Vertical alignment relative to ``y``.
+        verticalalignment : {'bottom', 'center', 'top', 'baseline'}, optional
+            Matplotlib-compatible alias for ``va``.
+        weight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``).
+        fontweight : str, optional
+            Matplotlib-compatible alias for ``weight``.
+        fontstyle : {'normal', 'italic', 'oblique'}, optional
+            Font slant style.
+        style : {'normal', 'italic', 'oblique'}, optional
+            Alias for ``fontstyle``.
+        linespacing : float, optional
+            Line-height multiplier for multi-line text blocks.
+        align : {'left', 'center', 'right'}, optional
+            Explicit horizontal alignment override taking precedence over ``ha``.
+        transform : {'data', 'axes', 'figure'} or Transform, optional
+            Coordinate system interpreting ``(x, y)`` (e.g. ``ax.transData``,
+            ``ax.transAxes``, ``ax.get_xaxis_transform()``, ``fig.transFigure``, or
+            a WCS world transform). Defaults to ``"data"``.
+        in_axes_fraction : bool, optional
+            Explicit boolean shorthand placing ``(x, y)`` in normalized ``[0, 1]`` axes
+            coordinates when ``True``.
+        rotation : float or str, optional
+            Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
+        rotation_deg : float, optional
+            Explicit counter-clockwise rotation angle in degrees.
+        border : bool, optional
+            Draw a contrasting halo/outline around text glyphs.
+        bordercolor : str, optional
+            Color of the text border halo when ``border=True``.
+        borderwidth : float, optional
+            Stroke width in points of the text border halo.
+        bbox : bool or dict, optional
+            When ``True`` or a Matplotlib-style dict (``facecolor``, ``edgecolor``,
+            ``alpha``, ``pad``, ``boxstyle``), draw a background box behind the text.
+        bboxcolor : str, optional
+            Fill color for the text background box.
+        bboxalpha : float, optional
+            Opacity in ``[0, 1]`` for the text background box.
+        bboxpad : float, optional
+            Padding in points around the text inside the background box.
+        clip_on : bool, optional
+            Clip text rendering strictly to the axes plot box when ``True``.
+        **extra_kwargs : Any
+            Additional Matplotlib compatibility options such as ``fontfamily`` or ``fontname``.
 
         Returns
         -------
         Axes
-            This axes for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
-        >>> ax.text(0.5, 0.85, "Peak", transform="axes", ha="center")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> y = np.exp(-((x - 3.0) / 0.8) ** 2)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, y, color="#2563eb")
+        >>> ax.text(0.5, 0.88, "Peak ($x_0 = 3.0$)", transform="axes", ha="center", weight="bold")
+        >>> assert len(ax.texts) == 1
         """
         if not _is_wcs_transform(transform):
             _validate_transform_object(
@@ -465,7 +657,80 @@ class _AxesGuidesMixin:
         wrap_chars: int | None = None,
         zorder: int = 20,
     ) -> Any:
-        """Draw a rounded-rectangle callout card with title, optional divider, and wrapped body text."""
+        """Draw a rounded-rectangle callout card with title, optional divider, and wrapped body text.
+
+        Parameters
+        ----------
+        x : float
+            Lower-left x-coordinate of the card in ``coords`` units.
+        y : float
+            Lower-left y-coordinate of the card in ``coords`` units.
+        width : float
+            Card width in ``coords`` units.
+        height : float
+            Card height in ``coords`` units.
+        title : str, optional
+            Bold header line displayed at the top of the card.
+        body : str, optional
+            Wrapped body text rendered below the header/divider.
+        subtitle : str, optional
+            Secondary subtitle line displayed beneath ``title``.
+        footer : str, optional
+            Compact footer text pinned near the bottom edge of the card.
+        radius : float, default 0.06
+            Corner rounding radius as a fraction of the smaller card dimension.
+        facecolor : str, optional
+            Card background fill color (CSS/hex string).
+        edgecolor : str, optional
+            Card border stroke color (CSS/hex string).
+        accent : str, optional
+            Optional accent stripe color drawn along ``accent_side``.
+        accent_side : {'left', 'top', 'right', 'bottom'} or None, default 'left'
+            Edge receiving the colored accent bar when ``accent`` is set.
+        title_color : str, optional
+            Text color override for ``title``.
+        body_color : str, optional
+            Text color override for ``body``.
+        subtitle_color : str, optional
+            Text color override for ``subtitle`` and ``footer``.
+        title_size : float, default 10.0
+            Font size in points for ``title``.
+        body_size : float, default 8.6
+            Font size in points for ``body``.
+        subtitle_size : float, default 7.6
+            Font size in points for ``subtitle`` and ``footer``.
+        pad : float, default 0.09
+            Internal text padding as a fraction of card dimensions.
+        divider : bool, default True
+            Draw a thin horizontal rule separating header and body sections.
+        shadow : bool, default False
+            Render a subtle drop shadow behind the card.
+        alpha : float, default 0.96
+            Opacity in ``[0, 1]`` for the card background fill.
+        linewidth : float, default 0.95
+            Border stroke width in points.
+        coords : {'data', 'axes'}, default 'data'
+            Coordinate space for ``(x, y, width, height)``.
+        wrap_chars : int, optional
+            Maximum character count per wrapped body line (auto-estimated if omitted).
+        zorder : int, default 20
+            Drawing stack order placing the card above plotted data.
+
+        Returns
+        -------
+        CardHandle
+            Handle containing the card geometry, coordinates, and text metadata.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.exp(-0.3 * t), color="#2563eb")
+        >>> card = ax.card(0.55, 0.55, 0.4, 0.36, title="Fit Summary", body="tau = 3.33 s", coords="axes")
+        >>> assert card.title == "Fit Summary"
+        """
         from .card import draw_card as _draw_card
 
         return _draw_card(
@@ -545,25 +810,99 @@ class _AxesGuidesMixin:
         Parameters
         ----------
         text : str
-            Annotation label string.
-        xy : tuple[float, float]
-            Target point coordinates in ``xycoords``.
-        xytext : tuple[float, float], optional
-            Text anchor coordinates (defaults to ``xy``).
+            Annotation label string (supports Plotato mathtext and Typst markup).
+        xy : tuple of (float, float) or SkyCoord
+            Target point coordinates in ``xycoords`` (or a SkyCoord when using a WCS transform).
+        xytext : tuple of (float, float) or SkyCoord, optional
+            Text anchor coordinates in ``textcoords`` (defaults to ``xy``).
         arrowprops : dict, optional
-            Arrow styling (``color``, ``lw``, ``arrowstyle``, ``connectionstyle``).
-        xycoords, textcoords : str or Transform, optional
-            Coordinate systems (``"data"``, ``"axes fraction"``, ``"offset points"``).
+            Arrow styling dictionary (e.g. ``color``, ``lw``/``linewidth``,
+            ``arrowstyle``, ``connectionstyle``, ``head_length``, ``head_width``, ``shrinkA``, ``shrinkB``).
+        xycoords : str, tuple, or Transform, default 'data'
+            Coordinate system for ``xy`` (e.g. ``"data"``, ``"axes fraction"``,
+            ``"figure fraction"``, or a transform object).
+        textcoords : str, tuple, or Transform, optional
+            Coordinate system for ``xytext`` (e.g. ``"offset points"``, ``"axes fraction"``,
+            or ``"data"``; defaults to ``xycoords``).
+        color : str, optional
+            Text fill color as a CSS/hex string or named color.
+        fontsize : float or str, optional
+            Font size in points or named size string.
+        font_size : float or str, optional
+            Snake-case alias for ``fontsize``.
+        size : float or str, optional
+            Matplotlib-compatible alias for ``fontsize``.
+        ha : {'left', 'center', 'right'}, optional
+            Horizontal text alignment relative to ``xytext``.
+        horizontalalignment : {'left', 'center', 'right'}, optional
+            Matplotlib-compatible alias for ``ha``.
+        va : {'bottom', 'center', 'top', 'baseline'}, optional
+            Vertical text alignment relative to ``xytext``.
+        verticalalignment : {'bottom', 'center', 'top', 'baseline'}, optional
+            Matplotlib-compatible alias for ``va``.
+        weight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``).
+        fontweight : str, optional
+            Matplotlib-compatible alias for ``weight``.
+        fontstyle : {'normal', 'italic', 'oblique'}, optional
+            Font slant style.
+        style : {'normal', 'italic', 'oblique'}, optional
+            Alias for ``fontstyle``.
+        linespacing : float, optional
+            Line-height multiplier for multi-line annotations.
+        align : {'left', 'center', 'right'}, optional
+            Explicit horizontal alignment override taking precedence over ``ha``.
+        transform : Transform, optional
+            Optional coordinate transform overriding ``xycoords`` when ``xycoords="data"``.
+        in_axes_fraction : bool, default False
+            Interpret ``xy`` and ``xytext`` in normalized ``[0, 1]`` axes fraction when ``True``.
+        linewidth : float, optional
+            Arrow shaft stroke width in points (overrides ``arrowprops["lw"]``).
+        lw : float, optional
+            Shorthand alias for ``linewidth``.
+        head_length : float, default 6.0
+            Default arrowhead length in points when omitted from ``arrowprops``.
+        head_width : float, default 4.0
+            Default arrowhead width in points when omitted from ``arrowprops``.
+        rotation : float or str, optional
+            Counter-clockwise text rotation in degrees or orientation keyword.
+        rotation_deg : float, optional
+            Explicit counter-clockwise text rotation in degrees.
+        border : bool, optional
+            Draw a contrasting halo around annotation text glyphs.
+        bordercolor : str, optional
+            Color of the text border halo when ``border=True``.
+        borderwidth : float, optional
+            Stroke width in points of the text border halo.
+        bbox : bool or dict, optional
+            Background callout box toggle or Matplotlib-style dict.
+        bboxcolor : str, optional
+            Fill color for the annotation background box.
+        bboxalpha : float, optional
+            Opacity in ``[0, 1]`` for the annotation background box.
+        bboxpad : float, optional
+            Padding in points around the annotation text inside its box.
+        clip_on : bool, optional
+            Clip annotation rendering to the axes plot box when ``True``.
+        **extra_kwargs : Any
+            Additional Matplotlib compatibility options.
 
         Returns
         -------
         Axes
-            This axes for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1, 2], [0, 2, 1])
-        >>> ax.annotate("Max", xy=(1, 2), xytext=(1.3, 1.8), arrowprops={"color": "#222"})
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> y = np.sin(x) * np.exp(-0.2 * x)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, y, color="#2563eb")
+        >>> idx = int(np.argmax(y))
+        >>> ax.annotate("Peak", xy=(x[idx], y[idx]), xytext=(x[idx] + 1.0, y[idx] + 0.15), arrowprops={"color": "#111827"})
+        >>> assert len(fig.to_svg()) > 0
         """
         from .annotate_helpers import draw_styled_arrow as _draw_styled_arrow
         from .annotate_helpers import resolve_coord as _resolve_coord
@@ -843,10 +1182,18 @@ class _AxesGuidesMixin:
         Axes
             Newly created twin ``Axes`` sharing this axes' X limits.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot(x, temp, color="tab:red")
-        >>> ax2 = ax.twinx(ylabel="Pressure (hPa)"); ax2.plot(x, pres)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 24.0, 100)
+        >>> temp = 18.0 + 6.0 * np.sin(2.0 * np.pi * t / 24.0)
+        >>> pres = 1013.0 - 4.0 * np.cos(2.0 * np.pi * t / 24.0)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, temp, color="#dc2626")
+        >>> ax2 = ax.twinx(ylabel="Pressure ($P$, hPa)")
+        >>> ax2.plot(t, pres, color="#2563eb")
+        >>> assert len(fig.to_svg()) > 0
         """
         try:
             twin_id = self._handle.create_twin_x(self._id, allow_multiple=True)
@@ -895,11 +1242,15 @@ class _AxesGuidesMixin:
 
         Parameters
         ----------
-        x, y : array-like of float
-            Anchor coordinates in data space.
+        x : array-like of float
+            1D sequence or NumPy array of horizontal anchor coordinates in data space
+            aligned with ``labels``.
+        y : array-like of float
+            1D sequence or NumPy array of vertical anchor coordinates in data space
+            aligned with ``labels``.
         labels : sequence of str
             Label text for each ``(x, y)`` anchor point.
-        obstacles : array-like, optional
+        obstacles : array-like of shape (N, 2) or tuple of (array-like, array-like), optional
             Optional obstacle points as ``(N, 2)`` pairs or a ``(ox, oy)`` tuple.
             When ``None``, obstacle points are automatically collected from the
             scatter and line series already drawn on this axes.
@@ -930,6 +1281,10 @@ class _AxesGuidesMixin:
             Render labels in bold weight.
         clamp_to_box : bool, default True
             Clamp every label's full bounding box strictly inside the plot frame.
+        **kwargs : Any
+            Optional Matplotlib-compatible aliases: ``font_size``/``size``,
+            ``text_color``/``c``, ``arrow_width``/``lw``/``linewidth``, and
+            ``weight``/``fontweight``.
 
         Returns
         -------
@@ -937,11 +1292,17 @@ class _AxesGuidesMixin:
             Placed label metadata dicts with keys ``anchor_x``, ``anchor_y``,
             ``label_x``, ``label_y``, ``text``, ``displaced_pt``, ``needs_arrow``.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(17)
+        >>> x = rng.normal(0.0, 1.0, 10)
+        >>> y = 0.7 * x + rng.normal(0.0, 0.3, 10)
         >>> fig, ax = plt.subplots()
-        >>> ax.scatter(x, y)
-        >>> ax.adjust_text(x, y, [f"G{i}" for i in range(len(x))])
+        >>> ax.scatter(x, y, s=24, color="#2563eb")
+        >>> placed = ax.adjust_text(x, y, [f"G{i + 1}" for i in range(x.size)])
+        >>> assert len(placed) == x.size
         """
         extra = dict(kwargs)
         if fontsize is None and "font_size" in extra:
@@ -1054,10 +1415,16 @@ class _AxesGuidesMixin:
         Axes
             Newly created twin ``Axes`` sharing this axes' Y limits.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot(wl, flux)
-        >>> ax2 = ax.twiny(xlabel="Frequency (THz)")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> wl = np.linspace(400.0, 700.0, 120)
+        >>> flux = np.exp(-((wl - 550.0) / 60.0) ** 2)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(wl, flux, color="#0f766e")
+        >>> ax2 = ax.twiny(xlabel="Frequency ($\\nu$, THz)")
+        >>> assert ax2 is not ax
         """
         try:
             twin_id = self._handle.create_twin_y(self._id, allow_multiple=True)
@@ -1097,19 +1464,31 @@ class _AxesGuidesMixin:
         width : float or str, default 0.5
             Panel thickness in inches or unit string (e.g. ``"1.2cm"``, ``"6em"``).
         pad : float or str, optional
-            Gap between the host axes and the panel.
+            Gap between the host axes and the panel in points or unit string.
+        loc : {"r", "l", "t", "b", "right", "left", "top", "bottom"}, optional
+            UltraPlot alias for ``side`` taking precedence when supplied.
         share : bool, optional
             Share the parallel data axis with the host axes.
+        space : float or str, optional
+            UltraPlot alias for ``pad`` controlling the gap between host and panel.
 
         Returns
         -------
         Axes
             Newly attached marginal panel ``Axes``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.scatter(x, y)
-        >>> pax = ax.panel("t", width=0.6); pax.hist(x, bins=20)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(21)
+        >>> x = rng.normal(0.0, 1.0, 120)
+        >>> y = 0.6 * x + rng.normal(0.0, 0.5, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(x, y, s=16, color="#2563eb")
+        >>> pax = ax.panel("t", width=0.6)
+        >>> pax.hist(x, bins=18, color="#0f766e")
+        >>> assert len(fig.to_svg()) > 0
         """
         resolved_side = loc if loc is not None else side
         eff_pad = pad if pad is not None else space
@@ -1159,25 +1538,49 @@ class _AxesGuidesMixin:
 
         Parameters
         ----------
-        bounds : sequence of 4 floats
+        bounds : sequence of 4 float or tuple of (bounds, transform)
             Inset rectangle ``[x, y, width, height]`` in host axes-fraction coordinates
-            (or in data/figure coordinates when ``transform=`` is specified).
-        transform : {"axes", "data", "figure"}, optional
-            Coordinate space for ``bounds``.
-        zoom, indicate_zoom : bool, optional
-            Draw a zoom-region box and connector lines from the host axes (default ``True``).
+            (or in data/figure coordinates when ``transform`` is specified), or a
+            packaged ``(bounds, transform)`` pair.
+        transform : {'axes', 'data', 'figure'} or Transform, optional
+            Coordinate space interpreting ``bounds`` (defaults to host axes fraction).
+        indicate_zoom : bool, optional
+            Draw a zoom-region box and connector lines linking the inset to the host axes
+            (defaults to ``True`` when both ``indicate_zoom`` and ``zoom`` are ``None``).
+        zoom : bool, optional
+            UltraPlot shorthand alias for ``indicate_zoom``.
+        indicator_color : str, default '#22252A'
+            Stroke color for the zoom-indicator rectangle and connector lines.
+        indicator_linewidth : float, optional
+            Stroke width in points for the zoom-indicator lines.
+        indicator_facecolor : str, optional
+            Optional translucent fill color for the highlighted zoom region.
+        indicator_dashed : bool, default False
+            Render zoom-indicator connector lines as dashed strokes when ``True``.
         zoom_kw : mapping, optional
-            Styling for the zoom indicator box/connectors (``ec``, ``fc``, ``lw``, ``ls``, ``alpha``).
+            Matplotlib/UltraPlot style dict overriding zoom-indicator appearance
+            (``ec``/``edgecolor``, ``fc``/``facecolor``, ``lw``/``linewidth``,
+            ``ls``/``linestyle``, ``a``/``alpha``).
+        **extra_kwargs : Any
+            Additional projection or internal inset options such as ``proj``.
 
         Returns
         -------
         Axes
             Newly created inset ``Axes``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot(x, y)
-        >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 200)
+        >>> y = np.sin(x) + 0.15 * np.sin(12.0 * x)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, y, color="#2563eb")
+        >>> ix = ax.inset_axes([0.55, 0.55, 0.4, 0.38])
+        >>> ix.plot(x, y, color="#2563eb")
+        >>> ix.format(xlim=(2.0, 3.5))
+        >>> assert len(fig.to_svg()) > 0
         """
         is_figure_artist_overlay = bool(
             extra_kwargs.pop("_is_figure_artist_overlay", False)
@@ -1444,7 +1847,38 @@ class _AxesGuidesMixin:
         labels: Sequence[str] | None = None,
         label: str | None = None,
     ) -> Axes:
-        """Add a secondary X axis on `'top'` or `'bottom'`, optionally mapped via `functions=(fwd, inv)`."""
+        """Add a secondary X axis on ``'top'`` or ``'bottom'``, optionally mapped via ``functions=(fwd, inv)``.
+
+        Parameters
+        ----------
+        location : {'top', 'bottom', 't', 'b'}, default 'top'
+            Edge of the axes where the secondary horizontal axis is drawn.
+        functions : tuple of (callable, callable), optional
+            Pair ``(forward, inverse)`` mapping host x-data values to secondary-axis
+            units and back.
+        ticks : sequence of float, optional
+            Explicit tick positions (in secondary units when ``functions`` is set,
+            otherwise in host data coordinates).
+        labels : sequence of str, optional
+            Explicit tick label strings aligned with ``ticks``.
+        label : str, optional
+            Axis label string for the secondary x-axis.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> temp_c = np.linspace(0.0, 100.0, 80)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(temp_c, np.exp(0.03 * temp_c), color="#2563eb")
+        >>> ax.secondary_xaxis("top", functions=(lambda c: c + 273.15, lambda k: k - 273.15), label="Temperature ($T$, K)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         return self._secondary_axis_impl("x", location, functions, ticks, labels, label)
 
     def secondary_yaxis(
@@ -1456,7 +1890,39 @@ class _AxesGuidesMixin:
         labels: Sequence[str] | None = None,
         label: str | None = None,
     ) -> Axes:
-        """Add a secondary Y axis on `'right'` or `'left'`, optionally mapped via `functions=(fwd, inv)`."""
+        """Add a secondary Y axis on ``'right'`` or ``'left'``, optionally mapped via ``functions=(fwd, inv)``.
+
+        Parameters
+        ----------
+        location : {'right', 'left', 'r', 'l'}, default 'right'
+            Edge of the axes where the secondary vertical axis is drawn.
+        functions : tuple of (callable, callable), optional
+            Pair ``(forward, inverse)`` mapping host y-data values to secondary-axis
+            units and back.
+        ticks : sequence of float, optional
+            Explicit tick positions (in secondary units when ``functions`` is set,
+            otherwise in host data coordinates).
+        labels : sequence of str, optional
+            Explicit tick label strings aligned with ``ticks``.
+        label : str, optional
+            Axis label string for the secondary y-axis.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 80)
+        >>> meters = 100.0 * (1.0 - np.exp(-0.25 * t))
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, meters, color="#0f766e")
+        >>> ax.secondary_yaxis("right", functions=(lambda m: m * 3.28084, lambda ft: ft / 3.28084), label="Height ($h$, ft)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         return self._secondary_axis_impl("y", location, functions, ticks, labels, label)
 
     def dualx(
@@ -1470,7 +1936,41 @@ class _AxesGuidesMixin:
         label: str | None = None,
         **kwargs: Any,
     ) -> Axes:
-        """Add a dual X axis (`dualx((fwd, inv))` or `dualx('top', functions=(fwd, inv))`)."""
+        """Add a dual X axis (UltraPlot shorthand for :meth:`secondary_xaxis`).
+
+        Parameters
+        ----------
+        funcscale : str, callable, or tuple of (callable, callable), default 'top'
+            Either an edge location string (``"top"``/``"bottom"``), a ``(forward, inverse)``
+            transform pair, or a self-inverse callable mapping host x to dual x.
+        location : {'top', 'bottom', 't', 'b'}, optional
+            Explicit edge placement overriding the default ``"top"``.
+        functions : tuple of (callable, callable), optional
+            Explicit ``(forward, inverse)`` transform pair overriding ``funcscale``.
+        ticks : sequence of float, optional
+            Explicit tick positions along the dual x-axis.
+        labels : sequence of str, optional
+            Explicit tick labels corresponding to ``ticks``.
+        label : str, optional
+            Dual x-axis label text.
+        **kwargs : Any
+            Additional formatting options forwarded to :meth:`Axes.format`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x_km = np.linspace(0.0, 50.0, 80)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x_km, np.sin(0.2 * x_km), color="#2563eb")
+        >>> ax.dualx((lambda km: km * 0.621371, lambda mi: mi / 0.621371), label="Distance ($d$, mi)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         if isinstance(funcscale, str):
             loc = funcscale if location is None else location
             funcs = functions
@@ -1500,7 +2000,42 @@ class _AxesGuidesMixin:
         label: str | None = None,
         **kwargs: Any,
     ) -> Axes:
-        """Add a dual Y axis (`dualy((fwd, inv))` or `dualy('right', functions=(fwd, inv))`)."""
+        """Add a dual Y axis (UltraPlot shorthand for :meth:`secondary_yaxis`).
+
+        Parameters
+        ----------
+        funcscale : str, callable, or tuple of (callable, callable), default 'right'
+            Either an edge location string (``"right"``/``"left"``), a ``(forward, inverse)``
+            transform pair, or a self-inverse callable mapping host y to dual y.
+        location : {'right', 'left', 'r', 'l'}, optional
+            Explicit edge placement overriding the default ``"right"``.
+        functions : tuple of (callable, callable), optional
+            Explicit ``(forward, inverse)`` transform pair overriding ``funcscale``.
+        ticks : sequence of float, optional
+            Explicit tick positions along the dual y-axis.
+        labels : sequence of str, optional
+            Explicit tick labels corresponding to ``ticks``.
+        label : str, optional
+            Dual y-axis label text.
+        **kwargs : Any
+            Additional formatting options forwarded to :meth:`Axes.format`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 80)
+        >>> temp_c = 20.0 + 15.0 * np.sin(0.5 * t)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, temp_c, color="#dc2626")
+        >>> ax.dualy((lambda c: c * 1.8 + 32.0, lambda f: (f - 32.0) / 1.8), label="Temperature ($T$, F)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         if isinstance(funcscale, str):
             loc = funcscale if location is None else location
             funcs = functions
@@ -1520,25 +2055,125 @@ class _AxesGuidesMixin:
         return ax2
 
     def hawkeye(self, extent: Any, **kwargs: Any) -> Axes:
-        """Add an inset geographic overview map highlighting `extent`."""
+        """Add an inset geographic overview map highlighting ``extent``.
+
+        Parameters
+        ----------
+        extent : sequence of 4 float
+            Geographic bounding box ``[lon_min, lon_max, lat_min, lat_max]`` in degrees
+            highlighted inside the overview inset map.
+        **kwargs : Any
+            Placement and styling options forwarded to :func:`plotato.extra_plots.hawkeye`.
+
+        Returns
+        -------
+        Axes
+            Created overview inset :class:`Axes`.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="platecarree")
+        >>> ax.format(coast=True, lonlim=(-10.0, 30.0), latlim=(35.0, 65.0))
+        >>> overview = ax.hawkeye((-10.0, 30.0, 35.0, 65.0))
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.hawkeye(self, extent, **kwargs)
 
     def curvedtext(self, x: Any, y: Any, text: str, **kwargs: Any) -> Axes:
-        """Place text characters along a polyline curve `(x, y)`."""
+        """Place text characters along a polyline curve ``(x, y)`` in data space.
+
+        Parameters
+        ----------
+        x : array-like of float
+            1D sequence or NumPy array of x-coordinates defining the guide curve.
+        y : array-like of float
+            1D sequence or NumPy array of y-coordinates defining the guide curve.
+        text : str
+            Label text whose characters are distributed tangentially along ``(x, y)``.
+        **kwargs : Any
+            Typography and offset options forwarded to :func:`plotato.extra_plots.curvedtext`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, np.pi, 80)
+        >>> y = np.sin(x)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, y, color="#2563eb")
+        >>> ax.curvedtext(x, y + 0.05, "Resonance Arc", fontsize=9.0)
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.curvedtext(self, x, y, text, **kwargs)
 
     def auto_align_text(self, texts_or_points: Any = None, **kwargs: Any) -> Axes:
-        """Iteratively repel overlapping text labels and optionally draw leader arrows."""
+        """Iteratively repel overlapping text labels and optionally draw leader arrows.
+
+        Parameters
+        ----------
+        texts_or_points : sequence of tuple or None, optional
+            Sequence of ``(x, y, label)`` tuples or text items to lay out without
+            overlap (or ``None`` to operate on existing annotations on this axes).
+        **kwargs : Any
+            Layout and styling options forwarded to :func:`plotato.extra_plots.align_text`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(9)
+        >>> pts = [(float(rng.normal()), float(rng.normal()), f"S{i + 1}") for i in range(6)]
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=22, color="#2563eb")
+        >>> ax.auto_align_text(pts)
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.align_text(self, texts_or_points, **kwargs)
 
     def indicate_inset_zoom(self, inset_ax: Any = None, **kwargs: Any) -> Axes:
-        """Return `self` (zoom indicators are rendered natively by `inset(..., zoom=True)`)."""
+        """Return ``self`` (zoom indicators are rendered natively by ``inset(..., zoom=True)``).
+
+        Parameters
+        ----------
+        inset_ax : Axes or None, optional
+            Target inset axes instance accepted for Matplotlib signature compatibility.
+        **kwargs : Any
+            Additional Matplotlib compatibility keyword arguments.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 150)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> ix = ax.inset_axes([0.55, 0.55, 0.38, 0.35], zoom=True)
+        >>> ix.plot(x, np.sin(x), color="#2563eb")
+        >>> ax.indicate_inset_zoom(ix)
+        >>> assert len(fig.to_svg()) > 0
+        """
         return self
 
     def legend(
@@ -1585,34 +2220,98 @@ class _AxesGuidesMixin:
 
         Parameters
         ----------
-        loc : LegendLoc, optional
+        *args : Any
+            Optional Matplotlib-style positional shorthands: ``(loc,)``, ``(handles,)``,
+            ``(labels,)``, or ``(handles, labels)``.
+        loc : LegendLoc or str, optional
             Inset corner (``"best"``, ``"ur"``, ``"ul"``, ``"ll"``, ``"lr"``) or outer
-            side (``"r"``, ``"l"``, ``"t"``, ``"b"``).
+            side (``"r"``, ``"l"``, ``"t"``, ``"b"``). Defaults to ``"ur"``.
         handles : sequence, optional
-            Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted).
+            Explicit artist handles or :class:`LegendEntry` objects (auto-collected if omitted).
         labels : sequence of str, optional
-            Override legend entry labels.
+            Override legend entry labels matching ``handles``.
         title : str, optional
-            Optional legend header text.
+            Optional legend header text displayed above the entries.
         ncols : int, optional
-            Number of legend columns.
+            Number of columns in the legend grid.
+        ncol : int, optional
+            Matplotlib-compatible alias for ``ncols``.
         frame : bool, optional
             Show or hide the legend box frame.
-        labelcolor : color, sequence of colors, or str, optional
+        frameon : bool, optional
+            Matplotlib-compatible alias for ``frame``.
+        fontsize : float, optional
+            Font size in points for legend labels.
+        order : {'C', 'F'}, optional
+            Fill order for multi-column legends (row-major ``"C"`` or column-major ``"F"``).
+        center : bool, optional
+            Center incomplete final rows horizontally in multi-column legends.
+        alphabetize : bool, optional
+            Sort legend entries alphabetically by label text.
+        reverse : bool, optional
+            Reverse the order of legend entries.
+        facecolor : str, optional
+            Background fill color of the legend frame (CSS/hex string).
+        edgecolor : str, optional
+            Border stroke color of the legend frame (CSS/hex string).
+        framealpha : float, optional
+            Opacity in ``[0, 1]`` for the legend background frame.
+        frame_alpha : float, optional
+            Snake-case alias for ``framealpha``.
+        fancybox : bool, optional
+            Use rounded corners on the legend frame when ``True``.
+        shadow : bool, optional
+            Draw a drop shadow behind the legend box.
+        align : {'center', 'left', 'right', 'top', 'bottom'}, optional
+            Alignment of an outer legend along its host edge.
+        queue : bool, default False
+            When ``True``, queue multiple legend calls targeting the same edge and
+            merge their entries before layout/export.
+        lw : float, optional
+            Matplotlib compatibility parameter for legend handle stroke width.
+        linewidth : float, optional
+            Alias for ``lw``.
+        columnspacing : float or str, optional
+            Horizontal spacing between legend columns in ems (numeric) or unit string.
+        handlelength : float, optional
+            Handle swatch length in font-size units (validated if given as unit string).
+        handleheight : float, optional
+            Handle swatch height in font-size units.
+        handletextpad : float, optional
+            Gap between legend handle swatch and entry label.
+        borderpad : float, optional
+            Inner padding between legend contents and frame border.
+        labelspacing : float, optional
+            Vertical spacing between legend rows.
+        pad : float or str, optional
+            Gap between an outer legend and the host axes edge.
+        bbox_to_anchor : tuple of 2 or 4 float, optional
+            Explicit Matplotlib-style anchor point ``(x, y)`` or box ``(x, y, w, h)``.
+        handler_map : mapping, optional
+            Matplotlib compatibility placeholder for custom legend handlers.
+        labelcolor : str, color, or sequence of color, optional
             Legend text color (Matplotlib semantics): a single color, one color per entry,
             or ``"linecolor"`` / ``"markerfacecolor"`` (``"mfc"``) /
             ``"markeredgecolor"`` (``"mec"``). Defaults to ``rc["legend.labelcolor"]``,
             then ``rc["text.color"]`` when modified.
+        **extra_kwargs : Any
+            Additional options such as ``fc``, ``ec``, ``handle_kw``, or ``label_color``.
 
         Returns
         -------
         Axes
-            This axes for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot(x, y, label="Fit")
-        >>> ax.legend(loc="ur", frame=False)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb", label="Sine")
+        >>> ax.plot(x, np.cos(x), color="#dc2626", label="Cosine")
+        >>> ax.legend(loc="ur", frameon=False)
+        >>> assert len(fig.to_svg()) > 0
         """
         from . import axes as _axes_mod
         from . import legends as _legends_mod
@@ -1891,25 +2590,203 @@ class _AxesGuidesMixin:
     add_legend = legend
 
     def entrylegend(self, entries: Any, **kwargs: Any) -> Axes:
-        """Add a legend constructed from explicit `LegendEntry` items."""
+        """Add an axes-level legend constructed from explicit :class:`LegendEntry` items.
+
+        Parameters
+        ----------
+        entries : sequence of (LegendEntry or mapping)
+            Explicit legend entry specifications defining label, color, marker, line
+            style, hatch, or swatch geometry for each item.
+        loc : str, optional
+            Legend placement corner or outer side (e.g. ``"ur"``, ``"ul"``, ``"r"``, ``"b"``).
+        ncols : int, optional
+            Number of legend columns.
+        ncol : int, optional
+            Matplotlib-compatible alias for ``ncols``.
+        title : str, optional
+            Heading displayed above the legend entries.
+        frameon : bool, optional
+            Draw a background box and border around the legend.
+        order : {'C', 'F'}, optional
+            Row-major (``"C"``) or column-major (``"F"``) fill order across columns.
+        center : bool, optional
+            Center rows with fewer items than ``ncols``.
+        alphabetize : bool, optional
+            Sort legend entries alphabetically by label.
+        reverse : bool, optional
+            Reverse the order of legend entries.
+        frame_alpha : float, optional
+            Background box opacity in ``[0, 1]``.
+        fancybox : bool, optional
+            Use rounded corners on the legend frame box.
+        shadow : bool, optional
+            Draw a subtle drop shadow behind the legend frame.
+        align : {'left', 'center', 'right'}, optional
+            Alignment of legend text labels within columns.
+        add : bool, default True
+            Attach the constructed legend directly to the axes (set ``False`` to return entries only).
+        **kwargs : Any
+            Additional placement and styling options forwarded to :meth:`Axes.legend`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 80)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.4 * x), color="#2563eb")
+        >>> entries = [plt.LegendEntry("Decay", color="#2563eb"), plt.LegendEntry("Threshold", color="#dc2626", linestyle="--")]
+        >>> ax.entrylegend(entries, loc="ur")
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import legends as _legends
 
         return _legends.entrylegend(self, entries, **kwargs)  # type: ignore[return-value]
 
     def catlegend(self, labels: Any, colors: Any = None, **kwargs: Any) -> Axes:
-        """Add a categorical swatch legend."""
+        """Add an axes-level categorical swatch legend.
+
+        Parameters
+        ----------
+        labels : sequence of str or mapping
+            Category label strings or a ``dict[str, color]`` mapping labels directly
+            to fill/stroke colors.
+        colors : sequence of color, str, or Colormap, optional
+            Explicit per-category colors or colormap name sampled across ``labels``.
+        kind : {'patch', 'line', 'marker', 'auto'}, optional
+            Legend handle glyph style rendered for each category swatch.
+        frameon : bool, optional
+            Draw a background frame around the legend box.
+        line : bool, optional
+            Render line handles instead of filled patch swatches when ``True``.
+        handle_kw : dict, optional
+            Extra styling keywords merged onto each constructed :class:`LegendEntry`.
+        add : bool, default True
+            Attach the legend directly to ``self`` (set ``False`` to return entry handles only).
+        **kwargs : Any
+            Additional legend options (``loc``, ``title``, ``ncols``) forwarded to
+            :func:`plotato.legends.catlegend`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(4)
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(rng.normal(size=30), rng.normal(size=30), color="#2563eb")
+        >>> ax.catlegend(["Control", "Treated"], colors=["#2563eb", "#dc2626"], loc="ur")
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import legends as _legends
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
     def numlegend(self, values: Any = None, **kwargs: Any) -> Axes:
-        """Add a numeric-level legend sampled from a colormap."""
+        """Add an axes-level numeric-level legend sampled from a colormap.
+
+        Parameters
+        ----------
+        values : sequence of float, Mappable, or None, optional
+            Numeric values to display as legend swatches, or a :class:`Mappable` whose
+            scalar bounds and colormap are sampled automatically.
+        n : int, optional
+            Number of evenly spaced representative numeric levels sampled when ``values``
+            is a :class:`Mappable` or continuous range.
+        fmt : str or callable, optional
+            Format specification (such as ``"{:.1f}"`` or ``"%.2g"``) or formatter callable
+            applied to numeric swatch labels.
+        kind : {'patch', 'line', 'marker'}, optional
+            Legend handle glyph style rendered for each numeric swatch.
+        frameon : bool, optional
+            Draw a background frame around the legend box.
+        handle_kw : dict, optional
+            Extra styling keywords merged onto each constructed :class:`LegendEntry`.
+        add : bool, default True
+            Attach the legend directly to ``self`` (set ``False`` to return entries only).
+        **kwargs : Any
+            Additional options (``cmap``, ``loc``, ``title``, ``ncols``) forwarded to
+            :func:`plotato.legends.numlegend`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 60)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> ax.numlegend([10.0, 25.0, 50.0, 100.0], cmap="viridis", title="Dose (nM)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import legends as _legends
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
     def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Axes:
-        """Add a marker-size legend."""
+        """Add an axes-level marker-size legend.
+
+        Parameters
+        ----------
+        sizes : sequence of float or None, optional
+            Representative marker sizes (or data values) to display in the legend;
+            inferred from scatter series on this axes when omitted.
+        n : int, optional
+            Number of representative size levels generated automatically when ``sizes`` is omitted.
+        fmt : str or callable, optional
+            Format specification or callable converting numeric sizes to legend labels.
+        smin : float, optional
+            Minimum marker size in points^2 for rescaled size mappings.
+        smax : float, optional
+            Maximum marker size in points^2 for rescaled size mappings.
+        minsize : float, optional
+            Minimum displayed marker diameter/area floor preventing tiny invisible swatches.
+        area : bool, optional
+            Interpret ``sizes`` as marker areas in points^2 (matching ``ax.scatter``) when ``True``.
+        area_size : bool, optional
+            Alias for ``area`` controlling whether numeric values map linearly to marker area.
+        absolute_size : bool, optional
+            Render swatch markers at their literal point sizes without rescaling.
+        frameon : bool, optional
+            Draw a background frame around the legend box.
+        handle_kw : dict, optional
+            Extra styling keywords merged onto each constructed :class:`LegendEntry`.
+        add : bool, default True
+            Attach the legend directly to ``self`` (set ``False`` to return entries only).
+        **kwargs : Any
+            Additional options (``color``, ``marker``, ``loc``, ``title``) forwarded to
+            :func:`plotato.legends.sizelegend`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(12)
+        >>> x = rng.normal(size=25)
+        >>> y = rng.normal(size=25)
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(x, y, s=np.linspace(15.0, 80.0, 25), color="#0f766e")
+        >>> ax.sizelegend([15.0, 45.0, 80.0], title="Mass (kg)")
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import legends as _legends
 
         return _legends.sizelegend(self, sizes, **kwargs)  # type: ignore[return-value]
@@ -1917,7 +2794,48 @@ class _AxesGuidesMixin:
     def geolegend(
         self, entries_or_labels: Any, colors: Any = None, **kwargs: Any
     ) -> Axes:
-        """Add a geographic / choropleth patch legend with optional hatches."""
+        """Add a geographic or choropleth patch legend with optional hatches.
+
+        Parameters
+        ----------
+        entries_or_labels : sequence of str, sequence of LegendEntry, or mapping
+            Region or class names, explicit ``LegendEntry`` items, or a ``{label: color}``
+            mapping for choropleth map classes.
+        colors : sequence of color or str, optional
+            Fill colors aligned with ``entries_or_labels`` when not embedded in entries.
+        hatches : sequence of str, optional
+            Optional hatch patterns aligned with each region or class entry.
+        country_reso : {'110m', '50m', '10m'}, optional
+            Natural Earth resolution used when rendering country silhouette swatches.
+        country_territories : bool, optional
+            Include overseas territories when extracting country silhouette swatches.
+        country_proj : str, optional
+            Map projection name applied to miniature country silhouette swatches.
+        handlesize : float, optional
+            Size scaling factor in points for geographic swatch patches.
+        handle_kw : dict, optional
+            Extra styling keywords merged onto each constructed :class:`LegendEntry`.
+        frameon : bool, optional
+            Draw a background frame around the legend box.
+        add : bool, default True
+            Attach the legend directly to ``self`` (set ``False`` to return entries only).
+        **kwargs : Any
+            Additional options (``loc``, ``title``, ``ncols``) forwarded to
+            :func:`plotato.legends.geolegend`.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> ax.format(coast=True, land=True, ocean=True)
+        >>> ax.geolegend(["Arid", "Temperate", "Boreal"], colors=["#f59e0b", "#16a34a", "#0284c7"], loc="ll")
+        >>> assert len(fig.to_svg()) > 0
+        """
         from . import legends as _legends
 
         return _legends.geolegend(self, entries_or_labels, colors=colors, **kwargs)  # type: ignore[return-value]
@@ -1977,27 +2895,124 @@ class _AxesGuidesMixin:
 
         Parameters
         ----------
-        mappable : Mappable, str, or sequence, optional
-            Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``,
-            or a colormap name.
-        loc : str, default "r"
-            Outer side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner (``"ur"``, ``"ul"``, …).
+        mappable : Mappable, str, sequence, or ScalarMappable, optional
+            Color-mapped artist returned by ``imshow`` / ``pcolormesh`` / ``contourf`` /
+            ``scatter``, a colormap name or :class:`Colormap`, a sequence of colors or
+            artist handles, or a Matplotlib ``ScalarMappable``. Defaults to this axes'
+            most recent mappable when omitted.
+        loc : str, default 'r'
+            Outer placement side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner
+            (``"ur"``, ``"ul"``, ``"lr"``, ``"ll"``, ``"uc"``, ``"lc"``).
+        side : str, optional
+            Explicit placement side taking precedence over ``loc``.
+        cmap : str, Colormap, or sequence of color, optional
+            Colormap name, :class:`Colormap`, or explicit color sequence overriding ``mappable``.
+        cmap_kw : dict, optional
+            Keyword arguments passed to :class:`Colormap` (e.g. ``left``, ``right``, ``reverse``).
+        vmin : float, optional
+            Lower scalar data limit overriding ``mappable.vmin``.
+        vmax : float, optional
+            Upper scalar data limit overriding ``mappable.vmax``.
         label : str, optional
-            Colorbar axis label.
-        ticks, ticklabels : sequence, optional
-            Explicit tick positions and labels.
-        extend : {"neither", "min", "max", "both"}, optional
-            Pointed out-of-range end caps.
+            Colorbar axis label text (supports Plotato mathtext and Typst markup).
+        labels : sequence of str, optional
+            UltraPlot alias for ``ticklabels`` assigning explicit tick labels.
+        ticks : sequence of float, optional
+            Explicit numeric tick locations along the colorbar scale.
+        ticklabels : sequence of str, optional
+            Explicit string labels corresponding to ``ticks``.
+        width : float or str, optional
+            Bar thickness in points or unit string (e.g. ``"0.16in"`` or ``"12pt"``).
+        pad : float or str, optional
+            Gap between the colorbar and the host axes edge in points or unit string.
+        extend : {'neither', 'min', 'max', 'both'}, optional
+            Draw pointed or rectangular out-of-range end caps.
+        length : float or str, optional
+            Bar length as a normalized fraction of host axis span (outer) or explicit unit length.
+        shrink : float or str, optional
+            Matplotlib-compatible alias for ``length``.
+        drawedges : bool, optional
+            Draw dividing lines between discrete color bins.
+        reverse : bool, optional
+            Reverse the direction of the colorbar scale and ticks when ``True``.
+        tickloc : {'left', 'right', 'top', 'bottom', 'both', 'none'}, optional
+            Side of the colorbar where ticks and tick labels are placed.
+        ticklen : float or str, optional
+            Major tick length in points or unit string.
+        tickdir : {'in', 'out', 'inout'}, optional
+            Direction of colorbar tick marks relative to the bar border.
+        minorticks : bool, float, sequence, or Locator, optional
+            Enable minor ticks along the colorbar (accepts ``True``, step float, explicit
+            locations, or a locator object).
+        tickminor : bool, optional
+            UltraPlot alias for ``minorticks``.
+        linewidth : float or str, optional
+            Stroke width of the colorbar frame and discrete bin edges in points.
+        lw : float or str, optional
+            Shorthand alias for ``linewidth``.
+        labelloc : {'left', 'right', 'top', 'bottom'}, optional
+            Side of the colorbar on which ``label`` is positioned.
+        labelsize : float or str, optional
+            Font size in points or named size for the colorbar axis label.
+        ticklabelsize : float or str, optional
+            Font size in points or named size for the colorbar tick labels.
+        labelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for the colorbar label.
+        labelrotation : float, optional
+            Rotation angle in degrees for the colorbar label.
+        extendsize : float or str, optional
+            Length of out-of-range extension caps in points or unit string.
+        extendfrac : float, optional
+            Extension cap length as a fraction of bar length.
+        extendrect : bool, optional
+            Draw rectangular rather than triangular extension caps when ``True``.
+        values : sequence of float, optional
+            Explicit per-swatch scalar values used when building a colorbar from a
+            sequence of 1D artist handles or colors.
+        center_levels : bool, optional
+            Center discrete tick marks at bin midpoints rather than bin edges.
+        frame : bool, optional
+            Draw a background box around inset colorbars.
+        frameon : bool, optional
+            Matplotlib-compatible alias for ``frame``.
+        framealpha : float, optional
+            Opacity in ``[0, 1]`` for inset colorbar background frames.
+        discrete : bool, optional
+            Force discrete color bins (``True``) or continuous shading (``False``).
+        levels : int or sequence of float, optional
+            Number of discrete bins or explicit monotonic boundary edges.
+        norm : Norm or dict, optional
+            Plotato normalization object (e.g. ``LogNorm``, ``DivergingNorm``) or spec dict.
+        locator : Locator, str, or dict, optional
+            Tick locator instance, preset name, or native locator spec dictionary.
+        formatter : Formatter, str, or dict, optional
+            Tick formatter instance, preset name (``"sci"``, ``"percent"``), or spec dict.
+        format : Formatter, str, or dict, optional
+            Matplotlib-compatible alias for ``formatter``.
+        align : {'center', 'top', 'bottom', 'left', 'right'}, optional
+            Alignment of a shortened outer colorbar along its host edge.
+        queue : bool, default False
+            Queue multiple colorbar calls targeting the same edge and flush together.
+        **extra_kwargs : Any
+            Additional Matplotlib compatibility options (e.g. ``orientation="horizontal"``).
 
         Returns
         -------
-        Axes
-            This axes for chaining.
+        ColorbarProxy
+            Live colorbar proxy bound to ``mappable`` (also supporting ``Axes`` chaining).
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); m = ax.imshow(z, cmap="viridis")
-        >>> ax.colorbar(m, loc="r", label="Intensity")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.0, 2.0, 40)
+        >>> y = np.linspace(-2.0, 2.0, 40)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.exp(-(X ** 2 + Y ** 2))
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.imshow(Z, cmap="viridis", extent=(-2.0, 2.0, -2.0, 2.0))
+        >>> ax.colorbar(m, loc="r", label="Intensity ($I$)")
+        >>> assert len(fig.to_svg()) > 0
         """
         if ticklabels is None and labels is not None:
             ticklabels = labels

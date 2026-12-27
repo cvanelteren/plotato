@@ -233,7 +233,18 @@ _CURRENT_SHOW_MODE: str = "auto"
 
 
 def set_show_mode(mode: str) -> str:
-    """Set how ``fig.show()`` displays figures (``"auto"``, ``"inline"``, or ``"gpui"``)."""
+    """Set how ``fig.show()`` displays figures (``"auto"``, ``"inline"``, or ``"gpui"``).
+
+    Parameters
+    ----------
+    mode : {'auto', 'inline', 'gpui', 'window', 'desktop', 'native'}
+        Display target mode; ``"window"``, ``"desktop"``, and ``"native"`` map to ``"gpui"``.
+
+    Returns
+    -------
+    str
+        Canonical active show mode (``"auto"``, ``"inline"``, or ``"gpui"``).
+    """
     global _CURRENT_SHOW_MODE
     if not isinstance(mode, str):
         raise TypeError(f"show mode must be a str, got {type(mode).__name__}")
@@ -249,14 +260,28 @@ def set_show_mode(mode: str) -> str:
 
 
 def get_show_mode() -> str:
-    """Return the active ``fig.show()`` mode (``"auto"``, ``"inline"``, or ``"gpui"``)."""
+    """Return the active ``fig.show()`` display mode.
+
+    Returns
+    -------
+    str
+        Active mode: ``"auto"``, ``"inline"``, or ``"gpui"``.
+    """
     return _CURRENT_SHOW_MODE
 
 
 def set_notebook_format(fmt: str) -> str:
-    """Set the default inline display format for Zed REPL / Jupytext / Jupyter notebooks.
+    """Set the default inline display format for Zed REPL, Jupytext, and Jupyter notebooks.
 
-    Supported formats: ``"auto"``, ``"png"``, ``"svg"``, ``"html"``.
+    Parameters
+    ----------
+    fmt : {'auto', 'png', 'svg', 'html'}
+        Inline MIME format preference for notebook rich display hooks.
+
+    Returns
+    -------
+    str
+        Normalized active notebook display format string.
     """
     global _CURRENT_NOTEBOOK_FORMAT
     if not isinstance(fmt, str):
@@ -271,7 +296,13 @@ def set_notebook_format(fmt: str) -> str:
 
 
 def get_notebook_format() -> str:
-    """Return the active inline display format for Zed REPL / Jupytext / Jupyter notebooks."""
+    """Return the active inline display format for Zed REPL, Jupytext, and Jupyter notebooks.
+
+    Returns
+    -------
+    str
+        Current format preference (``"auto"``, ``"png"``, ``"svg"``, or ``"html"``).
+    """
     return _CURRENT_NOTEBOOK_FORMAT
 
 
@@ -326,7 +357,19 @@ def _normalize_backend(name: str) -> str:
 
 
 def set_backend(name: BackendName | str) -> str:
-    """Set the global default Plotato rendering backend."""
+    """Set the global default Plotato rendering backend.
+
+    Parameters
+    ----------
+    name : BackendName or str
+        Backend identifier (``"auto"``, ``"wgpu"``, ``"wgpu-fast"``, ``"wgpu-quality"``,
+        ``"cpu"``, ``"svg"``, ``"pdf"``, ``"html"``, or ``"typst"``).
+
+    Returns
+    -------
+    str
+        Canonical normalized active backend name.
+    """
     global _CURRENT_BACKEND
     _CURRENT_BACKEND = _normalize_backend(name)
     try:
@@ -346,7 +389,13 @@ def set_backend(name: BackendName | str) -> str:
 
 
 def get_backend() -> str:
-    """Return the currently active global Plotato rendering backend."""
+    """Return the currently active global Plotato rendering backend.
+
+    Returns
+    -------
+    str
+        Canonical name of the currently active global backend.
+    """
     return _CURRENT_BACKEND
 
 
@@ -408,14 +457,23 @@ class _FigureCanvas:
         self._renderer = _FigureRenderer(figure)
 
     def draw(self) -> None:
+        """Flush pending guides, solve layout, and notify any open live viewer window."""
         self.figure._flush_guide_queue()
         self.figure._handle.layout_json()
         self.figure._notify_live_viewer()
 
     def draw_idle(self) -> None:
+        """Trigger a canvas redraw (Matplotlib compatibility alias for :meth:`draw`)."""
         self.draw()
 
     def get_renderer(self) -> _FigureRenderer:
+        """Return the lightweight renderer proxy associated with this canvas.
+
+        Returns
+        -------
+        _FigureRenderer
+            Matplotlib-compatible renderer proxy referencing the parent figure.
+        """
         return self._renderer
 
 
@@ -465,7 +523,19 @@ class _FigureTransformProxy:
         return (6.4 * dpi, 4.8 * dpi)
 
     def transform(self, values: Any) -> np.ndarray:
-        """Transform 2D point(s) between normalized figure coords ``[0, 1]^2`` and display pixels."""
+        """Transform 2D point(s) between normalized figure coords ``[0, 1]^2`` and display pixels.
+
+        Parameters
+        ----------
+        values : array-like of shape (2,) or (N, 2)
+            Single ``(x, y)`` pair or array of 2D coordinates in figure fraction (or
+            display pixels when inverted).
+
+        Returns
+        -------
+        numpy.ndarray
+            Transformed float64 coordinate array with the same shape as ``values``.
+        """
         arr = np.asarray(values, dtype=np.float64)
         is_1d = arr.ndim == 1
         if arr.size == 0:
@@ -482,16 +552,44 @@ class _FigureTransformProxy:
         return out[0] if is_1d else out
 
     def transform_point(self, point: Sequence[float]) -> np.ndarray:
-        """Transform a single 2D point ``(u, v)``."""
+        """Transform a single 2D point ``(u, v)``.
+
+        Parameters
+        ----------
+        point : sequence of 2 float
+            Coordinate pair ``(u, v)`` to transform.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D float64 array of shape ``(2,)`` with the transformed coordinates.
+        """
         pt = np.asarray(point, dtype=np.float64).ravel()
         return self.transform(pt[:2])
 
     def transform_bbox(self, bbox: _Bbox) -> _Bbox:
-        """Transform a ``_Bbox`` through this transform."""
+        """Transform a bounding box through this figure transform.
+
+        Parameters
+        ----------
+        bbox : _Bbox
+            Axis-aligned bounding box to map through this transform.
+
+        Returns
+        -------
+        _Bbox
+            New transformed bounding box instance.
+        """
         return bbox.transformed(self)
 
     def inverted(self) -> _FigureTransformProxy:
-        """Return the inverse figure transform proxy."""
+        """Return the inverse figure transform proxy.
+
+        Returns
+        -------
+        _FigureTransformProxy
+            Inverse transform mapping display pixels back to figure fractions (or vice versa).
+        """
         return _FigureTransformProxy(self._figure, inverse=not self._inverse)
 
     def __add__(self, other: Any) -> Any:
@@ -510,7 +608,39 @@ class _FigureTransformProxy:
 
 
 class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
-    """High-level Plotato figure wrapping `FigureHandle`."""
+    """High-level Plotato figure wrapping a native Rust ``FigureHandle``.
+
+    Usually constructed via :func:`plotato.subplots` or :func:`plotato.figure`.
+
+    Parameters
+    ----------
+    handle : FigureHandle
+        Native Rust figure specification handle.
+    nrows : int, default 1
+        Number of grid rows in the subplot layout.
+    ncols : int, default 1
+        Number of grid columns in the subplot layout.
+    axes_list : list of Axes, optional
+        Pre-built :class:`Axes` wrappers corresponding to ``handle.axes_ids()``.
+    backend : str, optional
+        Per-figure default rendering backend override.
+    cells : sequence of tuple of 4 int, optional
+        Mosaic cell spans ``(row, col, rowspan, colspan)`` aligned with ``axes_list``.
+    text_mode : {'mathtext', 'typst', 'plain'}, optional
+        Text interpretation mode applied to all figure text elements.
+    typst_preamble : str, optional
+        Optional Typst preamble emitted after page/text setup during Typst export.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 6.0, 120)
+    >>> fig, ax = plt.subplots(figsize=(5.5, 3.5))
+    >>> ax.plot(t, np.exp(-0.3 * t) * np.cos(2.0 * t), color="#2563eb")
+    >>> fig.format(suptitle="Damped Oscillation")
+    >>> assert len(fig.axes) == 1
+    """
 
     def __init__(
         self,
@@ -613,7 +743,19 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         self.set_text_mode(mode)
 
     def set_text_mode(self, mode: str) -> Figure:
-        """Set text interpretation mode (``"mathtext"``, ``"typst"``, or ``"plain"``)."""
+        """Set text interpretation mode for all text rendered on this figure.
+
+        Parameters
+        ----------
+        mode : {'mathtext', 'typst', 'plain'}
+            Text parser mode: Plotato native LaTeX-like ``"mathtext"``, native
+            ``"typst"`` markup, or literal ``"plain"`` strings.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         if not isinstance(mode, str):
             raise ValueError(
                 f"Invalid text_mode {mode!r}; expected 'mathtext', 'typst', or 'plain'"
@@ -633,7 +775,19 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         self.set_typst_preamble(preamble)
 
     def set_typst_preamble(self, preamble: str | None) -> Figure:
-        """Set or clear the Typst preamble injected into Typst exports."""
+        """Set or clear the Typst preamble injected into Typst exports.
+
+        Parameters
+        ----------
+        preamble : str or None
+            Typst macro/package definitions inserted into standalone Typst exports,
+            or ``None`` to clear any custom preamble.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         if preamble is not None and not isinstance(preamble, str):
             raise ValueError(
                 f"Invalid typst_preamble {preamble!r}; expected str or None"
@@ -665,12 +819,12 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Figure
             This figure for method chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import plotato as plt
         >>> fig, ax = plt.subplots()
         >>> fig.set_facecolor("#f5f5f5")
-        >>> fig.get_facecolor()
-        '#f5f5f5'
+        >>> assert fig.get_facecolor() == "#f5f5f5"
         """
         normalized = _normalize_figure_facecolor(color)
         self._handle.set_figure_facecolor_override(normalized)
@@ -690,11 +844,11 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
             ``"#1f77b480"``, or ``"none"``), or the active theme's default
             figure background color when no override is set.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import plotato as plt
         >>> fig, ax = plt.subplots()
-        >>> fig.get_facecolor()
-        '#ffffff'
+        >>> assert fig.get_facecolor() == "#ffffff"
         """
         override = self._handle.get_figure_facecolor_override()
         if override is not None:
@@ -732,10 +886,15 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
             Cached transform proxy bound to this figure with
             ``_plotato_coord_system == "figure"``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
         >>> fig.text(0.5, 0.97, "Overview", transform=fig.transFigure, ha="center")
+        >>> assert len(fig.to_svg()) > 0
         """
         if self._trans_figure_proxy is None:
             self._trans_figure_proxy = _FigureTransformProxy(self)
@@ -774,6 +933,7 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
 
     @property
     def axes(self) -> list[Axes]:
+        """List of active user-facing :class:`Axes` belonging to this figure."""
         out = [
             a
             for a in self._axes
@@ -788,7 +948,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return out
 
     def get_axes(self) -> list[Axes]:
-        """Return the list of active ``Axes`` belonging to this figure."""
+        """Return the list of active :class:`Axes` belonging to this figure.
+
+        Returns
+        -------
+        list of Axes
+            Active grid and positioned axes on this figure in creation order.
+        """
         return self.axes
 
     @property
@@ -804,7 +970,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self._canvas
 
     def auto_layout(self) -> Figure:
-        """Flush queued guides and solve figure layout, preserving explicit `refwidth` and `refaspect`."""
+        """Flush queued guides and solve figure layout, preserving explicit ``refwidth`` and ``refaspect``.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         self._flush_guide_queue()
         if (
             self._refwidth_target is not None
@@ -909,10 +1081,15 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Figure
             This figure for method chaining.
 
-        Example
-        -------
-        >>> fig, axs = plt.subplots(1, 2, figsize=(8, 3.5))
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 50)
+        >>> fig, axs = plt.subplots(1, 2, figsize=(8.0, 3.5))
+        >>> axs[0].plot(x, np.sin(x)); axs[1].plot(x, np.cos(x))
         >>> fig.subplots_adjust(left=0.1, right=0.95, wspace=0.35)
+        >>> assert len(fig.to_svg()) > 0
         """
         if all(v is None for v in (left, bottom, right, top, wspace, hspace)):
             return self
@@ -971,7 +1148,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self
 
     def get_size_inches(self) -> tuple[float, float]:
-        """Return the current figure size ``(width, height)`` in inches."""
+        """Return the current figure size ``(width, height)`` in inches.
+
+        Returns
+        -------
+        tuple of (float, float)
+            Solved ``(width_in, height_in)`` in inches.
+        """
         try:
             layout = json.loads(self._handle.layout_json())
             fw_pt = float(layout.get("figure_width_pt", 0.0))
@@ -1114,6 +1297,7 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
 
     @property
     def handle(self) -> FigureHandle:
+        """Underlying native Rust ``FigureHandle`` (unwrapping any live viewer sync proxy)."""
         if isinstance(self._handle, _LiveSyncHandle):
             return self._handle._raw
         return self._handle
@@ -1154,7 +1338,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         )
 
     def get_axis_sharing(self) -> tuple[int, int]:
-        """Return `(sharex, sharey)` sharing levels (0..4)."""
+        """Return ``(sharex, sharey)`` axis sharing levels (0 through 4).
+
+        Returns
+        -------
+        tuple of (int, int)
+            Current ``(sharex_level, sharey_level)`` pair in ``0..4``.
+        """
         grid = json.loads(self._handle.spec_meta_json()).get("grid", {})
         mode_map = {"None": 0, "Auto": 3, "All": 3, "Row": 3, "Col": 3}
         sx_lvl = grid.get("share_x_level")
@@ -1176,7 +1366,22 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         level: bool | int | str,
         which: str = "both",
     ) -> Figure:
-        """Set axis sharing level (`0..4`, `bool`, or str) for `'both'`, `'x'`, or `'y'`."""
+        """Set axis sharing level for ``'both'``, ``'x'``, or ``'y'`` channels.
+
+        Parameters
+        ----------
+        level : bool, int, or str
+            Sharing level from ``0`` (none) through ``4`` (all), boolean, or mode name
+            (``"none"``, ``"auto"``, ``"all"``, ``"row"``, ``"col"``, ``"labels"``,
+            ``"limits"``).
+        which : {'both', 'x', 'y'}, default 'both'
+            Axis channel(s) to update.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         w = str(which).strip().lower()
         if w not in ("both", "x", "y"):
             raise ValueError(f"which must be 'both', 'x', or 'y', got {which!r}")
@@ -1294,12 +1499,15 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Figure
             This figure for chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 5.0, 100)
         >>> fig, ax = plt.subplots()
-        >>> fig.show(block=False)
-        >>> ax.plot([0, 1], [0, 1])
+        >>> ax.plot(t, np.exp(-0.4 * t), color="#2563eb")
         >>> fig.refresh()
+        >>> assert len(fig.axes) == 1
         """
         self._notify_live_viewer()
         return self
@@ -1322,7 +1530,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
             return False
 
     def delaxes(self, ax: Axes) -> None:
-        """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
+        """Remove ``ax`` cleanly from the figure, its grid, and the underlying Rust ``FigureSpec``.
+
+        Parameters
+        ----------
+        ax : Axes
+            Subplot or positioned axes instance belonging to this figure.
+        """
         if isinstance(ax, Axes) and getattr(ax, "_figure", None) is not self:
             raise ValueError(
                 "Cannot remove an Axes that does not belong to this Figure"
@@ -1505,7 +1719,21 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
                     self._grid._is_mosaic = True
 
     def subplot(self, *args: Any, **kwargs: Any) -> Axes:
-        """Retrieve or create a 1-based subplot `Axes` (`fig.subplot(1)` / `fig.subplot(2, proj=...)`)."""
+        """Retrieve or create a 1-based subplot :class:`Axes` on this figure.
+
+        Parameters
+        ----------
+        *args : int or SubplotSpec
+            1-based subplot index, 3-digit shorthand (e.g. ``221``), ``(nrows, ncols, index)``,
+            or :class:`SubplotSpec` forwarded to :meth:`add_subplot`.
+        **kwargs : Any
+            Projection and axes formatting options forwarded to :meth:`add_subplot`.
+
+        Returns
+        -------
+        Axes
+            Target subplot axes instance.
+        """
         if not args and "index" in kwargs:
             args = (kwargs.pop("index"),)
         elif not args:
@@ -1513,7 +1741,22 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self.add_subplot(*args, **kwargs)
 
     def subplots(self, *args: Any, **kwargs: Any) -> AxesGrid:
-        """Return `self.subplotgrid` if already populated with no grid args, or create subplots on this figure."""
+        """Return :attr:`subplotgrid` if already populated, or create a subplot grid on this figure.
+
+        Parameters
+        ----------
+        *args : Any
+            Optional grid geometry arguments (``nrows``, ``ncols``, mosaic array, or
+            :class:`GridSpec`) forwarded to :func:`plotato.subplots`.
+        **kwargs : Any
+            Layout, projection, ratio, sharing, or formatting options merged with any
+            defaults stored via :func:`plotato.figure`.
+
+        Returns
+        -------
+        AxesGrid
+            Indexable grid container of the figure's subplots.
+        """
         has_grid_args = bool(args) or any(
             k in kwargs
             for k in (
@@ -1716,9 +1959,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
 
         Examples
         --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
         >>> fig, ax = plt.subplots()
-        >>> ax.plot([0, 1, 2], [0, 1, 4])
-        >>> fig.show()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> ax.format(xlabel="Phase ($\\theta$, rad)", ylabel="Signal ($y$)")
+        >>> fig.show(window=False)
         """
         in_zmq = _is_zmq_notebook_kernel()
         mode = get_show_mode()
@@ -1808,7 +2055,44 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         pad: Any = None,
         **kwargs: Any,
     ) -> Figure:
-        """Set or clear the figure suptitle."""
+        """Set or clear the figure suptitle with optional typography and placement overrides.
+
+        Parameters
+        ----------
+        title : str or None
+            Figure super-title string, or ``None`` to clear the suptitle.
+        va : {'top', 'center', 'bottom', 'baseline'}, optional
+            Vertical alignment of the suptitle text.
+        verticalalignment : str, optional
+            Matplotlib-compatible alias for ``va``.
+        ha : {'left', 'center', 'right'}, optional
+            Horizontal alignment of the suptitle text.
+        horizontalalignment : str, optional
+            Matplotlib-compatible alias for ``ha``.
+        fontsize : float or str, optional
+            Font size in points or named size string (e.g. ``"large"``).
+        size : float or str, optional
+            Matplotlib-compatible alias for ``fontsize``.
+        weight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``).
+        fontweight : str, optional
+            Matplotlib-compatible alias for ``weight``.
+        color : str or RGBA tuple, optional
+            Suptitle text color as a CSS/hex string, named color, or RGBA tuple.
+        x : float, optional
+            Horizontal anchor in figure-fraction coordinates ``[0, 1]``.
+        y : float, optional
+            Vertical anchor in figure-fraction coordinates ``[0, 1]``.
+        pad : float or str, optional
+            Spacing between the suptitle and the top of the subplot grid (points or unit string).
+        **kwargs : Any
+            Additional Matplotlib compatibility options such as ``c`` (alias for ``color``).
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         self._handle.set_suptitle(None if title is None else str(title))
         if title is None:
             return self
@@ -1988,28 +2272,123 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
 
         Parameters
         ----------
+        axs : Axes, SubplotGrid, int, or sequence, optional
+            Subset of axes to receive broadcast ``**axes_kwargs`` (default: all active axes).
         suptitle : str, optional
             Centered figure super-title.
-        abc : bool or str, optional
-            Enable subplot labels (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A)"``).
+        figtitle : str, optional
+            UltraPlot alias for ``suptitle``.
+        suptitlesize : float or str, optional
+            Suptitle font size in points or named size string.
+        suptitleweight : str, optional
+            Suptitle font weight (e.g. ``"bold"`` or ``"normal"``).
+        suptitlepad : float or str, optional
+            Padding between the suptitle and top subplot edge in points or unit string.
+        suptitlecolor : str or RGBA tuple, optional
+            Color override for the figure suptitle text.
+        abc : bool, int, or str, optional
+            Enable subplot panel labels (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A)"``)
+            or disable them with ``False`` / ``0``.
         abcloc : str, optional
-            Anchor corner for subplot labels (``"ul"``, ``"ur"``, ``"l"``, …).
-        axs : Axes, SubplotGrid, int, or sequence, optional
-            Subset of axes to receive broadcast ``**axes_kwargs`` (default: all axes).
+            Anchor corner or edge for panel labels (e.g. ``"ul"``, ``"ur"``, ``"l"``).
+        abc_loc : str, optional
+            Snake-case alias for ``abcloc``.
+        abcborder : bool, optional
+            Draw a contrasting halo/outline around panel label glyphs.
+        abcbbox : bool or dict, optional
+            Draw a background box behind panel labels.
+        abcsize : float or str, optional
+            Panel label font size in points or named size string.
+        abcweight : str, optional
+            Panel label font weight (e.g. ``"bold"``).
+        abccolor : str or RGBA tuple, optional
+            Panel label text color as CSS/hex string or RGBA tuple.
+        abcpad : float or str, optional
+            Padding offset in points or unit string for panel labels.
+        align_row_titles : bool, optional
+            When ``True``, align panel titles across each grid row.
         theme : str, optional
             Apply a named Plotato theme (e.g. ``"default"``, ``"dark"``, ``"nature"``).
+        dpi : float, optional
+            Update the figure's default raster resolution in dots per inch.
+        size_in : tuple of (float or str, float or str), optional
+            Update overall figure ``(width, height)`` in inches or unit strings.
+        figsize : tuple of (float or str, float or str), optional
+            Matplotlib-compatible alias for ``size_in``.
+        leftlabels : sequence of str, optional
+            Row super-labels placed along the left side of the grid.
+        rightlabels : sequence of str, optional
+            Row super-labels placed along the right side of the grid.
+        toplabels : sequence of str, optional
+            Column super-labels placed across the top of the grid.
+        bottomlabels : sequence of str, optional
+            Column super-labels placed across the bottom of the grid.
+        collabels : sequence of str, optional
+            UltraPlot alias for ``toplabels`` placing column super-labels across the top edge.
+        rowlabels : sequence of str, optional
+            UltraPlot alias for ``leftlabels`` placing row super-labels along the left edge.
+        toplabelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for top column super-labels.
+        leftlabelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for left row super-labels.
+        rightlabelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for right row super-labels.
+        bottomlabelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for bottom column super-labels.
+        toplabelsize : float or str, optional
+            Font size in points or named size for top column super-labels.
+        leftlabelsize : float or str, optional
+            Font size in points or named size for left row super-labels.
+        rightlabelsize : float or str, optional
+            Font size in points or named size for right row super-labels.
+        bottomlabelsize : float or str, optional
+            Font size in points or named size for bottom column super-labels.
+        wspace : float, str, or sequence, optional
+            Horizontal spacing between subplot columns (inches or unit string).
+        hspace : float, str, or sequence, optional
+            Vertical spacing between subplot rows (inches or unit string).
+        space : float or str, optional
+            Uniform spacing fallback applied to both ``wspace`` and ``hspace``.
+        left : float or str, optional
+            Left outer margin override in inches or unit string.
+        right : float or str, optional
+            Right outer margin override in inches or unit string.
+        top : float or str, optional
+            Top outer margin override in inches or unit string.
+        bottom : float or str, optional
+            Bottom outer margin override in inches or unit string.
+        outerpad : float or str, optional
+            Outer padding around the entire grid in points or unit string.
+        innerpad : float or str, optional
+            Minimum padding between adjacent subplots in points or unit string.
+        panelpad : float or str, optional
+            Padding between subplots and attached side panels/colorbars.
+        tight : bool, optional
+            Enable or disable automatic tight layout spacing.
+        includepanels : bool, optional
+            Include attached side panels when computing equal subplot sizing.
+        text_mode : {'mathtext', 'typst', 'plain'}, optional
+            Update the text interpretation mode for this figure.
+        typst_preamble : str, optional
+            Update or clear the Typst preamble emitted during Typst export.
         **axes_kwargs : AxesFormatKwargs
-            Any ``Axes.format(...)`` keyword arguments broadcast to targeted subplots.
+            Any :meth:`Axes.format` keyword arguments broadcast to targeted subplots.
 
         Returns
         -------
         Figure
-            This figure for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, axs = plt.subplots(1, 2)
-        >>> fig.format(suptitle="Results", abc="a.", xlabel="Time (s)", grid=True)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 8.0, 120)
+        >>> fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.0, 3.0))
+        >>> axs[0].plot(t, np.exp(-0.2 * t), color="#2563eb")
+        >>> axs[1].plot(t, np.exp(-0.5 * t), color="#dc2626")
+        >>> fig.format(suptitle="Relaxation Kinetics", abc="a.", xlabel="Time ($t$, s)", grid=True)
+        >>> assert len(fig.to_svg()) > 0
         """
         eff_suptitle = suptitle if suptitle is not None else figtitle
         if eff_suptitle is not None:
@@ -2253,7 +2632,21 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self
 
     def set_size_inches(self, w: Any, h: float | None = None) -> Figure:
-        """Set figure size in inches (`set_size_inches(w, h)` or `set_size_inches((w, h))`)."""
+        """Set figure dimensions in inches.
+
+        Parameters
+        ----------
+        w : float or sequence of 2 float
+            Figure width in inches, or a 2-element ``(width, height)`` sequence when
+            ``h`` is omitted.
+        h : float, optional
+            Figure height in inches when ``w`` is a scalar width.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         if h is None and isinstance(w, Sequence) and not isinstance(w, (str, bytes)):
             width_in, height_in = float(w[0]), float(w[1])
         elif h is not None:
@@ -2295,10 +2688,15 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Figure
             This figure for chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 60)
         >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.25 * x))
         >>> fig.apply_journal("nature", columns=2)
+        >>> assert len(fig.to_svg()) > 0
         """
         _w_in, _h_in, eff_dpi = self._handle.apply_journal_preset(
             str(name),
@@ -2312,7 +2710,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self
 
     def clear(self) -> Figure:
-        """Clear all axes contents, overlays, figure artists, guide queues, and suptitle on this figure."""
+        """Clear all axes contents, overlays, figure artists, guide queues, and suptitle on this figure.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         was_implicit_canvas = bool(self._implicit_canvas_hidden)
         internal_backing_ids = {
             int(a._id)
@@ -2376,7 +2780,24 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return self
 
     def add_subplot(self, *args: Any, **kwargs: Any) -> Axes:
-        """Retrieve or create a subplot `Axes` using `SubplotSpec`, `(nrows, ncols, index)`, or 3-digit shorthand."""
+        """Retrieve or create a subplot :class:`Axes` on this figure.
+
+        Parameters
+        ----------
+        *args : SubplotSpec or int
+            Accepts a :class:`SubplotSpec` (from slicing a :class:`GridSpec`), a
+            3-digit integer shorthand (e.g. ``221``), a 1-based flat index, or
+            three integers ``(nrows, ncols, index)``.
+        **kwargs : Any
+            Optional ``proj`` / ``projection``, ``proj_kw``, ``extent``, figure-level
+            ``abc``/``suptitle`` keys, and axes formatting keywords forwarded to
+            :meth:`Axes.format`.
+
+        Returns
+        -------
+        Axes
+            Created or retrieved subplot axes instance.
+        """
         from .gridspec import SubplotSpec
 
         proj = kwargs.pop("projection", kwargs.pop("proj", None))
@@ -2620,11 +3041,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Any
             The added patch object.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
+        Examples
+        --------
+        >>> import plotato as plt
         >>> from plotato.patches import Rectangle
+        >>> fig, ax = plt.subplots()
         >>> fig.add_patch(Rectangle((0.02, 0.02), 0.96, 0.96, fc="none", ec="#1f77b4", lw=1.5))
+        >>> assert len(fig.patches) == 1
         """
         from .patches import draw_patch as _draw_patch
 
@@ -2650,11 +3073,13 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         Any
             The added artist object.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
+        Examples
+        --------
+        >>> import plotato as plt
         >>> from plotato.patches import Line2D
+        >>> fig, ax = plt.subplots()
         >>> fig.add_artist(Line2D([0.05, 0.95], [0.96, 0.96], color="#333333", lw=1.2))
+        >>> assert len(fig.artists) == 1
         """
         from .patches import Line2D as _Line2D
         from .patches import Patch as _Patch
@@ -2740,7 +3165,23 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return artist
 
     def add_axes(self, rect: Sequence[float], **kwargs: Any) -> Axes:
-        """Create a positioned ``Axes`` at ``rect = [left, bottom, width, height]`` in figure fraction."""
+        """Create a positioned :class:`Axes` at ``rect = [left, bottom, width, height]`` in figure fraction.
+
+        Parameters
+        ----------
+        rect : sequence of 4 float
+            Normalized bounding box ``[left, bottom, width, height]`` in ``[0, 1]``
+            figure coordinates (or in the coordinate space specified by ``transform``).
+        **kwargs : Any
+            Optional ``proj`` / ``projection``, ``proj_kw``, ``transform`` (default
+            ``"figure"``), ``indicate_zoom`` / ``zoom``, ``frameon``, and formatting
+            options forwarded to :meth:`Axes.format`.
+
+        Returns
+        -------
+        Axes
+            Newly created positioned axes instance.
+        """
         if len(rect) != 4:
             raise ValueError(
                 f"add_axes rect must have 4 elements [x, y, w, h], got {len(rect)}"
@@ -2785,12 +3226,32 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
         return ax
 
     def tight_layout(self, *args: Any, **kwargs: Any) -> Figure:
-        """No-op compatibility method (Plotato's layout solver is already deterministic and overlap-free)."""
+        """No-op compatibility method (Plotato's layout solver is already deterministic and overlap-free).
+
+        Parameters
+        ----------
+        *args : Any
+            Ignored positional Matplotlib compatibility arguments.
+        **kwargs : Any
+            Ignored keyword Matplotlib compatibility arguments (e.g. ``pad``, ``rect``).
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         return self
 
 
 def close(fig: Any = None) -> None:
-    """Close a figure (and any open live viewer window) and release the current-figure reference."""
+    """Close a figure (and any open live viewer window) and release the current-figure reference.
+
+    Parameters
+    ----------
+    fig : Figure, 'all', or None, optional
+        Specific :class:`Figure` to close, ``"all"`` or ``None`` to close the most
+        recently created active figure.
+    """
     global _CURRENT_FIGURE
     if fig is None or fig == "all":
         target = _CURRENT_FIGURE
@@ -2807,7 +3268,21 @@ def close(fig: Any = None) -> None:
 
 
 def legend(*args: Any, **kwargs: Any) -> Any:
-    """Top-level legend helper forwarding to the passed or most recently created `Figure` / `Axes`."""
+    """Top-level legend helper forwarding to the passed or most recently created :class:`Figure` or :class:`Axes`.
+
+    Parameters
+    ----------
+    *args : Any
+        Optional leading :class:`Figure` or :class:`Axes` target followed by positional
+        arguments forwarded to ``.legend(...)``.
+    **kwargs : Any
+        Keyword options forwarded directly to :meth:`Figure.legend` or :meth:`Axes.legend`.
+
+    Returns
+    -------
+    Figure or Axes
+        Return value of the delegated ``.legend(...)`` call.
+    """
     if args and isinstance(args[0], (Figure, Axes)):
         return args[0].legend(*args[1:], **kwargs)
     if _CURRENT_FIGURE is None:
@@ -2820,7 +3295,16 @@ legend._resolve_country_geometry = _legend_resolve_country_geometry  # type: ign
 
 
 def show(*args: Any, **kwargs: Any) -> None:
-    """Display helper: if passed a `Figure`, calls `fig.show()`; otherwise returns `None`."""
+    """Top-level display helper forwarding to :meth:`Figure.show` when passed a :class:`Figure`.
+
+    Parameters
+    ----------
+    *args : Any
+        Optional leading :class:`Figure` instance followed by positional arguments for
+        :meth:`Figure.show`.
+    **kwargs : Any
+        Keyword arguments (``title``, ``window``, ``block``) forwarded to :meth:`Figure.show`.
+    """
     if args and isinstance(args[0], Figure):
         args[0].show(*args[1:], **kwargs)
     return None
@@ -2839,7 +3323,13 @@ def ioff() -> None:
 
 
 def isinteractive() -> bool:
-    """Return ``True`` when interactive mode (``plt.ion()``) is currently enabled."""
+    """Return whether interactive mode (:func:`ion`) is currently enabled.
+
+    Returns
+    -------
+    bool
+        ``True`` when interactive non-blocking mode is active, else ``False``.
+    """
     return _INTERACTIVE_MODE
 
 

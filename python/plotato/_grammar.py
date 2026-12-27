@@ -145,17 +145,56 @@ def _figure_from_handle(handle: Any) -> Figure:
 
 
 class Grammar:
-    """Immutable fluent declarative grammar builder backed by Rust `plotato-grammar`.
+    """Immutable fluent declarative grammar builder backed by Rust ``plotato-grammar``.
 
-    Each builder method returns a new `Grammar` copy, making it safe to branch
+    Each builder method returns a new :class:`Grammar` copy, making it safe to branch
     specifications and share base templates across figures.
 
     Parameters
     ----------
     data : Mapping, pandas.DataFrame, polars.DataFrame, pyarrow.Table, duckdb relation, or xarray.Dataset
-        Columnar tabular data source.
-    x, y, color, hue, size, shape, group, ymin, ymax, label : str, optional
-        Plot-level aesthetic mappings from column names to visual channels.
+        Columnar tabular data source converted zero-copy to Arrow for Rust compilation.
+    x : str, optional
+        Column name mapped to the horizontal x-axis.
+    y : str, optional
+        Column name mapped to the vertical y-axis.
+    color : str, optional
+        Column name mapped to stroke/fill color (categorical palette or continuous colormap).
+    hue : str, optional
+        Seaborn-style alias for ``color``.
+    size : str, optional
+        Column name mapped to marker area.
+    shape : str, optional
+        Column name mapped to marker symbol.
+    group : str, optional
+        Column name partitioning observations into separate curves without changing color.
+    ymin : str, optional
+        Lower bound column name for ribbon layers.
+    ymax : str, optional
+        Upper bound column name for ribbon layers.
+    label : str, optional
+        Column name mapped to point text labels.
+    _spec : dict of str to Any, optional
+        Internal pre-built grammar specification dictionary used when cloning.
+    _density_layers : list of dict, optional
+        Internal deferred KDE density layers attached via :func:`plotato.geom_density`.
+    _default_alpha : float, optional
+        Internal plot-level default opacity inherited from ``aes(alpha=...)``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(7)
+    >>> x = np.linspace(0.0, 10.0, 60)
+    >>> data = {
+    ...     "time": np.concatenate([x, x]),
+    ...     "signal": np.concatenate([np.sin(x) + 0.1 * rng.normal(size=60), np.cos(x) + 0.1 * rng.normal(size=60)]),
+    ...     "channel": ["Alpha"] * 60 + ["Beta"] * 60,
+    ... }
+    >>> g = plt.Grammar(data, x="time", y="signal", color="channel").geom_line().labs(xlabel="Time ($t$, s)", ylabel="Signal ($V$)")
+    >>> fig = g.render()
+    >>> assert len(fig.to_svg()) > 0
     """
 
     def __init__(
@@ -248,7 +287,36 @@ class Grammar:
         ymax: str | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Return a copy with updated plot-level aesthetic mappings."""
+        """Return a copy with updated plot-level aesthetic mappings.
+
+        Parameters
+        ----------
+        x : str, optional
+            Column name mapped to horizontal position.
+        y : str, optional
+            Column name mapped to vertical position.
+        color : str, optional
+            Column name mapped to stroke/fill color.
+        hue : str, optional
+            Alias for ``color`` mapping a column to palette or colormap colors.
+        size : str, optional
+            Column name mapped to marker area.
+        shape : str, optional
+            Column name mapped to marker symbol.
+        group : str, optional
+            Column name grouping observations into distinct paths.
+        ymin : str, optional
+            Column name for lower ribbon bounds.
+        ymax : str, optional
+            Column name for upper ribbon bounds.
+        label : str, optional
+            Column name mapped to point text labels.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` instance with merged aesthetic mappings.
+        """
         out = self._clone()
         a = out._spec["aes"]
         if x is not None:
@@ -299,7 +367,30 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a scatter/point mark layer."""
+        """Add a scatter/point mark layer.
+
+        Parameters
+        ----------
+        size : float, optional
+            Fixed marker area in square points.
+        marker : str, optional
+            Fixed marker symbol (e.g. ``"o"``, ``"s"``, ``"^"``, ``"D"``).
+        alpha : float, optional
+            Marker opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex marker color overriding plot-level color mapping.
+        edgecolor : str, optional
+            Marker border stroke color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides (channel name to column name).
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the point layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "point",
@@ -325,7 +416,32 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a line mark layer."""
+        """Add a line mark layer.
+
+        Parameters
+        ----------
+        linewidth : float, optional
+            Line stroke width in points.
+        linestyle : str, optional
+            Line dash pattern (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        marker : str, optional
+            Optional vertex marker symbol drawn at each data point.
+        alpha : float, optional
+            Line opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex line color.
+        sort_x : bool, default False
+            Sort rows by increasing ``x`` before connecting line segments.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the line layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "line",
@@ -352,7 +468,32 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a bar mark layer (`position` may be `'identity'`, `'dodge'`, or `'stack'`)."""
+        """Add a bar mark layer.
+
+        Parameters
+        ----------
+        width : float, optional
+            Bar width in category/data units.
+        position : {'identity', 'dodge', 'stack'}, default 'identity'
+            Position adjustment for grouped bars.
+        horizontal : bool, default False
+            Draw horizontal bars when ``True``.
+        alpha : float, optional
+            Bar fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex bar fill color.
+        edgecolor : str, optional
+            Bar outline color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the bar layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "bar",
@@ -377,7 +518,28 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a filled area mark layer."""
+        """Add a filled area mark layer.
+
+        Parameters
+        ----------
+        position : {'identity', 'stack'}, default 'identity'
+            Whether grouped areas overlap (``"identity"``) or stack (``"stack"``).
+        alpha : float, optional
+            Area fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex area fill color.
+        outline : bool, default True
+            Draw a crisp stroke outline along the upper boundary.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the area layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "area",
@@ -399,7 +561,26 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a ribbon band layer between `ymin` and `ymax`."""
+        """Add a shaded ribbon band layer between ``ymin`` and ``ymax``.
+
+        Parameters
+        ----------
+        alpha : float, optional
+            Ribbon fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex ribbon fill color.
+        edgecolor : str, optional
+            Boundary stroke color for the ribbon edges.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides (e.g. ``{"ymin": "lo", "ymax": "hi"}``).
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the ribbon layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "ribbon",
@@ -423,7 +604,32 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a histogram layer (`bins=0` selects Freedman-Diaconis/Sturges auto bins)."""
+        """Add a histogram layer (``bins=0`` selects Freedman-Diaconis/Sturges auto bins).
+
+        Parameters
+        ----------
+        bins : int, default 0
+            Number of histogram bins (``0`` chooses automatic bin count in Rust).
+        density : bool, default False
+            Normalize histogram area to integrate to ``1.0``.
+        cumulative : bool, default False
+            Plot cumulative bin counts or cumulative probability density.
+        alpha : float, optional
+            Bar fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex histogram fill color.
+        edgecolor : str, optional
+            Bar outline color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the histogram layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "hist",
@@ -449,7 +655,30 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a boxplot layer (supports grouped hue dodging automatically)."""
+        """Add a boxplot layer (supports grouped hue dodging automatically).
+
+        Parameters
+        ----------
+        width : float, optional
+            Box width in category units.
+        show_fliers : bool, default True
+            Display outlier markers beyond the whiskers.
+        show_means : bool, default False
+            Overlay group mean markers inside each box.
+        alpha : float, optional
+            Box fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex box fill color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the boxplot layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "box",
@@ -474,7 +703,30 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a violin density distribution layer."""
+        """Add a violin density distribution layer.
+
+        Parameters
+        ----------
+        width : float, optional
+            Violin width in category units.
+        show_box : bool, default True
+            Draw an inner interquartile-range box inside each violin.
+        show_median : bool, default True
+            Highlight the median line/marker inside each violin.
+        alpha : float, optional
+            Violin fill opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex violin fill color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the violin layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "violin",
@@ -501,7 +753,34 @@ class Grammar:
         aes: dict[str, str] | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a statistical trend smoother (`'ols'`, `'loess'`, or `'rolling'`)."""
+        """Add a statistical trend smoother layer (``'ols'``, ``'loess'``, or ``'rolling'``).
+
+        Parameters
+        ----------
+        method : {'ols', 'lm', 'linear', 'loess', 'rolling'}, default 'ols'
+            Smoothing estimator compiled natively in Rust.
+        span : float, default 0.75
+            Neighborhood fraction in ``(0, 1]`` for LOESS smoothing.
+        window : int, default 5
+            Moving-average window length for ``method='rolling'``.
+        se : bool, default True
+            Shade a 95% confidence band around the fitted curve.
+        linewidth : float, optional
+            Fitted curve stroke width in points.
+        alpha : float, optional
+            Confidence-band opacity in ``[0, 1]``.
+        color : str, optional
+            Fixed CSS/hex curve color.
+        aes : dict of str to str, optional
+            Per-layer aesthetic mapping overrides.
+        label : str, optional
+            Legend label for an ungrouped layer.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the smoother layer appended.
+        """
         m = str(method).strip().lower()
         if m == "loess":
             method_spec: dict[str, Any] = {"kind": "loess", "span": float(span)}
@@ -536,7 +815,28 @@ class Grammar:
         alpha: float | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a horizontal reference line at `yintercept`."""
+        """Add a horizontal reference line at ``yintercept``.
+
+        Parameters
+        ----------
+        yintercept : float
+            Vertical data-coordinate position of the horizontal line.
+        color : str, optional
+            CSS/hex line color.
+        linewidth : float, optional
+            Line stroke width in points.
+        linestyle : str, optional
+            Line dash style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        alpha : float, optional
+            Line opacity in ``[0, 1]``.
+        label : str, optional
+            Optional legend label for the reference line.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the horizontal line layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "h_line",
@@ -559,7 +859,28 @@ class Grammar:
         alpha: float | None = None,
         label: str | None = None,
     ) -> Grammar:
-        """Add a vertical reference line at `xintercept`."""
+        """Add a vertical reference line at ``xintercept``.
+
+        Parameters
+        ----------
+        xintercept : float
+            Horizontal data-coordinate position of the vertical line.
+        color : str, optional
+            CSS/hex line color.
+        linewidth : float, optional
+            Line stroke width in points.
+        linestyle : str, optional
+            Line dash style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        alpha : float, optional
+            Line opacity in ``[0, 1]``.
+        label : str, optional
+            Optional legend label for the reference line.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with the vertical line layer appended.
+        """
         return self._add_layer(
             {
                 "geom": "v_line",
@@ -583,7 +904,31 @@ class Grammar:
         col_order: Sequence[Any] | None = None,
         margin_titles: bool | None = None,
     ) -> Grammar:
-        """Facet into a 2D matrix of panels conditioned on `rows` and/or `cols`."""
+        """Facet into a 2D matrix of panels conditioned on ``rows`` and/or ``cols``.
+
+        Parameters
+        ----------
+        rows : str, optional
+            Column name partitioning panels across grid rows.
+        cols : str, optional
+            Column name partitioning panels across grid columns.
+        share_x : bool, default True
+            Share horizontal axis limits across columns.
+        share_y : bool, default True
+            Share vertical axis limits across rows.
+        row_order : sequence of Any, optional
+            Explicit ordered sequence of row facet levels.
+        col_order : sequence of Any, optional
+            Explicit ordered sequence of column facet levels.
+        margin_titles : bool, optional
+            Place facet labels on outer top/right margins (defaults to ``True`` when both
+            ``rows`` and ``cols`` are specified).
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with 2D grid faceting configured.
+        """
         out = self._clone()
         mt = (
             (rows is not None and cols is not None)
@@ -615,7 +960,24 @@ class Grammar:
         scales: str = "fixed",
         order: Sequence[Any] | None = None,
     ) -> Grammar:
-        """Facet into a 1D ribbon wrapped across `ncol` columns (`scales`: `'fixed'`, `'free'`, `'free_x'`, `'free_y'`)."""
+        """Facet into a 1D ribbon wrapped across ``ncol`` columns.
+
+        Parameters
+        ----------
+        by : str
+            Column name defining the facet panels.
+        ncol : int, optional
+            Maximum number of panel columns per row.
+        scales : {'fixed', 'free', 'free_x', 'free_y'}, default 'fixed'
+            Axis limit sharing mode across wrapped panels.
+        order : sequence of Any, optional
+            Explicit ordered sequence of facet levels.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with wrapped faceting configured.
+        """
         out = self._clone()
         facet: dict[str, Any] = {
             "kind": "wrap",
@@ -639,7 +1001,28 @@ class Grammar:
         linear_width: float = 1.0,
         limits: tuple[float, float] | None = None,
     ) -> Grammar:
-        """Configure the x-axis scale (`'linear'`, `'log'`, `'symlog'`, `'sqrt'`, `'asinh'`)."""
+        """Configure the x-axis scale transform and optional limits.
+
+        Parameters
+        ----------
+        kind : {'linear', 'log', 'symlog', 'sqrt', 'asinh'}, default 'linear'
+            Axis scale transformation kind.
+        base : float, default 10.0
+            Logarithm base for ``"log"`` and ``"symlog"`` scales.
+        linthresh : float, default 1.0
+            Linear region half-width around zero for ``"symlog"``.
+        linscale : float, default 1.0
+            Relative visual compression of the linear zone for ``"symlog"``.
+        linear_width : float, default 1.0
+            Scale parameter for ``"asinh"``.
+        limits : tuple of (float, float), optional
+            Optional explicit ``(xmin, xmax)`` x-axis bounds.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated x-scale specification.
+        """
         out = self._clone()
         out._spec["scales"]["x"] = _build_axis_scale(
             kind,
@@ -662,7 +1045,28 @@ class Grammar:
         linear_width: float = 1.0,
         limits: tuple[float, float] | None = None,
     ) -> Grammar:
-        """Configure the y-axis scale (`'linear'`, `'log'`, `'symlog'`, `'sqrt'`, `'asinh'`)."""
+        """Configure the y-axis scale transform and optional limits.
+
+        Parameters
+        ----------
+        kind : {'linear', 'log', 'symlog', 'sqrt', 'asinh'}, default 'linear'
+            Axis scale transformation kind.
+        base : float, default 10.0
+            Logarithm base for ``"log"`` and ``"symlog"`` scales.
+        linthresh : float, default 1.0
+            Linear region half-width around zero for ``"symlog"``.
+        linscale : float, default 1.0
+            Relative visual compression of the linear zone for ``"symlog"``.
+        linear_width : float, default 1.0
+            Scale parameter for ``"asinh"``.
+        limits : tuple of (float, float), optional
+            Optional explicit ``(ymin, ymax)`` y-axis bounds.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated y-scale specification.
+        """
         out = self._clone()
         out._spec["scales"]["y"] = _build_axis_scale(
             kind,
@@ -684,7 +1088,26 @@ class Grammar:
         limits: tuple[float, float] | None = None,
         discrete: bool | None = None,
     ) -> Grammar:
-        """Configure categorical or continuous color scaling."""
+        """Configure categorical or continuous color scaling.
+
+        Parameters
+        ----------
+        palette : str, optional
+            Named Plotato colormap or palette cycle (e.g. ``"Viridis"``, ``"okabe_ito"``).
+        colors : sequence of str, optional
+            Explicit ordered sequence of CSS/hex colors for categorical levels.
+        order : sequence of Any, optional
+            Explicit ordering for categorical color levels.
+        limits : tuple of (float, float), optional
+            Explicit ``(vmin, vmax)`` bounds for continuous color scales.
+        discrete : bool, optional
+            Force discrete (``True``) or continuous (``False``) color mapping.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated color scale specification.
+        """
         out = self._clone()
         cs: dict[str, Any] = {}
         if palette is not None:
@@ -701,7 +1124,20 @@ class Grammar:
         return out
 
     def scale_size(self, min_area: float, max_area: float) -> Grammar:
-        """Set output marker area range `(min_area, max_area)` in square points."""
+        """Set output marker area range ``(min_area, max_area)`` in square points.
+
+        Parameters
+        ----------
+        min_area : float
+            Minimum mapped marker area in square points.
+        max_area : float
+            Maximum mapped marker area in square points.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated size scale bounds.
+        """
         out = self._clone()
         out._spec["scales"]["size_range"] = [float(min_area), float(max_area)]
         return out
@@ -712,7 +1148,20 @@ class Grammar:
         x: Sequence[float] | None = None,
         y: Sequence[float] | None = None,
     ) -> Grammar:
-        """Set explicit x-axis and/or y-axis limits `(min, max)`."""
+        """Set explicit x-axis and/or y-axis limits ``(min, max)``.
+
+        Parameters
+        ----------
+        x : sequence of 2 float, optional
+            Explicit ``(xmin, xmax)`` horizontal axis limits.
+        y : sequence of 2 float, optional
+            Explicit ``(ymin, ymax)`` vertical axis limits.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated axis limits.
+        """
         out = self._clone()
         if x is not None:
             xv = [float(v) for v in x]
@@ -735,7 +1184,26 @@ class Grammar:
         color: str | None = None,
         shape: str | None = None,
     ) -> Grammar:
-        """Set figure title, axis labels, and legend/colorbar titles."""
+        """Set figure title, axis labels, and legend/colorbar titles.
+
+        Parameters
+        ----------
+        title : str, optional
+            Figure super-title string.
+        xlabel : str, optional
+            Horizontal x-axis label string.
+        ylabel : str, optional
+            Vertical y-axis label string.
+        color : str, optional
+            Title for the color legend or colorbar.
+        shape : str, optional
+            Title for the marker-shape legend.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated labels.
+        """
         out = self._clone()
         lbl = out._spec["labels"]
         if title is not None:
@@ -751,15 +1219,48 @@ class Grammar:
         return out
 
     def title(self, text: str) -> Grammar:
-        """Set the figure title (`suptitle`)."""
+        """Set the figure super-title.
+
+        Parameters
+        ----------
+        text : str
+            Super-title text string.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with ``title`` updated.
+        """
         return self.labs(title=text)
 
     def xlabel(self, text: str) -> Grammar:
-        """Set the x-axis label."""
+        """Set the horizontal x-axis label.
+
+        Parameters
+        ----------
+        text : str
+            Horizontal axis label string.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with ``xlabel`` updated.
+        """
         return self.labs(xlabel=text)
 
     def ylabel(self, text: str) -> Grammar:
-        """Set the y-axis label."""
+        """Set the vertical y-axis label.
+
+        Parameters
+        ----------
+        text : str
+            Vertical axis label string.
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with ``ylabel`` updated.
+        """
         return self.labs(ylabel=text)
 
     def theme(
@@ -775,7 +1276,34 @@ class Grammar:
         show_legend: bool | None = None,
         abc: str | None = None,
     ) -> Grammar:
-        """Configure Plotato theme, layout sizing, legend placement, and panel lettering."""
+        """Configure Plotato theme, layout sizing, legend placement, and panel lettering.
+
+        Parameters
+        ----------
+        name : {'ultraplot', 'publication', 'nature', 'dark'}, optional
+            Built-in Plotato theme preset name.
+        grid : bool, optional
+            Enable or disable background gridlines across panels.
+        figsize : tuple of (float, float), optional
+            Explicit overall figure ``(width, height)`` in inches.
+        refwidth : float, optional
+            Target reference subplot width in inches.
+        aspect : float, optional
+            Reference subplot width-to-height aspect ratio.
+        dpi : float, optional
+            Output raster resolution in dots per inch.
+        legend_loc : str, optional
+            Outer legend placement (``"right"``, ``"bottom"``, ``"top"``, ``"left"``).
+        show_legend : bool, optional
+            Explicitly show or hide unified legends and colorbars.
+        abc : str, optional
+            Automatic panel lettering template (e.g. ``"(a)"``, ``"a."``).
+
+        Returns
+        -------
+        Grammar
+            New immutable ``Grammar`` with updated theme settings.
+        """
         out = self._clone()
         th = out._spec["theme"]
         if name is not None:
@@ -799,15 +1327,33 @@ class Grammar:
         return out
 
     def to_spec_dict(self) -> dict[str, Any]:
-        """Return a deep copy of the declarative JSON-compatible grammar specification."""
+        """Return a deep copy of the declarative JSON-compatible grammar specification.
+
+        Returns
+        -------
+        dict of str to Any
+            Deep copy of the internal grammar spec dictionary.
+        """
         return copy.deepcopy(self._spec)
 
     def to_spec_json(self) -> str:
-        """Serialize the declarative grammar specification to JSON."""
+        """Serialize the declarative grammar specification to JSON.
+
+        Returns
+        -------
+        str
+            JSON string representing this grammar specification.
+        """
         return json.dumps(self._spec)
 
     def render(self) -> Figure:
-        """Compile this grammar in Rust and return a Plotato `Figure`."""
+        """Compile this grammar in Rust and return a Plotato :class:`Figure`.
+
+        Returns
+        -------
+        Figure
+            Rendered live Plotato figure ready for inspection or export.
+        """
         if self._density_layers:
             from .grammar_plus import (
                 _compile_density_only_grammar,
@@ -835,19 +1381,48 @@ class Grammar:
         return _figure_from_handle(handle)
 
     def build(self) -> Figure:
-        """Alias for `Grammar.render()`."""
+        """Compile this grammar to a :class:`Figure` (alias for :meth:`render`).
+
+        Returns
+        -------
+        Figure
+            Rendered live Plotato figure.
+        """
         return self.render()
 
     def to_svg(self) -> str:
-        """Compile and render directly to vector SVG text."""
+        """Compile and render directly to vector SVG text.
+
+        Returns
+        -------
+        str
+            UTF-8 SVG markup string.
+        """
         return self.render().to_svg()
 
     def to_pdf(self) -> bytes:
-        """Compile and render directly to vector PDF bytes."""
+        """Compile and render directly to vector PDF bytes.
+
+        Returns
+        -------
+        bytes
+            Raw PDF document bytes.
+        """
         return self.render().to_pdf()
 
     def to_png(self, dpi: float | None = None) -> bytes:
-        """Compile and render directly to PNG bytes."""
+        """Compile and render directly to PNG bytes.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to figure DPI).
+
+        Returns
+        -------
+        bytes
+            PNG-encoded image bytes.
+        """
         fig = self.render()
         return fig.to_png(dpi=dpi)
 
@@ -859,18 +1434,55 @@ class Grammar:
         backend: str | None = None,
         alpha: bool | None = None,
     ) -> bytes:
-        """Compile and render directly to publication lossless TIFF bytes."""
+        """Compile and render directly to publication lossless TIFF bytes.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch.
+        compression : {'lzw', 'deflate', 'none'}, default 'lzw'
+            Lossless TIFF compression codec.
+        backend : str, optional
+            Optional raster backend override (``"cpu"``, ``"wgpu"``).
+        alpha : bool, optional
+            Explicitly include or strip the alpha channel.
+
+        Returns
+        -------
+        bytes
+            Lossless TIFF-encoded image bytes.
+        """
         fig = self.render()
         return fig.to_tiff(
             dpi=dpi, compression=compression, backend=backend, alpha=alpha
         )
 
     def to_html(self) -> str:
-        """Compile and render directly to interactive HTML."""
+        """Compile and render directly to interactive HTML.
+
+        Returns
+        -------
+        str
+            Standalone interactive HTML5 document string.
+        """
         return self.render().to_html()
 
     def save(self, path: str | Path, **kwargs: Any) -> Any:
-        """Compile and save directly to `.svg`, `.pdf`, `.png`, `.tif`, `.tiff`, `.html`, or `.typ`."""
+        """Compile and save directly to ``.svg``, ``.pdf``, ``.png``, ``.tif``, ``.tiff``, ``.html``, or ``.typ``.
+
+        Parameters
+        ----------
+        path : str or Path
+            Output file path or writable file-like buffer forwarded to :meth:`Figure.save`.
+        **kwargs : Any
+            Additional export options (``dpi``, ``backend``, ``format``, ``transparent``)
+            forwarded to :meth:`Figure.save`.
+
+        Returns
+        -------
+        Path or None
+            Output ``Path`` when writing to disk, or ``None`` for buffers.
+        """
         return self.render().save(path, **kwargs)
 
     def _repr_svg_(self) -> str:
@@ -923,7 +1535,7 @@ def grammar(
     ymax: str | None = None,
     label: str | None = None,
 ) -> Grammar:
-    """Create a Rust-native Arrow declarative `Grammar` builder over tabular data.
+    """Create a Rust-native Arrow declarative :class:`Grammar` builder over tabular data.
 
     Accepts pandas DataFrames, Polars DataFrames, PyArrow Tables, DuckDB relations,
     Narwhals frames, xarray Datasets, and dicts of arrays seamlessly.
@@ -931,14 +1543,42 @@ def grammar(
     Parameters
     ----------
     data : Mapping, pandas.DataFrame, polars.DataFrame, pyarrow.Table, duckdb relation, or xarray.Dataset
-        Columnar tabular data source.
-    x, y, color, hue, size, shape, group, ymin, ymax, label : str, optional
-        Plot-level aesthetic mappings from column names to visual channels.
+        Columnar tabular data source converted zero-copy to Arrow for Rust compilation.
+    x : str, optional
+        Column name mapped to horizontal position.
+    y : str, optional
+        Column name mapped to vertical position.
+    color : str, optional
+        Column name mapped to stroke/fill color (categorical palette or continuous colormap).
+    hue : str, optional
+        Seaborn-style alias for ``color``.
+    size : str, optional
+        Column name mapped to marker area.
+    shape : str, optional
+        Column name mapped to marker symbol.
+    group : str, optional
+        Column name grouping observations into distinct paths.
+    ymin : str, optional
+        Column name for lower ribbon bounds.
+    ymax : str, optional
+        Column name for upper ribbon bounds.
+    label : str, optional
+        Column name mapped to point text labels.
 
     Returns
     -------
     Grammar
         Fluent immutable declarative plot specification builder.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(12)
+    >>> x = np.linspace(0.0, 8.0, 50)
+    >>> df = {"t": x, "response": np.exp(-0.3 * x) + 0.05 * rng.normal(size=50)}
+    >>> fig = plt.grammar(df, x="t", y="response").geom_point().geom_smooth(method="loess").labs(xlabel="Time ($t$, s)", ylabel="Response ($R$)").render()
+    >>> assert len(fig.to_svg()) > 0
     """
     return Grammar(
         data,

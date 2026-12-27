@@ -547,16 +547,49 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
 
 
 def embed_html_runtime_js() -> str:
-    """Return the shared JS runtime defining `window.__plotatoInitEmbed(embedId)`.
+    """Return the shared JS runtime defining ``window.__plotatoInitEmbed(embedId)``.
 
     Include this script once per HTML page when rendering multiple figures with
-    `fig.to_embed_html(include_js=False)`.
+    ``fig.to_embed_html(include_js=False)``.
+
+    Returns
+    -------
+    str
+        JavaScript source code for the Plotato interactive embed runtime.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> runtime_js = plt.embed_html_runtime_js()
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x), color="#2563eb")
+    >>> frag = fig.to_embed_html(include_js=False)
+    >>> assert "__plotatoInitEmbed" in runtime_js and len(frag) > 0
     """
     return _rust_embed_html_runtime_js()
 
 
 def embed_html_script_tag() -> str:
-    """Return a `<script>...</script>` tag wrapping `embed_html_runtime_js()`."""
+    """Return a ``<script>...</script>`` tag wrapping :func:`embed_html_runtime_js`.
+
+    Returns
+    -------
+    str
+        Ready-to-inject HTML ``<script>`` block for multi-figure interactive pages.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> script_tag = plt.embed_html_script_tag()
+    >>> x = np.linspace(0.0, 5.0, 80)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.exp(-0.4 * x), color="#0f766e")
+    >>> page = script_tag + fig.to_embed_html(include_js=False)
+    >>> assert page.startswith("<script>")
+    """
     return f"<script>\n{embed_html_runtime_js()}\n</script>"
 
 
@@ -677,6 +710,22 @@ class _FigureExportMixin:
             When ``True``, embed Plotato's complete vector SVG (including native
             SVG text and mathtext) directly via ``#image(bytes(...), format: "svg")``
             without stripping ``<text>`` elements or re-measuring glyph metrics.
+
+        Returns
+        -------
+        str
+            UTF-8 Typst markup string ready to compile with ``typst compile`` or include.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 8.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.exp(-0.25 * t) * np.cos(2.0 * t), color="#2563eb")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Response ($y$)")
+        >>> typ_src = fig.to_typst(standalone=False)
+        >>> assert len(typ_src) > 0
         """
         eff_backend = "svg" if svg_passthrough else "typst"
         with self._export_text_mode_context(backend=eff_backend):
@@ -687,9 +736,20 @@ class _FigureExportMixin:
             )
 
     def to_typst_svg_passthrough(self, standalone: bool = False) -> str:
-        """Render a Typst SVG passthrough fragment (or standalone document).
+        """Render a Typst SVG passthrough fragment or standalone document.
 
         Shorthand for ``fig.to_typst(standalone=standalone, svg_passthrough=True)``.
+
+        Parameters
+        ----------
+        standalone : bool, default False
+            When ``True``, wrap the embedded vector SVG in a standalone Typst page
+            document; when ``False``, return an embeddable fragment.
+
+        Returns
+        -------
+        str
+            Typst source embedding the full Plotato vector SVG directly.
         """
         return self.to_typst(standalone=standalone, svg_passthrough=True)
 
@@ -706,10 +766,16 @@ class _FigureExportMixin:
         str
             UTF-8 SVG document string.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x) * np.exp(-0.15 * x), color="#2563eb")
+        >>> ax.format(xlabel="Distance ($x$, cm)", ylabel="Field ($E$)")
         >>> svg_text = fig.to_svg()
+        >>> assert "<svg" in svg_text
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
             if eff_b == "typst":
@@ -747,10 +813,16 @@ class _FigureExportMixin:
         bytes
             Raw PDF document bytes.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.cos(x) * np.exp(-0.1 * x), color="#0f766e")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($A$)")
         >>> pdf_bytes = fig.to_pdf()
+        >>> assert pdf_bytes.startswith(b"%PDF")
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
             if eff_b == "typst":
@@ -776,7 +848,36 @@ class _FigureExportMixin:
         fast: bool | None = None,
         backend: str | None = None,
     ) -> np.ndarray:
-        """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
+        """Render the figure directly to an ``(H, W, 4)`` ``uint8`` RGBA NumPy array.
+
+        Bypasses PNG encoding for zero-copy streaming, video encoding, or image
+        processing pipelines.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to the figure DPI).
+        fast : bool, optional
+            Override GPU fast-path rasterization when using ``"wgpu"`` backends.
+        backend : str, optional
+            Raster backend override (``"cpu"``, ``"wgpu"``, ``"wgpu-fast"``,
+            ``"wgpu-quality"``, ``"typst"``, or ``"auto"``).
+
+        Returns
+        -------
+        numpy.ndarray
+            Contiguous ``uint8`` RGBA pixel buffer of shape ``(height_px, width_px, 4)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#dc2626")
+        >>> rgba = fig.to_rgba(dpi=72, backend="cpu")
+        >>> assert rgba.ndim == 3 and rgba.shape[2] == 4
+        """
         with self._export_text_mode_context(backend=backend) as eff_b:
             if eff_b == "typst":
                 self._ensure_typst_cli()
@@ -826,10 +927,16 @@ class _FigureExportMixin:
         bytes
             PNG-encoded image bytes.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
-        >>> png_bytes = fig.to_png(dpi=300)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.4 * x) * np.sin(3.0 * x), color="#2563eb")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Voltage ($V$, mV)")
+        >>> png_bytes = fig.to_png(dpi=96, backend="cpu")
+        >>> assert png_bytes[1:4] == b"PNG"
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
             if eff_b == "typst":
@@ -883,10 +990,16 @@ class _FigureExportMixin:
         bytes
             Lossless TIFF-encoded image bytes.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
-        >>> tiff_bytes = fig.to_tiff(dpi=300, compression="lzw")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(2.0 * x), color="#0f766e")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel=r"Flux ($\\Phi$)")
+        >>> tiff_bytes = fig.to_tiff(dpi=96, compression="lzw", backend="cpu")
+        >>> assert tiff_bytes[:2] == b"II"
         """
         with self._export_text_mode_context(backend=backend) as eff_b:
             self._flush_guide_queue()
@@ -921,7 +1034,23 @@ class _FigureExportMixin:
     def render(
         self, backend: BackendName | str | None = None, dpi: float | None = None
     ) -> bytes | str:
-        """Render the figure using the specified or active global backend."""
+        """Render the figure using the specified or active global backend.
+
+        Parameters
+        ----------
+        backend : BackendName or str, optional
+            Explicit backend override (``"svg"``, ``"pdf"``, ``"html"``, ``"typst"``,
+            ``"cpu"``, ``"wgpu"``, ``"wgpu-fast"``, ``"wgpu-quality"``). Defaults to
+            the figure or global backend.
+        dpi : float, optional
+            Output resolution in dots per inch for raster backends.
+
+        Returns
+        -------
+        bytes or str
+            String output for ``"svg"``, ``"html"``, and ``"typst"``; raw ``bytes``
+            for ``"pdf"`` and raster PNG backends.
+        """
         eff_b = self._effective_backend(backend)
         if eff_b == "svg":
             return self.to_svg()
@@ -934,7 +1063,13 @@ class _FigureExportMixin:
         return self.to_png(dpi=dpi, backend=eff_b)
 
     def to_html(self) -> str:
-        """Render the figure to a standalone interactive HTML document."""
+        """Render the figure to a standalone interactive HTML document.
+
+        Returns
+        -------
+        str
+            Complete UTF-8 HTML5 document string with embedded vector/interactive view.
+        """
         with self._export_text_mode_context(backend="html"):
             self._flush_guide_queue()
             html = self._handle.to_html()
@@ -986,10 +1121,16 @@ class _FigureExportMixin:
         str
             Embeddable HTML ``<div>`` snippet with scoped CSS and interactive hover/zoom.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 8.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.exp(-0.2 * t) * np.sin(2.5 * t), color="#2563eb")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Displacement ($x$)")
         >>> html_fragment = fig.to_embed_html()
+        >>> assert "<div" in html_fragment
         """
         with self._export_text_mode_context(backend="html"):
             self._flush_guide_queue()
@@ -1030,8 +1171,10 @@ class _FigureExportMixin:
 
         Parameters
         ----------
-        width, height : int, float, or str, optional
-            CSS size of the widget frame (numbers are pixels).
+        width : int, float, or str, optional
+            CSS width of the widget frame (numeric values are interpreted in pixels).
+        height : int, float, or str, optional
+            CSS height of the widget frame (numeric values are interpreted in pixels).
         dpi : float, default 144
             Raster resolution for the static (``interactive=False``) PNG fallback.
         interactive : bool, default True
@@ -1041,6 +1184,11 @@ class _FigureExportMixin:
         facecolor : str or color, optional
             Embed stage background override. ``None`` (default) uses the adaptive
             host theme; e.g. ``"white"`` forces an opaque stage.
+
+        Returns
+        -------
+        PlotatoWidget
+            Interactive Jupyter ``anywidget`` instance synchronized with this figure.
         """
         from .widget import PlotatoWidget
 
@@ -1065,22 +1213,51 @@ class _FigureExportMixin:
         return str(self._handle.spec_version)
 
     def to_json(self) -> str:
-        """Serialize the figure specification to JSON."""
+        """Serialize the figure specification to JSON.
+
+        Returns
+        -------
+        str
+            Canonical JSON string representing the complete ``FigureSpec``.
+        """
         self._flush_guide_queue()
         return self._handle.to_json()
 
     def to_spec_json(self) -> str:
-        """Serialize this figure to canonical ``FigureSpec`` 1.0 JSON."""
+        """Serialize this figure to canonical ``FigureSpec`` 1.0 JSON.
+
+        Returns
+        -------
+        str
+            Canonical JSON string conforming to the ``FigureSpec`` 1.0 schema.
+        """
         return self.to_json()
 
     @classmethod
     def from_spec_json(cls, json_str: str) -> Figure:
-        """Deserialize and validate a ``Figure`` from a ``FigureSpec`` 1.0 JSON string."""
+        """Deserialize and validate a :class:`Figure` from a ``FigureSpec`` 1.0 JSON string.
+
+        Parameters
+        ----------
+        json_str : str
+            JSON string serialized by :meth:`to_spec_json` or :meth:`to_json`.
+
+        Returns
+        -------
+        Figure
+            Reconstructed live ``Figure`` instance.
+        """
         return cls.from_json(json_str)
 
     @staticmethod
     def spec_schema() -> dict[str, Any]:
-        """Return the JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0."""
+        """Return the JSON Schema (Draft 2020-12) document for ``FigureSpec`` 1.0.
+
+        Returns
+        -------
+        dict of str to Any
+            Parsed JSON Schema mapping describing all valid ``FigureSpec`` fields.
+        """
         from .cvd import figure_spec_schema
 
         return figure_spec_schema()
@@ -1254,8 +1431,13 @@ class _FigureExportMixin:
             belonging to this figure).
         series_idx : int
             0-based index of the series on the target axes.
-        x, y, z : array-like, optional
-            Replacement 1D (or 2D for image/surface ``z``) finite numeric arrays.
+        x : array-like, optional
+            Replacement 1D finite numeric x-coordinate array.
+        y : array-like, optional
+            Replacement 1D finite numeric y-coordinate array.
+        z : array-like, optional
+            Replacement 1D (3D scatter/line) or 2D (image/surface/contour) finite
+            numeric z-value array.
 
         Returns
         -------
@@ -1293,7 +1475,14 @@ class _FigureExportMixin:
         return self
 
     def layout_json(self) -> str:
-        """Solve and serialize the figure layout geometry to JSON."""
+        """Solve and serialize the figure layout geometry to JSON.
+
+        Returns
+        -------
+        str
+            JSON string containing solved figure dimensions, subplot bounding boxes,
+            and guide geometry in points.
+        """
         self._flush_guide_queue()
         return self._handle.layout_json()
 
@@ -1485,11 +1674,16 @@ class _FigureExportMixin:
             ``.issues``, ``.findings``, ``.errors``, ``.warnings``, ``.to_dict()``,
             and ``.to_json()``.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 100)
         >>> fig, ax = plt.subplots()
-        >>> ax.plot([0, 1], [0, 1], label="A"); ax.set_xlabel("X"); ax.set_ylabel("Y")
-        >>> report = fig.check(journal="nature", strict=True)
+        >>> ax.plot(x, np.exp(-0.5 * x), color="#2563eb", label="Model")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Response ($R$)")
+        >>> report = fig.check(journal="nature", strict=False)
+        >>> assert 0.0 <= report.score <= 100.0
         """
         from .cvd import CheckReport
 
@@ -1570,10 +1764,16 @@ class _FigureExportMixin:
         bytes
             PNG-encoded simulated figure image.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], color="#dc1e1e")
-        >>> png = fig.simulate_cvd("deuteranopia", severity=1.0, dpi=120)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#dc2626", label="Control")
+        >>> ax.plot(x, np.cos(x), color="#16a34a", label="Treatment")
+        >>> png = fig.simulate_cvd("deuteranopia", severity=1.0, dpi=96)
+        >>> assert png[1:4] == b"PNG"
         """
         from ._plotato import canonical_cvd_name_py
 
@@ -1626,10 +1826,16 @@ class _FigureExportMixin:
             A 2x2 comparison figure showing Normal Vision, Protanopia, Deuteranopia,
             and Tritanopia side by side.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
-        >>> preview = fig.cvd_preview(dpi=100)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb", label="Run A")
+        >>> ax.plot(x, np.cos(x), color="#ea580c", label="Run B")
+        >>> preview = fig.cvd_preview(dpi=72)
+        >>> assert len(preview.axes) == 4
         """
         if isinstance(severity, bool) or not isinstance(severity, (int, float)):
             raise TypeError(f"severity must be a float, got {severity!r}")
@@ -1768,7 +1974,18 @@ class _FigureExportMixin:
 
     @classmethod
     def from_json(cls, json_str: str) -> Figure:
-        """Deserialize a `Figure` from a JSON `FigureSpec` string."""
+        """Deserialize a :class:`Figure` from a JSON ``FigureSpec`` string.
+
+        Parameters
+        ----------
+        json_str : str
+            JSON string serialized by :meth:`to_json` or :meth:`to_spec_json`.
+
+        Returns
+        -------
+        Figure
+            Reconstructed ``Figure`` instance with live subplot wrappers.
+        """
         handle = FigureHandle.from_json(json_str)
         fig = cls._from_handle(handle)
         if '"text_mode"' in json_str:
@@ -1812,7 +2029,94 @@ class _FigureExportMixin:
         zorder: float | None = None,
         **extra_kwargs: Any,
     ) -> Any:
-        """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``."""
+        """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``.
+
+        Parameters
+        ----------
+        x : float
+            Horizontal text anchor position in figure-fraction coordinates (or in the
+            coordinate space of ``transform`` when supplied).
+        y : float
+            Vertical text anchor position in figure-fraction coordinates (or in the
+            coordinate space of ``transform`` when supplied).
+        s : str
+            Text string to render (supports Plotato mathtext and Typst markup).
+        color : str or RGBA tuple, optional
+            Text fill color as a CSS/hex string, named color, or RGBA tuple.
+        c : str or RGBA tuple, optional
+            Shorthand alias for ``color`` accepting a CSS/hex string, named color,
+            or RGBA tuple.
+        fontsize : float or str, optional
+            Font size in points or named size (``"small"``, ``"medium"``, ``"large"``).
+        font_size : float or str, optional
+            Snake-case alias for ``fontsize``.
+        size : float or str, optional
+            Matplotlib-compatible alias for ``fontsize``.
+        ha : {'left', 'center', 'right'}, optional
+            Horizontal text alignment relative to ``x``.
+        horizontalalignment : {'left', 'center', 'right'}, optional
+            Matplotlib-compatible alias for ``ha``.
+        va : {'bottom', 'center', 'top', 'baseline'}, optional
+            Vertical text alignment relative to ``y``.
+        verticalalignment : {'bottom', 'center', 'top', 'baseline'}, optional
+            Matplotlib-compatible alias for ``va``.
+        weight : str, optional
+            Font weight such as ``"normal"`` or ``"bold"``.
+        fontweight : str, optional
+            Matplotlib-compatible alias for ``weight``.
+        fontstyle : {'normal', 'italic', 'oblique'}, optional
+            Font slant style.
+        style : {'normal', 'italic', 'oblique'}, optional
+            Alias for ``fontstyle``.
+        linespacing : float, optional
+            Line-height multiplier for multi-line text blocks.
+        align : {'left', 'center', 'right'}, optional
+            Explicit horizontal alignment override taking precedence over ``ha``.
+        rotation : float or str, optional
+            Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
+        rotation_deg : float, optional
+            Explicit counter-clockwise rotation angle in degrees.
+        alpha : float, optional
+            Opacity multiplier in ``[0, 1]`` applied to the text color.
+        border : bool, optional
+            When ``True``, draw a contrasting halo/outline around text glyphs.
+        bordercolor : str, optional
+            Color of the text border halo when ``border=True``.
+        borderwidth : float, optional
+            Stroke width in points of the text border halo.
+        bbox : bool or dict, optional
+            When ``True`` or a Matplotlib-style dict (``facecolor``, ``edgecolor``,
+            ``alpha``, ``pad``, ``boxstyle``), draw a background box behind the text.
+        bboxcolor : str, optional
+            Fill color for the text background box.
+        bboxalpha : float, optional
+            Opacity in ``[0, 1]`` for the text background box.
+        bboxpad : float, optional
+            Padding in points around the text inside the background box.
+        transform : Transform, optional
+            Coordinate transform (``fig.transFigure``, ``ax.transAxes``, ``ax.transData``,
+            or blended transform) interpreting ``(x, y)``; defaults to figure fraction.
+        zorder : float, optional
+            Drawing order hint (accepted for Matplotlib compatibility).
+        **extra_kwargs : Any
+            Additional Matplotlib-compatible font metadata such as ``fontfamily``,
+            ``family``, ``fontname``, or ``name``.
+
+        Returns
+        -------
+        _TextProxy
+            Lightweight proxy holding the added text string, coordinates, and styling.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.3 * x), color="#2563eb")
+        >>> txt = fig.text(0.5, 0.96, "Decay Profile ($\\tau = 3.3$ s)", ha="center", weight="bold")
+        >>> assert txt.get_text().startswith("Decay")
+        """
         eff_col = _axes_mod._coerce_single_color(color if color is not None else c)
         if eff_col is not None and alpha is not None and float(alpha) < 0.999:
             from .colors import rgba_to_hex, to_rgba
@@ -2016,25 +2320,43 @@ class _FigureExportMixin:
         format : str, optional
             Explicit output format when saving to a buffer or non-standard filename.
         facecolor : color or ``"auto"`` or ``"none"``, optional
-            Temporary figure background color override for this export.
+            Temporary figure background color override for this export (accepts CSS/hex
+            strings, RGB/RGBA tuples, ``"auto"``, or ``"none"``).
+        edgecolor : color or None, optional
+            Accepted for Matplotlib ``savefig`` compatibility (CSS/hex color or RGB/RGBA
+            tuple); Plotato figures are borderless by default.
         transparent : bool, optional
             When ``True``, export with a transparent figure background.
+        bbox_inches : {'tight'} or None, optional
+            Pass ``"tight"`` to shrink outer margins to ``pad_inches`` on a detached
+            export snapshot without mutating the figure.
+        pad_inches : float, optional
+            Outer padding in inches applied when ``bbox_inches="tight"`` (defaults to ``0.1``).
         compress : bool, default True
             When exporting to ``.pdf``, whether to Flate-compress PDF content streams.
         compression : {"lzw", "deflate", "none"}, default "lzw"
             Lossless compression method when exporting to ``.tif`` / ``.tiff``.
         alpha : bool, optional
             Explicitly include or strip the alpha channel when exporting to ``.tif`` / ``.tiff``.
+        **extra_kwargs : Any
+            Additional Matplotlib ``savefig`` keyword arguments accepted for compatibility.
 
         Returns
         -------
         Path or None
             Resolved output ``Path`` when writing to disk, or ``None`` for buffers.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
-        >>> fig.save("figure.png", dpi=300)
+        Examples
+        --------
+        >>> import io
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> buf = io.BytesIO()
+        >>> fig.save(buf, format="png", dpi=96, backend="cpu")
+        >>> assert buf.getvalue()[1:4] == b"PNG"
         """
         is_file_like = (
             hasattr(path, "write")

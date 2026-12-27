@@ -149,7 +149,21 @@ def _sanitize_docname(docname: str) -> str:
 
 
 def parse_formats(raw_formats: str | Sequence[Any] | None) -> tuple[str, ...]:
-    """Normalize ``plotato_formats`` or ``:format:`` into an ordered tuple of formats."""
+    """Normalize ``plotato_formats`` or ``:format:`` into an ordered tuple of formats.
+
+    Parameters
+    ----------
+    raw_formats : str, sequence of str or tuple, or None
+        Comma- or whitespace-separated format string (for example ``"svg, pdf"``),
+        a sequence of format names (or ``(format, dpi)`` tuples whose first element is
+        a format name), or ``None`` to use the default ``("svg", "pdf")``.
+
+    Returns
+    -------
+    tuple of str
+        Deduplicated canonical format identifiers in the order specified (each one of
+        ``"svg"``, ``"png"``, ``"pdf"``, or ``"html"``).
+    """
     if raw_formats is None:
         return ("svg", "pdf")
     tokens: list[str] = []
@@ -250,6 +264,22 @@ def resolve_script_path(
     """Resolve an external ``.. plotato::`` script path inside ``source_dir``.
 
     Rejects path traversal (``..``) and symlink escapes outside ``source_dir``.
+
+    Parameters
+    ----------
+    script_path : str or os.PathLike
+        Relative or documentation-root-anchored path to the external Python plotting script.
+    source_dir : str or os.PathLike
+        Root documentation source directory confining allowed script paths.
+    base_dir : str or os.PathLike, optional
+        Directory of the current reStructuredText/MyST document used to anchor relative
+        paths (defaults to ``source_dir`` when ``None``).
+
+    Returns
+    -------
+    Path
+        Canonical resolved filesystem path to the external plotting script inside
+        ``source_dir``.
     """
     raw = os.fspath(script_path).strip()
     if not raw or "\x00" in raw:
@@ -593,6 +623,33 @@ def format_sphinx_html_embed(
     shared JS runtime is never duplicated across figures. Pass
     ``include_runtime=True`` on the first interactive block when emitting inline
     HTML without Sphinx's ``app.add_js_file`` asset loader.
+
+    Parameters
+    ----------
+    figures : sequence of Figure, FacetGrid, or str
+        Plotato figures, facet grids, or pre-rendered interactive embed HTML strings
+        to wrap into a Sphinx HTML container.
+    include_runtime : bool, default False
+        Prepend an inline ``<script>`` tag containing Plotato's interactive embed JS
+        runtime before the figure container.
+    alt : str, optional
+        Accessible alternative text emitted as ``aria-label`` on the container element.
+    width : str, optional
+        Sanitized CSS width value (for example ``"600px"`` or ``"80%"``) applied to the
+        figure wrapper.
+    align : {'left', 'center', 'right'}, optional
+        Horizontal alignment class and CSS margin rule applied to the container.
+    classes : sequence of str, default ()
+        Additional CSS class names appended to the wrapper element.
+    caption : str, optional
+        Caption text rendered inside a ``<figcaption>`` element when provided.
+    facecolor : str, optional
+        Background color override forwarded to ``fig.to_embed_html(...)``.
+
+    Returns
+    -------
+    str
+        Complete HTML fragment ready for insertion into a Sphinx HTML page.
     """
     from .figure import embed_html_runtime_js
 
@@ -758,6 +815,70 @@ def render_plotato_block(
 
     Pure-Python core used by :class:`PlotatoDirective` and directly testable
     without Sphinx.
+
+    Parameters
+    ----------
+    code : str, optional
+        Inline Python plotting source code to execute (mutually exclusive with ``script_path``).
+    script_path : str or os.PathLike, optional
+        Path to an external Python plotting script resolved within ``source_dir``.
+    source_dir : str or os.PathLike, optional
+        Documentation root directory bounding external script resolution.
+    base_dir : str or os.PathLike, optional
+        Current document directory used to resolve relative ``script_path`` entries.
+    output_dir : str or os.PathLike
+        Directory where deterministic rendered figure artifacts and cache manifests are written.
+    docname : str, default 'index'
+        Sphinx document identifier used to namespace output filenames and persistent context state.
+    formats : str or sequence of str, default ('svg', 'pdf')
+        Output artifact formats (``"svg"``, ``"png"``, ``"pdf"``, ``"html"``).
+    dpi : float, default 150.0
+        Raster resolution in dots per inch used when rendering PNG artifacts.
+    pre_code : str, default DEFAULT_PRE_CODE
+        Prelude Python snippet executed before the block body in each fresh namespace.
+    rcparams : Mapping of str to Any, optional
+        Temporary Plotato ``rc`` configuration overrides applied during block execution.
+    interactive : bool, default False
+        Emit interactive HTML figure embeds in addition to any static image formats.
+    include_source : bool, default False
+        Record executed source code in the returned result for literal-block inclusion.
+    nofigs : bool, default False
+        Execute the code block for side effects or shared context without emitting figures.
+    context : str, bool, or None, optional
+        Persistent namespace mode across blocks in the same document: ``None``/``False``
+        for isolated execution, ``True``/``"keep"`` to retain namespace, ``"reset"`` to
+        clear state first, or ``"close-figs"`` to drop previously created figures.
+    context_store : dict of str to dict, optional
+        Mutable per-document context store passed across consecutive ``render_plotato_block`` calls.
+    alt : str, optional
+        Accessible alternative text propagated to interactive HTML embeds and image metadata.
+    width : str, optional
+        CSS width string applied to rendered image or interactive embed elements.
+    align : {'left', 'center', 'right'}, optional
+        Horizontal alignment applied to rendered output containers.
+    classes : sequence of str, default ()
+        Additional CSS class names attached to the output container.
+    caption : str, optional
+        Caption text attached to the rendered figure block.
+    source_file : str, optional
+        Source document file path included in formatted diagnostic messages on failure.
+    source_line : int, optional
+        1-based source line number included in formatted diagnostic messages on failure.
+    fail_on_error : bool, default True
+        Raise :class:`PlotatoDirectiveError` on script execution failure when ``True``;
+        otherwise capture the error details in the returned result.
+    runtime_emitted : bool, default False
+        Indicate whether the interactive embed JS runtime has already been emitted on
+        the current HTML page.
+    inline_runtime_js : bool, default True
+        Inline the interactive JS runtime into the first interactive block when ``True``
+        (set ``False`` when Sphinx serves the runtime as a separate static JS file).
+
+    Returns
+    -------
+    PlotatoRenderResult
+        Structured render summary containing cache key, cache-hit flag, written artifact
+        paths, interactive HTML snippet, and optional error diagnostics.
     """
     resolved_script: Path | None = None
     source_code = ""
@@ -1397,7 +1518,20 @@ def _on_build_finished(app: Any, exception: Exception | None) -> None:
 
 
 def setup(app: Any) -> dict[str, Any]:
-    """Sphinx extension entry point registering ``.. plotato::`` and config values."""
+    """Sphinx extension entry point registering ``.. plotato::`` and config values.
+
+    Parameters
+    ----------
+    app : sphinx.application.Sphinx
+        Active Sphinx application instance on which configuration values, directives
+        (``plotato`` and ``plotato-plot``), and build lifecycle event hooks are registered.
+
+    Returns
+    -------
+    dict of str to Any
+        Sphinx extension metadata dictionary containing ``version``,
+        ``parallel_read_safe``, and ``parallel_write_safe``.
+    """
     from . import __version__ as plotato_version
 
     app.add_config_value("plotato_formats", ["svg", "pdf"], "env")
