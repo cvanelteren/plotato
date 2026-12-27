@@ -30,6 +30,7 @@ mod index;
 pub mod interactive;
 #[cfg(feature = "polars")]
 mod polars_ext;
+pub mod recipe;
 pub mod sci;
 pub mod streaming;
 
@@ -47,6 +48,7 @@ pub use index::AxesIndex;
 pub use interactive::SliderBuilder;
 #[cfg(feature = "polars")]
 pub use polars_ext::series_to_f64;
+pub use recipe::{PlotRecipe, RecipeContext};
 pub use sci::*;
 pub use streaming::{StreamAxesHandle, StreamPlot};
 
@@ -60,19 +62,20 @@ pub use plotato_core::{
     Camera3D, CameraLinkSpec, CardSpec, CartogramConfig, CartogramKind, CartogramResult,
     CelestialFrame, ChordConfig, ChordLayout, ChordSector, ChoroplethConfig, ColorNorm,
     ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions, ControlBinding,
-    ControlDock, ControlSpec, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
+    ControlDock, ControlSpec, CoordSpace, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
     CurvedQuiverTrajectory, CyclicGridBand, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS,
     DEFAULT_Y_PAD_FRAC, DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow,
-    DatashadeResult, DatashadeRgba, DirectionalLight, DorlingCircle, DownsampleMethod,
-    DrapeTerrainConfig, DropdownOption, FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION,
-    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
-    GeoInsetZoomConfig, GeoMeshConfig, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GeoStreamline, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
-    GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, HealpixConfig,
-    HealpixOrder, HillshadeConfig, InputCrs, InsetSpec, IntegratorKind, InteractiveLayoutSpec,
-    InteractiveSpec, Interpolation, KeyframeAxesDelta, KeyframeEasing, KeyframeSeriesDelta,
-    KeyframeStop, KeyframeTrackSpec, LabelPlacementConfig, LabelPlacementInput, LegendEntry,
-    LegendLocation, LegendSwatchKind, LightSource, LocatorSpec, LoopMode, NorthArrowConfig,
+    DatashadeResult, DatashadeRgba, DirectionalLight, DisplayList, DisplayListBuilder, DisplayRect,
+    DorlingCircle, DownsampleMethod, DrapeTerrainConfig, DropdownOption,
+    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, FillStyle, FixedPoint,
+    FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoInsetZoomConfig, GeoMeshConfig,
+    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GeoStreamline,
+    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, HealpixConfig, HealpixOrder,
+    HillshadeConfig, InputCrs, InsetSpec, IntegratorKind, InteractiveLayoutSpec, InteractiveSpec,
+    Interpolation, KeyframeAxesDelta, KeyframeEasing, KeyframeSeriesDelta, KeyframeStop,
+    KeyframeTrackSpec, LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation,
+    LegendSwatchKind, LightSource, LineJoin, LocatorSpec, LoopMode, NorthArrowConfig, PaintCmd,
     PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout, ParamValue, PatchSpec, PatchTemplateOp,
     PatchTemplateValue, PlacedLabel, PlaybackSpec, PolarConfig, QqPlotConfig, QuadLonStrip,
     RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, ReactiveEffect, ReactiveRuntime,
@@ -82,8 +85,8 @@ pub use plotato_core::{
     SecondaryAxisSpec, SelectionBrushSpec, SeriesSpec, ShareMode, Side, SpecValidationIssue,
     SpecValidationReport, SpineOffset, StabilityKind, StepMode, StreamArrowAnchor, StreamChannel,
     StreamChannelConfig, StreamChannelDelta, StreamConfig, StreamDeltaBatch, StreamFrameDelta,
-    StreamRegistry, StreamSeries, StreamSyncReport, StreamWindowBounds, TernaryConfig,
-    TerrainGradient, TextMode, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
+    StreamRegistry, StreamSeries, StreamSyncReport, StreamWindowBounds, StrokeStyle, TernaryConfig,
+    TerrainGradient, TextMode, TextStyle, ThemeOverride, TickLoc, TissotConfig, TrajectoryConfig,
     TreemapConfig, TreemapRect, TwinKind, UpdateTier, ViolinGroupData, ViolinSide, VolcanoConfig,
     WcsSpec, YRangeTracker, add_bivariate_legend_inset, add_curved_arrow, add_cyclic_1d,
     add_cyclic_2d, add_rounded_rect, aggregate_categorical_points, aggregate_lines,

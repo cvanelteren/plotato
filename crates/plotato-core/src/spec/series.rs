@@ -37,7 +37,7 @@ impl std::str::FromStr for StepMode {
 /// restores lossless round-trips for pen-up polyline breaks and masked data values.
 /// Note that serialized `±INFINITY` also collapses to `f64::NAN`, which is benign because
 /// all layout and render checks guard on `!v.is_finite()`.
-pub(super) fn deserialize_vec_f64_null_as_nan<'de, D>(deserializer: D) -> Result<Vec<f64>, D::Error>
+pub(crate) fn deserialize_vec_f64_null_as_nan<'de, D>(deserializer: D) -> Result<Vec<f64>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -711,6 +711,16 @@ pub enum SeriesSpec {
         label: Option<String>,
         zorder: i32,
     },
+    /// Backend-agnostic 2D paint display list (emitted by `PlotRecipe` plugins or custom plots).
+    DisplayList {
+        display_list: crate::display_list::DisplayList,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        legend_color: Option<Color>,
+        #[serde(default)]
+        zorder: i32,
+    },
 }
 
 impl SeriesSpec {
@@ -739,7 +749,8 @@ impl SeriesSpec {
             | Self::StreamPlot { label, .. }
             | Self::Barbs { label, .. }
             | Self::TriColor { label, .. }
-            | Self::TriContour { label, .. } => label.as_deref(),
+            | Self::TriContour { label, .. }
+            | Self::DisplayList { label, .. } => label.as_deref(),
             Self::Pie { .. } => None,
         }
     }
@@ -1007,6 +1018,24 @@ impl SeriesSpec {
                 Some(LegendEntry {
                     label,
                     color,
+                    kind: LegendSwatchKind::Patch,
+                    markersize: None,
+                    edgecolor: None,
+                    hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
+                    text_color: None,
+                    entry_id: None,
+                    source: None,
+                })
+            }
+            Self::DisplayList { legend_color, .. } => {
+                if label.trim().is_empty() {
+                    return None;
+                }
+                Some(LegendEntry {
+                    label,
+                    color: legend_color.unwrap_or(Color::BLACK),
                     kind: LegendSwatchKind::Patch,
                     markersize: None,
                     edgecolor: None,

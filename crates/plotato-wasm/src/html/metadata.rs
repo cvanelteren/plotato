@@ -1302,7 +1302,8 @@ fn extract_2d_hover_series(
         | SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => None,
+        | SeriesSpec::Mesh3D { .. }
+        | SeriesSpec::DisplayList { .. } => None,
     };
     Ok(meta)
 }

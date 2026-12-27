@@ -372,6 +372,11 @@ fn collect_axes_2d_labels<'a>(
     }
 
     collect_pie_labels(ax, pb, theme, out);
+    for series in &ax.series {
+        if let SeriesSpec::DisplayList { display_list, .. } = series {
+            super::display_list::collect_display_list_labels(display_list, &mapper, out);
+        }
+    }
     collect_arrow_patch_labels(&ax.patches, &mapper, theme, out);
 
     let dir_x = al.tick_dir_x.unwrap_or(theme.tick_direction);

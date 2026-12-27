@@ -743,6 +743,8 @@ where
                     mapper,
                     theme,
                     scale,
+                    dpi,
+                    font_stack,
                     clip_box_px,
                     clip_mask,
                     decimate_lines,

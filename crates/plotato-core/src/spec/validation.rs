@@ -545,6 +545,9 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                 }
             }
         }
+        SeriesSpec::DisplayList { display_list, .. } => {
+            display_list.validate()?;
+        }
         SeriesSpec::Histogram { .. }
         | SeriesSpec::BoxPlot { .. }
         | SeriesSpec::ViolinPlot { .. } => {}

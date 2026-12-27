@@ -738,6 +738,22 @@ impl AxesSpec {
         self
     }
 
+    pub fn add_display_list(
+        &mut self,
+        display_list: crate::display_list::DisplayList,
+        label: Option<&str>,
+        zorder: Option<i32>,
+    ) -> &mut Self {
+        let z = zorder.unwrap_or(self.series.len() as i32);
+        self.series.push(SeriesSpec::DisplayList {
+            display_list,
+            label: label.map(ToString::to_string),
+            legend_color: None,
+            zorder: z,
+        });
+        self
+    }
+
     pub fn auto_legend_entries(&self) -> Vec<LegendEntry> {
         let id = self.id;
         let stamp = |mut e: LegendEntry, key: String| {

@@ -311,6 +311,16 @@ pub(super) fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 x_acc.push_slice_non_bar(x);
                 y_acc.push_slice_non_bar(y);
             }
+            SeriesSpec::DisplayList { display_list, .. } => {
+                if !display_list.exclude_from_bounds
+                    && let Some((xb, yb)) = display_list.data_bounds()
+                {
+                    x_acc.push_non_bar(xb[0]);
+                    x_acc.push_non_bar(xb[1]);
+                    y_acc.push_non_bar(yb[0]);
+                    y_acc.push_non_bar(yb[1]);
+                }
+            }
         }
     }
 

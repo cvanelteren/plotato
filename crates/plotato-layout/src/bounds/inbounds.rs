@@ -154,6 +154,16 @@ pub(super) fn collect_inbounds_y_acc(ax: &AxesSpec, x_window: (f64, f64)) -> Axi
                     y_acc.push_non_bar(*baseline);
                 }
             }
+            SeriesSpec::DisplayList { display_list, .. } => {
+                if !display_list.exclude_from_bounds
+                    && let Some((xb, yb)) = display_list.data_bounds()
+                    && xb[1] >= x_min
+                    && xb[0] <= x_max
+                {
+                    y_acc.push_non_bar(yb[0]);
+                    y_acc.push_non_bar(yb[1]);
+                }
+            }
             _ => {}
         }
     }
@@ -304,6 +314,16 @@ pub(super) fn collect_inbounds_x_acc(ax: &AxesSpec, y_window: (f64, f64)) -> Axi
                     if in_y {
                         x_acc.push_non_bar(xv);
                     }
+                }
+            }
+            SeriesSpec::DisplayList { display_list, .. } => {
+                if !display_list.exclude_from_bounds
+                    && let Some((xb, yb)) = display_list.data_bounds()
+                    && yb[1] >= y_min
+                    && yb[0] <= y_max
+                {
+                    x_acc.push_non_bar(xb[0]);
+                    x_acc.push_non_bar(xb[1]);
                 }
             }
             _ => {}

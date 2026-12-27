@@ -664,6 +664,9 @@ pub(super) fn tessellate_series_2d(
                 mapper,
             )?;
         }
+        SeriesSpec::DisplayList { display_list, .. } => {
+            super::display_list::paint_display_list(sb, display_list, mapper, default_hatch)?;
+        }
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }

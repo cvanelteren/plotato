@@ -75,6 +75,7 @@ pub fn series_alpha(series: &SeriesSpec) -> f32 {
         | SeriesSpec::Barbs { alpha, .. }
         | SeriesSpec::TriColor { alpha, .. }
         | SeriesSpec::TriContour { alpha, .. } => *alpha,
+        SeriesSpec::DisplayList { .. } => 1.0,
     }
 }
 
@@ -107,6 +108,7 @@ pub fn set_series_alpha(series: &mut SeriesSpec, new_alpha: f32) {
         | SeriesSpec::Barbs { alpha, .. }
         | SeriesSpec::TriColor { alpha, .. }
         | SeriesSpec::TriContour { alpha, .. } => *alpha = clamped,
+        SeriesSpec::DisplayList { .. } => {}
     }
 }
 

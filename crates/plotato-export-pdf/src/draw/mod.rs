@@ -1,6 +1,7 @@
 //! Vector and raster PDF drawing primitives for Plotato via `krilla`.
 
 mod axes_2d;
+mod display_list;
 mod geo;
 mod geo_series;
 mod guides;
