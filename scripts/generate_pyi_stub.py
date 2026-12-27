@@ -23,14 +23,55 @@ PY_ROOT = REPO_ROOT / "python"
 PYO3_SRC = REPO_ROOT / "crates" / "plotato-py" / "src"
 OUT_PYI = PY_ROOT / "plotato" / "_plotato.pyi"
 
+_ARRAY_EXTRACTORS = (
+    "extract_1d_f64",
+    "extract_1d_or_2d_flat_f64",
+    "extract_2d_f64",
+    "extract_bool_1d",
+    "extract_grouped_1d",
+    "extract_grouped_2d",
+    "extract_mesh_indices",
+    "extract_mesh_vertices",
+    "extract_points_2d",
+    "opt_1d_f64",
+    "opt_1d_f64_or",
+)
+_SCALAR_OR_ARRAY_EXTRACTORS = ("extract_scalar_or_1d_f64",)
 
-def _split_top_level(text: str, sep: str = ",") -> list[str]:
-    """Split ``text`` by ``sep`` ignoring nested brackets, parentheses, and strings."""
+_ARRAY_EXTRACT_RE = re.compile(
+    r"\b(?:"
+    + "|".join(_ARRAY_EXTRACTORS)
+    + r")\s*\(\s*(?:&\s*)?([a-zA-Z_][a-zA-Z0-9_]*)\b"
+)
+_SCALAR_OR_ARRAY_EXTRACT_RE = re.compile(
+    r"\b(?:"
+    + "|".join(_SCALAR_OR_ARRAY_EXTRACTORS)
+    + r")\s*\(\s*(?:&\s*)?([a-zA-Z_][a-zA-Z0-9_]*)\b"
+)
+_OPT_ARRAY_MAP_RE = re.compile(
+    r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\.\s*as_ref\(\)\s*)?"
+    r"(?:\.\s*filter\([^)]*\)\s*)?\.\s*map\s*\(\s*(?:[a-zA-Z0-9_:]+::)?"
+    r"(?:" + "|".join(_ARRAY_EXTRACTORS) + r")\s*\)"
+)
+_DELEGATE_CALL_RE = re.compile(
+    r"(?:self\.(sci_[a-zA-Z0-9_]+)|figure::(py_[a-zA-Z0-9_]+))\s*\("
+)
+
+
+def _split_top_level(
+    text: str, sep: str = ",", *, rust_mode: bool = False
+) -> list[str]:
+    """Split ``text`` by ``sep`` ignoring nested brackets, parentheses, and strings.
+
+    When ``rust_mode=True``, Rust lifetimes (``'_``, ``'py``, ``'a``, ``'static``)
+    are NOT treated as single-quoted string delimiters.
+    """
     parts: list[str] = []
     depth = 0
     in_str: str | None = None
     escaped = False
     start = 0
+    n = len(text)
     for idx, ch in enumerate(text):
         if in_str is not None:
             if escaped:
@@ -40,8 +81,19 @@ def _split_top_level(text: str, sep: str = ",") -> list[str]:
             elif ch == in_str:
                 in_str = None
             continue
-        if ch in ('"', "'"):
+        if ch == '"':
             in_str = ch
+        elif ch == "'":
+            if not rust_mode:
+                in_str = ch
+            else:
+                # Only treat Rust char literals ('x' or '\n', '\'') as quoted;
+                # skip lifetimes such as '_, 'a, 'py, 'static.
+                is_char_lit = (idx + 2 < n and text[idx + 2] == "'") or (
+                    idx + 1 < n and text[idx + 1] == "\\"
+                )
+                if is_char_lit:
+                    in_str = ch
         elif ch in "(<[":
             depth += 1
         elif ch in ")>]":
@@ -91,10 +143,15 @@ def _rust_type_to_py(rust_ty: str, *, is_return: bool = False) -> str:
         return f"list[{inner_py}]" if is_return else f"Sequence[{inner_py}]"
 
     # HashMap<K, V> / BTreeMap<K, V>
-    for map_prefix in ("HashMap<", "BTreeMap<", "std::collections::HashMap<"):
+    for map_prefix in (
+        "HashMap<",
+        "BTreeMap<",
+        "std::collections::HashMap<",
+        "std::collections::BTreeMap<",
+    ):
         if t.startswith(map_prefix) and t.endswith(">"):
             inner = t[len(map_prefix) : -1].strip()
-            kv = _split_top_level(inner)
+            kv = _split_top_level(inner, rust_mode=True)
             if len(kv) == 2:
                 k_py = _rust_type_to_py(kv[0], is_return=is_return)
                 v_py = _rust_type_to_py(kv[1], is_return=is_return)
@@ -103,7 +160,7 @@ def _rust_type_to_py(rust_ty: str, *, is_return: bool = False) -> str:
 
     # Tuple types: (A, B, ...)
     if t.startswith("(") and t.endswith(")"):
-        elems = _split_top_level(t[1:-1])
+        elems = _split_top_level(t[1:-1], rust_mode=True)
         if elems:
             mapped = [_rust_type_to_py(e, is_return=is_return) for e in elems]
             return f"tuple[{', '.join(mapped)}]"
@@ -139,11 +196,64 @@ def _rust_type_to_py(rust_ty: str, *, is_return: bool = False) -> str:
         return "dict[str, Any]"
     if "PyList" in t_clean:
         return "list[Any]"
+    if "PySequence" in t_clean:
+        return "Sequence[Any]"
     if "PyArray" in t_clean or "PyReadonlyArray" in t_clean:
-        return "Any"
+        return "Any" if is_return else "ArrayLike"
     if "PyAny" in t_clean or "PyObject" in t_clean:
         return "Any"
     return "Any"
+
+
+def _extract_brace_body(src: str, open_brace: int) -> str:
+    """Return the balanced ``{ ... }`` block starting at ``open_brace``."""
+    depth = 0
+    in_str: str | None = None
+    escaped = False
+    n = len(src)
+    for i in range(open_brace, n):
+        ch = src[i]
+        if in_str is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_str:
+                in_str = None
+            continue
+        if ch == '"':
+            in_str = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return src[open_brace : i + 1]
+    return src[open_brace:]
+
+
+def _infer_pyany_param_kinds(body: str) -> dict[str, str]:
+    """Infer ``ArrayLike`` / ``float | ArrayLike`` for ``PyAny`` params extracted in ``body``."""
+    inferred: dict[str, str] = {}
+    for m in _ARRAY_EXTRACT_RE.finditer(body):
+        inferred[m.group(1)] = "ArrayLike"
+    for m in _OPT_ARRAY_MAP_RE.finditer(body):
+        inferred[m.group(1)] = "ArrayLike"
+    for m in _SCALAR_OR_ARRAY_EXTRACT_RE.finditer(body):
+        inferred[m.group(1)] = "float | ArrayLike"
+    return inferred
+
+
+def _is_optional_rust_type(rust_ty: str) -> bool:
+    t = " ".join(rust_ty.strip().split())
+    return t.startswith("Option<") and t.endswith(">")
+
+
+def _is_pyany_rust_type(rust_ty: str) -> bool:
+    t = " ".join(rust_ty.strip().split())
+    if t.startswith("Option<") and t.endswith(">"):
+        t = t[len("Option<") : -1].strip()
+    return "PyAny" in t or "PyObject" in t
 
 
 _FN_DECL_RE = re.compile(
@@ -163,6 +273,44 @@ def _extract_rust_fn_types() -> tuple[
     """
     mod_types: dict[str, tuple[dict[str, str], str]] = {}
     fh_types: dict[str, tuple[dict[str, str], str]] = {}
+    # First pass: collect body-level array-extraction inference for helper functions
+    # (e.g. `sci_bindings/*.rs::sci_*` and `figure/helpers.rs::py_*`) so 1-hop
+    # PyO3 wrapper methods inherit accurate `ArrayLike` annotations automatically.
+    helper_inferred: dict[str, dict[str, str]] = {}
+
+    all_rs_files = [
+        p
+        for p in sorted(PYO3_SRC.rglob("*.rs"))
+        if "tests" not in p.parts and p.stem != "tests"
+    ]
+
+    for rs_path in all_rs_files:
+        src = rs_path.read_text(encoding="utf-8")
+        for m in _FN_DECL_RE.finditer(src):
+            fn_name = m.group(1)
+            if not fn_name.startswith(("sci_", "py_")):
+                continue
+            open_idx = m.end() - 1
+            depth = 0
+            close_idx = -1
+            for i in range(open_idx, len(src)):
+                ch = src[i]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        close_idx = i
+                        break
+            if close_idx < 0:
+                continue
+            brace_idx = src.find("{", close_idx + 1)
+            if brace_idx < 0:
+                continue
+            body = _extract_brace_body(src, brace_idx)
+            inferred = _infer_pyany_param_kinds(body)
+            if inferred:
+                helper_inferred[fn_name] = inferred
 
     def _scan_file(path: Path, target: dict[str, tuple[dict[str, str], str]]) -> None:
         src = path.read_text(encoding="utf-8")
@@ -211,8 +359,17 @@ def _extract_rust_fn_types() -> tuple[
                 if where_idx >= 0:
                     ret_rust = ret_rust[:where_idx].strip()
 
+            body = _extract_brace_body(src, brace_idx)
+            inferred_kinds = _infer_pyany_param_kinds(body)
+            # Follow 1-hop delegation to `self.sci_*` / `figure::py_*` helpers
+            for dm in _DELEGATE_CALL_RE.finditer(body):
+                callee = dm.group(1) or dm.group(2)
+                if callee and callee in helper_inferred:
+                    for k, v in helper_inferred[callee].items():
+                        inferred_kinds.setdefault(k, v)
+
             param_map: dict[str, str] = {}
-            for p_raw in _split_top_level(params_raw):
+            for p_raw in _split_top_level(params_raw, rust_mode=True):
                 p_clean = p_raw.strip()
                 if not p_clean or p_clean in ("self", "&self", "&mut self"):
                     continue
@@ -225,7 +382,16 @@ def _extract_rust_fn_types() -> tuple[
                 pty_s = pty.strip()
                 if "Python<" in pty_s:
                     continue
-                param_map[pname] = _rust_type_to_py(pty_s, is_return=False)
+                py_ann = _rust_type_to_py(pty_s, is_return=False)
+                if py_ann == "Any" and _is_pyany_rust_type(pty_s):
+                    inferred = inferred_kinds.get(pname)
+                    if inferred is not None:
+                        py_ann = (
+                            f"{inferred} | None"
+                            if _is_optional_rust_type(pty_s)
+                            else inferred
+                        )
+                param_map[pname] = py_ann
 
             ret_py = (
                 "None"
@@ -247,10 +413,10 @@ def _extract_rust_fn_types() -> tuple[
             ):
                 target[py_name] = (param_map, ret_py)
 
-    for rs_path in sorted(PYO3_SRC.rglob("*.rs")):
-        if "tests" in rs_path.parts:
-            continue
-        if rs_path.name == "mod.rs" and rs_path.parent.name == "figure":
+    for rs_path in all_rs_files:
+        if rs_path.parent.name == "figure":
+            if rs_path.name == "helpers.rs":
+                continue
             _scan_file(rs_path, fh_types)
         else:
             _scan_file(rs_path, mod_types)
@@ -284,7 +450,7 @@ def _render_signature(
     sig_inner = text_sig.strip()
     if sig_inner.startswith("(") and sig_inner.endswith(")"):
         sig_inner = sig_inner[1:-1]
-    raw_params = _split_top_level(sig_inner)
+    raw_params = _split_top_level(sig_inner, rust_mode=False)
 
     rendered_params: list[str] = []
     if is_method and not is_static:
@@ -370,10 +536,10 @@ def generate_stub_source() -> str:
         "signatures and ``crates/plotato-py`` Rust type definitions.",
         '"""',
         "",
-        "from __future__ import annotations",
-        "",
         "from collections.abc import Sequence",
         "from typing import Any",
+        "",
+        "from ._typing import ArrayLike",
         "",
         "class FigureHandle:",
     ]
