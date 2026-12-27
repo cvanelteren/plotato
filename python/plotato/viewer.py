@@ -206,7 +206,14 @@ class LiveViewerSession:
         return self
 
     def is_alive(self) -> bool:
-        """Return ``True`` while the viewer subprocess is still running."""
+        """Return ``True`` while the viewer subprocess is still running.
+
+        Returns
+        -------
+        bool
+            ``True`` if the underlying ``plotato-view`` subprocess has not
+            terminated yet; ``False`` once it has exited.
+        """
         return self.proc.poll() is None
 
     def send_command(self, command: Mapping[str, Any]) -> bool:
@@ -317,7 +324,21 @@ class LiveViewerSession:
         )
 
     def update(self, spec_json: str) -> bool:
-        """Push an updated `FigureSpec` JSON via `--stdio-ipc` or atomic watched-file replace."""
+        """Push an updated `FigureSpec` JSON via `--stdio-ipc` or atomic watched-file replace.
+
+        Parameters
+        ----------
+        spec_json : str
+            Serialized UTF-8 ``FigureSpec`` JSON payload describing the updated
+            figure state to render in the live viewer window.
+
+        Returns
+        -------
+        bool
+            ``True`` if the update was transmitted over ``--stdio-ipc`` or
+            atomically written to ``spec_path``; ``False`` if the viewer process
+            is no longer running or the write fails.
+        """
         if not self.is_alive():
             return False
         if self.ipc_enabled and getattr(self.proc, "stdin", None) is not None:
@@ -435,7 +456,25 @@ def launch_detached_window(
     *,
     detached: bool = True,
 ) -> subprocess.Popen[bytes]:
-    """Serialize `spec_json` to a temporary file and spawn a GPUI viewer process."""
+    """Serialize `spec_json` to a temporary file and spawn a GPUI viewer process.
+
+    Parameters
+    ----------
+    spec_json : str
+        Serialized UTF-8 ``FigureSpec`` JSON string to display in the native
+        GPUI desktop viewer.
+    title : str or None, optional
+        Optional window title passed via ``--title`` to the viewer process.
+    detached : bool, default True
+        When ``True``, launch the viewer in a new OS session
+        (``start_new_session=True``) so it survives REPL interrupts.
+
+    Returns
+    -------
+    subprocess.Popen[bytes]
+        Running subprocess handle for the launched ``plotato-view`` or
+        ``python -m plotato.viewer`` process.
+    """
     fd, tmp_path = tempfile.mkstemp(prefix="plotato_fig_", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(spec_json)
@@ -465,7 +504,37 @@ def launch_live_window(
     selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
     on_event: Callable[[dict[str, Any]], Any] | None = None,
 ) -> LiveViewerSession:
-    """Serialize `spec_json` to a watched temp file and spawn a live-updating GPUI viewer."""
+    """Serialize `spec_json` to a watched temp file and spawn a live-updating GPUI viewer.
+
+    Parameters
+    ----------
+    spec_json : str
+        Initial serialized UTF-8 ``FigureSpec`` JSON string displayed when the
+        live viewer window opens.
+    title : str or None, optional
+        Optional native window title passed via ``--title``.
+    detached : bool, default True
+        When ``True``, spawn the viewer in its own OS session so terminal
+        signals do not immediately close the window.
+    ipc : bool, default False
+        When ``True``, enable bidirectional newline-delimited JSON IPC over
+        ``stdin``/``stdout`` (automatically enabled if any callback is given).
+    control_callbacks : Mapping[str, Sequence[callable]] or None, optional
+        Mapping from reactive control IDs (or ``"*"``) to callbacks invoked on
+        ``control_change`` IPC events.
+    selection_callbacks : Mapping[str, Sequence[callable]] or None, optional
+        Mapping from brush IDs (or ``"*"``) to callbacks invoked on
+        ``selection`` IPC events.
+    on_event : callable or None, optional
+        Catch-all listener invoked with every decoded JSON event dictionary
+        emitted by the viewer over ``--stdio-ipc``.
+
+    Returns
+    -------
+    LiveViewerSession
+        Active session handle supporting live patches, stream deltas, control
+        updates, and event callbacks.
+    """
     fd, tmp_path = tempfile.mkstemp(prefix="plotato_live_", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(spec_json)
@@ -516,6 +585,16 @@ _ORIG_LAUNCH_LIVE_WINDOW = launch_live_window
 
 
 def main(argv: list[str] | None = None) -> None:
+    """CLI entry point for opening a serialized Plotato JSON figure in a GPUI window.
+
+    Parameters
+    ----------
+    argv : list of str or None, optional
+        Command-line argument list parsed by ``argparse`` (defaults to
+        ``sys.argv[1:]`` when ``None``). Expects ``spec_path`` and optional
+        flags ``--title``, ``--delete``, ``--watch``, ``--cleanup-on-exit``,
+        and ``--stdio-ipc``.
+    """
     parser = argparse.ArgumentParser(
         description="Open a Plotato JSON figure in a native gpui window."
     )

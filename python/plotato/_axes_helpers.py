@@ -506,7 +506,33 @@ class _AxesTransformProxy:
         return _get_axes_scale_and_inversion(self._ax)
 
     def transform(self, values: Any) -> np.ndarray:
-        """Transform 2D point(s) between this coordinate system and bottom-origin display pixels."""
+        """Transform 2D point(s) between this coordinate system and bottom-origin display pixels.
+
+        Parameters
+        ----------
+        values : array-like of float
+            Single 2D point ``(x, y)`` of shape ``(2,)`` or an array of ``N``
+            coordinate pairs of shape ``(N, 2)`` in the transform's source
+            coordinate system (data, axes fraction, blended axis, or display
+            pixels when inverted).
+
+        Returns
+        -------
+        numpy.ndarray
+            Transformed floating-point coordinates with shape ``(2,)`` for a
+            1D input or ``(N, 2)`` for a 2D input.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 4.0, 25)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.cos(x))
+        >>> ax.format(xlabel=r"Phase ($\\theta$)", ylabel="Amplitude ($A$)")
+        >>> pixels = ax.transData.transform([[0.0, 1.0], [2.0, 0.0]])
+        >>> assert pixels.shape == (2, 2)
+        """
         arr = np.asarray(values, dtype=np.float64)
         is_1d = arr.ndim == 1
         if arr.size == 0:
@@ -597,16 +623,82 @@ class _AxesTransformProxy:
         return out[0] if is_1d else out
 
     def transform_point(self, point: Sequence[float]) -> np.ndarray:
-        """Transform a single 2D point ``(x, y)``."""
+        """Transform a single 2D point ``(x, y)``.
+
+        Parameters
+        ----------
+        point : Sequence[float]
+            Two-element coordinate pair ``(x, y)`` in the source coordinate
+            system (data, axes fraction, or display pixels when inverted).
+
+        Returns
+        -------
+        numpy.ndarray
+            One-dimensional array ``[x_out, y_out]`` of shape ``(2,)`` in the
+            destination coordinate system.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.exp(-0.25 * t))
+        >>> ax.format(xlabel="Time ($t$)", ylabel="Decay ($y$)")
+        >>> pt_px = ax.transData.transform_point((5.0, 0.5))
+        >>> assert pt_px.shape == (2,)
+        """
         pt = np.asarray(point, dtype=np.float64).ravel()
         return self.transform(pt[:2])
 
     def transform_bbox(self, bbox: _Bbox) -> _Bbox:
-        """Transform a ``_Bbox`` through this transform."""
+        """Transform a ``_Bbox`` through this transform.
+
+        Parameters
+        ----------
+        bbox : _Bbox
+            Axis-aligned 2D bounding box in the source coordinate system whose
+            four corners are mapped through ``transform()``.
+
+        Returns
+        -------
+        _Bbox
+            Tight axis-aligned bounding box enclosing the transformed corners
+            in the destination coordinate system.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato._axes_helpers import _Bbox
+        >>> x = np.linspace(-2.0, 2.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, x ** 2)
+        >>> box_px = ax.transData.transform_bbox(_Bbox.from_extents(-1.0, 0.0, 1.0, 2.0))
+        >>> assert box_px.width > 0.0 and box_px.height > 0.0
+        """
         return bbox.transformed(self)
 
     def inverted(self) -> _AxesTransformProxy:
-        """Return the inverse transform proxy."""
+        """Return the inverse transform proxy.
+
+        Returns
+        -------
+        _AxesTransformProxy
+            Inverse transform mapping display-pixel coordinates back into this
+            proxy's source coordinate system (or vice versa if already inverted).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
+        >>> px = ax.transData.transform_point((3.0, 0.25))
+        >>> data_pt = ax.transData.inverted().transform_point(px)
+        >>> assert np.allclose(data_pt, [3.0, 0.25], atol=1e-6)
+        """
         return _AxesTransformProxy(
             self._ax, coord_system=self._coord_system, inverse=not self._inverse
         )
@@ -3323,7 +3415,35 @@ def _normalize_tick_loc_for_rust(loc: Any, axis: str) -> str | None:
 
 
 class Mappable:
-    """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."""
+    """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`.
+
+    Parameters
+    ----------
+    colormap : str
+        Name of the registered Plotato colormap associated with this artist.
+    vmin : float
+        Lower data bound mapped to the start of the colormap.
+    vmax : float
+        Upper data bound mapped to the end of the colormap.
+    axes_id : int
+        Internal identifier of the parent ``Axes`` owning this mappable.
+    levels : list of float, optional
+        Discrete contour or boundary level edges when the artist uses
+        discretized color bins.
+    norm : Normalize or None, optional
+        Optional normalization object mapping scalar values into ``[0, 1]``.
+    extend : {'neither', 'min', 'max', 'both'} or None, optional
+        Colorbar out-of-range triangular extension indicator.
+    cbar_label : str or None, optional
+        Default colorbar label propagated automatically when calling
+        ``ax.colorbar(mappable)`` without an explicit ``label`` argument.
+    array : array-like or None, optional
+        Underlying numeric data array backing the color-mapped artist.
+    edgecolors : array-like or None, optional
+        Optional RGBA edge color array for scatter or mesh artists.
+    sizes : array-like or None, optional
+        Optional marker area array (in points squared) for scatter artists.
+    """
 
     def __init__(
         self,
@@ -3399,30 +3519,96 @@ class Mappable:
 
     @property
     def lines(self) -> list[Any]:
+        """Return contour or artist line primitives associated with this mappable.
+
+        Returns
+        -------
+        list
+            Empty list for raster/mesh mappables or line artist proxies when
+            present.
+        """
         return []
 
     def set_path_effects(self, path_effects: Any) -> Mappable:
+        """Attach Matplotlib-compatible path effects metadata to this mappable.
+
+        Parameters
+        ----------
+        path_effects : sequence of path effect objects or None
+            Sequence of stroke/shadow path-effect descriptors stored on this
+            mappable for Matplotlib API compatibility; pass ``None`` to clear.
+
+        Returns
+        -------
+        Mappable
+            This mappable instance for fluent method chaining.
+        """
         self._path_effects = list(path_effects) if path_effects is not None else []
         return self
 
     def get_path_effects(self) -> list[Any]:
+        """Return a copy of the path effects attached to this mappable.
+
+        Returns
+        -------
+        list
+            Shallow copy of the stored path-effect sequence.
+        """
         return list(self._path_effects)
 
     def get_cmap(self) -> Colormap:
+        """Return the ``Colormap`` object associated with this mappable.
+
+        Returns
+        -------
+        Colormap
+            Resolved Plotato ``Colormap`` constructed from ``self.colormap``.
+        """
         return Colormap(self.colormap)
 
     def get_clim(self) -> tuple[float, float]:
+        """Return the ``(vmin, vmax)`` color-normalization limits.
+
+        Returns
+        -------
+        tuple of (float, float)
+            Lower and upper scalar limits mapped to the colormap endpoints.
+        """
         return (self.vmin, self.vmax)
 
     def get_array(self) -> np.ndarray | None:
+        """Return the underlying numeric data array, if recorded.
+
+        Returns
+        -------
+        numpy.ndarray or None
+            Cached NumPy array passed when constructing this mappable, or
+            ``None`` if no array was attached.
+        """
         return self._array
 
     def get_edgecolors(self) -> np.ndarray:
+        """Return the stored RGBA edge colors array.
+
+        Returns
+        -------
+        numpy.ndarray
+            Array of edge colors if provided, or an empty ``(0, 4)`` float64
+            array when unset.
+        """
         if self._edgecolors is not None:
             return np.asarray(self._edgecolors)
         return np.empty((0, 4), dtype=np.float64)
 
     def get_sizes(self) -> np.ndarray:
+        """Return marker sizes in points squared as a 1D float64 array.
+
+        Returns
+        -------
+        numpy.ndarray
+            Flattened array of marker areas (defaults to ``[36.0]`` when unset
+            or empty).
+        """
         if self._sizes is None:
             return np.asarray([36.0], dtype=np.float64)
         arr = np.asarray(self._sizes, dtype=np.float64).ravel()

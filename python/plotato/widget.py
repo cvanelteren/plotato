@@ -355,6 +355,48 @@ def render_widget_html(
     theme (transparent outer background, host-aware chrome and toolbar) unless the
     figure has an explicit facecolor or a dark/tinted theme. Pass a color (e.g.
     ``"white"``) to force an opaque stage background.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` instance (or compatible object exposing
+        ``to_embed_html()`` and ``to_png()``) to serialize into widget HTML.
+    width : int, float, str, or None, optional
+        Optional CSS width for the widget container (positive pixel count or
+        validated CSS length such as ``"640px"`` or ``"100%"``).
+    height : int, float, str, or None, optional
+        Optional CSS height for the widget container (positive pixel count or
+        validated CSS length such as ``"420px"``).
+    dpi : float, default 144
+        Rasterization DPI used when ``interactive=False`` to produce the static
+        embedded PNG fallback.
+    interactive : bool, default True
+        When ``True``, emit the interactive Plotato SVG/JSON embed fragment;
+        when ``False``, emit a static base64-encoded PNG ``<img>`` block.
+    linked_brush : bool, default False
+        When ``True``, enable cross-axes linked brushing metadata in the
+        interactive embed payload.
+    facecolor : str or None, optional
+        Optional stage background color override (e.g. ``"white"``); ``None``
+        preserves the adaptive transparent host theme.
+
+    Returns
+    -------
+    str
+        Sanitized HTML fragment ready to inject into a ``PlotatoWidget``
+        container (stripped of executable inline ``<script>`` tags).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.widget import render_widget_html
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x), label="Sine wave")
+    >>> ax.format(xlabel=r"Angle ($\\theta$)", ylabel="Amplitude ($y$)")
+    >>> html_frag = render_widget_html(fig, width="600px", interactive=True)
+    >>> assert "plotato-embed" in html_frag
     """
     style_parts: list[str] = []
     w_css = _format_css_dim(width, name="width")
@@ -503,6 +545,33 @@ class _PlotatoWidgetMixin:
 
         Exceptions raised by an individual callback are logged and warned without
         preventing subsequent registered callbacks from running.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with the list of selected point dictionaries
+            whenever a ``plotato:select`` or ``plotato:selection`` event arrives.
+        remove : bool, default False
+            When ``True``, unregister ``callback`` instead of adding it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` function.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> rng = np.random.default_rng(7)
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(rng.normal(size=20), rng.normal(size=20))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> hits = []
+        >>> _ = widget.on_select(lambda pts: hits.append(len(pts)))
+        >>> widget.dispatch_event("plotato:select", {"points": [{"index": 2}, {"index": 5}]})
+        >>> assert hits == [2]
         """
         return self._register_callback(self._select_callbacks, callback, remove=remove)
 
@@ -514,6 +583,33 @@ class _PlotatoWidgetMixin:
 
         Exceptions raised by an individual callback are logged and warned without
         preventing subsequent registered callbacks from running.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with the full decoded ``plotato:selection`` event
+            dictionary including brush mode, axis indices, bounds, and points.
+        remove : bool, default False
+            When ``True``, unregister ``callback`` instead of adding it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` function.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> rng = np.random.default_rng(11)
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(rng.normal(size=16), rng.normal(size=16))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> events = []
+        >>> _ = widget.on_selection(lambda ev: events.append(ev["mode"]))
+        >>> widget.dispatch_event("plotato:selection", {"mode": "box", "points": []})
+        >>> assert events == ["box"]
         """
         return self._register_callback(
             self._selection_callbacks, callback, remove=remove
@@ -526,6 +622,33 @@ class _PlotatoWidgetMixin:
 
         Exceptions raised by an individual callback are logged and warned without
         preventing subsequent registered callbacks from running.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with ``{"xlim": dict, "ylim": dict}`` keyed by
+            axes ID strings after each 2D zoom or pan update.
+        remove : bool, default False
+            When ``True``, unregister ``callback`` instead of adding it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` function.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 10.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> zooms = []
+        >>> _ = widget.on_zoom(lambda z: zooms.append(z["xlim"]["0"]))
+        >>> widget.dispatch_event("plotato:zoom", {"axes_id": 0, "xlim": [2.0, 6.0], "ylim": [-1.0, 1.0]})
+        >>> assert zooms == [[2.0, 6.0]]
         """
         return self._register_callback(self._zoom_callbacks, callback, remove=remove)
 
@@ -536,6 +659,33 @@ class _PlotatoWidgetMixin:
 
         Exceptions raised by an individual callback are logged and warned without
         preventing subsequent registered callbacks from running.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with the click event dictionary (containing data
+            coordinates and axes metadata) on every click event.
+        remove : bool, default False
+            When ``True``, unregister ``callback`` instead of adding it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` function.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 5.0, 25)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, x ** 2)
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> clicks = []
+        >>> _ = widget.on_click(lambda ev: clicks.append((ev["x"], ev["y"])))
+        >>> widget.dispatch_event("plotato:click", {"axes_id": 0, "x": 2.5, "y": 6.25})
+        >>> assert clicks == [(2.5, 6.25)]
         """
         return self._register_callback(self._click_callbacks, callback, remove=remove)
 
@@ -546,6 +696,33 @@ class _PlotatoWidgetMixin:
 
         Exceptions raised by an individual callback are logged and warned without
         preventing subsequent registered callbacks from running.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with the ``camera_3d`` mapping keyed by axes ID,
+            where each entry contains ``elev``, ``azim``, ``dist``, and ``zoom``.
+        remove : bool, default False
+            When ``True``, unregister ``callback`` instead of adding it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` function.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> t = np.linspace(0.0, 6.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.cos(t))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> cams = []
+        >>> _ = widget.on_camera_change(lambda cam: cams.append(cam["0"]["azim"]))
+        >>> widget.dispatch_event("plotato:camera3d", {"axes_id": 0, "elev": 30.0, "azim": 45.0})
+        >>> assert cams == [45.0]
         """
         return self._register_callback(self._camera_callbacks, callback, remove=remove)
 
@@ -773,6 +950,42 @@ class _PlotatoWidgetMixin:
 
         ``facecolor`` replaces the stage background override when given (``None``
         restores the adaptive host-theme default); omit it to keep the current one.
+
+        Parameters
+        ----------
+        fig : Figure
+            Plotato ``Figure`` instance (or compatible figure handle) whose
+            rendered output replaces the widget's current display in place.
+        width : int, float, str, or None, optional
+            Optional updated CSS width override; ``None`` keeps the existing
+            width setting.
+        height : int, float, str, or None, optional
+            Optional updated CSS height override; ``None`` keeps the existing
+            height setting.
+        dpi : float or None, optional
+            Optional updated rasterization DPI used in static PNG mode.
+        interactive : bool or None, optional
+            Optional override switching between interactive SVG embed and static
+            PNG rendering.
+        linked_brush : bool or None, optional
+            Optional override enabling or disabling cross-axes linked brushing.
+        facecolor : str, None, or unset sentinel, optional
+            Stage background color override; pass ``None`` to restore the
+            adaptive transparent host theme, or omit to retain the prior value.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+        >>> fig1, ax1 = plt.subplots()
+        >>> ax1.plot(x, np.sin(x))
+        >>> widget = HeadlessPlotatoWidget(fig1)
+        >>> fig2, ax2 = plt.subplots()
+        >>> ax2.plot(x, np.cos(x))
+        >>> widget.update(fig2, width="520px")
+        >>> assert "plotato-widget-frame" in widget.html
         """
         self._fig = fig
         if width is not None:
@@ -810,7 +1023,32 @@ class _PlotatoWidgetMixin:
     ) -> Any:
         """Atomically apply an RFC 6902 JSON Patch to the widget's figure and refresh
         the rendered output incrementally without tearing down the DOM container or
-        losing zoom/selection listeners."""
+        losing zoom/selection listeners.
+
+        Parameters
+        ----------
+        patch : str or Sequence[Mapping[str, Any]]
+            RFC 6902 JSON Patch array provided either as a JSON-encoded string
+            or as a sequence of patch operation dictionaries (``op``, ``path``,
+            and optional ``value``).
+
+        Returns
+        -------
+        PlotatoWidget or HeadlessPlotatoWidget
+            This widget instance for fluent method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 5.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> _ = widget.patch_spec([{"op": "replace", "path": "/suptitle", "value": "Updated"}])
+        >>> assert widget.patch_seq == 1
+        """
         if self._fig is None:
             raise RuntimeError(
                 "PlotatoWidget has no attached Figure; call update(fig) first"
@@ -854,7 +1092,42 @@ class _PlotatoWidgetMixin:
         z: Any | None = None,
     ) -> Any:
         """Fast in-place series update for 60 FPS Jupyter slider callbacks without
-        full JSON round-trips or tearing down the widget container."""
+        full JSON round-trips or tearing down the widget container.
+
+        Parameters
+        ----------
+        axes_idx : int or Axes
+            Zero-based axes index or ``Axes`` handle identifying which subplot
+            contains the target series.
+        series_idx : int
+            Zero-based index of the plotted series within that axes to update.
+        x : array-like of float or None, optional
+            Replacement x-coordinate array; ``None`` leaves existing x values
+            unchanged.
+        y : array-like of float or None, optional
+            Replacement y-coordinate array; ``None`` leaves existing y values
+            unchanged.
+        z : array-like of float or None, optional
+            Optional replacement z-coordinate or scalar field array for 3D or
+            color-mapped series.
+
+        Returns
+        -------
+        PlotatoWidget or HeadlessPlotatoWidget
+            This widget instance for fluent method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 4.0 * np.pi, 50)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> _ = widget.update_series(ax, 0, y=np.cos(x))
+        >>> assert widget.last_patch["kind"] == "series"
+        """
         if self._fig is None:
             raise RuntimeError(
                 "PlotatoWidget has no attached Figure; call update(fig) first"
@@ -884,7 +1157,31 @@ class _PlotatoWidgetMixin:
     def dispatch_event(self, event_name: str, detail: dict[str, Any]) -> None:
         """Apply a Plotato frontend CustomEvent payload (`plotato:selection`, `plotato:select`,
         `plotato:zoom`, `plotato:click`, `plotato:camera3d`) to synced state and invoke
-        registered callbacks once."""
+        registered callbacks once.
+
+        Parameters
+        ----------
+        event_name : str
+            Frontend event name (one of ``"plotato:selection"``,
+            ``"plotato:select"``, ``"plotato:zoom"``, ``"plotato:click"``,
+            ``"plotato:camera3d"``, ``"plotato:control"``, or their short
+            aliases without the ``"plotato:"`` prefix).
+        detail : dict of str to Any
+            Event payload dictionary matching the corresponding DOM
+            ``CustomEvent.detail`` structure.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 8.0, 30)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> widget.dispatch_event("plotato:click", {"axes_id": 0, "x": 3.5, "y": -0.35})
+        >>> assert widget.click_event["x"] == 3.5
+        """
         ev = str(event_name).strip().lower()
         prev_batch = self._in_sync_batch
         self._in_sync_batch = True
@@ -998,10 +1295,43 @@ def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
 
         Parameters
         ----------
+        fig : Figure or None, optional
+            Initial Plotato ``Figure`` instance to render into the widget. Pass
+            ``None`` to create an empty widget and populate it later via
+            ``update(fig)``.
+        width : int, float, str, or None, optional
+            Optional CSS width for the widget container (pixel number or safe
+            CSS length such as ``"640px"`` or ``"100%"``).
+        height : int, float, str, or None, optional
+            Optional CSS height for the widget container (pixel number or safe
+            CSS length such as ``"420px"``).
+        dpi : float, default 144
+            Rasterization DPI used when ``interactive=False`` for static PNG
+            rendering.
+        interactive : bool, default True
+            When ``True``, render the interactive SVG/JSON embed with pan,
+            zoom, brush, and control events; when ``False``, render a static PNG.
+        linked_brush : bool, default False
+            When ``True``, synchronize brush selections across linked subplots
+            in multi-axes figures.
         facecolor : str or color, optional
             Embed stage background override. ``None`` (default) uses the adaptive
             host theme (transparent outer background, light/dark-aware chrome and
             toolbar); e.g. ``"white"`` forces an opaque stage.
+        **kwargs : Any
+            Additional ``anywidget.AnyWidget`` trait keyword arguments.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 60)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), label="Signal")
+        >>> ax.format(xlabel=r"Phase ($\\theta$)", ylabel="Response ($y$)")
+        >>> widget = HeadlessPlotatoWidget(fig, width="600px", interactive=True)
+        >>> assert "plotato-embed" in widget.html
         """
 
         HAS_ANYWIDGET: bool = True
@@ -1156,10 +1486,43 @@ else:
 
         Parameters
         ----------
+        fig : Figure or None, optional
+            Initial Plotato ``Figure`` instance to render into the widget. Pass
+            ``None`` to create an empty widget and populate it later via
+            ``update(fig)``.
+        width : int, float, str, or None, optional
+            Optional CSS width for the widget container (pixel number or safe
+            CSS length such as ``"640px"`` or ``"100%"``).
+        height : int, float, str, or None, optional
+            Optional CSS height for the widget container (pixel number or safe
+            CSS length such as ``"420px"``).
+        dpi : float, default 144
+            Rasterization DPI used when ``interactive=False`` for static PNG
+            rendering.
+        interactive : bool, default True
+            When ``True``, render the interactive SVG/JSON embed with pan,
+            zoom, brush, and control events; when ``False``, render a static PNG.
+        linked_brush : bool, default False
+            When ``True``, synchronize brush selections across linked subplots
+            in multi-axes figures.
         facecolor : str or color, optional
             Embed stage background override. ``None`` (default) uses the adaptive
             host theme (transparent outer background, light/dark-aware chrome and
             toolbar); e.g. ``"white"`` forces an opaque stage.
+        **kwargs : Any
+            Additional ``anywidget.AnyWidget`` trait keyword arguments.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 60)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), label="Signal")
+        >>> ax.format(xlabel=r"Phase ($\\theta$)", ylabel="Response ($y$)")
+        >>> widget = HeadlessPlotatoWidget(fig, width="600px", interactive=True)
+        >>> assert "plotato-embed" in widget.html
         """
 
         HAS_ANYWIDGET: bool = False
