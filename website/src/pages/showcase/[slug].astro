@@ -1,17 +1,17 @@
 ---
 import { Code } from "astro:components";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { SHOWCASE_ITEMS, type ShowcaseItem } from "../../data/showcase";
+import { ALL_SHOWCASE_ITEMS, type ShowcaseItem } from "../../data/showcase";
 import { withBase } from "../../lib/url";
 
 export function getStaticPaths() {
-  const total = SHOWCASE_ITEMS.length;
-  return SHOWCASE_ITEMS.map((item, idx) => ({
+  const total = ALL_SHOWCASE_ITEMS.length;
+  return ALL_SHOWCASE_ITEMS.map((item, idx) => ({
     params: { slug: item.slug },
     props: {
       item,
-      prev: SHOWCASE_ITEMS[(idx - 1 + total) % total],
-      next: SHOWCASE_ITEMS[(idx + 1) % total],
+      prev: ALL_SHOWCASE_ITEMS[(idx - 1 + total) % total],
+      next: ALL_SHOWCASE_ITEMS[(idx + 1) % total],
     },
   }));
 }
@@ -60,14 +60,14 @@ const { item, prev, next } = Astro.props;
       </div>
     </nav>
 
-    <figure class="plt-sc-mat">
+    <figure class:list={["plt-sc-mat", item.dark && "plt-sc-mat-dark"]}>
       <img
         src={withBase(item.image)}
         alt={item.alt}
         width={item.dimensions[0]}
         height={item.dimensions[1]}
         decoding="async"
-        class="plt-sc-img"
+        class:list={["plt-sc-img", item.dark && "plt-sc-img-dark"]}
       />
     </figure>
 
@@ -190,11 +190,22 @@ const { item, prev, next } = Astro.props;
     background: #ffffff;
   }
 
+  .plt-sc-mat-dark {
+    padding: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
   .plt-sc-img {
     display: block;
     width: 100%;
     height: auto;
     background: #ffffff;
+  }
+
+  .plt-sc-img-dark {
+    background: var(--bg);
   }
 
   .plt-sc-header {
@@ -314,6 +325,10 @@ const { item, prev, next } = Astro.props;
 
     .plt-sc-mat {
       padding: 6px;
+    }
+
+    .plt-sc-mat-dark {
+      padding: 0;
     }
   }
 </style>
