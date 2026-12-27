@@ -222,7 +222,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   function emit2dZoom(ax, isReset) {
     if (!ax) return;
     const b = current2dDataBounds(ax);
-    dispatchPlotatoEvent("plotato:zoom", {
+    const detail = {
       container_id: meta.container_id,
       axes_id: ax.axes_id,
       xlim: b.xlim,
@@ -230,7 +230,207 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       zx: b.zx,
       zy: b.zy,
       reset: !!isReset
-    });
+    };
+    if (ax.projection === "geo" && ax.geo) {
+      const gb = geoVisibleBounds(ax, b);
+      if (gb) {
+        detail.lonlim = gb.lonlim;
+        detail.latlim = gb.latlim;
+      }
+    }
+    dispatchPlotatoEvent("plotato:zoom", detail);
+  }
+
+  const ROB_X = [1.0, 0.9986, 0.9954, 0.99, 0.9822, 0.973, 0.96, 0.9427, 0.9216, 0.8962, 0.8679, 0.835, 0.7986, 0.7597, 0.7186, 0.6732, 0.6213, 0.5722, 0.5322];
+  const ROB_Y = [0.0, 0.062, 0.124, 0.186, 0.248, 0.31, 0.372, 0.434, 0.4958, 0.5571, 0.6176, 0.6769, 0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0];
+  function normLon180(lon) {
+    if (!Number.isFinite(lon)) return 0;
+    let v = ((lon + 180) % 360 + 360) % 360 - 180;
+    if (v === -180 && lon > 0) v = 180;
+    return v;
+  }
+  function robInterp(tbl, absLat) {
+    const clamped = Math.min(90, Math.max(0, absLat));
+    const idxF = clamped / 5;
+    const i = Math.min(17, Math.floor(idxF));
+    const t = idxF - i;
+    return tbl[i] + t * (tbl[i + 1] - tbl[i]);
+  }
+  function geoUnproject(geo, x, y) {
+    if (!geo || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const p = geo.projection_name || "robinson";
+    const cLon = Number.isFinite(geo.center_lon) ? geo.center_lon : 0;
+    const cLat = Number.isFinite(geo.center_lat) ? geo.center_lat : 0;
+    const RAD2DEG = 180 / Math.PI;
+    let lon = null, lat = null, ownCenter = false;
+    if (p === "plate_carree") {
+      if (Math.abs(x) <= 180.001 && Math.abs(y) <= 90.001) {
+        lon = normLon180(x);
+        lat = Math.min(90, Math.max(-90, y));
+      }
+    } else if (p === "mercator") {
+      if (Math.abs(x) <= Math.PI + 1e-6) {
+        lat = (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * RAD2DEG;
+        if (Math.abs(lat) <= 85.01) {
+          lon = normLon180(x * RAD2DEG);
+          lat = Math.min(85, Math.max(-85, lat));
+        } else { lat = null; }
+      }
+    } else if (p === "robinson") {
+      if (Math.abs(y) <= 1.3523 + 1e-5) {
+        const ty = Math.min(1, Math.max(0, Math.abs(y) / 1.3523));
+        let lo = 0, hi = 90;
+        for (let k = 0; k < 32; k++) {
+          const mid = 0.5 * (lo + hi);
+          if (robInterp(ROB_Y, mid) < ty) lo = mid; else hi = mid;
+        }
+        const absLat = 0.5 * (lo + hi);
+        const xf = robInterp(ROB_X, absLat);
+        const lonR = x / (0.8487 * xf);
+        if (Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = y === 0 ? 0 : Math.sign(y) * absLat;
+        }
+      }
+    } else if (p === "mollweide") {
+      const s2 = Math.SQRT2;
+      if (Math.abs(y) <= s2 + 1e-5) {
+        const th = Math.asin(Math.min(1, Math.max(-1, y / s2)));
+        const ct = Math.cos(th);
+        const lonR = Math.abs(ct) < 1e-9 ? (Math.abs(x) < 1e-4 ? 0 : NaN) : (x * Math.PI / (2 * s2 * ct));
+        if (Number.isFinite(lonR) && Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = Math.asin(Math.min(1, Math.max(-1, (2 * th + Math.sin(2 * th)) / Math.PI))) * RAD2DEG;
+        }
+      }
+    } else if (p === "equal_earth") {
+      const a1 = 1.340264, a2 = -0.081106, a3 = 0.000893, a4 = 0.003796;
+      const ymax = (Math.PI / 3) * (a1 + a2 * Math.pow(Math.PI / 3, 2) + Math.pow(Math.PI / 3, 6) * (a3 + a4 * Math.pow(Math.PI / 3, 2)));
+      if (Math.abs(y) <= ymax + 1e-5) {
+        let th = Math.min(Math.PI / 3, Math.max(-Math.PI / 3, y / a1));
+        for (let k = 0; k < 16; k++) {
+          const t2 = th * th, t6 = t2 * t2 * t2;
+          const f = th * (a1 + a2 * t2 + t6 * (a3 + a4 * t2)) - y;
+          const df = a1 + 3 * a2 * t2 + t6 * (7 * a3 + 9 * a4 * t2);
+          th = Math.min(Math.PI / 3, Math.max(-Math.PI / 3, th - f / df));
+        }
+        const t2 = th * th, t6 = t2 * t2 * t2;
+        const denom = 3 * (a1 + 3 * a2 * t2 + t6 * (7 * a3 + 9 * a4 * t2));
+        const lonR = x * denom / (2 * Math.sqrt(3) * Math.cos(th));
+        if (Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = Math.asin(Math.min(1, Math.max(-1, (2 / Math.sqrt(3)) * Math.sin(th)))) * RAD2DEG;
+        }
+      }
+    } else if (p === "hammer") {
+      const z2 = 1 - Math.pow(0.25 * x, 2) - Math.pow(0.5 * y, 2);
+      if (z2 >= -1e-5) {
+        const z = Math.sqrt(Math.max(0, z2));
+        const lonR = 2 * Math.atan2(z * x, 2 * (2 * z * z - 1));
+        if (Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = Math.asin(Math.min(1, Math.max(-1, z * y))) * RAD2DEG;
+        }
+      }
+    } else if (p === "sinusoidal") {
+      if (Math.abs(y) <= Math.PI / 2 + 1e-5) {
+        const lr = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, y));
+        const cl = Math.cos(lr);
+        const lonR = Math.abs(cl) < 1e-9 ? (Math.abs(x) < 1e-4 ? 0 : NaN) : (x / cl);
+        if (Number.isFinite(lonR) && Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = lr * RAD2DEG;
+        }
+      }
+    } else if (p === "eckert_iv") {
+      const cx = 2 / Math.sqrt(Math.PI * (4 + Math.PI));
+      const cy = 2 * Math.sqrt(Math.PI / (4 + Math.PI));
+      if (Math.abs(y) <= cy + 1e-5) {
+        const th = Math.asin(Math.min(1, Math.max(-1, y / cy)));
+        const lonR = x / (cx * (1 + Math.cos(th)));
+        if (Math.abs(lonR) <= Math.PI + 1e-5) {
+          lon = normLon180(lonR * RAD2DEG);
+          lat = Math.asin(Math.min(1, Math.max(-1, (th + Math.sin(th) * Math.cos(th) + 2 * Math.sin(th)) / (2 + Math.PI / 2)))) * RAD2DEG;
+        }
+      }
+    } else if (p === "orthographic") {
+      ownCenter = true;
+      const rho = Math.hypot(x, y);
+      if (rho <= 1 + 1e-5) {
+        if (rho < 1e-12) {
+          lon = normLon180(cLon);
+          lat = Math.min(90, Math.max(-90, cLat));
+        } else {
+          const c = Math.asin(Math.min(1, rho));
+          const sc = Math.sin(c), cc = Math.cos(c);
+          const s0 = Math.sin(cLat * Math.PI / 180), c0 = Math.cos(cLat * Math.PI / 180);
+          lat = Math.asin(Math.min(1, Math.max(-1, cc * s0 + (y * sc * c0) / rho))) * RAD2DEG;
+          lon = normLon180(cLon + Math.atan2(x * sc, rho * c0 * cc - y * s0 * sc) * RAD2DEG);
+        }
+      }
+    } else if (p === "north_polar_stereo") {
+      ownCenter = true;
+      const r = Math.hypot(x, y);
+      const l = 90 - 2 * Math.atan(r) * RAD2DEG;
+      if (l >= -1e-5) {
+        lon = normLon180(cLon + (r < 1e-12 ? 0 : Math.atan2(x, -y) * RAD2DEG));
+        lat = Math.min(90, Math.max(0, l));
+      }
+    } else if (p === "south_polar_stereo") {
+      ownCenter = true;
+      const r = Math.hypot(x, y);
+      const l = -90 + 2 * Math.atan(r) * RAD2DEG;
+      if (l <= 1e-5) {
+        lon = normLon180(cLon + (r < 1e-12 ? 0 : Math.atan2(x, y) * RAD2DEG));
+        lat = Math.min(0, Math.max(-90, l));
+      }
+    }
+    if (lon === null || lat === null || !Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    if (!ownCenter && cLon !== 0) lon = normLon180(lon + cLon);
+    return { lon: lon, lat: lat };
+  }
+  function fmtDeg(val, posHem, negHem, dms) {
+    const hem = val >= 0 ? posHem : negHem;
+    const av = Math.abs(val);
+    if (dms) {
+      const d = Math.floor(av);
+      const mf = (av - d) * 60;
+      const m = Math.floor(mf);
+      const s = Math.round((mf - m) * 60);
+      return d + "\u00b0" + pad2(m) + "'" + pad2(s) + "\"" + hem;
+    }
+    return av.toFixed(2) + "\u00b0" + hem;
+  }
+  function fmtLonLat(lon, lat, dms) {
+    return fmtDeg(lat, "N", "S", dms) + ", " + fmtDeg(lon, "E", "W", dms);
+  }
+  function geoVisibleBounds(ax, b) {
+    if (!ax || !ax.geo || !b) return null;
+    const pts = [
+      geoUnproject(ax.geo, b.xlim[0], b.ylim[0]),
+      geoUnproject(ax.geo, b.xlim[1], b.ylim[0]),
+      geoUnproject(ax.geo, b.xlim[0], b.ylim[1]),
+      geoUnproject(ax.geo, b.xlim[1], b.ylim[1]),
+      geoUnproject(ax.geo, 0.5 * (b.xlim[0] + b.xlim[1]), 0.5 * (b.ylim[0] + b.ylim[1]))
+    ].filter(Boolean);
+    if (!pts.length) return null;
+    let lonMin = Infinity, lonMax = -Infinity, latMin = Infinity, latMax = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].lon < lonMin) lonMin = pts[i].lon;
+      if (pts[i].lon > lonMax) lonMax = pts[i].lon;
+      if (pts[i].lat < latMin) latMin = pts[i].lat;
+      if (pts[i].lat > latMax) latMax = pts[i].lat;
+    }
+    return { lonlim: [lonMin, lonMax], latlim: [latMin, latMax] };
+  }
+  function computeTaylorReadout(ax, dx, dy) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+    const std = Math.hypot(dx, dy);
+    const corr = std > 1e-12 ? Math.min(1, Math.max(-1, dx / std)) : 1;
+    const thetaDeg = Math.acos(corr) * 180 / Math.PI;
+    const refStd = (ax && ax.taylor && Number.isFinite(ax.taylor.ref_std) && ax.taylor.ref_std > 0) ? ax.taylor.ref_std : null;
+    const rmsd = refStd !== null ? Math.sqrt(Math.max(0, std * std + refStd * refStd - 2 * std * refStd * corr)) : null;
+    return { std: std, corr: corr, thetaDeg: thetaDeg, rmsd: rmsd };
   }
 
   function sourcePointIdx(ser, i) {
@@ -256,8 +456,10 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           best = {
             series: ser,
             pointIdx: sourcePointIdx(ser, i),
+            rawIdx: i,
             x: pts[i][0],
             y: pts[i][1],
+            lonlat: (ser.lonlat && ser.lonlat[i]) ? ser.lonlat[i] : null,
             sx: ax.xscale,
             sy: ax.yscale,
             spx: spx,
@@ -277,18 +479,28 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const sy0 = (p.y - v.ty) / v.zy;
     const dataPt = svg0ToData(ax, sx0, sy0);
     const best = findNearest2dPoint(ax, p.x, p.y, 26);
-    dispatchPlotatoEvent("plotato:click", {
+    const outX = best ? best.x : dataPt.x;
+    const outY = best ? best.y : dataPt.y;
+    const detail = {
       container_id: meta.container_id,
       axes_id: ax.axes_id,
-      x: best ? best.x : dataPt.x,
-      y: best ? best.y : dataPt.y,
+      x: outX,
+      y: outY,
       data_x: dataPt.x,
       data_y: dataPt.y,
       snapped: !!best,
       series_idx: best ? best.series.series_idx : null,
       point_idx: best ? best.pointIdx : null,
       label: best ? (best.series.label || null) : null
-    });
+    };
+    if (ax.projection === "geo" && ax.geo) {
+      const ll = (best && best.lonlat) ? { lon: best.lonlat[0], lat: best.lonlat[1] } : geoUnproject(ax.geo, dataPt.x, dataPt.y);
+      if (ll) { detail.lon = ll.lon; detail.lat = ll.lat; }
+    } else if (ax.projection === "taylor") {
+      const tr = computeTaylorReadout(ax, outX, outY);
+      if (tr) { detail.std = tr.std; detail.corr = tr.corr; if (tr.rmsd !== null) detail.rmsd = tr.rmsd; }
+    }
+    dispatchPlotatoEvent("plotato:click", detail);
   }
 
   function pointInPolygon(px, py, poly) {
@@ -1578,6 +1790,14 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const p1 = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
     const isZoomed = Math.abs(v.zx - 1) > 1e-3 || Math.abs(v.zy - 1) > 1e-3 || Math.abs(v.tx) > 0.1 || Math.abs(v.ty) > 0.1;
     if (isZoomed) {
+      if (ax.projection === "geo" && ax.geo) {
+        const gb = geoVisibleBounds(ax, { xlim: [p0.x, p1.x], ylim: [p0.y, p1.y] });
+        if (gb) {
+          const dms = !!ax.geo.dms;
+          statusEl.textContent = "lat: [" + fmtDeg(gb.latlim[0], "N", "S", dms) + ", " + fmtDeg(gb.latlim[1], "N", "S", dms) + "]  lon: [" + fmtDeg(gb.lonlim[0], "E", "W", dms) + ", " + fmtDeg(gb.lonlim[1], "E", "W", dms) + "] (" + v.zx.toFixed(1) + "x)";
+          return;
+        }
+      }
       statusEl.textContent = "x: [" + fmtVal(p0.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(p1.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + "]  y: [" + fmtVal(p0.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + ", " + fmtVal(p1.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + "] (" + v.zx.toFixed(1) + "x)";
     } else {
       statusEl.textContent = defaultHint;
@@ -1645,7 +1865,17 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         const d = Math.hypot(spx - p.x, spy - p.y);
         if (d < bestDist) {
           bestDist = d;
-          best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.xscale, sy: ax.yscale, spx: spx, spy: spy };
+          best = {
+            series: ser,
+            pointIdx: sourcePointIdx(ser, i),
+            x: pts[i][0],
+            y: pts[i][1],
+            lonlat: (ser.lonlat && ser.lonlat[i]) ? ser.lonlat[i] : null,
+            sx: ax.xscale,
+            sy: ax.yscale,
+            spx: spx,
+            spy: spy
+          };
         }
       }
     }
@@ -1695,16 +1925,35 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       }
     }
 
+    const geoCursor = (ax.projection === "geo" && ax.geo) ? geoUnproject(ax.geo, dataPt.x, dataPt.y) : null;
+    const geoBest = (best && best.lonlat) ? { lon: best.lonlat[0], lat: best.lonlat[1] } : null;
+    const taylorCursor = (ax.projection === "taylor") ? computeTaylorReadout(ax, dataPt.x, dataPt.y) : null;
+    const taylorBest = (ax.projection === "taylor" && best) ? computeTaylorReadout(ax, best.x, best.y) : null;
+
     if (tooltip) {
       let html = "";
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
-        html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
-          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset)) + ", " + escapeHtml(fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset)) + ")</div>";
+        if (geoBest) {
+          html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
+            escapeHtml(lbl) + "</b>: " + escapeHtml(fmtLonLat(geoBest.lon, geoBest.lat, !!(ax.geo && ax.geo.dms))) + "</div>";
+        } else if (taylorBest) {
+          html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
+            escapeHtml(lbl) + "</b>: R=" + taylorBest.corr.toFixed(3) + ", std=" + fmtVal(taylorBest.std, ax.xscale) +
+            (taylorBest.rmsd !== null ? (", RMSD=" + fmtVal(taylorBest.rmsd, ax.xscale)) : "") + "</div>";
+        } else {
+          html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
+            escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset)) + ", " + escapeHtml(fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset)) + ")</div>";
+        }
       }
       if (ax.projection === "polar") {
         const deg = (dataPt.x * 180 / Math.PI).toFixed(1);
         html += "<div><b>\u03b8:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " rad (" + deg + "\u00b0) &nbsp;<b>r:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
+      } else if (ax.projection === "geo" && geoCursor) {
+        html += "<div><b>lat/lon:</b> " + escapeHtml(fmtLonLat(geoCursor.lon, geoCursor.lat, !!(ax.geo && ax.geo.dms))) + "</div>";
+      } else if (ax.projection === "taylor" && taylorCursor) {
+        html += "<div><b>R:</b> " + taylorCursor.corr.toFixed(3) + " &nbsp;<b>std:</b> " + escapeHtml(fmtVal(taylorCursor.std, ax.xscale)) +
+          (taylorCursor.rmsd !== null ? (" &nbsp;<b>RMSD:</b> " + escapeHtml(fmtVal(taylorCursor.rmsd, ax.xscale))) : "") + "</div>";
       } else {
         html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset)) + "</div>";
       }
@@ -1730,13 +1979,48 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     if (statusEl) {
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
-        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset) + ")";
+        if (geoBest) {
+          statusEl.textContent = lbl + " (" + fmtLonLat(geoBest.lon, geoBest.lat, !!(ax.geo && ax.geo.dms)) + ")";
+        } else if (taylorBest) {
+          statusEl.textContent = lbl + " (R=" + taylorBest.corr.toFixed(3) + ", std=" + fmtVal(taylorBest.std, ax.xscale) + (taylorBest.rmsd !== null ? (", RMSD=" + fmtVal(taylorBest.rmsd, ax.xscale)) : "") + ")";
+        } else {
+          statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset) + ")";
+        }
       } else if (ax.projection === "polar") {
         statusEl.textContent = "\u03b8=" + (dataPt.x * 180 / Math.PI).toFixed(1) + "\u00b0, r=" + fmtVal(dataPt.y, ax.yscale);
+      } else if (ax.projection === "geo" && geoCursor) {
+        statusEl.textContent = fmtLonLat(geoCursor.lon, geoCursor.lat, !!(ax.geo && ax.geo.dms));
+      } else if (ax.projection === "taylor" && taylorCursor) {
+        statusEl.textContent = "R=" + taylorCursor.corr.toFixed(3) + ", std=" + fmtVal(taylorCursor.std, ax.xscale) + (taylorCursor.rmsd !== null ? (", RMSD=" + fmtVal(taylorCursor.rmsd, ax.xscale)) : "");
       } else {
         statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", y=" + fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset);
       }
     }
+    const hoverDetail = {
+      container_id: meta.container_id,
+      axes_id: ax.axes_id,
+      projection: ax.projection,
+      x: best ? best.x : dataPt.x,
+      y: best ? best.y : dataPt.y,
+      data_x: dataPt.x,
+      data_y: dataPt.y,
+      snapped: !!best,
+      series_idx: best ? best.series.series_idx : null,
+      point_idx: best ? (best.pointIdx != null ? best.pointIdx : null) : null,
+      label: best ? (best.series.label || null) : null
+    };
+    if (geoBest || geoCursor) {
+      const g = geoBest || geoCursor;
+      hoverDetail.lon = g.lon;
+      hoverDetail.lat = g.lat;
+    }
+    if (taylorBest || taylorCursor) {
+      const t = taylorBest || taylorCursor;
+      hoverDetail.std = t.std;
+      hoverDetail.corr = t.corr;
+      if (t.rmsd !== null) hoverDetail.rmsd = t.rmsd;
+    }
+    dispatchPlotatoEvent("plotato:hover", hoverDetail);
     return true;
   }
 
@@ -2759,12 +3043,22 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     controllers3d.push({
       axesId: ax.axes_id,
       reset: reset3d,
+      setCamera: function(elevDeg, azimDeg, dist) {
+        if (Number.isFinite(elevDeg)) state.elev = Math.max(-89.9, Math.min(89.9, elevDeg));
+        if (Number.isFinite(azimDeg)) state.azim = azimDeg;
+        if (Number.isFinite(dist) && dist > 0.1) state.dist = Math.max(0.5, Math.min(20.0, dist));
+        scheduleRender3d();
+        emitCamera3d(false);
+      },
+      getCamera: function() {
+        return { elev: state.elev, azim: state.azim, dist: state.dist };
+      },
       zoom: function(factor) {
         state.dist = Math.max(1.0, Math.min(8.0, state.dist / factor));
         scheduleRender3d();
         emitCamera3d(false);
         if (statusEl && all2dAxes.length === 0) {
-          statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+          statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " - elev: " + state.elev.toFixed(1) + "\u00b0, azim: " + state.azim.toFixed(1) + "\u00b0, dist: " + state.dist.toFixed(2);
         }
       },
       render: function() {
@@ -3091,13 +3385,27 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     disposers.length = 0;
     if (root.dataset) root.dataset.plotatoEmbedInit = "0";
   }
+  root.__plotatoSetCamera3d = function(axesId, elevDeg, azimDeg, dist) {
+    for (let i = 0; i < controllers3d.length; i++) {
+      if (controllers3d[i].axesId === axesId) {
+        controllers3d[i].setCamera(elevDeg, azimDeg, dist);
+        return true;
+      }
+    }
+    return false;
+  };
   root.__plotatoGetState = function() {
     const views = {};
     for (const [id, v] of view2d.entries()) {
       views[id] = { zx: v.zx, zy: v.zy, tx: v.tx, ty: v.ty };
     }
+    const cameras3d = {};
+    for (let i = 0; i < controllers3d.length; i++) {
+      cameras3d[controllers3d[i].axesId] = controllers3d[i].getCamera();
+    }
     return {
       views: views,
+      cameras3d: cameras3d,
       crosshairEnabled: crosshairEnabled,
       boxZoomMode: boxZoomMode,
       boxSelectMode: boxSelectMode,
@@ -3128,6 +3436,13 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           v.zx = sv.zx; v.zy = sv.zy; v.tx = sv.tx; v.ty = sv.ty;
           apply2dTransform(id);
         }
+      }
+    }
+    if (st.cameras3d && typeof st.cameras3d === "object") {
+      for (const k in st.cameras3d) {
+        const id = Number(k);
+        const cam = st.cameras3d[k];
+        if (cam) root.__plotatoSetCamera3d(id, cam.elev, cam.azim, cam.dist);
       }
     }
   };

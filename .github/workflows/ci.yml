@@ -28,6 +28,7 @@ jobs:
       fmt: ${{ steps.filter.outputs.fmt }}
       version: ${{ steps.filter.outputs.version }}
       rust: ${{ steps.filter.outputs.rust }}
+      wasm: ${{ steps.filter.outputs.wasm }}
       python: ${{ steps.filter.outputs.python }}
       julia: ${{ steps.filter.outputs.julia }}
       r: ${{ steps.filter.outputs.r }}
@@ -40,6 +41,7 @@ jobs:
           filters: |
             fmt:
               - 'crates/**'
+              - 'packages/plotato-wasm/**'
               - 'python/**'
               - 'tests/python/**'
               - 'scripts/**'
@@ -58,6 +60,17 @@ jobs:
               - '.github/workflows/release.yml'
             rust:
               - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+            wasm:
+              - 'crates/plotato-wasm/**'
+              - 'crates/plotato-core/**'
+              - 'crates/plotato-layout/**'
+              - 'crates/plotato-export-svg/**'
+              - 'crates/plotato-geo/**'
+              - 'crates/plotato-style/**'
+              - 'packages/plotato-wasm/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/ci.yml'
@@ -122,7 +135,9 @@ jobs:
           args: check --select E9,F63,F7,F82
           src: python/plotato/ tests/python/ scripts/
       - name: Check embedded JS syntax (node --check)
-        run: node --check crates/plotato-wasm/src/embed.js
+        run: |
+          node --check crates/plotato-wasm/src/embed.js
+          node --check packages/plotato-wasm/src/index.js
 
   # ---------------------------------------------------------------------------
   # 0b. Version manifest consistency (Cargo, PyPI, Julia, CITATION, website)
@@ -196,7 +211,7 @@ jobs:
       - name: Verify zero wgpu dependency in --no-default-features cargo tree
         run: |
           set -euo pipefail
-          for pkg in plotato-render-wgpu plotato plotato-ffi plotato-mcp plotato-py; do
+          for pkg in plotato-render-wgpu plotato plotato-ffi plotato-mcp plotato-py plotato-wasm; do
             if cargo tree -p "$pkg" --no-default-features --prefix none | grep -q '^wgpu '; then
               echo "ERROR: wgpu leaked into $pkg --no-default-features!" >&2
               exit 1
@@ -249,6 +264,30 @@ jobs:
             echo "ERROR: R CMD check produced warnings." >&2
             exit 1
           fi
+
+  # ---------------------------------------------------------------------------
+  # 1d. WebAssembly compile check and @plotato/wasm package unit tests
+  # ---------------------------------------------------------------------------
+  wasm:
+    name: WebAssembly target & @plotato/wasm tests
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.wasm == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check plotato-wasm for wasm32-unknown-unknown
+        run: cargo check --target wasm32-unknown-unknown -p plotato-wasm
+      - name: Run plotato-wasm native unit tests
+        run: cargo test -p plotato-wasm
+      - name: Run @plotato/wasm JS wrapper tests
+        run: npm --prefix packages/plotato-wasm test
 
   # ---------------------------------------------------------------------------
   # 2. Python PyO3 bindings & UltraPlot compatibility suite

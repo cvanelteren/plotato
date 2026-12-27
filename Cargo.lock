@@ -4129,6 +4129,7 @@ dependencies = [
 name = "plotato-wasm"
 version = "0.6.0"
 dependencies = [
+ "js-sys",
  "plotato-core",
  "plotato-export-svg",
  "plotato-geo",
