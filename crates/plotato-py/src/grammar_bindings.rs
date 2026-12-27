@@ -19,7 +19,8 @@ const ARROW_STREAM_CAPSULE_NAME: &CStr = c"arrow_array_stream";
 
 /// Try to ingest a Python tabular object via the Apache Arrow PyCapsule C Stream protocol
 /// (`obj.__arrow_c_stream__()`). Returns `Ok(Some(Table))` when supported, `Ok(None)` when
-/// the object does not expose `__arrow_c_stream__` or fails with an unsupported Arrow dtype.
+/// the object does not expose `__arrow_c_stream__` or fails to produce a valid capsule, and
+/// propagates the Arrow error once a valid `'arrow_array_stream'` capsule has been obtained.
 fn try_table_from_arrow_c_stream(obj: &Bound<'_, PyAny>) -> PyResult<Option<Table>> {
     let has_stream = obj.hasattr("__arrow_c_stream__")?;
     if !has_stream {
@@ -42,10 +43,9 @@ fn try_table_from_arrow_c_stream(obj: &Bound<'_, PyAny>) -> PyResult<Option<Tabl
     if stream_ptr.is_null() {
         return Ok(None);
     }
-    match unsafe { Table::from_arrow_c_stream(stream_ptr) } {
-        Ok(tbl) => Ok(Some(tbl)),
-        Err(_) => Ok(None),
-    }
+    unsafe { Table::from_arrow_c_stream(stream_ptr) }
+        .map(Some)
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 fn extract_column_from_py(obj: &Bound<'_, PyAny>) -> PyResult<Column> {

@@ -373,9 +373,17 @@ class _AxesGuidesMixin:
             )
         else:
             ann_idx_before: int | None = None
-            if blended_record is not None and hasattr(self._handle, "to_json"):
+            if blended_record is not None and (
+                hasattr(self._handle, "spec_meta_json")
+                or hasattr(self._handle, "to_json")
+            ):
                 try:
-                    spec_doc = json.loads(self._handle.to_json())
+                    raw_json = (
+                        self._handle.spec_meta_json()
+                        if hasattr(self._handle, "spec_meta_json")
+                        else self._handle.to_json()
+                    )
+                    spec_doc = json.loads(raw_json)
                     from .annotate_helpers import _find_axes_spec_entry
 
                     ax_sp = _find_axes_spec_entry(spec_doc, int(target_ax_obj._id))
@@ -781,9 +789,16 @@ class _AxesGuidesMixin:
             return self
 
         ann_idx_before: int | None = None
-        if blended_record is not None and hasattr(self._handle, "to_json"):
+        if blended_record is not None and (
+            hasattr(self._handle, "spec_meta_json") or hasattr(self._handle, "to_json")
+        ):
             try:
-                spec_doc = json.loads(self._handle.to_json())
+                raw_json = (
+                    self._handle.spec_meta_json()
+                    if hasattr(self._handle, "spec_meta_json")
+                    else self._handle.to_json()
+                )
+                spec_doc = json.loads(raw_json)
                 from .annotate_helpers import _find_axes_spec_entry
 
                 ax_sp = _find_axes_spec_entry(spec_doc, int(direct_target_ax._id))
@@ -1681,7 +1696,7 @@ class _AxesGuidesMixin:
         if entries is None and isinstance(handle_kw, Mapping) and handle_kw:
             # Materialize series entries from Rust spec so handle_kw overrides (e.g. marker='d') apply
             try:
-                spec_doc = json.loads(self._handle.to_json())
+                spec_doc = json.loads(self._handle.spec_meta_json())
                 ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
                 if ax_d is not None:
                     mat_entries: list[dict[str, Any]] = []

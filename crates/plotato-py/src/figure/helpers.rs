@@ -369,7 +369,7 @@ impl FigureHandle {
         None
     }
 
-    pub(super) fn axes_mut_recursive(ax: &mut AxesSpec, id: usize) -> Option<&mut AxesSpec> {
+    pub(crate) fn axes_mut_recursive(ax: &mut AxesSpec, id: usize) -> Option<&mut AxesSpec> {
         if ax.id == id {
             return Some(ax);
         }
@@ -1044,7 +1044,7 @@ pub fn py_compute_beeswarm_offsets(
     point_radius: f64,
 ) -> PyResult<Py<PyAny>> {
     let vals = extract_1d_f64(values)?;
-    let offsets = core_compute_beeswarm_offsets(&vals, max_width, point_radius);
+    let offsets = py.detach(|| core_compute_beeswarm_offsets(&vals, max_width, point_radius));
     Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
 }
 
@@ -1058,7 +1058,8 @@ pub fn py_compute_beeswarm_offsets_elliptical(
     seed: u64,
 ) -> PyResult<Py<PyAny>> {
     let vals = extract_1d_f64(values)?;
-    let offsets = core_compute_beeswarm_offsets_elliptical(&vals, half_width, rx, ry, seed);
+    let offsets =
+        py.detach(|| core_compute_beeswarm_offsets_elliptical(&vals, half_width, rx, ry, seed));
     Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
 }
 
@@ -1153,16 +1154,19 @@ pub fn py_compute_sankey_layout(
         smooth_steps,
         ..SankeyConfig::default()
     };
-    let explicit_node_refs: Option<Vec<&str>> = explicit_nodes
-        .as_ref()
-        .map(|v| v.iter().map(String::as_str).collect());
-    let layout = core_compute_sankey_layout(
-        &flows,
-        &cfg,
-        explicit_node_refs.as_deref(),
-        explicit_layers.as_ref(),
-    )
-    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let layout = py
+        .detach(|| {
+            let explicit_node_refs: Option<Vec<&str>> = explicit_nodes
+                .as_ref()
+                .map(|v| v.iter().map(String::as_str).collect());
+            core_compute_sankey_layout(
+                &flows,
+                &cfg,
+                explicit_node_refs.as_deref(),
+                explicit_layers.as_ref(),
+            )
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
 
     let out = PyDict::new(py);
     let py_nodes = PyList::empty(py);
@@ -1230,7 +1234,8 @@ pub fn py_compute_curved_quiver(
         arrow_size,
         ..CurvedQuiverConfig::default()
     };
-    let result = core_compute_curved_quiver(&x_vec, &y_vec, &u_vec, &v_vec, &cfg)
+    let result = py
+        .detach(|| core_compute_curved_quiver(&x_vec, &y_vec, &u_vec, &v_vec, &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
 
     let out = PyDict::new(py);

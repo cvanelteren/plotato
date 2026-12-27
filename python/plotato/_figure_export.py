@@ -1070,7 +1070,7 @@ class _FigureExportMixin:
         """Reconcile Python Axes wrapper state from the authoritative native JSON spec."""
         if parsed is None:
             try:
-                parsed = json.loads(self._handle.to_json())
+                parsed = json.loads(self._handle.spec_meta_json())
             except Exception:
                 return
         if not isinstance(parsed, dict):
@@ -1622,7 +1622,7 @@ class _FigureExportMixin:
         """Reconstruct internal backing canvas flags, positioned `add_axes`, and
         full-figure artist overlay wrappers from the authoritative native spec."""
         if parsed is None:
-            parsed = json.loads(self._handle.to_json())
+            parsed = json.loads(self._handle.spec_meta_json())
         axes_specs = parsed.get("axes") or []
         reconstructed: dict[int, Axes] = {}
 
@@ -1698,10 +1698,9 @@ class _FigureExportMixin:
         return reconstructed
 
     @classmethod
-    def from_json(cls, json_str: str) -> Figure:
-        """Deserialize a `Figure` from a JSON `FigureSpec` string."""
-        handle = FigureHandle.from_json(json_str)
-        parsed = json.loads(json_str)
+    def _from_handle(cls, handle: FigureHandle) -> Figure:
+        """Wrap a native Rust `FigureHandle` into a live Python `Figure` using metadata-only JSON."""
+        parsed = json.loads(handle.spec_meta_json())
         grid = parsed.get("grid", {})
         nrows = int(grid.get("nrows", 1))
         ncols = int(grid.get("ncols", 1))
@@ -1727,6 +1726,17 @@ class _FigureExportMixin:
             fig._live_axes_wrappers.add(ax)
 
         fig._reconstruct_figure_roles_from_spec(parsed)
+        return fig
+
+    @classmethod
+    def from_json(cls, json_str: str) -> Figure:
+        """Deserialize a `Figure` from a JSON `FigureSpec` string."""
+        handle = FigureHandle.from_json(json_str)
+        fig = cls._from_handle(handle)
+        if '"text_mode"' in json_str:
+            fig._text_mode_explicit = True
+        if '"typst_preamble"' in json_str:
+            fig._typst_preamble_explicit = True
         return fig
 
     def text(

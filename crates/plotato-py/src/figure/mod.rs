@@ -6539,10 +6539,34 @@ impl FigureHandle {
         self.impl_patch_series_data(axes_id, series_idx, x, y, z)
     }
 
+    /// Fast direct in-place mutation of `PatchSpec::Polygon` points or `PatchSpec::Arrow`
+    /// coordinates without JSON serialization round-trips.
+    #[pyo3(signature = (axes_id, patch_idx, points = None, arrow_xy = None, arrow_xytext = None))]
+    pub fn patch_patch_geometry(
+        &mut self,
+        axes_id: usize,
+        patch_idx: usize,
+        points: Option<&Bound<'_, PyAny>>,
+        arrow_xy: Option<(f64, f64)>,
+        arrow_xytext: Option<(f64, f64)>,
+    ) -> PyResult<()> {
+        self.impl_patch_patch_geometry(axes_id, patch_idx, points, arrow_xy, arrow_xytext)
+    }
+
     pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| spec.to_json().map_err(|e| e.to_string()))
             .map_err(PyRuntimeError::new_err)
+    }
+
+    /// Read-only metadata-only JSON representation of the figure specification with all
+    /// series data arrays stripped empty while preserving exact axes/series ordering, indices,
+    /// styling, config, theme, grid, patches, annotations, and guides.
+    ///
+    /// Tagged with `"__plotato_meta_only__": true`, which `from_json` and `restore_from_json`
+    /// reject so stripped payloads can never overwrite live figure data.
+    pub fn spec_meta_json(&self, py: Python<'_>) -> PyResult<String> {
+        self.impl_spec_meta_json(py)
     }
 
     pub fn clone_handle(&self) -> Self {
@@ -6614,6 +6638,7 @@ impl FigureHandle {
     pub fn from_json(py: Python<'_>, json: &str) -> PyResult<Self> {
         let spec = py
             .detach(|| {
+                export_compose::reject_meta_only_spec(json)?;
                 let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
                 spec.validate().map_err(|e| e.to_string())?;
                 Ok::<FigureSpec, String>(spec)
@@ -6760,6 +6785,7 @@ impl FigureHandle {
     pub fn restore_from_json(&mut self, py: Python<'_>, json: &str) -> PyResult<()> {
         let spec = py
             .detach(|| {
+                export_compose::reject_meta_only_spec(json)?;
                 let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
                 spec.validate().map_err(|e| e.to_string())?;
                 Ok::<FigureSpec, String>(spec)
