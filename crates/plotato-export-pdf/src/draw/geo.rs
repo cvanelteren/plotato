@@ -114,6 +114,9 @@ pub(super) fn render_axes_geo(
                     &ax.series[idx],
                     projection,
                     center_lon,
+                    cfg.lonlim,
+                    cfg.latlim,
+                    cfg.boundinglat,
                     &mapper,
                     &ax.config.color_norm,
                     ax.config.hatch,
@@ -293,6 +296,9 @@ pub(super) fn render_axes_geo(
                     &ax.series[idx],
                     projection,
                     center_lon,
+                    cfg.lonlim,
+                    cfg.latlim,
+                    cfg.boundinglat,
                     &mapper,
                     &ax.config.color_norm,
                     ax.config.hatch,
@@ -1036,187 +1042,4 @@ pub(super) fn orthographic_clip_polyline(
         segs.push(cur);
     }
     segs
-}
-
-#[inline]
-pub(super) fn geo_local_tangent(
-    lon: f64,
-    lat: f64,
-    sx: f64,
-    sy: f64,
-    projection: GeoProjection,
-    center_lon: f64,
-    mapper: &DataMapper2D<'_>,
-) -> ([f64; 2], [f64; 2]) {
-    let eps = 0.05;
-    let dl = if lon + eps > 180.0 { -eps } else { eps };
-    let da = if lat + eps > 89.5 { -eps } else { eps };
-    let ex_dir = project_lonlat_shifted(lon + dl, lat, projection, center_lon)
-        .and_then(|p| mapper.map_point(p[0], p[1]))
-        .map(|[px, py]| {
-            let sign = dl.signum();
-            let dx = (px - sx) * sign;
-            let dy = (py - sy) * sign;
-            let l = dx.hypot(dy).max(1e-9);
-            [dx / l, dy / l]
-        })
-        .unwrap_or([1.0, 0.0]);
-    let ny_dir = project_lonlat_shifted(lon, lat + da, projection, center_lon)
-        .and_then(|p| mapper.map_point(p[0], p[1]))
-        .map(|[px, py]| {
-            let sign = da.signum();
-            let dx = (px - sx) * sign;
-            let dy = (py - sy) * sign;
-            let l = dx.hypot(dy).max(1e-9);
-            [dx / l, dy / l]
-        })
-        .unwrap_or([0.0, -1.0]);
-    (ex_dir, ny_dir)
-}
-
-pub(super) fn project_geo_polyline_with_speeds(
-    pts: &[[f64; 2]],
-    speeds: &[f64],
-    projection: GeoProjection,
-    center_lon: f64,
-) -> Vec<Vec<([f64; 2], f64)>> {
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        let Some(basis) = OrthoBasis::new(ortho_lon, ortho_lat) else {
-            return Vec::new();
-        };
-        let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
-        let mut cur: Vec<([f64; 2], f64)> = Vec::new();
-        for idx in 0..pts.len().saturating_sub(1) {
-            let [lon0, lat0] = pts[idx];
-            let [lon1, lat1] = pts[idx + 1];
-            let s0 = speeds.get(idx).copied().unwrap_or(0.0);
-            let s1 = speeds.get(idx + 1).copied().unwrap_or(s0);
-            if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-                continue;
-            }
-            let pa = lonlat_to_sphere3d(lon0, lat0, 1.0);
-            let pb = lonlat_to_sphere3d(lon1, lat1, 1.0);
-            let da = OrthoBasis::dot3(pa, basis.view_dir);
-            let db = OrthoBasis::dot3(pb, basis.view_dir);
-            if da >= 0.0 && db >= 0.0 {
-                if cur.is_empty() {
-                    cur.push((basis.project(pa), s0));
-                }
-                cur.push((basis.project(pb), s1));
-            } else if da >= 0.0 && db < 0.0 {
-                if cur.is_empty() {
-                    cur.push((basis.project(pa), s0));
-                }
-                let t = if (da - db).abs() < 1e-15 {
-                    0.5
-                } else {
-                    (da / (da - db)).clamp(0.0, 1.0)
-                };
-                cur.push((
-                    basis.horizon_intersection(pa, da, pb, db),
-                    s0 + t * (s1 - s0),
-                ));
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-            } else if da < 0.0 && db >= 0.0 {
-                cur.clear();
-                let t = if (da - db).abs() < 1e-15 {
-                    0.5
-                } else {
-                    (da / (da - db)).clamp(0.0, 1.0)
-                };
-                cur.push((
-                    basis.horizon_intersection(pa, da, pb, db),
-                    s0 + t * (s1 - s0),
-                ));
-                cur.push((basis.project(pb), s1));
-            } else if cur.len() >= 2 {
-                segs.push(std::mem::take(&mut cur));
-            } else {
-                cur.clear();
-            }
-        }
-        if cur.len() >= 2 {
-            segs.push(cur);
-        }
-        return segs;
-    }
-
-    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax_p - xmin_p).abs().max(1e-6);
-    let jump_y = 0.45 * (ymax_p - ymin_p).abs().max(1e-6);
-    let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
-    let mut cur: Vec<([f64; 2], f64)> = Vec::new();
-    for (idx, &[lon, lat]) in pts.iter().enumerate() {
-        let sp = speeds.get(idx).copied().unwrap_or(0.0);
-        if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
-            if let Some(&(prev, _)) = cur.last()
-                && ((p[0] - prev[0]).abs() > jump_x || (p[1] - prev[1]).abs() > jump_y)
-            {
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-            }
-            cur.push((p, sp));
-        } else if cur.len() >= 2 {
-            segs.push(std::mem::take(&mut cur));
-        } else {
-            cur.clear();
-        }
-    }
-    if cur.len() >= 2 {
-        segs.push(cur);
-    }
-    segs
-}
-
-pub(super) fn draw_geo_stream_arrow(
-    surface: &mut Surface<'_>,
-    mapped: &[[f64; 2]],
-    head_len: f64,
-    head_hw: f64,
-    col: Color,
-    alpha: f32,
-) {
-    if mapped.len() < 2 {
-        return;
-    }
-    let mid = mapped.len() / 2;
-    let [ax, ay] = mapped[mid];
-    let prev = mapped[mid.saturating_sub(1)];
-    let next = mapped[(mid + 1).min(mapped.len() - 1)];
-    let dx = next[0] - prev[0];
-    let dy = next[1] - prev[1];
-    let len = dx.hypot(dy);
-    if len <= 1e-3 || !len.is_finite() {
-        return;
-    }
-    let fa = (col.a * alpha).clamp(0.0, 1.0);
-    if fa <= 0.0 {
-        return;
-    }
-    let ux = dx / len;
-    let uy = dy / len;
-    let perp_x = -uy;
-    let perp_y = ux;
-    let tip = [ax + 0.5 * head_len * ux, ay + 0.5 * head_len * uy];
-    let base_x = ax - 0.5 * head_len * ux;
-    let base_y = ay - 0.5 * head_len * uy;
-    let b1 = [base_x + perp_x * head_hw, base_y + perp_y * head_hw];
-    let b2 = [base_x - perp_x * head_hw, base_y - perp_y * head_hw];
-    fill_stroke_polygon(surface, &[tip, b1, b2], Some(col.with_alpha(fa)), None);
 }

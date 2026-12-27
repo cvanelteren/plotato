@@ -458,6 +458,12 @@ fn compiles_inset_secondary_axis_tricontour_and_barbs_with_typst() {
         alpha: 1.0,
         label: Some("Wind".to_string()),
         zorder: 1,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     ax1.config.secondary_axes.push(SecondaryAxisSpec {
         side: Side::Bottom,

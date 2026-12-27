@@ -110,7 +110,8 @@ fn series_colormap_name(s: &SeriesSpec) -> Option<&str> {
         | SeriesSpec::TriContour { colormap, .. } => Some(colormap.as_str()),
         SeriesSpec::Scatter { colormap, .. }
         | SeriesSpec::Scatter3D { colormap, .. }
-        | SeriesSpec::StreamPlot { colormap, .. } => colormap.as_deref(),
+        | SeriesSpec::StreamPlot { colormap, .. }
+        | SeriesSpec::Barbs { colormap, .. } => colormap.as_deref(),
         _ => None,
     }
 }

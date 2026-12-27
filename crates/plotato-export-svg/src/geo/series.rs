@@ -24,6 +24,9 @@ pub(super) fn render_geo_series(
     series: &SeriesSpec,
     projection: GeoProjection,
     center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
     ax_hatch: HatchPattern,
@@ -347,12 +350,35 @@ pub(super) fn render_geo_series(
             length_pt,
             linewidth,
             alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
             ..
         } => {
             render_geo_barbs(
-                out, x, y, u, v, *color, *length_pt, *linewidth, *alpha, projection, center_lon,
+                out,
+                spec,
+                x,
+                y,
+                u,
+                v,
+                *color,
+                *length_pt,
+                *linewidth,
+                *alpha,
+                *increments,
+                flip_barb.as_ref(),
+                c_values.as_deref(),
+                colormap.as_deref(),
+                *vmin,
+                *vmax,
+                projection,
+                center_lon,
                 mapper,
-            );
+            )?;
         }
         SeriesSpec::StreamPlot {
             x,
@@ -367,6 +393,10 @@ pub(super) fn render_geo_series(
             linewidth,
             arrow_size,
             alpha,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
             ..
         } => {
             render_geo_streamplot(
@@ -384,8 +414,15 @@ pub(super) fn render_geo_series(
                 *linewidth,
                 *arrow_size,
                 *alpha,
+                *vmin,
+                *vmax,
+                *linewidth_range,
+                linewidth_field.as_deref(),
                 projection,
                 center_lon,
+                lonlim,
+                latlim,
+                boundinglat,
                 mapper,
                 theme,
             )?;

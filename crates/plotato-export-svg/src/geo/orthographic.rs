@@ -5,8 +5,8 @@ use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
 use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec};
 use plotato_geo::{
-    GeoProjection, graticule_lines, lonlat_to_sphere3d, project_lonlat_shifted, projection_bounds,
-    world_borders, world_coastlines, world_rivers,
+    GeoProjection, graticule_lines, lonlat_to_sphere3d, world_borders, world_coastlines,
+    world_rivers,
 };
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{Color, MarkerShape, Theme};
@@ -420,116 +420,6 @@ pub fn orthographic_clip_polyline(
     segs
 }
 
-pub(super) fn project_geo_polyline_with_speeds(
-    pts: &[[f64; 2]],
-    speeds: &[f64],
-    projection: GeoProjection,
-    center_lon: f64,
-) -> Vec<Vec<([f64; 2], f64)>> {
-    if let GeoProjection::Orthographic {
-        center_lon: ortho_lon,
-        center_lat: ortho_lat,
-    } = projection
-    {
-        let Some(basis) = OrthoBasis::new(ortho_lon, ortho_lat) else {
-            return Vec::new();
-        };
-        let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
-        let mut cur: Vec<([f64; 2], f64)> = Vec::new();
-        for idx in 0..pts.len().saturating_sub(1) {
-            let [lon0, lat0] = pts[idx];
-            let [lon1, lat1] = pts[idx + 1];
-            let s0 = speeds.get(idx).copied().unwrap_or(0.0);
-            let s1 = speeds.get(idx + 1).copied().unwrap_or(s0);
-            if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-                continue;
-            }
-            let pa = lonlat_to_sphere3d(lon0, lat0, 1.0);
-            let pb = lonlat_to_sphere3d(lon1, lat1, 1.0);
-            let da = OrthoBasis::dot3(pa, basis.view_dir);
-            let db = OrthoBasis::dot3(pb, basis.view_dir);
-            if da >= 0.0 && db >= 0.0 {
-                if cur.is_empty() {
-                    cur.push((basis.project(pa), s0));
-                }
-                cur.push((basis.project(pb), s1));
-            } else if da >= 0.0 && db < 0.0 {
-                if cur.is_empty() {
-                    cur.push((basis.project(pa), s0));
-                }
-                let t = if (da - db).abs() < 1e-15 {
-                    0.5
-                } else {
-                    (da / (da - db)).clamp(0.0, 1.0)
-                };
-                cur.push((
-                    basis.horizon_intersection(pa, da, pb, db),
-                    s0 + t * (s1 - s0),
-                ));
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-            } else if da < 0.0 && db >= 0.0 {
-                cur.clear();
-                let t = if (da - db).abs() < 1e-15 {
-                    0.5
-                } else {
-                    (da / (da - db)).clamp(0.0, 1.0)
-                };
-                cur.push((
-                    basis.horizon_intersection(pa, da, pb, db),
-                    s0 + t * (s1 - s0),
-                ));
-                cur.push((basis.project(pb), s1));
-            } else if cur.len() >= 2 {
-                segs.push(std::mem::take(&mut cur));
-            } else {
-                cur.clear();
-            }
-        }
-        if cur.len() >= 2 {
-            segs.push(cur);
-        }
-        return segs;
-    }
-
-    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
-    let jump_x = 0.45 * (xmax_p - xmin_p);
-    let jump_y = 0.45 * (ymax_p - ymin_p);
-    let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
-    let mut cur: Vec<([f64; 2], f64)> = Vec::new();
-    for (idx, &[lon, lat]) in pts.iter().enumerate() {
-        let sp = speeds.get(idx).copied().unwrap_or(0.0);
-        if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
-            if let Some(&(prev, _)) = cur.last()
-                && ((p[0] - prev[0]).abs() > jump_x || (p[1] - prev[1]).abs() > jump_y)
-            {
-                if cur.len() >= 2 {
-                    segs.push(std::mem::take(&mut cur));
-                } else {
-                    cur.clear();
-                }
-            }
-            cur.push((p, sp));
-        } else if cur.len() >= 2 {
-            segs.push(std::mem::take(&mut cur));
-        } else {
-            cur.clear();
-        }
-    }
-    if cur.len() >= 2 {
-        segs.push(cur);
-    }
-    segs
-}
-
 pub(crate) fn globe_disc_rect(plot_box: Rect) -> Rect {
     let size = plot_box.width.min(plot_box.height).max(0.0);
     let radius_pt = 0.44 * size; // ~88% diameter inside square plot_box
@@ -840,6 +730,9 @@ pub fn render_axes_globe_3d(
                     s,
                     projection,
                     0.0,
+                    None,
+                    None,
+                    None,
                     &mapper,
                     theme,
                     ax.config.hatch,

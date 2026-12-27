@@ -657,6 +657,10 @@ mod tests {
             alpha: 0.95,
             label: Some("Flow".to_string()),
             zorder: 1,
+            vmin: None,
+            vmax: None,
+            linewidth_range: None,
+            linewidth_field: None,
         });
 
         fig.add_legend(GuideTarget::Axes(1), LegendLocation::UpperRight, None, None);
@@ -978,6 +982,12 @@ mod tests {
             alpha: 1.0,
             label: Some("Barbs".to_string()),
             zorder: 1,
+            increments: None,
+            flip_barb: None,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
         });
         ax0.add_series(SeriesSpec::TriColor {
             x: vec![0.0, 2.0, 2.0, 0.0],

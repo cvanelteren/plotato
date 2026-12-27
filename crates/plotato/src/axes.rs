@@ -1,20 +1,21 @@
 use plotato_core::{
-    AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig,
-    BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, ChordConfig, ChoroplethConfig,
-    ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GeoMeshConfig, GeoProjection, GeoRasterConfig,
-    GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig,
-    GuideTarget, HealpixConfig, InsetSpec, Interpolation, LegendLocation, LocatorSpec,
-    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig, QqPlotConfig,
-    RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec,
-    Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig, TrajectoryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh, apply_fixed_points,
-    apply_forest, apply_geo_mesh, apply_geo_mesh_rings, apply_geo_raster, apply_geo_scalebar,
-    apply_geo_trimesh, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
-    apply_grouped_violin, apply_healpix, apply_north_arrow, apply_parallel_coords, apply_qqplot,
-    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    AnnotationSpec, AxesProjection, AxesSpec, BarbFlip, BarbIncrements, BasemapPreset,
+    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
+    ChordConfig, ChoroplethConfig, ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec,
+    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoMeshConfig,
+    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
+    GroupedBoxConfig, GroupedViolinConfig, GuideTarget, HealpixConfig, InsetSpec, Interpolation,
+    LegendLocation, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec,
+    PolarConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig,
+    SankeyFlow, ScaleKind, SeriesSpec, Side, StepMode, StreamConfig, StreamSeries, TernaryConfig,
+    TissotConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig,
+    add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_country_choropleth, apply_curved_quiver,
+    apply_curvilinear_quadmesh, apply_fixed_points, apply_forest, apply_geo_mesh,
+    apply_geo_mesh_rings, apply_geo_raster, apply_geo_scalebar, apply_geo_trimesh,
+    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
+    apply_healpix, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
     apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{
@@ -32,6 +33,106 @@ fn naive_date_to_unix_secs(date: chrono::NaiveDate) -> f64 {
 
 fn datetime_to_unix_secs<Tz: chrono::TimeZone>(dt: &chrono::DateTime<Tz>) -> f64 {
     dt.timestamp() as f64 + f64::from(dt.timestamp_subsec_nanos()) * 1e-9
+}
+
+/// Configuration options for [`AxesHandle::quiver_with`].
+#[derive(Debug, Clone)]
+pub struct QuiverConfig {
+    pub color: Option<Color>,
+    pub scale: Option<f64>,
+    pub linewidth: Option<f64>,
+    pub head_length: f64,
+    pub head_width: f64,
+    pub alpha: f32,
+    pub label: Option<String>,
+    pub zorder: Option<i32>,
+}
+
+impl Default for QuiverConfig {
+    fn default() -> Self {
+        Self {
+            color: None,
+            scale: None,
+            linewidth: None,
+            head_length: 4.0,
+            head_width: 3.0,
+            alpha: 1.0,
+            label: None,
+            zorder: None,
+        }
+    }
+}
+
+/// Configuration options for [`AxesHandle::barbs_with`].
+#[derive(Debug, Clone)]
+pub struct BarbsConfig {
+    pub color: Option<Color>,
+    pub length_pt: f64,
+    pub linewidth: Option<f64>,
+    pub alpha: f32,
+    pub increments: Option<BarbIncrements>,
+    pub flip_barb: Option<BarbFlip>,
+    pub c_values: Option<Vec<f64>>,
+    pub colormap: Option<String>,
+    pub vmin: Option<f64>,
+    pub vmax: Option<f64>,
+    pub label: Option<String>,
+    pub zorder: Option<i32>,
+}
+
+impl Default for BarbsConfig {
+    fn default() -> Self {
+        Self {
+            color: None,
+            length_pt: 14.0,
+            linewidth: None,
+            alpha: 1.0,
+            increments: None,
+            flip_barb: None,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            label: None,
+            zorder: None,
+        }
+    }
+}
+
+/// Configuration options for [`AxesHandle::streamplot_with`] and [`AxesHandle::geo_streamplot`].
+#[derive(Debug, Clone)]
+pub struct StreamPlotConfig {
+    pub density: f64,
+    pub color: Option<Color>,
+    pub colormap: Option<String>,
+    pub linewidth: Option<f64>,
+    pub linewidth_range: Option<(f64, f64)>,
+    pub linewidth_field: Option<Vec<f64>>,
+    pub arrow_size: f64,
+    pub vmin: Option<f64>,
+    pub vmax: Option<f64>,
+    pub alpha: f32,
+    pub label: Option<String>,
+    pub zorder: Option<i32>,
+}
+
+impl Default for StreamPlotConfig {
+    fn default() -> Self {
+        Self {
+            density: 1.0,
+            color: None,
+            colormap: None,
+            linewidth: None,
+            linewidth_range: None,
+            linewidth_field: None,
+            arrow_size: 4.5,
+            vmin: None,
+            vmax: None,
+            alpha: 1.0,
+            label: None,
+            zorder: None,
+        }
+    }
 }
 
 /// Chainable mutable handle to a single subplot (or nested twin, panel, or inset)
@@ -1588,6 +1689,198 @@ impl<'a> AxesHandle<'a> {
             &theme,
         )?;
         Ok(self)
+    }
+
+    /// Draw a 2D or projection-aware geographic vector arrow field (`quiver`) with default styling.
+    ///
+    /// On Geo axes, zonal/meridional `(u, v)` components are automatically rotated into the
+    /// local projected map tangent frame using Plotato's pure-Rust geodesic Jacobian.
+    pub fn quiver(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+    ) -> &mut Self {
+        self.quiver_with(x, y, u, v, &QuiverConfig::default())
+    }
+
+    /// Draw a 2D or geographic `quiver` arrow field with explicit [`QuiverConfig`].
+    pub fn quiver_with(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        cfg: &QuiverConfig,
+    ) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let default_col = cfg.color.unwrap_or_else(|| {
+            let idx = self.spec().series.len();
+            self.spec()
+                .config
+                .cycle
+                .as_ref()
+                .unwrap_or(&theme.cycle)
+                .color_at(idx)
+        });
+        let lw = cfg.linewidth.unwrap_or(theme.line_width);
+        let ax = self.spec_mut();
+        let zo = cfg.zorder.unwrap_or(ax.series.len() as i32);
+        ax.series.push(SeriesSpec::Quiver {
+            x: x.as_ref().to_vec(),
+            y: y.as_ref().to_vec(),
+            u: u.as_ref().to_vec(),
+            v: v.as_ref().to_vec(),
+            color: default_col,
+            scale: cfg.scale,
+            linewidth: lw,
+            head_length: cfg.head_length,
+            head_width: cfg.head_width,
+            alpha: cfg.alpha,
+            label: cfg.label.clone(),
+            zorder: zo,
+        });
+        self
+    }
+
+    /// Draw WMO meteorological wind barbs (`barbs`) with default styling.
+    ///
+    /// On Geo axes, `(u, v)` vectors are automatically rotated into the projected map tangent
+    /// frame and Southern Hemisphere stations (`lat < 0`) automatically flip feathers to the
+    /// right of the wind per WMO convention.
+    pub fn barbs(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+    ) -> &mut Self {
+        self.barbs_with(x, y, u, v, &BarbsConfig::default())
+    }
+
+    /// Draw WMO meteorological wind barbs with explicit [`BarbsConfig`] (custom increments,
+    /// flip control, and speed/scalar color-mapping).
+    pub fn barbs_with(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        cfg: &BarbsConfig,
+    ) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let default_col = cfg.color.unwrap_or(theme.axes_edgecolor);
+        let lw = cfg.linewidth.unwrap_or(theme.line_width);
+        let ax = self.spec_mut();
+        let zo = cfg.zorder.unwrap_or(ax.series.len() as i32);
+        ax.series.push(SeriesSpec::Barbs {
+            x: x.as_ref().to_vec(),
+            y: y.as_ref().to_vec(),
+            u: u.as_ref().to_vec(),
+            v: v.as_ref().to_vec(),
+            color: default_col,
+            length_pt: cfg.length_pt,
+            linewidth: lw,
+            alpha: cfg.alpha,
+            label: cfg.label.clone(),
+            zorder: zo,
+            increments: cfg.increments,
+            flip_barb: cfg.flip_barb.clone(),
+            c_values: cfg.c_values.clone(),
+            colormap: cfg.colormap.clone(),
+            vmin: cfg.vmin,
+            vmax: cfg.vmax,
+        });
+        self
+    }
+
+    /// Draw continuous streamlines (`streamplot`) on Cartesian or Geo axes.
+    ///
+    /// On Geo axes, streamlines integrate pole-safely via spherical RK4 on the unit sphere
+    /// with projected-space density spacing and seamless antimeridian/pole continuation.
+    pub fn streamplot(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+    ) -> &mut Self {
+        self.streamplot_with(x, y, u, v, nrows, ncols, &StreamPlotConfig::default())
+    }
+
+    /// Draw continuous streamlines with explicit [`StreamPlotConfig`] (density, speed color map,
+    /// variable linewidth by speed or 2D field, arrowheads).
+    #[allow(clippy::too_many_arguments)]
+    pub fn streamplot_with(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &StreamPlotConfig,
+    ) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let lw = cfg.linewidth.unwrap_or(theme.line_width);
+        let col = match (cfg.color, cfg.colormap.as_ref()) {
+            (Some(c), _) => Some(c),
+            (None, Some(_)) => None,
+            (None, None) => Some(
+                self.spec()
+                    .config
+                    .cycle
+                    .as_ref()
+                    .unwrap_or(&theme.cycle)
+                    .color_at(self.spec().series.len()),
+            ),
+        };
+        let ax = self.spec_mut();
+        let zo = cfg.zorder.unwrap_or(ax.series.len() as i32);
+        ax.series.push(SeriesSpec::StreamPlot {
+            x: x.as_ref().to_vec(),
+            y: y.as_ref().to_vec(),
+            u: u.as_ref().to_vec(),
+            v: v.as_ref().to_vec(),
+            nrows,
+            ncols,
+            density: cfg.density,
+            color: col,
+            colormap: cfg.colormap.clone(),
+            linewidth: lw,
+            arrow_size: cfg.arrow_size,
+            alpha: cfg.alpha,
+            label: cfg.label.clone(),
+            zorder: zo,
+            vmin: cfg.vmin,
+            vmax: cfg.vmax,
+            linewidth_range: cfg.linewidth_range,
+            linewidth_field: cfg.linewidth_field.clone(),
+        });
+        self
+    }
+
+    /// Draw pole-safe spherical RK4 streamlines on a geographic map projection.
+    ///
+    /// If the axes is still Cartesian, switches it to `GeoProjection::PlateCarree` first.
+    #[allow(clippy::too_many_arguments)]
+    pub fn geo_streamplot(
+        &mut self,
+        lon: impl AsRef<[f64]>,
+        lat: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &StreamPlotConfig,
+    ) -> &mut Self {
+        if !matches!(self.spec().projection, AxesProjection::Geo { .. }) {
+            self.geo(GeoProjection::PlateCarree);
+        }
+        self.streamplot_with(lon, lat, u, v, nrows, ncols, cfg)
     }
 
     /// Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`).

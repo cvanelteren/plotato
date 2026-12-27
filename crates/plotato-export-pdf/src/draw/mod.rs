@@ -24,16 +24,19 @@ pub(super) mod prelude {
     pub(crate) use plotato_core::{
         AnnotationSpec, AxesProjection, AxesSpec, Camera3D, ColorNorm, ColorbarExtend, FigureSpec,
         FormatterSpec, Interpolation, LegendSwatchKind, PatchSpec, ScaleKind, SeriesSpec, Side,
-        StepMode, TickLoc, compute_box_stats, compute_contours, compute_hexbin, compute_histogram,
-        compute_streamlines, compute_ticks, compute_ticks_with_spec,
-        compute_tricontour_filled_bands, compute_tricontours, compute_violin_stats,
-        delaunay_triangulate, format_tick_with_spec, scale_forward, scale_inverse, scale_normalize,
+        StepMode, TickLoc, build_barb_geometry, compute_box_stats, compute_contours,
+        compute_geo_streamlines, compute_hexbin, compute_histogram, compute_streamlines,
+        compute_ticks, compute_ticks_with_spec, compute_tricontour_filled_bands,
+        compute_tricontours, compute_violin_stats, delaunay_triangulate, format_tick_with_spec,
+        resolve_barb_flip, resolve_barb_scalar_bounds, resolve_stream_segment_linewidth,
+        sample_regular_grid_2d, scale_forward, scale_inverse, scale_normalize,
+        stream_arrow_anchors,
     };
     pub(crate) use plotato_geo::{
         GeoProjection, WcsSpec, graticule_lines, lonlat_to_sphere3d, project_lonlat,
         project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
-        projection_extent_boundary, world_borders, world_coastlines, world_innerborders,
-        world_lakes, world_rivers,
+        projection_extent_boundary, transform_vector, world_borders, world_coastlines,
+        world_innerborders, world_lakes, world_rivers,
     };
     pub(crate) use plotato_layout::{
         AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, Rect, resolve_x_tick_label_sides,

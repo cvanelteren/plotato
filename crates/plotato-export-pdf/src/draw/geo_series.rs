@@ -13,6 +13,9 @@ pub(super) fn render_geo_series(
     series: &SeriesSpec,
     projection: GeoProjection,
     center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
     mapper: &DataMapper2D<'_>,
     color_norm: &ColorNorm,
     axes_hatch: HatchPattern,
@@ -693,35 +696,65 @@ pub(super) fn render_geo_series(
                 return Ok(());
             }
             let c = color.with_alpha(color.a * *alpha);
-            let lw = linewidth.max(0.5);
-            let data_scale = scale.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
-            let hl = (head_length * lw).clamp(2.5, 14.0);
-            let hw = (head_width * lw).clamp(1.8, 10.0);
+            if c.a <= 0.0 {
+                return Ok(());
+            }
+            let mut max_mag = 0.0_f64;
+            for i in 0..n {
+                if u[i].is_finite() && v[i].is_finite() {
+                    max_mag = max_mag.max(u[i].hypot(v[i]));
+                }
+            }
+            if max_mag <= 0.0 {
+                return Ok(());
+            }
+            let lw = linewidth.max(0.6);
+            let target_max_pt = (mapper.plot_box.width.min(mapper.plot_box.height)
+                / ((n as f64).sqrt().max(2.0) * 1.4))
+                .clamp(10.0, 26.0);
+            let sx_scale =
+                mapper.plot_box.width / (mapper.x_bounds.1 - mapper.x_bounds.0).abs().max(1e-12);
+            let sy_scale =
+                mapper.plot_box.height / (mapper.y_bounds.1 - mapper.y_bounds.0).abs().max(1e-12);
+            let sx_sign = if mapper.invert_x { -1.0 } else { 1.0 };
+            let sy_sign = if mapper.invert_y { 1.0 } else { -1.0 };
 
             for i in 0..n {
                 if !u[i].is_finite() || !v[i].is_finite() {
                     continue;
                 }
-                let (Some(p0), Some(p1)) = (
-                    project_lonlat_shifted(x[i], y[i], projection, center_lon),
-                    project_lonlat_shifted(
-                        x[i] + u[i] * data_scale,
-                        y[i] + v[i] * data_scale,
-                        projection,
-                        center_lon,
-                    ),
-                ) else {
-                    continue;
-                };
-                if (p1[0] - p0[0]).abs() > jump_thresh {
+                let mag = u[i].hypot(v[i]);
+                if !mag.is_finite() || mag <= 1e-12 {
                     continue;
                 }
-                let (Some(m0), Some(m1)) = (
-                    mapper.map_point(p0[0], p0[1]),
-                    mapper.map_point(p1[0], p1[1]),
-                ) else {
+                let Some(p0) = project_lonlat_shifted(x[i], y[i], projection, center_lon) else {
                     continue;
                 };
+                let Some(m0) = mapper.map_point(p0[0], p0[1]) else {
+                    continue;
+                };
+                let Some([ut, vt]) =
+                    transform_vector(x[i], y[i], u[i], v[i], projection, center_lon)
+                else {
+                    continue;
+                };
+                let vx_s = ut * sx_scale * sx_sign;
+                let vy_s = vt * sy_scale * sy_sign;
+                let vlen = vx_s.hypot(vy_s);
+                if !vlen.is_finite() || vlen <= 1e-12 {
+                    continue;
+                }
+                let m1 = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
+                    [m0[0] + vx_s * s, m0[1] + vy_s * s]
+                } else {
+                    let desired = (mag / max_mag) * target_max_pt;
+                    [
+                        m0[0] + (vx_s / vlen) * desired,
+                        m0[1] + (vy_s / vlen) * desired,
+                    ]
+                };
+                let hl = head_length.max(1.5);
+                let hw = head_width.max(1.0);
                 if let Some(base) = draw_arrowhead(surface, m0, m1, c, hl, hw, 0.65) {
                     stroke_line(
                         surface,
@@ -732,7 +765,7 @@ pub(super) fn render_geo_series(
                         c,
                         lw,
                         &[],
-                        LineCap::Butt,
+                        LineCap::Round,
                     );
                 }
             }
@@ -815,106 +848,163 @@ pub(super) fn render_geo_series(
             linewidth,
             arrow_size,
             alpha,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
             ..
         } => {
-            let streamlines = compute_streamlines(x, y, u, v, *nrows, *ncols, *density);
+            let streamlines = compute_geo_streamlines(
+                x,
+                y,
+                u,
+                v,
+                linewidth_field.as_deref(),
+                *nrows,
+                *ncols,
+                *density,
+                projection,
+                center_lon,
+                lonlim,
+                latlim,
+                boundinglat,
+            );
             if streamlines.is_empty() {
                 return Ok(());
             }
             let cmap = colormap
                 .as_deref()
                 .map(|name| resolve_colormap(spec, name, &theme.cmap_sequential));
-            let (smin, smax) = if cmap.is_some() {
+            let (smin, smax) = if cmap.is_some() || linewidth_range.is_some() {
                 let mut lo = f64::INFINITY;
                 let mut hi = f64::NEG_INFINITY;
                 for st in &streamlines {
-                    for &sp in &st.speeds {
-                        if sp.is_finite() {
-                            lo = lo.min(sp);
-                            hi = hi.max(sp);
+                    for seg_sp in &st.speed_segments {
+                        for &sp in seg_sp {
+                            if sp.is_finite() {
+                                lo = lo.min(sp);
+                                hi = hi.max(sp);
+                            }
                         }
                     }
                 }
-                if !lo.is_finite() || !hi.is_finite() {
-                    (0.0, 1.0)
-                } else {
-                    (lo, hi)
-                }
+                let dlo = if lo.is_finite() { lo } else { 0.0 };
+                let dhi = if hi.is_finite() { hi } else { 1.0 };
+                (
+                    vmin.filter(|v| v.is_finite()).unwrap_or(dlo),
+                    vmax.filter(|v| v.is_finite()).unwrap_or(dhi),
+                )
             } else {
                 (0.0, 1.0)
             };
             let base_col = color.unwrap_or_else(|| theme.cycle.color_at(0));
-            let lw = linewidth.max(0.5);
+            let base_lw = linewidth.max(0.5);
+            let vary_lw = linewidth_range.is_some() || linewidth_field.is_some();
             let a_mul = alpha.clamp(0.0, 1.0);
             let head_len = arrow_size.max(3.5);
             let head_hw = 0.42 * head_len;
 
             for st in &streamlines {
-                if st.points.len() < 2 {
-                    continue;
-                }
-                if let Some(ref cm) = cmap {
-                    let proj_segs = project_geo_polyline_with_speeds(
-                        &st.points, &st.speeds, projection, center_lon,
-                    );
-                    for seg in proj_segs {
-                        let mut mapped: Vec<([f64; 2], f64)> = Vec::with_capacity(seg.len());
-                        for (p, sp) in seg {
-                            if let Some(mp) = mapper.map_point(p[0], p[1]) {
-                                mapped.push((mp, sp));
-                            }
+                for (seg_idx, seg) in st.segments.iter().enumerate() {
+                    let spds = &st.speed_segments[seg_idx];
+                    let wds = st.width_segments.get(seg_idx);
+                    let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(seg.len());
+                    let mut mapped_sp: Vec<f64> = Vec::with_capacity(seg.len());
+                    let mut mapped_wd: Vec<Option<f64>> = Vec::with_capacity(seg.len());
+                    for (k, &[px, py]) in seg.iter().enumerate() {
+                        if let Some(mp) = mapper.map_point(px, py) {
+                            mapped.push(mp);
+                            mapped_sp.push(spds.get(k).copied().unwrap_or(0.0));
+                            mapped_wd.push(wds.and_then(|v| v.get(k).copied()));
                         }
-                        if mapped.len() < 2 {
-                            continue;
-                        }
-                        for w in mapped.windows(2) {
-                            let sp = 0.5 * (w[0].1 + w[1].1);
-                            let col = cm.sample(color_norm.normalize(sp, smin, smax));
+                    }
+                    if mapped.len() < 2 {
+                        continue;
+                    }
+                    if cmap.is_some() || vary_lw {
+                        for k in 0..(mapped.len() - 1) {
+                            let sp = 0.5 * (mapped_sp[k] + mapped_sp[k + 1]);
+                            let flw = match (mapped_wd[k], mapped_wd[k + 1]) {
+                                (Some(a), Some(b)) => Some(0.5 * (a + b)),
+                                (Some(a), None) => Some(a),
+                                (None, Some(b)) => Some(b),
+                                (None, None) => None,
+                            };
+                            let seg_lw = resolve_stream_segment_linewidth(
+                                sp,
+                                flw,
+                                base_lw,
+                                *linewidth_range,
+                                smin,
+                                smax,
+                                color_norm,
+                            );
+                            let col = if let Some(ref cm) = cmap {
+                                cm.sample(color_norm.normalize(sp, smin, smax))
+                            } else {
+                                base_col
+                            };
                             let sc = col.with_alpha((col.a * a_mul).clamp(0.0, 1.0));
                             stroke_line(
                                 surface,
-                                w[0].0[0],
-                                w[0].0[1],
-                                w[1].0[0],
-                                w[1].0[1],
+                                mapped[k][0],
+                                mapped[k][1],
+                                mapped[k + 1][0],
+                                mapped[k + 1][1],
                                 sc,
-                                lw,
+                                seg_lw,
                                 &[],
                                 LineCap::Round,
                             );
                         }
-                        if *arrow_size > 0.0 {
-                            let mid = mapped.len() / 2;
-                            let acol = cm.sample(color_norm.normalize(mapped[mid].1, smin, smax));
-                            let pts_xy: Vec<[f64; 2]> = mapped.iter().map(|&(mp, _)| mp).collect();
-                            draw_geo_stream_arrow(surface, &pts_xy, head_len, head_hw, acol, a_mul);
-                        }
-                    }
-                } else {
-                    let pairs: Vec<(f64, f64)> = st.points.iter().map(|p| (p[0], p[1])).collect();
-                    let segs = if let GeoProjection::Orthographic {
-                        center_lon: ortho_lon,
-                        center_lat: ortho_lat,
-                    } = projection
-                    {
-                        orthographic_clip_polyline(&pairs, ortho_lon, ortho_lat)
                     } else {
-                        project_polyline_lonlat_shifted(&pairs, projection, center_lon)
-                    };
-                    let line_c = base_col.with_alpha((base_col.a * a_mul).clamp(0.0, 1.0));
-                    for seg in segs {
-                        let mapped: Vec<[f64; 2]> = seg
-                            .iter()
-                            .filter_map(|p| mapper.map_point(p[0], p[1]))
-                            .collect();
-                        if mapped.len() < 2 {
-                            continue;
-                        }
-                        stroke_polyline(surface, &mapped, line_c, lw, &[], false);
-                        if *arrow_size > 0.0 {
-                            draw_geo_stream_arrow(
-                                surface, &mapped, head_len, head_hw, base_col, a_mul,
+                        let line_c = base_col.with_alpha((base_col.a * a_mul).clamp(0.0, 1.0));
+                        stroke_polyline(surface, &mapped, line_c, base_lw, &[], false);
+                    }
+                    if *arrow_size > 0.0 {
+                        for anchor in stream_arrow_anchors(&mapped, head_len) {
+                            let sp = mapped_sp.get(anchor.vertex_idx).copied().unwrap_or(0.0);
+                            let flw = mapped_wd.get(anchor.vertex_idx).copied().flatten();
+                            let seg_lw = resolve_stream_segment_linewidth(
+                                sp,
+                                flw,
+                                base_lw,
+                                *linewidth_range,
+                                smin,
+                                smax,
+                                color_norm,
                             );
+                            let scale_h = if vary_lw {
+                                (seg_lw / base_lw.max(0.5)).sqrt().clamp(0.75, 1.45)
+                            } else {
+                                1.0
+                            };
+                            let acol = if let Some(ref cm) = cmap {
+                                cm.sample(color_norm.normalize(sp, smin, smax))
+                            } else {
+                                base_col
+                            };
+                            let fa = (acol.a * a_mul).clamp(0.0, 1.0);
+                            if fa > 0.0 {
+                                let hl = head_len * scale_h;
+                                let hw = head_hw * scale_h;
+                                let ux = anchor.dir[0];
+                                let uy = anchor.dir[1];
+                                let px = -uy;
+                                let py = ux;
+                                let tip =
+                                    [anchor.pos[0] + 0.5 * hl * ux, anchor.pos[1] + 0.5 * hl * uy];
+                                let base =
+                                    [anchor.pos[0] - 0.5 * hl * ux, anchor.pos[1] - 0.5 * hl * uy];
+                                let b1 = [base[0] + px * hw, base[1] + py * hw];
+                                let b2 = [base[0] - px * hw, base[1] - py * hw];
+                                fill_stroke_polygon(
+                                    surface,
+                                    &[tip, b1, b2],
+                                    Some(acol.with_alpha(fa)),
+                                    None,
+                                );
+                            }
                         }
                     }
                 }
@@ -1026,19 +1116,34 @@ pub(super) fn render_geo_series(
             length_pt,
             linewidth,
             alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
             ..
         } => {
             let n = x.len().min(y.len()).min(u.len()).min(v.len());
             if n == 0 {
                 return Ok(());
             }
-            let eff_alpha = (color.a * *alpha).clamp(0.0, 1.0);
-            if eff_alpha <= 0.0 {
-                return Ok(());
-            }
-            let c = color.with_alpha(eff_alpha);
+            let cmap = colormap
+                .as_deref()
+                .map(|name| resolve_colormap(spec, name, &theme.cmap_sequential));
+            let (cmin, cmax) = if cmap.is_some() {
+                resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values.as_deref(), *vmin, *vmax)
+            } else {
+                (0.0, 1.0)
+            };
+            let inc = increments.unwrap_or_default();
             let lw = linewidth.max(0.5);
-            let len_pt = length_pt.max(6.0);
+            let sx_scale =
+                mapper.plot_box.width / (mapper.x_bounds.1 - mapper.x_bounds.0).abs().max(1e-12);
+            let sy_scale =
+                mapper.plot_box.height / (mapper.y_bounds.1 - mapper.y_bounds.0).abs().max(1e-12);
+            let sx_sign = if mapper.invert_x { -1.0 } else { 1.0 };
+            let sy_sign = if mapper.invert_y { 1.0 } else { -1.0 };
 
             for i in 0..n {
                 if !u[i].is_finite() || !v[i].is_finite() {
@@ -1050,86 +1155,54 @@ pub(super) fn render_geo_series(
                 let Some([px, py]) = mapper.map_point(pr0[0], pr0[1]) else {
                     continue;
                 };
-
                 let speed = u[i].hypot(v[i]);
                 if !speed.is_finite() {
                     continue;
                 }
-                let units = (speed / 5.0).round().clamp(0.0, 200.0) as usize;
 
-                if units == 0 {
-                    let r = (len_pt * 0.16).clamp(1.8, 3.5);
+                let pt_col = if let Some(ref cm) = cmap {
+                    let scalar = c_values
+                        .as_deref()
+                        .and_then(|cv| cv.get(i).copied())
+                        .unwrap_or(speed);
+                    if !scalar.is_finite() {
+                        continue;
+                    }
+                    cm.sample(color_norm.normalize(scalar, cmin, cmax))
+                } else {
+                    *color
+                };
+                let eff_alpha = (pt_col.a * *alpha).clamp(0.0, 1.0);
+                if eff_alpha <= 0.0 {
+                    continue;
+                }
+                let c = pt_col.with_alpha(eff_alpha);
+
+                let (wx, wy) = if speed > 1e-12 {
+                    let Some([ut, vt]) =
+                        transform_vector(x[i], y[i], u[i], v[i], projection, center_lon)
+                    else {
+                        continue;
+                    };
+                    (ut * sx_scale * sx_sign, vt * sy_scale * sy_sign)
+                } else {
+                    (0.0, 0.0)
+                };
+                let flip = resolve_barb_flip(flip_barb.as_ref(), i, true, y[i]);
+                let geom = build_barb_geometry(px, py, wx, wy, speed, *length_pt, flip, inc);
+
+                if let Some(r) = geom.calm_radius {
                     fill_stroke_ellipse(surface, px, py, r, r, None, Some((c, lw)));
                     continue;
                 }
-
-                let (ex_dir, ny_dir) =
-                    geo_local_tangent(x[i], y[i], px, py, projection, center_lon, mapper);
-                let wx = u[i] * ex_dir[0] + v[i] * ny_dir[0];
-                let wy = u[i] * ex_dir[1] + v[i] * ny_dir[1];
-                let wlen = wx.hypot(wy);
-                if wlen < 1e-12 || !wlen.is_finite() {
-                    continue;
+                if let Some((a, b)) = geom.shaft {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
                 }
-                let dx = wx / wlen;
-                let dy = wy / wlen;
-                // Shaft extends from station into the wind (-dx, -dy); barbs sit on the left of wind.
-                let sx = -dx;
-                let sy = -dy;
-                let bx_dir = dy;
-                let by_dir = -dx;
-
-                let tip_x = px + sx * len_pt;
-                let tip_y = py + sy * len_pt;
-                stroke_line(surface, px, py, tip_x, tip_y, c, lw, &[], LineCap::Round);
-
-                let n50 = units / 10;
-                let rem = units % 10;
-                let n10 = rem / 2;
-                let n5 = rem % 2;
-
-                let barb_len = len_pt * 0.40;
-                let slant = len_pt * 0.14;
-                let total_weight = n50 as f64 * 1.6 + (n10 + n5) as f64;
-                let unit_step = if total_weight > 0.0 {
-                    (len_pt * 0.14).min((len_pt * 0.76) / total_weight)
-                } else {
-                    len_pt * 0.14
-                };
-
-                let mut cursor = len_pt;
-                for _ in 0..n50 {
-                    let pos2 = (cursor - 1.3 * unit_step).max(0.0);
-                    let b1 = [px + sx * cursor, py + sy * cursor];
-                    let b2 = [px + sx * pos2, py + sy * pos2];
-                    let apex = [
-                        b1[0] + sx * slant + bx_dir * barb_len,
-                        b1[1] + sy * slant + by_dir * barb_len,
-                    ];
-                    fill_stroke_polygon(surface, &[b1, b2, apex], Some(c), None);
-                    cursor = (pos2 - 0.3 * unit_step).max(0.0);
+                for tri in &geom.flags {
+                    fill_stroke_polygon(surface, tri, Some(c), None);
                 }
-
-                for _ in 0..n10 {
-                    let bx = px + sx * cursor;
-                    let by = py + sy * cursor;
-                    let fx = bx + sx * slant + bx_dir * barb_len;
-                    let fy = by + sy * slant + by_dir * barb_len;
-                    stroke_line(surface, bx, by, fx, fy, c, lw, &[], LineCap::Round);
-                    cursor = (cursor - unit_step).max(0.0);
-                }
-
-                if n5 == 1 {
-                    let pos = if n50 == 0 && n10 == 0 {
-                        0.82 * len_pt
-                    } else {
-                        cursor
-                    };
-                    let bx = px + sx * pos;
-                    let by = py + sy * pos;
-                    let fx = bx + sx * (0.5 * slant) + bx_dir * (0.5 * barb_len);
-                    let fy = by + sy * (0.5 * slant) + by_dir * (0.5 * barb_len);
-                    stroke_line(surface, bx, by, fx, fy, c, lw, &[], LineCap::Round);
+                for &(a, b) in &geom.barbs {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
                 }
             }
         }

@@ -1064,6 +1064,12 @@ fn geo_barbs_renders_calm_barbs_and_pennants() {
         alpha: 0.9,
         label: Some("Wind".into()),
         zorder: 3,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
 
     let svg = render_svg(&fig).unwrap();
@@ -1119,6 +1125,10 @@ fn geo_streamplot_renders_uniform_and_colormapped_streamlines() {
         alpha: 0.9,
         label: None,
         zorder: 3,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
 
     fig.axes[1].projection = geo_proj_default(
@@ -1148,6 +1158,10 @@ fn geo_streamplot_renders_uniform_and_colormapped_streamlines() {
         alpha: 0.95,
         label: None,
         zorder: 3,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
 
     let svg = render_svg(&fig).unwrap();

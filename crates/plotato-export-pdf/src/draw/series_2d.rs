@@ -1670,24 +1670,35 @@ pub(super) fn render_series_2d(
             linewidth,
             arrow_size,
             alpha,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
             ..
         } => {
             let streamlines = compute_streamlines(x, y, u, v, *nrows, *ncols, *density);
             if streamlines.is_empty() {
                 return Ok(());
             }
-            let lw = linewidth.max(0.4);
+            let base_lw = linewidth.max(0.4);
+            let vary_lw = linewidth_range.is_some() || linewidth_field.is_some();
             let a_mul = alpha.clamp(0.0, 1.0);
             let hl = (5.0 * arrow_size.max(0.4)).clamp(2.5, 14.0);
             let hw = (3.6 * arrow_size.max(0.4)).clamp(1.8, 10.0);
 
-            let cmap = if color.is_none() {
-                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
-                Some(resolve_colormap(spec, name, &theme.cmap_sequential))
+            let cmap = if color.is_none() || colormap.is_some() {
+                colormap
+                    .as_deref()
+                    .or(if color.is_none() {
+                        Some(theme.cmap_sequential.as_str())
+                    } else {
+                        None
+                    })
+                    .map(|name| resolve_colormap(spec, name, &theme.cmap_sequential))
             } else {
                 None
             };
-            let (smin, smax) = if cmap.is_some() {
+            let (smin, smax) = if cmap.is_some() || linewidth_range.is_some() {
                 let mut lo = f64::INFINITY;
                 let mut hi = f64::NEG_INFINITY;
                 for sl in &streamlines {
@@ -1698,34 +1709,67 @@ pub(super) fn render_series_2d(
                         }
                     }
                 }
-                if !lo.is_finite() || !hi.is_finite() {
-                    (0.0, 1.0)
-                } else if (hi - lo).abs() < 1e-15 {
-                    (lo - 0.5, hi + 0.5)
+                let dlo = if lo.is_finite() { lo } else { 0.0 };
+                let dhi = if hi.is_finite() {
+                    if (hi - dlo).abs() < 1e-15 {
+                        dlo + 1.0
+                    } else {
+                        hi
+                    }
                 } else {
-                    (lo, hi)
-                }
+                    1.0
+                };
+                (
+                    vmin.filter(|v| v.is_finite()).unwrap_or(dlo),
+                    vmax.filter(|v| v.is_finite()).unwrap_or(dhi),
+                )
             } else {
                 (0.0, 1.0)
             };
 
+            let base_col = color.unwrap_or_else(|| theme.cycle.color_at(0));
+
             for sl in &streamlines {
                 let mut pts: Vec<[f64; 2]> = Vec::with_capacity(sl.points.len());
                 let mut spds: Vec<f64> = Vec::with_capacity(sl.speeds.len());
+                let mut wds: Vec<Option<f64>> = Vec::with_capacity(sl.points.len());
                 for (pt, &sp) in sl.points.iter().zip(sl.speeds.iter()) {
                     if let Some(mp) = mapper.map_point(pt[0], pt[1]) {
                         pts.push(mp);
                         spds.push(sp);
+                        let flw = linewidth_field.as_deref().and_then(|f| {
+                            sample_regular_grid_2d(x, y, f, *nrows, *ncols, pt[0], pt[1])
+                        });
+                        wds.push(flw);
                     }
                 }
                 if pts.len() < 2 {
                     continue;
                 }
 
-                if let Some(ref cm) = cmap {
+                if cmap.is_some() || vary_lw {
                     for i in 0..(pts.len() - 1) {
                         let s_avg = 0.5 * (spds[i] + spds[i + 1]);
-                        let c = cm.sample(color_norm.normalize(s_avg, smin, smax));
+                        let flw = match (wds[i], wds[i + 1]) {
+                            (Some(a), Some(b)) => Some(0.5 * (a + b)),
+                            (Some(a), None) => Some(a),
+                            (None, Some(b)) => Some(b),
+                            (None, None) => None,
+                        };
+                        let seg_lw = resolve_stream_segment_linewidth(
+                            s_avg,
+                            flw,
+                            base_lw,
+                            *linewidth_range,
+                            smin,
+                            smax,
+                            color_norm,
+                        );
+                        let c = if let Some(ref cm) = cmap {
+                            cm.sample(color_norm.normalize(s_avg, smin, smax))
+                        } else {
+                            base_col
+                        };
                         let seg_c = c.with_alpha(c.a * a_mul);
                         stroke_line(
                             surface,
@@ -1734,14 +1778,14 @@ pub(super) fn render_series_2d(
                             pts[i + 1][0],
                             pts[i + 1][1],
                             seg_c,
-                            lw,
+                            seg_lw,
                             &[],
                             LineCap::Round,
                         );
                     }
-                } else if let Some(c) = color {
-                    let line_c = c.with_alpha(c.a * a_mul);
-                    stroke_polyline(surface, &pts, line_c, lw, &[], false);
+                } else {
+                    let line_c = base_col.with_alpha(base_col.a * a_mul);
+                    stroke_polyline(surface, &pts, line_c, base_lw, &[], false);
                 }
 
                 // Midpoint arrowhead along streamline direction
@@ -1753,7 +1797,7 @@ pub(super) fn render_series_2d(
                     let c = cm.sample(color_norm.normalize(s_mid, smin, smax));
                     c.with_alpha(c.a * a_mul)
                 } else {
-                    color.unwrap_or(Color::BLACK).with_alpha(a_mul)
+                    base_col.with_alpha(base_col.a * a_mul)
                 };
                 let dx = p_curr[0] - p_prev[0];
                 let dy = p_curr[1] - p_prev[1];
@@ -1776,18 +1820,30 @@ pub(super) fn render_series_2d(
             length_pt,
             linewidth,
             alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
             ..
         } => {
             let n = x.len().min(y.len()).min(u.len()).min(v.len());
             if n == 0 {
                 return Ok(());
             }
-            let c = color.with_alpha(color.a * *alpha);
+            let cmap = colormap
+                .as_deref()
+                .map(|name| resolve_colormap(spec, name, &theme.cmap_sequential));
+            let (cmin, cmax) = if cmap.is_some() {
+                resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values.as_deref(), *vmin, *vmax)
+            } else {
+                (0.0, 1.0)
+            };
+            let inc = increments.unwrap_or_default();
             let lw = linewidth.max(0.5);
-            let len = length_pt.max(4.0);
-            let span_x = (mapper.x_bounds.1 - mapper.x_bounds.0).abs().max(1e-12);
-            let span_y = (mapper.y_bounds.1 - mapper.y_bounds.0).abs().max(1e-12);
-            let eps_scale = 1e-4 * span_x.min(span_y);
+            let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
+            let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
 
             for i in 0..n {
                 let (xi, yi, ui, vi) = (x[i], y[i], u[i], v[i]);
@@ -1798,21 +1854,49 @@ pub(super) fn render_series_2d(
                     continue;
                 };
                 let spd = ui.hypot(vi);
-                let tangent = if spd > 1e-12 {
-                    let step = eps_scale / spd;
-                    mapper
-                        .map_point(xi + ui * step, yi + vi * step)
-                        .and_then(|p_tip| {
-                            let dx = p_tip[0] - p0[0];
-                            let dy = p_tip[1] - p0[1];
-                            let d = dx.hypot(dy);
-                            (d > 1e-9).then_some([dx / d, dy / d])
-                        })
-                        .unwrap_or([ui / spd, -vi / spd])
+                if !spd.is_finite() {
+                    continue;
+                }
+                let pt_col = if let Some(ref cm) = cmap {
+                    let scalar = c_values
+                        .as_deref()
+                        .and_then(|cv| cv.get(i).copied())
+                        .unwrap_or(spd);
+                    if !scalar.is_finite() {
+                        continue;
+                    }
+                    cm.sample(color_norm.normalize(scalar, cmin, cmax))
                 } else {
-                    [1.0, 0.0]
+                    *color
                 };
-                draw_wind_barb(surface, p0, tangent, spd, len, lw, c);
+                let c = pt_col.with_alpha((pt_col.a * *alpha).clamp(0.0, 1.0));
+                if c.a <= 0.0 {
+                    continue;
+                }
+                let flip = resolve_barb_flip(flip_barb.as_ref(), i, false, yi);
+                let geom = build_barb_geometry(
+                    p0[0],
+                    p0[1],
+                    ui * sx_dir,
+                    vi * sy_dir,
+                    spd,
+                    *length_pt,
+                    flip,
+                    inc,
+                );
+                if let Some(r) = geom.calm_radius {
+                    fill_stroke_ellipse(surface, p0[0], p0[1], r, r, None, Some((c, lw)));
+                    continue;
+                }
+                if let Some((a, b)) = geom.shaft {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
+                }
+                for tri in &geom.flags {
+                    fill_stroke_polygon(surface, tri, Some(c), None);
+                }
+                for &(a, b) in &geom.barbs {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], c, lw, &[], LineCap::Round);
+                }
             }
         }
 
@@ -1990,108 +2074,6 @@ pub(super) fn render_series_2d(
     }
 
     Ok(())
-}
-
-pub(super) fn draw_wind_barb(
-    surface: &mut Surface<'_>,
-    p0: [f64; 2],
-    downwind_dir: [f64; 2],
-    speed: f64,
-    length_pt: f64,
-    lw: f64,
-    color: Color,
-) {
-    if !speed.is_finite() || color.a <= 0.0 {
-        return;
-    }
-    let rounded = ((speed + 2.5) / 5.0).floor().max(0.0) as usize * 5;
-    if rounded < 5 {
-        let r = (0.14 * length_pt).clamp(1.2, 4.0);
-        fill_stroke_ellipse(surface, p0[0], p0[1], r, r, None, Some((color, lw)));
-        return;
-    }
-
-    // Staff points upwind (-downwind_dir); barbs extend to the left looking downwind.
-    let sx = -downwind_dir[0];
-    let sy = -downwind_dir[1];
-    let nx = downwind_dir[1];
-    let ny = -downwind_dir[0];
-
-    let p_end = [p0[0] + sx * length_pt, p0[1] + sy * length_pt];
-    stroke_line(
-        surface,
-        p0[0],
-        p0[1],
-        p_end[0],
-        p_end[1],
-        color,
-        lw,
-        &[],
-        LineCap::Round,
-    );
-
-    let n_pennants = rounded / 50;
-    let rem = rounded % 50;
-    let n_full = rem / 10;
-    let n_half = (rem % 10) / 5;
-
-    let step = 0.14 * length_pt;
-    let barb_len = 0.40 * length_pt;
-    let slant = 0.12 * length_pt;
-    let mut dist_from_tip = 0.0_f64;
-
-    for _ in 0..n_pennants {
-        let base_tip = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
-        let base_back = [
-            p_end[0] - sx * (dist_from_tip + step),
-            p_end[1] - sy * (dist_from_tip + step),
-        ];
-        let apex = [base_tip[0] + nx * barb_len, base_tip[1] + ny * barb_len];
-        fill_stroke_polygon(surface, &[base_tip, base_back, apex], Some(color), None);
-        dist_from_tip += 1.35 * step;
-    }
-
-    for _ in 0..n_full {
-        let base = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
-        let tip = [
-            base[0] + sx * slant + nx * barb_len,
-            base[1] + sy * slant + ny * barb_len,
-        ];
-        stroke_line(
-            surface,
-            base[0],
-            base[1],
-            tip[0],
-            tip[1],
-            color,
-            lw,
-            &[],
-            LineCap::Round,
-        );
-        dist_from_tip += step;
-    }
-
-    if n_half > 0 {
-        if n_pennants == 0 && n_full == 0 {
-            dist_from_tip += 0.85 * step;
-        }
-        let base = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
-        let tip = [
-            base[0] + 0.5 * (sx * slant + nx * barb_len),
-            base[1] + 0.5 * (sy * slant + ny * barb_len),
-        ];
-        stroke_line(
-            surface,
-            base[0],
-            base[1],
-            tip[0],
-            tip[1],
-            color,
-            lw,
-            &[],
-            LineCap::Round,
-        );
-    }
 }
 
 #[allow(clippy::too_many_arguments)]

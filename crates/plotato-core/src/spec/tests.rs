@@ -268,6 +268,10 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         alpha: 1.0,
         label: Some("Flow".to_string()),
         zorder: 0,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
 
     // Pie chart
@@ -348,6 +352,10 @@ fn v02_series_validation_errors() {
         alpha: 1.0,
         label: None,
         zorder: 0,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     assert!(matches!(
         fig.validate(),
@@ -494,6 +502,12 @@ fn v03_insets_secondary_axes_abc_hatch_and_series_round_trip() {
         alpha: 1.0,
         label: Some("Wind".into()),
         zorder: 1,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     fig.axes[1].add_series(SeriesSpec::TriColor {
         x: vec![0.0, 1.0, 0.0, 1.0],
@@ -596,6 +610,12 @@ fn v03_validation_errors_and_backward_compat_json() {
         alpha: 1.0,
         label: None,
         zorder: 0,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     assert!(matches!(
         fig.validate(),

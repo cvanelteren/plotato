@@ -216,6 +216,10 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             alpha: 0.9,
             label: Some("Vortex".to_string()),
             zorder: 1,
+            vmin: None,
+            vmax: None,
+            linewidth_range: None,
+            linewidth_field: None,
         });
     }
 
@@ -241,6 +245,10 @@ fn hexbin_stem_pie_streamplot_patches_color_norm_and_mathtext_render() {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            vmin: None,
+            vmax: None,
+            linewidth_range: None,
+            linewidth_field: None,
         });
     }
 
@@ -464,6 +472,12 @@ fn v030_barbs_tricolor_tricontour_insets_and_secondary_axes_produce_valid_pdf() 
             alpha: 1.0,
             label: Some("Wind".to_string()),
             zorder: 2,
+            increments: None,
+            flip_barb: None,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
         });
         ax.config.secondary_axes.push(SecondaryAxisSpec {
             side: Side::Top,

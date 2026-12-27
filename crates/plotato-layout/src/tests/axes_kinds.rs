@@ -367,6 +367,10 @@ fn hexbin_stem_pie_streamplot_patches_and_colorbar_norm() {
         alpha: 1.0,
         label: None,
         zorder: 1,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     fig.axes[3].patches.push(plotato_core::PatchSpec::Circle {
         cx: 4.0,
@@ -743,6 +747,12 @@ fn barbs_tricolor_tricontour_bounds() {
         alpha: 1.0,
         label: None,
         zorder: 1,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     fig.axes[1].series.push(SeriesSpec::TriColor {
         x: vec![0.0, 10.0, 5.0],
