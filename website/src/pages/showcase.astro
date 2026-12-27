@@ -1,0 +1,196 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { SHOWCASE_ITEMS } from "../data/showcase";
+import { withBase } from "../lib/url";
+---
+
+<BaseLayout
+  title="Showcase"
+  seoTitle="Showcase | Plotato"
+  description="Twelve publication-grade scientific figures rendered natively at 240 DPI by Plotato across complexity science, climate, astrophysics, geology, cartography, biosciences, chemistry, dynamics, RF engineering, networks, statistics, and datashader density."
+  ogImage="/images/showcase/complexity-science.png"
+  ogImageAlt="Scientific figure showcase rendered natively in Rust by Plotato"
+  keywords="plotato showcase, scientific plotting gallery, rust plotting examples, matplotlib alternative gallery, ultraplot showcase"
+  tone="start"
+>
+  <main class="plt-showcase-page">
+    <h1 class="plt-showcase-heading">Showcase</h1>
+
+    <section class="plt-showcase-wall" aria-label="Plotato scientific figure gallery">
+      {
+        SHOWCASE_ITEMS.map((item, idx) => (
+          <a
+            href={withBase(`/showcase/${item.slug}`)}
+            class:list={["plt-wall-tile", `plt-span-${item.span}`]}
+            aria-label={`${item.title} - view Python code`}
+          >
+            <span class="plt-wall-mat">
+              <img
+                src={withBase(item.image)}
+                alt={item.alt}
+                width={item.dimensions[0]}
+                height={item.dimensions[1]}
+                loading={idx < 4 ? "eager" : "lazy"}
+                decoding="async"
+                class="plt-wall-img"
+              />
+            </span>
+            <span class="plt-wall-whisper" aria-hidden="true">
+              <span class="plt-wall-title">{item.title}</span>
+              <span class="plt-wall-cta">Code &rarr;</span>
+            </span>
+          </a>
+        ))
+      }
+    </section>
+  </main>
+</BaseLayout>
+
+<style>
+  .plt-showcase-page {
+    max-width: var(--container-max);
+    width: 100%;
+    margin: 0 auto;
+    padding: 2.25rem 1.5rem 3rem;
+  }
+
+  .plt-showcase-heading {
+    margin: 0 0 1.25rem;
+    font-family: var(--font-serif);
+    font-size: clamp(1.85rem, 2.8vw, 2.35rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+
+  .plt-showcase-wall {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .plt-wall-tile {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #ffffff;
+    text-decoration: none;
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .plt-span-6 {
+    grid-column: span 6;
+  }
+
+  .plt-span-4 {
+    grid-column: span 4;
+  }
+
+  .plt-wall-tile:hover,
+  .plt-wall-tile:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .plt-wall-tile:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .plt-wall-mat {
+    display: block;
+    background: #ffffff;
+    padding: 6px;
+    border-radius: 6px;
+  }
+
+  .plt-wall-img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    background: #ffffff;
+  }
+
+  .plt-wall-whisper {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 2.4rem 0.9rem 0.7rem;
+    background: linear-gradient(
+      to top,
+      rgba(17, 14, 12, 0.9) 0%,
+      rgba(17, 14, 12, 0.56) 52%,
+      rgba(17, 14, 12, 0) 100%
+    );
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+  }
+
+  .plt-wall-tile:hover .plt-wall-whisper,
+  .plt-wall-tile:focus-visible .plt-wall-whisper {
+    opacity: 1;
+  }
+
+  .plt-wall-title {
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .plt-wall-cta {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 960px) {
+    .plt-showcase-wall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .plt-span-6,
+    .plt-span-4 {
+      grid-column: span 1;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .plt-showcase-page {
+      padding: 1.5rem 0.9rem 2.25rem;
+    }
+
+    .plt-showcase-wall {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plt-wall-tile,
+    .plt-wall-whisper {
+      transition: none;
+    }
+
+    .plt-wall-tile:hover,
+    .plt-wall-tile:focus-visible {
+      transform: none;
+    }
+  }
+</style>

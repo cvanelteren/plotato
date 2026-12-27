@@ -1,0 +1,319 @@
+---
+import { Code } from "astro:components";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { SHOWCASE_ITEMS, type ShowcaseItem } from "../../data/showcase";
+import { withBase } from "../../lib/url";
+
+export function getStaticPaths() {
+  const total = SHOWCASE_ITEMS.length;
+  return SHOWCASE_ITEMS.map((item, idx) => ({
+    params: { slug: item.slug },
+    props: {
+      item,
+      prev: SHOWCASE_ITEMS[(idx - 1 + total) % total],
+      next: SHOWCASE_ITEMS[(idx + 1) % total],
+    },
+  }));
+}
+
+interface Props {
+  item: ShowcaseItem;
+  prev: ShowcaseItem;
+  next: ShowcaseItem;
+}
+
+const { item, prev, next } = Astro.props;
+---
+
+<BaseLayout
+  title={item.title}
+  seoTitle={`${item.title} | Plotato Showcase`}
+  description={`${item.title} rendered at ${item.dpi} DPI in ${item.renderTime} with Plotato. View the full-resolution figure and Python recipe.`}
+  ogImage={item.image}
+  ogImageAlt={item.alt}
+  ogType="article"
+  tone="start"
+>
+  <main class="plt-sc-detail">
+    <nav class="plt-sc-nav" aria-label="Showcase navigation">
+      <a href={withBase("/showcase")} class="plt-sc-back">
+        &larr; Showcase
+      </a>
+      <div class="plt-sc-pager">
+        <a
+          href={withBase(`/showcase/${prev.slug}`)}
+          rel="prev"
+          class="plt-sc-pager-link"
+          title={prev.title}
+        >
+          &larr; Previous
+        </a>
+        <span class="plt-sc-pager-sep" aria-hidden="true">/</span>
+        <a
+          href={withBase(`/showcase/${next.slug}`)}
+          rel="next"
+          class="plt-sc-pager-link"
+          title={next.title}
+        >
+          Next &rarr;
+        </a>
+      </div>
+    </nav>
+
+    <figure class="plt-sc-mat">
+      <img
+        src={withBase(item.image)}
+        alt={item.alt}
+        width={item.dimensions[0]}
+        height={item.dimensions[1]}
+        decoding="async"
+        class="plt-sc-img"
+      />
+    </figure>
+
+    <header class="plt-sc-header">
+      <h1 class="plt-sc-title">{item.title}</h1>
+      <div class="plt-sc-meta">
+        <span class="plt-sc-stats">{item.renderTime} | {item.dpi} DPI</span>
+        <a
+          href={withBase(item.image)}
+          download={`${item.slug}.png`}
+          class="plt-sc-download"
+        >
+          Download PNG
+        </a>
+      </div>
+    </header>
+
+    <section class="plt-sc-code" aria-label="Python recipe">
+      <div class="plt-sc-code-bar">
+        <span class="plt-sc-code-lang">Python</span>
+        <button
+          type="button"
+          class="plt-sc-copy"
+          data-sc-copy
+          aria-label={`Copy ${item.title} Python code`}
+        >
+          Copy
+        </button>
+      </div>
+      <div class="plt-sc-code-body" data-sc-code-body>
+        <Code code={item.code} lang="python" theme="github-dark-dimmed" />
+      </div>
+      <span class="sr-only" role="status" aria-live="polite" data-sc-copy-status></span>
+    </section>
+  </main>
+</BaseLayout>
+
+<script is:inline>
+  (() => {
+    const btn = document.querySelector("[data-sc-copy]");
+    const body = document.querySelector("[data-sc-code-body]");
+    const status = document.querySelector("[data-sc-copy-status]");
+    if (!btn || !body) return;
+
+    let timer = 0;
+    btn.addEventListener("click", async () => {
+      const codeEl = body.querySelector("pre code") || body.querySelector("pre");
+      const text = (codeEl?.innerText ?? "").trimEnd();
+      if (!text) return;
+
+      window.clearTimeout(timer);
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied";
+        btn.dataset.copied = "true";
+        if (status) status.textContent = "Code copied to clipboard.";
+        timer = window.setTimeout(() => {
+          btn.textContent = "Copy";
+          delete btn.dataset.copied;
+          if (status) status.textContent = "";
+        }, 1600);
+      } catch {
+        btn.textContent = "Copy failed";
+        if (status) status.textContent = "Could not copy code to clipboard.";
+        timer = window.setTimeout(() => {
+          btn.textContent = "Copy";
+          if (status) status.textContent = "";
+        }, 1800);
+      }
+    });
+  })();
+</script>
+
+<style>
+  .plt-sc-detail {
+    max-width: var(--wrap-max);
+    width: 100%;
+    margin: 0 auto;
+    padding: 1.75rem 1.5rem 3.25rem;
+  }
+
+  .plt-sc-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+  }
+
+  .plt-sc-back,
+  .plt-sc-pager-link {
+    color: var(--ink-muted);
+    text-decoration: none;
+    transition: color 140ms ease;
+  }
+
+  .plt-sc-back:hover,
+  .plt-sc-back:focus-visible,
+  .plt-sc-pager-link:hover,
+  .plt-sc-pager-link:focus-visible {
+    color: var(--accent);
+  }
+
+  .plt-sc-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .plt-sc-pager-sep {
+    color: var(--ink-subtle);
+  }
+
+  .plt-sc-mat {
+    margin: 0;
+    padding: 12px;
+    border-radius: 6px;
+    background: #ffffff;
+  }
+
+  .plt-sc-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+  }
+
+  .plt-sc-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin: 1.5rem 0 1.25rem;
+  }
+
+  .plt-sc-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(1.7rem, 2.7vw, 2.25rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    color: var(--ink);
+  }
+
+  .plt-sc-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
+  .plt-sc-stats {
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .plt-sc-download {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid var(--accent-border);
+    padding-bottom: 1px;
+    transition:
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .plt-sc-download:hover,
+  .plt-sc-download:focus-visible {
+    color: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .plt-sc-code {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-code);
+    overflow: hidden;
+  }
+
+  .plt-sc-code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-sc-code-lang {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    text-transform: lowercase;
+  }
+
+  .plt-sc-copy {
+    padding: 0.24rem 0.68rem;
+    border-radius: 3px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      color 140ms ease,
+      border-color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .plt-sc-copy:hover,
+  .plt-sc-copy:focus-visible,
+  .plt-sc-copy[data-copied="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .plt-sc-code-body :global(pre.astro-code) {
+    margin: 0;
+    border-radius: 0;
+    padding: 1.15rem 1.25rem;
+    background: var(--bg-code) !important;
+    font-family: var(--font-mono);
+    font-size: 0.83rem;
+    line-height: 1.64;
+  }
+
+  .plt-sc-code-body :global(pre.astro-code .plt-code-copy) {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    .plt-sc-detail {
+      padding: 1.25rem 0.9rem 2.5rem;
+    }
+
+    .plt-sc-mat {
+      padding: 6px;
+    }
+  }
+</style>
