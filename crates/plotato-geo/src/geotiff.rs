@@ -42,6 +42,43 @@ pub struct GeoTiffRaster {
     pub compression: u16,
 }
 
+/// Decoded multi-band GeoTIFF raster (band-sequential `f64` planes plus georeferencing metadata).
+///
+/// Suitable for remote-sensing workflows (Sentinel-2, Landsat, MODIS, GOES ABI) with arbitrary
+/// band counts (`N >= 1`), supporting `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`,
+/// `float32`, and `float64` samples in both chunky (`PlanarConfiguration=1`) and planar
+/// (`PlanarConfiguration=2`) layouts across classic TIFF and BigTIFF.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MultiBandGeoTiff {
+    pub width: usize,
+    pub height: usize,
+    pub band_count: usize,
+    /// Per-band scalar pixel values (`bands.len() == band_count`), each `height * width` row-major
+    /// (north-up unless `is_rotated` is `true`).
+    pub bands: Vec<Vec<f64>>,
+    pub extent: GeoRasterExtent,
+    /// Optional 6-element GDAL/GeoTIFF affine `[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`.
+    pub affine: Option<[f64; 6]>,
+    pub is_rotated: bool,
+    pub crs: Option<String>,
+    pub source_crs: Option<InputCrs>,
+    pub is_geographic: bool,
+    pub nodata: Option<f64>,
+    pub compression: u16,
+    /// Bits per sample of the underlying TIFF raster (e.g. `8`, `16`, `32`, `64`).
+    pub bits_per_sample: usize,
+    /// TIFF `SampleFormat` (`1` = unsigned int, `2` = signed int, `3` = IEEE float).
+    pub sample_format: u16,
+}
+
+impl MultiBandGeoTiff {
+    /// Return the 0-based band slice, or `None` if `index >= band_count`.
+    #[inline]
+    pub fn band(&self, index: usize) -> Option<&[f64]> {
+        self.bands.get(index).map(Vec::as_slice)
+    }
+}
+
 #[derive(Debug, Clone)]
 enum TagValue {
     Uints(Vec<u64>),
@@ -714,6 +751,31 @@ fn undo_horizontal_predictor(
                     }
                 }
             }
+            8 => {
+                for px in 1..row_pixels {
+                    for s in 0..samples {
+                        let cur = (px * samples + s) * 8;
+                        let prev = ((px - 1) * samples + s) * 8;
+                        let a = if le {
+                            u64::from_le_bytes(row[prev..prev + 8].try_into().unwrap())
+                        } else {
+                            u64::from_be_bytes(row[prev..prev + 8].try_into().unwrap())
+                        };
+                        let b = if le {
+                            u64::from_le_bytes(row[cur..cur + 8].try_into().unwrap())
+                        } else {
+                            u64::from_be_bytes(row[cur..cur + 8].try_into().unwrap())
+                        };
+                        let sum = a.wrapping_add(b);
+                        let bytes = if le {
+                            sum.to_le_bytes()
+                        } else {
+                            sum.to_be_bytes()
+                        };
+                        row[cur..cur + 8].copy_from_slice(&bytes);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -934,12 +996,26 @@ fn extract_geo_meta(
     })
 }
 
-/// Read a classic TIFF / GeoTIFF byte slice in pure Rust.
-///
-/// Supports uncompressed (`1`) and Deflate (`8` / `32946`) strips and tiles, horizontal
-/// differencing predictor (`2`), integer and IEEE-754 float scalar bands, and 8-bit RGB/RGBA.
-/// `band` is 1-based when selecting a single band from a multi-band raster.
-pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRaster, String> {
+enum DecodedPixelLayout {
+    /// Interleaved chunky pixel buffer (`height * width * samples_per_pixel * bytes_per_sample`).
+    Chunky(Vec<u8>),
+    /// Separate per-band pixel planes (`samples_per_pixel` buffers of `height * width * bytes_per_sample`).
+    Planar(Vec<Vec<u8>>),
+}
+
+struct DecodedRawGeoTiff {
+    le: bool,
+    width: usize,
+    height: usize,
+    samples_per_pixel: usize,
+    bps: usize,
+    sample_format: u16,
+    compression: u16,
+    geo: GeoMeta,
+    layout: DecodedPixelLayout,
+}
+
+fn decode_raw_geotiff(raw: &[u8]) -> Result<DecodedRawGeoTiff, String> {
     let (le, tags) = parse_ifd(raw)?;
     let width = tags
         .get(&256)
@@ -955,17 +1031,40 @@ pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRast
 
     let compression = tags.get(&259).and_then(TagValue::first_usize).unwrap_or(1) as u16;
     let samples_per_pixel = tags.get(&277).and_then(TagValue::first_usize).unwrap_or(1);
+    if samples_per_pixel == 0 {
+        return Err("invalid GeoTIFF SamplesPerPixel=0".to_string());
+    }
     let planar_config = tags.get(&284).and_then(TagValue::first_usize).unwrap_or(1);
     let predictor = tags.get(&317).and_then(TagValue::first_usize).unwrap_or(1);
-    let bps = tags.get(&258).and_then(TagValue::first_usize).unwrap_or(8);
-    let sample_format = tags.get(&339).and_then(TagValue::first_usize).unwrap_or(1) as u16;
 
+    let bps_list = tags
+        .get(&258)
+        .map(TagValue::as_usize_list)
+        .unwrap_or_default();
+    let bps = bps_list.first().copied().unwrap_or(8);
+    if bps_list.iter().any(|&v| v != bps) {
+        return Err(format!(
+            "heterogeneous per-band BitsPerSample {bps_list:?} is not supported"
+        ));
+    }
     if !matches!(bps, 8 | 16 | 32 | 64) {
         return Err(format!("unsupported TIFF BitsPerSample={bps}"));
     }
-    if planar_config != 1 {
+
+    let sf_list = tags
+        .get(&339)
+        .map(TagValue::as_usize_list)
+        .unwrap_or_default();
+    let sample_format = sf_list.first().copied().unwrap_or(1) as u16;
+    if sf_list.iter().any(|&v| v as u16 != sample_format) {
         return Err(format!(
-            "unsupported TIFF PlanarConfiguration={planar_config} (only chunky=1 supported)"
+            "heterogeneous per-band SampleFormat {sf_list:?} is not supported"
+        ));
+    }
+
+    if !matches!(planar_config, 1 | 2) {
+        return Err(format!(
+            "unsupported TIFF PlanarConfiguration={planar_config} (supported: 1=chunky, 2=planar)"
         ));
     }
     if !matches!(predictor, 1..=3) {
@@ -973,13 +1072,11 @@ pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRast
             "unsupported TIFF Predictor={predictor} (supported: 1=none, 2=horizontal, 3=floating-point)"
         ));
     }
+
     let bytes_per_sample = bps / 8;
     let pixel_stride = samples_per_pixel
         .checked_mul(bytes_per_sample)
         .ok_or_else(|| "GeoTIFF pixel stride overflow".to_string())?;
-    let geo = extract_geo_meta(&tags, width, height)?;
-
-    // Decode into a single flat chunky pixel buffer `height * width * pixel_stride`.
     let total_bytes = height
         .checked_mul(width)
         .and_then(|n| n.checked_mul(pixel_stride))
@@ -989,55 +1086,128 @@ pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRast
             "GeoTIFF decoded buffer size ({total_bytes} bytes) exceeds safe limit ({MAX_DECODED_BYTES} bytes)"
         ));
     }
-    let mut pixel_buf = vec![0u8; total_bytes];
 
+    let geo = extract_geo_meta(&tags, width, height)?;
     let is_tiled = tags.contains_key(&324) && tags.contains_key(&322) && tags.contains_key(&323);
-    if is_tiled {
-        let tile_w = tags
-            .get(&322)
-            .and_then(TagValue::first_usize)
-            .ok_or_else(|| "missing TileWidth (322)".to_string())?;
-        let tile_h = tags
-            .get(&323)
-            .and_then(TagValue::first_usize)
-            .ok_or_else(|| "missing TileLength (323)".to_string())?;
-        let offsets = tags
-            .get(&324)
-            .map(TagValue::as_usize_list)
-            .unwrap_or_default();
-        let counts = tags
-            .get(&325)
-            .map(TagValue::as_usize_list)
-            .unwrap_or_default();
-        if tile_w == 0 || tile_h == 0 || offsets.len() != counts.len() {
-            return Err("malformed GeoTIFF tile layout".to_string());
-        }
-        let tiles_across = width.div_ceil(tile_w);
-        let tiles_down = height.div_ceil(tile_h);
-        let total_tiles = tiles_across
-            .checked_mul(tiles_down)
-            .ok_or_else(|| "GeoTIFF tile grid overflow".to_string())?;
-        if offsets.len() < total_tiles {
-            return Err("truncated GeoTIFF tile offset table".to_string());
-        }
-        let tile_bytes = tile_w
-            .checked_mul(tile_h)
-            .and_then(|n| n.checked_mul(pixel_stride))
-            .ok_or_else(|| "GeoTIFF tile byte size overflow".to_string())?;
-        for ty in 0..tiles_down {
-            for tx in 0..tiles_across {
-                let tidx = ty * tiles_across + tx;
-                let off = offsets[tidx];
-                let cnt = counts[tidx];
-                if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
-                    return Err(format!("truncated TIFF tile {tidx}"));
+
+    let layout = if planar_config == 1 {
+        let mut pixel_buf = vec![0u8; total_bytes];
+        if is_tiled {
+            let tile_w = tags
+                .get(&322)
+                .and_then(TagValue::first_usize)
+                .ok_or_else(|| "missing TileWidth (322)".to_string())?;
+            let tile_h = tags
+                .get(&323)
+                .and_then(TagValue::first_usize)
+                .ok_or_else(|| "missing TileLength (323)".to_string())?;
+            let offsets = tags
+                .get(&324)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            let counts = tags
+                .get(&325)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            if tile_w == 0 || tile_h == 0 || offsets.len() != counts.len() {
+                return Err("malformed GeoTIFF tile layout".to_string());
+            }
+            let tiles_across = width.div_ceil(tile_w);
+            let tiles_down = height.div_ceil(tile_h);
+            let total_tiles = tiles_across
+                .checked_mul(tiles_down)
+                .ok_or_else(|| "GeoTIFF tile grid overflow".to_string())?;
+            if offsets.len() < total_tiles {
+                return Err("truncated GeoTIFF tile offset table".to_string());
+            }
+            let tile_bytes = tile_w
+                .checked_mul(tile_h)
+                .and_then(|n| n.checked_mul(pixel_stride))
+                .ok_or_else(|| "GeoTIFF tile byte size overflow".to_string())?;
+            for ty in 0..tiles_down {
+                for tx in 0..tiles_across {
+                    let tidx = ty * tiles_across + tx;
+                    let off = offsets[tidx];
+                    let cnt = counts[tidx];
+                    if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
+                        return Err(format!("truncated TIFF tile {tidx}"));
+                    }
+                    let mut chunk =
+                        decompress_chunk(&raw[off..off + cnt], compression, tile_bytes)?;
+                    if predictor == 2 {
+                        undo_horizontal_predictor(
+                            &mut chunk,
+                            tile_w,
+                            tile_h,
+                            samples_per_pixel,
+                            bps,
+                            le,
+                        );
+                    } else if predictor == 3 {
+                        undo_floating_point_predictor(
+                            &mut chunk,
+                            tile_w,
+                            tile_h,
+                            samples_per_pixel,
+                            bps,
+                            le,
+                        )?;
+                    }
+                    let copy_h = tile_h.min(height.saturating_sub(ty * tile_h));
+                    let copy_w = tile_w.min(width.saturating_sub(tx * tile_w));
+                    for r in 0..copy_h {
+                        let src_start = r * tile_w * pixel_stride;
+                        let src_end = src_start + copy_w * pixel_stride;
+                        if src_end > chunk.len() {
+                            return Err(format!("truncated decompressed TIFF tile {tidx}"));
+                        }
+                        let dst_row = ty * tile_h + r;
+                        let dst_start = (dst_row * width + tx * tile_w) * pixel_stride;
+                        pixel_buf[dst_start..dst_start + copy_w * pixel_stride]
+                            .copy_from_slice(&chunk[src_start..src_end]);
+                    }
                 }
-                let mut chunk = decompress_chunk(&raw[off..off + cnt], compression, tile_bytes)?;
+            }
+        } else {
+            let offsets = tags
+                .get(&273)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            let counts = tags
+                .get(&279)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            if offsets.is_empty() || offsets.len() != counts.len() {
+                return Err("missing or malformed TIFF StripOffsets/StripByteCounts".to_string());
+            }
+            let rows_per_strip = tags
+                .get(&278)
+                .and_then(TagValue::first_usize)
+                .unwrap_or(height)
+                .max(1);
+            let row_bytes = width * pixel_stride;
+            let mut cur_row = 0usize;
+            for (sidx, (&off, &cnt)) in offsets.iter().zip(counts.iter()).enumerate() {
+                if cur_row >= height {
+                    break;
+                }
+                if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
+                    return Err(format!("truncated TIFF strip {sidx}"));
+                }
+                let strip_rows = rows_per_strip.min(height - cur_row);
+                let need_bytes = strip_rows * row_bytes;
+                let mut chunk = decompress_chunk(&raw[off..off + cnt], compression, need_bytes)?;
+                if chunk.len() < need_bytes {
+                    return Err(format!(
+                        "truncated TIFF strip {sidx} data: got {} bytes, expected {need_bytes}",
+                        chunk.len()
+                    ));
+                }
                 if predictor == 2 {
                     undo_horizontal_predictor(
                         &mut chunk,
-                        tile_w,
-                        tile_h,
+                        width,
+                        strip_rows,
                         samples_per_pixel,
                         bps,
                         le,
@@ -1045,149 +1215,406 @@ pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRast
                 } else if predictor == 3 {
                     undo_floating_point_predictor(
                         &mut chunk,
-                        tile_w,
-                        tile_h,
+                        width,
+                        strip_rows,
                         samples_per_pixel,
                         bps,
                         le,
                     )?;
                 }
-                let copy_h = tile_h.min(height.saturating_sub(ty * tile_h));
-                let copy_w = tile_w.min(width.saturating_sub(tx * tile_w));
-                for r in 0..copy_h {
-                    let src_start = r * tile_w * pixel_stride;
-                    let src_end = src_start + copy_w * pixel_stride;
-                    if src_end > chunk.len() {
-                        return Err(format!("truncated decompressed TIFF tile {tidx}"));
-                    }
-                    let dst_row = ty * tile_h + r;
-                    let dst_start = (dst_row * width + tx * tile_w) * pixel_stride;
-                    pixel_buf[dst_start..dst_start + copy_w * pixel_stride]
-                        .copy_from_slice(&chunk[src_start..src_end]);
-                }
+                let dst_start = cur_row * row_bytes;
+                pixel_buf[dst_start..dst_start + need_bytes].copy_from_slice(&chunk[..need_bytes]);
+                cur_row += strip_rows;
             }
         }
+        DecodedPixelLayout::Chunky(pixel_buf)
     } else {
-        let offsets = tags
-            .get(&273)
-            .map(TagValue::as_usize_list)
-            .unwrap_or_default();
-        let counts = tags
-            .get(&279)
-            .map(TagValue::as_usize_list)
-            .unwrap_or_default();
-        if offsets.is_empty() || offsets.len() != counts.len() {
-            return Err("missing or malformed TIFF StripOffsets/StripByteCounts".to_string());
-        }
-        let rows_per_strip = tags
-            .get(&278)
-            .and_then(TagValue::first_usize)
-            .unwrap_or(height)
-            .max(1);
-        let row_bytes = width * pixel_stride;
-        let mut cur_row = 0usize;
-        for (sidx, (&off, &cnt)) in offsets.iter().zip(counts.iter()).enumerate() {
-            if cur_row >= height {
-                break;
+        // PlanarConfiguration = 2: each band is stored in its own sequence of strips or tiles.
+        let band_bytes = height
+            .checked_mul(width)
+            .and_then(|n| n.checked_mul(bytes_per_sample))
+            .ok_or_else(|| "GeoTIFF planar band byte size overflow".to_string())?;
+        let mut planes = Vec::with_capacity(samples_per_pixel);
+        if is_tiled {
+            let tile_w = tags
+                .get(&322)
+                .and_then(TagValue::first_usize)
+                .ok_or_else(|| "missing TileWidth (322)".to_string())?;
+            let tile_h = tags
+                .get(&323)
+                .and_then(TagValue::first_usize)
+                .ok_or_else(|| "missing TileLength (323)".to_string())?;
+            let offsets = tags
+                .get(&324)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            let counts = tags
+                .get(&325)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            if tile_w == 0 || tile_h == 0 || offsets.len() != counts.len() {
+                return Err("malformed GeoTIFF planar tile layout".to_string());
             }
-            if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
-                return Err(format!("truncated TIFF strip {sidx}"));
+            let tiles_across = width.div_ceil(tile_w);
+            let tiles_down = height.div_ceil(tile_h);
+            let tiles_per_band = tiles_across
+                .checked_mul(tiles_down)
+                .ok_or_else(|| "GeoTIFF planar tile grid overflow".to_string())?;
+            let total_tiles = tiles_per_band
+                .checked_mul(samples_per_pixel)
+                .ok_or_else(|| "GeoTIFF total planar tiles overflow".to_string())?;
+            if offsets.len() < total_tiles {
+                return Err("truncated GeoTIFF planar tile offset table".to_string());
             }
-            let strip_rows = rows_per_strip.min(height - cur_row);
-            let need_bytes = strip_rows * row_bytes;
-            let mut chunk = decompress_chunk(&raw[off..off + cnt], compression, need_bytes)?;
-            if chunk.len() < need_bytes {
+            let tile_bytes = tile_w
+                .checked_mul(tile_h)
+                .and_then(|n| n.checked_mul(bytes_per_sample))
+                .ok_or_else(|| "GeoTIFF planar tile byte size overflow".to_string())?;
+            for band_idx in 0..samples_per_pixel {
+                let mut plane_buf = vec![0u8; band_bytes];
+                for ty in 0..tiles_down {
+                    for tx in 0..tiles_across {
+                        let tidx = band_idx * tiles_per_band + ty * tiles_across + tx;
+                        let off = offsets[tidx];
+                        let cnt = counts[tidx];
+                        if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
+                            return Err(format!("truncated TIFF planar tile {tidx}"));
+                        }
+                        let mut chunk =
+                            decompress_chunk(&raw[off..off + cnt], compression, tile_bytes)?;
+                        if predictor == 2 {
+                            undo_horizontal_predictor(&mut chunk, tile_w, tile_h, 1, bps, le);
+                        } else if predictor == 3 {
+                            undo_floating_point_predictor(&mut chunk, tile_w, tile_h, 1, bps, le)?;
+                        }
+                        let copy_h = tile_h.min(height.saturating_sub(ty * tile_h));
+                        let copy_w = tile_w.min(width.saturating_sub(tx * tile_w));
+                        for r in 0..copy_h {
+                            let src_start = r * tile_w * bytes_per_sample;
+                            let src_end = src_start + copy_w * bytes_per_sample;
+                            if src_end > chunk.len() {
+                                return Err(format!(
+                                    "truncated decompressed TIFF planar tile {tidx}"
+                                ));
+                            }
+                            let dst_row = ty * tile_h + r;
+                            let dst_start = (dst_row * width + tx * tile_w) * bytes_per_sample;
+                            plane_buf[dst_start..dst_start + copy_w * bytes_per_sample]
+                                .copy_from_slice(&chunk[src_start..src_end]);
+                        }
+                    }
+                }
+                planes.push(plane_buf);
+            }
+        } else {
+            let offsets = tags
+                .get(&273)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            let counts = tags
+                .get(&279)
+                .map(TagValue::as_usize_list)
+                .unwrap_or_default();
+            if offsets.is_empty() || offsets.len() != counts.len() {
+                return Err("missing or malformed TIFF StripOffsets/StripByteCounts".to_string());
+            }
+            let rows_per_strip = tags
+                .get(&278)
+                .and_then(TagValue::first_usize)
+                .unwrap_or(height)
+                .max(1);
+            let strips_per_band = height.div_ceil(rows_per_strip);
+            let total_strips = strips_per_band
+                .checked_mul(samples_per_pixel)
+                .ok_or_else(|| "GeoTIFF planar strip count overflow".to_string())?;
+            if offsets.len() < total_strips {
                 return Err(format!(
-                    "truncated TIFF strip {sidx} data: got {} bytes, expected {need_bytes}",
-                    chunk.len()
+                    "truncated planar TIFF StripOffsets: got {}, expected at least {total_strips}",
+                    offsets.len()
                 ));
             }
-            if predictor == 2 {
-                undo_horizontal_predictor(
-                    &mut chunk,
-                    width,
-                    strip_rows,
-                    samples_per_pixel,
-                    bps,
-                    le,
-                );
-            } else if predictor == 3 {
-                undo_floating_point_predictor(
-                    &mut chunk,
-                    width,
-                    strip_rows,
-                    samples_per_pixel,
-                    bps,
-                    le,
-                )?;
+            let row_bytes = width * bytes_per_sample;
+            for band_idx in 0..samples_per_pixel {
+                let mut plane_buf = vec![0u8; band_bytes];
+                let mut cur_row = 0usize;
+                for s in 0..strips_per_band {
+                    let sidx = band_idx * strips_per_band + s;
+                    let off = offsets[sidx];
+                    let cnt = counts[sidx];
+                    if off.checked_add(cnt).is_none_or(|end| end > raw.len()) {
+                        return Err(format!("truncated TIFF planar strip {sidx}"));
+                    }
+                    let strip_rows = rows_per_strip.min(height - cur_row);
+                    let need_bytes = strip_rows * row_bytes;
+                    let mut chunk =
+                        decompress_chunk(&raw[off..off + cnt], compression, need_bytes)?;
+                    if chunk.len() < need_bytes {
+                        return Err(format!(
+                            "truncated TIFF planar strip {sidx} data: got {} bytes, expected {need_bytes}",
+                            chunk.len()
+                        ));
+                    }
+                    if predictor == 2 {
+                        undo_horizontal_predictor(&mut chunk, width, strip_rows, 1, bps, le);
+                    } else if predictor == 3 {
+                        undo_floating_point_predictor(&mut chunk, width, strip_rows, 1, bps, le)?;
+                    }
+                    let dst_start = cur_row * row_bytes;
+                    plane_buf[dst_start..dst_start + need_bytes]
+                        .copy_from_slice(&chunk[..need_bytes]);
+                    cur_row += strip_rows;
+                }
+                planes.push(plane_buf);
             }
-            let dst_start = cur_row * row_bytes;
-            pixel_buf[dst_start..dst_start + need_bytes].copy_from_slice(&chunk[..need_bytes]);
-            cur_row += strip_rows;
         }
-    }
+        DecodedPixelLayout::Planar(planes)
+    };
 
-    let is_rgba =
-        band.is_none() && matches!(samples_per_pixel, 3 | 4) && sample_format == 1 && bps == 8;
+    Ok(DecodedRawGeoTiff {
+        le,
+        width,
+        height,
+        samples_per_pixel,
+        bps,
+        sample_format,
+        compression,
+        geo,
+        layout,
+    })
+}
+
+/// Read a classic TIFF / BigTIFF / GeoTIFF byte slice into a single-band scalar or 8-bit RGBA [`GeoTiffRaster`].
+///
+/// Supports uncompressed (`1`), LZW (`5`), Deflate (`8` / `32946`), and PackBits (`32773`) strips
+/// and tiles, horizontal (`2`) and floating-point (`3`) predictors, chunky (`1`) and planar (`2`)
+/// layouts, integer and IEEE-754 float scalar bands, and 8-bit RGB/RGBA.
+/// `band` is 1-based when selecting a single band from a multi-band raster.
+pub fn read_geotiff_bytes(raw: &[u8], band: Option<usize>) -> Result<GeoTiffRaster, String> {
+    let dec = decode_raw_geotiff(raw)?;
+    let bytes_per_sample = dec.bps / 8;
+    let pixel_stride = dec.samples_per_pixel * bytes_per_sample;
+    let is_rgba = band.is_none()
+        && matches!(dec.samples_per_pixel, 3 | 4)
+        && dec.sample_format == 1
+        && dec.bps == 8;
 
     let data = if is_rgba {
-        let mut rgba = vec![255u8; width * height * 4];
-        for r in 0..height {
-            let dst_r = if geo.flip_y { height - 1 - r } else { r };
-            for c in 0..width {
-                let dst_c = if geo.flip_x { width - 1 - c } else { c };
-                let s_off = (r * width + c) * samples_per_pixel;
-                let d_off = (dst_r * width + dst_c) * 4;
-                rgba[d_off] = pixel_buf[s_off];
-                rgba[d_off + 1] = pixel_buf[s_off + 1];
-                rgba[d_off + 2] = pixel_buf[s_off + 2];
-                rgba[d_off + 3] = if samples_per_pixel == 4 {
-                    pixel_buf[s_off + 3]
-                } else {
-                    255
-                };
+        let mut rgba = vec![255u8; dec.width * dec.height * 4];
+        match &dec.layout {
+            DecodedPixelLayout::Chunky(pixel_buf) => {
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_off = (r * dec.width + c) * dec.samples_per_pixel;
+                        let d_off = (dst_r * dec.width + dst_c) * 4;
+                        rgba[d_off] = pixel_buf[s_off];
+                        rgba[d_off + 1] = pixel_buf[s_off + 1];
+                        rgba[d_off + 2] = pixel_buf[s_off + 2];
+                        rgba[d_off + 3] = if dec.samples_per_pixel == 4 {
+                            pixel_buf[s_off + 3]
+                        } else {
+                            255
+                        };
+                    }
+                }
+            }
+            DecodedPixelLayout::Planar(planes) => {
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_idx = r * dec.width + c;
+                        let d_off = (dst_r * dec.width + dst_c) * 4;
+                        rgba[d_off] = planes[0][s_idx];
+                        rgba[d_off + 1] = planes[1][s_idx];
+                        rgba[d_off + 2] = planes[2][s_idx];
+                        rgba[d_off + 3] = if dec.samples_per_pixel == 4 {
+                            planes[3][s_idx]
+                        } else {
+                            255
+                        };
+                    }
+                }
             }
         }
         GeoTiffData::Rgba(rgba)
     } else {
         let sel_band = band.unwrap_or(1);
-        if sel_band == 0 || sel_band > samples_per_pixel {
+        if sel_band == 0 || sel_band > dec.samples_per_pixel {
             return Err(format!(
-                "requested band {sel_band} out of range 1..={samples_per_pixel}"
+                "requested band {sel_band} out of range 1..={}",
+                dec.samples_per_pixel
             ));
         }
         let b_idx = sel_band - 1;
-        let mut vals = vec![0.0_f64; width * height];
-        for r in 0..height {
-            let dst_r = if geo.flip_y { height - 1 - r } else { r };
-            for c in 0..width {
-                let dst_c = if geo.flip_x { width - 1 - c } else { c };
-                let s_off = (r * width + c) * pixel_stride + b_idx * bytes_per_sample;
-                vals[dst_r * width + dst_c] = decode_sample_f64(
-                    &pixel_buf[s_off..s_off + bytes_per_sample],
-                    sample_format,
-                    bps,
-                    le,
-                )?;
+        let mut vals = vec![0.0_f64; dec.width * dec.height];
+        match &dec.layout {
+            DecodedPixelLayout::Chunky(pixel_buf) => {
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_off = (r * dec.width + c) * pixel_stride + b_idx * bytes_per_sample;
+                        vals[dst_r * dec.width + dst_c] = decode_sample_f64(
+                            &pixel_buf[s_off..s_off + bytes_per_sample],
+                            dec.sample_format,
+                            dec.bps,
+                            dec.le,
+                        )?;
+                    }
+                }
+            }
+            DecodedPixelLayout::Planar(planes) => {
+                let plane = &planes[b_idx];
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_off = (r * dec.width + c) * bytes_per_sample;
+                        vals[dst_r * dec.width + dst_c] = decode_sample_f64(
+                            &plane[s_off..s_off + bytes_per_sample],
+                            dec.sample_format,
+                            dec.bps,
+                            dec.le,
+                        )?;
+                    }
+                }
             }
         }
         GeoTiffData::Scalar(vals)
     };
 
     Ok(GeoTiffRaster {
-        width,
-        height,
-        bands: samples_per_pixel,
+        width: dec.width,
+        height: dec.height,
+        bands: dec.samples_per_pixel,
         data,
-        extent: geo.extent,
-        affine: geo.affine,
-        is_rotated: geo.is_rotated,
-        crs: geo.crs,
-        source_crs: geo.source_crs,
-        is_geographic: geo.is_geographic,
-        nodata: geo.nodata,
-        compression,
+        extent: dec.geo.extent,
+        affine: dec.geo.affine,
+        is_rotated: dec.geo.is_rotated,
+        crs: dec.geo.crs,
+        source_crs: dec.geo.source_crs,
+        is_geographic: dec.geo.is_geographic,
+        nodata: dec.geo.nodata,
+        compression: dec.compression,
     })
+}
+
+/// Read an arbitrary `N`-band GeoTIFF byte slice into a [`MultiBandGeoTiff`].
+///
+/// Supports `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `float32`, and `float64`
+/// samples; chunky (`PlanarConfiguration=1`) and planar (`PlanarConfiguration=2`) layouts;
+/// stripped and tiled rasters; Uncompressed, LZW, Deflate, and PackBits compression;
+/// Predictors `1`, `2`, and `3`; little- and big-endian classic TIFF and BigTIFF.
+pub fn read_geotiff_multiband_bytes(bytes: &[u8]) -> Result<MultiBandGeoTiff, String> {
+    let dec = decode_raw_geotiff(bytes)?;
+    let n_pixels = dec
+        .width
+        .checked_mul(dec.height)
+        .ok_or_else(|| "GeoTIFF pixel count overflow".to_string())?;
+    let f64_bytes = n_pixels
+        .checked_mul(dec.samples_per_pixel)
+        .and_then(|n| n.checked_mul(std::mem::size_of::<f64>()))
+        .ok_or_else(|| "GeoTIFF multiband f64 allocation overflow".to_string())?;
+    if f64_bytes > MAX_DECODED_BYTES {
+        return Err(format!(
+            "GeoTIFF multiband f64 buffer ({f64_bytes} bytes) exceeds safe limit ({MAX_DECODED_BYTES} bytes)"
+        ));
+    }
+
+    let bytes_per_sample = dec.bps / 8;
+    let pixel_stride = dec.samples_per_pixel * bytes_per_sample;
+    let mut bands = Vec::with_capacity(dec.samples_per_pixel);
+
+    match &dec.layout {
+        DecodedPixelLayout::Chunky(pixel_buf) => {
+            for b_idx in 0..dec.samples_per_pixel {
+                let mut vals = vec![0.0_f64; n_pixels];
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_off = (r * dec.width + c) * pixel_stride + b_idx * bytes_per_sample;
+                        vals[dst_r * dec.width + dst_c] = decode_sample_f64(
+                            &pixel_buf[s_off..s_off + bytes_per_sample],
+                            dec.sample_format,
+                            dec.bps,
+                            dec.le,
+                        )?;
+                    }
+                }
+                bands.push(vals);
+            }
+        }
+        DecodedPixelLayout::Planar(planes) => {
+            for plane in planes {
+                let mut vals = vec![0.0_f64; n_pixels];
+                for r in 0..dec.height {
+                    let dst_r = if dec.geo.flip_y {
+                        dec.height - 1 - r
+                    } else {
+                        r
+                    };
+                    for c in 0..dec.width {
+                        let dst_c = if dec.geo.flip_x { dec.width - 1 - c } else { c };
+                        let s_off = (r * dec.width + c) * bytes_per_sample;
+                        vals[dst_r * dec.width + dst_c] = decode_sample_f64(
+                            &plane[s_off..s_off + bytes_per_sample],
+                            dec.sample_format,
+                            dec.bps,
+                            dec.le,
+                        )?;
+                    }
+                }
+                bands.push(vals);
+            }
+        }
+    }
+
+    Ok(MultiBandGeoTiff {
+        width: dec.width,
+        height: dec.height,
+        band_count: dec.samples_per_pixel,
+        bands,
+        extent: dec.geo.extent,
+        affine: dec.geo.affine,
+        is_rotated: dec.geo.is_rotated,
+        crs: dec.geo.crs,
+        source_crs: dec.geo.source_crs,
+        is_geographic: dec.geo.is_geographic,
+        nodata: dec.geo.nodata,
+        compression: dec.compression,
+        bits_per_sample: dec.bps,
+        sample_format: dec.sample_format,
+    })
+}
+
+/// Read an arbitrary `N`-band GeoTIFF file from disk using [`read_geotiff_multiband_bytes`].
+pub fn read_geotiff_multiband_file(path: &Path) -> Result<MultiBandGeoTiff, String> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| format!("failed to read GeoTIFF '{}': {e}", path.display()))?;
+    read_geotiff_multiband_bytes(&bytes)
 }
 
 /// Read a GeoTIFF file from disk using [`read_geotiff_bytes`].
@@ -1381,7 +1808,7 @@ mod tests {
         );
     }
 
-    fn apply_fp_predictor_encode(
+    pub(crate) fn apply_fp_predictor_encode(
         raw_be_or_le: &[u8],
         row_pixels: usize,
         nrows: usize,
@@ -1437,7 +1864,58 @@ mod tests {
         out
     }
 
-    fn build_classic_tiff(
+    pub(crate) fn apply_horiz_predictor_encode(
+        raw: &[u8],
+        row_pixels: usize,
+        nrows: usize,
+        samples: usize,
+        bps: usize,
+        le: bool,
+    ) -> Vec<u8> {
+        let bytes_per_sample = bps / 8;
+        let row_bytes = row_pixels * samples * bytes_per_sample;
+        let mut out = raw.to_vec();
+        for r in 0..nrows {
+            let row = &mut out[r * row_bytes..(r + 1) * row_bytes];
+            match bytes_per_sample {
+                1 => {
+                    for i in (samples..row.len()).rev() {
+                        row[i] = row[i].wrapping_sub(row[i - samples]);
+                    }
+                }
+                2 => {
+                    for px in (1..row_pixels).rev() {
+                        for s in 0..samples {
+                            let cur = (px * samples + s) * 2;
+                            let prev = ((px - 1) * samples + s) * 2;
+                            let a = if le {
+                                u16::from_le_bytes([row[prev], row[prev + 1]])
+                            } else {
+                                u16::from_be_bytes([row[prev], row[prev + 1]])
+                            };
+                            let b = if le {
+                                u16::from_le_bytes([row[cur], row[cur + 1]])
+                            } else {
+                                u16::from_be_bytes([row[cur], row[cur + 1]])
+                            };
+                            let diff = b.wrapping_sub(a);
+                            let bytes = if le {
+                                diff.to_le_bytes()
+                            } else {
+                                diff.to_be_bytes()
+                            };
+                            row[cur] = bytes[0];
+                            row[cur + 1] = bytes[1];
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    pub(crate) fn build_classic_tiff(
         le: bool,
         mut entries: Vec<(u16, u16, u32, Vec<u8>)>,
         chunks: &[Vec<u8>],
@@ -1519,7 +1997,7 @@ mod tests {
         out
     }
 
-    fn build_bigtiff(
+    pub(crate) fn build_bigtiff(
         le: bool,
         mut entries: Vec<(u16, u16, u64, Vec<u8>)>,
         chunks: &[Vec<u8>],
@@ -1910,5 +2388,465 @@ mod tests {
         bad[4] = 4; // invalid offset_size != 8
         assert!(read_geotiff_bytes(&bad, None).is_err());
         assert!(read_geotiff_bytes(&bigtiff[..12], None).is_err());
+    }
+
+    /// Encode a synthetic N-band GeoTIFF for testing (supports u8/u16/i16/f32/f64, chunky/planar,
+    /// stripped/tiled, Uncompressed/LZW/Deflate/PackBits, Predictor 1/2/3, classic/BigTIFF).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn build_multiband_test_geotiff(
+        width: usize,
+        height: usize,
+        bands_raw: &[Vec<u8>],
+        bps: u16,
+        sample_format: u16,
+        planar_config: u16,
+        compression: u16,
+        predictor: u16,
+        tiled: Option<(usize, usize)>,
+        bigtiff: bool,
+        extent: GeoRasterExtent,
+        epsg: u16,
+        nodata: Option<f64>,
+    ) -> Vec<u8> {
+        use flate2::{Compression, write::ZlibEncoder};
+        use std::io::Write;
+
+        let n_bands = bands_raw.len();
+        let bytes_per_sample = (bps as usize) / 8;
+
+        let compress_block = |mut raw_block: Vec<u8>, row_px: usize, nrows: usize, spp: usize| {
+            if predictor == 2 {
+                raw_block = apply_horiz_predictor_encode(
+                    &raw_block,
+                    row_px,
+                    nrows,
+                    spp,
+                    bps as usize,
+                    true,
+                );
+            } else if predictor == 3 {
+                raw_block =
+                    apply_fp_predictor_encode(&raw_block, row_px, nrows, spp, bps as usize, true);
+            }
+            match compression {
+                1 => raw_block,
+                5 => crate::tiff_encode::lzw_encode_tiff(&raw_block),
+                8 => {
+                    let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+                    enc.write_all(&raw_block).unwrap();
+                    enc.finish().unwrap()
+                }
+                32773 => packbits_encode(&raw_block),
+                other => panic!("unsupported test compression {other}"),
+            }
+        };
+
+        let mut chunks: Vec<Vec<u8>> = Vec::new();
+        if let Some((tile_w, tile_h)) = tiled {
+            let tiles_x = width.div_ceil(tile_w);
+            let tiles_y = height.div_ceil(tile_h);
+            if planar_config == 1 {
+                let stride = n_bands * bytes_per_sample;
+                for ty in 0..tiles_y {
+                    for tx in 0..tiles_x {
+                        let mut tile = vec![0u8; tile_w * tile_h * stride];
+                        for r in 0..tile_h {
+                            for c in 0..tile_w {
+                                let gx = tx * tile_w + c;
+                                let gy = ty * tile_h + r;
+                                if gx < width && gy < height {
+                                    let src_idx = (gy * width + gx) * bytes_per_sample;
+                                    let dst_base = (r * tile_w + c) * stride;
+                                    for (b, band) in bands_raw.iter().enumerate() {
+                                        let dst = dst_base + b * bytes_per_sample;
+                                        tile[dst..dst + bytes_per_sample].copy_from_slice(
+                                            &band[src_idx..src_idx + bytes_per_sample],
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        chunks.push(compress_block(tile, tile_w, tile_h, n_bands));
+                    }
+                }
+            } else {
+                for band in bands_raw {
+                    for ty in 0..tiles_y {
+                        for tx in 0..tiles_x {
+                            let mut tile = vec![0u8; tile_w * tile_h * bytes_per_sample];
+                            for r in 0..tile_h {
+                                for c in 0..tile_w {
+                                    let gx = tx * tile_w + c;
+                                    let gy = ty * tile_h + r;
+                                    if gx < width && gy < height {
+                                        let src_idx = (gy * width + gx) * bytes_per_sample;
+                                        let dst = (r * tile_w + c) * bytes_per_sample;
+                                        tile[dst..dst + bytes_per_sample].copy_from_slice(
+                                            &band[src_idx..src_idx + bytes_per_sample],
+                                        );
+                                    }
+                                }
+                            }
+                            chunks.push(compress_block(tile, tile_w, tile_h, 1));
+                        }
+                    }
+                }
+            }
+        } else {
+            let rows_per_strip = (height / 2).max(1);
+            if planar_config == 1 {
+                let stride = n_bands * bytes_per_sample;
+                let mut r0 = 0usize;
+                while r0 < height {
+                    let sr = rows_per_strip.min(height - r0);
+                    let mut strip = vec![0u8; sr * width * stride];
+                    for r in 0..sr {
+                        for c in 0..width {
+                            let src_idx = ((r0 + r) * width + c) * bytes_per_sample;
+                            let dst_base = (r * width + c) * stride;
+                            for (b, band) in bands_raw.iter().enumerate() {
+                                let dst = dst_base + b * bytes_per_sample;
+                                strip[dst..dst + bytes_per_sample]
+                                    .copy_from_slice(&band[src_idx..src_idx + bytes_per_sample]);
+                            }
+                        }
+                    }
+                    chunks.push(compress_block(strip, width, sr, n_bands));
+                    r0 += sr;
+                }
+            } else {
+                for band in bands_raw {
+                    let mut r0 = 0usize;
+                    while r0 < height {
+                        let sr = rows_per_strip.min(height - r0);
+                        let start = r0 * width * bytes_per_sample;
+                        let end = (r0 + sr) * width * bytes_per_sample;
+                        let strip = band[start..end].to_vec();
+                        chunks.push(compress_block(strip, width, sr, 1));
+                        r0 += sr;
+                    }
+                }
+            }
+        }
+
+        let sx = (extent.lon_max - extent.lon_min) / (width as f64);
+        let sy = (extent.lat_max - extent.lat_min) / (height as f64);
+        let scale_payload: Vec<u8> = [sx, sy, 0.0_f64]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let tie_payload: Vec<u8> = [0.0_f64, 0.0, 0.0, extent.lon_min, extent.lat_max, 0.0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let is_geo = epsg == 4326 || epsg == 4269 || epsg == 4258;
+        let geokeys: Vec<u16> = if is_geo {
+            vec![1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, epsg]
+        } else {
+            vec![1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, epsg]
+        };
+        let geokey_payload: Vec<u8> = geokeys.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let bps_payload: Vec<u8> = (0..n_bands).flat_map(|_| bps.to_le_bytes()).collect();
+        let sf_payload: Vec<u8> = (0..n_bands)
+            .flat_map(|_| sample_format.to_le_bytes())
+            .collect();
+        let offset_tag = if tiled.is_some() { 324 } else { 273 };
+
+        if bigtiff {
+            let counts_payload: Vec<u8> = chunks
+                .iter()
+                .flat_map(|c| (c.len() as u64).to_le_bytes())
+                .collect();
+            let mut entries: Vec<(u16, u16, u64, Vec<u8>)> = vec![
+                (256, 4, 1, (width as u32).to_le_bytes().to_vec()),
+                (257, 4, 1, (height as u32).to_le_bytes().to_vec()),
+                (258, 3, n_bands as u64, bps_payload),
+                (259, 3, 1, compression.to_le_bytes().to_vec()),
+                (277, 3, 1, (n_bands as u16).to_le_bytes().to_vec()),
+                (284, 3, 1, planar_config.to_le_bytes().to_vec()),
+                (317, 3, 1, predictor.to_le_bytes().to_vec()),
+                (339, 3, n_bands as u64, sf_payload),
+                (33550, 12, 3, scale_payload),
+                (33922, 12, 6, tie_payload),
+                (34735, 3, geokeys.len() as u64, geokey_payload),
+            ];
+            if let Some((tw, th)) = tiled {
+                entries.push((322, 4, 1, (tw as u32).to_le_bytes().to_vec()));
+                entries.push((323, 4, 1, (th as u32).to_le_bytes().to_vec()));
+                entries.push((324, 16, chunks.len() as u64, vec![0; chunks.len() * 8]));
+                entries.push((325, 16, chunks.len() as u64, counts_payload));
+            } else {
+                let rps = (height / 2).max(1) as u32;
+                entries.push((273, 16, chunks.len() as u64, vec![0; chunks.len() * 8]));
+                entries.push((278, 4, 1, rps.to_le_bytes().to_vec()));
+                entries.push((279, 16, chunks.len() as u64, counts_payload));
+            }
+            if let Some(nd) = nodata {
+                let mut s = format!("{nd}").into_bytes();
+                s.push(0);
+                entries.push((42113, 2, s.len() as u64, s));
+            }
+            build_bigtiff(true, entries, &chunks, offset_tag)
+        } else {
+            let counts_payload: Vec<u8> = chunks
+                .iter()
+                .flat_map(|c| (c.len() as u32).to_le_bytes())
+                .collect();
+            let mut entries: Vec<(u16, u16, u32, Vec<u8>)> = vec![
+                (256, 4, 1, (width as u32).to_le_bytes().to_vec()),
+                (257, 4, 1, (height as u32).to_le_bytes().to_vec()),
+                (258, 3, n_bands as u32, bps_payload),
+                (259, 3, 1, compression.to_le_bytes().to_vec()),
+                (277, 3, 1, (n_bands as u16).to_le_bytes().to_vec()),
+                (284, 3, 1, planar_config.to_le_bytes().to_vec()),
+                (317, 3, 1, predictor.to_le_bytes().to_vec()),
+                (339, 3, n_bands as u32, sf_payload),
+                (33550, 12, 3, scale_payload),
+                (33922, 12, 6, tie_payload),
+                (34735, 3, geokeys.len() as u32, geokey_payload),
+            ];
+            if let Some((tw, th)) = tiled {
+                entries.push((322, 4, 1, (tw as u32).to_le_bytes().to_vec()));
+                entries.push((323, 4, 1, (th as u32).to_le_bytes().to_vec()));
+                entries.push((324, 4, chunks.len() as u32, vec![0; chunks.len() * 4]));
+                entries.push((325, 4, chunks.len() as u32, counts_payload));
+            } else {
+                let rps = (height / 2).max(1) as u32;
+                entries.push((273, 4, chunks.len() as u32, vec![0; chunks.len() * 4]));
+                entries.push((278, 4, 1, rps.to_le_bytes().to_vec()));
+                entries.push((279, 4, chunks.len() as u32, counts_payload));
+            }
+            if let Some(nd) = nodata {
+                let mut s = format!("{nd}").into_bytes();
+                s.push(0);
+                entries.push((42113, 2, s.len() as u32, s));
+            }
+            build_classic_tiff(true, entries, &chunks, offset_tag)
+        }
+    }
+
+    #[test]
+    fn reads_multiband_chunky_and_planar_all_dtypes_compressions_predictors_and_bigtiff() {
+        let w = 7usize;
+        let h = 5usize;
+        let n = w * h;
+        let ext = GeoRasterExtent::new(400_000.0, 470_000.0, 5_600_000.0, 5_650_000.0);
+
+        // 1. 4-band uint16 (Sentinel-2 reflectance style): chunky & planar, stripped & tiled,
+        //    Uncompressed / LZW / Deflate / PackBits + Predictor=2
+        let u16_bands: Vec<Vec<u16>> = (0..4)
+            .map(|b| {
+                (0..n)
+                    .map(|i| ((b as u16) * 1500 + (i as u16) * 97 + 120) % 10_000)
+                    .collect()
+            })
+            .collect();
+        let u16_raw: Vec<Vec<u8>> = u16_bands
+            .iter()
+            .map(|band| band.iter().flat_map(|v| v.to_le_bytes()).collect())
+            .collect();
+
+        for planar in [1u16, 2u16] {
+            for (comp, pred, tiled, bigtiff) in [
+                (1u16, 1u16, None, false),
+                (5, 2, None, false),
+                (8, 2, Some((4, 4)), false),
+                (32773, 1, None, false),
+                (8, 2, Some((4, 4)), true),
+            ] {
+                let bytes = build_multiband_test_geotiff(
+                    w,
+                    h,
+                    &u16_raw,
+                    16,
+                    1,
+                    planar,
+                    comp,
+                    pred,
+                    tiled,
+                    bigtiff,
+                    ext,
+                    32631,
+                    Some(0.0),
+                );
+                let mb = read_geotiff_multiband_bytes(&bytes).unwrap_or_else(|e| {
+                    panic!(
+                        "uint16 failed (planar={planar}, comp={comp}, pred={pred}, tiled={tiled:?}, big={bigtiff}): {e}"
+                    )
+                });
+                assert_eq!(mb.width, w);
+                assert_eq!(mb.height, h);
+                assert_eq!(mb.band_count, 4);
+                assert_eq!(mb.bits_per_sample, 16);
+                assert_eq!(mb.sample_format, 1);
+                assert_eq!(mb.nodata, Some(0.0));
+                assert_eq!(
+                    mb.source_crs,
+                    Some(InputCrs::Utm {
+                        zone: 31,
+                        south: false
+                    })
+                );
+                for b in 0..4 {
+                    for i in 0..n {
+                        assert_eq!(
+                            mb.bands[b][i], u16_bands[b][i] as f64,
+                            "uint16 mismatch band={b} px={i} planar={planar} comp={comp}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 2. 4-band int16 (signed elevation / thermal anomalies) planar LZW + Predictor=2
+        let i16_bands: Vec<Vec<i16>> = (0..4)
+            .map(|b| {
+                (0..n)
+                    .map(|i| {
+                        if i == 0 {
+                            -9999i16
+                        } else {
+                            (b as i16) * 500 - 1000 + (i as i16) * 37
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let i16_raw: Vec<Vec<u8>> = i16_bands
+            .iter()
+            .map(|band| band.iter().flat_map(|v| v.to_le_bytes()).collect())
+            .collect();
+        let i16_bytes = build_multiband_test_geotiff(
+            w,
+            h,
+            &i16_raw,
+            16,
+            2,
+            2,
+            5,
+            2,
+            None,
+            false,
+            ext,
+            6931,
+            Some(-9999.0),
+        );
+        let mb_i16 = read_geotiff_multiband_bytes(&i16_bytes).unwrap();
+        assert_eq!(mb_i16.source_crs, Some(InputCrs::EaseGrid2North));
+        assert_eq!(mb_i16.nodata, Some(-9999.0));
+        for b in 0..4 {
+            for i in 0..n {
+                assert_eq!(mb_i16.bands[b][i], i16_bands[b][i] as f64);
+            }
+        }
+
+        // 3. 3-band uint8 planar -> works in both read_geotiff_multiband_bytes AND read_geotiff_bytes (Rgba)
+        let u8_bands: Vec<Vec<u8>> = (0..3)
+            .map(|b| (0..n).map(|i| ((b * 70 + i * 5) % 256) as u8).collect())
+            .collect();
+        let u8_bytes = build_multiband_test_geotiff(
+            w,
+            h,
+            &u8_bands,
+            8,
+            1,
+            2,
+            8,
+            2,
+            None,
+            false,
+            GeoRasterExtent::new(-10.0, 20.0, 35.0, 60.0),
+            4326,
+            None,
+        );
+        let mb_u8 = read_geotiff_multiband_bytes(&u8_bytes).unwrap();
+        assert_eq!(mb_u8.band_count, 3);
+        let rgba_raster = read_geotiff_bytes(&u8_bytes, None).unwrap();
+        match rgba_raster.data {
+            GeoTiffData::Rgba(rgba) => {
+                for i in 0..n {
+                    assert_eq!(rgba[i * 4], u8_bands[0][i]);
+                    assert_eq!(rgba[i * 4 + 1], u8_bands[1][i]);
+                    assert_eq!(rgba[i * 4 + 2], u8_bands[2][i]);
+                    assert_eq!(rgba[i * 4 + 3], 255);
+                }
+            }
+            _ => panic!("expected Rgba from 3-band uint8 planar GeoTIFF"),
+        }
+
+        // 4. 4-band float32 Predictor=3 (chunky & planar) + 3-band float64 BigTIFF Predictor=3
+        let f32_bands: Vec<Vec<f32>> = (0..4)
+            .map(|b| {
+                (0..n)
+                    .map(|i| ((b as f32) * 0.25 + (i as f32) * 0.013).sin() * 0.8 + 0.1)
+                    .collect()
+            })
+            .collect();
+        let f32_raw: Vec<Vec<u8>> = f32_bands
+            .iter()
+            .map(|band| band.iter().flat_map(|v| v.to_le_bytes()).collect())
+            .collect();
+        for planar in [1u16, 2u16] {
+            let f32_bytes = build_multiband_test_geotiff(
+                w,
+                h,
+                &f32_raw,
+                32,
+                3,
+                planar,
+                8,
+                3,
+                Some((4, 4)),
+                false,
+                ext,
+                6933,
+                None,
+            );
+            let mb_f32 = read_geotiff_multiband_bytes(&f32_bytes).unwrap();
+            assert_eq!(mb_f32.source_crs, Some(InputCrs::EaseGrid2Global));
+            for b in 0..4 {
+                for i in 0..n {
+                    assert!(
+                        (mb_f32.bands[b][i] - f32_bands[b][i] as f64).abs() < 1e-6,
+                        "f32 predictor=3 mismatch planar={planar}"
+                    );
+                }
+            }
+        }
+
+        let f64_bands: Vec<Vec<f64>> = (0..3)
+            .map(|b| {
+                (0..n)
+                    .map(|i| (b as f64) * 100.123_456_789 + (i as f64) * 0.987_654_321)
+                    .collect()
+            })
+            .collect();
+        let f64_raw: Vec<Vec<u8>> = f64_bands
+            .iter()
+            .map(|band| band.iter().flat_map(|v| v.to_le_bytes()).collect())
+            .collect();
+        let f64_bytes = build_multiband_test_geotiff(
+            w,
+            h,
+            &f64_raw,
+            64,
+            3,
+            2,
+            5,
+            3,
+            Some((4, 4)),
+            true,
+            ext,
+            6932,
+            None,
+        );
+        let mb_f64 = read_geotiff_multiband_bytes(&f64_bytes).unwrap();
+        assert_eq!(mb_f64.source_crs, Some(InputCrs::EaseGrid2South));
+        assert_eq!(mb_f64.bits_per_sample, 64);
+        for b in 0..3 {
+            for i in 0..n {
+                assert!((mb_f64.bands[b][i] - f64_bands[b][i]).abs() < 1e-12);
+            }
+        }
     }
 }
