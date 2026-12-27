@@ -117,7 +117,31 @@ class LiveViewerSession:
     def on_control_change(
         self, control_id: str, callback: Callable[..., Any]
     ) -> LiveViewerSession:
-        """Register a callback invoked when `control_id` emits a `control_change` IPC event."""
+        """Register a callback invoked when `control_id` emits a `control_change` IPC event.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of the reactive control to observe (matching the control
+            ``id`` declared on the figure), or ``"*"`` to receive events from
+            all controls.
+        callback : callable
+            Handler invoked whenever the control updates. Accepts either
+            ``callback(value)`` for the updated control value alone, or
+            ``callback(value, event)`` to also receive the full decoded
+            ``control_change`` IPC event dictionary (``{"type", "id", "value",
+            "final"}``).
+
+        Returns
+        -------
+        LiveViewerSession
+            This session instance for fluent method chaining.
+
+        Raises
+        ------
+        TypeError
+            If ``callback`` is not callable.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         with self._lock:
@@ -127,7 +151,28 @@ class LiveViewerSession:
     def on_selection(
         self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
     ) -> LiveViewerSession:
-        """Register a callback invoked when `brush_id` emits a `selection` IPC event."""
+        """Register a callback invoked when `brush_id` emits a `selection` IPC event.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler called with each decoded ``selection`` IPC event dictionary
+            containing keys such as ``type``, ``brush_id``, ``axes_id``,
+            ``mode``, ``indices``, ``points``, and ``bounds``.
+        brush_id : str, default "brush_0"
+            Identifier of the brush interaction to observe, or ``"*"`` to
+            receive selection events from every brush.
+
+        Returns
+        -------
+        LiveViewerSession
+            This session instance for fluent method chaining.
+
+        Raises
+        ------
+        TypeError
+            If ``callback`` is not callable.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         with self._lock:
@@ -135,7 +180,25 @@ class LiveViewerSession:
         return self
 
     def on_event(self, callback: Callable[[dict[str, Any]], Any]) -> LiveViewerSession:
-        """Register a listener invoked for every incoming `--stdio-ipc` JSON event."""
+        """Register a listener invoked for every incoming `--stdio-ipc` JSON event.
+
+        Parameters
+        ----------
+        callback : callable
+            Handler invoked with each decoded JSON event dictionary emitted on
+            the viewer's ``stdout`` (such as ``ready``, ``control_change``,
+            ``selection``, ``viewport``, ``camera``, or ``exported`` events).
+
+        Returns
+        -------
+        LiveViewerSession
+            This session instance for fluent method chaining.
+
+        Raises
+        ------
+        TypeError
+            If ``callback`` is not callable.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         with self._lock:
@@ -147,7 +210,23 @@ class LiveViewerSession:
         return self.proc.poll() is None
 
     def send_command(self, command: Mapping[str, Any]) -> bool:
-        """Write a single JSONL command to the viewer's `stdin` when `--stdio-ipc` is active."""
+        """Write a single JSONL command to the viewer's `stdin` when `--stdio-ipc` is active.
+
+        Parameters
+        ----------
+        command : Mapping[str, Any]
+            JSON-serializable host command mapping containing a ``"type"`` key
+            recognized by the viewer IPC protocol (for example ``"patch"``,
+            ``"stream_delta"``, ``"replace_spec"``, ``"set_control"``, or
+            ``"close"``) together with command-specific payload fields.
+
+        Returns
+        -------
+        bool
+            ``True`` if the command was serialized and flushed to the running
+            viewer's ``stdin``; ``False`` if IPC is disabled, the viewer process
+            has exited, or serialization/write fails.
+        """
         if not self.ipc_enabled or not self.is_alive():
             return False
         stdin = getattr(self.proc, "stdin", None)
@@ -170,7 +249,24 @@ class LiveViewerSession:
         *,
         layout_invariant: bool = False,
     ) -> bool:
-        """Push RFC 6902 JSON Patch operations over `--stdio-ipc`."""
+        """Push RFC 6902 JSON Patch operations over `--stdio-ipc`.
+
+        Parameters
+        ----------
+        ops : Sequence[Mapping[str, Any]]
+            Sequence of RFC 6902 JSON Patch operation mappings (each specifying
+            ``"op"``, ``"path"``, and optional ``"value"`` or ``"from"`` fields)
+            to apply to the live ``FigureSpec``.
+        layout_invariant : bool, default False
+            When ``True``, hints that the patch does not alter axes geometry or
+            layout bounds so the viewer can skip full relayout.
+
+        Returns
+        -------
+        bool
+            ``True`` if the ``"patch"`` IPC command was sent to the live viewer;
+            ``False`` otherwise.
+        """
         return self.send_command(
             {
                 "type": "patch",
@@ -180,11 +276,42 @@ class LiveViewerSession:
         )
 
     def send_stream_delta(self, batch: Mapping[str, Any]) -> bool:
-        """Push a `StreamDeltaBatch` payload directly over `--stdio-ipc`."""
+        """Push a `StreamDeltaBatch` payload directly over `--stdio-ipc`.
+
+        Parameters
+        ----------
+        batch : Mapping[str, Any]
+            Serialized ``StreamDeltaBatch`` mapping containing keys such as
+            ``protocol_version``, ``generation``, ``layout_dirty``, and
+            ``streams`` for incremental series updates.
+
+        Returns
+        -------
+        bool
+            ``True`` if the ``"stream_delta"`` IPC command was sent to the live
+            viewer; ``False`` otherwise.
+        """
         return self.send_command({"type": "stream_delta", "batch": dict(batch)})
 
     def set_control(self, control_id: str, value: Any) -> bool:
-        """Programmatically set a reactive control value in the live viewer over `--stdio-ipc`."""
+        """Programmatically set a reactive control value in the live viewer over `--stdio-ipc`.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of the declarative control to update in the running
+            viewer window.
+        value : float, int, bool, str, or sequence
+            New JSON-serializable control value matching the target control's
+            parameter type (for example a numeric slider position, boolean
+            toggle state, or dropdown option string).
+
+        Returns
+        -------
+        bool
+            ``True`` if the ``"set_control"`` IPC command was sent to the live
+            viewer; ``False`` otherwise.
+        """
         return self.send_command(
             {"type": "set_control", "id": str(control_id), "value": value}
         )
