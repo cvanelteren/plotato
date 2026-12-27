@@ -8,6 +8,28 @@ pub enum StepMode {
     Post,
 }
 
+impl StepMode {
+    /// Parse a step mode name (`""|"none"|"false"|"default"`, `"pre"|"steps-pre"`,
+    /// `"mid"|"steps-mid"`, `"post"|"steps"|"steps-post"`).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "" | "none" | "false" | "default" => Some(Self::None),
+            "pre" | "steps-pre" => Some(Self::Pre),
+            "mid" | "steps-mid" => Some(Self::Mid),
+            "post" | "steps" | "steps-post" => Some(Self::Post),
+            _ => None,
+        }
+    }
+}
+
+impl std::str::FromStr for StepMode {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::from_name(s).ok_or_else(|| CoreError::InvalidSpec(format!("unknown step mode: {s}")))
+    }
+}
+
 /// Deserialize a `Vec<f64>` where JSON `null` elements map to `f64::NAN`.
 ///
 /// `serde_json` serializes non-finite `f64` values (`NaN`, `±INFINITY`) as JSON `null`,
@@ -169,6 +191,26 @@ pub struct ViolinGroupData {
 pub enum Interpolation {
     Nearest,
     Bilinear,
+}
+
+impl Interpolation {
+    /// Parse an image interpolation mode (`"nearest"|"none"`, `"bilinear"|"linear"`).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "nearest" | "none" => Some(Self::Nearest),
+            "bilinear" | "linear" => Some(Self::Bilinear),
+            _ => None,
+        }
+    }
+}
+
+impl std::str::FromStr for Interpolation {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::from_name(s)
+            .ok_or_else(|| CoreError::InvalidSpec(format!("unknown interpolation: {s}")))
+    }
 }
 
 /// Unified 2D + 3D scientific plot series specification.

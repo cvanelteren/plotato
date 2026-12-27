@@ -109,41 +109,9 @@ fn parse_logicle_scale(t: f64, w: f64, m: f64, a: f64) -> PyResult<ScaleKind> {
     Ok(ScaleKind::Logicle { t, w, m, a })
 }
 
-fn parse_simple_scale_name(name: &str) -> Option<ScaleKind> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "linear" => Some(ScaleKind::Linear),
-        "log" => Some(ScaleKind::Log { base: 10.0 }),
-        "symlog" => Some(ScaleKind::Symlog {
-            linthresh: 1.0,
-            linscale: 1.0,
-            base: 10.0,
-        }),
-        "datetime" | "date" => Some(ScaleKind::DateTime),
-        "logit" => Some(ScaleKind::Logit),
-        "power" => Some(ScaleKind::Power {
-            gamma: 1.0,
-            inverse: false,
-        }),
-        "inverse" => Some(ScaleKind::Inverse),
-        "sine" | "sinelat" | "sine_lat" | "sin" => Some(ScaleKind::SineLat),
-        "mercator" | "merclat" | "mercator_lat" | "merc" => {
-            Some(ScaleKind::MercatorLat { thresh: 85.0 })
-        }
-        "exp" => Some(ScaleKind::Exp {
-            a: std::f64::consts::E,
-            b: 1.0,
-            c: 1.0,
-            inverse: false,
-        }),
-        "asinh" => Some(ScaleKind::Asinh { linear_width: 1.0 }),
-        "logicle" | "biexponential" | "biexp" => Some(ScaleKind::logicle_default()),
-        _ => None,
-    }
-}
-
 pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
     if let Ok(s) = obj.extract::<String>() {
-        return parse_simple_scale_name(&s)
+        return ScaleKind::from_name(&s)
             .ok_or_else(|| PyValueError::new_err(format!("unknown scale kind: {s}")));
     }
     if let Ok(dict) = obj.cast::<PyDict>() {
@@ -305,7 +273,7 @@ pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
                     .unwrap_or_default();
                 Ok(ScaleKind::Categorical(cats))
             }
-            _ => parse_simple_scale_name(&norm)
+            _ => ScaleKind::from_name(&norm)
                 .ok_or_else(|| PyValueError::new_err(format!("unknown scale kind: {kind}"))),
         };
     }
@@ -448,7 +416,7 @@ pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
                 };
                 Ok(ScaleKind::Categorical(cats))
             }
-            _ => parse_simple_scale_name(&norm)
+            _ => ScaleKind::from_name(&norm)
                 .ok_or_else(|| PyValueError::new_err(format!("unknown scale tuple kind: {kind}"))),
         };
     }
@@ -477,58 +445,21 @@ pub fn parse_marker(s: &str) -> PyResult<MarkerShape> {
 }
 
 pub fn parse_step_mode(s: &str) -> PyResult<StepMode> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "" | "none" | "false" | "default" => Ok(StepMode::None),
-        "pre" | "steps-pre" => Ok(StepMode::Pre),
-        "mid" | "steps-mid" => Ok(StepMode::Mid),
-        "post" | "steps" | "steps-post" => Ok(StepMode::Post),
-        _ => Err(PyValueError::new_err(format!("unknown step mode: {s}"))),
-    }
+    StepMode::from_name(s).ok_or_else(|| PyValueError::new_err(format!("unknown step mode: {s}")))
 }
 
 pub fn parse_interpolation(s: &str) -> PyResult<Interpolation> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "nearest" | "none" => Ok(Interpolation::Nearest),
-        "bilinear" | "linear" => Ok(Interpolation::Bilinear),
-        _ => Err(PyValueError::new_err(format!("unknown interpolation: {s}"))),
-    }
+    Interpolation::from_name(s)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown interpolation: {s}")))
 }
 
 pub fn parse_side(s: &str) -> PyResult<Side> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "right" | "r" => Ok(Side::Right),
-        "left" | "l" => Ok(Side::Left),
-        "top" | "t" => Ok(Side::Top),
-        "bottom" | "b" => Ok(Side::Bottom),
-        _ => Err(PyValueError::new_err(format!("unknown side: {s}"))),
-    }
+    Side::from_name(s).ok_or_else(|| PyValueError::new_err(format!("unknown side: {s}")))
 }
 
 pub fn parse_legend_location(s: &str) -> PyResult<LegendLocation> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "ur" | "upper right" | "upper_right" | "upper-right" | "best" => {
-            Ok(LegendLocation::UpperRight)
-        }
-        "ul" | "upper left" | "upper_left" | "upper-left" => Ok(LegendLocation::UpperLeft),
-        "ll" | "lower left" | "lower_left" | "lower-left" => Ok(LegendLocation::LowerLeft),
-        "lr" | "lower right" | "lower_right" | "lower-right" => Ok(LegendLocation::LowerRight),
-        "uc" | "upper center" | "upper_center" | "upper-center" => Ok(LegendLocation::UpperCenter),
-        "lc" | "lower center" | "lower_center" | "lower-center" => Ok(LegendLocation::LowerCenter),
-        "cl" | "center left" | "center_left" | "center-left" => Ok(LegendLocation::CenterLeft),
-        "cr" | "center right" | "center_right" | "center-right" => Ok(LegendLocation::CenterRight),
-        "c" | "center" => Ok(LegendLocation::Center),
-        "t" | "top" | "outer top" | "outer_top" | "outer-top" => Ok(LegendLocation::OuterTop),
-        "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
-            Ok(LegendLocation::OuterBottom)
-        }
-        "l" | "left" | "outer left" | "outer_left" | "outer-left" => Ok(LegendLocation::OuterLeft),
-        "r" | "right" | "outer right" | "outer_right" | "outer-right" => {
-            Ok(LegendLocation::OuterRight)
-        }
-        _ => Err(PyValueError::new_err(format!(
-            "unknown legend location: {s}"
-        ))),
-    }
+    LegendLocation::from_name(s)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown legend location: {s}")))
 }
 
 pub fn parse_text_valign(s: &str) -> PyResult<plotato_style::TextVAlign> {

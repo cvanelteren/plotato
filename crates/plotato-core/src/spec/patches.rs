@@ -225,6 +225,27 @@ pub enum Side {
     Right,
 }
 
+impl Side {
+    /// Parse a side name (`"right"|"r"`, `"left"|"l"`, `"top"|"t"`, `"bottom"|"b"`).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "right" | "r" => Some(Self::Right),
+            "left" | "l" => Some(Self::Left),
+            "top" | "t" => Some(Self::Top),
+            "bottom" | "b" => Some(Self::Bottom),
+            _ => None,
+        }
+    }
+}
+
+impl std::str::FromStr for Side {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::from_name(s).ok_or_else(|| CoreError::InvalidSpec(format!("unknown side: {s}")))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PanelSpec {
     pub side: Side,
