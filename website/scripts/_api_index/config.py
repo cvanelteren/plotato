@@ -8,12 +8,12 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 try:
-    import plotato as plt  # noqa: E402, F401
+    import plotato as plt
 except ImportError:
     if str(REPO_ROOT / "python") not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / "python"))
-    import plotato as plt  # noqa: E402, F401
-from plotato import (  # noqa: E402, F401
+    import plotato as plt
+from plotato import (  # noqa: F401
     bio,
     chem,
     extra_plots,
@@ -21,8 +21,8 @@ from plotato import (  # noqa: E402, F401
     plot_types,
     sci_proj,
 )
-from plotato.axes import Axes  # noqa: E402, F401
-from plotato.figure import Figure  # noqa: E402, F401
+from plotato.axes import Axes  # noqa: F401
+from plotato.figure import Figure  # noqa: F401
 
 OUT_JSON = REPO_ROOT / "website" / "src" / "data" / "api_reference.json"
 EXPLORER_ASTRO = (
@@ -32,6 +32,26 @@ SCI_SUBMODULES: tuple[tuple[str, Any, str], ...] = (
     ("sci_proj", sci_proj, "Scientific projections (plotato.sci_proj)"),
     ("chem", chem, "Chemistry & spectroscopy (plotato.chem)"),
     ("bio", bio, "Biosciences & clinical (plotato.bio)"),
+)
+INDEXED_CLASSES: tuple[tuple[str, Any], ...] = tuple(
+    (name, getattr(plt, name))
+    for name in (
+        "FacetGrid",
+        "AxesGrid",
+        "Grammar",
+        "PlotatoWidget",
+        "StreamPlot",
+        "Animation",
+        "FuncAnimation",
+        "Colormap",
+        "ComposeGroup",
+        "LightSource",
+        "CardHandle",
+        "GridSpec",
+        "QuartoEmbed",
+        "CFMetadata",
+    )
+    if getattr(plt, name, None) is not None
 )
 
 # Map symbol name -> generated Plotato SVG preview in website/public/generated/plot_types/

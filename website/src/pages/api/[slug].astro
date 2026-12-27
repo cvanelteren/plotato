@@ -26,9 +26,18 @@ const GROUP_TO_NET: Record<string, string> = {
   "Figure": "languages",
   "AxesHandle": "languages",
   "AxesGroup": "languages",
+  "Types & configs": "languages",
   "Figure & runtime": "languages",
   "Plotting": "languages",
   "Export": "languages",
+  "Figure & styling": "languages",
+  "Core layers": "languages",
+  "Statistics & distributions": "languages",
+  "Chemistry & sci projections": "languages",
+  "Geo & WCS": "languages",
+  "Grammar & streaming": "languages",
+  "Interactive & reactive": "languages",
+  "Rendering & export": "languages",
   "Figure & series": "languages",
   "Rendering": "languages",
   "Memory & errors": "languages",
@@ -38,6 +47,22 @@ interface ParamInfo {
   name: string;
   type: string;
   default: string;
+  desc: string;
+}
+
+interface RaiseInfo {
+  type: string;
+  desc: string;
+}
+
+interface AttributeInfo {
+  name: string;
+  type: string;
+  desc: string;
+}
+
+interface SeeAlsoInfo {
+  name: string;
   desc: string;
 }
 
@@ -57,11 +82,17 @@ interface ApiEntry {
   returns: string;
   example: string;
   icon: string;
+  notes?: string;
+  yields?: string;
+  raises?: RaiseInfo[];
+  attributes?: AttributeInfo[];
+  see_also?: SeeAlsoInfo[];
 }
 
 interface ResolvedParam extends ParamInfo {
   key: string;
   anchor: string;
+  hasDesc: boolean;
   resolvedDesc: string;
 }
 
@@ -80,18 +111,23 @@ export function getStaticPaths() {
     ...(apiRef.python.axes as ApiEntry[]),
     ...(apiRef.python.figure as ApiEntry[]),
     ...(apiRef.python.top_level as ApiEntry[]),
+    ...((apiRef.python.classes ?? []) as ApiEntry[]),
     ...(apiRef.projections as ApiEntry[]),
     ...(apiRef.rust as ApiEntry[]),
     ...(apiRef.julia as ApiEntry[]),
+    ...((apiRef.r ?? []) as ApiEntry[]),
     ...(apiRef.c_abi as ApiEntry[]),
   ];
 
   const byGroup = new Map<string, ApiEntry[]>();
+  const slugLookup = new Map<string, string>();
   for (const item of all) {
     const key = `${item.section}::${item.group}`;
     const list = byGroup.get(key) || [];
     list.push(item);
     byGroup.set(key, list);
+    if (!slugLookup.has(item.symbol)) slugLookup.set(item.symbol, item.slug);
+    if (!slugLookup.has(item.name)) slugLookup.set(item.name, item.slug);
   }
 
   return all.map((entry) => {
@@ -99,9 +135,18 @@ export function getStaticPaths() {
       .filter((s) => s.slug !== entry.slug)
       .slice(0, 12)
       .map((s) => ({ slug: s.slug, symbol: s.symbol, desc: s.desc }));
+    const docSeeAlso = (entry.see_also ?? []).map((ref) => {
+      const cleanName = ref.name.replace(/^`|`$/g, "").replace(/\(\)$/, "").trim();
+      const matchedSlug =
+        slugLookup.get(cleanName) ||
+        slugLookup.get(`ax.${cleanName}`) ||
+        slugLookup.get(`plt.${cleanName}`) ||
+        "";
+      return { name: ref.name, desc: ref.desc, slug: matchedSlug };
+    });
     return {
       params: { slug: entry.slug },
-      props: { entry, siblings },
+      props: { entry, siblings, docSeeAlso },
     };
   });
 }
@@ -109,18 +154,21 @@ export function getStaticPaths() {
 interface Props {
   entry: ApiEntry;
   siblings: { slug: string; symbol: string; desc: string }[];
+  docSeeAlso: { name: string; desc: string; slug: string }[];
 }
 
-const { entry, siblings } = Astro.props;
+const { entry, siblings, docSeeAlso } = Astro.props;
 
 const codeLang =
   entry.lang === "rust"
     ? ("rust" as const)
     : entry.lang === "julia"
       ? ("julia" as const)
-      : entry.lang === "c-abi"
-        ? ("c" as const)
-        : ("python" as const);
+      : entry.lang === "r"
+        ? ("r" as const)
+        : entry.lang === "c-abi"
+          ? ("c" as const)
+          : ("python" as const);
 
 function paramAnchorBase(name: string): string {
   return name.replace(/[^a-zA-Z0-9_]+/g, "").toLowerCase() || "arg";
@@ -143,17 +191,26 @@ const zeroParamHead =
   zeroParamArrowIdx !== -1 ? rawSig.slice(0, zeroParamArrowIdx).trimEnd() : rawSig;
 const returnLabel = entry.returns ? extractReturnLabel(rawSig, entry.returns) : "";
 
+function fallbackParamIndicator(p: ParamInfo): string {
+  const meta: string[] = [];
+  if (p.type) meta.push(`Type: ${p.type}`);
+  if (p.default) meta.push(`Default: ${p.default}`);
+  return meta.length > 0 ? `${meta.join(" | ")}.` : "No description documented yet.";
+}
+
 const anchorCounts = new Map<string, number>();
 const resolvedParams: ResolvedParam[] = entry.params.map((p, idx) => {
   const base = paramAnchorBase(p.name);
   const seen = (anchorCounts.get(base) ?? 0) + 1;
   anchorCounts.set(base, seen);
   const anchor = seen === 1 ? `param-${base}` : `param-${base}-${seen}`;
+  const hasDesc = Boolean(p.desc && p.desc.trim());
   return {
     ...p,
     key: String(idx),
     anchor,
-    resolvedDesc: p.desc || "Passed directly to the underlying Plotato builder.",
+    hasDesc,
+    resolvedDesc: hasDesc ? p.desc : fallbackParamIndicator(p),
   };
 });
 
@@ -189,11 +246,23 @@ const paragraphs = (entry.full_desc || entry.desc || "")
   .map((p) => p.trim())
   .filter(Boolean);
 
+const notesParagraphs = (entry.notes || "")
+  .split(/\n\s*\n/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+
+const raisesList = entry.raises ?? [];
+const attributesList = entry.attributes ?? [];
+
 const headings = [
   { slug: "signature", text: "Signature" },
   ...(entry.example ? [{ slug: "example", text: "Example" }] : []),
   ...(entry.returns ? [{ slug: "returns", text: "Returns" }] : []),
-  ...(siblings.length > 0 ? [{ slug: "see-also", text: "See also" }] : []),
+  ...(entry.yields ? [{ slug: "yields", text: "Yields" }] : []),
+  ...(attributesList.length > 0 ? [{ slug: "attributes", text: "Attributes" }] : []),
+  ...(raisesList.length > 0 ? [{ slug: "raises", text: "Raises" }] : []),
+  ...(notesParagraphs.length > 0 ? [{ slug: "notes", text: "Notes" }] : []),
+  ...(docSeeAlso.length > 0 || siblings.length > 0 ? [{ slug: "see-also", text: "See also" }] : []),
 ];
 ---
 
@@ -293,7 +362,7 @@ const headings = [
             </div>
 
             {resolvedParams.length > 0 && (
-              <details class="plt-all-params" data-all-params>
+              <details class="plt-all-params" data-all-params open>
                 <summary class="plt-all-params-summary">
                   <span class="plt-all-params-toggle">
                     <svg
@@ -331,11 +400,23 @@ const headings = [
                           </span>
                         )}
                       </dt>
-                      <dd>
-                        {splitInlineCode(p.resolvedDesc).map((seg) =>
-                          seg.code ? <code>{seg.text}</code> : seg.text,
-                        )}
-                      </dd>
+                      {p.hasDesc ? (
+                        <dd>
+                          {p.desc.split(/\n\s*\n/).map((para) => (
+                            <p class="plt-param-para">
+                              {splitInlineCode(para).map((seg) =>
+                                seg.code ? <code>{seg.text}</code> : seg.text,
+                              )}
+                            </p>
+                          ))}
+                        </dd>
+                      ) : (
+                        <dd class="plt-param-nodoc">
+                          {p.type || p.default
+                            ? "See signature type and default above."
+                            : "No description documented yet."}
+                        </dd>
+                      )}
                     </div>
                   ))}
                 </dl>
@@ -411,10 +492,109 @@ const headings = [
   }
 
   {
-    siblings.length > 0 && (
+    entry.yields && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="yields">Yields</h2>
+        <p class="plt-sym-returns">
+          {splitInlineCode(entry.yields).map((seg) =>
+            seg.code ? <code>{seg.text}</code> : seg.text,
+          )}
+        </p>
+      </section>
+    )
+  }
+
+  {
+    attributesList.length > 0 && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="attributes">Attributes</h2>
+        <dl class="plt-meta-list">
+          {attributesList.map((attr) => (
+            <div class="plt-meta-row">
+              <dt>
+                <code class="plt-param-name">{attr.name}</code>
+                {attr.type && <span class="plt-param-type">{attr.type}</span>}
+              </dt>
+              <dd class:list={[{ "plt-param-nodoc": !attr.desc }]}>
+                {attr.desc
+                  ? splitInlineCode(attr.desc).map((seg) =>
+                      seg.code ? <code>{seg.text}</code> : seg.text,
+                    )
+                  : attr.type
+                    ? "See attribute type above."
+                    : "No description documented yet."}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+
+  {
+    raisesList.length > 0 && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="raises">Raises</h2>
+        <dl class="plt-meta-list">
+          {raisesList.map((item) => (
+            <div class="plt-meta-row">
+              <dt>
+                <code class="plt-param-name">{item.type}</code>
+              </dt>
+              <dd>
+                {splitInlineCode(item.desc).map((seg) =>
+                  seg.code ? <code>{seg.text}</code> : seg.text,
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+
+  {
+    notesParagraphs.length > 0 && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="notes">Notes</h2>
+        <div class="plt-sym-prose">
+          {notesParagraphs.map((p) => (
+            <p>
+              {splitInlineCode(p).map((seg) =>
+                seg.code ? <code>{seg.text}</code> : seg.text,
+              )}
+            </p>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  {
+    (docSeeAlso.length > 0 || siblings.length > 0) && (
       <section class="plt-sym-section plt-wide">
         <h2 id="see-also">See also</h2>
         <dl class="plt-see-list">
+          {docSeeAlso.map((ref) => (
+            <div class="plt-see-row">
+              <dt>
+                {ref.slug ? (
+                  <a href={withBase(`/api/${ref.slug}`)}>
+                    <code>{ref.name}</code>
+                  </a>
+                ) : (
+                  <code>{ref.name}</code>
+                )}
+              </dt>
+              <dd>
+                {ref.desc
+                  ? splitInlineCode(ref.desc).map((seg) =>
+                      seg.code ? <code>{seg.text}</code> : seg.text,
+                    )
+                  : "Related symbol."}
+              </dd>
+            </div>
+          ))}
           {siblings.map((s) => (
             <div class="plt-see-row">
               <dt>
@@ -1131,6 +1311,45 @@ const headings = [
   }
 
   .plt-param-row dd {
+    font-size: 0.9rem;
+    color: var(--ink-muted);
+    line-height: 1.55;
+    max-width: var(--measure);
+  }
+
+  .plt-param-para {
+    margin: 0 0 0.45rem;
+  }
+
+  .plt-param-para:last-child {
+    margin-bottom: 0;
+  }
+
+  .plt-param-nodoc {
+    color: var(--ink-subtle);
+    font-style: italic;
+    font-size: 0.84rem;
+  }
+
+  .plt-meta-list,
+  .plt-meta-list dd {
+    margin: 0;
+  }
+
+  .plt-meta-row {
+    border-top: 1px solid var(--border);
+    padding: 0.7rem 0;
+  }
+
+  .plt-meta-row dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.22rem;
+  }
+
+  .plt-meta-row dd {
     font-size: 0.9rem;
     color: var(--ink-muted);
     line-height: 1.55;
