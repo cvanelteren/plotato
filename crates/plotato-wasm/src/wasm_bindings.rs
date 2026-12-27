@@ -96,6 +96,69 @@ impl PlotatoFigure {
         to_json_js(&update)
     }
 
+    /// Begin a smooth keyframe transition to a target `FigureSpec` JSON document.
+    pub fn begin_transition_spec(
+        &mut self,
+        target_spec_json: &str,
+        duration_ms: f64,
+        easing: &str,
+    ) -> Result<(), JsValue> {
+        self.engine
+            .begin_transition_spec(target_spec_json, duration_ms, easing)
+            .map_err(to_js_err)
+    }
+
+    /// Begin a smooth keyframe transition to the state produced by an RFC 6902 JSON Patch.
+    pub fn begin_transition_patch(
+        &mut self,
+        patch_json: &str,
+        duration_ms: f64,
+        easing: &str,
+    ) -> Result<(), JsValue> {
+        self.engine
+            .begin_transition_patch(patch_json, duration_ms, easing)
+            .map_err(to_js_err)
+    }
+
+    /// Advance the active transition to `elapsed_ms` and return JSON `TransitionFrame`.
+    pub fn step_transition(&mut self, elapsed_ms: f64) -> Result<String, JsValue> {
+        let frame = self.engine.step_transition(elapsed_ms).map_err(to_js_err)?;
+        to_json_js(&frame)
+    }
+
+    /// Cancel any currently active keyframe transition.
+    pub fn cancel_transition(&mut self) {
+        self.engine.cancel_transition();
+    }
+
+    /// Return whether a keyframe transition is currently active.
+    pub fn is_transitioning(&self) -> bool {
+        self.engine.is_transitioning()
+    }
+
+    /// Invert SVG screen coordinates `(px, py)` on `axes_id` to data coordinates JSON `[x, y] | null`.
+    pub fn screen_to_data(&self, axes_id: usize, px: f64, py: f64) -> Result<String, JsValue> {
+        let res = self.engine.screen_to_data(axes_id, px, py);
+        to_json_js(&res)
+    }
+
+    /// Project data coordinates `(x, y)` on `axes_id` to SVG screen coordinates JSON `[px, py] | null`.
+    pub fn data_to_screen(&self, axes_id: usize, x: f64, y: f64) -> Result<String, JsValue> {
+        let res = self.engine.data_to_screen(axes_id, x, y);
+        to_json_js(&res)
+    }
+
+    /// Nearest-mark geometric hit-test returning JSON `MarkHit | null`.
+    pub fn hit_test_mark(
+        &self,
+        px: f64,
+        py: f64,
+        radius_px: Option<f64>,
+    ) -> Result<String, JsValue> {
+        let res = self.engine.hit_test_mark(px, py, radius_px);
+        to_json_js(&res)
+    }
+
     /// Hit-test a pointer position `(x, y)` in SVG point coordinates, returning JSON `HitTestResult | null`.
     pub fn hit_test(&self, x: f64, y: f64) -> Result<String, JsValue> {
         let res = self.engine.hit_test(x, y, None);

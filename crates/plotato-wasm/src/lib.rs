@@ -2,8 +2,10 @@
 
 pub mod datashade;
 pub mod engine;
+pub mod hit_test;
 pub mod html;
 pub mod patch;
+pub mod transition;
 #[cfg(target_arch = "wasm32")]
 mod wasm_bindings;
 
@@ -14,9 +16,11 @@ pub use datashade::{
 pub use engine::{
     BrushSelection, CameraState3D, DEFAULT_HIT_RADIUS_PT, DataBounds, GeoBounds, GeoCoord,
     HitTestResult, Orbit3DEvent, PatchUpdate, PlotatoEngine, PolarReadout, SelectedPoint,
-    TaylorReadout, ViewportEvent,
+    TaylorReadout, TransitionFrame, ViewportEvent,
 };
+pub use hit_test::{MarkHit, data_to_screen, hit_test, screen_to_data, series_kind_name};
 pub use patch::{JsonPatchOp, PatchError, apply_json_patch, parse_json_pointer};
+pub use transition::{Easing, interpolate_specs, lerp_color_linear_rgb};
 
 use plotato_core::{
     AxesProjection, BackendKind, CoreError, FigureSpec, RenderBackend, RenderOptions, RenderOutput,
@@ -73,6 +77,8 @@ pub enum WasmError {
         axes_id: usize,
         expected: &'static str,
     },
+    #[error("invalid transition: {0}")]
+    InvalidTransition(String),
 }
 
 /// Render a `FigureSpec` to a single self-contained, zero-dependency interactive HTML5 document.
@@ -713,7 +719,7 @@ mod tests {
         let ax0 = fig.axes_mut(0).unwrap();
         ax0.projection = AxesProjection::Polar;
         ax0.add_line(
-            vec![0.0, 1.0, 2.0, 3.14],
+            vec![0.0, 1.0, 2.0, std::f64::consts::PI],
             vec![0.5, 1.2, 0.9, 1.5],
             Some("Spiral"),
             &Theme::ultraplot(),
@@ -1482,26 +1488,26 @@ mod tests {
         while i < bytes.len() {
             if bytes[i] == b'<' {
                 // Skip `<style>...</style>` and `<script>...</script>` bodies so we only inspect DOM/SVG elements
-                if html[i..].starts_with("<style") {
-                    if let Some(end) = html[i..].find("</style>") {
-                        i += end + "</style>".len();
-                        continue;
-                    }
+                if html[i..].starts_with("<style")
+                    && let Some(end) = html[i..].find("</style>")
+                {
+                    i += end + "</style>".len();
+                    continue;
                 }
-                if html[i..].starts_with("<script") {
-                    if let Some(gt) = html[i..].find('>') {
-                        // Still inspect attributes on `<script ...>` itself (e.g. id="...-data")
-                        let tag = &html[i..i + gt];
-                        if let Some(id_pos) = tag.find(" id=\"") {
-                            let rest = &tag[id_pos + 5..];
-                            if let Some(q) = rest.find('"') {
-                                ids.push(rest[..q].to_string());
-                            }
+                if html[i..].starts_with("<script")
+                    && let Some(gt) = html[i..].find('>')
+                {
+                    // Still inspect attributes on `<script ...>` itself (e.g. id="...-data")
+                    let tag = &html[i..i + gt];
+                    if let Some(id_pos) = tag.find(" id=\"") {
+                        let rest = &tag[id_pos + 5..];
+                        if let Some(q) = rest.find('"') {
+                            ids.push(rest[..q].to_string());
                         }
-                        if let Some(end) = html[i + gt..].find("</script>") {
-                            i += gt + end + "</script>".len();
-                            continue;
-                        }
+                    }
+                    if let Some(end) = html[i + gt..].find("</script>") {
+                        i += gt + end + "</script>".len();
+                        continue;
                     }
                 }
                 if let Some(gt) = html[i..].find('>') {
