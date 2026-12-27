@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from .figure import Figure
 
 
-class _ColorbarOutlineProxyMixin:
+class _ColorbarOutlineProxy:
     """Lightweight Matplotlib-compatible colorbar outline proxy."""
 
     def set_linewidth(self, lw: float) -> None:
@@ -59,7 +59,7 @@ class _ColorbarOutlineProxyMixin:
         self._visible = bool(v)
 
 
-class _ColorbarAxesProxyMixin:
+class _ColorbarAxesProxy:
     """Proxy for `cb.ax` routing colorbar tick/label mutations to the backing Rust colorbar."""
 
     def __init__(self, cb: _ColorbarProxy, host_ax: Any) -> None:
@@ -157,7 +157,7 @@ class _ColorbarAxesProxyMixin:
         )
 
 
-class _ColorbarProxyMixin:
+class _ColorbarProxy:
     """Functional Matplotlib/UltraPlot colorbar handle backed by stable Rust colorbar IDs."""
 
     def __init__(
@@ -2544,16 +2544,3 @@ class _FigureGuidesMixin:
         from . import legends as _legends
 
         return _legends.geolegend(self, entries_or_labels, colors=colors, **kwargs)  # type: ignore[return-value]
-
-
-# Placeholders replaced by `plotato.figure` upon initialization.
-if TYPE_CHECKING:
-    from .figure import (
-        _ColorbarAxesProxy,
-        _ColorbarOutlineProxy,
-        _ColorbarProxy,
-    )
-else:
-    _ColorbarOutlineProxy: Any = _ColorbarOutlineProxyMixin
-    _ColorbarAxesProxy: Any = _ColorbarAxesProxyMixin
-    _ColorbarProxy: Any = _ColorbarProxyMixin

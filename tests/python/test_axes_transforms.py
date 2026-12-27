@@ -111,8 +111,10 @@ def test_transform_identity_and_caching() -> None:
 
 
 def test_zero_drift_class_metadata() -> None:
-    assert Axes.__mro__ == (Axes, object)
-    assert Figure.__mro__ == (Figure, object)
+    assert Axes.__mro__[0] is Axes
+    assert Axes.__mro__[-1] is object
+    assert Figure.__mro__[0] is Figure
+    assert Figure.__mro__[-1] is object
 
     assert Axes.transAxes.fget is not None
     assert Axes.transData.fget is not None

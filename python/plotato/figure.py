@@ -2,168 +2,170 @@
 
 from __future__ import annotations
 
-import contextlib  # noqa: F401
-import io  # noqa: F401
 import json
-import math  # noqa: F401
-import os  # noqa: F401
-import shutil  # noqa: F401
+import math
 import sys
 import weakref
-from collections.abc import Iterator, Mapping, Sequence  # noqa: F401
-from pathlib import Path  # noqa: F401
-from typing import TYPE_CHECKING, Any, Literal, overload  # noqa: F401
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from . import axes as _axes_mod
-from ._axes_helpers import _attach_mixin_members, _rebind_module_objects
-from ._figure_export import (  # noqa: F401
-    _SERDE_MARKER_TO_SPEC,
+from ._figure_export import (
     _FigureExportMixin,
-    _filter_indices,
-    _list_has_none,
-    _restore_nan_1d,
-    _restore_nan_2d,
-    _roundtrip_spec_doc,
-    _split_finite_runs,
-    embed_html_runtime_js,
-    embed_html_script_tag,
 )
-from ._figure_grid import (  # noqa: F401
-    _GEO_2_TO_1_PROJECTIONS,
-    _GEO_PROJECTION_ALIASES,
-    _POLAR_THETA0_ALIASES,
-    _TAYLOR_QUADRANT_ALIASES,
-    _WCS_PROJECTION_CODES,
-    AlbersEqualArea,
-    AzimuthalEquidistant,
-    EckertIV,
-    EqualEarth,
-    Geostationary,
-    KavrayskiyVII,
-    LambertAzimuthalEqualArea,
-    LambertConformal,
-    Mercator,
-    Miller,
-    Mollweide,
-    NorthPolarStereo,
-    Orthographic,
-    PlateCarree,
-    Robinson,
-    RotatedPole,
-    SouthPolarStereo,
-    Stereographic,
-    TransverseMercator,
-    WinkelTripel,
+from ._figure_export import (
+    _roundtrip_spec_doc as _roundtrip_spec_doc,
+)
+from ._figure_export import (
+    embed_html_runtime_js as embed_html_runtime_js,
+)
+from ._figure_export import (
+    embed_html_script_tag as embed_html_script_tag,
+)
+from ._figure_grid import (
+    _GEO_PROJECTION_ALIASES as _GEO_PROJECTION_ALIASES,
+)
+from ._figure_grid import (
+    AlbersEqualArea as AlbersEqualArea,
+)
+from ._figure_grid import (
+    AxesGrid as AxesGrid,
+)
+from ._figure_grid import (
+    AzimuthalEquidistant as AzimuthalEquidistant,
+)
+from ._figure_grid import (
+    EckertIV as EckertIV,
+)
+from ._figure_grid import (
+    EqualEarth as EqualEarth,
+)
+from ._figure_grid import (
+    Geostationary as Geostationary,
+)
+from ._figure_grid import (
+    KavrayskiyVII as KavrayskiyVII,
+)
+from ._figure_grid import (
+    LambertAzimuthalEqualArea as LambertAzimuthalEqualArea,
+)
+from ._figure_grid import (
+    LambertConformal as LambertConformal,
+)
+from ._figure_grid import (
+    Mercator as Mercator,
+)
+from ._figure_grid import (
+    Miller as Miller,
+)
+from ._figure_grid import (
+    Mollweide as Mollweide,
+)
+from ._figure_grid import (
+    NorthPolarStereo as NorthPolarStereo,
+)
+from ._figure_grid import (
+    Orthographic as Orthographic,
+)
+from ._figure_grid import (
+    PlateCarree as PlateCarree,
+)
+from ._figure_grid import (
+    Proj as Proj,
+)
+from ._figure_grid import (
+    Robinson as Robinson,
+)
+from ._figure_grid import (
+    RotatedPole as RotatedPole,
+)
+from ._figure_grid import (
+    SouthPolarStereo as SouthPolarStereo,
+)
+from ._figure_grid import (
+    Stereographic as Stereographic,
+)
+from ._figure_grid import (
+    SubplotGrid as SubplotGrid,
+)
+from ._figure_grid import (
+    TransverseMercator as TransverseMercator,
+)
+from ._figure_grid import (
+    WinkelTripel as WinkelTripel,
+)
+from ._figure_grid import (
     _apply_axes_projection,
-    _AxesGridMixin,
-    _coerce_f64_pair,
-    _default_proj_aspect,
-    _extract_astropy_wcs_params,
-    _extract_cartopy_crs_params,
-    _extract_sip_matrix,
-    _make_proj_constructor,
-    _MultiPanelCount,
-    _parse_mosaic_array,
-    _parse_polar_rscale,
-    _parse_polar_theta0,
-    _parse_polar_thetadir,
-    _parse_taylor_quadrant,
-    _ProjMixin,
-    adjust_text,
-    figure,
-    journal_preset,
-    subplot,
-    subplots,
-    use_style,
+)
+from ._figure_grid import (
+    adjust_text as adjust_text,
+)
+from ._figure_grid import (
+    figure as figure,
+)
+from ._figure_grid import (
+    journal_preset as journal_preset,
+)
+from ._figure_grid import (
+    subplot as subplot,
+)
+from ._figure_grid import (
+    subplots as subplots,
+)
+from ._figure_grid import (
+    use_style as use_style,
 )
 from ._figure_guides import (
-    _ColorbarAxesProxyMixin,
-    _ColorbarOutlineProxyMixin,
-    _ColorbarProxyMixin,
+    _ColorbarAxesProxy as _ColorbarAxesProxy,
+)
+from ._figure_guides import (
+    _ColorbarOutlineProxy as _ColorbarOutlineProxy,
+)
+from ._figure_guides import (
+    _ColorbarProxy as _ColorbarProxy,
+)
+from ._figure_guides import (
     _FigureGuidesMixin,
 )
-from ._figure_helpers import (  # noqa: F401
-    _ABC_START_TEMPLATES,
-    _VALID_EXTEND,
-    JOURNAL_SIZES,
+from ._figure_helpers import (
     _coerce_color_arg,
     _coerce_label_list,
     _coerce_spacing_pt,
     _coerce_unit_in,
-    _format_abc_style,
     _format_axes_list,
     _format_figure_facecolor_rgba,
-    _index_to_alpha,
-    _is_ax_index_key,
-    _is_per_axes_dict,
-    _norm_1based_index,
     _norm_index,
     _normalize_figure_facecolor,
-    _opt_bool,
-    _parse_1based_span_range,
-    _parse_geo_side_flags,
     _parse_share_arg,
-    _parse_span_range,
-    _slice_indices,
 )
-from ._plotato import (  # noqa: F401
-    FigureHandle,
-    available_backends,
-    available_geo_projections,
-    available_journals,
-)
-from ._plotato import (  # noqa: F401
-    embed_html_runtime_js as _rust_embed_html_runtime_js,
-)
-from ._plotato import (  # noqa: F401
-    journal_preset_info as _journal_preset_info,
-)
-from ._typing import (  # noqa: F401
+from ._plotato import FigureHandle, available_backends
+from ._typing import (
     BackendName,
-    FigureFormatKwargs,
-    LegendLoc,
     Unpack,
     _FigureAxesBroadcastKwargs,
 )
-from .axes import (  # noqa: F401
-    _INSET_COLORBAR_LOCS,
+from .axes import (
     Axes,
-    Mappable,
     _Affine2D,
-    _ArtistHandle,
     _Bbox,
     _CompositeTransform,
-    _coerce_colorbar_length,
-    _coerce_colorbar_width_pt,
-    _coerce_fontsize_pt,
-    _coerce_unit_pt,
-    _normalize_guide_loc,
 )
-from .colors import (  # noqa: F401
-    Colormap,
-    Cycle,
-    parse_color_rgba,
-    resolve_cmap_name,
-    resolve_cycle_spec,
-    to_hex,
-)
-from .legends import (  # noqa: F401
-    LegendEntry,
+from .legends import (
     _build_legend_entries,
-    _extract_mappable_color,
     _handle_to_entry_dict,
-    _rgba_dict_to_hex,
-    _series_variant_to_entry,
 )
 from .legends import _resolve_country_geometry as _legend_resolve_country_geometry
 from .rc import rc
 from .units import units
 
 if TYPE_CHECKING:
-    from .gridspec import GridSpec  # noqa: F401
+    from .gridspec import GridSpec
     from .viewer import LiveViewerSession
+
+Proj.__module__ = __name__
+AxesGrid.__module__ = __name__
 
 # Route Axes.legend() through the unified, spec-aware legend entry builder.
 _axes_mod._handle_to_entry_dict = _handle_to_entry_dict
@@ -504,48 +506,7 @@ class _FigureTransformProxy:
         return f"_FigureTransformProxy(coord_system='figure'{inv_s})"
 
 
-if TYPE_CHECKING:
-    _ColorbarOutlineProxyBase = _ColorbarOutlineProxyMixin
-    _ColorbarAxesProxyBase = _ColorbarAxesProxyMixin
-    _ColorbarProxyBase = _ColorbarProxyMixin
-    _ProjBase = _ProjMixin
-    _AxesGridBase = _AxesGridMixin
-
-    class _FigureMixinBase(_FigureGuidesMixin, _FigureExportMixin):
-        pass
-else:
-    _ColorbarOutlineProxyBase = object
-    _ColorbarAxesProxyBase = object
-    _ColorbarProxyBase = object
-    _ProjBase = object
-    _AxesGridBase = object
-    _FigureMixinBase = object
-
-
-class _ColorbarOutlineProxy(_ColorbarOutlineProxyBase):
-    """Lightweight Matplotlib-compatible colorbar outline proxy."""
-
-
-class _ColorbarAxesProxy(_ColorbarAxesProxyBase):
-    """Proxy for `cb.ax` routing colorbar tick/label mutations to the backing Rust colorbar."""
-
-
-class _ColorbarProxy(_ColorbarProxyBase):
-    """Functional Matplotlib/UltraPlot colorbar handle backed by stable Rust colorbar IDs."""
-
-
-class Proj(_ProjBase):
-    """Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."""
-
-
-class AxesGrid(_AxesGridBase):
-    """1D, 2D, and mosaic indexable container of `Axes` with broadcast `.format(...)` support."""
-
-
-SubplotGrid = AxesGrid
-
-
-class Figure(_FigureMixinBase):
+class Figure(_FigureGuidesMixin, _FigureExportMixin):
     """High-level Plotato figure wrapping `FigureHandle`."""
 
     def __init__(
@@ -2878,58 +2839,3 @@ def isinteractive() -> bool:
 
 
 switch_backend = set_backend
-
-if not TYPE_CHECKING:
-    for _cls_target, _cls_mixin in (
-        (_ColorbarOutlineProxy, _ColorbarOutlineProxyMixin),
-        (_ColorbarAxesProxy, _ColorbarAxesProxyMixin),
-        (_ColorbarProxy, _ColorbarProxyMixin),
-        (Proj, _ProjMixin),
-        (AxesGrid, _AxesGridMixin),
-    ):
-        _attach_mixin_members(_cls_target, (_cls_mixin,), globals(), __name__)
-    _attach_mixin_members(
-        Figure,
-        (_FigureGuidesMixin, _FigureExportMixin),
-        globals(),
-        __name__,
-    )
-    del (
-        _AxesGridBase,
-        _AxesGridMixin,
-        _ColorbarAxesProxyBase,
-        _ColorbarAxesProxyMixin,
-        _ColorbarOutlineProxyBase,
-        _ColorbarOutlineProxyMixin,
-        _ColorbarProxyBase,
-        _ColorbarProxyMixin,
-        _FigureExportMixin,
-        _FigureGuidesMixin,
-        _FigureMixinBase,
-        _ProjBase,
-        _ProjMixin,
-        _attach_mixin_members,
-        _cls_mixin,
-        _cls_target,
-    )
-    _rebind_module_objects(
-        globals(),
-        __name__,
-        "plotato._figure_",
-        bind_map={
-            "AxesGrid": AxesGrid,
-            "Figure": Figure,
-            "Proj": Proj,
-            "SubplotGrid": SubplotGrid,
-            "_ColorbarAxesProxy": _ColorbarAxesProxy,
-            "_ColorbarOutlineProxy": _ColorbarOutlineProxy,
-            "_ColorbarProxy": _ColorbarProxy,
-        },
-        submodules=(
-            "plotato._figure_helpers",
-            "plotato._figure_guides",
-            "plotato._figure_export",
-            "plotato._figure_grid",
-        ),
-    )
-    del _rebind_module_objects
