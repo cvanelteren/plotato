@@ -1,16 +1,16 @@
 {
   "counts": {
-    "python_top": 455,
+    "python_top": 457,
     "python_figure": 84,
-    "python_axes": 315,
+    "python_axes": 323,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1035,
+    "python_total": 1045,
     "rust": 454,
     "julia": 182,
     "r": 171,
     "c_abi": 158,
-    "all": 2000
+    "all": 2010
   },
   "python": {
     "top_level": [
@@ -7264,6 +7264,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-available_basemap_providers",
+        "symbol": "plt.available_basemap_providers",
+        "name": "available_basemap_providers",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.available_basemap_providers()",
+        "full_signature": "plt.available_basemap_providers()",
+        "desc": "Return sorted names of built-in slippy web-tile basemap providers.",
+        "full_desc": "Return sorted names of built-in slippy web-tile basemap providers.",
+        "params": [],
+        "returns": "list[str] Sorted provider identifiers accepted by `ax.add_basemap(provider=...)`.",
+        "example": "import io\nimport numpy as np\nfrom PIL import Image\nimport plotato as plt\nproviders = plt.available_basemap_providers()\nfig, ax = plt.subplots(proj=\"merc\")\nax.format(lonlim=(-5.0, 10.0), latlim=(45.0, 54.0), coast=True)\nchosen = \"carto_positron\" if \"carto_positron\" in providers else providers[0]",
+        "icon": ""
+      },
+      {
         "slug": "plt-available_basemaps",
         "symbol": "plt.available_basemaps",
         "name": "available_basemaps",
@@ -10959,55 +10976,79 @@
         "section": "Python top-level",
         "group": "Top-level plotting",
         "kind": "function",
-        "signature": "plt.fill(ax, *args, color=None, edgecolor=None, alpha=0.85, label=None, **kwargs)",
-        "full_signature": "plt.fill(ax, *args, color=None, edgecolor=None, alpha=0.85, label=None, **kwargs)",
+        "signature": "plt.fill(ax, *args, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, labe, ...)",
+        "full_signature": "plt.fill(ax, *args, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, label=None, zorder=None, **kwargs)",
         "desc": "Plot filled polygon(s) from `(x, y, [color], ...)` positional groups.",
         "full_desc": "Plot filled polygon(s) from `(x, y, [color], ...)` positional groups.",
         "params": [
           {
             "name": "ax",
-            "type": "Any",
+            "type": "Axes",
             "default": "",
-            "desc": "Target Axes on which the filled polygons are drawn."
+            "desc": "Target Plotato `Axes` receiving the filled polygon patches."
           },
           {
             "name": "*args",
-            "type": "Any",
+            "type": "array-like or str",
             "default": "",
-            "desc": "Positional data or format-string arguments."
+            "desc": "One or more `(x, y)` coordinate groups, each optionally followed by a color string."
           },
           {
             "name": "color",
             "type": "str | None",
             "default": "None",
-            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+            "desc": "Default polygon fill color when neither `facecolor` nor `fc` is specified."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit polygon fill color overriding `color` and positional color strings."
+          },
+          {
+            "name": "fc",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Shorthand alias for `facecolor` controlling polygon interior fill color."
           },
           {
             "name": "edgecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Outline stroke color."
+            "desc": "Polygon outline stroke color (defaults to `\"none\"` for borderless fills)."
+          },
+          {
+            "name": "ec",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Shorthand alias for `edgecolor` controlling polygon outline stroke color."
           },
           {
             "name": "alpha",
             "type": "float",
             "default": "0.85",
-            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+            "desc": "Polygon fill and outline opacity in `[0, 1]`."
           },
           {
             "name": "label",
             "type": "str | None",
             "default": "None",
-            "desc": "Legend entry label string for this artist."
+            "desc": "Optional legend entry label attached to the first polygon group."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order forwarded to the polygon patch and legend proxy."
           },
           {
             "name": "**kwargs",
             "type": "Any",
             "default": "",
-            "desc": "Additional formatting, styling, or backend keyword arguments."
+            "desc": "Optional stroke width (`linewidth`, `lw`, `edgewidth`) and `hatch` pattern."
           }
         ],
-        "returns": "Any",
+        "returns": "Axes Target axes for method chaining.",
         "example": "import plotato as plt\n\nx = [0.0, 1.0, 0.5]\ny = [0.0, 0.0, 0.9]\nfig, ax = plt.subplots()\nplt.fill(ax, x, y, color=\"#38BDF8\", edgecolor=\"#0284C7\", alpha=0.75)\nax.set_xlim(-0.2, 1.2)\nplt.show()",
         "icon": "/generated/plot_types/fill.svg"
       },
@@ -13230,6 +13271,42 @@
         "returns": "Any",
         "example": "import plotato as plt\nimport numpy as np\n\nt = np.linspace(0, 1, 256, endpoint=False)\nsignal = np.sin(2 * np.pi * 12 * t) + 0.5 * np.sin(2 * np.pi * 30 * t)\nfig, ax = plt.subplots()\nplt.magnitude_spectrum(ax, signal, Fs=256.0, color=\"#1f77b4\", label=\"Signal\")\nfig.savefig(\"magnitude_spectrum.png\")",
         "icon": "/generated/plot_types/psd.svg"
+      },
+      {
+        "slug": "plt-moment_tensor_from_sdr",
+        "symbol": "plt.moment_tensor_from_sdr",
+        "name": "moment_tensor_from_sdr",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.moment_tensor_from_sdr(strike_deg, dip_deg, rake_deg)",
+        "full_signature": "plt.moment_tensor_from_sdr(strike_deg, dip_deg, rake_deg)",
+        "desc": "Convert `(strike, dip, rake)` angles in degrees to a Harvard/GCMT moment tensor.",
+        "full_desc": "Convert `(strike, dip, rake)` angles in degrees to a Harvard/GCMT moment tensor.\n\nUses the Aki & Richards (2002) Box 4.4 / Eq. 4.91 convention in spherical Up-South-East `(r, theta, phi)` coordinates, producing a unit-norm symmetric double-couple moment tensor `(Mrr, Mtt, Mpp, Mrt, Mrp, Mtp)`.",
+        "params": [
+          {
+            "name": "strike_deg",
+            "type": "float",
+            "default": "",
+            "desc": "Fault strike angle in degrees clockwise from North (`0` to `360`)."
+          },
+          {
+            "name": "dip_deg",
+            "type": "float",
+            "default": "",
+            "desc": "Fault dip angle in degrees downward from horizontal (`0` to `90`)."
+          },
+          {
+            "name": "rake_deg",
+            "type": "float",
+            "default": "",
+            "desc": "Slip rake angle in degrees (`-180` to `180`; `0` = left-lateral strike-slip, `+90` = reverse/thrust, `-90` = normal)."
+          }
+        ],
+        "returns": "tuple[float, float, float, float, float, float] Symmetric moment tensor components `(Mrr, Mtt, Mpp, Mrt, Mrp, Mtp)`.",
+        "example": "import plotato as plt\nm_thrust = plt.moment_tensor_from_sdr(0.0, 45.0, 90.0)\nm_strike = plt.moment_tensor_from_sdr(15.0, 88.0, 5.0)\nfig, ax = plt.subplots()\nax.beachball(m_thrust, xy=(0.0, 0.0), radius=0.9, facecolor=\"#DC2626\")\nax.beachball(m_strike, xy=(2.4, 0.0), radius=0.9, facecolor=\"#1D4ED8\")\nax.format(xlim=(-1.4, 3.8), ylim=(-1.4, 1.4), aspect=1.0)",
+        "icon": ""
       },
       {
         "slug": "plt-normalize_lon_180",
@@ -17175,18 +17252,18 @@
         "kind": "function",
         "signature": "plt.use_style(style)",
         "full_signature": "plt.use_style(style)",
-        "desc": "Set the active global Plotato theme (`rc['theme']`) or apply an rc style dict, JSON file, or list.",
-        "full_desc": "Set the active global Plotato theme (`rc['theme']`) or apply an rc style dict, JSON file, or list.\n\nWhen `style` is a `Path` or string, `use_style` checks in order:\n\n1. Existing `.json` file path (applying its `rc` sub-dict if present, else the top-level dict).\n\n2. `<dir>/<name>.json` inside `$PLOTATO_STYLE_DIR` (if set) or `$XDG_CONFIG_HOME/plotato/styles/` (falling back to `~/.config/plotato/styles/`).\n\n3. Built-in Plotato theme names via `rc['theme'] = str(style)`.",
+        "desc": "Apply a Plotato theme, rc mapping, JSON style file, or style sequence.",
+        "full_desc": "Apply a Plotato theme, rc mapping, JSON style file, or style sequence.\n\nApplies `style` immediately on call and returns a `str`-compatible context manager equal to the active theme name. Use directly for session-wide styling or inside a `with plt.use_style(...):` block to restore prior `rc` values automatically on exit.\n\nWhen `style` is a `Path` or string, resolution checks in order:\n\n1. Existing `.json` file path (applying its `rc` sub-dict if present, else the top-level dict).\n\n2. `<dir>/<name>.json` inside `$PLOTATO_STYLE_DIR` (if set) or `$XDG_CONFIG_HOME/plotato/styles/` (falling back to `~/.config/plotato/styles/`).\n\n3. Built-in Plotato theme names via `rc['theme'] = str(style)`.",
         "params": [
           {
             "name": "style",
             "type": "str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any]",
             "default": "",
-            "desc": "Name of the built-in Plotato style theme to activate."
+            "desc": "Theme name (e.g. `\"dark\"`, `\"publication\"`), path to a JSON style file, mapping of `rc` key-value overrides, or ordered sequence of styles."
           }
         ],
-        "returns": "str",
-        "example": "import plotato as plt\n\nplt.use_style(\"default\")\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [0, 1, 4, 9])\nax.set_title(\"Styled Plot\")\nfig.savefig(\"styled.png\")",
+        "returns": "str Active theme name as a `str` subclass implementing `__enter__` and `__exit__` so `with plt.use_style(...):` restores prior `rc` settings.",
+        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(7)\nx = np.linspace(0.0, 2.0 * np.pi, 120)\ny = np.sin(x) + 0.08 * rng.normal(size=x.size)\nwith plt.use_style([\"dark\", {\"grid.alpha\": 0.25}]):\n    fig, ax = plt.subplots()\n    ax.plot(x, y, label=\"Signal ($y$)\")\n    ax.format(xlabel=\"Phase ($\\theta$, rad)\", ylabel=\"Amplitude ($A$)\")",
         "icon": ""
       },
       {
@@ -32297,6 +32374,120 @@
         "icon": "/generated/plot_types/add_patch.svg"
       },
       {
+        "slug": "ax-add_basemap",
+        "symbol": "ax.add_basemap",
+        "name": "add_basemap",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.add_basemap(provider='osm', zoom='auto', extent=None, target_px=768, max_tiles=64, cache_dir=None, us, ...)",
+        "full_signature": "ax.add_basemap(provider='osm', zoom='auto', extent=None, target_px=768, max_tiles=64, cache_dir=None, use_cache=True, tile_fetcher=None, timeout=10.0, user_agent='plotato-basemaps/0.9 (+https://g..., out_shape=(384, 512), interpolation='bilinear', alpha=1.0, zorder=0, attribution=True, attribution_kw=None)",
+        "desc": "Fetch, cache, stitch, and warp a slippy web-tile basemap onto this `GeoAxes`.",
+        "full_desc": "Fetch, cache, stitch, and warp a slippy web-tile basemap onto this `GeoAxes`.\n\nAutomatically selects an appropriate XYZ tile zoom level from the axes' geographic extent (`zoom=\"auto\"`), reads and writes tiles in a local disk cache (`~/.cache/plotato/tiles` or `PLOTATO_TILE_CACHE_DIR`), stitches the tiles into an `EPSG:3857` RGBA mosaic, and warps it onto the target CRS via Plotato's pure-Rust `geo_imshow` engine.",
+        "params": [
+          {
+            "name": "provider",
+            "type": "str",
+            "default": "'osm'",
+            "desc": "Built-in provider name (`\"osm\"`, `\"carto_positron\"`, `\"carto_dark\"`, `\"carto_voyager\"`, `\"esri_imagery\"`, `\"esri_topo\"`, `\"opentopomap\"`) or custom `{z}/{x}/{y}` URL template string."
+          },
+          {
+            "name": "zoom",
+            "type": "int | str",
+            "default": "'auto'",
+            "desc": "Explicit slippy tile zoom level or `\"auto\"` to match `target_px`."
+          },
+          {
+            "name": "extent",
+            "type": "tuple[float, float, float, float] | None",
+            "default": "None",
+            "desc": "Geographic bounds `(lon_min, lon_max, lat_min, lat_max)` in WGS84 degrees."
+          },
+          {
+            "name": "target_px",
+            "type": "int",
+            "default": "768",
+            "desc": "Target horizontal mosaic width in pixels when `zoom=\"auto\"`."
+          },
+          {
+            "name": "max_tiles",
+            "type": "int",
+            "default": "64",
+            "desc": "Safety ceiling on tile count when `zoom=\"auto\"`."
+          },
+          {
+            "name": "cache_dir",
+            "type": "str or os.PathLike",
+            "default": "None",
+            "desc": "Override directory path for persistent local disk caching of fetched slippy map tiles."
+          },
+          {
+            "name": "use_cache",
+            "type": "bool",
+            "default": "True",
+            "desc": "Enable persistent disk caching of fetched tiles."
+          },
+          {
+            "name": "tile_fetcher",
+            "type": "Callable[[int, int, int, str], bytes]",
+            "default": "None",
+            "desc": "Pluggable `(z, x, y, url) -> bytes` callback for offline or mock tiles."
+          },
+          {
+            "name": "timeout",
+            "type": "float",
+            "default": "10.0",
+            "desc": "HTTP timeout in seconds when using the default tile fetcher."
+          },
+          {
+            "name": "user_agent",
+            "type": "str",
+            "default": "'plotato-basemaps/0.9 (+https://g...",
+            "desc": "HTTP `User-Agent` header for tile requests."
+          },
+          {
+            "name": "out_shape",
+            "type": "tuple[int, int]",
+            "default": "(384, 512)",
+            "desc": "Output projected raster resolution `(out_rows, out_cols)`."
+          },
+          {
+            "name": "interpolation",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling kernel for pure-Rust `EPSG:3857` warping."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global basemap opacity in `[0, 1]`."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "0",
+            "desc": "Drawing layer order (default `0`)."
+          },
+          {
+            "name": "attribution",
+            "type": "bool | str",
+            "default": "True",
+            "desc": "Display provider attribution (`True`), custom text, or disable (`False`)."
+          },
+          {
+            "name": "attribution_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `ax.text(...)` for attribution styling."
+          }
+        ],
+        "returns": "Mappable Mappable returned by `geo_imshow(...)` with `.basemap_info` metadata.",
+        "example": "import io\nimport numpy as np\nfrom PIL import Image\nimport plotato as plt\ndef mock_tile(z: int, x: int, y: int, url: str) -> bytes:\n    arr = np.full((64, 64, 4), [224, 234, 244, 255], dtype=np.uint8)\n    buf = io.BytesIO()\n    Image.fromarray(arr).save(buf, format=\"PNG\")\n    return buf.getvalue()\nfig, ax = plt.subplots(proj=\"merc\")\nax.format(lonlim=(-4.0, 12.0), latlim=(46.0, 55.0), coast=True)\nm = ax.add_basemap(\"carto_positron\", zoom=4, tile_fetcher=mock_tile, use_cache=False)",
+        "icon": ""
+      },
+      {
         "slug": "ax-add_beam",
         "symbol": "ax.add_beam",
         "name": "add_beam",
@@ -35714,6 +35905,162 @@
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(proj=\"robin\", refwidth=5.0)\nax.basemap(\"physical\")\nax.format(title=\"Physical atlas basemap\")\nfig.save(\"basemap.svg\")",
         "icon": "/generated/plot_types/proj_robin.svg",
         "notes": "Applies one of 6 curated cartographic basemap presets ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint') or common aliases to a geographic axes in one call. Coordinates land, ocean, coastlines, borders, lakes, rivers, graticules, canvas facecolor, and frame colors automatically. Cross-language equivalents: Rust AxesHandle::basemap / AxesHandle::basemap_named, Julia basemap!, C99 plotato_set_basemap."
+      },
+      {
+        "slug": "ax-beachball",
+        "symbol": "ax.beachball",
+        "name": "beachball",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.beachball(focal_mechanism, xy=(0.0, 0.0), radius=1.0, width_pt=None, projection='schmidt', facecolo, ...)",
+        "full_signature": "ax.beachball(focal_mechanism, xy=(0.0, 0.0), radius=1.0, width_pt=None, projection='schmidt', facecolor='#1F2937', bgcolor='#FFFFFF', edgecolor='#111111', linewidth=1.0, alpha=1.0, resolution=72, aspect_corr=None, zorder=None, label=None)",
+        "desc": "Render a lower-hemisphere seismic focal-mechanism beachball on this axes.",
+        "full_desc": "Render a lower-hemisphere seismic focal-mechanism beachball on this axes.\n\nSupports both 3-tuple `(strike_deg, dip_deg, rake_deg)` double-couple focal mechanisms and full 6-component Harvard/GCMT symmetric moment tensors `[Mrr, Mtt, Mpp, Mrt, Mrp, Mtp]` on 2D `Axes` and `GeoAxes`.",
+        "params": [
+          {
+            "name": "focal_mechanism",
+            "type": "Sequence[float] | np.ndarray",
+            "default": "",
+            "desc": "Double-couple `(strike_deg, dip_deg, rake_deg)`, 6-component moment tensor `[Mrr, Mtt, Mpp, Mrt, Mrp, Mtp]`, or `3x3` symmetric matrix."
+          },
+          {
+            "name": "xy",
+            "type": "tuple[float, float]",
+            "default": "(0.0, 0.0)",
+            "desc": "Center `(x, y)` or `(lon, lat)` coordinates."
+          },
+          {
+            "name": "radius",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Beachball radius in vertical data units (degrees latitude on `GeoAxes`)."
+          },
+          {
+            "name": "width_pt",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Optional target diameter in typographic points."
+          },
+          {
+            "name": "projection",
+            "type": "str",
+            "default": "'schmidt'",
+            "desc": "Lower-hemisphere projection (`\"schmidt\"` equal-area or `\"wulff\"` stereographic)."
+          },
+          {
+            "name": "facecolor",
+            "type": "str",
+            "default": "'#1F2937'",
+            "desc": "Compressional (`P > 0`) quadrant fill color."
+          },
+          {
+            "name": "bgcolor",
+            "type": "str",
+            "default": "'#FFFFFF'",
+            "desc": "Dilatational (`P < 0`) quadrant fill color."
+          },
+          {
+            "name": "edgecolor",
+            "type": "str",
+            "default": "'#111111'",
+            "desc": "Outer beachball rim stroke color."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Outer rim stroke width in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "resolution",
+            "type": "int",
+            "default": "72",
+            "desc": "Sampling grid resolution for vector nodal-surface extraction."
+          },
+          {
+            "name": "aspect_corr",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit horizontal-to-vertical radius ratio `rx / ry`."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label."
+          }
+        ],
+        "returns": "dict[str, Any] Dictionary containing `\"ax\"`, `\"moment_tensor\"`, `\"xy\"`, `\"radius\"`, `\"n_patches\"`, and `\"compressional_fraction\"`.",
+        "example": "import plotato as plt\nfig, ax = plt.subplots()\nr1 = ax.beachball((0.0, 90.0, 0.0), xy=(0.0, 0.0), radius=0.9, facecolor=\"#1D4ED8\")\nr2 = ax.beachball((0.0, 45.0, 90.0), xy=(2.4, 0.0), radius=0.9, facecolor=\"#DC2626\")\nr3 = ax.beachball([0.8, -0.5, -0.3, 0.2, -0.1, 0.4], xy=(4.8, 0.0), radius=0.9)\nax.format(xlim=(-1.4, 6.2), ylim=(-1.4, 1.4), aspect=1.0, xlabel=\"Easting ($x$, km)\", ylabel=\"Northing ($y$, km)\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-beachballs",
+        "symbol": "ax.beachballs",
+        "name": "beachballs",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.beachballs(focal_mechanisms, xs, ys, radii=1.0, facecolors='#1F2937', **kwargs)",
+        "full_signature": "ax.beachballs(focal_mechanisms, xs, ys, radii=1.0, facecolors='#1F2937', **kwargs)",
+        "desc": "Render a catalog of seismic focal-mechanism beachballs at `(xs, ys)`.",
+        "full_desc": "Render a catalog of seismic focal-mechanism beachballs at `(xs, ys)`.",
+        "params": [
+          {
+            "name": "focal_mechanisms",
+            "type": "Sequence[Sequence[float] | np.ndarray]",
+            "default": "",
+            "desc": "Sequence of `N` 3-tuples `(strike, dip, rake)` or 6-element moment tensors."
+          },
+          {
+            "name": "xs",
+            "type": "Sequence[float] | np.ndarray",
+            "default": "",
+            "desc": "Horizontal/longitude and vertical/latitude coordinates of length `N`."
+          },
+          {
+            "name": "ys",
+            "type": "Sequence[float] | np.ndarray",
+            "default": "",
+            "desc": "Horizontal/longitude and vertical/latitude coordinates of length `N`."
+          },
+          {
+            "name": "radii",
+            "type": "float | Sequence[float]",
+            "default": "1.0",
+            "desc": "Uniform or per-event beachball radii."
+          },
+          {
+            "name": "facecolors",
+            "type": "str | Sequence[str]",
+            "default": "'#1F2937'",
+            "desc": "Uniform or per-event compressional quadrant colors."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional keyword arguments forwarded to each `beachball(...)` call."
+          }
+        ],
+        "returns": "list[dict[str, Any]] List of result dictionaries from each `beachball(...)` call.",
+        "example": "import plotato as plt\nfms = [(10.0, 85.0, 5.0), (140.0, 40.0, 90.0), (210.0, 55.0, -80.0)]\nlons, lats = [138.0, 141.5, 143.0], [35.5, 37.8, 39.2]\nfig, ax = plt.subplots(proj=\"merc\")\nax.format(lonlim=(132, 148), latlim=(32, 43), coast=True)\nres = ax.beachballs(fms, lons, lats, radii=[0.7, 1.0, 0.85], facecolors=[\"#1D4ED8\", \"#DC2626\", \"#059669\"])",
+        "icon": ""
       },
       {
         "slug": "ax-bed",
@@ -42684,8 +43031,8 @@
         "section": "Python Axes",
         "group": "1D & relational",
         "kind": "method",
-        "signature": "ax.fill(color=None, edgecolor=None, alpha=0.85, label=None, **kwargs)",
-        "full_signature": "ax.fill(color=None, edgecolor=None, alpha=0.85, label=None, **kwargs)",
+        "signature": "ax.fill(color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, label=None, zor, ...)",
+        "full_signature": "ax.fill(color=None, facecolor=None, fc=None, edgecolor=None, ec=None, alpha=0.85, label=None, zorder=None, **kwargs)",
         "desc": "Plot filled polygons from `(x, y, ...)` (or `(t, l, r, ...)` on ternary axes) coordinate sequences.",
         "full_desc": "Plot filled polygons from `(x, y, ...)` (or `(t, l, r, ...)` on ternary axes) coordinate sequences.",
         "params": [
@@ -42693,34 +43040,58 @@
             "name": "color",
             "type": "str | None",
             "default": "None",
-            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+            "desc": "Default polygon fill color when neither `facecolor` nor `fc` is specified."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit polygon fill color overriding `color` and positional color strings."
+          },
+          {
+            "name": "fc",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Shorthand alias for `facecolor` controlling polygon interior fill color."
           },
           {
             "name": "edgecolor",
             "type": "str | None",
             "default": "None",
-            "desc": "Outline stroke color."
+            "desc": "Polygon outline stroke color (defaults to `\"none\"` for borderless fills)."
+          },
+          {
+            "name": "ec",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Shorthand alias for `edgecolor` controlling polygon outline stroke color."
           },
           {
             "name": "alpha",
             "type": "float",
             "default": "0.85",
-            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+            "desc": "Polygon fill and outline opacity in `[0, 1]`."
           },
           {
             "name": "label",
             "type": "str | None",
             "default": "None",
-            "desc": "Legend entry label string for this artist."
+            "desc": "Optional legend entry label attached to the first polygon group."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order forwarded to the polygon patch and legend proxy."
           },
           {
             "name": "**kwargs",
             "type": "Any",
             "default": "",
-            "desc": "Additional formatting, styling, or backend keyword arguments."
+            "desc": "Optional stroke width (`linewidth`, `lw`, `edgewidth`) and `hatch` pattern."
           }
         ],
-        "returns": "Axes",
+        "returns": "Axes Target axes for method chaining.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.fill()\nfig.save(\"fill.svg\")",
         "icon": "/generated/plot_types/fill.svg"
       },
@@ -45608,6 +45979,108 @@
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(proj=\"robin\", refwidth=5.0)\nax.basemap(\"voyager\")\nchosen_km = ax.geo_scalebar(x=0.06, y=0.06, units=\"km\", segments=4)\nax.format(title=f\"Scalebar ({chosen_km:.0f} km)\")\nfig.save(\"geo_scalebar.svg\")",
         "icon": "/generated/plot_types/proj_robin.svg",
         "notes": "Adds a latitude-aware alternating cartographic geodesic scalebar anchored in axes-fraction coordinates. Computes a clean rounded distance step at the map's center latitude via haversine_km when length is omitted, adapts ink contrast to light or dark basemaps, and returns the chosen length in km or miles. Cross-language equivalents: Rust AxesHandle::geo_scalebar, Julia geo_scalebar!, C99 plotato_add_geo_scalebar."
+      },
+      {
+        "slug": "ax-geo_stipple",
+        "symbol": "ax.geo_stipple",
+        "name": "geo_stipple",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_stipple(*args, mask=None, pvalues=None, alpha_level=None, pole_safe=True, marker='o', size=6.0, c, ...)",
+        "full_signature": "ax.geo_stipple(*args, mask=None, pvalues=None, alpha_level=None, pole_safe=True, marker='o', size=6.0, color='#111111', alpha=None, stride=1, min_spacing_deg=None, zorder=None, label=None, **kwargs)",
+        "desc": "Render pole-safe statistical significance stippling on a geographic axes.",
+        "full_desc": "Render pole-safe statistical significance stippling on a geographic axes.\n\nApplies latitude-cosine (`cos(lat)`) or equal-area spherical thinning when `pole_safe=True` so significance dots stay visually uniform from the equator to high polar latitudes without turning into solid blobs.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "xarray.DataArray or (lon, lat[, mask])",
+            "default": "",
+            "desc": "A 2D CF-compliant `xarray.DataArray` (mask or p-values), or raw `(lon, lat, mask)` / `(lon, lat)` paired with `mask=` or `pvalues=`."
+          },
+          {
+            "name": "mask",
+            "type": "array-like of bool",
+            "default": "None",
+            "desc": "Boolean significance mask (`True` = plot stipple marker)."
+          },
+          {
+            "name": "pvalues",
+            "type": "array-like of float or bool",
+            "default": "None",
+            "desc": "P-value array thresholded at `p < alpha_level` (default `0.05`)."
+          },
+          {
+            "name": "alpha_level",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit statistical significance cutoff for `pvalues`."
+          },
+          {
+            "name": "pole_safe",
+            "type": "bool",
+            "default": "True",
+            "desc": "Thin longitudinal stipple density by `cos(lat)` or `min_spacing_deg`."
+          },
+          {
+            "name": "marker",
+            "type": "str",
+            "default": "'o'",
+            "desc": "Scatter marker glyph (e.g. `\"o\"`, `\".\"`, `\"+\"`, `\"x\"`)."
+          },
+          {
+            "name": "size",
+            "type": "float",
+            "default": "6.0",
+            "desc": "Marker area in points squared."
+          },
+          {
+            "name": "color",
+            "type": "str",
+            "default": "'#111111'",
+            "desc": "Marker color."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Marker opacity in `[0, 1]` (or p-value threshold when `pvalues` is provided without `alpha_level` and `0 < alpha <= 0.2`)."
+          },
+          {
+            "name": "stride",
+            "type": "int | tuple[int, int]",
+            "default": "1",
+            "desc": "Base decimation stride (`int` or `(stride_lat, stride_lon)`)."
+          },
+          {
+            "name": "min_spacing_deg",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Minimum spherical separation in degrees between retained markers."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the significance overlay."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Extra keyword arguments forwarded to `ax.scatter(...)`."
+          }
+        ],
+        "returns": "dict[str, Any] Dictionary containing `\"ax\"`, `\"n_points\"`, `\"lon\"`, and `\"lat\"`.",
+        "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(11)\nlon = np.linspace(-180.0, 180.0, 73)\nlat = np.linspace(-88.0, 88.0, 45)\nLON, LAT = np.meshgrid(lon, lat)\ntrend = np.sin(np.deg2rad(2.0 * LON)) * np.cos(np.deg2rad(LAT))\npvals = np.clip(0.02 + 0.2 * rng.random(trend.shape), 0.0, 1.0)\nfig, ax = plt.subplots(proj=\"robin\")\nax.geo_contourf(lon, lat, trend, cmap=\"BuRd\", coast=True)\ninfo = ax.geo_stipple(lon, lat, pvalues=pvals, alpha=0.05, pole_safe=True)",
+        "icon": ""
       },
       {
         "slug": "ax-geo_streamplot",
@@ -48616,6 +49089,156 @@
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.hlines([1.5, 3.0, 4.5], xmin=[0, 1, 2], xmax=[4, 5, 6], color=\"C2\", linewidth=2)\nax.format(xlabel=\"X\", ylabel=\"Y\", xlim=(-0.5, 6.5), ylim=(0, 6))\nfig.save(\"hlines.png\")",
         "icon": "/generated/plot_types/hlines.svg"
+      },
+      {
+        "slug": "ax-hovmoller",
+        "symbol": "ax.hovmoller",
+        "name": "hovmoller",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.hovmoller(x, time=None, data=None, orientation='vertical', kind='contourf', cmap=None, levels=None, ...)",
+        "full_signature": "ax.hovmoller(x, time=None, data=None, orientation='vertical', kind='contourf', cmap=None, levels=None, vmin=None, vmax=None, vcenter=None, diverging=None, norm=None, contours=None, contour_levels=6, contour_color='#111111', contour_linewidth=0.75, xlabel=None, ylabel=None, title=None, colorbar='r', colorbar_kw=None, **kwargs)",
+        "desc": "Plot a longitude-time or latitude-time Hovmoller wave-propagation diagram.",
+        "full_desc": "Plot a longitude-time or latitude-time Hovmoller wave-propagation diagram.\n\nSupports vertical (space on x, time on y) and horizontal (time on x, space on y) layouts, automatic diverging colormap/norm detection for zero-spanning anomalies, CF/datetime/`cftime` tick labeling, and optional scalar contour overlays.",
+        "params": [
+          {
+            "name": "x",
+            "type": "1D array-like or 2D xarray.DataArray",
+            "default": "",
+            "desc": "Spatial coordinate or 2D CF-compliant `xarray.DataArray`."
+          },
+          {
+            "name": "time",
+            "type": "1D array-like",
+            "default": "None",
+            "desc": "Time coordinate (`float`, `datetime64`, `datetime`, `cftime`, or ISO str)."
+          },
+          {
+            "name": "data",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Two-dimensional numeric scalar field of shape `(n_time, n_x)` (or transposed `(n_x, n_time)`)."
+          },
+          {
+            "name": "orientation",
+            "type": "str",
+            "default": "'vertical'",
+            "desc": "`\"vertical\"` places space on x and time on y; `\"horizontal\"` swaps them."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'contourf'",
+            "desc": "Primary filled rendering method."
+          },
+          {
+            "name": "cmap",
+            "type": "str or Colormap",
+            "default": "None",
+            "desc": "Colormap override (auto-selects `\"BuRd\"` for zero-centered fields)."
+          },
+          {
+            "name": "levels",
+            "type": "int or sequence of float",
+            "default": "None",
+            "desc": "Contour levels or discrete norm boundaries."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and midpoint."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and midpoint."
+          },
+          {
+            "name": "vcenter",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and midpoint."
+          },
+          {
+            "name": "diverging",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Force or disable automatic diverging normalization around zero."
+          },
+          {
+            "name": "norm",
+            "type": "Norm or str",
+            "default": "None",
+            "desc": "Plotato `Norm` instance, norm name string (`\"linear\"`, `\"log\"`, `\"diverging\"`), or spec dict."
+          },
+          {
+            "name": "contours",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Optional secondary 2D scalar field overlaid as isolines."
+          },
+          {
+            "name": "contour_levels",
+            "type": "int | Sequence[float]",
+            "default": "6",
+            "desc": "Contour levels for `contours`."
+          },
+          {
+            "name": "contour_color",
+            "type": "str",
+            "default": "'#111111'",
+            "desc": "Stroke color for overlaid `contours`."
+          },
+          {
+            "name": "contour_linewidth",
+            "type": "float",
+            "default": "0.75",
+            "desc": "Line width in points for overlaid `contours`."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axis labels."
+          },
+          {
+            "name": "ylabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axis labels."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional axes title."
+          },
+          {
+            "name": "colorbar",
+            "type": "bool or str",
+            "default": "'r'",
+            "desc": "Colorbar placement side (`\"r\"`, `\"b\"`, `\"t\"`, `\"l\"`), `True` for default side, or `False` to omit."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `colorbar(...)`."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional keyword arguments forwarded to `contourf` or `pcolormesh`."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle for the Hovmoller diagram.",
+        "example": "import numpy as np\nimport plotato as plt\nlon = np.linspace(0.0, 360.0, 73)\ndays = np.arange(\"2025-01-01\", \"2025-03-02\", dtype=\"datetime64[D]\")\nLON, T = np.meshgrid(lon, np.arange(days.size, dtype=float))\nolr = 25.0 * np.sin(np.deg2rad(2.0 * LON) - 2.0 * np.pi * T / 30.0)\nfig, ax = plt.subplots()\nm = ax.hovmoller(lon, days, olr, orientation=\"vertical\", title=\"Tropical wave\")",
+        "icon": ""
       },
       {
         "slug": "ax-imshow",
@@ -56674,6 +57297,228 @@
         "icon": "/generated/plot_types/poincare.svg"
       },
       {
+        "slug": "ax-pressure_section",
+        "symbol": "ax.pressure_section",
+        "name": "pressure_section",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.pressure_section(x, pressure_hpa=None, data=None, kind='contourf', cmap=None, levels=None, vmin=None, vmax, ...)",
+        "full_signature": "ax.pressure_section(x, pressure_hpa=None, data=None, kind='contourf', cmap=None, levels=None, vmin=None, vmax=None, vcenter=None, norm=None, contours=None, contour_levels=8, contour_color='#111111', contour_linewidth=0.8, contour_labels=False, u=None, w=None, wind_kind='quiver', wind_stride=2, w_scale=1.0, wind_color='#1F2937', scale_height_km=7.0, p0_hpa=1013.25, altitude_axis=True, altitude_label='Log-pressure altitude ($z$, km)', p_min=None, p_max=None, auto_pa_to_hpa=True, xlabel=None, ylabel='Pressure ($p$, hPa)', title=None, colorbar='b', colorbar_kw=None, **kwargs)",
+        "desc": "Plot a vertical atmospheric log-pressure cross-section with altitude axis.",
+        "full_desc": "Plot a vertical atmospheric log-pressure cross-section with altitude axis.\n\nDraws a filled cross-section on an inverted logarithmic pressure y-axis with an optional standard-atmosphere altitude secondary right y-axis (`z = -H * ln(p / p0)` in km), optional contour overlays (e.g. potential temperature isentropes), and optional wind quivers or barbs.",
+        "params": [
+          {
+            "name": "x",
+            "type": "1D array-like or 2D xarray.DataArray",
+            "default": "",
+            "desc": "Horizontal coordinate (latitude/longitude/distance) or 2D CF `DataArray`."
+          },
+          {
+            "name": "pressure_hpa",
+            "type": "1D array-like",
+            "default": "None",
+            "desc": "Pressure levels in `hPa` (auto-converted from `Pa` if `max > 2000`)."
+          },
+          {
+            "name": "data",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Scalar field of shape `(n_pressure, n_x)`."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'contourf'",
+            "desc": "Filled field renderer."
+          },
+          {
+            "name": "cmap",
+            "type": "str or Colormap",
+            "default": "None",
+            "desc": "Named colormap string or `Colormap` object applied to the filled cross-section field."
+          },
+          {
+            "name": "levels",
+            "type": "int or sequence of float",
+            "default": "None",
+            "desc": "Contour levels or discrete norm boundaries."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and diverging center."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and diverging center."
+          },
+          {
+            "name": "vcenter",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit normalization bounds and diverging center."
+          },
+          {
+            "name": "norm",
+            "type": "Norm or str",
+            "default": "None",
+            "desc": "Plotato `Norm` instance, norm name string (`\"linear\"`, `\"log\"`, `\"diverging\"`), or spec dict."
+          },
+          {
+            "name": "contours",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Secondary 2D field overlaid as contour lines."
+          },
+          {
+            "name": "contour_levels",
+            "type": "int | Sequence[float]",
+            "default": "8",
+            "desc": "Levels for overlaid `contours`."
+          },
+          {
+            "name": "contour_color",
+            "type": "str",
+            "default": "'#111111'",
+            "desc": "Line color for overlaid `contours`."
+          },
+          {
+            "name": "contour_linewidth",
+            "type": "float",
+            "default": "0.8",
+            "desc": "Line width in points for overlaid `contours`."
+          },
+          {
+            "name": "contour_labels",
+            "type": "bool",
+            "default": "False",
+            "desc": "Add inline numeric contour labels."
+          },
+          {
+            "name": "u",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Horizontal and vertical wind components for vector overlay."
+          },
+          {
+            "name": "w",
+            "type": "2D array-like",
+            "default": "None",
+            "desc": "Horizontal and vertical wind components for vector overlay."
+          },
+          {
+            "name": "wind_kind",
+            "type": "str",
+            "default": "'quiver'",
+            "desc": "Wind vector rendering style."
+          },
+          {
+            "name": "wind_stride",
+            "type": "int | tuple[int, int]",
+            "default": "2",
+            "desc": "Subsampling stride for wind vectors."
+          },
+          {
+            "name": "w_scale",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Vertical wind visual scaling multiplier."
+          },
+          {
+            "name": "wind_color",
+            "type": "str",
+            "default": "'#1F2937'",
+            "desc": "Wind quiver or barb color."
+          },
+          {
+            "name": "scale_height_km",
+            "type": "float",
+            "default": "7.0",
+            "desc": "Scale height `H` in km for altitude conversion."
+          },
+          {
+            "name": "p0_hpa",
+            "type": "float",
+            "default": "1013.25",
+            "desc": "Reference surface pressure `p0` in `hPa`."
+          },
+          {
+            "name": "altitude_axis",
+            "type": "bool",
+            "default": "True",
+            "desc": "Attach right-hand log-pressure altitude secondary y-axis."
+          },
+          {
+            "name": "altitude_label",
+            "type": "str",
+            "default": "'Log-pressure altitude ($z$, km)'",
+            "desc": "Label for the secondary altitude axis."
+          },
+          {
+            "name": "p_min",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Top and bottom pressure axis limits in `hPa`."
+          },
+          {
+            "name": "p_max",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Top and bottom pressure axis limits in `hPa`."
+          },
+          {
+            "name": "auto_pa_to_hpa",
+            "type": "bool",
+            "default": "True",
+            "desc": "Convert Pascals to `hPa` automatically when `max(p) > 2000`."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Horizontal axis label."
+          },
+          {
+            "name": "ylabel",
+            "type": "str",
+            "default": "'Pressure ($p$, hPa)'",
+            "desc": "Left vertical pressure axis label."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional axes title."
+          },
+          {
+            "name": "colorbar",
+            "type": "bool or str",
+            "default": "'b'",
+            "desc": "Colorbar placement side (`\"b\"`, `\"r\"`, `\"t\"`, `\"l\"`), `True` for default side, or `False` to omit."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `colorbar(...)`."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional keyword arguments forwarded to `contourf` or `pcolormesh`."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle for the filled cross-section.",
+        "example": "import numpy as np\nimport plotato as plt\nlat = np.linspace(-80.0, 80.0, 41)\np_hpa = np.array([1000, 850, 700, 500, 300, 200, 100, 50, 20, 10], dtype=float)\nLAT, P = np.meshgrid(lat, p_hpa)\njet = 36.0 * np.exp(-((np.abs(LAT) - 35.0) / 14.0) ** 2 - (np.log(P / 200.0) / 0.8) ** 2)\ntheta = 290.0 * (1000.0 / P) ** 0.286 - 22.0 * np.sin(np.deg2rad(LAT)) ** 2\nfig, ax = plt.subplots()\nm = ax.pressure_section(lat, p_hpa, jet, contours=theta, cmap=\"BuRd\", title=\"Jet stream\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-projection",
         "symbol": "ax.projection",
         "name": "projection",
@@ -64185,6 +65030,114 @@
         "icon": ""
       },
       {
+        "slug": "ax-stratigraphic_column",
+        "symbol": "ax.stratigraphic_column",
+        "name": "stratigraphic_column",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.stratigraphic_column(beds, depth_mode='depth', x0=0.0, width=1.0, show_labels=True, label_offset=0.14, label_f, ...)",
+        "full_signature": "ax.stratigraphic_column(beds, depth_mode='depth', x0=0.0, width=1.0, show_labels=True, label_offset=0.14, label_fontsize=8.0, show_grain_axis=True, edgecolor='#1F2937', linewidth=0.85, alpha=1.0, xlabel=None, ylabel=None, title=None, zorder=None)",
+        "desc": "Plot a publication geological stratigraphic lithology column on this axes.",
+        "full_desc": "Plot a publication geological stratigraphic lithology column on this axes.\n\nRenders stacked lithology beds with 12 built-in vector geological patterns (`\"sandstone\"`, `\"shale\"`, `\"limestone\"`, `\"dolomite\"`, `\"conglomerate\"`, `\"siltstone\"`, `\"basalt\"`, `\"granite\"`, `\"coal\"`, `\"evaporite\"`, `\"chert\"`, `\"tuff\"`), variable Wentworth grain-size widths, inverted depth or upward height axis, and right-hand formation labels.",
+        "params": [
+          {
+            "name": "beds",
+            "type": "Sequence[Mapping[str, Any]] | Any",
+            "default": "",
+            "desc": "Ordered beds, each providing either `\"thickness\"` or (`\"top\"`, `\"bottom\"`), plus `\"lithology\"`, optional `\"grain_size\"`, `\"label\"`/`\"formation\"`, and optional `\"color\"`."
+          },
+          {
+            "name": "depth_mode",
+            "type": "str",
+            "default": "'depth'",
+            "desc": "`\"depth\"` inverts the y-axis (`0` at top); `\"height\"` increases upward."
+          },
+          {
+            "name": "x0",
+            "type": "float",
+            "default": "0.0",
+            "desc": "Left x-coordinate of the column."
+          },
+          {
+            "name": "width",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Reference column width for `grain_size = 1.0`."
+          },
+          {
+            "name": "show_labels",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw formation/bed annotations along the right side."
+          },
+          {
+            "name": "label_offset",
+            "type": "float",
+            "default": "0.14",
+            "desc": "Horizontal spacing between widest bed edge and labels."
+          },
+          {
+            "name": "label_fontsize",
+            "type": "float",
+            "default": "8.0",
+            "desc": "Font size in points for formation labels."
+          },
+          {
+            "name": "show_grain_axis",
+            "type": "bool",
+            "default": "True",
+            "desc": "Label x-axis with Wentworth grain-size ticks (`Clay`, `Silt`, `Sand`, `Gravel`)."
+          },
+          {
+            "name": "edgecolor",
+            "type": "str",
+            "default": "'#1F2937'",
+            "desc": "Bed boundary outline color."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "0.85",
+            "desc": "Bed boundary outline width in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit horizontal and vertical axis labels."
+          },
+          {
+            "name": "ylabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit horizontal and vertical axis labels."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional axes title."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          }
+        ],
+        "returns": "Axes This axes for method chaining.",
+        "example": "import plotato as plt\nbeds = [\n    {\"thickness\": 4.0, \"lithology\": \"shale\", \"grain_size\": \"clay\", \"formation\": \"Caprock Shale\"},\n    {\"thickness\": 6.5, \"lithology\": \"sandstone\", \"grain_size\": \"medium\", \"formation\": \"Navajo Sst\"},\n    {\"thickness\": 5.0, \"lithology\": \"limestone\", \"grain_size\": \"carbonate\", \"formation\": \"Kaibab Lst\"},\n    {\"thickness\": 3.5, \"lithology\": \"conglomerate\", \"grain_size\": \"gravel\", \"formation\": \"Basal Cgl\"},\n]\nfig, ax = plt.subplots()\nax.stratigraphic_column(beds, depth_mode=\"depth\", title=\"Basin Core Log\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-stream",
         "symbol": "ax.stream",
         "name": "stream",
@@ -68462,6 +69415,102 @@
         "returns": "Any",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.waterfall(changes)\nfig.save(\"waterfall.svg\")",
         "icon": "/generated/plot_types/bar.svg"
+      },
+      {
+        "slug": "ax-weather_front",
+        "symbol": "ax.weather_front",
+        "name": "weather_front",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.weather_front(lon, lat, kind='cold', side=1, spacing=None, symbol_size=None, color=None, linewidth=1.8, ...)",
+        "full_signature": "ax.weather_front(lon, lat, kind='cold', side=1, spacing=None, symbol_size=None, color=None, linewidth=1.8, alpha=1.0, smooth=True, label=None, zorder=None, **kwargs)",
+        "desc": "Draw a synoptic meteorological front curve with WMO front symbols.",
+        "full_desc": "Draw a synoptic meteorological front curve with WMO front symbols.\n\nRenders cold (blue triangles), warm (red semicircles), occluded (alternating purple triangles and semicircles), or stationary (opposing blue triangles and red semicircles) fronts smoothly in data or geographic coordinates.",
+        "params": [
+          {
+            "name": "lon",
+            "type": "1D array-like",
+            "default": "",
+            "desc": "X or longitude coordinates along the frontal curve (`>= 2` points)."
+          },
+          {
+            "name": "lat",
+            "type": "1D array-like",
+            "default": "",
+            "desc": "Y or latitude coordinates along the frontal curve."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'cold'",
+            "desc": "Synoptic front type."
+          },
+          {
+            "name": "side",
+            "type": "int",
+            "default": "1",
+            "desc": "Advancing side normal orientation (`+1` = left, `-1` = right)."
+          },
+          {
+            "name": "spacing",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Arc-length spacing between consecutive symbols in coordinate units."
+          },
+          {
+            "name": "symbol_size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Triangle base width / semicircle diameter in coordinate units."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional color override for the curve and symbols."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "1.8",
+            "desc": "Frontal curve width in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "smooth",
+            "type": "bool",
+            "default": "True",
+            "desc": "Apply Catmull-Rom smoothing for curves with 3 or more control points."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional keyword arguments forwarded to `ax.plot(...)`."
+          }
+        ],
+        "returns": "Axes This axes for method chaining.",
+        "example": "import numpy as np\nimport plotato as plt\nlon_c = np.array([-20.0, -14.0, -8.0, -2.0, 4.0])\nlat_c = np.array([42.0, 46.0, 50.0, 52.5, 55.0])\nlon_w = np.array([4.0, 10.0, 16.0, 22.0])\nlat_w = np.array([55.0, 53.5, 51.0, 48.0])\nfig, ax = plt.subplots(proj=\"merc\")\nax.format(lonlim=(-28, 28), latlim=(36, 64), coast=True)\nax.weather_front(lon_c, lat_c, kind=\"cold\", side=-1, label=\"Cold front\")\nax.weather_front(lon_w, lat_w, kind=\"warm\", side=1, label=\"Warm front\")",
+        "icon": ""
       },
       {
         "slug": "ax-world_to_pixel",
