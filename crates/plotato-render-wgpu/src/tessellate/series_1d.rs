@@ -562,6 +562,10 @@ pub(super) fn tessellate_series_2d(
             linewidth,
             arrow_size,
             alpha,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
             ..
         } => {
             tessellate_v2::tessellate_streamplot(
@@ -579,6 +583,10 @@ pub(super) fn tessellate_series_2d(
                 *linewidth,
                 *arrow_size,
                 *alpha,
+                *vmin,
+                *vmax,
+                *linewidth_range,
+                linewidth_field.as_deref(),
                 color_norm,
                 mapper,
                 theme,
@@ -593,10 +601,33 @@ pub(super) fn tessellate_series_2d(
             length_pt,
             linewidth,
             alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
             ..
         } => {
             tessellate_v3::tessellate_barbs(
-                &mut sb.b2, x, y, u, v, *color, *length_pt, *linewidth, *alpha, mapper,
+                &mut sb.b2,
+                sb.spec,
+                x,
+                y,
+                u,
+                v,
+                *color,
+                *length_pt,
+                *linewidth,
+                *alpha,
+                *increments,
+                flip_barb.as_ref(),
+                c_values.as_deref(),
+                colormap.as_deref(),
+                *vmin,
+                *vmax,
+                color_norm,
+                mapper,
             );
         }
         SeriesSpec::TriColor {

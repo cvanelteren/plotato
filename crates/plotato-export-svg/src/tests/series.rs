@@ -487,6 +487,10 @@ fn hexbin_stem_pie_streamplot_and_all_eight_patches() {
         alpha: 0.9,
         label: Some("Flow".into()),
         zorder: 1,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
 
     // 4: All 8 PatchSpec variants
@@ -803,6 +807,12 @@ fn barbs_tricolor_and_tricontour_series() {
         alpha: 0.95,
         label: Some("Wind".into()),
         zorder: 1,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
 
     // 1: TriColor with Delaunay auto-triangulation + edgecolor

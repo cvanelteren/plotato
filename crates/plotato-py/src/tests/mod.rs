@@ -1606,6 +1606,10 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             1.0,
             Some("Flow".into()),
             None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -2176,6 +2180,12 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             Some(0.8),
             1.0,
             Some("Wind".into()),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
         )
         .unwrap();

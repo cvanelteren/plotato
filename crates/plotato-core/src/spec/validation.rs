@@ -433,6 +433,7 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             v,
             nrows,
             ncols,
+            linewidth_field,
             ..
         } => {
             let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
@@ -453,12 +454,46 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                     ncols
                 )));
             }
+            if let Some(lwf) = linewidth_field
+                && lwf.len() != expected
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "StreamPlot: linewidth_field len ({}) != nrows*ncols ({expected})",
+                    lwf.len()
+                )));
+            }
         }
-        SeriesSpec::Barbs { x, y, u, v, .. } => {
+        SeriesSpec::Barbs {
+            x,
+            y,
+            u,
+            v,
+            c_values,
+            flip_barb,
+            ..
+        } => {
             if x.len() != y.len() || x.len() != u.len() || x.len() != v.len() {
                 return Err(CoreError::DataLengthMismatch(
                     "Barbs: x, y, u, v must have equal lengths".to_string(),
                 ));
+            }
+            if let Some(cv) = c_values
+                && cv.len() != x.len()
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "Barbs: c_values len ({}) != x len ({})",
+                    cv.len(),
+                    x.len()
+                )));
+            }
+            if let Some(crate::geo_vectors::BarbFlip::PerPoint(flags)) = flip_barb
+                && flags.len() != x.len()
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "Barbs: flip_barb len ({}) != x len ({})",
+                    flags.len(),
+                    x.len()
+                )));
             }
         }
         SeriesSpec::TriColor {

@@ -6,8 +6,8 @@ use plotato_core::{AxesSpec, GeoProjection, PatchSpec, SeriesSpec};
 use plotato_geo::{
     graticule_lines_with_explicit, minor_graticule_lines_with_explicit, project_lonlat_shifted,
     project_polyline_lonlat_shifted, projection_bounds, projection_extent_boundary,
-    projection_extent_bounds, resolve_geo_graticule_step, world_borders, world_coastlines,
-    world_innerborders, world_lakes, world_rivers,
+    projection_extent_bounds, resolve_geo_graticule_step, transform_vector, world_borders,
+    world_coastlines, world_innerborders, world_lakes, world_rivers,
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, LineStyle, MarkerShape};
@@ -1521,12 +1521,18 @@ pub(crate) fn tessellate_axes_geo(
                     let target_max_pt = (pb.width.min(pb.height)
                         / ((n as f64).sqrt().max(2.0) * 1.4))
                         .clamp(10.0, 26.0);
+                    let sx_scale =
+                        pb.width / (mapper.x_bounds.1 - mapper.x_bounds.0).abs().max(1e-12);
+                    let sy_scale =
+                        pb.height / (mapper.y_bounds.1 - mapper.y_bounds.0).abs().max(1e-12);
+                    let sx_sign = if mapper.invert_x { -1.0 } else { 1.0 };
+                    let sy_sign = if mapper.invert_y { 1.0 } else { -1.0 };
                     for i in 0..n {
                         if !u[i].is_finite() || !v[i].is_finite() {
                             continue;
                         }
                         let mag = u[i].hypot(v[i]);
-                        if mag <= 1e-12 {
+                        if !mag.is_finite() || mag <= 1e-12 {
                             continue;
                         }
                         let Some([mx0, my0]) =
@@ -1537,28 +1543,23 @@ pub(crate) fn tessellate_axes_geo(
                         let Some((px, py)) = mapper.map_point(mx0, my0) else {
                             continue;
                         };
-                        let step = scale.unwrap_or(0.5 / mag);
-                        let lon1 = x[i] + u[i] * step;
-                        let lat1 = (y[i] + v[i] * step).clamp(-89.9, 89.9);
-                        let Some([mx1, my1]) =
-                            project_lonlat_shifted(lon1, lat1, projection, center_lon)
+                        let Some([ut, vt]) =
+                            transform_vector(x[i], y[i], u[i], v[i], projection, center_lon)
                         else {
                             continue;
                         };
-                        let Some((ex, ey)) = mapper.map_point(mx1, my1) else {
-                            continue;
-                        };
-                        let dx = ex - px;
-                        let dy = ey - py;
-                        let dir_len = dx.hypot(dy);
-                        if dir_len < 1e-4 {
+                        let vx_s = ut * sx_scale * sx_sign;
+                        let vy_s = vt * sy_scale * sy_sign;
+                        let vlen = vx_s.hypot(vy_s);
+                        if !vlen.is_finite() || vlen <= 1e-12 {
                             continue;
                         }
-                        let (tx, ty) = if scale.is_some() {
-                            (ex, ey)
+                        let (tx, ty) = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0)
+                        {
+                            (px + vx_s * s, py + vy_s * s)
                         } else {
                             let desired = (mag / max_mag) * target_max_pt;
-                            (px + (dx / dir_len) * desired, py + (dy / dir_len) * desired)
+                            (px + (vx_s / vlen) * desired, py + (vy_s / vlen) * desired)
                         };
                         push_arrow_2d(
                             &mut sb.b2,
@@ -1583,11 +1584,35 @@ pub(crate) fn tessellate_axes_geo(
                 length_pt,
                 linewidth,
                 alpha,
+                increments,
+                flip_barb,
+                c_values,
+                colormap,
+                vmin,
+                vmax,
                 ..
             } => {
                 tessellate_geo_barbs(
-                    &mut sb.b2, x, y, u, v, *color, *length_pt, *linewidth, *alpha, projection,
-                    center_lon, &mapper,
+                    &mut sb.b2,
+                    sb.spec,
+                    x,
+                    y,
+                    u,
+                    v,
+                    *color,
+                    *length_pt,
+                    *linewidth,
+                    *alpha,
+                    *increments,
+                    flip_barb.as_ref(),
+                    c_values.as_deref(),
+                    colormap.as_deref(),
+                    *vmin,
+                    *vmax,
+                    norm,
+                    projection,
+                    center_lon,
+                    &mapper,
                 );
             }
             SeriesSpec::StreamPlot {
@@ -1603,6 +1628,10 @@ pub(crate) fn tessellate_axes_geo(
                 linewidth,
                 arrow_size,
                 alpha,
+                vmin,
+                vmax,
+                linewidth_range,
+                linewidth_field,
                 ..
             } => {
                 tessellate_geo_streamplot(
@@ -1620,9 +1649,16 @@ pub(crate) fn tessellate_axes_geo(
                     *linewidth,
                     *arrow_size,
                     *alpha,
+                    *vmin,
+                    *vmax,
+                    *linewidth_range,
+                    linewidth_field.as_deref(),
                     norm,
                     projection,
                     center_lon,
+                    params.lonlim,
+                    params.latlim,
+                    params.boundinglat,
                     &mapper,
                     theme,
                 );

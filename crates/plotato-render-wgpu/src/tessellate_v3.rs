@@ -430,6 +430,7 @@ pub(crate) fn push_hatch_polygon(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_barbs(
     b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     u: &[f64],
@@ -438,21 +439,26 @@ pub(crate) fn tessellate_barbs(
     length_pt: f64,
     linewidth: f64,
     alpha: f32,
+    increments: Option<plotato_core::BarbIncrements>,
+    flip_barb: Option<&plotato_core::BarbFlip>,
+    c_values: Option<&[f64]>,
+    colormap: Option<&str>,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
     mapper: &DataMapper2D<'_>,
 ) {
     let n = x.len().min(y.len()).min(u.len()).min(v.len());
     if n == 0 {
         return;
     }
-    let col = color_to_arr(color, alpha);
-    if col[3] <= 0.0 {
-        return;
-    }
-    let staff_len = if length_pt.is_finite() && length_pt > 0.0 {
-        length_pt
+    let cmap = colormap.map(|name| resolve_cmap(spec, name));
+    let (cmin, cmax) = if cmap.is_some() {
+        plotato_core::resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values, vmin, vmax)
     } else {
-        15.0
+        (0.0, 1.0)
     };
+    let inc = increments.unwrap_or_default();
     let lw = if linewidth.is_finite() && linewidth > 0.0 {
         linewidth
     } else {
@@ -470,86 +476,52 @@ pub(crate) fn tessellate_barbs(
             continue;
         };
         let speed = ui.hypot(vi);
-        if speed < 2.5 {
-            let calm_r = (0.22 * staff_len).clamp(2.2, 4.5);
-            crate::tessellate_v2::push_circle_outline(b2, px, py, calm_r, 24, lw, col);
+        if !speed.is_finite() {
             continue;
         }
-
-        let vx = ui * sx_dir;
-        let vy = vi * sy_dir;
-        let vlen = vx.hypot(vy);
-        if vlen < 1e-12 || !vlen.is_finite() {
-            continue;
-        }
-        let dx = vx / vlen;
-        let dy = vy / vlen;
-        // Left-hand normal in data space (+y up => canvas -y when not inverted)
-        let perp_x = dy;
-        let perp_y = -dx;
-
-        let tip_x = px + dx * staff_len;
-        let tip_y = py + dy * staff_len;
-        b2.push_line_segment(px, py, tip_x, tip_y, lw, col);
-
-        let rounded = ((speed / 5.0).round() as i32).max(1) * 5;
-        let n50 = (rounded / 50) as usize;
-        let rem50 = rounded % 50;
-        let n10 = (rem50 / 10) as usize;
-        let n5 = ((rem50 % 10) / 5) as usize;
-
-        let barb_len = 0.36 * staff_len;
-        let half_len = 0.52 * barb_len;
-        let slant = 0.14 * staff_len;
-
-        // Compute dynamic spacing so even high wind speeds fit cleanly along the staff.
-        let raw_spacing = 0.13 * staff_len;
-        let raw_pennant_w = 0.22 * staff_len;
-        let raw_need = n50 as f64 * (raw_pennant_w + 0.6 * raw_spacing)
-            + n10 as f64 * raw_spacing
-            + n5 as f64 * raw_spacing;
-        let max_span = 0.85 * staff_len;
-        let scale = if raw_need > max_span && raw_need > 1e-9 {
-            max_span / raw_need
-        } else {
-            1.0
-        };
-        let spacing = raw_spacing * scale;
-        let pennant_w = raw_pennant_w * scale;
-
-        let mut cursor = staff_len;
-        for _ in 0..n50 {
-            let p_tip = (px + dx * cursor, py + dy * cursor);
-            let p_base = (
-                px + dx * (cursor - pennant_w),
-                py + dy * (cursor - pennant_w),
-            );
-            let p_apex = (
-                p_tip.0 + dx * (0.25 * pennant_w) + perp_x * barb_len,
-                p_tip.1 + dy * (0.25 * pennant_w) + perp_y * barb_len,
-            );
-            b2.push_convex_poly(&[p_tip, p_base, p_apex], col);
-            cursor -= pennant_w + 0.6 * spacing;
-        }
-
-        for _ in 0..n10 {
-            let b0x = px + dx * cursor;
-            let b0y = py + dy * cursor;
-            let b1x = b0x + dx * slant + perp_x * barb_len;
-            let b1y = b0y + dy * slant + perp_y * barb_len;
-            b2.push_line_segment(b0x, b0y, b1x, b1y, lw, col);
-            cursor -= spacing;
-        }
-
-        if n5 > 0 {
-            if n50 == 0 && n10 == 0 {
-                cursor -= 0.75 * spacing;
+        let pt_col = if let Some(ref cm) = cmap {
+            let scalar = c_values.and_then(|cv| cv.get(i).copied()).unwrap_or(speed);
+            if !scalar.is_finite() {
+                continue;
             }
-            let b0x = px + dx * cursor;
-            let b0y = py + dy * cursor;
-            let b1x = b0x + dx * (0.52 * slant) + perp_x * half_len;
-            let b1y = b0y + dy * (0.52 * slant) + perp_y * half_len;
-            b2.push_line_segment(b0x, b0y, b1x, b1y, lw, col);
+            cm.sample(norm.normalize(scalar, cmin, cmax))
+        } else {
+            color
+        };
+        let col = color_to_arr(pt_col, alpha);
+        if col[3] <= 0.0 {
+            continue;
+        }
+        let flip = plotato_core::resolve_barb_flip(flip_barb, i, false, y[i]);
+        let geom = plotato_core::build_barb_geometry(
+            px,
+            py,
+            ui * sx_dir,
+            vi * sy_dir,
+            speed,
+            length_pt,
+            flip,
+            inc,
+        );
+        if let Some(r) = geom.calm_radius {
+            crate::tessellate_v2::push_circle_outline(b2, px, py, r, 24, lw, col);
+            continue;
+        }
+        if let Some((a, b)) = geom.shaft {
+            b2.push_line_segment(a[0], a[1], b[0], b[1], lw, col);
+        }
+        for tri in &geom.flags {
+            b2.push_convex_poly(
+                &[
+                    (tri[0][0], tri[0][1]),
+                    (tri[1][0], tri[1][1]),
+                    (tri[2][0], tri[2][1]),
+                ],
+                col,
+            );
+        }
+        for &(a, b) in &geom.barbs {
+            b2.push_line_segment(a[0], a[1], b[0], b[1], lw, col);
         }
     }
 }

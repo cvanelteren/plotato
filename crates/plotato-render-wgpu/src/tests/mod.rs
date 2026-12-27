@@ -1749,6 +1749,10 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             alpha: 1.0,
             label: Some("Vortex".into()),
             zorder: 1,
+            vmin: None,
+            vmax: None,
+            linewidth_range: None,
+            linewidth_field: None,
         });
     }
 
@@ -2058,6 +2062,10 @@ fn streamplot_arrowhead_proportions_and_short_streamline_threshold() {
             1.0,
             arrow_size,
             1.0,
+            None,
+            None,
+            None,
+            None,
             &ColorNorm::Linear,
             &mapper,
             &Theme::ultraplot(),
@@ -2115,6 +2123,10 @@ fn streamplot_arrowhead_proportions_and_short_streamline_threshold() {
         1.0,
         0.0,
         1.0,
+        None,
+        None,
+        None,
+        None,
         &ColorNorm::Linear,
         &mapper,
         &Theme::ultraplot(),
@@ -2136,6 +2148,10 @@ fn streamplot_arrowhead_proportions_and_short_streamline_threshold() {
         1.0,
         100.0,
         1.0,
+        None,
+        None,
+        None,
+        None,
         &ColorNorm::Linear,
         &mapper,
         &Theme::ultraplot(),
@@ -2398,6 +2414,12 @@ fn barbs_tricolor_and_tricontour_render() {
             alpha: 1.0,
             label: Some("Wind".into()),
             zorder: 1,
+            increments: None,
+            flip_barb: None,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
         });
     }
 
@@ -4614,6 +4636,12 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
         alpha: 1.0,
         label: None,
         zorder: 2,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     let barbs_scene = SceneCache::build(&barbs_fig, &solve_layout(&barbs_fig).unwrap()).unwrap();
     assert!(
@@ -4650,6 +4678,10 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
         alpha: 0.9,
         label: None,
         zorder: 2,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     let stream_scene = SceneCache::build(&stream_fig, &solve_layout(&stream_fig).unwrap()).unwrap();
     assert!(
@@ -4678,6 +4710,10 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
         alpha: 1.0,
         label: None,
         zorder: 2,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     let stream_ortho_img = render_rgba(&stream_ortho, 72.0).unwrap();
     assert!(count_non_bg_pixels(&stream_ortho_img, [255, 255, 255, 255]) > 100);

@@ -17,6 +17,7 @@ from ._plotato import (
     available_journals,
     available_palettes,
     available_themes,
+    transform_vectors as _rust_transform_vectors,
     version,
 )
 from .deprecations import (
@@ -811,6 +812,63 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
     }
 )
 
+
+def transform_vectors(
+    projection: str,
+    lon: Any,
+    lat: Any,
+    u: Any,
+    v: Any,
+    *,
+    center_lon: float | None = None,
+    center_lat: float | None = None,
+) -> tuple[Any, Any]:
+    """Rotate zonal/meridional ``(u, v)`` vectors into a geographic map projection's tangent frame.
+
+    Uses Plotato's pure-Rust 3D unit-sphere finite-difference Jacobian pushforward to preserve
+    true vector magnitude and exact local geodesic tangent direction across all 51 projections,
+    including near the poles and antimeridian.
+
+    Parameters
+    ----------
+    projection : str
+        Canonical projection name or alias (e.g. ``"npstere"``, ``"lcc"``, ``"robin"``).
+    lon, lat : array-like
+        Geographic longitudes and latitudes in degrees.
+    u, v : array-like
+        Zonal (eastward) and meridional (northward) vector components.
+    center_lon, center_lat : float, optional
+        Central longitude and latitude in degrees for parameterized projections.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Transformed ``(u_proj, v_proj)`` arrays matching the broadcasted input shape.
+    """
+    import numpy as np
+
+    lon_a, lat_a, u_a, v_a = np.broadcast_arrays(
+        np.asarray(lon, dtype=np.float64),
+        np.asarray(lat, dtype=np.float64),
+        np.asarray(u, dtype=np.float64),
+        np.asarray(v, dtype=np.float64),
+    )
+    shape = u_a.shape
+    ut, vt = _rust_transform_vectors(
+        projection,
+        lon_a.ravel(),
+        lat_a.ravel(),
+        u_a.ravel(),
+        v_a.ravel(),
+        center_lon=center_lon,
+        center_lat=center_lat,
+    )
+    return (
+        np.asarray(ut, dtype=np.float64).reshape(shape),
+        np.asarray(vt, dtype=np.float64).reshape(shape),
+    )
+
+
 # Top-level exports whose names match a submodule filename so submodule loading never shadows them.
 _SHADOWED_SUBMODULES: dict[str, tuple[str, str]] = {
     "compose": (".compose", "compose"),
@@ -1148,6 +1206,7 @@ __all__ = [
     "normalize_lon_180",
     "split_antimeridian_polygon",
     "split_antimeridian_polyline",
+    "transform_vectors",
     # Scientific projections, chemistry & biology subpackages & top-level helpers
     "sci_proj",
     "chem",

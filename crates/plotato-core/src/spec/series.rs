@@ -584,6 +584,18 @@ pub enum SeriesSpec {
         alpha: f32,
         label: Option<String>,
         zorder: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vmin: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vmax: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linewidth_range: Option<(f64, f64)>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_opt_vec_f64_null_as_nan"
+        )]
+        linewidth_field: Option<Vec<f64>>,
     },
     Barbs {
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
@@ -600,6 +612,22 @@ pub enum SeriesSpec {
         alpha: f32,
         label: Option<String>,
         zorder: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        increments: Option<crate::geo_vectors::BarbIncrements>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flip_barb: Option<crate::geo_vectors::BarbFlip>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_opt_vec_f64_null_as_nan"
+        )]
+        c_values: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        colormap: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vmin: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vmax: Option<f64>,
     },
     TriColor {
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]

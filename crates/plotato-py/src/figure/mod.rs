@@ -2647,7 +2647,13 @@ impl FigureHandle {
         linewidth = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        increments = None,
+        flip_barb = None,
+        c_values = None,
+        colormap = None,
+        vmin = None,
+        vmax = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_barbs(
@@ -2663,10 +2669,54 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        increments: Option<(f64, f64, f64)>,
+        flip_barb: Option<&Bound<'_, PyAny>>,
+        c_values: Option<&Bound<'_, PyAny>>,
+        colormap: Option<String>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
     ) -> PyResult<()> {
         self.impl_add_barbs(
-            axes_id, x, y, u, v, color, length_pt, linewidth, alpha, label, zorder,
+            axes_id, x, y, u, v, color, length_pt, linewidth, alpha, label, zorder, increments,
+            flip_barb, c_values, colormap, vmin, vmax,
         )
+    }
+
+    /// Transform zonal/meridional vectors `(u, v)` at `(lon, lat)` into the projected map
+    /// tangent frame of Geo axes `axes_id`.
+    pub fn transform_vectors_axes(
+        &self,
+        axes_id: usize,
+        lon: &Bound<'_, PyAny>,
+        lat: &Bound<'_, PyAny>,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<(Vec<f64>, Vec<f64>)> {
+        let ax = self.axes_ref(axes_id)?;
+        let (projection, center_lon) = match ax.projection {
+            plotato_core::AxesProjection::Geo {
+                projection,
+                center_lon,
+                ..
+            } => (projection, center_lon),
+            _ => (plotato_geo::GeoProjection::PlateCarree, 0.0),
+        };
+        let lon_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(lon)?;
+        let lat_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(lat)?;
+        let u_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(u)?;
+        let v_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(v)?;
+        if lon_v.len() != lat_v.len() || lon_v.len() != u_v.len() || lon_v.len() != v_v.len() {
+            return Err(PyValueError::new_err(format!(
+                "transform_vectors: lon ({}), lat ({}), u ({}), v ({}) must have equal lengths",
+                lon_v.len(),
+                lat_v.len(),
+                u_v.len(),
+                v_v.len()
+            )));
+        }
+        Ok(plotato_geo::transform_vectors(
+            &lon_v, &lat_v, &u_v, &v_v, projection, center_lon,
+        ))
     }
 
     #[pyo3(signature = (
@@ -3619,7 +3669,11 @@ impl FigureHandle {
         arrow_size = 4.0,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        vmin = None,
+        vmax = None,
+        linewidth_range = None,
+        linewidth_field = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_streamplot(
@@ -3637,10 +3691,29 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        linewidth_range: Option<(f64, f64)>,
+        linewidth_field: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
         self.impl_add_streamplot(
-            axes_id, x, y, u, v, density, color, colormap, linewidth, arrow_size, alpha, label,
+            axes_id,
+            x,
+            y,
+            u,
+            v,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            label,
             zorder,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
         )
     }
 
