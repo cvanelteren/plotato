@@ -1,6 +1,7 @@
 use super::metadata::{is_pie_only_axes, map_x_pt, map_y_pt};
 use super::write_escaped_attr;
 use crate::WasmError;
+use crate::hit_test::series_kind_name;
 use plotato_core::{AxesProjection, AxesSpec, FigureSpec, SeriesSpec, TickLoc};
 use plotato_export_svg::render_svg_with_layout;
 use plotato_layout::{AxesLayout, LayoutResult, Rect};
@@ -168,10 +169,11 @@ fn render_per_series_groups(
         temp_al.panels.clear();
 
         if let Some(body) = render_single(single_ax, temp_al)? {
+            let kind = series_kind_name(&ax.series[orig_idx]);
             let _ = write!(
                 out,
-                "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{orig_idx}\"",
-                ax.id
+                "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{orig_idx}\" data-plotato-axes=\"{}\" data-plotato-series=\"{orig_idx}\" data-plotato-kind=\"{kind}\"",
+                ax.id, ax.id
             );
             if let Some(lbl) = ax.series[orig_idx].label() {
                 out.push_str(" data-mp-label=\"");
@@ -207,10 +209,11 @@ fn render_per_series_groups(
             temp_al.panels.clear();
 
             if let Some(body) = render_single(host_ax, temp_al)? {
+                let kind = series_kind_name(ts);
                 let _ = write!(
                     out,
-                    "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{t_idx}\"",
-                    tx.id
+                    "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{t_idx}\" data-plotato-axes=\"{}\" data-plotato-series=\"{t_idx}\" data-plotato-kind=\"{kind}\"",
+                    tx.id, tx.id
                 );
                 if let Some(lbl) = ts.label() {
                     out.push_str(" data-mp-label=\"");
@@ -247,10 +250,11 @@ fn render_per_series_groups(
             temp_al.panels.clear();
 
             if let Some(body) = render_single(host_ax, temp_al)? {
+                let kind = series_kind_name(ts);
                 let _ = write!(
                     out,
-                    "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{t_idx}\"",
-                    ty.id
+                    "<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"{t_idx}\" data-plotato-axes=\"{}\" data-plotato-series=\"{t_idx}\" data-plotato-kind=\"{kind}\"",
+                    ty.id, ty.id
                 );
                 if let Some(lbl) = ts.label() {
                     out.push_str(" data-mp-label=\"");
@@ -666,11 +670,12 @@ fn annotate_single_axes_svg(
                     && !has_twin_y
                     && !has_extra_twins;
                 if simple_single {
-                    let mut open = String::with_capacity(96);
+                    let kind = series_kind_name(&ax.series[0]);
+                    let mut open = String::with_capacity(144);
                     let _ = write!(
                         open,
-                        "<g data-mp-zoom-layer=\"{}\">\n<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"0\"",
-                        ax.id, ax.id
+                        "<g data-mp-zoom-layer=\"{}\">\n<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"0\" data-plotato-axes=\"{}\" data-plotato-series=\"0\" data-plotato-kind=\"{kind}\"",
+                        ax.id, ax.id, ax.id
                     );
                     if let Some(lbl) = ax.series[0].label() {
                         open.push_str(" data-mp-label=\"");

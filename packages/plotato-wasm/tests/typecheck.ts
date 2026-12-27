@@ -2,12 +2,19 @@ import {
   PlotatoCanvas,
   datashadeToImageData,
   mountPlotato,
+  type BrushRectEventPayload,
   type BrushSelection,
   type DatashadeOptions,
   type HitTestResult,
+  type HoverOutEventPayload,
   type JsonPatchOperation,
+  type MarkDragEventPayload,
+  type MarkEventPayload,
+  type MarkHit,
   type Orbit3DEvent,
   type PlotatoCallbacks,
+  type TransitionFrame,
+  type TransitionHandle,
   type ViewportEvent,
   type WasmBindings,
 } from "../src/index.js";
@@ -67,6 +74,48 @@ export async function verifyTypes(container: HTMLElement, wasm: WasmBindings): P
   void taylor?.std;
   const orbit = canvas.orbit3D(0, 30, -45, 2.8);
   void orbit.camera.elev_deg;
+
+  const handle: TransitionHandle = canvas.transitionTo(patch, {
+    durationMs: 300,
+    easing: "spring",
+    onFrame: (frame: TransitionFrame) => {
+      void frame.progress;
+    },
+    onComplete: (frame: TransitionFrame) => {
+      void frame.done;
+    },
+  });
+  const stepped: TransitionFrame = canvas.stepTransition(150);
+  void stepped.state;
+  const _active: boolean = canvas.isTransitioning();
+  void _active;
+  handle.cancel();
+  await handle.finished;
+
+  const mark: MarkHit | null = canvas.hitTestMark(120, 140, 12);
+  void mark?.series_kind;
+  const dataCoords: [number, number] | null = canvas.screenToData(0, 120, 140);
+  void dataCoords;
+  const screenCoords: [number, number] | null = canvas.dataToScreen(0, 1.0, 2.0);
+  void screenCoords;
+
+  const unsubClick = canvas.on("click", (ev: MarkEventPayload) => {
+    void ev.seriesKind;
+  });
+  const unsubHoverOut = canvas.on("hoverOut", (ev: HoverOutEventPayload) => {
+    void ev.previousHit.point_index;
+  });
+  const unsubDrag = canvas.on("drag", (ev: MarkDragEventPayload) => {
+    canvas.patch([{ op: "replace", path: "/suptitle", value: `${ev.dx},${ev.dy}` }]);
+  });
+  const unsubBrush = canvas.on("brush", (ev: BrushRectEventPayload) => {
+    void ev.x0;
+  });
+  unsubClick();
+  unsubHoverOut();
+  unsubDrag();
+  unsubBrush();
+  canvas.off("hover");
 
   canvas.dispose();
 }

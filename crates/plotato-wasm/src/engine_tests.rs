@@ -134,7 +134,12 @@ fn client_datashader_bins_large_point_cloud_into_rgba_buffer() {
     let height = 96;
     let rgba = datashade_scatter(&xs, &ys, width, height, "viridis").unwrap();
     assert_eq!(rgba.len(), width * height * 4);
-    let non_empty_pixels = rgba.chunks_exact(4).filter(|px| px[3] > 0).count();
+    let non_empty_pixels = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| px[3] > 0)
+        .count();
     assert!(
         non_empty_pixels > 1000,
         "expected populated density raster, got only {non_empty_pixels} opaque pixels"
@@ -408,4 +413,213 @@ fn three_d_adaptive_embed_and_stateful_orbit() {
             ..
         })
     ));
+}
+
+#[test]
+fn transition_spec_and_patch_step_cancel_and_complete() {
+    let mut fig0 = FigureSpec::subplots(1, 1);
+    fig0.suptitle = Some("State A".into());
+    fig0.axes[0].set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+    fig0.add_line(0, vec![0.0, 5.0, 10.0], vec![1.0, 2.0, 3.0], Some("Wave"))
+        .unwrap();
+
+    let mut fig1 = FigureSpec::subplots(1, 1);
+    fig1.suptitle = Some("State B".into());
+    fig1.axes[0].set_xlim(0.0, 20.0).set_ylim(0.0, 20.0);
+    fig1.add_line(
+        0,
+        vec![0.0, 10.0, 20.0],
+        vec![5.0, 10.0, 15.0],
+        Some("Wave"),
+    )
+    .unwrap();
+
+    let mut engine = PlotatoEngine::from_spec(fig0).unwrap();
+    assert!(!engine.is_transitioning());
+
+    // Invalid easing / duration rejected cleanly
+    assert!(matches!(
+        engine.begin_transition_spec(&fig1.to_json().unwrap(), 300.0, "bogus"),
+        Err(WasmError::InvalidTransition(_))
+    ));
+    assert!(matches!(
+        engine.begin_transition_spec(&fig1.to_json().unwrap(), -10.0, "linear"),
+        Err(WasmError::InvalidTransition(_))
+    ));
+
+    // Spec transition with cubicInOut easing
+    engine
+        .begin_transition_spec(&fig1.to_json().unwrap(), 400.0, "cubicInOut")
+        .unwrap();
+    assert!(engine.is_transitioning());
+
+    let f_mid = engine.step_transition(200.0).unwrap();
+    assert!(!f_mid.done);
+    assert_eq!(f_mid.state, "running");
+    assert!((f_mid.progress - 0.5).abs() < 1e-9);
+    assert!((f_mid.eased_progress - 0.5).abs() < 1e-9);
+    assert!(f_mid.svg.starts_with("<svg "));
+    assert_eq!(engine.spec().axes[0].config.xlim, Some((0.0, 15.0)));
+
+    let f_end = engine.step_transition(400.0).unwrap();
+    assert!(f_end.done);
+    assert_eq!(f_end.state, "completed");
+    assert_eq!(f_end.progress, 1.0);
+    assert!(!engine.is_transitioning());
+    assert!(f_end.svg.contains("State B"));
+    assert_eq!(engine.spec().axes[0].config.xlim, Some((0.0, 20.0)));
+
+    // Stepping when idle returns idle frame cleanly
+    let f_idle = engine.step_transition(50.0).unwrap();
+    assert!(f_idle.done);
+    assert_eq!(f_idle.state, "idle");
+
+    // JSON Patch transition + mid-flight cancellation
+    let patch = json!([
+        { "op": "replace", "path": "/suptitle", "value": "State C" },
+        { "op": "replace", "path": "/axes/0/series/0/Line/y/0", "value": 9.0 }
+    ])
+    .to_string();
+    engine
+        .begin_transition_patch(&patch, 200.0, "quadOut")
+        .unwrap();
+    assert!(engine.is_transitioning());
+    let f_p = engine.step_transition(100.0).unwrap();
+    assert!(!f_p.done);
+    // quadOut(0.5) = 0.75 => y[0] = 5.0 + (9.0 - 5.0) * 0.75 = 8.0
+    match &engine.spec().axes[0].series[0] {
+        SeriesSpec::Line { y, .. } => assert!((y[0] - 8.0).abs() < 1e-6),
+        other => panic!("expected Line, got {other:?}"),
+    }
+    engine.cancel_transition();
+    assert!(!engine.is_transitioning());
+    // Kept at cancelled intermediate state (not snapped to target)
+    assert_eq!(engine.spec().suptitle.as_deref(), Some("State C"));
+}
+
+#[test]
+fn mark_hit_test_coordinate_inversion_and_svg_annotations() {
+    use plotato_core::ScaleKind;
+
+    let mut fig = FigureSpec::subplots(1, 2);
+    fig.grid.share_x = plotato_core::ShareMode::None;
+    fig.grid.share_y = plotato_core::ShareMode::None;
+
+    // Axes 0: Log-y line + scatter + errorbar
+    fig.axes[0].config.yscale = ScaleKind::Log { base: 10.0 };
+    fig.axes[0].set_xlim(0.0, 10.0).set_ylim(1.0, 1000.0);
+    fig.add_line(
+        0,
+        vec![1.0, 5.0, 9.0],
+        vec![10.0, 100.0, 1000.0],
+        Some("Curve"),
+    )
+    .unwrap();
+    fig.add_scatter(0, vec![2.0, 6.0], vec![20.0, 200.0], Some("Samples"))
+        .unwrap();
+
+    // Axes 1: Horizontal bar + histogram + area + stem
+    fig.axes[1].add_series(SeriesSpec::Bar {
+        positions: vec![0.0, 1.0],
+        heights: vec![4.0, 9.0],
+        bottoms: None,
+        width: 0.6,
+        horizontal: true,
+        color: Color::rgb(0.2, 0.5, 0.8),
+        edgecolor: None,
+        edgewidth: 0.5,
+        alpha: 1.0,
+        label: Some("HBars".into()),
+        category_labels: None,
+        hatch: plotato_style::HatchPattern::None,
+        zorder: 1,
+    });
+    fig.axes[1].add_series(SeriesSpec::Stem {
+        x: vec![2.0, 5.0],
+        y: vec![0.2, 0.8],
+        baseline: 0.0,
+        line_color: Color::BLACK,
+        marker_color: Color::BLACK,
+        linewidth: 1.0,
+        markersize: 4.0,
+        alpha: 1.0,
+        label: Some("Stems".into()),
+        zorder: 2,
+    });
+    fig.axes[1].add_series(SeriesSpec::FillBetween {
+        x: vec![0.0, 5.0, 10.0],
+        y1: vec![-1.0, -1.0, -1.0],
+        y2: vec![-0.5, -0.5, -0.5],
+        color: Color::rgb(0.4, 0.7, 0.3),
+        alpha: 0.4,
+        edgecolor: None,
+        edgewidth: 0.5,
+        label: Some("Band".into()),
+        hatch: plotato_style::HatchPattern::None,
+        zorder: 0,
+    });
+
+    let engine = PlotatoEngine::from_spec(fig).unwrap();
+
+    // Coordinate round-trip on log-y axes
+    let (px, py) = engine.data_to_screen(0, 6.0, 200.0).unwrap();
+    let (rx, ry) = engine.screen_to_data(0, px, py).unwrap();
+    assert!((rx - 6.0).abs() < 1e-6);
+    assert!((ry - 200.0).abs() < 1e-5);
+
+    // Hit scatter point on log axes
+    let hit_sc = engine.hit_test_mark(px, py, Some(10.0)).unwrap();
+    assert_eq!(hit_sc.axes_id, 0);
+    assert_eq!(hit_sc.series_index, 1);
+    assert_eq!(hit_sc.series_kind, "scatter");
+    assert_eq!(hit_sc.series_label.as_deref(), Some("Samples"));
+    assert_eq!(hit_sc.point_index, 1);
+    assert!(hit_sc.distance_px < 1e-6);
+
+    // Hit horizontal bar interior -> distance 0.0
+    let (bx, by) = engine.data_to_screen(1, 5.0, 1.0).unwrap();
+    let hit_barh = engine.hit_test_mark(bx, by, Some(4.0)).unwrap();
+    assert_eq!(hit_barh.axes_id, 1);
+    assert_eq!(hit_barh.series_kind, "barh");
+    assert_eq!(hit_barh.point_index, 1);
+    assert_eq!(hit_barh.distance_px, 0.0);
+    assert_eq!(hit_barh.value, Some(9.0));
+
+    // Hit FillBetween area band
+    let (ax_px, ax_py) = engine.data_to_screen(1, 5.0, -0.75).unwrap();
+    let hit_area = engine.hit_test_mark(ax_px, ax_py, Some(6.0)).unwrap();
+    assert_eq!(hit_area.series_kind, "area");
+    assert_eq!(hit_area.series_label.as_deref(), Some("Band"));
+
+    // Verify additive data-plotato-* SVG group annotations & embed custom events
+    let embed_html = engine.render_embed_html().unwrap();
+    assert!(
+        embed_html.contains(
+            "data-plotato-axes=\"0\" data-plotato-series=\"0\" data-plotato-kind=\"line\""
+        )
+    );
+    assert!(embed_html.contains(
+        "data-plotato-axes=\"0\" data-plotato-series=\"1\" data-plotato-kind=\"scatter\""
+    ));
+    assert!(
+        embed_html.contains(
+            "data-plotato-axes=\"1\" data-plotato-series=\"0\" data-plotato-kind=\"barh\""
+        )
+    );
+    assert!(
+        embed_html.contains(
+            "data-plotato-axes=\"1\" data-plotato-series=\"1\" data-plotato-kind=\"stem\""
+        )
+    );
+    assert!(
+        embed_html.contains(
+            "data-plotato-axes=\"1\" data-plotato-series=\"2\" data-plotato-kind=\"area\""
+        )
+    );
+    // Existing data-mp-* attributes preserved
+    assert!(embed_html.contains("data-mp-series-ax=\"0\" data-mp-series-idx=\"0\""));
+    // Embed runtime dispatches plotato:click, plotato:hover, and plotato:drag
+    assert!(embed_html.contains("plotato:click"));
+    assert!(embed_html.contains("plotato:hover"));
+    assert!(embed_html.contains("plotato:drag"));
 }
