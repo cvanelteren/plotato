@@ -381,6 +381,10 @@ def classify_python_top(name: str, obj: Any) -> str:
         "builtin_countries",
         "haversine_km",
         "from_matplotlib",
+        "read_shapefile",
+        "read_geopackage",
+        "list_geopackage_layers",
+        "read_geoparquet",
     ):
         return "Utilities & interop"
     return "Top-level plotting"
@@ -572,6 +576,7 @@ def classify_axes_method(name: str) -> str:
         "choropleth",
         "geo_raster",
         "geo_vector",
+        "geojson",
         "great_circle",
         "tissot",
         "north_arrow",
