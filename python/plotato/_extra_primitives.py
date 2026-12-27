@@ -41,7 +41,61 @@ def stairs(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot a staircase step function defined by `values` of length `N` and `edges` of length `N+1`."""
+    r"""Plot a staircase step function defined by bin ``values`` and ``edges``.
+
+    Draws a piecewise-constant histogram/step outline (or filled bars to
+    ``baseline``) across ``N`` intervals delimited by ``N + 1`` monotonic bin
+    edges.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the staircase plot.
+    values : 1D array-like
+        Step heights of length ``N`` for each interval.
+    edges : 1D array-like or None, optional
+        Monotonic bin edge coordinates of length ``N + 1``. Defaults to
+        ``0, 1, ..., N`` when ``None``.
+    orientation : {'vertical', 'horizontal'}, default 'vertical'
+        Step direction: ``'vertical'`` plots heights along y vs ``edges`` on x;
+        ``'horizontal'`` swaps axes.
+    baseline : float, array-like, or None, default 0.0
+        Reference level for ``fill=True`` (and optional baseline edge). Accepts
+        a scalar float, a 1D array of length ``N``, or ``None`` to leave the
+        bottom unclosed.
+    fill : bool, default False
+        If ``True``, fill the region between ``values`` and ``baseline``.
+    color : str or None, optional
+        Stroke and fill color string; defaults to the next color in the axes
+        property cycle.
+    linewidth : float or None, optional
+        Outline stroke width in points.
+    alpha : float, default 1.0
+        Opacity of the staircase line or fill in ``[0, 1]``.
+    label : str or None, optional
+        Legend label for the staircase series.
+    **kwargs : Any
+        Additional styling keyword arguments forwarded to the underlying
+        line or polygon primitive (such as ``linestyle``, ``edgecolor``, or
+        ``zorder``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered staircase plot.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(5)
+    >>> energies = rng.gamma(shape=4.0, scale=12.0, size=600)
+    >>> counts, edges = np.histogram(energies, bins=18)
+    >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.6)
+    >>> plt.extra_plots.stairs(ax, counts, edges, fill=True, color="#0f766e", alpha=0.35)
+    >>> ax.format(xlabel="Photon energy ($E$, keV)", ylabel="Counts ($N$)")
+    >>> fig.save("stairs_photon_spectrum.svg")
+    """
     is_horiz = str(orientation).strip().lower().startswith("h")
     vals = np.asarray(values, dtype=np.float64).ravel()
     n = int(vals.size)
@@ -161,7 +215,51 @@ def ecdf(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot an empirical cumulative distribution function (or complementary CCDF)."""
+    r"""Plot an empirical cumulative distribution function (ECDF) or complementary CCDF.
+
+    Computes the exact non-parametric step function ``F_n(x)`` (or
+    ``1 - F_n(x)`` when ``complementary=True``) from finite observations without
+    binning bias.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the ECDF curve.
+    data : array-like
+        1D (or flattenable) numeric sample values. Non-finite entries are
+        ignored before sorting.
+    complementary : bool, default False
+        If ``True``, plot the survival / complementary CDF ``1 - F_n(x)``
+        instead of ``F_n(x)``.
+    color : str or None, optional
+        Curve stroke color string; defaults to the next color in the axes cycle.
+    linewidth : float or None, optional
+        Curve stroke width in points.
+    label : str or None, optional
+        Legend label for the ECDF curve.
+    **kwargs : Any
+        Additional line styling keyword arguments forwarded to ``ax.plot()``
+        (such as ``linestyle``, ``alpha``, or ``zorder``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered ECDF step curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(14)
+    >>> latency_a = rng.lognormal(mean=2.4, sigma=0.35, size=180)
+    >>> latency_b = rng.lognormal(mean=2.7, sigma=0.40, size=180)
+    >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.6)
+    >>> plt.extra_plots.ecdf(ax, latency_a, label="Cache Hit")
+    >>> plt.extra_plots.ecdf(ax, latency_b, label="Cache Miss")
+    >>> ax.format(xlabel="Request latency ($t$, ms)", ylabel="Cumulative probability ($F$)")
+    >>> ax.legend(loc="lr")
+    >>> fig.save("ecdf_request_latency.svg")
+    """
     vals = np.asarray(data, dtype=np.float64).ravel()
     vals = vals[np.isfinite(vals)]
     if vals.size == 0:
@@ -296,7 +394,54 @@ def triplot(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot an unstructured triangular mesh wireframe (`triangles` or auto-Delaunay)."""
+    r"""Plot an unstructured 2D triangular mesh wireframe.
+
+    Draws triangle edges for explicit vertex connectivity ``triangles`` or
+    automatically computes a pure-Python Bowyer-Watson Delaunay triangulation
+    when ``triangles`` is omitted.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the triangular mesh.
+    x : 1D array-like
+        Vertex x-coordinates of length ``N`` (convertible to a 1D float64 array).
+    y : 1D array-like
+        Vertex y-coordinates of length ``N`` matching ``x``.
+    triangles : 2D array-like of int of shape ``(T, 3)`` or None, optional
+        Zero-based vertex index triplets defining each triangle. When ``None``,
+        a 2D Delaunay triangulation is constructed automatically from ``(x, y)``.
+    color : str or None, optional
+        Wireframe edge stroke color; defaults to the active property cycle.
+    linewidth : float, default 0.6
+        Wireframe edge stroke width in points.
+    alpha : float, default 0.8
+        Opacity of mesh edges in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the wireframe series.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()`` (such as
+        ``linestyle``, ``marker``, or ``zorder``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered triangular mesh.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(9)
+    >>> angles = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
+    >>> x = np.concatenate([np.cos(angles), rng.uniform(-0.7, 0.7, 18)])
+    >>> y = np.concatenate([np.sin(angles), rng.uniform(-0.7, 0.7, 18)])
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+    >>> plt.extra_plots.triplot(ax, x, y, color="#1d4ed8", linewidth=0.8)
+    >>> ax.scatter(x, y, s=16.0, color="#0f172a")
+    >>> ax.format(xlabel="Coordinate ($x$, mm)", ylabel="Coordinate ($y$, mm)", aspect="equal")
+    >>> fig.save("triplot_delaunay_mesh.svg")
+    """
     x_arr = np.asarray(x, dtype=np.float64).ravel()
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     if x_arr.size != y_arr.size:
@@ -389,7 +534,52 @@ def bar_label(
     color: str | None = None,
     horizontal: bool = False,
 ) -> Any:
-    """Place formatted value annotations just outside each vertical or horizontal bar."""
+    r"""Place formatted numeric value labels just outside each vertical or horizontal bar.
+
+    Annotates bar centers ``xs`` and heights ``heights`` with clean formatted
+    value strings offset outward from each bar tip (handling both positive and
+    negative bars).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes containing the plotted bars.
+    xs : 1D array-like
+        Bar center positions along the category axis (x for vertical bars, y
+        for horizontal bars).
+    heights : 1D array-like
+        Bar lengths/heights corresponding to each position in ``xs``.
+    fmt : str, callable, or None, optional
+        Value formatter: a Python format string (``'{:.1f}'`` or ``'%.1f'``), a
+        callable ``(val) -> str``, or ``None`` for adaptive compact formatting.
+    padding : float or None, optional
+        Data-unit gap between each bar tip and its label text. Automatically
+        scaled to the data span when ``None``.
+    fontsize : float, default 7.5
+        Font size in points for bar annotations.
+    color : str or None, optional
+        Text color string; defaults to dark ink ``'#22252A'``.
+    horizontal : bool, default False
+        Set ``True`` when annotating horizontal bars created by ``ax.barh()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered bar value annotations.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> methods = ["SVD", "QR", "LU", "Cholesky", "FFT"]
+    >>> xpos = np.arange(len(methods), dtype=float)
+    >>> gflops = np.array([48.2, 61.5, 74.0, 92.8, 118.4])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> ax.bar(xpos, gflops, color="#0f766e")
+    >>> plt.extra_plots.bar_label(ax, xpos, gflops, fmt="{:.1f}", fontsize=8.0)
+    >>> ax.format(xticks=xpos, xticklabels=methods, ylabel="Throughput ($R$, GFLOP/s)")
+    >>> fig.save("bar_label_throughput.svg")
+    """
     pos_num, _, _ = to_numeric_or_categorical(xs)
     pos_arr = np.asarray(pos_num, dtype=np.float64).ravel()
     h_arr = np.asarray(heights, dtype=np.float64).ravel()
@@ -654,7 +844,60 @@ def clabel(
     inline_spacing: float = 5.0,
     border: bool = True,
 ) -> Any:
-    """Place crisp haloed inline contour labels along computed contour isolines."""
+    r"""Place crisp haloed inline contour labels along computed contour isolines.
+
+    Traces isolines on a contour mappable or ``(X, Y, Z)`` tuple and places
+    readable level annotations along interior segments with an optional
+    contrasting halo border.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes containing the contour plot.
+    cs_or_data : Mappable, tuple of (X, Y, Z), or None, optional
+        Contour mappable returned by ``ax.contour()`` / ``ax.contourf()``, an
+        explicit ``(X, Y, Z)`` tuple of grid arrays, or ``None`` to label the
+        most recent contour mappable on ``ax``.
+    levels : sequence of float or None, optional
+        Subset of contour level values to annotate; defaults to all levels on
+        the contour mappable.
+    fmt : str, callable, or None, optional
+        Label formatter: a format string (e.g. ``'{:.1f}'`` or ``'%.2f'``), a
+        callable ``(level) -> str``, or ``None`` for compact numeric display.
+    fontsize : float or str, default 7.5
+        Font size in points or named size string (e.g. ``'small'``).
+    size : float or str or None, optional
+        Alias overriding ``fontsize`` when provided.
+    colors : str or sequence of str or None, optional
+        Text color or per-level color sequence; defaults to ``color`` or dark
+        ink.
+    color : str or None, optional
+        Single text color string used when ``colors`` is ``None``.
+    inline_spacing : float, default 5.0
+        Clearance padding in points around each inline contour label.
+    border : bool, default True
+        Whether to draw a crisp background halo around each contour label for
+        legibility over contour lines and fills.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered contour labels.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(-3.0, 3.0, 48)
+    >>> y = np.linspace(-3.0, 3.0, 48)
+    >>> X, Y = np.meshgrid(x, y)
+    >>> Z = np.exp(-0.4 * (X ** 2 + Y ** 2)) * np.cos(X)
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+    >>> cs = ax.contour(X, Y, Z, levels=7, cmap="viridis")
+    >>> plt.extra_plots.clabel(ax, cs, fmt="{:.2f}", fontsize=7.5)
+    >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)")
+    >>> fig.save("clabel_potential.svg")
+    """
     eff_fontsize = _coerce_fontsize_pt(
         size if size is not None else fontsize, default=7.5
     )
@@ -900,7 +1143,61 @@ def quiverkey(
     fontproperties: Mapping[str, Any] | None = None,
     scale: float | None = None,
 ) -> Any:
-    """Draw a reference quiver arrow and label key on the axes."""
+    r"""Draw a reference quiver arrow and magnitude scale label on the axes.
+
+    Places a calibrated reference arrow of magnitude ``U`` at position
+    ``(X, Y)`` with accompanying text label so viewers can read physical vector
+    speeds directly from a quiver plot.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes containing a quiver plot.
+    X : float
+        Horizontal anchor coordinate in ``coordinates`` units (typically
+        ``[0, 1]`` for ``coordinates='axes'``).
+    Y : float
+        Vertical anchor coordinate in ``coordinates`` units.
+    U : float
+        Physical vector magnitude represented by the key arrow length.
+    label : str
+        Descriptive text shown next to the key arrow (e.g. ``'10 m/s'``).
+    coordinates : {'axes', 'data'}, default 'axes'
+        Coordinate system interpreting ``(X, Y)``: normalized axes fraction
+        ``[0, 1]`` or data coordinates.
+    color : str, default 'k'
+        Color of the reference arrow and label text.
+    angle : float, default 0.0
+        Orientation angle of the key arrow in degrees counter-clockwise from
+        east.
+    labelpos : {'E', 'W', 'N', 'S'}, default 'E'
+        Position of ``label`` relative to the reference arrow shaft.
+    fontproperties : mapping of str to Any or None, optional
+        Optional font properties dict (such as ``{'size': 8.5}``).
+    scale : float or None, optional
+        Explicit quiver scale divisor matching the plot's vector scaling;
+        inferred from the axes' last quiver layer when ``None``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered quiver key.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 10)
+    >>> y = np.linspace(0.0, 4.0, 8)
+    >>> X, Y = np.meshgrid(x, y)
+    >>> U = 4.0 + 1.5 * np.cos(0.6 * X)
+    >>> V = 1.2 * np.sin(0.8 * Y)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+    >>> ax.quiver(X, Y, U, V, color="#1e3a8a")
+    >>> plt.extra_plots.quiverkey(ax, 0.82, 0.92, 5.0, "5 m/s", labelpos="E")
+    >>> ax.format(xlabel="East ($x$, km)", ylabel="North ($y$, km)")
+    >>> fig.save("quiverkey_wind_field.svg")
+    """
     bounds = _find_axes_bounds_from_layout(ax)
     if bounds is not None:
         (x0, x1), (y0, y1) = bounds
@@ -987,7 +1284,57 @@ def broken_barh(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot a horizontal sequence of rectangles across `(x_start, x_width)` intervals."""
+    r"""Plot a horizontal sequence of filled rectangles across ``(x_start, x_width)`` intervals.
+
+    Useful for Gantt timelines, operating-state schedules, and exon/domain
+    interval tracks along a shared horizontal coordinate.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the interval rectangles.
+    xranges : sequence of tuple of (float, float)
+        Sequence of ``(xmin, xwidth)`` pairs defining each horizontal bar's
+        left start coordinate and positive extent.
+    yrange : tuple of (float, float)
+        Two-tuple ``(ymin, yheight)`` specifying the vertical bottom edge and
+        height shared by all bars in the row.
+    facecolors : str or sequence of str or None, optional
+        Single fill color or per-interval color sequence. Takes precedence over
+        ``color`` when provided.
+    color : str or sequence of str or None, optional
+        Fallback fill color or sequence when ``facecolors`` is ``None``.
+    edgecolor : str, default 'none'
+        Border stroke color around each rectangle.
+    alpha : float, default 0.9
+        Fill opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the bar series.
+    **kwargs : Any
+        Additional rectangle styling keyword arguments (such as ``edgewidth``,
+        ``linewidth``, or ``hatch``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered horizontal interval bars.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.4)
+    >>> plt.extra_plots.broken_barh(
+    ...     ax, [(0.0, 3.5), (5.0, 4.2), (11.0, 2.8)], (0.6, 0.6),
+    ...     facecolors="#0f766e", label="Acquire",
+    ... )
+    >>> plt.extra_plots.broken_barh(
+    ...     ax, [(2.0, 4.0), (8.5, 5.0)], (1.6, 0.6),
+    ...     facecolors="#d97706", label="Calibrate",
+    ... )
+    >>> ax.format(xlabel="Elapsed time ($t$, h)", yticks=[0.9, 1.9], yticklabels=["Node A", "Node B"])
+    >>> ax.legend(loc="ur")
+    >>> fig.save("broken_barh_schedule.svg")
+    """
     ranges = [(float(x0), float(w)) for x0, w in xranges]
     if not ranges:
         return ax
@@ -1052,7 +1399,57 @@ def eventplot(
     alpha: float = 1.0,
     label: str | Sequence[str] | None = None,
 ) -> Any:
-    """Plot identical parallel event lines at the given positions."""
+    r"""Plot parallel tick-like event lines at specified timestamps or coordinates.
+
+    Commonly used for neural spike rasters, seismic event catalogs, and
+    discrete point-process timelines across one or more parallel tracks.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the event raster.
+    positions : 1D array-like or sequence of 1D array-like
+        Event coordinates for a single series (1D array) or multiple series
+        (sequence of 1D arrays, one per row/column).
+    orientation : {'horizontal', 'vertical'}, default 'horizontal'
+        ``'horizontal'`` draws vertical ticks arranged along horizontal rows
+        (standard spike raster); ``'vertical'`` swaps the axes.
+    lineoffsets : float or sequence of float, default 1.0
+        Center position of each series along the perpendicular axis.
+    linelengths : float or sequence of float, default 1.0
+        Length of each event tick line per series.
+    linewidths : float or sequence of float, default 1.0
+        Stroke width in points for each event tick per series.
+    colors : str or sequence of str or None, optional
+        Single color or per-series color list (takes precedence over ``color``).
+    color : str or sequence of str or None, optional
+        Fallback color or per-series color sequence when ``colors`` is ``None``.
+    linestyles : str or sequence of str, default 'solid'
+        Line style string or per-series sequence of line styles.
+    alpha : float, default 1.0
+        Opacity of event ticks in ``[0, 1]``.
+    label : str or sequence of str or None, optional
+        Legend label or per-series sequence of labels.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered event lines.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(4)
+    >>> spikes = [np.sort(rng.uniform(0.0, 2.0, size=24)) for _ in range(4)]
+    >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.4)
+    >>> plt.extra_plots.eventplot(
+    ...     ax, spikes, lineoffsets=[1.0, 2.0, 3.0, 4.0], linelengths=0.7,
+    ...     colors=["#1d4ed8", "#0f766e", "#b45309", "#7c3aed"],
+    ... )
+    >>> ax.format(xlabel="Time ($t$, s)", ylabel="Neuron ID ($i$)")
+    >>> fig.save("eventplot_spike_raster.svg")
+    """
     if is_sequence_of_sequences(positions) or (
         isinstance(positions, np.ndarray) and positions.ndim == 2
     ):
@@ -1161,7 +1558,55 @@ def axline(
     alpha: float = 1.0,
     label: str | None = None,
 ) -> Any:
-    """Add an infinitely extended straight line passing through `xy1` and `xy2` or with `slope`."""
+    r"""Add an infinitely extended straight reference line through ``xy1`` and ``xy2`` or with ``slope``.
+
+    Extends a straight line across the current axes bounds using either two
+    distinct points ``(xy1, xy2)`` or one anchor point ``xy1`` plus a finite
+    ``slope`` (emitting native vertical/horizontal reference lines when the
+    line is axis-aligned).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the reference line.
+    xy1 : sequence of 2 float
+        First point ``(x1, y1)`` in data coordinates that the line passes
+        through.
+    xy2 : sequence of 2 float or None, optional
+        Second point ``(x2, y2)`` defining the line direction. Mutually
+        exclusive with ``slope``.
+    slope : float or None, optional
+        Line slope ``dy / dx`` at ``xy1``. Mutually exclusive with ``xy2``.
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    linestyle : str or None, optional
+        Line dash style (e.g. ``'--'``, ``':'``, ``'-.'``).
+    alpha : float, default 1.0
+        Line opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label for the reference line.
+
+    Returns
+    -------
+    Axes
+        The target axes returned by the underlying line primitive.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(17)
+    >>> obs = np.linspace(1.0, 10.0, 40)
+    >>> pred = obs + rng.normal(0.0, 0.45, size=obs.size)
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.2)
+    >>> ax.scatter(obs, pred, s=28.0, color="#0f766e", label="Predictions")
+    >>> plt.extra_plots.axline(ax, (1.0, 1.0), slope=1.0, linestyle="--", color="#dc2626", label="1:1")
+    >>> ax.format(xlabel="Observed ($y$)", ylabel="Predicted ($\\hat{y}$)")
+    >>> ax.legend(loc="ul")
+    >>> fig.save("axline_parity.svg")
+    """
     x1, y1 = float(xy1[0]), float(xy1[1])
     if xy2 is not None and slope is not None:
         raise ValueError("axline() accepts either xy2 or slope, not both")
@@ -1251,7 +1696,55 @@ def arrow(
     alpha: float = 1.0,
     label: str | None = None,
 ) -> Any:
-    """Draw an arrow from `(x, y)` to `(x + dx, y + dy)`."""
+    r"""Draw a vector arrow from ``(x, y)`` to ``(x + dx, y + dy)``.
+
+    Adds a native Plotato arrow annotation starting at ``(x, y)`` and pointing
+    by displacement ``(dx, dy)`` in data coordinates.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the arrow.
+    x : float
+        Tail x-coordinate in data units.
+    y : float
+        Tail y-coordinate in data units.
+    dx : float
+        Horizontal displacement from tail to tip in data units.
+    dy : float
+        Vertical displacement from tail to tip in data units.
+    color : str or None, optional
+        Stroke and arrowhead fill color; defaults to the first color in the
+        active cycle.
+    width : float or None, optional
+        Arrow shaft width in points (defaults to ``1.5``).
+    head_width : float or None, optional
+        Arrowhead base width in points (defaults to ``4.5``).
+    head_length : float or None, optional
+        Arrowhead length in points (defaults to ``6.5``).
+    alpha : float, default 1.0
+        Opacity in ``[0, 1]`` applied when registering an optional legend entry.
+    label : str or None, optional
+        Optional legend label for the arrow.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered arrow.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> theta = np.linspace(0.0, 2.0 * np.pi, 100)
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+    >>> ax.plot(np.cos(theta), np.sin(theta), color="#94a3b8", linestyle="--")
+    >>> plt.extra_plots.arrow(ax, 0.0, 0.0, 0.85, 0.45, color="#dc2626", width=2.0, label="Force")
+    >>> plt.extra_plots.arrow(ax, 0.0, 0.0, -0.45, 0.85, color="#2563eb", width=2.0, label="Normal")
+    >>> ax.format(xlabel="Component ($F_x$, N)", ylabel="Component ($F_y$, N)", aspect="equal")
+    >>> ax.legend(loc="ll")
+    >>> fig.save("arrow_force_vectors.svg")
+    """
     x0, y0 = float(x), float(y)
     x1, y1 = x0 + float(dx), y0 + float(dy)
     col = str(color) if color is not None else _pick_colors(1)[0]
@@ -1296,37 +1789,61 @@ def fill(
     zorder: int | float | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot filled polygon(s) from `(x, y, [color], ...)` positional groups.
+    r"""Plot one or more filled polygons from positional ``(x, y[, color])`` vertex groups.
+
+    Accepts Matplotlib-style repeating positional groups of vertex arrays
+    ``(x1, y1[, color1], x2, y2[, color2], ...)`` and renders each polygon with
+    optional outline stroke, hatching, and explicit layer ordering.
 
     Parameters
     ----------
     ax : Axes
-        Target Plotato `Axes` receiving the filled polygon patches.
-    *args : array-like or str
-        One or more `(x, y)` coordinate groups, each optionally followed by a color string.
-    color : str, optional
-        Default polygon fill color when neither `facecolor` nor `fc` is specified.
-    facecolor : str, optional
-        Explicit polygon fill color overriding `color` and positional color strings.
-    fc : str, optional
-        Shorthand alias for `facecolor` controlling polygon interior fill color.
-    edgecolor : str, optional
-        Polygon outline stroke color (defaults to `"none"` for borderless fills).
-    ec : str, optional
-        Shorthand alias for `edgecolor` controlling polygon outline stroke color.
+        Target Plotato axes on which to draw the filled polygon(s).
+    *args : Any
+        Positional polygon vertex groups ``(x, y)`` or ``(x, y, color_str)``
+        where ``x`` and ``y`` are 1D numeric sequences of equal length (>= 3)
+        and optional ``color_str`` overrides the fill color for that polygon.
+    color : str or None, optional
+        Default uniform fill color when neither ``facecolor`` nor ``fc`` is
+        specified.
+    facecolor : str or None, optional
+        Explicit polygon interior fill color overriding ``color`` and
+        positional color strings.
+    fc : str or None, optional
+        Short alias for ``facecolor`` specifying polygon interior fill color.
+    edgecolor : str or None, optional
+        Polygon outline stroke color (defaults to ``'none'`` for borderless
+        fills).
+    ec : str or None, optional
+        Short alias for ``edgecolor`` specifying polygon outline stroke color.
     alpha : float, default 0.85
-        Polygon fill and outline opacity in `[0, 1]`.
-    label : str, optional
-        Optional legend entry label attached to the first polygon group.
-    zorder : int or float, optional
+        Polygon fill and outline opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the first rendered polygon group.
+    zorder : int, float, or None, optional
         Drawing layer order forwarded to the polygon patch and legend proxy.
     **kwargs : Any
-        Optional stroke width (`linewidth`, `lw`, `edgewidth`) and `hatch` pattern.
+        Additional polygon styling keyword arguments (such as ``linewidth``,
+        ``lw``, ``edgewidth``, or ``hatch``).
 
     Returns
     -------
     Axes
-        Target axes for method chaining.
+        The target axes containing the rendered polygon(s).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 2.0 * np.pi, 7, endpoint=False)
+    >>> hx, hy = np.cos(t), np.sin(t)
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+    >>> plt.extra_plots.fill(
+    ...     ax, hx, hy, "#0f766e", 0.55 * hx, 0.55 * hy, "#f59e0b",
+    ...     edgecolor="#1e293b", alpha=0.65,
+    ... )
+    >>> ax.format(xlabel="Lattice ($x$, nm)", ylabel="Lattice ($y$, nm)", aspect="equal")
+    >>> fig.save("fill_concentric_polygons.svg")
     """
     if not args:
         raise TypeError("fill() requires at least (x, y) coordinates")
@@ -1402,7 +1919,50 @@ def table(
     loc: str = "bottom",
     fontsize: float = 8.0,
 ) -> Any:
-    """Render a clean tabular grid on `ax` or in an attached bottom/top panel."""
+    r"""Render a styled tabular grid directly on ``ax`` or in an attached panel.
+
+    Draws a bordered cell matrix with optional column headers, row headers, and
+    per-cell background colors with automatically WCAG-contrasted cell text. If
+    ``ax`` already contains plotted data and ``loc`` is ``'bottom'`` or
+    ``'top'``, a clean panel is attached automatically.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes (or host axes when attaching a panel).
+    cellText : sequence of sequence of Any or None, optional
+        2D row-major sequence of cell values rendered as strings.
+    rowLabels : sequence of str or None, optional
+        Optional left-hand header column labels (one per row).
+    colLabels : sequence of str or None, optional
+        Optional top header row labels (one per column).
+    cellColours : sequence of sequence of str or None, optional
+        Optional 2D row-major sequence of hex/named background fill colors
+        matching ``cellText``.
+    loc : {'bottom', 'top', 'center', 'b', 't'}, default 'bottom'
+        Table placement. When ``ax`` already has plotted series, ``'bottom'``
+        or ``'top'`` attaches an external panel; otherwise draws directly on
+        ``ax``.
+    fontsize : float, default 8.0
+        Font size in points for header and cell text.
+
+    Returns
+    -------
+    Axes
+        The axes (or newly attached panel axes) containing the rendered table.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> rows = [["0.94", "12.4 ms", "48 MB"], ["0.91", "5.1 ms", "19 MB"], ["0.96", "28.0 ms", "112 MB"]]
+    >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.2)
+    >>> plt.extra_plots.table(
+    ...     ax, cellText=rows, rowLabels=["ResNet", "MobileNet", "ViT"],
+    ...     colLabels=["AUROC", "Latency", "Memory"], loc="center", fontsize=8.5,
+    ... )
+    >>> ax.format(title="Model Benchmark Summary")
+    >>> fig.save("table_model_summary.svg")
+    """
     if cellText is None:
         return ax
     rows = [list(r) for r in cellText]
@@ -1581,7 +2141,62 @@ def specgram(
     colorbar: bool = True,
     **kwargs: Any,
 ) -> Mappable:
-    """Compute and plot a pure-NumPy STFT spectrogram."""
+    r"""Compute and plot a pure-NumPy short-time Fourier transform (STFT) spectrogram.
+
+    Slices a 1D real-valued signal ``x`` into overlapping windowed frames,
+    evaluates the one-sided real FFT per frame, and displays time-frequency
+    power, magnitude, phase, or angle as a color-mapped 2D image.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to render the spectrogram.
+    x : 1D array-like
+        Real-valued 1D time-series samples (flattened internally to float64).
+    NFFT : int, default 256
+        Number of samples per FFT frame (minimum ``4``).
+    Fs : float, default 2.0
+        Sampling frequency in Hz determining the time and frequency axis units.
+    noverlap : int, default 128
+        Number of overlapping samples shared by consecutive STFT frames.
+    window : array-like, callable, or None, optional
+        Window weights of length ``NFFT`` or callable ``(NFFT) -> ndarray``;
+        defaults to a Hann window.
+    cmap : str or Colormap, default 'Viridis'
+        Colormap name or :class:`~plotato.colors.Colormap` for spectrogram
+        intensity.
+    mode : {'psd', 'magnitude', 'angle', 'phase'}, default 'psd'
+        Spectral quantity computed per STFT bin.
+    scale : {'dB', 'linear'}, default 'dB'
+        Display scale for ``'psd'`` (``10 * log10``) and ``'magnitude'``
+        (``20 * log10``) modes.
+    vmin : float or None, optional
+        Lower color scale limit.
+    vmax : float or None, optional
+        Upper color scale limit.
+    colorbar : bool, default True
+        Whether to attach a colorbar alongside the spectrogram.
+    **kwargs : Any
+        Extra keyword arguments forwarded to ``ax.pcolormesh()`` (such as
+        ``alpha``, ``norm``, or ``colorbar_kw``).
+
+    Returns
+    -------
+    Mappable
+        Color-mapping handle for the rendered spectrogram mesh.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fs = 512.0
+    >>> t = np.arange(0.0, 2.0, 1.0 / fs)
+    >>> chirp = np.sin(2.0 * np.pi * (20.0 + 45.0 * t) * t)
+    >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.8)
+    >>> plt.extra_plots.specgram(ax, chirp, NFFT=128, Fs=fs, noverlap=96, cmap="magma")
+    >>> ax.format(xlabel="Time ($t$, s)", ylabel="Frequency ($f$, Hz)", title="Linear Chirp STFT")
+    >>> fig.save("specgram_linear_chirp.svg")
+    """
     xa = np.asarray(x, dtype=np.float64).ravel()
     if xa.size == 0:
         raise ValueError("specgram() requires non-empty input signal")
@@ -1675,7 +2290,57 @@ def psd(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the Welch power spectral density (dB) of `x`."""
+    r"""Plot the Welch power spectral density (dB) of a 1D signal ``x``.
+
+    Estimates one-sided power spectral density using averaged overlapping
+    windowed FFT segments (Welch's method) and plots ``10 * log10(Pxx)`` versus
+    frequency.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the PSD curve.
+    x : 1D array-like
+        Real-valued 1D input signal (mean-removed internally before windowing).
+    NFFT : int, default 256
+        Segment length in samples for each FFT block.
+    Fs : float, default 2.0
+        Sampling frequency in Hz.
+    noverlap : int, default 0
+        Number of overlapping samples between adjacent Welch segments.
+    window : array-like, callable, or None, optional
+        Window array of length ``NFFT`` or callable ``(NFFT) -> ndarray``;
+        defaults to a Hann window.
+    scale_by_freq : bool, default True
+        If ``True``, normalize PSD in units of power per Hz; otherwise report
+        power spectrum per bin.
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the PSD curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted PSD curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(8)
+    >>> fs = 256.0
+    >>> t = np.arange(0.0, 4.0, 1.0 / fs)
+    >>> sig = np.sin(2.0 * np.pi * 18.0 * t) + 0.5 * np.sin(2.0 * np.pi * 52.0 * t) + 0.3 * rng.normal(size=t.size)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.psd(ax, sig, NFFT=256, Fs=fs, noverlap=128, color="#1d4ed8", label="Sensor")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="PSD ($S_{xx}$, dB/Hz)")
+    >>> fig.save("psd_welch_sensor.svg")
+    """
     freqs, pxx = _welch_csd(
         x,
         x,
@@ -1706,7 +2371,60 @@ def csd(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the Welch cross-spectral density magnitude (dB) between `x` and `y`."""
+    r"""Plot the Welch cross-spectral density magnitude (dB) between ``x`` and ``y``.
+
+    Computes the one-sided cross-power spectral density ``Pxy(f)`` via Welch's
+    averaged periodogram method and plots ``10 * log10(|Pxy(f)|)`` against
+    frequency.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the cross-spectral density.
+    x : 1D array-like
+        First real-valued 1D time-series signal.
+    y : 1D array-like
+        Second real-valued 1D time-series signal aligned with ``x``.
+    NFFT : int, default 256
+        Segment length in samples for each FFT block.
+    Fs : float, default 2.0
+        Sampling frequency in Hz.
+    noverlap : int, default 0
+        Number of overlapping samples between adjacent Welch segments.
+    window : array-like, callable, or None, optional
+        Window weights of length ``NFFT`` or callable ``(NFFT) -> ndarray``;
+        defaults to a Hann window.
+    scale_by_freq : bool, default True
+        If ``True``, express cross-spectral density per unit frequency (Hz).
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the CSD curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted cross-spectral density.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(12)
+    >>> fs = 256.0
+    >>> t = np.arange(0.0, 4.0, 1.0 / fs)
+    >>> common = np.sin(2.0 * np.pi * 24.0 * t)
+    >>> x = common + 0.35 * rng.normal(size=t.size)
+    >>> y = 0.8 * common + 0.35 * rng.normal(size=t.size)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.csd(ax, x, y, NFFT=256, Fs=fs, noverlap=128, color="#0f766e")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="CSD ($|S_{xy}|$, dB/Hz)")
+    >>> fig.save("csd_welch_pair.svg")
+    """
     freqs, pxy = _welch_csd(
         x,
         y,
@@ -1736,7 +2454,58 @@ def cohere(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the magnitude-squared coherence `|Pxy|^2 / (Pxx * Pyy)` between `x` and `y`."""
+    r"""Plot the magnitude-squared coherence between two 1D signals ``x`` and ``y``.
+
+    Estimates ``C_xy(f) = |P_xy(f)|^2 / (P_xx(f) * P_yy(f))`` in ``[0, 1]``
+    using Welch's averaged cross- and auto-spectra.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the coherence spectrum.
+    x : 1D array-like
+        First real-valued 1D time-series signal.
+    y : 1D array-like
+        Second real-valued 1D time-series signal aligned with ``x``.
+    NFFT : int, default 256
+        Segment length in samples per Welch FFT block (automatically capped so
+        at least multiple segments are averaged when possible).
+    Fs : float, default 2.0
+        Sampling frequency in Hz.
+    noverlap : int, default 0
+        Number of overlapping samples between consecutive Welch blocks.
+    window : array-like, callable, or None, optional
+        Window weights of length ``NFFT`` or callable ``(NFFT) -> ndarray``;
+        defaults to a Hann window.
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the coherence curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted coherence curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(21)
+    >>> fs = 256.0
+    >>> t = np.arange(0.0, 6.0, 1.0 / fs)
+    >>> shared = np.sin(2.0 * np.pi * 30.0 * t)
+    >>> ch1 = shared + 0.5 * rng.normal(size=t.size)
+    >>> ch2 = np.roll(shared, 4) + 0.5 * rng.normal(size=t.size)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.cohere(ax, ch1, ch2, NFFT=128, Fs=fs, noverlap=64, color="#7c3aed")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Coherence ($C_{xy}$)")
+    >>> fig.save("cohere_two_channels.svg")
+    """
     xa = np.asarray(x, dtype=np.float64).ravel()
     nfft_eff = (
         min(int(NFFT), max(8, xa.size // 4)) if xa.size <= int(NFFT) else int(NFFT)
@@ -1816,7 +2585,56 @@ def acorr(
     linewidth: float | None = None,
     label: str | None = None,
 ) -> Any:
-    """Plot the autocorrelation of `x` across `[-maxlags, +maxlags]`."""
+    r"""Plot the autocorrelation function of ``x`` across lags ``[-maxlags, +maxlags]``.
+
+    Evaluates discrete lag correlation of ``x`` with itself (optionally
+    detrended and normalized so lag ``0`` equals ``1.0``) and renders stems or
+    a continuous line.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the autocorrelation.
+    x : 1D array-like
+        Real-valued 1D input sequence (flattened internally to float64).
+    normed : bool, default True
+        If ``True``, normalize by total energy ``sum(x^2)`` so zero-lag
+        autocorrelation equals ``1.0``.
+    detrend : {'mean'}, callable, or None, optional
+        Detrending operation applied prior to correlation: ``'mean'`` subtracts
+        the sample mean, or pass a callable ``(arr) -> arr``.
+    usevlines : bool, default True
+        If ``True``, draw vertical stems with tip markers and a zero reference
+        line; otherwise draw a connected polyline.
+    maxlags : int or None, default 10
+        Maximum positive/negative lag to display (``None`` shows all
+        ``len(x) - 1`` lags).
+    color : str or None, optional
+        Stem and marker stroke color.
+    linewidth : float or None, optional
+        Stem or line stroke width in points.
+    label : str or None, optional
+        Legend label for the autocorrelation series.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted autocorrelation.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(6)
+    >>> n = 200
+    >>> ar1 = np.zeros(n)
+    >>> for i in range(1, n):
+    ...     ar1[i] = 0.78 * ar1[i - 1] + rng.normal()
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.acorr(ax, ar1, detrend="mean", maxlags=15, color="#0f766e")
+    >>> ax.format(xlabel="Lag ($k$)", ylabel="Autocorrelation ($r_k$)")
+    >>> fig.save("acorr_ar1_process.svg")
+    """
     return _corr_impl(
         ax,
         x,
@@ -1844,7 +2662,54 @@ def xcorr(
     linewidth: float | None = None,
     label: str | None = None,
 ) -> Any:
-    """Plot the cross-correlation between `x` and `y` across `[-maxlags, +maxlags]`."""
+    r"""Plot the cross-correlation between ``x`` and ``y`` across ``[-maxlags, +maxlags]``.
+
+    Evaluates lag-shifted inner products between equal-length 1D signals ``x``
+    and ``y`` to detect lead/lag relationships and time delays.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the cross-correlation.
+    x : 1D array-like
+        First real-valued 1D signal (flattened internally to float64).
+    y : 1D array-like
+        Second real-valued 1D signal of the same length as ``x``.
+    normed : bool, default True
+        If ``True``, normalize by ``sqrt(sum(x^2) * sum(y^2))`` so values lie
+        in ``[-1, 1]``.
+    detrend : {'mean'}, callable, or None, optional
+        Detrending operation applied to both signals before correlation
+        (``'mean'`` or callable ``(arr) -> arr``).
+    usevlines : bool, default True
+        If ``True``, draw vertical stems with markers and a zero baseline;
+        otherwise draw a connected polyline.
+    maxlags : int or None, default 10
+        Maximum positive/negative lag shown (``None`` shows all lags).
+    color : str or None, optional
+        Stem and marker stroke color.
+    linewidth : float or None, optional
+        Stem or line stroke width in points.
+    label : str or None, optional
+        Legend label for the cross-correlation series.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted cross-correlation.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(15)
+    >>> driver = rng.normal(size=180)
+    >>> response = np.roll(driver, 4) + 0.4 * rng.normal(size=180)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.xcorr(ax, driver, response, detrend="mean", maxlags=14, color="#dc2626")
+    >>> ax.format(xlabel="Lag ($k$)", ylabel="Cross-correlation ($r_{xy}$)")
+    >>> fig.save("xcorr_delayed_response.svg")
+    """
     return _corr_impl(
         ax,
         x,
@@ -1902,7 +2767,54 @@ def magnitude_spectrum(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the FFT magnitude spectrum of `x`."""
+    r"""Plot the FFT amplitude (magnitude) spectrum of a 1D signal ``x``.
+
+    Applies a window function and zero-padding (optional), computes the FFT,
+    and plots normalized spectral amplitude versus frequency.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the magnitude spectrum.
+    x : 1D array-like
+        Real-valued 1D time-series samples (flattened internally to float64).
+    Fs : float, default 2.0
+        Sampling frequency in Hz determining the frequency axis scale.
+    window : array-like, callable, or None, optional
+        Window array matching ``len(x)`` or callable ``(N) -> ndarray``;
+        defaults to a Hann window.
+    pad_to : int or None, optional
+        Optional FFT length for zero-padding (increases frequency grid
+        interpolation density).
+    sides : {'default', 'onesided', 'twosided'}, default 'default'
+        Frequency range to display (``'default'`` uses one-sided non-negative
+        frequencies for real signals).
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the spectrum curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted magnitude spectrum.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fs = 200.0
+    >>> t = np.arange(0.0, 2.0, 1.0 / fs)
+    >>> wave = 1.2 * np.sin(2.0 * np.pi * 15.0 * t) + 0.6 * np.sin(2.0 * np.pi * 42.0 * t)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.magnitude_spectrum(ax, wave, Fs=fs, color="#2563eb")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Magnitude ($|X(f)|$)")
+    >>> fig.save("magnitude_spectrum_harmonics.svg")
+    """
     freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
     ax.plot(
         freqs, np.abs(spec), color=color, linewidth=linewidth, label=label, **kwargs
@@ -1924,7 +2836,52 @@ def phase_spectrum(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the unwrapped FFT phase spectrum (radians) of `x`."""
+    r"""Plot the unwrapped FFT phase spectrum (radians) of a 1D signal ``x``.
+
+    Computes the windowed FFT of ``x`` and plots ``np.unwrap(np.angle(X(f)))``
+    versus frequency to reveal continuous phase dispersion and group delay.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the phase spectrum.
+    x : 1D array-like
+        Real-valued 1D time-series samples (flattened internally to float64).
+    Fs : float, default 2.0
+        Sampling frequency in Hz.
+    window : array-like, callable, or None, optional
+        Window array matching ``len(x)`` or callable ``(N) -> ndarray``;
+        defaults to a Hann window.
+    pad_to : int or None, optional
+        Optional FFT length for zero-padding.
+    sides : {'default', 'onesided', 'twosided'}, default 'default'
+        Whether to show one-sided or two-sided frequencies.
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the phase curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted unwrapped phase spectrum.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fs = 200.0
+    >>> t = np.arange(0.0, 1.5, 1.0 / fs)
+    >>> pulse = np.exp(-12.0 * (t - 0.35) ** 2) * np.cos(2.0 * np.pi * 22.0 * t)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.phase_spectrum(ax, pulse, Fs=fs, color="#0f766e")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Phase ($\\phi$, rad)")
+    >>> fig.save("phase_spectrum_pulse.svg")
+    """
     freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
     ax.plot(
         freqs,
@@ -1951,7 +2908,52 @@ def angle_spectrum(
     label: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot the wrapped FFT angle spectrum (radians in `[-pi, pi]`) of `x`."""
+    r"""Plot the wrapped FFT phase angle spectrum (radians in ``[-pi, pi]``) of ``x``.
+
+    Computes the windowed FFT of ``x`` and plots ``np.angle(X(f))`` without
+    phase unwrapping versus frequency.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to plot the angle spectrum.
+    x : 1D array-like
+        Real-valued 1D time-series samples (flattened internally to float64).
+    Fs : float, default 2.0
+        Sampling frequency in Hz.
+    window : array-like, callable, or None, optional
+        Window array matching ``len(x)`` or callable ``(N) -> ndarray``;
+        defaults to a Hann window.
+    pad_to : int or None, optional
+        Optional FFT length for zero-padding.
+    sides : {'default', 'onesided', 'twosided'}, default 'default'
+        Whether to show one-sided or two-sided frequencies.
+    color : str or None, optional
+        Line stroke color string.
+    linewidth : float or None, optional
+        Line stroke width in points.
+    label : str or None, optional
+        Legend label for the angle spectrum curve.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the plotted angle spectrum.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> fs = 200.0
+    >>> t = np.arange(0.0, 1.5, 1.0 / fs)
+    >>> pulse = np.exp(-15.0 * (t - 0.25) ** 2) * np.sin(2.0 * np.pi * 18.0 * t)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.angle_spectrum(ax, pulse, Fs=fs, color="#b45309")
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Angle ($\\theta$, rad)")
+    >>> fig.save("angle_spectrum_pulse.svg")
+    """
     freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
     ax.plot(
         freqs, np.angle(spec), color=color, linewidth=linewidth, label=label, **kwargs

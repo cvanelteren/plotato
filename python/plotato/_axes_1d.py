@@ -1235,32 +1235,159 @@ class _Axes1DMixin:
         rasterize: bool = False,
         **extra_kwargs: Any,
     ) -> _ArtistList | Mappable:
-        """Plot 2D lines and/or markers with UltraPlot cycling, ``data=``/``hue=``, and uncertainty bands.
+        r"""Plot 2D lines and/or markers with cycling, ``data``/``hue`` grouping, and uncertainty bands.
+
+        Supports Matplotlib positional forms ``(y,)``, ``(x, y)``,
+        ``(x, y, fmt)``, and repeated groups, as well as DataFrame/xarray
+        ``data=`` columns, ``hue=``/``by=`` grouping, UltraPlot column-wise
+        summary bands (``mean``/``median`` + ``shadestds``/``barstds``),
+        ``negpos`` coloring, and high-speed Rust ``rasterize=True`` datashading.
 
         Parameters
         ----------
-        *args : array-like or str
-            ``(y,)``, ``(x, y)``, ``(x, y, fmt)``, or repeated ``(x1, y1, fmt1, ...)`` groups.
-        data : DataFrame, Dataset, or mapping, optional
-            Tabular or xarray container referenced by ``x``, ``y``, and ``hue``/``by`` keys.
-        color, linewidth, linestyle, marker, alpha : Any, optional
-            Line and marker styling (aliases ``c``, ``lw``, ``ls``, ``ms``).
-        label, labels : str or sequence of str, optional
-            Legend entry label(s).
+        *args : Any
+            Positional coordinate and format groups: ``(y,)``, ``(x, y)``,
+            ``(x, y, fmt)``, or repeated ``(x1, y1, fmt1, ...)`` sequences.
+        data : DataFrame, Dataset, or mapping of str to array-like, optional
+            Tabular or xarray container referenced by ``x``, ``y``, ``hue``,
+            and ``by`` keys.
+        x : array-like, str, or None, optional
+            1D x-coordinates or column name in ``data``.
+        y : array-like, 2D array, str, or None, optional
+            1D/2D y-coordinates or column name in ``data``.
+        hue : str or array-like or None, optional
+            Grouping variable splitting observations into multiple color-cycled
+            lines.
+        by : str or array-like or None, optional
+            Alias for ``hue`` specifying the grouping variable.
+        label : str or sequence of str or None, optional
+            Legend label(s) for single or multi-series line plots.
+        labels : sequence of str or None, optional
+            Explicit per-series legend labels overriding ``label``.
+        color : str or None, optional
+            Line and marker stroke color (overridden by ``c`` if omitted).
+        c : str or None, optional
+            Short alias for ``color``.
+        linewidth : float or None, optional
+            Line stroke width in points (overridden by ``lw`` if omitted).
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        linestyle : str, tuple, or None, optional
+            Line dash style such as ``'-'``, ``'--'``, ``':'``, ``'-.'``,
+            ``'none'``, or a custom ``(offset, onoffseq)`` dash tuple.
+        ls : str, tuple, or None, optional
+            Short alias for ``linestyle`` controlling line dash patterns.
+        dashes : sequence of float or None, optional
+            Explicit dash on/off ink lengths in points (e.g. ``(4, 2)``).
+        solid_capstyle : {'butt', 'round', 'projecting'} or None, optional
+            Cap style at the ends of solid line segments.
+        dash_capstyle : {'butt', 'round', 'projecting'} or None, optional
+            Cap style at the ends of individual dashes.
+        marker : str or None, optional
+            Marker symbol overlaid at each vertex (e.g. ``'o'``, ``'s'``,
+            ``'^'``, ``'x'``).
+        markersize : float or None, optional
+            Marker diameter in points (overridden by ``ms`` if omitted).
+        ms : float or None, optional
+            Short alias for ``markersize`` in points.
+        mec : str or None, optional
+            Short alias for ``markeredgecolor``.
+        markeredgecolor : str or None, optional
+            Outline stroke color for vertex markers.
+        mfc : str or None, optional
+            Short alias for ``markerfacecolor``.
+        markerfacecolor : str or None, optional
+            Fill color for vertex markers.
+        mew : float or None, optional
+            Short alias for ``markeredgewidth`` in points.
+        markeredgewidth : float or None, optional
+            Outline stroke width in points for vertex markers.
+        alpha : float, default 1.0
+            Opacity of lines and markers in ``[0, 1]``.
+        step : {'pre', 'post', 'mid'} or None, optional
+            Draw piecewise-constant step transitions instead of straight
+            segments.
+        drawstyle : str or None, optional
+            Matplotlib drawstyle string (such as ``'steps-pre'``,
+            ``'steps-post'``, ``'steps-mid'``, or ``'default'``).
+        transform : Transform or str or None, optional
+            Coordinate transform (e.g. ``ax.transAxes`` or geo CRS) applied to
+            input coordinates.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        negpos : bool, default False
+            Color segments above zero with ``poscolor`` and below zero with
+            ``negcolor``.
+        negcolor : str or None, optional
+            Color used for negative values when ``negpos=True``.
+        poscolor : str or None, optional
+            Color used for non-negative values when ``negpos=True``.
+        autoformat : bool or None, optional
+            Automatically apply DataFrame/xarray axis labels and metadata when
+            available.
+        means : bool, default False
+            Plot column-wise mean across 2D replicate arrays.
+        medians : bool, default False
+            Plot column-wise median across 2D replicate arrays.
+        mean : bool, default False
+            Singular alias for ``means``.
+        median : bool, default False
+            Singular alias for ``medians``.
+        barstds : bool, float, or tuple of (float, float), optional
+            Draw standard-deviation error bars around aggregated ``mean``/``median``.
+        boxstds : bool, float, or tuple of (float, float), optional
+            Draw standard-deviation boxes around aggregated ``mean``/``median``.
+        shadestds : bool, float, or tuple of (float, float), optional
+            Draw a shaded standard-deviation band around aggregated curves.
+        fadestds : bool, float, or tuple of (float, float), optional
+            Draw a lighter outer standard-deviation band around aggregated curves.
+        barpctiles : bool, float, or tuple of (float, float), optional
+            Draw percentile error bars around aggregated ``mean``/``median``.
+        boxpctiles : bool, float, or tuple of (float, float), optional
+            Draw percentile boxes around aggregated ``mean``/``median``.
+        shadepctiles : bool, float, or tuple of (float, float), optional
+            Draw a shaded percentile envelope around aggregated curves.
+        fadepctiles : bool, float, or tuple of (float, float), optional
+            Draw a lighter outer percentile envelope around aggregated curves.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom property/color cycle applied to multi-series curves.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building ``cycle``.
+        inbounds : bool or None, optional
+            Restrict automatic y-limits to data visible within explicit x-limits.
+        colorbar : bool, str, or None, optional
+            Optional colorbar placement directive (e.g. ``'r'``, ``'b'``).
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
         rasterize : bool, default False
-            When ``True``, delegate to :meth:`datashade` with ``kind="lines"`` for
-            high-speed pure-Rust raster aggregation of millions of line segments.
+            When ``True``, delegate to :meth:`datashade` with ``kind="lines"``
+            for high-speed pure-Rust raster aggregation of millions of segments.
+        **extra_kwargs : Any
+            Additional UltraPlot/Matplotlib line styling keyword arguments.
 
         Returns
         -------
         _ArtistList or Mappable
-            List-like handle collection of the plotted line artist(s), or a ``Mappable``
-            when ``rasterize=True``.
+            List-like handle collection of the plotted line artist(s), or a
+            :class:`~plotato.axes.Mappable` when ``rasterize=True``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.plot([0, 1, 2], [0, 1, 4], color="#1f77b4", label="quadratic")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 8.0, 160)
+        >>> y1 = np.exp(-0.25 * t) * np.cos(2.2 * t)
+        >>> y2 = np.exp(-0.40 * t) * np.sin(2.2 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.plot(t, y1, color="#0f766e", linewidth=1.8, label="Mode 1")
+        >>> ax.plot(t, y2, color="#d97706", linestyle="--", linewidth=1.8, label="Mode 2")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($u$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("plot_damped_modes.svg")
         """
         if zorder is not None and not isinstance(zorder, bool):
             zorder = round(float(zorder))
@@ -1597,7 +1724,40 @@ class _Axes1DMixin:
     line = plot
 
     def linex(self, y: Any, x: Any = None, **kwargs: Any) -> Axes:
-        """Plot lines with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."""
+        r"""Plot vertical-profile lines with swapped positional order ``(y, x)``.
+
+        Convenience counterpart to :meth:`plot` suited to vertical atmospheric
+        or oceanographic profiles where the independent variable is altitude,
+        pressure, or depth along the y-axis.
+
+        Parameters
+        ----------
+        y : array-like
+            Vertical coordinate values along the y-axis (or plotted against
+            ``x = np.arange(len(y))`` when ``x`` is ``None``).
+        x : array-like or None, optional
+            Horizontal data values corresponding to each coordinate in ``y``.
+        **kwargs : Any
+            Line styling and grouping keyword arguments forwarded to
+            :meth:`plot` (such as ``color``, ``linewidth``, ``marker``,
+            ``label``, ``legend``).
+
+        Returns
+        -------
+        _ArtistList or Mappable
+            Handle collection returned by :meth:`plot`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> depth_m = np.linspace(0.0, 200.0, 60)
+        >>> temp_c = 6.0 + 14.0 * np.exp(-depth_m / 65.0)
+        >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+        >>> ax.linex(depth_m, temp_c, color="#0f766e", linewidth=2.0, label="CTD Cast")
+        >>> ax.format(xlabel="Temperature ($T$, C)", ylabel="Depth ($z$, m)", yreverse=True)
+        >>> fig.save("linex_ctd_profile.svg")
+        """
         if x is None:
             y_arr = np.asarray(y)
             x_arr = np.arange(len(y_arr), dtype=np.float64)
@@ -1607,13 +1767,71 @@ class _Axes1DMixin:
     plotx = linex
 
     def semilogx(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
-        """Plot lines with a logarithmic X axis."""
+        r"""Plot 2D lines with a logarithmic x-axis scale.
+
+        Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
+        x-axis scale to ``'log'`` with base ``base``.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        base : float, default 10.0
+            Logarithm base applied to the x-axis scale.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> freq = np.logspace(0.0, 4.0, 120)
+        >>> gain_db = -10.0 * np.log10(1.0 + (freq / 250.0) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.semilogx(freq, gain_db, color="#1d4ed8", linewidth=2.0, label="Low-pass")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Gain ($G$, dB)")
+        >>> fig.save("semilogx_bode_gain.svg")
+        """
         self.plot(*args, **kwargs)
         self.set_xscale("log", base=float(base))
         return self
 
     def semilogy(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
-        """Plot lines with a logarithmic Y axis."""
+        r"""Plot 2D lines with a logarithmic y-axis scale.
+
+        Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
+        y-axis scale to ``'log'`` with base ``base``.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        base : float, default 10.0
+            Logarithm base applied to the y-axis scale.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 80)
+        >>> activity = 1200.0 * np.exp(-0.48 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.semilogy(t, activity, color="#dc2626", linewidth=2.0, label="Decay")
+        >>> ax.format(xlabel="Time ($t$, h)", ylabel="Activity ($A$, Bq)")
+        >>> fig.save("semilogy_radioactive_decay.svg")
+        """
         self.plot(*args, **kwargs)
         self.set_yscale("log", base=float(base))
         return self
@@ -1626,7 +1844,41 @@ class _Axes1DMixin:
         base: float = 10.0,
         **kwargs: Any,
     ) -> Axes:
-        """Plot lines with logarithmic X and Y axes."""
+        r"""Plot 2D lines with logarithmic x- and y-axis scales.
+
+        Calls :meth:`plot` and configures both axes to logarithmic scaling
+        using ``basex``/``basey`` (or shared ``base``).
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        basex : float or None, optional
+            Logarithm base for the x-axis (defaults to ``base``).
+        basey : float or None, optional
+            Logarithm base for the y-axis (defaults to ``base``).
+        base : float, default 10.0
+            Shared logarithm base when ``basex`` or ``basey`` is ``None``.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> k = np.logspace(0.0, 2.5, 90)
+        >>> ek = 0.8 * k ** (-5.0 / 3.0)
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.8)
+        >>> ax.loglog(k, ek, color="#0f766e", linewidth=2.0, label="Kolmogorov -5/3")
+        >>> ax.format(xlabel="Wavenumber ($k$, m$^{-1}$)", ylabel="Energy spectrum ($E(k)$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("loglog_turbulence_spectrum.svg")
+        """
         self.plot(*args, **kwargs)
         self.set_xscale("log", base=float(basex if basex is not None else base))
         self.set_yscale("log", base=float(basey if basey is not None else base))
@@ -2835,34 +3087,208 @@ class _Axes1DMixin:
         rasterize: bool = False,
         **extra_kwargs: Any,
     ) -> Mappable | _ArtistHandle:
-        """Draw a 2D (or ternary barycentric) scatter plot with optional color and size mapping.
+        r"""Draw a 2D (or ternary barycentric) scatter plot with color, size, and group mapping.
+
+        Supports Matplotlib positional ``(x, y[, s[, c]])``, DataFrame
+        ``data``/``hue``/``by`` grouping, continuous or discrete colormap
+        encoding, marker area rescaling, column-wise uncertainty overlays, and
+        pure-Rust ``rasterize=True`` datashading for millions of points.
 
         Parameters
         ----------
-        *args : array-like
-            ``(x, y)``, ``(x, y, s)``, or ``(x, y, s, c)`` positional coordinates.
-        s : float or array-like, optional
-            Marker area(s) in ``pt**2``.
-        c, cmap, vmin, vmax : Any, optional
-            Color spec or numeric array mapped through ``cmap`` (returns a ``Mappable``).
-        data, hue, by : Any, optional
-            Optional DataFrame/mapping container and grouping variable.
-        zorder : int or float, optional
-            Drawing layer order (rounded to the nearest integer layer).
+        *args : Any
+            Positional coordinates ``(x, y)``, ``(x, y, s)``, or
+            ``(x, y, s, c)`` (or ternary ``(t, l, r)`` on ternary axes).
+        x : array-like, str, or None, optional
+            1D x-coordinates or DataFrame column name when ``data`` is given.
+        y : array-like, str, or None, optional
+            1D y-coordinates or DataFrame column name when ``data`` is given.
+        s : float, array-like, str, or None, optional
+            Marker area(s) in points squared (scalar, per-point array, or
+            column name in ``data``).
+        c : str, sequence of str, array-like of float, or None, optional
+            Single color, per-point color strings, or numeric scalar values
+            mapped through ``cmap`` and ``norm``.
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container resolving ``x``, ``y``, ``s``, ``c``, ``hue``,
+            and ``by`` column names.
+        hue : str or array-like or None, optional
+            Categorical grouping variable splitting points into color-cycled
+            series.
+        by : str or array-like or None, optional
+            Alias for ``hue`` specifying the categorical grouping variable.
+        color : str, sequence of str, or None, optional
+            Uniform or per-series marker fill color when ``c`` is not numeric.
+        fc : str, sequence of str, or None, optional
+            Short alias for ``facecolor`` specifying marker fill color(s).
+        facecolor : str, sequence of str, or None, optional
+            Explicit marker face color(s) overriding ``color``.
+        facecolors : str, sequence of str, or None, optional
+            Plural Matplotlib alias for ``facecolor`` specifying marker fills.
+        cmap : str, Colormap, or None, optional
+            Colormap mapping numeric ``c`` values to marker colors.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        vmin : float or None, optional
+            Lower normalization bound for numeric ``c``.
+        vmax : float or None, optional
+            Upper normalization bound for numeric ``c``.
+        vcenter : float or None, optional
+            Diverging midpoint value for two-slope color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete color level count or explicit monotonic level edges.
+        values : sequence of float or None, optional
+            Explicit discrete level centers (UltraPlot compatibility alias for
+            ``levels``).
+        discrete : bool or None, optional
+            Whether to quantize continuous ``cmap`` values into discrete levels.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles (e.g. 2nd-98th) to
+            reduce outlier sensitivity.
+        symmetric : bool, default False
+            Center color limits symmetrically around ``0`` or ``vcenter``.
+        positive : bool, default False
+            Restrict automatically derived color limits to non-negative values.
+        negative : bool, default False
+            Restrict automatically derived color limits to non-positive values.
+        nozero : bool, default False
+            Omit ``0`` from discrete auto-generated contour/color levels.
+        extend : {'neither', 'both', 'min', 'max'} or None, optional
+            Out-of-range colorbar extension arrows for color-mapped scatters.
+        marker : str or None, optional
+            Marker glyph symbol (e.g. ``'o'``, ``'s'``, ``'^'``, ``'D'``,
+            ``'x'``).
+        ec : str, sequence of str, or None, optional
+            Short alias for ``edgecolor`` specifying marker outline color(s).
+        edgecolor : str, sequence of str, or None, optional
+            Marker outline stroke color (single string or per-point sequence).
+        edgecolors : str, sequence of str, or None, optional
+            Plural Matplotlib alias for ``edgecolor`` specifying outline colors.
+        edgewidth : float or None, optional
+            Marker outline stroke width in points.
+        linewidths : float or None, optional
+            Plural Matplotlib alias for ``edgewidth`` in points.
+        linewidth : float or None, optional
+            Alias for ``edgewidth`` in points.
+        lw : float or None, optional
+            Short alias for ``edgewidth`` in points.
+        size : float or array-like or None, optional
+            UltraPlot alias for ``s`` specifying marker size(s).
+        sizes : float or array-like or None, optional
+            Plural alias for ``s`` specifying marker size(s).
+        ms : float or array-like or None, optional
+            Marker diameter(s) in points (squared internally into area).
+        markersize : float or array-like or None, optional
+            Long alias for ``ms`` specifying marker diameter(s) in points.
+        area_size : bool or None, optional
+            If ``True``, treat ``s``/``size`` strictly as marker area in
+            ``pt^2`` rather than linear diameter.
+        absolute_size : bool or None, optional
+            If ``True``, use ``s`` values directly without rescaling into
+            ``[smin, smax]``.
+        smin : float or None, optional
+            Minimum marker size in ``pt^2`` when rescaling array ``s`` values.
+        smax : float or None, optional
+            Maximum marker size in ``pt^2`` when rescaling array ``s`` values.
+        inbounds : bool or None, optional
+            Restrict color-limit auto-scaling to points within explicit axes
+            bounds.
+        alpha : float or sequence of float, default 1.0
+            Marker opacity in ``[0, 1]`` (scalar float or per-point sequence).
+        label : str or sequence of str or None, optional
+            Legend label string (or per-group sequence of labels) for scatter series.
+        labels : sequence of str or None, optional
+            Explicit per-group legend labels overriding ``label``.
+        transform : Transform or str or None, optional
+            Coordinate transform (e.g. ``ax.transAxes`` or geo CRS) applied to
+            point positions.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        means : bool, default False
+            Aggregate 2D replicate arrays by column mean.
+        medians : bool, default False
+            Aggregate 2D replicate arrays by column median.
+        mean : bool, default False
+            Singular alias for ``means``.
+        median : bool, default False
+            Singular alias for ``medians``.
+        barstds : bool, float, or tuple, optional
+            Draw standard-deviation error bars around aggregated means/medians.
+        boxstds : bool, float, or tuple, optional
+            Draw standard-deviation boxes around aggregated means/medians.
+        shadestds : bool, float, or tuple, optional
+            Draw shaded standard-deviation bands around aggregated points.
+        fadestds : bool, float, or tuple, optional
+            Draw lighter outer standard-deviation bands around aggregated points.
+        barstd : bool, float, or tuple, optional
+            Singular alias for ``barstds`` standard-deviation error bars.
+        boxstd : bool, float, or tuple, optional
+            Singular alias for ``boxstds`` standard-deviation boxes.
+        shadestd : bool, float, or tuple, optional
+            Singular alias for ``shadestds`` shaded standard-deviation bands.
+        fadestd : bool, float, or tuple, optional
+            Singular alias for ``fadestds`` outer standard-deviation bands.
+        barpctiles : bool, float, or tuple, optional
+            Draw percentile error bars around aggregated means/medians.
+        boxpctiles : bool, float, or tuple, optional
+            Draw percentile boxes around aggregated means/medians.
+        shadepctiles : bool, float, or tuple, optional
+            Draw shaded percentile envelopes around aggregated points.
+        fadepctiles : bool, float, or tuple, optional
+            Draw lighter outer percentile envelopes around aggregated points.
+        barpctile : bool, float, or tuple, optional
+            Singular alias for ``barpctiles`` percentile error bars.
+        boxpctile : bool, float, or tuple, optional
+            Singular alias for ``boxpctiles`` percentile boxes.
+        shadepctile : bool, float, or tuple, optional
+            Singular alias for ``shadepctiles`` shaded percentile bands.
+        fadepctile : bool, float, or tuple, optional
+            Singular alias for ``fadepctiles`` outer percentile bands.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom property/color cycle applied across grouped scatter series.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building ``cycle``.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar for
+            numeric ``c`` or ``rasterize=True``.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
         rasterize : bool, default False
-            When ``True``, delegate to :meth:`datashade` with ``kind="points"`` for
-            high-speed pure-Rust raster aggregation of millions of points.
+            When ``True``, delegate to :meth:`datashade` with ``kind="points"``
+            for high-speed pure-Rust raster aggregation of millions of points.
+        **extra_kwargs : Any
+            Additional UltraPlot/Matplotlib scatter keyword arguments.
 
         Returns
         -------
         Mappable or _ArtistHandle
-            ``Mappable`` when ``c`` is numeric or ``rasterize=True`` (for ``colorbar``),
-            otherwise an artist handle.
+            :class:`~plotato.axes.Mappable` when ``c`` is numeric or
+            ``rasterize=True`` (usable with ``colorbar``), otherwise an artist
+            handle.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.scatter(x, y, c=z, s=36, cmap="viridis")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(7)
+        >>> x = rng.normal(0.0, 1.0, size=180)
+        >>> y = 0.7 * x + rng.normal(0.0, 0.55, size=180)
+        >>> temp = np.hypot(x, y)
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=3.2)
+        >>> m = ax.scatter(x, y, s=34.0, c=temp, cmap="viridis", alpha=0.88, colorbar="r",
+        ...                colorbar_kw={"label": "Radial distance ($r$)"})
+        >>> ax.format(xlabel="Component 1 ($x_1$)", ylabel="Component 2 ($x_2$)")
+        >>> fig.save("scatter_radial_field.svg")
         """
         if zorder is not None and not isinstance(zorder, bool):
             zorder = round(float(zorder))
@@ -3126,7 +3552,40 @@ class _Axes1DMixin:
         )
 
     def scatterx(self, y: Any, x: Any = None, **kwargs: Any) -> Mappable | Axes:
-        """Plot a 2D scatter plot with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."""
+        r"""Draw a 2D scatter plot with swapped positional order ``(y, x)``.
+
+        Convenience counterpart to :meth:`scatter` where the first positional
+        argument provides vertical coordinates ``y`` (useful for depth/altitude
+        scatter profiles).
+
+        Parameters
+        ----------
+        y : array-like
+            Vertical y-coordinates (or plotted against ``x = arange(len(y))``
+            when ``x`` is ``None``).
+        x : array-like or None, optional
+            Horizontal x-coordinates matching ``y``.
+        **kwargs : Any
+            Additional styling and color-mapping arguments forwarded to
+            :meth:`scatter`.
+
+        Returns
+        -------
+        Mappable or _ArtistHandle
+            Handle returned by :meth:`scatter`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(12)
+        >>> depth = np.linspace(5.0, 180.0, 45)
+        >>> oxygen = 260.0 - 0.9 * depth + rng.normal(0.0, 12.0, size=depth.size)
+        >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+        >>> ax.scatterx(depth, oxygen, s=28.0, color="#1d4ed8", alpha=0.85)
+        >>> ax.format(xlabel="Dissolved O$_2$ ($c$, umol/kg)", ylabel="Depth ($z$, m)", yreverse=True)
+        >>> fig.save("scatterx_oxygen_depth.svg")
+        """
         if x is None:
             y_arr = np.asarray(y)
             x_arr = np.arange(len(y_arr), dtype=np.float64)
@@ -3166,34 +3625,97 @@ class _Axes1DMixin:
         zorder: int | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Plot data points with symmetric or asymmetric horizontal and/or vertical error bars.
+        r"""Plot data points with symmetric or asymmetric horizontal and/or vertical error bars.
+
+        Draws central markers/lines (controlled by ``fmt``, ``marker``, and
+        ``linestyle``) together with vertical ``yerr`` and/or horizontal
+        ``xerr`` whiskers and end caps.
 
         Parameters
         ----------
-        x, y : array-like
-            Data point coordinates (or column names when ``data=`` is provided).
-        yerr, xerr : float or array-like, optional
-            Scalar, 1D symmetric, or ``(2, N)`` asymmetric error extents.
-        fmt : str, default ""
-            Matplotlib format string for data points/line (e.g. ``"o"``, ``"r--s"``, ``"none"``).
-        ecolor : str, optional
-            Stroke color for error bars (defaults to data color).
-        elinewidth, capthick : float, optional
-            Error bar stem and cap line width in points.
+        x : 1D array-like or str
+            Horizontal coordinates of length ``N`` (or column name when
+            ``data`` is supplied).
+        y : 1D array-like or str
+            Vertical coordinates of length ``N`` (or column name when ``data``
+            is supplied).
+        yerr : float, 1D array-like, 2D array-like of shape ``(2, N)``, or None, optional
+            Vertical uncertainty extents: scalar, symmetric ``(N,)``, or
+            asymmetric ``(lower, upper)`` of shape ``(2, N)``.
+        xerr : float, 1D array-like, 2D array-like of shape ``(2, N)``, or None, optional
+            Horizontal uncertainty extents: scalar, symmetric ``(N,)``, or
+            asymmetric ``(left, right)`` of shape ``(2, N)``.
+        fmt : str, default ''
+            Matplotlib format string controlling color, marker, and line style
+            (e.g. ``'o'``, ``'r--s'``, ``'none'``).
+        ecolor : str or None, optional
+            Stroke color for error bar stems and caps (defaults to data color).
+        elinewidth : float or None, optional
+            Stroke width in points for error bar stems.
         capsize : float, default 3.0
-            Error bar cap half-length in points.
-        marker, color, linestyle, label : Any, optional
-            Marker symbol, stroke color, connecting line style, and legend label.
+            Half-length in points of perpendicular error bar end caps.
+        capthick : float or None, optional
+            Stroke width in points for error bar end caps.
+        linestyle : str, tuple, or None, optional
+            Line dash style connecting data points (e.g. ``'-'``, ``'--'``,
+            ``'none'``).
+        ls : str, tuple, or None, optional
+            Short alias for ``linestyle`` controlling connecting line dashes.
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container resolving string column names for ``x`` and ``y``.
+        color : str or None, optional
+            Color string for data markers and connecting line.
+        c : str or None, optional
+            Short alias for ``color``.
+        linewidth : float or None, optional
+            Stroke width in points for the connecting data line.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        marker : str or None, optional
+            Marker glyph drawn at each ``(x, y)`` data point.
+        markersize : float or None, optional
+            Marker diameter in points.
+        ms : float or None, optional
+            Short alias for ``markersize`` in points.
+        mfc : str or None, optional
+            Short alias for ``markerfacecolor``.
+        markerfacecolor : str or None, optional
+            Fill color inside vertex markers.
+        mec : str or None, optional
+            Short alias for ``markeredgecolor``.
+        markeredgecolor : str or None, optional
+            Outline stroke color around vertex markers.
+        mew : float or None, optional
+            Short alias for ``markeredgewidth`` in points.
+        markeredgewidth : float or None, optional
+            Outline stroke width in points around vertex markers.
+        alpha : float, default 1.0
+            Opacity of markers, lines, and error bars in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the plotted dataset.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        **extra_kwargs : Any
+            Additional styling keyword arguments forwarded to line/marker
+            rendering.
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.errorbar(x, y, yerr=sigma, fmt="o", ecolor="red", capsize=3.0, label="Obs")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> temp_k = np.array([280.0, 300.0, 320.0, 340.0, 360.0, 380.0])
+        >>> rate = np.array([0.42, 0.78, 1.35, 2.24, 3.60, 5.45])
+        >>> sigma = np.array([0.06, 0.09, 0.14, 0.21, 0.28, 0.36])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.8)
+        >>> ax.errorbar(temp_k, rate, yerr=sigma, fmt="o-", color="#0f766e", capsize=3.5, label="Measured")
+        >>> ax.format(xlabel="Temperature ($T$, K)", ylabel="Reaction rate ($k$, s$^{-1}$)")
+        >>> ax.legend(loc="ul")
+        >>> fig.save("errorbar_reaction_rate.svg")
         """
         gx, gy = extract_xy(data=data, x=x, y=y)
         if gx is None or gy is None:
@@ -3429,28 +3951,67 @@ class _Axes1DMixin:
         label: str | None = None,
         zorder: int | None = None,
     ) -> Axes:
-        """Draw a discrete stem plot connecting points vertically to a baseline.
+        r"""Draw a vertical discrete stem plot connecting sample heads to a baseline.
+
+        Draws vertical stems from ``bottom`` (or ``baseline``) to each ``(x, y)``
+        point with head markers and a horizontal reference baseline.
 
         Parameters
         ----------
-        *args : array-like
-            ``(y,)`` or ``(x, y)`` coordinates (or use ``data=``, ``x=``, ``y=``).
+        *args : Any
+            Positional ``(y,)`` or ``(x, y)`` numeric arrays (or supply
+            ``data``, ``x``, and ``y`` keywords).
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container resolving ``x`` and ``y`` column names.
+        x : 1D array-like, str, or None, optional
+            Horizontal stem positions (or column name in ``data``).
+        y : 1D array-like, str, or None, optional
+            Vertical stem heights (or column name in ``data``).
         bottom : float, default 0.0
-            Y-coordinate of the horizontal baseline.
-        color, line_color, marker_color : str, optional
-            Stem and marker stroke colors.
-        label : str, optional
-            Legend entry label.
+            Y-coordinate of the horizontal reference baseline.
+        baseline : float or None, optional
+            Alias overriding ``bottom`` when specified.
+        linefmt : str or None, optional
+            Matplotlib-style format string for stem lines (e.g. ``'C0-'``).
+        markerfmt : str or None, optional
+            Matplotlib-style format string for stem head markers (e.g. ``'C0o'``).
+        line_color : str or None, optional
+            Explicit stem stroke color.
+        marker_color : str or None, optional
+            Explicit stem head marker color.
+        color : str or None, optional
+            Shared fallback color for both stems and head markers.
+        linewidth : float or None, optional
+            Stem stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        markersize : float or None, optional
+            Head marker diameter in points.
+        ms : float or None, optional
+            Short alias for ``markersize`` in points.
+        alpha : float, default 1.0
+            Opacity of stems and markers in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the stem series.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.stem([0, 1, 2, 3], [1.0, -0.5, 0.8, 0.2], bottom=0.0)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> k = np.arange(0, 16)
+        >>> impulse = np.exp(-0.22 * k) * np.cos(0.75 * k)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.stem(k, impulse, bottom=0.0, color="#1d4ed8", label="FIR taps")
+        >>> ax.format(xlabel="Sample index ($n$)", ylabel="Impulse response ($h[n]$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("stem_fir_impulse.svg")
         """
         if len(args) == 1:
             y = args[0]
@@ -3514,7 +4075,61 @@ class _Axes1DMixin:
         alpha: float = 1.0,
         label: str | None = None,
     ) -> Axes:
-        """Draw horizontal discrete stems using `hlines` and `scatter`."""
+        r"""Draw horizontal discrete stems connecting sample heads to a vertical baseline.
+
+        Horizontal counterpart to :meth:`stem`, rendering stems from
+        ``x = bottom`` to ``(x, y)`` using horizontal line segments and markers.
+
+        Parameters
+        ----------
+        y : 1D array-like
+            Vertical stem positions along the y-axis (or horizontal stem values
+            when ``x`` is ``None``).
+        x : 1D array-like or None, optional
+            Horizontal stem endpoints matching ``y``.
+        bottom : float, default 0.0
+            X-coordinate of the vertical reference baseline.
+        baseline : float or None, optional
+            Alias overriding ``bottom`` when provided.
+        color : str or None, optional
+            Shared fallback color for stems and head markers.
+        line_color : str or None, optional
+            Explicit stem stroke color.
+        linecolor : str or None, optional
+            Alias for ``line_color``.
+        marker_color : str or None, optional
+            Explicit head marker fill color.
+        marker : str, default 'o'
+            Marker symbol drawn at each stem head.
+        linewidth : float or None, optional
+            Stem stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        markersize : float or None, optional
+            Head marker diameter in points.
+        ms : float or None, optional
+            Short alias for ``markersize`` in points.
+        alpha : float, default 1.0
+            Opacity of stems and markers in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the horizontal stem series.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lag = np.arange(1, 11, dtype=float)
+        >>> pacf = np.array([0.82, -0.34, 0.19, -0.11, 0.06, -0.04, 0.03, -0.02, 0.01, -0.01])
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.8)
+        >>> ax.stemx(lag, pacf, bottom=0.0, color="#0f766e", label="PACF")
+        >>> ax.format(xlabel="Partial autocorrelation ($\\phi_{kk}$)", ylabel="Lag ($k$)")
+        >>> fig.save("stemx_pacf.svg")
+        """
         if x is None:
             x_arr = np.asarray(y, dtype=np.float64).ravel()
             y_arr = np.arange(x_arr.size, dtype=np.float64)
@@ -3572,7 +4187,60 @@ class _Axes1DMixin:
         clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add a horizontal reference line across the axes."""
+        r"""Add a horizontal reference line across the axes at ``y``.
+
+        Draws a straight horizontal guide spanning normalized axes x-fraction
+        ``[xmin, xmax]`` at data coordinate ``y``.
+
+        Parameters
+        ----------
+        y : float or datetime-like, default 0.0
+            Vertical data coordinate at which to place the horizontal line.
+        xmin : float, default 0.0
+            Left endpoint in normalized axes coordinates ``[0, 1]``.
+        xmax : float, default 1.0
+            Right endpoint in normalized axes coordinates ``[0, 1]``.
+        color : str or None, optional
+            Line stroke color string.
+        c : str or None, optional
+            Short alias for ``color``.
+        linewidth : float or None, optional
+            Line stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        linestyle : str or None, optional
+            Line dash pattern (e.g. ``'--'``, ``':'``, ``'-.'``).
+        ls : str or None, optional
+            Short alias for ``linestyle``.
+        alpha : float, default 1.0
+            Line opacity in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the reference line.
+        zorder : float or None, optional
+            Drawing order relative to other artists.
+        clip_on : bool or None, optional
+            Optional clipping flag for Matplotlib API compatibility.
+        **extra_kwargs : Any
+            Additional line styling keyword arguments.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 100)
+        >>> y = 1.0 - np.exp(-0.5 * x) * np.cos(2.0 * x)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.plot(x, y, color="#1d4ed8", linewidth=1.8, label="Step response")
+        >>> ax.axhline(1.0, color="#dc2626", linestyle="--", linewidth=1.2, label="Steady state")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Output ($y$)")
+        >>> ax.legend(loc="lr")
+        >>> fig.save("axhline_step_response.svg")
+        """
         if _mp_data.is_datetime_scalar(y):
             self._is_datetime_y = True
         eff_col = color if color is not None else c
@@ -3621,7 +4289,60 @@ class _Axes1DMixin:
         clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add a vertical reference line across the axes."""
+        r"""Add a vertical reference line across the axes at ``x``.
+
+        Draws a straight vertical guide spanning normalized axes y-fraction
+        ``[ymin, ymax]`` at data coordinate ``x``.
+
+        Parameters
+        ----------
+        x : float or datetime-like, default 0.0
+            Horizontal data coordinate at which to place the vertical line.
+        ymin : float, default 0.0
+            Bottom endpoint in normalized axes coordinates ``[0, 1]``.
+        ymax : float, default 1.0
+            Top endpoint in normalized axes coordinates ``[0, 1]``.
+        color : str or None, optional
+            Line stroke color string.
+        c : str or None, optional
+            Short alias for ``color``.
+        linewidth : float or None, optional
+            Line stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        linestyle : str or None, optional
+            Line dash pattern (e.g. ``'--'``, ``':'``, ``'-.'``).
+        ls : str or None, optional
+            Short alias for ``linestyle``.
+        alpha : float, default 1.0
+            Line opacity in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the vertical reference line.
+        zorder : float or None, optional
+            Drawing order relative to other artists.
+        clip_on : bool or None, optional
+            Optional clipping flag for Matplotlib API compatibility.
+        **extra_kwargs : Any
+            Additional line styling keyword arguments.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> wl = np.linspace(380.0, 740.0, 180)
+        >>> spec = np.exp(-0.5 * ((wl - 532.0) / 18.0) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.plot(wl, spec, color="#0f766e", linewidth=1.8, label="Emission")
+        >>> ax.axvline(532.0, color="#dc2626", linestyle="--", linewidth=1.2, label="532 nm peak")
+        >>> ax.format(xlabel="Wavelength ($\\lambda$, nm)", ylabel="Intensity ($I$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("axvline_emission_peak.svg")
+        """
         if _mp_data.is_datetime_scalar(x):
             self._is_datetime_x = True
         eff_col = color if color is not None else c
@@ -3665,7 +4386,58 @@ class _Axes1DMixin:
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable:
-        """Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`."""
+        r"""Plot a color-graded parametric polyline colored by ``c``, ``values``, or ``color``.
+
+        Delegates to :func:`plotato.plot_types.parametric` and returns a
+        :class:`~plotato.axes.Mappable` that supports continuous or discrete
+        colorbars and optional legends.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            X-coordinates of length ``N`` (or y-coordinates when ``y`` is
+            ``None``).
+        y : 1D array-like or None, optional
+            Y-coordinates matching the length of ``x`` along the parametric curve.
+        c : 1D array-like of float or str, optional
+            Per-vertex (length ``N``) or per-segment (length ``N - 1``) scalar
+            or categorical coloring variable (defaults to normalized arc length).
+        color : 1D array-like or str or None, optional
+            Alternative coloring array or explicit color override when ``c`` is
+            omitted.
+        values : 1D array-like or None, optional
+            UltraPlot-style alias for ``c`` supplying scalar parameter values.
+        labels : sequence of str or None, optional
+            Categorical tick labels corresponding to discrete segments along
+            the parametric trajectory.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **kwargs : Any
+            Additional keyword arguments forwarded to
+            :func:`plotato.plot_types.parametric`, such as ``cmap``, ``vmin``,
+            ``vmax``, ``norm``, ``levels``, ``linewidth``, ``alpha``, and
+            ``colorbar``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapping handle for the parametric curve.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 2.0 * np.pi, 200)
+        >>> x = np.sin(2.0 * t)
+        >>> y = np.sin(3.0 * t)
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> m = ax.parametric(x, y, c=t, cmap="plasma", linewidth=2.4, colorbar="r",
+        ...                   colorbar_kw={"label": "Phase ($\\theta$, rad)"})
+        >>> ax.format(xlabel="Oscillator X ($x$)", ylabel="Oscillator Y ($y$)", aspect="equal")
+        >>> fig.save("ax_parametric_lissajous.svg")
+        """
         if labels is not None and "label" not in kwargs:
             kwargs["label"] = labels if isinstance(labels, str) else str(labels)
         eff_c = c if c is not None else values
@@ -3710,149 +4482,775 @@ class _Axes1DMixin:
     def step(
         self, x: Any, y: Any = None, where: StepWhere = "pre", **kwargs: Any
     ) -> Axes:
-        """Plot a piecewise-constant step curve.
+        r"""Plot a piecewise-constant vertical step curve.
+
+        Convenience method delegating to :func:`plotato.extra_plots.step`.
 
         Parameters
         ----------
-        x : array-like
-            Monotonic x coordinates (or y values when ``y`` is omitted).
-        y : array-like, optional
-            Y values at each step coordinate.
-        where : {"pre", "mid", "post"}, default "pre"
-            Where each vertical step transition occurs relative to ``x``.
+        x : 1D array-like
+            Monotonic x-coordinates (or y-values when ``y`` is omitted).
+        y : 1D array-like or None, optional
+            Step heights at each x-coordinate matching the length of ``x``.
+        where : {'pre', 'mid', 'post'}, default 'pre'
+            Placement of vertical step transitions relative to ``x``.
         **kwargs : Any
-            Line styling forwarded to ``plot(...)`` (``color``, ``lw``, ``ls``, ``label``).
+            Line styling forwarded to :meth:`plot` (such as ``color``,
+            ``linewidth``, ``linestyle``, ``alpha``, ``label``).
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.step([0, 1, 2, 3], [1, 3, 2, 4], where="post", label="CDF")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.arange(0, 10, dtype=float)
+        >>> state = np.array([0.0, 1.0, 1.0, 2.0, 2.0, 1.5, 3.0, 3.0, 2.5, 2.5])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.step(t, state, where="post", color="#0f766e", linewidth=2.0, label="Queue depth")
+        >>> ax.format(xlabel="Step ($k$)", ylabel="Active jobs ($N$)")
+        >>> ax.legend(loc="ul")
+        >>> fig.save("ax_step_queue.svg")
         """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.step(self, x, y=y, where=where, **kwargs)
 
     def stepx(self, y: Any, x: Any = None, where: str = "pre", **kwargs: Any) -> Axes:
-        """Plot an axis-swapped step curve along `y`."""
+        r"""Plot an axis-swapped piecewise-constant step curve along ``y``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.stepx`.
+
+        Parameters
+        ----------
+        y : 1D array-like
+            Vertical coordinate values along the y-axis (or x-values when ``x``
+            is omitted).
+        x : 1D array-like or None, optional
+            Horizontal step values corresponding to each coordinate in ``y``.
+        where : {'pre', 'mid', 'post'}, default 'pre'
+            Placement of horizontal step transitions relative to ``y``.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> layer_km = np.linspace(0.0, 40.0, 9)
+        >>> vp = np.array([5.4, 5.8, 6.2, 6.5, 6.8, 7.9, 8.0, 8.1, 8.2])
+        >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+        >>> ax.stepx(layer_km, vp, where="post", color="#1d4ed8", linewidth=2.0)
+        >>> ax.format(xlabel="P-wave speed ($v_p$, km/s)", ylabel="Depth ($z$, km)", yreverse=True)
+        >>> fig.save("ax_stepx_velocity.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.stepx(self, y, x=x, where=where, **kwargs)
 
     def hlines(self, y: Any, xmin: Any, xmax: Any, **kwargs: Any) -> Axes:
-        """Draw horizontal line segments at `y` from `xmin` to `xmax`."""
+        r"""Draw horizontal line segments at each ``y`` from ``xmin`` to ``xmax``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.hlines`.
+
+        Parameters
+        ----------
+        y : float or 1D array-like
+            Vertical coordinate(s) for each horizontal line segment.
+        xmin : float or 1D array-like
+            Left x-endpoint(s) broadcastable with ``y``.
+        xmax : float or 1D array-like
+            Right x-endpoint(s) broadcastable with ``y``.
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.hlines`
+            (such as ``colors``, ``linestyles``, ``linewidth``, ``alpha``,
+            ``negpos``, ``label``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> y = np.arange(4, dtype=float)
+        >>> lo = np.array([0.5, 1.2, 0.9, 1.8])
+        >>> hi = np.array([2.4, 3.1, 2.7, 3.9])
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.6)
+        >>> ax.hlines(y, lo, hi, colors="#0f766e", linewidth=2.2, label="Interval")
+        >>> ax.format(xlabel="Duration ($t$, s)", ylabel="Stage ($k$)")
+        >>> fig.save("ax_hlines_intervals.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.hlines(self, y, xmin, xmax, **kwargs)
 
     def vlines(self, x: Any, ymin: Any, ymax: Any, **kwargs: Any) -> Axes:
-        """Draw vertical line segments at `x` from `ymin` to `ymax`."""
+        r"""Draw vertical line segments at each ``x`` from ``ymin`` to ``ymax``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.vlines`.
+
+        Parameters
+        ----------
+        x : float or 1D array-like
+            Horizontal coordinate(s) for each vertical line segment.
+        ymin : float or 1D array-like
+            Bottom y-endpoint(s) broadcastable with ``x``.
+        ymax : float or 1D array-like
+            Top y-endpoint(s) broadcastable with ``x``.
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.vlines`
+            (such as ``colors``, ``linestyles``, ``linewidth``, ``alpha``,
+            ``negpos``, ``label``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.array([2.0, 4.5, 7.0, 9.5, 12.0])
+        >>> hi = np.array([0.45, 0.92, 0.68, 1.0, 0.54])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.vlines(x, 0.0, hi, colors="#1d4ed8", linewidth=2.0)
+        >>> ax.format(xlabel="Retention time ($t_R$, min)", ylabel="Peak height ($H$)")
+        >>> fig.save("ax_vlines_peaks.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.vlines(self, x, ymin, ymax, **kwargs)
 
     def lollipop(self, x: Any, y: Any = None, **kwargs: Any) -> Axes:
-        """Draw a vertical lollipop chart."""
+        r"""Draw a vertical lollipop chart with stems from baseline and head markers.
+
+        Convenience method delegating to :func:`plotato.extra_plots.lollipop`.
+
+        Parameters
+        ----------
+        x : array-like, 2D array, mapping, or DataFrame
+            Category positions/labels, or stem values directly when ``y`` is
+            ``None``.
+        y : array-like, 2D array, mapping, or DataFrame, optional
+            Stem heights corresponding to ``x`` (supports 1D or grouped 2D
+            inputs).
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.lollipop`
+            (such as ``baseline``, ``color``, ``linecolor``, ``marker``,
+            ``markersize``, ``linewidth``, ``width``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> metrics = ["R2", "MAE", "RMSE", "Bias", "Skill"]
+        >>> vals = np.array([0.89, 0.72, 0.78, 0.65, 0.84])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.lollipop(metrics, vals, color="#0f766e", markersize=7.0)
+        >>> ax.format(ylabel="Normalized score ($S$)", title="Validation Summary")
+        >>> fig.save("ax_lollipop_metrics.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.lollipop(self, x, y=y, **kwargs)
 
     def lollipoph(self, y: Any, x: Any = None, **kwargs: Any) -> Axes:
-        """Draw a horizontal lollipop chart."""
+        r"""Draw a horizontal lollipop chart with stems extending along the x-axis.
+
+        Convenience method delegating to :func:`plotato.extra_plots.lollipoph`.
+
+        Parameters
+        ----------
+        y : array-like, 2D array, mapping, or DataFrame
+            Vertical category positions/labels, or stem values when ``x`` is
+            ``None``.
+        x : array-like, 2D array, mapping, or DataFrame, optional
+            Horizontal stem lengths corresponding to ``y``.
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.lollipoph`
+            (such as ``baseline``, ``color``, ``linecolor``, ``marker``,
+            ``markersize``, ``linewidth``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> pathways = ["Glycolysis", "TCA", "OxPhos", "PPP", "Lipids"]
+        >>> nes = np.array([2.1, -1.6, 2.7, 1.3, -1.9])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.lollipoph(pathways, nes, baseline=0.0, color="#1d4ed8", markersize=7.0)
+        >>> ax.format(xlabel="Normalized enrichment ($\\mathrm{NES}$)")
+        >>> fig.save("ax_lollipoph_pathways.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.lollipoph(self, y, x=x, **kwargs)
 
     def stairs(self, values: Any, edges: Any = None, **kwargs: Any) -> Axes:
-        """Draw a stepwise-constant stair plot."""
+        r"""Draw a stepwise-constant staircase plot from bin values and edges.
+
+        Convenience method delegating to :func:`plotato.extra_plots.stairs`.
+
+        Parameters
+        ----------
+        values : 1D array-like
+            Bin heights of length ``N`` for each interval.
+        edges : 1D array-like or None, optional
+            Monotonic bin edges of length ``N + 1`` (defaults to ``0..N``).
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.stairs`,
+            including ``orientation``, ``baseline``, ``fill``, ``color``,
+            ``linewidth``, ``alpha``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(3)
+        >>> counts, edges = np.histogram(rng.normal(5.0, 1.4, size=500), bins=16)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.stairs(counts, edges, fill=True, color="#1d4ed8", alpha=0.32)
+        >>> ax.format(xlabel="Energy ($E$, MeV)", ylabel="Counts ($N$)")
+        >>> fig.save("ax_stairs_counts.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.stairs(self, values, edges, **kwargs)
 
     def eventplot(self, positions: Any, **kwargs: Any) -> Axes:
-        """Draw identical parallel tick lines at the given event positions."""
+        r"""Draw identical parallel tick lines at specified event positions.
+
+        Convenience method delegating to :func:`plotato.extra_plots.eventplot`.
+
+        Parameters
+        ----------
+        positions : 1D array-like or sequence of 1D array-like
+            Event timestamps/coordinates for a single series or a sequence of
+            parallel series (e.g. spike trains).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.eventplot`,
+            including ``orientation``, ``lineoffsets``, ``linelengths``,
+            ``linewidths``, ``colors``, ``linestyles``, ``alpha``, and
+            ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(11)
+        >>> trains = [np.sort(rng.uniform(0.0, 5.0, size=18)) for _ in range(3)]
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.4)
+        >>> ax.eventplot(trains, lineoffsets=[1.0, 2.0, 3.0], linelengths=0.65)
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Trial ($k$)")
+        >>> fig.save("ax_eventplot_trials.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.eventplot(self, positions, **kwargs)
 
     def axline(self, xy1: Any, xy2: Any = None, **kwargs: Any) -> Axes:
-        """Draw an infinitely extended straight line through `xy1` and `xy2` or with `slope`."""
+        r"""Draw an infinitely extended straight line through ``xy1`` and ``xy2`` or with ``slope``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.axline`.
+
+        Parameters
+        ----------
+        xy1 : sequence of 2 float
+            First anchor point ``(x1, y1)`` in data coordinates.
+        xy2 : sequence of 2 float or None, optional
+            Second point ``(x2, y2)`` defining the line direction (mutually
+            exclusive with ``slope``).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.axline`, including
+            ``slope``, ``color``, ``linewidth``, ``linestyle``, ``alpha``, and
+            ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 30)
+        >>> y = 2.1 * x + 0.5
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.0)
+        >>> ax.scatter(x, y, s=26.0, color="#0f766e", label="Samples")
+        >>> ax.axline((0.0, 0.5), slope=2.1, linestyle="--", color="#dc2626", label="Fit")
+        >>> ax.format(xlabel="Input ($x$)", ylabel="Response ($y$)")
+        >>> ax.legend(loc="ul")
+        >>> fig.save("ax_axline_fit.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.axline(self, xy1, xy2=xy2, **kwargs)
 
     def arrow(self, x: float, y: float, dx: float, dy: float, **kwargs: Any) -> Axes:
-        """Draw an arrow from `(x, y)` to `(x + dx, y + dy)`."""
+        r"""Draw a vector arrow from ``(x, y)`` to ``(x + dx, y + dy)``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.arrow`.
+
+        Parameters
+        ----------
+        x : float
+            Arrow tail x-coordinate in data units.
+        y : float
+            Arrow tail y-coordinate in data units.
+        dx : float
+            Horizontal displacement from tail to tip.
+        dy : float
+            Vertical displacement from tail to tip.
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.extra_plots.arrow`,
+            including ``color``, ``width``, ``head_width``, ``head_length``,
+            ``alpha``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+        >>> ax.arrow(0.0, 0.0, 1.5, 0.9, color="#0f766e", width=2.0, label="v1")
+        >>> ax.arrow(1.5, 0.9, -0.6, 1.2, color="#d97706", width=2.0, label="v2")
+        >>> ax.format(xlim=(-0.5, 2.2), ylim=(-0.4, 2.5), xlabel="East ($x$)", ylabel="North ($y$)")
+        >>> ax.legend(loc="ul")
+        >>> fig.save("ax_arrow_vectors.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.arrow(self, x, y, dx, dy, **kwargs)
 
     def table(self, cellText: Any = None, **kwargs: Any) -> Axes:
-        """Render a tabular summary grid attached to the axes."""
+        r"""Render a clean tabular summary grid on this axes or in an attached panel.
+
+        Convenience method delegating to :func:`plotato.extra_plots.table`.
+
+        Parameters
+        ----------
+        cellText : sequence of sequence of Any or None, optional
+            2D row-major matrix of cell values rendered as strings inside the
+            table grid.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.table`, including
+            ``rowLabels``, ``colLabels``, ``cellColours``, ``loc``, and
+            ``fontsize``.
+
+        Returns
+        -------
+        Axes
+            The axes (or attached panel axes) containing the rendered table.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> cells = [["0.92", "8.4 ms"], ["0.95", "19.2 ms"]]
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.0)
+        >>> ax.table(cellText=cells, rowLabels=["Small", "Large"], colLabels=["F1", "Time"], loc="center")
+        >>> ax.format(title="Evaluation Table")
+        >>> fig.save("ax_table_eval.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.table(self, cellText=cellText, **kwargs)
 
     def specgram(self, x: Any, **kwargs: Any) -> Mappable:
-        """Plot a spectrogram of a 1D signal."""
+        r"""Compute and plot a short-time Fourier transform (STFT) spectrogram of ``x``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.specgram`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D time-series samples (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.specgram`,
+            including ``NFFT``, ``Fs``, ``noverlap``, ``window``, ``cmap``,
+            ``mode``, ``scale``, ``vmin``, ``vmax``, and ``colorbar``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapping handle for the rendered spectrogram mesh.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fs = 512.0
+        >>> t = np.arange(0.0, 2.0, 1.0 / fs)
+        >>> sig = np.sin(2.0 * np.pi * (15.0 + 50.0 * t) * t)
+        >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.8)
+        >>> ax.specgram(sig, NFFT=128, Fs=fs, noverlap=96, cmap="viridis")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Frequency ($f$, Hz)")
+        >>> fig.save("ax_specgram_chirp.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.specgram(self, x, **kwargs)
 
     def psd(self, x: Any, **kwargs: Any) -> Any:
-        """Plot the power spectral density of a 1D signal."""
+        r"""Plot the Welch power spectral density (dB) of a 1D signal ``x``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.psd`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D time-series samples (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.psd`, including
+            ``NFFT``, ``Fs``, ``noverlap``, ``window``, ``scale_by_freq``,
+            ``color``, ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(4)
+        >>> fs = 256.0
+        >>> t = np.arange(0.0, 4.0, 1.0 / fs)
+        >>> sig = np.sin(2.0 * np.pi * 22.0 * t) + 0.35 * rng.normal(size=t.size)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.psd(sig, NFFT=256, Fs=fs, noverlap=128, color="#1d4ed8")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="PSD ($S_{xx}$, dB/Hz)")
+        >>> fig.save("ax_psd_signal.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.psd(self, x, **kwargs)
 
     def csd(self, x: Any, y: Any, **kwargs: Any) -> Any:
-        """Plot the cross spectral density of two 1D signals."""
+        r"""Plot the Welch cross-spectral density magnitude (dB) between ``x`` and ``y``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.csd`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            First real-valued 1D time-series signal (flattened to float64).
+        y : 1D array-like
+            Second real-valued 1D time-series signal aligned with ``x``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.csd`, including
+            ``NFFT``, ``Fs``, ``noverlap``, ``window``, ``scale_by_freq``,
+            ``color``, ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(8)
+        >>> fs = 256.0
+        >>> t = np.arange(0.0, 4.0, 1.0 / fs)
+        >>> base = np.sin(2.0 * np.pi * 28.0 * t)
+        >>> x = base + 0.3 * rng.normal(size=t.size)
+        >>> y = 0.9 * base + 0.3 * rng.normal(size=t.size)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.csd(x, y, NFFT=256, Fs=fs, noverlap=128, color="#0f766e")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="CSD ($|S_{xy}|$, dB/Hz)")
+        >>> fig.save("ax_csd_signals.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.csd(self, x, y, **kwargs)
 
     def cohere(self, x: Any, y: Any, **kwargs: Any) -> Any:
-        """Plot the coherence between two 1D signals."""
+        r"""Plot the magnitude-squared coherence between two 1D signals ``x`` and ``y``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.cohere`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            First real-valued 1D time-series signal (flattened to float64).
+        y : 1D array-like
+            Second real-valued 1D time-series signal aligned with ``x``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.cohere`, including
+            ``NFFT``, ``Fs``, ``noverlap``, ``window``, ``color``,
+            ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(9)
+        >>> fs = 256.0
+        >>> t = np.arange(0.0, 6.0, 1.0 / fs)
+        >>> shared = np.sin(2.0 * np.pi * 25.0 * t)
+        >>> x = shared + 0.45 * rng.normal(size=t.size)
+        >>> y = np.roll(shared, 3) + 0.45 * rng.normal(size=t.size)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.cohere(x, y, NFFT=128, Fs=fs, noverlap=64, color="#7c3aed")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Coherence ($C_{xy}$)")
+        >>> fig.save("ax_cohere_signals.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.cohere(self, x, y, **kwargs)
 
     def acorr(self, x: Any, **kwargs: Any) -> Any:
-        """Plot the autocorrelation of a 1D signal."""
+        r"""Plot the autocorrelation of a 1D signal ``x`` across symmetric lags.
+
+        Convenience method delegating to :func:`plotato.extra_plots.acorr`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D sequence (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.acorr`, including
+            ``normed``, ``detrend``, ``usevlines``, ``maxlags``, ``color``,
+            ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(14)
+        >>> x = np.sin(np.linspace(0.0, 12.0 * np.pi, 180)) + 0.25 * rng.normal(size=180)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.acorr(x, detrend="mean", maxlags=16, color="#0f766e")
+        >>> ax.format(xlabel="Lag ($k$)", ylabel="Autocorrelation ($r_k$)")
+        >>> fig.save("ax_acorr_signal.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.acorr(self, x, **kwargs)
 
     def xcorr(self, x: Any, y: Any, **kwargs: Any) -> Any:
-        """Plot the cross-correlation between two 1D signals."""
+        r"""Plot the cross-correlation between two equal-length 1D signals ``x`` and ``y``.
+
+        Convenience method delegating to :func:`plotato.extra_plots.xcorr`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            First real-valued 1D input sequence (flattened to float64).
+        y : 1D array-like
+            Second real-valued 1D input sequence matching the length of ``x``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.xcorr`, including
+            ``normed``, ``detrend``, ``usevlines``, ``maxlags``, ``color``,
+            ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(16)
+        >>> u = rng.normal(size=160)
+        >>> v = np.roll(u, 5) + 0.35 * rng.normal(size=160)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.xcorr(u, v, detrend="mean", maxlags=15, color="#dc2626")
+        >>> ax.format(xlabel="Lag ($k$)", ylabel="Cross-correlation ($r_{xy}$)")
+        >>> fig.save("ax_xcorr_signals.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.xcorr(self, x, y, **kwargs)
 
     def magnitude_spectrum(self, x: Any, **kwargs: Any) -> Any:
-        """Plot the magnitude spectrum of a 1D signal."""
+        r"""Plot the FFT amplitude (magnitude) spectrum of a 1D signal ``x``.
+
+        Convenience method delegating to
+        :func:`plotato.extra_plots.magnitude_spectrum`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D time-series samples (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to
+            :func:`plotato.extra_plots.magnitude_spectrum`, including ``Fs``,
+            ``window``, ``pad_to``, ``sides``, ``color``, ``linewidth``, and
+            ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fs = 200.0
+        >>> t = np.arange(0.0, 2.0, 1.0 / fs)
+        >>> wave = np.sin(2.0 * np.pi * 16.0 * t) + 0.5 * np.sin(2.0 * np.pi * 44.0 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.magnitude_spectrum(wave, Fs=fs, color="#2563eb")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Magnitude ($|X(f)|$)")
+        >>> fig.save("ax_magnitude_spectrum.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.magnitude_spectrum(self, x, **kwargs)
 
     def phase_spectrum(self, x: Any, **kwargs: Any) -> Any:
-        """Plot the unwrapped phase spectrum of a 1D signal."""
+        r"""Plot the unwrapped FFT phase spectrum (radians) of a 1D signal ``x``.
+
+        Convenience method delegating to
+        :func:`plotato.extra_plots.phase_spectrum`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D time-series samples (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.phase_spectrum`,
+            including ``Fs``, ``window``, ``pad_to``, ``sides``, ``color``,
+            ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fs = 200.0
+        >>> t = np.arange(0.0, 1.5, 1.0 / fs)
+        >>> pulse = np.exp(-10.0 * (t - 0.4) ** 2) * np.cos(2.0 * np.pi * 20.0 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.phase_spectrum(pulse, Fs=fs, color="#0f766e")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Phase ($\\phi$, rad)")
+        >>> fig.save("ax_phase_spectrum.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.phase_spectrum(self, x, **kwargs)
 
     def angle_spectrum(self, x: Any, **kwargs: Any) -> Any:
-        """Plot the wrapped angle spectrum of a 1D signal."""
+        r"""Plot the wrapped FFT phase angle spectrum (radians in ``[-pi, pi]``) of ``x``.
+
+        Convenience method delegating to
+        :func:`plotato.extra_plots.angle_spectrum`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Real-valued 1D time-series samples (flattened internally to float64).
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.angle_spectrum`,
+            including ``Fs``, ``window``, ``pad_to``, ``sides``, ``color``,
+            ``linewidth``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fs = 200.0
+        >>> t = np.arange(0.0, 1.5, 1.0 / fs)
+        >>> pulse = np.exp(-12.0 * (t - 0.3) ** 2) * np.sin(2.0 * np.pi * 24.0 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.angle_spectrum(pulse, Fs=fs, color="#b45309")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Angle ($\\theta$, rad)")
+        >>> fig.save("ax_angle_spectrum.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.angle_spectrum(self, x, **kwargs)
 
     def correlation_to_angle(self, corr: Any) -> float | np.ndarray:
-        """Convert correlation coefficient(s) in `[-1, 1]` to angle(s) in radians."""
+        r"""Convert Pearson correlation coefficient(s) in ``[-1, 1]`` to Taylor polar angle(s).
+
+        Computes ``arccos(clip(corr, -1, 1))`` in radians for placing models on
+        a Taylor diagram.
+
+        Parameters
+        ----------
+        corr : float or array-like
+            Scalar correlation coefficient or array of correlation coefficients
+            (clipped to ``[-1.0, 1.0]`` before applying ``arccos``).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Corresponding polar angle(s) in radians in ``[0, pi]`` (returns a
+            Python ``float`` for scalar input and ``ndarray`` otherwise).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=2.8)
+        >>> r = np.linspace(-0.5, 1.0, 60)
+        >>> angles_deg = np.degrees(ax.correlation_to_angle(r))
+        >>> ax.plot(r, angles_deg, color="#1d4ed8", linewidth=1.8)
+        >>> ax.format(xlabel="Correlation ($r$)", ylabel="Polar angle ($\\theta$, deg)")
+        >>> fig.save("ax_correlation_to_angle.svg")
+        """
         arr = np.asarray(corr, dtype=np.float64)
         ang = np.arccos(np.clip(arr, -1.0, 1.0))
         if np.isscalar(corr):
@@ -3860,13 +5258,80 @@ class _Axes1DMixin:
         return ang
 
     def plot_corr(self, correlation: Any, stddev: Any, **kwargs: Any) -> Axes:
-        """Plot `(correlation, stddev)` curve/markers on a Taylor diagram axes."""
+        r"""Plot ``(correlation, stddev)`` curves or markers on a Taylor diagram axes.
+
+        Convenience method delegating to :func:`plotato.plot_types.plot_corr`.
+
+        Parameters
+        ----------
+        correlation : float or 1D array-like
+            Pearson correlation coefficient(s) in ``[-1, 1]`` matching
+            ``stddev``.
+        stddev : float or 1D array-like
+            Standard deviation value(s) defining radial distance from the
+            origin.
+        **kwargs : Any
+            Line and marker styling forwarded to
+            :func:`plotato.plot_types.plot_corr` (such as ``color``,
+            ``linestyle``, ``linewidth``, ``marker``, ``markersize``,
+            ``label``).
+
+        Returns
+        -------
+        Axes
+            Handle returned by :meth:`plot`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> r = np.array([0.75, 0.84, 0.91, 0.96])
+        >>> sd = np.array([1.30, 1.15, 1.04, 0.99])
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> ax.plot_corr(r, sd, color="#0f766e", linestyle="--", marker="o", label="Forecast")
+        >>> ax.format(xlabel="Standard deviation ($\\sigma_x$)", ylabel="Standard deviation ($\\sigma_y$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("ax_plot_corr_taylor.svg")
+        """
         return _plot_types.plot_corr(self, correlation, stddev, **kwargs)
 
     def scatter_corr(
         self, correlation: Any, stddev: Any, **kwargs: Any
     ) -> Mappable | Axes:
-        """Scatter `(correlation, stddev)` markers on a Taylor diagram axes."""
+        r"""Scatter ``(correlation, stddev)`` markers on a Taylor diagram axes.
+
+        Convenience method delegating to :func:`plotato.plot_types.scatter_corr`.
+
+        Parameters
+        ----------
+        correlation : float or 1D array-like
+            Pearson correlation coefficient(s) in ``[-1, 1]`` matching
+            ``stddev``.
+        stddev : float or 1D array-like
+            Standard deviation value(s) defining radial distance from the
+            origin.
+        **kwargs : Any
+            Scatter styling and color-mapping arguments forwarded to
+            :func:`plotato.plot_types.scatter_corr` (such as ``s``, ``c``,
+            ``cmap``, ``vmin``, ``vmax``, ``marker``, ``label``).
+
+        Returns
+        -------
+        Mappable or _ArtistHandle
+            Handle returned by :meth:`scatter`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> r = np.array([0.72, 0.81, 0.89, 0.94])
+        >>> sd = np.array([1.32, 1.18, 1.06, 0.97])
+        >>> rmse = np.array([0.85, 0.64, 0.45, 0.31])
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> ax.scatter_corr(r, sd, s=55.0, c=rmse, cmap="viridis", colorbar="r")
+        >>> ax.format(xlabel="Standard deviation ($\\sigma_x$)", ylabel="Standard deviation ($\\sigma_y$)")
+        >>> fig.save("ax_scatter_corr_taylor.svg")
+        """
         return _plot_types.scatter_corr(self, correlation, stddev, **kwargs)
 
     def stream_plot(
@@ -3893,43 +5358,52 @@ class _Axes1DMixin:
         auto_refresh: bool = False,
         refresh_hz: float = 60.0,
     ) -> StreamPlot:
-        """Create a fixed-capacity ring-buffer streaming telemetry plot on this axes.
+        r"""Create a fixed-capacity ring-buffer streaming telemetry plot on this axes.
+
+        Pre-allocates a ring buffer of ``capacity`` samples per channel in Rust
+        so high-rate streaming updates run with zero heap reallocation, optional
+        hysteresis y-autoscaling, and automatic MinMax or LTTB downsampling.
 
         Parameters
         ----------
         capacity : int, default 4096
             Fixed ring-buffer capacity (samples per channel). Memory is
             pre-allocated once with zero heap reallocation on steady-state pushes.
-        window : float, optional
-            Sliding X-axis window width in data units (for example seconds).
+        window : float or None, optional
+            Sliding x-axis window width in data units (for example seconds).
             Pass ``None`` to show all samples currently retained in the ring buffer.
         channels : int, default 1
-            Number of synchronized Y channels sharing the X ring buffer.
+            Number of synchronized y channels sharing the x ring buffer.
             Automatically inferred from ``labels`` or ``colors`` if longer.
-        label : str, optional
+        label : str or None, optional
             Legend label for a single-channel stream.
         labels : sequence of str or None, optional
             Per-channel legend labels for a multi-channel stream.
-        color : color-like, optional
-            Explicit color for a single-channel stream (defaults to active cycle).
-        colors : sequence of color-like, optional
+        color : str, tuple, or None, optional
+            Explicit color string or RGB/RGBA tuple for a single-channel stream
+            (defaults to the active property cycle).
+        colors : sequence of Any or None, optional
             Per-channel explicit colors for a multi-channel stream.
-        linewidth, lw : float, optional
+        linewidth : float or None, optional
             Line width in points (defaults to active theme line width).
-        linestyle, ls : str, optional
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        linestyle : str or None, optional
             Line style specification (for example ``'-'``, ``'--'``, ``':'``).
+        ls : str or None, optional
+            Short alias for ``linestyle``.
         alpha : float, default 1.0
             Line opacity in ``[0.0, 1.0]``.
         autoscale_y : bool, default True
-            Dynamically auto-range the Y-axis with padded hysteresis when ``ylim``
+            Dynamically auto-range the y-axis with padded hysteresis when ``ylim``
             is not fixed.
         y_pad : float, default 0.08
-            Fractional padding added above and below visible Y bounds.
+            Fractional padding added above and below visible y bounds.
         y_hysteresis : float, default 0.2
-            Hysteresis deadband in ``[0.0, 0.99]`` preventing Y-axis jitter on
+            Hysteresis deadband in ``[0.0, 0.99]`` preventing y-axis jitter on
             small oscillations so unchanged axes skip layout recalculation.
-        ylim : (float, float), optional
-            Explicit fixed Y-axis limits ``(ymin, ymax)``.
+        ylim : tuple of (float, float) or None, optional
+            Explicit fixed y-axis limits ``(ymin, ymax)``.
         downsample : {'minmax', 'lttb', 'none'}, default 'minmax'
             Automatic downsampling strategy applied when visible samples exceed
             ``max_points``.
@@ -3947,6 +5421,18 @@ class _Axes1DMixin:
             Streaming telemetry handle supporting ``append``, ``extend``,
             ``flush``, ``render_rgba``, ``render_png``, ``render_svg``,
             ``frame_delta``, and ``run_loop``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 5.0, 250)
+        >>> voltage = np.sin(2.0 * np.pi * 1.4 * t) * np.exp(-0.15 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.6)
+        >>> stream = ax.stream_plot(capacity=1024, window=5.0, color="#0f766e", label="Channel 1")
+        >>> stream.extend(t, voltage)
+        >>> ax.format(xlabel="Elapsed time ($t$, s)", ylabel="Voltage ($V$, mV)")
+        >>> fig.save("ax_stream_plot_telemetry.svg")
         """
         from .streaming import StreamPlot
 
