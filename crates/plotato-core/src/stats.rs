@@ -183,8 +183,7 @@ pub fn compute_histogram(
     HistogramResult { edges, counts }
 }
 
-pub fn compute_box_stats(values: &[f64]) -> BoxStats {
-    let sorted = clean_sorted(values);
+fn box_stats_sorted(sorted: &[f64]) -> BoxStats {
     if sorted.is_empty() {
         return BoxStats {
             min_whisker: 0.0,
@@ -197,9 +196,9 @@ pub fn compute_box_stats(values: &[f64]) -> BoxStats {
         };
     }
 
-    let q1 = percentile_sorted(&sorted, 0.25);
-    let median = percentile_sorted(&sorted, 0.50);
-    let q3 = percentile_sorted(&sorted, 0.75);
+    let q1 = percentile_sorted(sorted, 0.25);
+    let median = percentile_sorted(sorted, 0.50);
+    let q3 = percentile_sorted(sorted, 0.75);
     let iqr = q3 - q1;
     let lo_fence = q1 - 1.5 * iqr;
     let hi_fence = q3 + 1.5 * iqr;
@@ -234,8 +233,12 @@ pub fn compute_box_stats(values: &[f64]) -> BoxStats {
     }
 }
 
-pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
+pub fn compute_box_stats(values: &[f64]) -> BoxStats {
     let sorted = clean_sorted(values);
+    box_stats_sorted(&sorted)
+}
+
+fn kde_sorted(sorted: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     if sorted.is_empty() || n_points == 0 {
         return (Vec::new(), Vec::new());
     }
@@ -258,8 +261,8 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
         0.0
     };
 
-    let q1 = percentile_sorted(&sorted, 0.25);
-    let q3 = percentile_sorted(&sorted, 0.75);
+    let q1 = percentile_sorted(sorted, 0.25);
+    let q3 = percentile_sorted(sorted, 0.75);
     let iqr = q3 - q1;
 
     let scale = if iqr > 0.0 && std > 0.0 {
@@ -299,7 +302,7 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     let mut density = Vec::with_capacity(n_points);
     for &gx in &grid {
         let mut sum = 0.0;
-        for &v in &sorted {
+        for &v in sorted {
             let u = (gx - v) * inv_h;
             sum += (-0.5 * u * u).exp();
         }
@@ -309,9 +312,18 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     (grid, density)
 }
 
+pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
+    if n_points == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let sorted = clean_sorted(values);
+    kde_sorted(&sorted, n_points)
+}
+
 pub fn compute_violin_stats(values: &[f64], n_points: usize) -> ViolinStats {
-    let (grid, density) = compute_kde(values, n_points);
-    let box_stats = compute_box_stats(values);
+    let sorted = clean_sorted(values);
+    let (grid, density) = kde_sorted(&sorted, n_points);
+    let box_stats = box_stats_sorted(&sorted);
     ViolinStats {
         grid,
         density,
@@ -333,12 +345,15 @@ pub fn compute_contours(
     ncols: usize,
     levels: &[f64],
 ) -> Vec<ContourLevel> {
-    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols || levels.is_empty() {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Vec::new();
+    };
+    if nrows < 2 || ncols < 2 || z.len() != n_cells || levels.is_empty() {
         return Vec::new();
     }
 
     let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    let is_2d = x.len() == n_cells && y.len() == n_cells;
     if !is_1d && !is_2d {
         return Vec::new();
     }
@@ -906,17 +921,19 @@ pub fn compute_streamlines(
     ncols: usize,
     density: f64,
 ) -> Vec<Streamline> {
-    if nrows < 2 || ncols < 2 || u.len() != nrows * ncols || v.len() != nrows * ncols {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Vec::new();
+    };
+    if nrows < 2 || ncols < 2 || u.len() != n_cells || v.len() != n_cells {
         return Vec::new();
     }
 
-    let (xg, yg): (Vec<f64>, Vec<f64>) = if x.len() == ncols && y.len() == nrows {
-        (x.to_vec(), y.to_vec())
-    } else if x.len() == nrows * ncols && y.len() == nrows * ncols {
-        (
-            (0..ncols).map(|c| x[c]).collect(),
-            (0..nrows).map(|r| y[r * ncols]).collect(),
-        )
+    let yg_owned: Vec<f64>;
+    let (xg, yg): (&[f64], &[f64]) = if x.len() == ncols && y.len() == nrows {
+        (x, y)
+    } else if x.len() == n_cells && y.len() == n_cells {
+        yg_owned = (0..nrows).map(|r| y[r * ncols]).collect();
+        (&x[..ncols], &yg_owned)
     } else {
         return Vec::new();
     };
@@ -988,8 +1005,8 @@ pub fn compute_streamlines(
         if !px.is_finite() || !py.is_finite() || px < xmin || px > xmax || py < ymin || py > ymax {
             return None;
         }
-        let (c, tx) = find_cell(&xg, x_asc, px);
-        let (r, ty) = find_cell(&yg, y_asc, py);
+        let (c, tx) = find_cell(xg, x_asc, px);
+        let (r, ty) = find_cell(yg, y_asc, py);
         let i00 = r * ncols + c;
         let i10 = r * ncols + c + 1;
         let i01 = (r + 1) * ncols + c;
@@ -2438,5 +2455,126 @@ mod tests {
         assert_eq!(res[0].polylines.len(), 1);
         let poly = &res[0].polylines[0];
         assert!(pts_close(poly[0], *poly.last().unwrap(), 1e-12));
+    }
+
+    #[test]
+    fn contours_and_streamlines_reject_overflowing_and_mismatched_dimensions() {
+        let half = 1usize << (usize::BITS / 2);
+        // Product wraps to 0 in release mode if unchecked; must return empty cleanly without
+        // allocating or indexing out of bounds.
+        assert!(compute_contours(&[], &[], &[], half, half, &[0.5]).is_empty());
+        assert!(compute_contours(&[0.0, 1.0], &[0.0, 1.0], &[], usize::MAX, 2, &[0.5]).is_empty());
+        assert!(compute_streamlines(&[], &[], &[], &[], half, half, 1.0).is_empty());
+        assert!(
+            compute_streamlines(&[0.0, 1.0], &[0.0, 1.0], &[], &[], usize::MAX, 2, 1.0).is_empty()
+        );
+
+        // Mismatched lengths on small grids also return empty cleanly.
+        let coords = [0.0, 1.0, 2.0];
+        let short_grid = [0.0; 8];
+        let full_grid = [1.0; 9];
+        assert!(compute_contours(&coords, &coords, &short_grid, 3, 3, &[0.5]).is_empty());
+        assert!(compute_contours(&[0.0, 1.0], &coords, &full_grid, 3, 3, &[0.5]).is_empty());
+        assert!(
+            compute_streamlines(&coords, &coords, &short_grid, &full_grid, 3, 3, 1.0).is_empty()
+        );
+        assert!(
+            compute_streamlines(&coords, &coords, &full_grid, &short_grid, 3, 3, 1.0).is_empty()
+        );
+        assert!(
+            compute_streamlines(&[0.0, 1.0], &coords, &full_grid, &full_grid, 3, 3, 1.0).is_empty()
+        );
+    }
+
+    #[test]
+    fn violin_stats_matches_separate_kde_and_box_stats_across_edge_cases() {
+        let cases: &[(&[f64], usize)] = &[
+            (&[], 64),
+            (&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY], 32),
+            (&[4.25, 4.25, 4.25, f64::NAN], 16),
+            (&[7.0], 1),
+            (&[20.0, 1.0, 5.0, 3.0, 7.0, 2.0, 6.0, 4.0, f64::NAN], 0),
+            (&[20.0, 1.0, 5.0, 3.0, 7.0, 2.0, 6.0, 4.0, -15.0], 64),
+        ];
+
+        for &(vals, n_points) in cases {
+            let v = compute_violin_stats(vals, n_points);
+            let (grid, density) = compute_kde(vals, n_points);
+            let box_stats = compute_box_stats(vals);
+            assert_eq!(v.grid, grid);
+            assert_eq!(v.density, density);
+            assert_eq!(v.box_stats, box_stats);
+        }
+
+        // Verify zero sample count still computes full quartiles and fliers.
+        let v0 = compute_violin_stats(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 20.0], 0);
+        assert!(v0.grid.is_empty());
+        assert!(v0.density.is_empty());
+        assert_eq!(v0.box_stats.fliers, vec![20.0]);
+        assert!((v0.box_stats.median - 4.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn streamlines_borrowed_axes_ascending_descending_2d_parity_and_nonmonotone() {
+        let nx = 9;
+        let ny = 7;
+        let x_asc: Vec<f64> = (0..nx).map(|i| i as f64).collect();
+        let y_asc: Vec<f64> = (0..ny).map(|j| j as f64 * 0.5).collect();
+        let x_desc: Vec<f64> = x_asc.iter().copied().rev().collect();
+        let y_desc: Vec<f64> = y_asc.iter().copied().rev().collect();
+
+        let make_field = |xs: &[f64], ys: &[f64]| -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+            let mut x2 = Vec::with_capacity(xs.len() * ys.len());
+            let mut y2 = Vec::with_capacity(xs.len() * ys.len());
+            let mut u = Vec::with_capacity(xs.len() * ys.len());
+            let mut v = Vec::with_capacity(xs.len() * ys.len());
+            for &yv in ys {
+                for &xv in xs {
+                    x2.push(xv);
+                    y2.push(yv);
+                    u.push(1.0 + 0.1 * yv);
+                    v.push(0.25 * (xv - 4.0));
+                }
+            }
+            (x2, y2, u, v)
+        };
+
+        // Ascending 1D vs 2D exact parity
+        let (x2_a, y2_a, u_a, v_a) = make_field(&x_asc, &y_asc);
+        let s1_a = compute_streamlines(&x_asc, &y_asc, &u_a, &v_a, ny, nx, 0.5);
+        let s2_a = compute_streamlines(&x2_a, &y2_a, &u_a, &v_a, ny, nx, 0.5);
+        assert!(!s1_a.is_empty());
+        assert_eq!(s1_a, s2_a);
+
+        // Descending 1D vs 2D exact parity, and floating-point agreement with ascending axes
+        let (x2_d, y2_d, u_d, v_d) = make_field(&x_desc, &y_desc);
+        let s1_d = compute_streamlines(&x_desc, &y_desc, &u_d, &v_d, ny, nx, 0.5);
+        let s2_d = compute_streamlines(&x2_d, &y2_d, &u_d, &v_d, ny, nx, 0.5);
+        assert!(!s1_d.is_empty());
+        assert_eq!(s1_d, s2_d);
+        assert_eq!(s1_d.len(), s1_a.len());
+        for (ld, la) in s1_d.iter().zip(s1_a.iter()) {
+            assert_eq!(ld.points.len(), la.points.len());
+            assert_eq!(ld.speeds.len(), la.speeds.len());
+            for (pd, pa) in ld.points.iter().zip(la.points.iter()) {
+                assert!((pd[0] - pa[0]).abs() < 1e-12 && (pd[1] - pa[1]).abs() < 1e-12);
+            }
+            for (&sd, &sa) in ld.speeds.iter().zip(la.speeds.iter()) {
+                assert!((sd - sa).abs() < 1e-12);
+            }
+        }
+
+        // Non-monotone and duplicate axes rejected on both 1D and 2D grids
+        let x_bad = [0.0, 2.0, 1.0];
+        let y_ok = [0.0, 1.0, 2.0];
+        let x_dup = [0.0, 1.0, 1.0];
+        let u_small = [1.0; 9];
+        let v_small = [0.5; 9];
+        assert!(compute_streamlines(&x_bad, &y_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        assert!(compute_streamlines(&y_ok, &x_bad, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        assert!(compute_streamlines(&x_dup, &y_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        let x2_bad = [0.0, 2.0, 1.0, 0.0, 2.0, 1.0, 0.0, 2.0, 1.0];
+        let y2_ok = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
+        assert!(compute_streamlines(&x2_bad, &y2_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
     }
 }
