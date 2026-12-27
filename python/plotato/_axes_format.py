@@ -1273,6 +1273,7 @@ class _AxesFormatMixin:
         eff_corr_ticks = _parse_taylor_corr_ticks(
             corr_ticks if corr_ticks is not None else corrlocator
         )
+        _std_max = extra_format_kwargs.get("std_max")
         has_taylor_kwargs = any(
             v is not None
             for v in (
@@ -1282,6 +1283,7 @@ class _AxesFormatMixin:
                 rlim,
                 rmin,
                 rmax,
+                _std_max,
                 eff_corr_ticks,
                 thetaunit,
                 corrlabel,
@@ -1300,6 +1302,8 @@ class _AxesFormatMixin:
                     new_std_max = float(rlim[1])
                 elif rmax is not None:
                     new_std_max = float(rmax)
+                elif _std_max is not None:
+                    new_std_max = float(_std_max)
                 self._handle.configure_taylor(
                     self._id,
                     quadrant=eff_quadrant,

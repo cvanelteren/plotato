@@ -1532,6 +1532,9 @@ def show_fonts(
     """Inspect installed system fonts (via `fc-list` or fallback) and showcase text & mathtext."""
     installed = _discover_system_fonts()
     installed_low = {f.lower(): f for f in installed}
+    include = kwargs.pop("include", None)
+    if not fonts and include is not None:
+        fonts = (include,) if isinstance(include, str) else tuple(include)
 
     if fonts:
         selected = [

@@ -340,6 +340,7 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     latmin: float | None
     lonmax: float | None
     lonmin: float | None
+    std_max: float | None
     text_mode: Literal["mathtext", "typst", "plain"] | str | None
     typst_preamble: str | None
 
@@ -499,6 +500,7 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     rlim: tuple[float, float] | None
     rmin: float | None
     rmax: float | None
+    std_max: float | None
     r0: float | None
     rlines: Any
     rlabelpos: float | None
