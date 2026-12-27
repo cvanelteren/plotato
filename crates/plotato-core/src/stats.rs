@@ -333,12 +333,15 @@ pub fn compute_contours(
     ncols: usize,
     levels: &[f64],
 ) -> Vec<ContourLevel> {
-    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols || levels.is_empty() {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Vec::new();
+    };
+    if nrows < 2 || ncols < 2 || z.len() != n_cells || levels.is_empty() {
         return Vec::new();
     }
 
     let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    let is_2d = x.len() == n_cells && y.len() == n_cells;
     if !is_1d && !is_2d {
         return Vec::new();
     }
@@ -906,13 +909,16 @@ pub fn compute_streamlines(
     ncols: usize,
     density: f64,
 ) -> Vec<Streamline> {
-    if nrows < 2 || ncols < 2 || u.len() != nrows * ncols || v.len() != nrows * ncols {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Vec::new();
+    };
+    if nrows < 2 || ncols < 2 || u.len() != n_cells || v.len() != n_cells {
         return Vec::new();
     }
 
     let (xg, yg): (Vec<f64>, Vec<f64>) = if x.len() == ncols && y.len() == nrows {
         (x.to_vec(), y.to_vec())
-    } else if x.len() == nrows * ncols && y.len() == nrows * ncols {
+    } else if x.len() == n_cells && y.len() == n_cells {
         (
             (0..ncols).map(|c| x[c]).collect(),
             (0..nrows).map(|r| y[r * ncols]).collect(),
@@ -2438,5 +2444,34 @@ mod tests {
         assert_eq!(res[0].polylines.len(), 1);
         let poly = &res[0].polylines[0];
         assert!(pts_close(poly[0], *poly.last().unwrap(), 1e-12));
+    }
+
+    #[test]
+    fn contours_and_streamlines_reject_overflowing_and_mismatched_dimensions() {
+        let half = 1usize << (usize::BITS / 2);
+        // Product wraps to 0 in release mode if unchecked; must return empty cleanly without
+        // allocating or indexing out of bounds.
+        assert!(compute_contours(&[], &[], &[], half, half, &[0.5]).is_empty());
+        assert!(compute_contours(&[0.0, 1.0], &[0.0, 1.0], &[], usize::MAX, 2, &[0.5]).is_empty());
+        assert!(compute_streamlines(&[], &[], &[], &[], half, half, 1.0).is_empty());
+        assert!(
+            compute_streamlines(&[0.0, 1.0], &[0.0, 1.0], &[], &[], usize::MAX, 2, 1.0).is_empty()
+        );
+
+        // Mismatched lengths on small grids also return empty cleanly.
+        let coords = [0.0, 1.0, 2.0];
+        let short_grid = [0.0; 8];
+        let full_grid = [1.0; 9];
+        assert!(compute_contours(&coords, &coords, &short_grid, 3, 3, &[0.5]).is_empty());
+        assert!(compute_contours(&[0.0, 1.0], &coords, &full_grid, 3, 3, &[0.5]).is_empty());
+        assert!(
+            compute_streamlines(&coords, &coords, &short_grid, &full_grid, 3, 3, 1.0).is_empty()
+        );
+        assert!(
+            compute_streamlines(&coords, &coords, &full_grid, &short_grid, 3, 3, 1.0).is_empty()
+        );
+        assert!(
+            compute_streamlines(&[0.0, 1.0], &coords, &full_grid, &full_grid, 3, 3, 1.0).is_empty()
+        );
     }
 }
