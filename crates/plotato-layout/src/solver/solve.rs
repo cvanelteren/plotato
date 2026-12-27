@@ -1040,8 +1040,29 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     );
 
     // 11. Build AxesLayout for every axes
+    assert_eq!(
+        x_ticks_all.len(),
+        n_axes,
+        "x_ticks_all length must match axes count"
+    );
+    assert_eq!(
+        y_ticks_all.len(),
+        n_axes,
+        "y_ticks_all length must match axes count"
+    );
+    assert_eq!(
+        z_ticks_all.len(),
+        n_axes,
+        "z_ticks_all length must match axes count"
+    );
     let mut axes_layouts = Vec::with_capacity(n_axes);
-    for (i, ax) in spec.axes.iter().enumerate() {
+    for (i, ((ax, x_ticks), (y_ticks, z_ticks))) in spec
+        .axes
+        .iter()
+        .zip(x_ticks_all)
+        .zip(y_ticks_all.into_iter().zip(z_ticks_all))
+        .enumerate()
+    {
         let c_start = ax.cell.col;
         let c_end = ax.cell.col + ax.cell.colspan - 1;
         let r_start = ax.cell.row;
@@ -1468,7 +1489,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 && panel.axes.config.y_locator.is_none()
                 && same_y_bounds
             {
-                p_axes.y_ticks = y_ticks_all[i].clone();
+                p_axes.y_ticks = y_ticks.clone();
             }
             if matches!(panel.side, Side::Top | Side::Bottom)
                 && panel.share
@@ -1476,7 +1497,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 && panel.axes.config.x_locator.is_none()
                 && same_x_bounds
             {
-                p_axes.x_ticks = x_ticks_all[i].clone();
+                p_axes.x_ticks = x_ticks.clone();
             }
 
             if panel.side == Side::Left && panel.share {
@@ -1664,9 +1685,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             x_bounds: rb.x_bounds,
             y_bounds: rb.y_bounds,
             z_bounds: rb.z_bounds,
-            x_ticks: x_ticks_all[i].clone(),
-            y_ticks: y_ticks_all[i].clone(),
-            z_ticks: z_ticks_all[i].clone(),
+            x_ticks,
+            y_ticks,
+            z_ticks,
             show_x_ticklabels: eff_show_x_ticklabels,
             show_y_ticklabels: eff_show_y_ticklabels,
             title,
