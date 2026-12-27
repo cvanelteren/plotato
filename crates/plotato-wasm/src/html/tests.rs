@@ -296,15 +296,15 @@ fn embed_html_includes_touch_controls_multitouch_pinch_and_iife_invocation() {
         INTERACTIVE_JS.trim_start().starts_with(
             "window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {"
         ),
-        "embed.js must define idempotent window.__plotatoInitEmbed"
+        "INTERACTIVE_JS must define idempotent window.__plotatoInitEmbed"
     );
     assert!(
         INTERACTIVE_JS.contains("window.__plotatoEmbedQueue"),
-        "embed.js must drain window.__plotatoEmbedQueue for runtime-last embeds"
+        "INTERACTIVE_JS must drain window.__plotatoEmbedQueue for runtime-last embeds"
     );
     assert!(
         INTERACTIVE_JS.contains("plotatoEmbedInit"),
-        "embed.js must guard against duplicate initialization listeners"
+        "INTERACTIVE_JS must guard against duplicate initialization listeners"
     );
 
     for (label, html) in [("2D", &embed2d), ("3D", &embed3d)] {

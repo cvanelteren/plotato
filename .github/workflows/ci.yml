@@ -149,7 +149,20 @@ jobs:
         run: python3 scripts/check_docstrings.py
       - name: Check embedded JS syntax (node --check)
         run: |
-          node --check crates/plotato-wasm/src/embed.js
+          EMBED_FRAGMENTS=(
+            crates/plotato-wasm/src/embed_core.js
+            crates/plotato-wasm/src/embed_brush.js
+            crates/plotato-wasm/src/embed_scales.js
+            crates/plotato-wasm/src/embed_ticks.js
+            crates/plotato-wasm/src/embed_2d.js
+            crates/plotato-wasm/src/embed_2d_gestures.js
+            crates/plotato-wasm/src/embed_3d.js
+            crates/plotato-wasm/src/embed_3d_input.js
+            crates/plotato-wasm/src/embed_export.js
+          )
+          cat "${EMBED_FRAGMENTS[@]}" | node --check
+          { cat "${EMBED_FRAGMENTS[@]}"; printf '\n'; cat crates/plotato-wasm/src/embed_controls.js; } | node --check
+          node --check crates/plotato-wasm/src/embed_controls.js
           node --check packages/plotato-wasm/src/index.js
 
   # ---------------------------------------------------------------------------
