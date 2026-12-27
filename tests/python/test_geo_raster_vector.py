@@ -772,8 +772,9 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
             raise ImportError("pyproj blocked for test")
         return real_import(name, *args, **kwargs)
 
-    # 1. Built-in projected CRS (EPSG:32631) is detected as non-geographic, and exotic
-    #    projected CRS (EPSG:2154 Lambert-93) raises a clear ValueError when pyproj is unavailable.
+    # 1. Built-in projected CRS (EPSG:32631, EPSG:2154, EPSG:5070) are detected as non-geographic,
+    #    and exotic projected CRS (EPSG:2056 Swiss Oblique Mercator) raises a clear ValueError
+    #    when pyproj is unavailable.
     da_utm = xr.DataArray(
         np.ones((8, 8), dtype=np.float64),
         dims=("y", "x"),
@@ -788,8 +789,7 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
     assert meta_utm["is_geographic"] is False
     assert meta_utm["source_crs"] == "EPSG:32631"
 
-    # Projected WKT containing nested GEOGCS["WGS 84"] must ALSO be detected as projected
-    # and unknown projected EPSG:2154 must NOT falsely match Geographic!
+    # Built-in regional projected CRSs (EPSG:2154 Lambert-93, EPSG:5070 CONUS Albers) resolve natively
     lcc_wkt = (
         'PROJCS["RGF93 / Lambert-93",GEOGCS["WGS 84",DATUM["WGS_1984"],'
         'AUTHORITY["EPSG","4326"]],PROJECTION["Lambert_Conformal_Conic_2SP"],AUTHORITY["EPSG","2154"]]'
@@ -797,31 +797,55 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
     da_lcc = da_utm.assign_coords(spatial_ref=((), 0, {"crs_wkt": lcc_wkt}))
     meta_lcc = detect_xarray_geo_metadata(da_lcc)
     assert meta_lcc["is_geographic"] is False
-    assert meta_lcc["source_crs"] is None
+    assert meta_lcc["source_crs"] == "EPSG:2154"
+
+    da_albers = da_utm.assign_coords(spatial_ref=((), 0, {"crs": "EPSG:5070"}))
+    meta_albers = detect_xarray_geo_metadata(da_albers)
+    assert meta_albers["is_geographic"] is False
+    assert meta_albers["source_crs"] == "EPSG:5070"
+
+    # Projected WKT containing nested GEOGCS["WGS 84"] must ALSO be detected as projected
+    # and unknown projected EPSG:2056 must NOT falsely match Geographic!
+    swiss_wkt = (
+        'PROJCS["CH1903+ / LV95",GEOGCS["WGS 84",DATUM["WGS_1984"],'
+        'AUTHORITY["EPSG","4326"]],PROJECTION["Hotine_Oblique_Mercator_Azimuth_Center"],'
+        'AUTHORITY["EPSG","2056"]]'
+    )
+    da_swiss = da_utm.assign_coords(spatial_ref=((), 0, {"crs_wkt": swiss_wkt}))
+    meta_swiss = detect_xarray_geo_metadata(da_swiss)
+    assert meta_swiss["is_geographic"] is False
+    assert meta_swiss["source_crs"] is None
 
     monkeypatch.setattr(builtins, "__import__", _block_pyproj)
     monkeypatch.delitem(__import__("sys").modules, "pyproj", raising=False)
 
     fig, ax = plt.subplots(proj="robinson")
-    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
-        ax.geo_raster(da_lcc)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2056"):
+        ax.geo_raster(da_swiss)
 
-    # 2. Exotic projected GeoTIFF (EPSG:2154) rejected cleanly without pyproj in both loaders
-    lcc_tif = _write_projected_or_rotated_geotiff(
-        tmp_path / "lcc2154.tif", projected_epsg=2154
+    # 2. Exotic projected GeoTIFF (EPSG:2056) rejected cleanly without pyproj in both loaders
+    swiss_tif = _write_projected_or_rotated_geotiff(
+        tmp_path / "swiss2056.tif", projected_epsg=2056
     )
-    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
-        load_geotiff(lcc_tif, prefer_rasterio=False)
-    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
-        load_geotiff(lcc_tif, prefer_rasterio=True)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2056"):
+        load_geotiff(swiss_tif, prefer_rasterio=False)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2056"):
+        load_geotiff(swiss_tif, prefer_rasterio=True)
 
-    # 3. Built-in UTM 31N and rotated GeoTIFF now load natively even with pyproj blocked!
+    # 3. Built-in UTM 31N, Lambert-93 (EPSG:2154), and rotated GeoTIFF load natively with pyproj blocked!
     utm_tif = _write_projected_or_rotated_geotiff(
         tmp_path / "utm31n.tif", projected_epsg=32631
     )
     arr_utm, _, meta_u = load_geotiff(utm_tif, prefer_rasterio=False)
     assert arr_utm.shape == (8, 8)
     assert meta_u["source_crs"] == "EPSG:32631"
+
+    lcc_tif = _write_projected_or_rotated_geotiff(
+        tmp_path / "lcc2154.tif", projected_epsg=2154
+    )
+    arr_lcc, _, meta_l = load_geotiff(lcc_tif, prefer_rasterio=False)
+    assert arr_lcc.shape == (8, 8)
+    assert meta_l["source_crs"] == "EPSG:2154"
 
     rot_tif = _write_projected_or_rotated_geotiff(
         tmp_path / "rotated.tif", rotated_affine=True
@@ -833,17 +857,17 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
     assert meta_rot_rio["is_rotated"] is True
     assert meta_rot_rio["affine"] is not None
 
-    # 4. Exotic projected Shapefile (.prj EPSG:2154) rejected cleanly when pyproj unavailable
-    shp_path = _write_synthetic_shapefile(tmp_path / "lcc_shapes")
-    shp_path.with_suffix(".prj").write_text(lcc_wkt, encoding="utf-8")
+    # 4. Exotic projected Shapefile (.prj EPSG:2056) rejected cleanly when pyproj unavailable
+    shp_path = _write_synthetic_shapefile(tmp_path / "swiss_shapes")
+    shp_path.with_suffix(".prj").write_text(swiss_wkt, encoding="utf-8")
     with pytest.raises(ValueError, match="pyproj|projected CRS"):
         load_shapefile(shp_path)
 
-    # 5. Exotic projected GeoParquet (EPSG:2154) rejected cleanly when pyproj unavailable
+    # 5. Exotic projected GeoParquet (EPSG:2056) rejected cleanly when pyproj unavailable
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    pq_lcc = tmp_path / "lcc.geoparquet"
+    pq_swiss = tmp_path / "swiss.geoparquet"
     geo_meta = {
         "version": "1.0.0",
         "primary_column": "geometry",
@@ -852,8 +876,8 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
                 "encoding": "WKB",
                 "crs": {
                     "type": "ProjectedCRS",
-                    "name": "RGF93 / Lambert-93",
-                    "id": {"authority": "EPSG", "code": 2154},
+                    "name": "CH1903+ / LV95",
+                    "id": {"authority": "EPSG", "code": 2056},
                 },
             }
         },
@@ -863,11 +887,11 @@ def test_projected_crs_and_rotated_tiff_rejected_cleanly(
         metadata={b"geo": json.dumps(geo_meta).encode("utf-8")},
     )
     pq.write_table(
-        pa.table({"geometry": [_wkb_point(648235.88, 6862268.36)]}, schema=schema),
-        pq_lcc,
+        pa.table({"geometry": [_wkb_point(2_600_000.0, 1_200_000.0)]}, schema=schema),
+        pq_swiss,
     )
-    with pytest.raises(ValueError, match="pyproj|projected CRS|2154"):
-        load_geoparquet(pq_lcc)
+    with pytest.raises(ValueError, match="pyproj|projected CRS|2056"):
+        load_geoparquet(pq_swiss)
 
 
 def test_antimeridian_lon_179_minus179_and_xarray_explicit_coords_no_double_flip() -> (

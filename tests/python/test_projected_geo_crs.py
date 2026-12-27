@@ -605,63 +605,79 @@ def test_exotic_crs_pyproj_fallback_works_and_errors_cleanly_without_pyproj(
     pyproj = pytest.importorskip("pyproj")
     CRS, Transformer = pyproj.CRS, pyproj.Transformer
 
-    # 1. With pyproj installed: EPSG:2154 (Lambert-93 France) raster & vector work accurately!
-    t_fwd = Transformer.from_crs("EPSG:4326", "EPSG:2154", always_xy=True)
-    t_inv = Transformer.from_crs("EPSG:2154", "EPSG:4326", always_xy=True)
-    paris_x, paris_y = t_fwd.transform(2.294481, 48.858370)
+    # 1. With pyproj installed: EPSG:2056 (CH1903+ / LV95 Switzerland) raster & vector work accurately!
+    t_fwd = Transformer.from_crs("EPSG:4326", "EPSG:2056", always_xy=True)
+    t_inv = Transformer.from_crs("EPSG:2056", "EPSG:4326", always_xy=True)
+    bern_x, bern_y = t_fwd.transform(7.4474, 46.9480)
 
-    # Vector fallback (Shapefile in EPSG:2154)
-    lcc_wkt = CRS.from_epsg(2154).to_wkt()
-    shp_lcc = _write_point_shapefile(
-        tmp_path / "paris_lcc2154", [(paris_x, paris_y)], lcc_wkt
+    # Vector fallback (Shapefile in EPSG:2056)
+    swiss_wkt = CRS.from_epsg(2056).to_wkt()
+    shp_swiss = _write_point_shapefile(
+        tmp_path / "bern_lv95", [(bern_x, bern_y)], swiss_wkt
     )
-    fc = load_shapefile(shp_lcc)
+    fc = load_shapefile(shp_swiss)
     lon, lat = fc["features"][0]["geometry"]["coordinates"]
-    assert abs(lon - 2.294481) < 1e-4
-    assert abs(lat - 48.858370) < 1e-4
+    assert abs(lon - 7.4474) < 1e-4
+    assert abs(lat - 46.9480) < 1e-4
 
-    # Raster fallback (GeoTIFF in EPSG:2154)
+    # Raster fallback (GeoTIFF in EPSG:2056)
     rows, cols = 24, 24
-    ext_lcc = (
-        paris_x - 150_000.0,
-        paris_x + 150_000.0,
-        paris_y - 150_000.0,
-        paris_y + 150_000.0,
+    ext_swiss = (
+        bern_x - 80_000.0,
+        bern_x + 80_000.0,
+        bern_y - 80_000.0,
+        bern_y + 80_000.0,
     )
-    xs = np.linspace(ext_lcc[0], ext_lcc[1], cols)
-    ys = np.linspace(ext_lcc[3], ext_lcc[2], rows)
+    xs = np.linspace(ext_swiss[0], ext_swiss[1], cols)
+    ys = np.linspace(ext_swiss[3], ext_swiss[2], rows)
     xx, yy = np.meshgrid(xs, ys)
     lons_g, lats_g = t_inv.transform(xx, yy)
-    field_lcc = (np.asarray(lats_g) + 0.1 * np.asarray(lons_g)).astype(np.float32)
-    tif_lcc = _write_geotiff(
-        tmp_path / "france_lcc2154.tif", field_lcc, epsg=2154, extent=ext_lcc
+    field_swiss = (np.asarray(lats_g) + 0.1 * np.asarray(lons_g)).astype(np.float32)
+    tif_swiss = _write_geotiff(
+        tmp_path / "swiss_lv95.tif", field_swiss, epsg=2056, extent=ext_swiss
     )
 
     fig, ax = plt.subplots(proj="plate_carree", figsize=(4.0, 3.0))
-    ax.format(lonlim=(-1.0, 6.0), latlim=(46.5, 51.0), coast=False, grid=False)
-    ax.geo_raster(tif_lcc, out_shape=(60, 80))
+    ax.format(lonlim=(5.5, 9.5), latlim=(45.5, 48.5), coast=False, grid=False)
+    ax.geo_raster(tif_swiss, out_shape=(60, 80))
     spec = json.loads(fig._handle.to_json())
     vals = np.asarray(
         spec["axes"][0]["series"][0]["GeoRaster"]["values"], dtype=np.float64
     ).reshape(60, 80)
-    c_p = int(((2.294481 - (-1.0)) / 7.0) * 80)
-    r_p = int(((51.0 - 48.858370) / 4.5) * 60)
-    assert np.isfinite(vals[r_p, c_p])
-    assert abs(vals[r_p, c_p] - (48.858370 + 0.1 * 2.294481)) < 0.3
+    c_b = int(((7.4474 - 5.5) / 4.0) * 80)
+    r_b = int(((48.5 - 46.9480) / 3.0) * 60)
+    assert np.isfinite(vals[r_b, c_b])
+    assert abs(vals[r_b, c_b] - (46.9480 + 0.1 * 7.4474)) < 0.3
 
-    # 2. Without pyproj: EPSG:2154 and EPSG:5070 raise clear ValueError suggesting `pip install pyproj`
+    # 2. Without pyproj: exotic EPSG:2056 raises clear ValueError suggesting `pip install pyproj`,
+    #    while built-in regional CRSs (EPSG:2154, EPSG:5070) now reproject natively in pure Rust!
     _block_pyproj(monkeypatch)
     with pytest.raises(ValueError, match="pip install pyproj"):
-        load_shapefile(shp_lcc)
+        load_shapefile(shp_swiss)
     with pytest.raises(ValueError, match="pip install pyproj"):
-        reproject_coords_to_wgs84([0.0], [0.0], "EPSG:5070")
+        reproject_coords_to_wgs84([bern_x], [bern_y], "EPSG:2056")
     fig2, ax2 = plt.subplots(proj="plate_carree")
     with pytest.raises(ValueError, match="pip install pyproj"):
-        ax2.geo_raster(tif_lcc)
+        ax2.geo_raster(tif_swiss)
     with pytest.raises(ValueError, match="pip install pyproj"):
         load_geo_vector(
-            {"type": "Point", "coordinates": [paris_x, paris_y]}, crs="EPSG:2154"
+            {"type": "Point", "coordinates": [bern_x, bern_y]}, crs="EPSG:2056"
         )
+
+    # Native pure-Rust reprojection without pyproj for EPSG:2154 (Paris) and EPSG:5070 (Kansas)
+    paris_fc = load_geo_vector(
+        {"type": "Point", "coordinates": [652_469.022710, 6_862_035.259422]},
+        crs="EPSG:2154",
+    )
+    p_lon, p_lat = paris_fc["features"][0]["geometry"]["coordinates"]
+    assert abs(p_lon - 2.3522) < 1e-4
+    assert abs(p_lat - 48.8566) < 1e-4
+
+    k_lons, k_lats = reproject_coords_to_wgs84(
+        [-213_089.885977], [1_779_029.171275], "EPSG:5070"
+    )
+    assert abs(k_lons[0] - (-98.4842)) < 1e-4
+    assert abs(k_lats[0] - 39.0119) < 1e-4
 
 
 # ─────────────────────────────────────────────────────────────────────────────
