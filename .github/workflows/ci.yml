@@ -52,6 +52,8 @@ jobs:
               - 'crates/*/Cargo.toml'
               - 'pyproject.toml'
               - 'julia/Project.toml'
+              - 'r/DESCRIPTION'
+              - 'packages/plotato-wasm/package.json'
               - 'CITATION.cff'
               - 'README.md'
               - 'website/package.json'
@@ -290,17 +292,13 @@ jobs:
         run: npm --prefix packages/plotato-wasm test
 
   # ---------------------------------------------------------------------------
-  # 2. Python PyO3 bindings & UltraPlot compatibility suite
+  # 2a. Build cp310-abi3 wheel ONCE & run plotato-py Rust unit tests
   # ---------------------------------------------------------------------------
-  python:
-    name: Python bindings & pytest (${{ matrix.python-version }})
+  python-wheel:
+    name: Build Python cp310-abi3 wheel & plotato-py Rust tests
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v7
       - name: Install Linux system fonts & Vulkan software GPU
@@ -312,26 +310,87 @@ jobs:
             fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: typst-community/setup-typst@v5
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install build & test dependencies
+          python-version: "3.12"
+      - name: Install maturin
         run: |
           python -m pip install --upgrade pip
-          python -m pip install maturin pytest pytest-xdist numpy scipy pyarrow pillow pandas xarray networkx pint matplotlib astropy cftime IPython
-      - name: Build & install plotato Python extension
+          python -m pip install maturin
+      - name: Build single cp310-abi3 release wheel
         run: |
           maturin build --release --interpreter "$(which python)" --out dist
-          python -m pip install --force-reinstall dist/plotato-*.whl
+          ls -lh dist/
       - name: Run plotato-py Rust unit tests
-        if: runner.os == 'Linux'
         run: |
           PY_BIN="$(which python)"
           PY_LIB="$(python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")"
           PYO3_PYTHON="$PY_BIN" LD_LIBRARY_PATH="$PY_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" cargo test -p plotato-py --lib
+      - name: Upload cp310-abi3 wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plotato-abi3-wheel
+          path: dist/plotato-*.whl
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # 2b. Python PyO3 bindings & UltraPlot compatibility suite (reuses abi3 wheel)
+  # ---------------------------------------------------------------------------
+  python:
+    name: Python bindings & pytest (${{ matrix.python-version }}${{ matrix.install-optional && ' + optional deps' || '' }})
+    needs: [changes, python-wheel]
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.10"
+            install-optional: false
+          - python-version: "3.12"
+            install-optional: true
+          - python-version: "3.13"
+            install-optional: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system fonts & Vulkan software GPU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core
+      - uses: typst-community/setup-typst@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Download cp310-abi3 wheel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: plotato-abi3-wheel
+          path: dist
+      - name: Install abi3 wheel and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          WHEEL="$(ls dist/plotato-*.whl | head -n 1)"
+          if [ "${{ matrix.install-optional }}" = "true" ]; then
+            python -m pip install --force-reinstall "${WHEEL}[test,test-optional]"
+          else
+            python -m pip install --force-reinstall "${WHEEL}[test]"
+          fi
       - name: Run Python test suite (fail on unexpected Plotato deprecations)
-        run: pytest -n auto tests/python/ -W error::plotato.PlotatoDeprecationWarning -q
+        run: |
+          pytest -n auto tests/python/ -W error::plotato.PlotatoDeprecationWarning --junitxml=pytest-results.xml -q
+          if [ "${{ matrix.install-optional }}" = "true" ]; then
+            python -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse("pytest-results.xml").getroot()
+          skipped = sum(int(ts.attrib.get("skipped", 0)) for ts in ([root] if root.tag == "testsuite" else root.findall("testsuite")))
+          print(f"Optional-deps leg skipped tests: {skipped} (cap: 20)")
+          if skipped > 20:
+              sys.exit(f"ERROR: Too many skipped tests ({skipped} > 20) in optional-deps leg!")
+          '
+          fi
       - name: Verify API reference docs & explorer slugs stay in sync
         run: python website/scripts/generate_api_index.py --check
       - name: Verify 4-language API parity (Rust, Python, C99 FFI, Julia)

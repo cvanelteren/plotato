@@ -19,6 +19,8 @@ def _copy_manifests(dst: Path) -> None:
         "CITATION.cff",
         "README.md",
         "julia/Project.toml",
+        "r/DESCRIPTION",
+        "packages/plotato-wasm/package.json",
         "website/package.json",
         "website/scripts/sync_citation.py",
     ]:
@@ -35,14 +37,15 @@ def _copy_manifests(dst: Path) -> None:
 
 
 def test_repo_manifests_are_in_sync() -> None:
-    proc = subprocess.run(
-        [sys.executable, str(SCRIPT), "check"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 0, proc.stderr + proc.stdout
-    assert "Version check PASSED" in proc.stdout
+    for flag in ("check", "--check"):
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), flag],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, proc.stderr + proc.stdout
+        assert "Version check PASSED" in proc.stdout
 
 
 def test_check_fails_on_tag_mismatch() -> None:
@@ -77,6 +80,54 @@ def test_bump_updates_all_manifests_and_passes_check(tmp_path: Path) -> None:
     )
     assert bump.returncode == 0, bump.stderr + bump.stdout
     assert "all" in bump.stdout and "0.9.1" in bump.stdout
+    assert "Version: 0.9.1" in (tmp_path / "r" / "DESCRIPTION").read_text(
+        encoding="utf-8"
+    )
+    assert '"version": "0.9.1"' in (
+        tmp_path / "packages" / "plotato-wasm" / "package.json"
+    ).read_text(encoding="utf-8")
+
+    # Drift r/DESCRIPTION and verify check catches it
+    r_desc = tmp_path / "r" / "DESCRIPTION"
+    r_desc_orig = r_desc.read_text(encoding="utf-8")
+    r_desc.write_text(r_desc_orig.replace("0.9.1", "0.9.0", 1), encoding="utf-8")
+    r_check = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--root",
+            str(tmp_path),
+            "check",
+            "--tag",
+            "v0.9.1",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert r_check.returncode != 0
+    assert "r/DESCRIPTION" in r_check.stderr
+    r_desc.write_text(r_desc_orig, encoding="utf-8")
+
+    # Drift packages/plotato-wasm/package.json and verify check catches it
+    wasm_pkg = tmp_path / "packages" / "plotato-wasm" / "package.json"
+    wasm_orig = wasm_pkg.read_text(encoding="utf-8")
+    wasm_pkg.write_text(wasm_orig.replace("0.9.1", "0.9.0", 1), encoding="utf-8")
+    wasm_check = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--root",
+            str(tmp_path),
+            "--check",
+            "--tag",
+            "v0.9.1",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert wasm_check.returncode != 0
+    assert "packages/plotato-wasm/package.json" in wasm_check.stderr
+    wasm_pkg.write_text(wasm_orig, encoding="utf-8")
 
     # Drift one manifest and verify check catches it
     py_toml = tmp_path / "pyproject.toml"

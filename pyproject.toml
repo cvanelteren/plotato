@@ -17,6 +17,28 @@ dependencies = [
 ]
 keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "rust", "ultraplot"]
 
+[project.optional-dependencies]
+test = [
+    "pytest>=7.4",
+    "pytest-xdist>=3.5",
+    "scipy",
+    "pyarrow",
+    "pillow",
+    "pandas",
+    "xarray",
+    "networkx",
+    "pint",
+    "matplotlib",
+    "astropy",
+    "cftime",
+    "IPython",
+]
+test-optional = [
+    "polars",
+    "duckdb",
+    "pyproj",
+]
+
 [project.scripts]
 plotato-mcp = "plotato.codemode:main"
 
