@@ -547,6 +547,11 @@ impl SourceMapper {
             return None;
         }
         let compute_bbox = || -> Option<(f64, f64, f64, f64)> {
+            // Geostationary full-disk / limb scans may have off-Earth corners, so skip
+            // the heuristic edge-sampled bbox filter and evaluate the exact O(1) projection.
+            if matches!(source_crs, InputCrs::Geostationary { .. }) {
+                return None;
+            }
             let b = source_raster_wgs84_bounds(src_rows, src_cols, extent, source_crs, affine)?;
             // Skip bbox optimization if near poles or crossing antimeridian
             if b.lat_min < -84.0 || b.lat_max > 84.0 || (b.lon_max - b.lon_min) > 170.0 {
@@ -632,6 +637,9 @@ impl SourceMapper {
                             .or_else(|| {
                                 inv.xy_to_uv(sx - WEB_MERCATOR_WORLD_WIDTH, sy, src_rows, src_cols)
                             })
+                    } else if matches!(crs, InputCrs::RotatedPole { .. }) {
+                        inv.xy_to_uv(sx + 360.0, sy, src_rows, src_cols)
+                            .or_else(|| inv.xy_to_uv(sx - 360.0, sy, src_rows, src_cols))
                     } else {
                         None
                     }
