@@ -66,9 +66,117 @@ def resolve_delegated(name: str, member: Any) -> Any:
 def clean_annotation(ann: Any) -> str:
     if ann is inspect.Parameter.empty or ann is inspect.Signature.empty:
         return ""
+    if not isinstance(ann, str):
+        import types
+        from typing import Union, get_args, get_origin
+
+        alias_entries: list[tuple[Any, str]] | None = getattr(
+            clean_annotation, "_typing_alias_entries", None
+        )
+        if alias_entries is None:
+            canonical_aliases = (
+                "ArrayLike",
+                "DataKeyOrArray",
+                "DataContainer",
+                "ColorLike",
+                "ColorSequence",
+                "RGBColor",
+                "RGBAColor",
+                "ColormapLike",
+                "CycleLike",
+                "NormLike",
+                "ScaleLike",
+                "BoundsLike",
+                "SizeLike",
+                "AlphaLike",
+                "LevelsLike",
+                "LabelLike",
+                "GuidePlacement",
+                "TransformLike",
+                "LocatorLike",
+                "FormatterLike",
+                "UpSetMembershipsLike",
+                "LineStyleLike",
+                "LineStyleName",
+                "DashTuple",
+                "MarkerLike",
+                "MarkerName",
+                "ScalarValue",
+                "NumericScalar",
+                "AxisLimit",
+                "LegendLoc",
+                "PanelSide",
+                "TitleLoc",
+                "AbcLoc",
+                "TickDir",
+                "ExtendKind",
+                "StepWhere",
+                "OrientationKind",
+                "ViolinSide",
+                "BackendName",
+                "BasemapName",
+                "ScalebarUnits",
+                "StabilityKind",
+                "ScaleName",
+                "GeoProjectionName",
+                "ProjectionName",
+            )
+            alias_entries = []
+            try:
+                from plotato import _typing as _pt
+
+                seen_vals: list[Any] = []
+                for alias_name in canonical_aliases:
+                    val = getattr(_pt, alias_name, None)
+                    if val is None:
+                        continue
+                    if isinstance(val, type) and val in (int, float, str, bool, bytes):
+                        continue
+                    if any(val == prev for prev in seen_vals):
+                        continue
+                    seen_vals.append(val)
+                    alias_entries.append((val, alias_name))
+            except ImportError:
+                pass
+            clean_annotation._typing_alias_entries = alias_entries  # type: ignore[attr-defined]
+
+        def _match_alias(obj: Any) -> str | None:
+            for val, alias_name in alias_entries:
+                try:
+                    if obj is val or obj == val:
+                        return alias_name
+                except TypeError:
+                    continue
+            origin = get_origin(obj)
+            if origin in (Union, types.UnionType):
+                args = get_args(obj)
+                non_none = [a for a in args if a is not type(None)]
+                if non_none and len(non_none) < len(args):
+                    if len(non_none) == 1:
+                        inner = _match_alias(non_none[0])
+                        if inner is not None:
+                            return f"{inner} | None"
+                    else:
+                        reconstructed = non_none[0]
+                        for item in non_none[1:]:
+                            reconstructed = reconstructed | item
+                        inner = _match_alias(reconstructed)
+                        if inner is not None:
+                            return f"{inner} | None"
+            return None
+
+        matched = _match_alias(ann)
+        if matched is not None:
+            return matched
+
     s = str(ann)
     s = re.sub(r"<class '([^']+)'>", r"\1", s)
-    s = s.replace("typing.", "").replace("collections.abc.", "")
+    s = (
+        s.replace("plotato._typing.", "")
+        .replace("plotato.typing.", "")
+        .replace("typing.", "")
+        .replace("collections.abc.", "")
+    )
     s = s.strip("'\"")
     if len(s) > 64:
         s = s[:61].rstrip() + "..."

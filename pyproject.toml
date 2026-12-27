@@ -59,3 +59,17 @@ module-name = "plotato._plotato"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
+
+[tool.pyright]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
+include = ["python/plotato", "tests/python/test_typing_ergonomics.py"]
+extraPaths = ["python"]
+reportMissingImports = "warning"
+
+[tool.mypy]
+python_version = "3.10"
+mypy_path = "python"
+follow_imports = "silent"
+ignore_missing_imports = true
+no_implicit_optional = true
