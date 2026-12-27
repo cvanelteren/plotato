@@ -199,6 +199,10 @@ if TYPE_CHECKING:
         FacetGrid as FacetGrid,
         facet as facet,
     )
+    from ._grammar import (
+        Grammar as Grammar,
+        grammar as grammar,
+    )
     from .figure import (
         AlbersEqualArea as AlbersEqualArea,
         AxesGrid as AxesGrid,
@@ -590,6 +594,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Declarative faceting
     "FacetGrid": (".facet", "FacetGrid"),
     "facet": (".facet", "facet"),
+    "Grammar": ("._grammar", "Grammar"),
+    "grammar": ("._grammar", "grammar"),
     # Figure, projections, & top-level helpers
     "AlbersEqualArea": (".figure", "AlbersEqualArea"),
     "AxesGrid": (".figure", "AxesGrid"),
@@ -857,6 +863,8 @@ __all__ = [
     "ComposeGroup",
     "facet",
     "FacetGrid",
+    "grammar",
+    "Grammar",
     "legend",
     "close",
     "embed_html_runtime_js",

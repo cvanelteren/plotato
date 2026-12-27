@@ -4,6 +4,7 @@ members = [
     "crates/plotato-style",
     "crates/plotato-geo",
     "crates/plotato-core",
+    "crates/plotato-grammar",
     "crates/plotato-layout",
     "crates/plotato-export-svg",
     "crates/plotato-export-pdf",
@@ -20,6 +21,7 @@ default-members = [
     "crates/plotato-style",
     "crates/plotato-geo",
     "crates/plotato-core",
+    "crates/plotato-grammar",
     "crates/plotato-layout",
     "crates/plotato-export-svg",
     "crates/plotato-export-pdf",
@@ -43,6 +45,7 @@ readme = "README.md"
 plotato-style = { version = "0.6.0", path = "crates/plotato-style" }
 plotato-geo = { version = "0.6.0", path = "crates/plotato-geo" }
 plotato-core = { version = "0.6.0", path = "crates/plotato-core" }
+plotato-grammar = { version = "0.6.0", path = "crates/plotato-grammar" }
 plotato-layout = { version = "0.6.0", path = "crates/plotato-layout" }
 plotato-export-svg = { version = "0.6.0", path = "crates/plotato-export-svg" }
 plotato-export-pdf = { version = "0.6.0", path = "crates/plotato-export-pdf" }
