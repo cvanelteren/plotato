@@ -928,13 +928,12 @@ pub fn compute_streamlines(
         return Vec::new();
     }
 
-    let (xg, yg): (Vec<f64>, Vec<f64>) = if x.len() == ncols && y.len() == nrows {
-        (x.to_vec(), y.to_vec())
+    let yg_owned: Vec<f64>;
+    let (xg, yg): (&[f64], &[f64]) = if x.len() == ncols && y.len() == nrows {
+        (x, y)
     } else if x.len() == n_cells && y.len() == n_cells {
-        (
-            (0..ncols).map(|c| x[c]).collect(),
-            (0..nrows).map(|r| y[r * ncols]).collect(),
-        )
+        yg_owned = (0..nrows).map(|r| y[r * ncols]).collect();
+        (&x[..ncols], &yg_owned)
     } else {
         return Vec::new();
     };
@@ -1006,8 +1005,8 @@ pub fn compute_streamlines(
         if !px.is_finite() || !py.is_finite() || px < xmin || px > xmax || py < ymin || py > ymax {
             return None;
         }
-        let (c, tx) = find_cell(&xg, x_asc, px);
-        let (r, ty) = find_cell(&yg, y_asc, py);
+        let (c, tx) = find_cell(xg, x_asc, px);
+        let (r, ty) = find_cell(yg, y_asc, py);
         let i00 = r * ncols + c;
         let i10 = r * ncols + c + 1;
         let i01 = (r + 1) * ncols + c;
@@ -2513,5 +2512,69 @@ mod tests {
         assert!(v0.density.is_empty());
         assert_eq!(v0.box_stats.fliers, vec![20.0]);
         assert!((v0.box_stats.median - 4.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn streamlines_borrowed_axes_ascending_descending_2d_parity_and_nonmonotone() {
+        let nx = 9;
+        let ny = 7;
+        let x_asc: Vec<f64> = (0..nx).map(|i| i as f64).collect();
+        let y_asc: Vec<f64> = (0..ny).map(|j| j as f64 * 0.5).collect();
+        let x_desc: Vec<f64> = x_asc.iter().copied().rev().collect();
+        let y_desc: Vec<f64> = y_asc.iter().copied().rev().collect();
+
+        let make_field = |xs: &[f64], ys: &[f64]| -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+            let mut x2 = Vec::with_capacity(xs.len() * ys.len());
+            let mut y2 = Vec::with_capacity(xs.len() * ys.len());
+            let mut u = Vec::with_capacity(xs.len() * ys.len());
+            let mut v = Vec::with_capacity(xs.len() * ys.len());
+            for &yv in ys {
+                for &xv in xs {
+                    x2.push(xv);
+                    y2.push(yv);
+                    u.push(1.0 + 0.1 * yv);
+                    v.push(0.25 * (xv - 4.0));
+                }
+            }
+            (x2, y2, u, v)
+        };
+
+        // Ascending 1D vs 2D exact parity
+        let (x2_a, y2_a, u_a, v_a) = make_field(&x_asc, &y_asc);
+        let s1_a = compute_streamlines(&x_asc, &y_asc, &u_a, &v_a, ny, nx, 0.5);
+        let s2_a = compute_streamlines(&x2_a, &y2_a, &u_a, &v_a, ny, nx, 0.5);
+        assert!(!s1_a.is_empty());
+        assert_eq!(s1_a, s2_a);
+
+        // Descending 1D vs 2D exact parity, and floating-point agreement with ascending axes
+        let (x2_d, y2_d, u_d, v_d) = make_field(&x_desc, &y_desc);
+        let s1_d = compute_streamlines(&x_desc, &y_desc, &u_d, &v_d, ny, nx, 0.5);
+        let s2_d = compute_streamlines(&x2_d, &y2_d, &u_d, &v_d, ny, nx, 0.5);
+        assert!(!s1_d.is_empty());
+        assert_eq!(s1_d, s2_d);
+        assert_eq!(s1_d.len(), s1_a.len());
+        for (ld, la) in s1_d.iter().zip(s1_a.iter()) {
+            assert_eq!(ld.points.len(), la.points.len());
+            assert_eq!(ld.speeds.len(), la.speeds.len());
+            for (pd, pa) in ld.points.iter().zip(la.points.iter()) {
+                assert!((pd[0] - pa[0]).abs() < 1e-12 && (pd[1] - pa[1]).abs() < 1e-12);
+            }
+            for (&sd, &sa) in ld.speeds.iter().zip(la.speeds.iter()) {
+                assert!((sd - sa).abs() < 1e-12);
+            }
+        }
+
+        // Non-monotone and duplicate axes rejected on both 1D and 2D grids
+        let x_bad = [0.0, 2.0, 1.0];
+        let y_ok = [0.0, 1.0, 2.0];
+        let x_dup = [0.0, 1.0, 1.0];
+        let u_small = [1.0; 9];
+        let v_small = [0.5; 9];
+        assert!(compute_streamlines(&x_bad, &y_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        assert!(compute_streamlines(&y_ok, &x_bad, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        assert!(compute_streamlines(&x_dup, &y_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
+        let x2_bad = [0.0, 2.0, 1.0, 0.0, 2.0, 1.0, 0.0, 2.0, 1.0];
+        let y2_ok = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
+        assert!(compute_streamlines(&x2_bad, &y2_ok, &u_small, &v_small, 3, 3, 0.5).is_empty());
     }
 }
