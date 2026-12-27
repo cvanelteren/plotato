@@ -10,6 +10,8 @@ use crate::spec::{AxesSpec, BoxGroupData, SeriesSpec, ViolinGroupData, ViolinSid
 use crate::stats::compute_dodged_offsets;
 use plotato_style::{Color, HatchPattern, MarkerShape, Theme};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
+use std::collections::VecDeque;
 
 /// Configuration for a native categorical beeswarm scatter plot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -209,6 +211,21 @@ fn splitmix64_next(state: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// Compare two beeswarm offset candidates using the exact Clarke-Eklund tie-breaking order:
+/// smallest `|c|`, then preferred side (`c * side_pref >= 0.0`), then `total_cmp`.
+#[inline]
+fn is_better_beeswarm_candidate(cand: f64, best: f64, side_pref: f64) -> bool {
+    match cand.abs().total_cmp(&best.abs()) {
+        Ordering::Less => true,
+        Ordering::Greater => false,
+        Ordering::Equal => {
+            let pa = if cand * side_pref >= 0.0 { 0u8 } else { 1u8 };
+            let pb = if best * side_pref >= 0.0 { 0u8 } else { 1u8 };
+            pa.cmp(&pb).then_with(|| cand.total_cmp(&best)) == Ordering::Less
+        }
+    }
+}
+
 /// Compute deterministic Clarke-Eklund collision-avoiding swarm offsets using explicit
 /// elliptical separation radii `(rx, ry)` in `(offset, value)` space.
 ///
@@ -221,6 +238,10 @@ pub fn compute_beeswarm_offsets_elliptical(
     ry: f64,
     seed: u64,
 ) -> Vec<f64> {
+    const COLLISION_THRESH: f64 = 1.0 - 1e-6;
+    const MAX_X_BUCKETS: usize = 1024;
+    const GRID_N: usize = 25;
+
     let n = values.len();
     let mut offsets = vec![0.0_f64; n];
     if n == 0 {
@@ -256,95 +277,233 @@ pub fn compute_beeswarm_offsets_elliptical(
     // Deterministic ascending order by value, breaking exact ties by original index.
     finite.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
 
+    // Spatial x-buckets covering `[-half_w, half_w]` with bucket width strictly >= `rx_eff`.
+    // Any active point colliding with candidate `c` (|c - oj| < rx_eff) MUST lie in
+    // bucket `b(c) - 1`, `b(c)`, or `b(c) + 1`.
+    let span_x = 2.0 * half_w;
+    let bucket_w = (rx_eff * 1.000_001).max(span_x / MAX_X_BUCKETS as f64);
+    let inv_bucket_w = 1.0 / bucket_w;
+    let num_buckets = ((span_x * inv_bucket_w).ceil() as usize).clamp(1, MAX_X_BUCKETS);
+    let bucket_idx = |x: f64| -> usize {
+        let idx = ((x + half_w) * inv_bucket_w).floor() as isize;
+        idx.clamp(0, (num_buckets - 1) as isize) as usize
+    };
+
+    let mut x_buckets: Vec<VecDeque<usize>> = vec![VecDeque::new(); num_buckets];
     let mut placed_val: Vec<f64> = Vec::with_capacity(finite.len());
     let mut placed_off: Vec<f64> = Vec::with_capacity(finite.len());
-    let mut cands: Vec<f64> = Vec::new();
+    let mut placed_bucket: Vec<usize> = Vec::with_capacity(finite.len());
+    let mut fast_forbidden: Vec<(f64, f64)> = Vec::new();
+    let mut fast_merged: Vec<(f64, f64)> = Vec::new();
     let mut rng_state = seed ^ 0xa076_1d64_78bd_642f;
     let mut win_start = 0usize;
+    let cand_scale = rx_eff * 1.02;
+    let center_bucket = bucket_idx(0.0);
+    let max_center_dist = center_bucket.max(num_buckets - 1 - center_bucket);
 
     for &(orig_idx, vi) in &finite {
-        // Advance sliding window past already-placed points further than `ry_eff` below `vi`.
+        // Advance sliding y-window past already-placed points further than `ry_eff` below `vi`.
         while win_start < placed_val.len() && (vi - placed_val[win_start]).abs() >= ry_eff {
+            let b = placed_bucket[win_start];
+            let popped = x_buckets[b].pop_front();
+            debug_assert_eq!(popped, Some(win_start));
             win_start += 1;
         }
 
-        let best = if win_start == placed_val.len() {
+        let collides_at =
+            |c: f64, buckets: &[VecDeque<usize>], p_val: &[f64], p_off: &[f64]| -> bool {
+                let b = bucket_idx(c);
+                let b_lo = b.saturating_sub(1);
+                let b_hi = (b + 1).min(num_buckets - 1);
+                for bucket in &buckets[b_lo..=b_hi] {
+                    for &j in bucket.iter().rev() {
+                        let dy = (vi - p_val[j]) / ry_eff;
+                        let dy2 = dy * dy;
+                        if dy2 >= COLLISION_THRESH {
+                            // Bucket is ordered by ascending `p_val`, so earlier entries have >= dy.
+                            break;
+                        }
+                        let dx = (c - p_off[j]) / rx_eff;
+                        if dx * dx + dy2 < COLLISION_THRESH {
+                            return true;
+                        }
+                    }
+                }
+                false
+            };
+
+        let win_len = placed_val.len() - win_start;
+        let best = if win_len == 0 {
             0.0
         } else {
-            cands.clear();
-            cands.push(0.0);
-            for j in win_start..placed_val.len() {
-                let dv = (vi - placed_val[j]).abs();
-                let dy_norm = dv / ry_eff;
-                let rem = (1.0 - dy_norm * dy_norm).max(0.0).sqrt() * (rx_eff * 1.02);
-                let oj = placed_off[j];
-                cands.push(oj + rem);
-                cands.push(oj - rem);
-            }
-
+            // Advance deterministic PRNG identically for every non-empty window.
             let side_pref = if (splitmix64_next(&mut rng_state) & 1) == 0 {
                 1.0
             } else {
                 -1.0
             };
 
-            cands.sort_by(|a, b| {
-                a.abs().total_cmp(&b.abs()).then_with(|| {
-                    let pa = if *a * side_pref >= 0.0 { 0u8 } else { 1u8 };
-                    let pb = if *b * side_pref >= 0.0 { 0u8 } else { 1u8 };
-                    pa.cmp(&pb).then_with(|| a.total_cmp(b))
-                })
-            });
-
-            let mut chosen: Option<f64> = None;
-            for &c in &cands {
-                if c.abs() > half_w {
-                    continue;
-                }
-                let mut ok = true;
-                for j in win_start..placed_val.len() {
-                    let dx = (c - placed_off[j]) / rx_eff;
-                    let dy = (vi - placed_val[j]) / ry_eff;
-                    if dx * dx + dy * dy < 1.0 - 1e-6 {
-                        ok = false;
-                        break;
-                    }
-                }
-                if ok {
-                    chosen = Some(c);
-                    break;
-                }
-            }
-
-            chosen.unwrap_or_else(|| {
-                // Dense-cluster fallback: pick the position across `[-half_w, half_w]`
-                // maximizing the minimum normalized squared distance to neighbors.
-                const GRID_N: usize = 25;
-                let mut best_c = 0.0;
-                let mut best_min_d2 = f64::NEG_INFINITY;
-                for k in 0..GRID_N {
-                    let frac = k as f64 / (GRID_N - 1) as f64;
-                    let c = -half_w + frac * (2.0 * half_w);
-                    let mut min_d2 = f64::INFINITY;
-                    for j in win_start..placed_val.len() {
-                        let dx = (c - placed_off[j]) / rx_eff;
-                        let dy = (vi - placed_val[j]) / ry_eff;
-                        let d2 = dx * dx + dy * dy;
-                        if d2 < min_d2 {
-                            min_d2 = d2;
+            if !collides_at(0.0, &x_buckets, &placed_val, &placed_off) {
+                0.0
+            } else {
+                // When the active window is dense, build a compact conservative forbidden-interval
+                // union from the most recent points (smallest `dy`, widest forbidden span) per bucket.
+                // This detects fully saturated rows in O(num_buckets) without scanning the full window.
+                fast_merged.clear();
+                let mut fully_blocked = false;
+                if win_len > num_buckets {
+                    fast_forbidden.clear();
+                    for bucket in &x_buckets {
+                        for &j in bucket.iter().rev().take(2) {
+                            let dy_norm = (vi - placed_val[j]).abs() / ry_eff;
+                            let dy2 = dy_norm * dy_norm;
+                            if dy2 >= COLLISION_THRESH {
+                                break;
+                            }
+                            let fdx = (COLLISION_THRESH - dy2).sqrt() * rx_eff * (1.0 - 1e-9);
+                            if fdx > 0.0 {
+                                let oj = placed_off[j];
+                                fast_forbidden.push((oj - fdx, oj + fdx));
+                            }
                         }
                     }
-                    if min_d2 > best_min_d2 {
-                        best_min_d2 = min_d2;
-                        best_c = c;
+                    fast_forbidden.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    for &(l, r) in &fast_forbidden {
+                        if let Some(last) = fast_merged.last_mut()
+                            && l <= last.1
+                        {
+                            if r > last.1 {
+                                last.1 = r;
+                            }
+                        } else {
+                            fast_merged.push((l, r));
+                        }
+                    }
+                    fully_blocked = fast_merged.iter().any(|&(l, r)| l < -half_w && r > half_w);
+                }
+
+                let mut chosen: Option<f64> = None;
+
+                if !fully_blocked {
+                    // Outward bucket ring sweep from `x = 0.0`: finds the exact minimum-|c|
+                    // collision-free tangent candidate and stops as soon as no unvisited bucket
+                    // can possibly generate a candidate closer to 0.0.
+                    for dist in 0..=max_center_dist {
+                        let left_b = (dist <= center_bucket).then(|| center_bucket - dist);
+                        let right_b = (dist > 0 && center_bucket + dist < num_buckets)
+                            .then(|| center_bucket + dist);
+                        for b_opt in [left_b, right_b] {
+                            let Some(bi) = b_opt else { continue };
+                            for &j in x_buckets[bi].iter().rev() {
+                                let dv = (vi - placed_val[j]).abs();
+                                let dy_norm = dv / ry_eff;
+                                let rem = (1.0 - dy_norm * dy_norm).max(0.0).sqrt() * cand_scale;
+                                let oj = placed_off[j];
+                                for c in [oj + rem, oj - rem] {
+                                    if c.abs() > half_w {
+                                        continue;
+                                    }
+                                    if let Some(best_c) = chosen
+                                        && !is_better_beeswarm_candidate(c, best_c, side_pref)
+                                    {
+                                        continue;
+                                    }
+                                    if !fast_merged.is_empty() {
+                                        let pos = fast_merged.partition_point(|&(l, _)| l < c);
+                                        if pos > 0 && c < fast_merged[pos - 1].1 {
+                                            continue;
+                                        }
+                                    }
+                                    if !collides_at(c, &x_buckets, &placed_val, &placed_off) {
+                                        chosen = Some(c);
+                                    }
+                                }
+                            }
+                        }
+
+                        if let Some(best_c) = chosen {
+                            let left_bound = if dist < center_bucket {
+                                let left_hi = -half_w + ((center_bucket - dist) as f64) * bucket_w;
+                                (-left_hi).max(0.0)
+                            } else {
+                                f64::INFINITY
+                            };
+                            let right_bound = if center_bucket + dist + 1 < num_buckets {
+                                let right_lo =
+                                    -half_w + ((center_bucket + dist + 1) as f64) * bucket_w;
+                                right_lo.max(0.0)
+                            } else {
+                                f64::INFINITY
+                            };
+                            let min_unvisited_oj = left_bound.min(right_bound);
+                            if best_c.abs() < min_unvisited_oj - cand_scale - 1e-9 * rx_eff {
+                                break;
+                            }
+                        }
                     }
                 }
-                best_c
-            })
+
+                chosen.unwrap_or_else(|| {
+                    // Dense-cluster fallback: pick the position across `[-half_w, half_w]`
+                    // maximizing the minimum normalized squared distance to active neighbors,
+                    // using outward spatial bucket search with monotonicity and alpha-beta pruning.
+                    let mut best_c = 0.0;
+                    let mut best_min_d2 = f64::NEG_INFINITY;
+                    for k in 0..GRID_N {
+                        let frac = k as f64 / (GRID_N - 1) as f64;
+                        let c = -half_w + frac * span_x;
+                        let b = bucket_idx(c);
+                        let max_dist = b.max(num_buckets - 1 - b);
+                        let mut min_d2 = f64::INFINITY;
+                        let mut pruned = false;
+
+                        'rings: for dist in 0..=max_dist {
+                            if dist >= 1 {
+                                let min_dx = ((dist - 1) as f64 * bucket_w * (1.0 - 1e-9)) / rx_eff;
+                                if min_dx * min_dx >= min_d2 {
+                                    break 'rings;
+                                }
+                            }
+                            let left_b = (dist <= b).then(|| b - dist);
+                            let right_b = (dist > 0 && b + dist < num_buckets).then(|| b + dist);
+                            for b_opt in [left_b, right_b] {
+                                let Some(bi) = b_opt else { continue };
+                                for &j in x_buckets[bi].iter().rev() {
+                                    let dy = (vi - placed_val[j]) / ry_eff;
+                                    let dy2 = dy * dy;
+                                    if dy2 >= min_d2 {
+                                        // Ascending `placed_val` means all earlier points have >= dy2.
+                                        break;
+                                    }
+                                    let dx = (c - placed_off[j]) / rx_eff;
+                                    let d2 = dx * dx + dy2;
+                                    if d2 < min_d2 {
+                                        min_d2 = d2;
+                                        if min_d2 <= best_min_d2 {
+                                            pruned = true;
+                                            break 'rings;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if !pruned && min_d2 > best_min_d2 {
+                            best_min_d2 = min_d2;
+                            best_c = c;
+                        }
+                    }
+                    best_c
+                })
+            }
         };
 
+        let pt_idx = placed_val.len();
+        let b = bucket_idx(best);
         placed_val.push(vi);
         placed_off.push(best);
+        placed_bucket.push(b);
+        x_buckets[b].push_back(pt_idx);
         offsets[orig_idx] = best;
     }
 
@@ -818,6 +977,181 @@ mod tests {
         assert!((offs[2] - offs[3]).abs() > 0.05);
         assert!((offs[2] - offs[6]).abs() > 0.05);
         assert!((offs[3] - offs[6]).abs() > 0.05);
+    }
+
+    #[test]
+    fn beeswarm_3000_points_zero_overlap_and_deterministic() {
+        // Deterministic pseudo-Gaussian values (3,000 points) via Box-Muller on SplitMix64.
+        let mut st = 0x1234_5678_9abc_def0_u64;
+        let mut vals = Vec::with_capacity(3000);
+        while vals.len() < 3000 {
+            let u1 = ((splitmix64_next(&mut st) >> 11) as f64 + 1.0) / ((1u64 << 53) as f64 + 1.0);
+            let u2 = (splitmix64_next(&mut st) >> 11) as f64 / (1u64 << 53) as f64;
+            let r = (-2.0 * u1.ln()).sqrt();
+            let theta = std::f64::consts::TAU * u2;
+            vals.push(r * theta.cos());
+            if vals.len() < 3000 {
+                vals.push(r * theta.sin());
+            }
+        }
+
+        let half_w = 0.4;
+        let rx = 0.008;
+        let ry = 0.05;
+        let offs = compute_beeswarm_offsets_elliptical(&vals, half_w, rx, ry, 42);
+        let offs2 = compute_beeswarm_offsets_elliptical(&vals, half_w, rx, ry, 42);
+        assert_eq!(offs, offs2, "3,000-point beeswarm must be deterministic");
+        assert_eq!(offs.len(), 3000);
+        for &o in &offs {
+            assert!(o.is_finite());
+            assert!(o.abs() <= half_w + 1e-12);
+        }
+
+        // Verify zero overlapping pairs across all 3,000 points via sorted y-window sweep.
+        let mut order: Vec<usize> = (0..vals.len()).collect();
+        order.sort_by(|&a, &b| vals[a].total_cmp(&vals[b]));
+        for a_pos in 0..order.len() {
+            let ia = order[a_pos];
+            for &ib in &order[(a_pos + 1)..] {
+                let dy = (vals[ib] - vals[ia]) / ry;
+                if dy >= 1.0 {
+                    break;
+                }
+                let dx = (offs[ib] - offs[ia]) / rx;
+                let d2 = dx * dx + dy * dy;
+                assert!(
+                    d2 >= 1.0 - 1e-6,
+                    "overlapping pair ({ia}, {ib}): d2={d2:.9} < 1-1e-6"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn beeswarm_spatial_buckets_match_quadratic_reference_exactly() {
+        fn reference_beeswarm(
+            values: &[f64],
+            half_w: f64,
+            rx_eff: f64,
+            ry_eff: f64,
+            seed: u64,
+        ) -> Vec<f64> {
+            let mut offsets = vec![0.0_f64; values.len()];
+            let mut finite: Vec<(usize, f64)> = values
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|&(_, v)| v.is_finite())
+                .collect();
+            finite.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+            let mut placed_val: Vec<f64> = Vec::with_capacity(finite.len());
+            let mut placed_off: Vec<f64> = Vec::with_capacity(finite.len());
+            let mut cands: Vec<f64> = Vec::new();
+            let mut rng_state = seed ^ 0xa076_1d64_78bd_642f;
+            let mut win_start = 0usize;
+
+            for &(orig_idx, vi) in &finite {
+                while win_start < placed_val.len() && (vi - placed_val[win_start]).abs() >= ry_eff {
+                    win_start += 1;
+                }
+                let best = if win_start == placed_val.len() {
+                    0.0
+                } else {
+                    cands.clear();
+                    cands.push(0.0);
+                    for j in win_start..placed_val.len() {
+                        let dv = (vi - placed_val[j]).abs();
+                        let dy_norm = dv / ry_eff;
+                        let rem = (1.0 - dy_norm * dy_norm).max(0.0).sqrt() * (rx_eff * 1.02);
+                        let oj = placed_off[j];
+                        cands.push(oj + rem);
+                        cands.push(oj - rem);
+                    }
+                    let side_pref = if (splitmix64_next(&mut rng_state) & 1) == 0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    cands.sort_by(|a, b| {
+                        a.abs().total_cmp(&b.abs()).then_with(|| {
+                            let pa = if *a * side_pref >= 0.0 { 0u8 } else { 1u8 };
+                            let pb = if *b * side_pref >= 0.0 { 0u8 } else { 1u8 };
+                            pa.cmp(&pb).then_with(|| a.total_cmp(b))
+                        })
+                    });
+                    let mut chosen: Option<f64> = None;
+                    for &c in &cands {
+                        if c.abs() > half_w {
+                            continue;
+                        }
+                        let mut ok = true;
+                        for j in win_start..placed_val.len() {
+                            let dx = (c - placed_off[j]) / rx_eff;
+                            let dy = (vi - placed_val[j]) / ry_eff;
+                            if dx * dx + dy * dy < 1.0 - 1e-6 {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if ok {
+                            chosen = Some(c);
+                            break;
+                        }
+                    }
+                    chosen.unwrap_or_else(|| {
+                        const GRID_N: usize = 25;
+                        let mut best_c = 0.0;
+                        let mut best_min_d2 = f64::NEG_INFINITY;
+                        for k in 0..GRID_N {
+                            let frac = k as f64 / (GRID_N - 1) as f64;
+                            let c = -half_w + frac * (2.0 * half_w);
+                            let mut min_d2 = f64::INFINITY;
+                            for j in win_start..placed_val.len() {
+                                let dx = (c - placed_off[j]) / rx_eff;
+                                let dy = (vi - placed_val[j]) / ry_eff;
+                                let d2 = dx * dx + dy * dy;
+                                if d2 < min_d2 {
+                                    min_d2 = d2;
+                                }
+                            }
+                            if min_d2 > best_min_d2 {
+                                best_min_d2 = min_d2;
+                                best_c = c;
+                            }
+                        }
+                        best_c
+                    })
+                };
+                placed_val.push(vi);
+                placed_off.push(best);
+                offsets[orig_idx] = best;
+            }
+            offsets
+        }
+
+        // Mixed fixture: tied cluster + pseudo-Gaussian + outliers + NaN/Inf
+        let mut st = 0xfeed_face_cafe_beef_u64;
+        let mut vals = vec![0.0; 25];
+        for _ in 0..220 {
+            let u1 = ((splitmix64_next(&mut st) >> 11) as f64 + 1.0) / ((1u64 << 53) as f64 + 1.0);
+            let u2 = (splitmix64_next(&mut st) >> 11) as f64 / (1u64 << 53) as f64;
+            vals.push((-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos());
+        }
+        vals.extend([f64::NAN, 5.0, -5.0, f64::INFINITY, 0.0]);
+
+        for &(half_w, rx, ry, seed) in &[
+            (0.4, 0.02, 0.12, 0u64),
+            (0.36, 0.06, 0.35, 7u64),
+            (0.5, 0.015, 0.08, 99u64),
+        ] {
+            let got = compute_beeswarm_offsets_elliptical(&vals, half_w, rx, ry, seed);
+            let expected = reference_beeswarm(&vals, half_w, rx, ry, seed);
+            assert_eq!(
+                got, expected,
+                "spatial-bucket beeswarm diverged from reference for half_w={half_w}, rx={rx}, ry={ry}, seed={seed}"
+            );
+        }
     }
 
     #[test]
