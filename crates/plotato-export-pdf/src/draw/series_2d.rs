@@ -1216,7 +1216,7 @@ pub(super) fn render_series_2d(
             }
 
             if *filled {
-                let mut sorted_levels = resolved_levels.clone();
+                let mut sorted_levels = resolved_levels;
                 sorted_levels.sort_by(|a, b| a.total_cmp(b));
                 sorted_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
                 if sorted_levels.len() < 2 {
