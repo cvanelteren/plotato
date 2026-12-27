@@ -64,12 +64,46 @@ ArrheniusMode: TypeAlias = Literal[
 
 
 class CvPeakDict(TypedDict):
+    """Detected oxidation or reduction peak in a cyclic voltammogram.
+
+    Attributes
+    ----------
+    potential : float
+        Peak potential in ``potential_unit`` (e.g. V vs. Ag/AgCl).
+    current : float
+        Peak current in ``current_unit`` (e.g. mA or uA).
+    index : int
+        Sample index of the peak in the input ``potential``/``current`` arrays.
+    """
+
     potential: float
     current: float
     index: int
 
 
 class CyclicVoltammetryResult(TypedDict):
+    """Summary dictionary returned by :func:`cyclic_voltammetry`.
+
+    Attributes
+    ----------
+    anodic_peak : CvPeakDict or None
+        Detected anodic (oxidation) peak, or ``None`` if not found.
+    cathodic_peak : CvPeakDict or None
+        Detected cathodic (reduction) peak, or ``None`` if not found.
+    delta_ep : float or None
+        Peak-to-peak potential separation ``|E_pa - E_pc|`` in
+        ``potential_unit``, or ``None`` when either peak is missing.
+    e_half : float or None
+        Midpoint (formal) half-wave potential ``0.5 * (E_pa + E_pc)`` in
+        ``potential_unit``, or ``None`` when either peak is missing.
+    peak_current_ratio : float or None
+        Ratio of absolute anodic to cathodic peak currents ``|I_pa / I_pc|``.
+    arrows_emitted : int
+        Number of directional scan arrows drawn along the voltammogram trace.
+    convention : {'iupac', 'us'}
+        Effective plotting convention applied to the axes.
+    """
+
     anodic_peak: CvPeakDict | None
     cathodic_peak: CvPeakDict | None
     delta_ep: float | None
@@ -80,6 +114,22 @@ class CyclicVoltammetryResult(TypedDict):
 
 
 class FrequencyCalloutDict(TypedDict):
+    """Frequency decade annotation placed along a Nyquist impedance curve.
+
+    Attributes
+    ----------
+    index : int
+        Sample index of the annotated point in the impedance arrays.
+    frequency_hz : float
+        Excitation frequency in hertz (Hz).
+    z_real : float
+        Real impedance component ``Z'`` at the callout point.
+    neg_z_imag : float
+        Plotted imaginary coordinate (``-Z''`` when ``negate_imag=True``).
+    label : str
+        Formatted frequency callout text (e.g. ``"10 kHz"`` or ``"1 Hz"``).
+    """
+
     index: int
     frequency_hz: float
     z_real: float
@@ -88,6 +138,25 @@ class FrequencyCalloutDict(TypedDict):
 
 
 class RandlesFitDict(TypedDict):
+    """Fitted Randles equivalent-circuit semicircle parameters from :func:`nyquist`.
+
+    Attributes
+    ----------
+    r_s : float
+        Uncompensated solution/ohmic resistance (in ``unit``, typically Ohm).
+    r_ct : float
+        Charge-transfer resistance equal to the semicircle diameter.
+    c_dl : float or None
+        Estimated double-layer capacitance in Farads (F) when frequencies are
+        provided, otherwise ``None``.
+    center_x : float
+        Real-axis center ``r_s + 0.5 * r_ct`` of the fitted semicircle.
+    radius : float
+        Semicircle radius ``0.5 * r_ct``.
+    r_squared : float
+        Coefficient of determination ``R^2`` of the circular fit.
+    """
+
     r_s: float
     r_ct: float
     c_dl: float | None
@@ -97,17 +166,71 @@ class RandlesFitDict(TypedDict):
 
 
 class NyquistResult(TypedDict):
+    """Summary dictionary returned by :func:`nyquist`.
+
+    Attributes
+    ----------
+    frequency_callouts : list of FrequencyCalloutDict
+        Metadata for each frequency decade label placed on the Nyquist plot.
+    randles_fit : RandlesFitDict or None
+        Fitted Randles semicircle parameters when ``fit_randles=True``, else
+        ``None``.
+    """
+
     frequency_callouts: list[FrequencyCalloutDict]
     randles_fit: RandlesFitDict | None
 
 
 class TopAxisTickDict(TypedDict):
+    """Single Celsius tick descriptor on the top axis of an Arrhenius/Eyring plot.
+
+    Attributes
+    ----------
+    x_position : float
+        Corresponding bottom-axis coordinate ``1000 / T`` in K^-1.
+    temp_c : float
+        Temperature in degrees Celsius (degC).
+    label : str
+        Formatted tick label string.
+    """
+
     x_position: float
     temp_c: float
     label: str
 
 
 class ArrheniusResult(TypedDict):
+    """Regression summary dictionary returned by :func:`arrhenius`.
+
+    Attributes
+    ----------
+    mode : str
+        Normalized kinetics regression mode (``'arrhenius_ln'``,
+        ``'arrhenius_log10'``, or ``'eyring'``).
+    n_points : int
+        Number of valid finite ``(T, k)`` observations included in the fit.
+    slope : float
+        Linear regression slope with respect to ``1000 / T`` (K^-1).
+    intercept : float
+        Linear regression y-intercept.
+    ea_kj_mol : float
+        Activation energy ``E_a`` in kJ/mol.
+    ea_se_kj_mol : float or None
+        Standard error of ``E_a`` in kJ/mol when ``n_points >= 3``, else ``None``.
+    pre_exponential : float
+        Arrhenius pre-exponential frequency factor ``A`` (same units as ``rate_k``).
+    delta_h_kj_mol : float or None
+        Activation enthalpy ``Delta H^ddagger`` in kJ/mol in ``'eyring'`` mode,
+        otherwise ``None``.
+    delta_s_j_mol_k : float or None
+        Activation entropy ``Delta S^ddagger`` in J/(mol K) in ``'eyring'``
+        mode, otherwise ``None``.
+    r_squared : float
+        Coefficient of determination ``R^2`` of the linear regression.
+    top_celsius_ticks : list of TopAxisTickDict
+        Tick placements computed for the secondary top Celsius temperature axis.
+    """
+
     mode: str
     n_points: int
     slope: float
@@ -123,7 +246,33 @@ class ArrheniusResult(TypedDict):
 
 @dataclass
 class BodeResult(TupleResultMixin):
-    """Result returned by :func:`bode` (supports attribute, dict, and 2-tuple access)."""
+    """Result returned by :func:`bode` (supports attribute, dict, and 2-tuple access).
+
+    Attributes
+    ----------
+    fig : Figure
+        Plotato figure containing the stacked magnitude and phase panels.
+    ax_mag : Axes
+        Upper axes showing impedance magnitude ``|Z|`` versus frequency ``f``.
+    ax_phase : Axes
+        Lower axes showing phase angle versus frequency ``f``.
+    axs : AxesGrid or tuple of (Axes, Axes)
+        Two-panel axes collection ``(ax_mag, ax_phase)``.
+    frequencies : list of float
+        Filtered finite positive frequencies in Hz.
+    magnitudes : list of float
+        Computed impedance magnitudes ``|Z|`` at ``frequencies``.
+    phase_deg : list of float
+        Plotted phase angles in degrees (negated when ``negate_phase=True``).
+    min_magnitude : float or None
+        Minimum impedance magnitude across ``frequencies``.
+    max_magnitude : float or None
+        Maximum impedance magnitude across ``frequencies``.
+    peak_phase_deg : float or None
+        Peak plotted phase angle in degrees.
+    peak_frequency_hz : float or None
+        Frequency in Hz at which ``peak_phase_deg`` occurs.
+    """
 
     _DICT_KEYS: ClassVar[tuple[str, ...]] = (
         "frequencies",
@@ -159,10 +308,12 @@ class BodeResult(TupleResultMixin):
 
     @property
     def figure(self) -> Figure:
+        """Alias for :attr:`fig`, the parent :class:`Figure` instance."""
         return self.fig
 
     @property
     def axes(self) -> AxesGrid | tuple[Axes, Axes]:
+        """Alias for :attr:`axs`, the ``(ax_mag, ax_phase)`` axes container."""
         return self.axs
 
 
@@ -462,7 +613,122 @@ def cyclic_voltammetry(
     legend: bool | str | None = None,
     legend_kw: Mapping[str, Any] | None = None,
 ) -> CyclicVoltammetryResult:
-    """Plot a cyclic voltammogram ($I$ vs $E$) with scan arrows and redox peak metrics."""
+    r"""Plot a cyclic voltammogram ($I$ vs $E$) with scan arrows and redox peak metrics.
+
+    Draws an ordered potential-sweep voltammogram under either IUPAC (positive
+    potential right, anodic current up) or US/polarographic (negative potential
+    right) conventions, overlays directional scan-rate arrows, and computes
+    anodic/cathodic peak potentials (``E_pa``, ``E_pc``), half-wave potential
+    ``E_1/2``, peak separation ``Delta E_p``, and peak current ratio.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to render the cyclic voltammogram onto.
+    potential : array-like or str
+        1D ordered sweep potential values in ``potential_unit`` (default V).
+        Accepts a NumPy array, Python sequence, pandas/Polars Series, or a
+        column name string resolved against ``data``.
+    current : array-like or str
+        1D measured current (or current density) matching ``potential`` in
+        ``current_unit`` (default mA). Accepts an array-like or column name in
+        ``data``.
+    convention : {'iupac', 'us'}, default 'iupac'
+        Electrochemical sign and axis convention. ``'iupac'`` places more
+        positive potentials to the right with positive anodic current upward;
+        ``'us'`` inverts the potential axis so cathodic potentials increase to
+        the right.
+    arrows : bool or int, default True
+        Controls directional sweep arrows along forward and reverse branches.
+        Pass ``True`` to draw 2 arrows per sweep (or ``n_arrows_per_sweep``),
+        ``False`` to suppress arrows, or a non-negative ``int`` to set the
+        number of arrows per sweep.
+    annotate_peaks : bool, default True
+        Whether to mark and label the detected anodic (``E_pa``) and cathodic
+        (``E_pc``) redox peaks.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame, PyArrow Table, or
+        column dict) used when ``potential`` or ``current`` are column names.
+    cathodic_positive : bool, default False
+        Set ``True`` if the input ``current`` array uses positive values for
+        cathodic (reduction) current so peak classification flips accordingly.
+    color : str or sequence of float, optional
+        Voltammogram trace color (hex string, named color, or RGB/RGBA tuple).
+    linewidth : float, optional
+        Trace stroke width in points (defaults to ``1.8`` when omitted).
+    lw : float, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    alpha : float, default 0.95
+        Trace opacity in ``[0, 1]``.
+    label : str, optional
+        Legend label for this voltammogram trace (e.g. scan rate ``"50 mV/s"``).
+    n_arrows_per_sweep : int, optional
+        Explicit number of directional arrows placed on each sweep segment.
+        Overrides the count implied by ``arrows``.
+    arrow_positions : array-like of float, optional
+        Explicit fractional arc-length positions in ``(0, 1)`` along the trace
+        at which to place scan-direction arrows.
+    arrow_size : float, default 7.0
+        Arrowhead size in points for directional scan arrows.
+    show_e_half : bool, default True
+        Whether to draw a vertical dashed reference line at the formal midpoint
+        potential ``E_1/2 = 0.5 * (E_pa + E_pc)``.
+    show_zero_line : bool, default True
+        Whether to draw a subtle horizontal zero-current reference line.
+    show_summary_badge : bool, default True
+        Whether to display an inset summary badge reporting ``E_1/2``,
+        ``Delta E_p``, and ``|I_pa / I_pc|``.
+    potential_unit : str, default 'V'
+        Unit displayed on the potential axis and peak labels (e.g. ``'V'`` or
+        ``'mV'``).
+    current_unit : str, default 'mA'
+        Unit displayed on the current axis (e.g. ``'mA'``, ``'uA'``, or
+        ``'mA cm^-2'``).
+    reference_electrode : str, optional
+        Reference electrode appended to the x-axis label (e.g. ``'Ag/AgCl'``,
+        ``'SHE'``, ``'SCE'``, or ``'Fc+/Fc'``), producing ``V vs. Ag/AgCl``.
+    label_fontsize : float, optional
+        Font size in points for peak callouts and summary badge (default ``8.0``).
+    fontsize : float, optional
+        Short alias for ``label_fontsize``; takes precedence when provided.
+    zorder : int, optional
+        Drawing order for the voltammogram trace and annotations.
+    legend : bool, str, or None, optional
+        Optional legend placement (``True``, ``False``, or location string).
+    legend_kw : Mapping or None, optional
+        Additional keyword arguments forwarded to the axes legend builder.
+
+    Returns
+    -------
+    CyclicVoltammetryResult
+        TypedDict containing ``'anodic_peak'``, ``'cathodic_peak'``,
+        ``'delta_ep'``, ``'e_half'``, ``'peak_current_ratio'``,
+        ``'arrows_emitted'``, and ``'convention'``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import cyclic_voltammetry
+    >>> e_fwd = np.linspace(-0.20, 0.70, 220)
+    >>> e_rev = np.linspace(0.70, -0.20, 220)
+    >>> i_fwd = 0.08 + 1.45 * np.exp(-((e_fwd - 0.28) / 0.075) ** 2) - 0.15 * e_fwd
+    >>> i_rev = -0.08 - 1.38 * np.exp(-((e_rev - 0.22) / 0.075) ** 2) - 0.15 * e_rev
+    >>> potential = np.concatenate([e_fwd, e_rev])
+    >>> current = np.concatenate([i_fwd, i_rev])
+    >>> fig, ax = plt.subplots(refwidth=4.2)
+    >>> res = cyclic_voltammetry(
+    ...     ax,
+    ...     potential,
+    ...     current,
+    ...     convention="iupac",
+    ...     potential_unit="V",
+    ...     current_unit="mA",
+    ...     reference_electrode="Ag/AgCl",
+    ...     label="Fe(CN)6 3-/4-, 50 mV/s",
+    ... )
+    >>> fig.save("ferricyanide_cv.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     pot, cur = _coerce_equal_1d(
         potential, current, "potential", "current", data=data, **_REAL_1D_KW
@@ -575,7 +841,127 @@ def nyquist(
     legend: bool | str | None = None,
     legend_kw: Mapping[str, Any] | None = None,
 ) -> NyquistResult:
-    """Plot an EIS Nyquist diagram ($-Z''$ vs $Z'$) with forced 1:1 aspect ratio."""
+    r"""Plot an EIS Nyquist diagram ($-Z''$ vs $Z'$) with forced 1:1 aspect ratio.
+
+    Plots electrochemical impedance spectroscopy (EIS) data in the complex
+    impedance plane with equal data aspect ratio (so capacitive arcs remain
+    true semicircles), optional frequency decade annotations, and optional
+    Randles equivalent-circuit semicircle fitting (``R_s``, ``R_ct``, ``C_dl``).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to render the Nyquist diagram onto.
+    z_real : array-like or str
+        Either the 1D real impedance component ``Z'`` (when ``z_imag`` is
+        given), a 1D complex impedance array ``Z = Z' + j Z''``, an ``(N, 2)``
+        array of ``(Z', Z'')`` pairs, or a column name string resolved against
+        ``data``.
+    z_imag : array-like, str, or None, optional
+        1D imaginary impedance component ``Z''`` matching ``z_real`` (in
+        ``unit``). Required when ``z_real`` is real-valued 1D; omit when
+        passing complex impedance or an ``(N, 2)`` array in ``z_real``.
+    freqs : array-like, str, or None, optional
+        1D excitation frequencies in hertz (Hz) matching the impedance arrays,
+        used for decade callout labels and ``C_dl`` estimation in Randles fits.
+    frequencies : array-like, str, or None, optional
+        Long alias for ``freqs``. Specify at most one of ``freqs`` or
+        ``frequencies``.
+    label_decades : bool, default True
+        When ``True`` and frequencies are supplied, annotate points closest to
+        integer powers of 10 Hz (e.g. ``10 kHz``, ``1 kHz``, ``100 Hz``).
+    annotate_frequencies : bool or None, optional
+        Explicit override for ``label_decades``.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame, PyArrow Table, or
+        column dict) used when ``z_real``, ``z_imag``, or ``freqs`` are column
+        names.
+    negate_imag : bool, default True
+        When ``True``, plot ``-Z''`` on the vertical axis so capacitive loops
+        appear in the first quadrant per standard EIS convention.
+    color : str or sequence of float, optional
+        Impedance curve and marker color (hex string, named color, or RGB/RGBA
+        tuple).
+    linewidth : float, optional
+        Connecting line stroke width in points (default ``1.6``).
+    lw : float, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    markersize : float, optional
+        Marker radius/size in points (default ``4.5``).
+    ms : float, optional
+        Short alias for ``markersize``; takes precedence when provided.
+    marker : str, default 'o'
+        Marker glyph for impedance frequency points (e.g. ``'o'``, ``'s'``,
+        ``'none'``).
+    alpha : float, default 0.95
+        Curve and marker opacity in ``[0, 1]``.
+    label : str, optional
+        Legend label for this EIS trace.
+    max_frequency_labels : int, default 7
+        Maximum number of frequency decade labels annotated along the curve.
+    frequency_decade_tolerance : float, default 0.30
+        Maximum distance in ``log10(Hz)`` from an exact power of 10 for a
+        point to qualify as a decade callout.
+    fit_randles : bool, default False
+        When ``True``, fit a Randles semicircle to extract ``R_s``, ``R_ct``,
+        and (when frequencies are provided) ``C_dl``, overlaying the fitted arc.
+    randles_fit_max_z_real : float, optional
+        Upper ``Z'`` cutoff (in ``unit``) restricting the Randles semicircle
+        fit to the high-frequency kinetic region (excluding low-frequency
+        Warburg diffusion tails).
+    fit_color : str or sequence of float, optional
+        Color for the fitted Randles semicircle overlay.
+    show_fit_badge : bool, default True
+        Whether to display a summary badge with fitted ``R_s``, ``R_ct``,
+        ``C_dl``, and ``R^2`` when ``fit_randles=True``.
+    unit : str, default r'$\Omega$'
+        Impedance unit string appended to axis labels and fit readouts (e.g.
+        ``r'$\Omega$'`` or ``r'$\Omega\,\mathrm{cm}^2$'``).
+    label_fontsize : float, optional
+        Font size in points for frequency callouts and fit badge (default ``8.0``).
+    fontsize : float, optional
+        Short alias for ``label_fontsize``; takes precedence when provided.
+    zorder : int, optional
+        Drawing order for the Nyquist trace.
+    legend : bool, str, or None, optional
+        Optional legend placement (``True``, ``False``, or location string).
+    legend_kw : Mapping or None, optional
+        Additional keyword arguments forwarded to the axes legend builder.
+
+    Returns
+    -------
+    NyquistResult
+        TypedDict containing ``'frequency_callouts'`` (list of
+        :class:`FrequencyCalloutDict`) and ``'randles_fit'``
+        (:class:`RandlesFitDict` or ``None``).
+
+    Raises
+    ------
+    ValueError
+        If both ``freqs`` and ``frequencies`` are supplied, if ``z_imag`` is
+        omitted for real 1D ``z_real``, or if array lengths do not match.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import nyquist
+    >>> freqs = np.logspace(5, -1, 55)
+    >>> omega = 2.0 * np.pi * freqs
+    >>> r_s, r_ct, c_dl, sigma_w = 18.0, 140.0, 2.2e-5, 16.0
+    >>> z_w = sigma_w * (1.0 - 1j) / np.sqrt(omega)
+    >>> z = r_s + 1.0 / (1.0 / (r_ct + z_w) + 1j * omega * c_dl)
+    >>> fig, ax = plt.subplots(refwidth=4.0)
+    >>> res = nyquist(
+    ...     ax,
+    ...     z,
+    ...     freqs=freqs,
+    ...     fit_randles=True,
+    ...     randles_fit_max_z_real=155.0,
+    ...     label="Randles + Warburg",
+    ... )
+    >>> fig.save("eis_nyquist_randles.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     if freqs is not None and frequencies is not None:
         raise ValueError("Specify at most one of 'freqs' or 'frequencies'")
@@ -681,7 +1067,118 @@ def bode(
     legend: bool | str | None = None,
     legend_kw: Mapping[str, Any] | None = None,
 ) -> BodeResult:
-    """Plot a two-panel EIS Bode diagram (magnitude $|Z|$ and phase vs frequency $f$)."""
+    r"""Plot a two-panel EIS Bode diagram (magnitude $|Z|$ and phase vs frequency $f$).
+
+    Creates or populates a vertically stacked, shared-frequency-axis pair of
+    axes displaying log-log impedance magnitude ``|Z|`` on top and semi-log
+    phase angle (in degrees) on the bottom.
+
+    Parameters
+    ----------
+    freqs : array-like or str
+        1D positive excitation frequencies in hertz (Hz). Accepts a NumPy
+        array, sequence, pandas/Polars Series, or a column name resolved
+        against ``data``.
+    z : array-like or str
+        Complex impedance array ``Z = Z' + j Z''``, an ``(N, 2)`` real/imag
+        array, or real impedance ``Z'`` paired with ``z_imag`` (or a column
+        name in ``data``).
+    fig : Figure or None, optional
+        Existing Plotato :class:`Figure` to populate. When ``None`` and
+        ``axes`` is not given, a new 2-row figure is created.
+    axes : sequence of Axes or None, optional
+        Explicit 2-element sequence ``(ax_mag, ax_phase)`` of pre-created axes.
+        Overrides ``fig`` layout creation when provided.
+    z_imag : array-like, str, or None, optional
+        1D imaginary impedance component ``Z''`` matching ``freqs`` when ``z``
+        contains only the real component ``Z'``.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame, PyArrow Table, or
+        column dict) used when ``freqs``, ``z``, or ``z_imag`` are column names.
+    color : str or sequence of float, optional
+        Line and marker color applied to both magnitude and phase traces.
+    linewidth : float, optional
+        Trace stroke width in points (default ``1.6``).
+    lw : float, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    marker : str, default 'o'
+        Marker glyph drawn at measured frequency samples.
+    markersize : float, optional
+        Marker size in points (default ``3.5``).
+    ms : float, optional
+        Short alias for ``markersize``; takes precedence when provided.
+    linestyle : str, optional
+        Line style string (default ``'-'``).
+    ls : str, optional
+        Short alias for ``linestyle``; takes precedence when provided.
+    alpha : float, default 0.95
+        Line and marker opacity in ``[0, 1]``.
+    label : str, optional
+        Legend label for this EIS series (added to the magnitude panel).
+    negate_phase : bool, default True
+        When ``True``, plot ``-phase`` (deg) so capacitive phase lags appear
+        positive (standard electrochemistry Bode convention).
+    show_45deg_line : bool, default False
+        Whether to overlay a horizontal dashed reference line at 45 deg
+        (characteristic of semi-infinite Warburg diffusion and RC corner
+        frequencies).
+    show_grid : bool, default True
+        Whether to enable subtle major gridlines on both Bode panels.
+    impedance_unit : str, default r'$\Omega$'
+        Impedance unit string displayed on the magnitude y-axis.
+    zorder : int, optional
+        Drawing order for magnitude and phase traces.
+    figsize : tuple of (float, float) or None, optional
+        Figure ``(width, height)`` in inches when creating a new figure
+        (defaults to ``(5.6, 5.2)``).
+    dpi : float or None, optional
+        Figure resolution in dots per inch when creating a new figure.
+    theme : str or None, optional
+        Optional Plotato theme name applied when creating a new figure.
+    hspace : float, str, or None, optional
+        Vertical spacing between the magnitude and phase subplots (in inches or
+        Plotato unit string such as ``'0.2in'`` or ``'1.2em'``).
+    title : str or None, optional
+        Optional super-title placed above the two-panel Bode figure.
+    legend : bool, str, or None, optional
+        Optional legend placement on the magnitude panel.
+    legend_kw : Mapping or None, optional
+        Additional keyword arguments forwarded to the legend builder.
+
+    Returns
+    -------
+    BodeResult
+        Dataclass (also unpackable as ``fig, axs`` and accessible like a dict)
+        containing ``fig``, ``ax_mag``, ``ax_phase``, ``axs``, ``frequencies``,
+        ``magnitudes``, ``phase_deg``, ``min_magnitude``, ``max_magnitude``,
+        ``peak_phase_deg``, and ``peak_frequency_hz``.
+
+    Raises
+    ------
+    ValueError
+        If ``freqs`` and ``z`` have different lengths or ``axes`` does not
+        contain exactly 2 axes.
+    TypeError
+        If ``fig`` is neither a Plotato :class:`Figure` nor ``None``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import bode
+    >>> freqs = np.logspace(5, -2, 60)
+    >>> omega = 2.0 * np.pi * freqs
+    >>> r_s, r_ct, c_dl = 12.0, 220.0, 1.5e-5
+    >>> z = r_s + r_ct / (1.0 + 1j * omega * r_ct * c_dl)
+    >>> res = bode(
+    ...     freqs,
+    ...     z,
+    ...     show_45deg_line=True,
+    ...     title="Randles Cell EIS Bode Response",
+    ...     label="Fresh electrode",
+    ... )
+    >>> res.fig.save("eis_bode.svg")
+    """
     from ..figure import Figure as PlotatoFigure
     from ..figure import subplots
 
@@ -807,7 +1304,112 @@ def arrhenius(
     legend: bool | str | None = None,
     legend_kw: Mapping[str, Any] | None = None,
 ) -> ArrheniusResult:
-    """Plot an Arrhenius or Eyring kinetics regression against inverse temperature ($1000/T$)."""
+    r"""Plot an Arrhenius or Eyring kinetics regression against inverse temperature ($1000/T$).
+
+    Fits rate constants ``k(T)`` versus ``1000 / T`` (K^-1) using ordinary
+    least squares, overlays the regression line and Student-t confidence band,
+    adds a secondary top temperature axis in degrees Celsius, and extracts
+    activation energy ``E_a`` (kJ/mol) or Eyring activation enthalpy
+    ``Delta H^ddagger`` (kJ/mol) and entropy ``Delta S^ddagger`` (J/(mol K)).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to draw the kinetics regression onto.
+    temp_k : array-like or str
+        1D absolute temperatures in kelvin (K, must be > 0). Accepts a NumPy
+        array, sequence, pandas/Polars Series, or column name in ``data``.
+    rate_k : array-like or str
+        1D positive reaction rate constants matching ``temp_k`` (e.g. s^-1).
+        Accepts an array-like or column name resolved against ``data``.
+    top_celsius : bool, default True
+        Whether to draw a secondary top x-axis with human-readable temperature
+        ticks in degrees Celsius (degC).
+    show_ea : bool, default True
+        Whether to display an inset summary badge reporting fitted ``E_a``
+        (or Eyring ``Delta H^ddagger`` and ``Delta S^ddagger``) and ``R^2``.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame, PyArrow Table, or
+        column dict) used when ``temp_k`` or ``rate_k`` are string column names.
+    mode : {'arrhenius_ln', 'arrhenius_log10', 'eyring', 'ln', 'log10'}, default 'arrhenius_ln'
+        Linearized kinetics form: ``'arrhenius_ln'`` / ``'ln'`` plots
+        ``ln(k)`` vs ``1000/T``; ``'arrhenius_log10'`` / ``'log10'`` plots
+        ``log10(k)`` vs ``1000/T``; ``'eyring'`` plots ``ln(k/T)`` vs
+        ``1000/T`` to extract ``Delta H^ddagger`` and ``Delta S^ddagger``.
+    color : str or sequence of float, optional
+        Marker color for measured kinetic rate points.
+    fit_color : str or sequence of float, optional
+        Color for the OLS regression line and confidence band.
+    marker_size : float, optional
+        Scatter marker area in points^2 (default ``38.0``).
+    s : float, optional
+        Short alias for ``marker_size``; takes precedence when provided.
+    linewidth : float, optional
+        Regression line width in points (default ``1.8``).
+    lw : float, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    show_confidence_band : bool, default True
+        Whether to shade the regression mean confidence interval band.
+    confidence_level : float, default 0.95
+        Two-sided confidence level strictly in ``(0, 1)`` for the regression
+        band (e.g. ``0.95`` for a 95% confidence interval).
+    band_alpha : float, default 0.20
+        Fill opacity in ``[0, 1]`` for the confidence band.
+    show_badge : bool or None, optional
+        Explicit override for ``show_ea`` controlling the fitted-parameter badge.
+    show_top_celsius_axis : bool or None, optional
+        Explicit override for ``top_celsius``.
+    top_celsius_ticks : array-like of float, optional
+        Explicit tick positions in degrees Celsius (degC) for the top axis.
+        When ``None``, nice Celsius ticks spanning the data range are chosen
+        automatically.
+    data_label : str, optional
+        Legend label for the measured scatter points.
+    label : str, optional
+        Fallback alias for ``data_label`` when ``data_label`` is ``None``.
+    fit_label : str, optional
+        Legend label for the linear regression line.
+    badge_fontsize : float, optional
+        Font size in points for the kinetic-parameters badge (default ``8.0``).
+    fontsize : float, optional
+        Short alias for ``badge_fontsize``; takes precedence when provided.
+    zorder : int, optional
+        Base drawing order for the scatter markers and regression overlay.
+    legend : bool, str, or None, optional
+        Optional legend placement (``True``, ``False``, or location string).
+    legend_kw : Mapping or None, optional
+        Additional keyword arguments forwarded to the axes legend builder.
+
+    Returns
+    -------
+    ArrheniusResult
+        TypedDict containing ``'mode'``, ``'n_points'``, ``'slope'``,
+        ``'intercept'``, ``'ea_kj_mol'``, ``'ea_se_kj_mol'``,
+        ``'pre_exponential'``, ``'delta_h_kj_mol'``, ``'delta_s_j_mol_k'``,
+        ``'r_squared'``, and ``'top_celsius_ticks'``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import arrhenius
+    >>> rng = np.random.default_rng(7)
+    >>> temp_k = np.array([293.15, 303.15, 313.15, 323.15, 333.15, 343.15, 353.15])
+    >>> ea_j_mol = 64500.0
+    >>> rate_k = 4.2e8 * np.exp(-ea_j_mol / (8.3144626 * temp_k)) * rng.normal(1.0, 0.04, size=temp_k.size)
+    >>> fig, ax = plt.subplots(refwidth=4.2)
+    >>> res = arrhenius(
+    ...     ax,
+    ...     temp_k,
+    ...     rate_k,
+    ...     mode="arrhenius_ln",
+    ...     top_celsius=True,
+    ...     show_ea=True,
+    ...     data_label="Measured $k(T)$",
+    ...     fit_label="Arrhenius OLS fit",
+    ... )
+    >>> fig.save("arrhenius_kinetics.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     tk, ks = _coerce_equal_1d(
         temp_k, rate_k, "temp_k", "rate_k", data=data, **_REAL_1D_KW

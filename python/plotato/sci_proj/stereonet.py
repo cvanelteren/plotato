@@ -276,7 +276,80 @@ def stereonet_grid(
     fc: ColorLike | None = None,
     zorder: int = 2,
 ) -> Any:
-    """Configure ``ax`` as a lower-hemisphere Wulff or Schmidt stereonet."""
+    """Configure ``ax`` as a lower-hemisphere Wulff or Schmidt stereonet.
+
+    Draws the outer primitive circle, north-south/east-west great-circle and
+    small-circle meridian/parallel net, optional cardinal labels (N/E/S/W) and
+    azimuthal rim ticks, and records the projection ``kind`` on ``ax`` so
+    subsequent :func:`stereonet_planes`, :func:`stereonet_poles`, and
+    :func:`stereonet_small_circle` calls inherit it automatically.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance to convert into a stereonet.
+    kind : {'schmidt', 'wulff', 'equal-area', 'equal-angle', 'lambert', 'stereographic'}, default 'schmidt'
+        Lower-hemisphere projection law: ``'schmidt'`` (Lambert azimuthal
+        equal-area, preserving spherical area density for structural geology)
+        or ``'wulff'`` (conformal equal-angle stereographic, preserving circles
+        and angles for crystallography).
+    grid_spacing_deg : float, default 10.0
+        Angular spacing in degrees between minor meridian and parallel net
+        curves.
+    major_spacing_deg : float or None, default 30.0
+        Angular spacing in degrees for emphasized major net curves. Pass
+        ``None`` to draw all grid curves at uniform opacity.
+    show_grid : bool, default True
+        Whether to draw the internal meridian great circles and small circles.
+    show_cardinals : bool, default True
+        Whether to display N, E, S, W cardinal compass labels outside the
+        primitive circle.
+    show_azimuth_ticks : bool, default False
+        Whether to draw radial degree tick marks around the primitive circle.
+    azimuth_tick_spacing_deg : float, default 30.0
+        Angular spacing in degrees between azimuthal rim ticks when
+        ``show_azimuth_ticks=True``.
+    n_pts : int, default 121
+        Number of polyline vertices used to discretize each net arc (must be
+        >= 2).
+    primitive_color : str, sequence of float, or None, optional
+        Stroke color for the outer primitive circle and cardinal ticks.
+    primitive_linewidth : float, default 1.35
+        Stroke width in points for the outer primitive circle.
+    grid_color : str, sequence of float, or None, optional
+        Stroke color for the internal stereonet grid arcs.
+    grid_linewidth : float, default 0.45
+        Stroke width in points for internal stereonet grid curves.
+    grid_alpha : float, default 0.34
+        Opacity in ``[0, 1]`` for minor internal grid curves.
+    major_grid_alpha : float, default 0.56
+        Opacity in ``[0, 1]`` for major internal grid curves.
+    cardinal_fontsize : float, default 10.0
+        Font size in points for N/E/S/W cardinal labels.
+    facecolor : str, sequence of float, or None, optional
+        Optional fill color inside the primitive circle.
+    fc : str, sequence of float, or None, optional
+        Short alias for ``facecolor`` (used if ``facecolor`` is ``None``).
+    zorder : int, default 2
+        Drawing order for the stereonet net and primitive circle.
+
+    Returns
+    -------
+    Axes
+        The configured stereonet :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import stereonet_grid, stereonet_planes
+    >>> strikes = np.array([15.0, 48.0, 122.0, 210.0])
+    >>> dips = np.array([38.0, 62.0, 50.0, 44.0])
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> stereonet_grid(ax, kind="schmidt", show_azimuth_ticks=True)
+    >>> stereonet_planes(ax, strikes, dips, cycle_colors=True, show_poles=True)
+    >>> fig.save("stereonet_schmidt_grid.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     norm_kind = _normalize_kind(kind)
 
@@ -327,7 +400,88 @@ def stereonet_planes(
     zorder: int = 8,
     data: Any = None,
 ) -> Any:
-    """Plot right-hand-rule planar features as lower-hemisphere stereonet great circles."""
+    """Plot right-hand-rule planar features as lower-hemisphere stereonet great circles.
+
+    Projects geological bedding, fault, or foliation planes specified by
+    right-hand-rule ``(strike, dip)`` in degrees onto the lower hemisphere.
+    With the right-hand rule, looking along ``strike`` (azimuth clockwise from
+    North, 0 to 360 deg), the plane dips downward to the right by ``dip``
+    (0 to 90 deg from horizontal).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target stereonet :class:`Axes` instance (typically initialized with
+        :func:`stereonet_grid`).
+    strikes : array-like, ndarray, DataFrame, or str
+        Right-hand-rule strike azimuths in degrees clockwise from North.
+        Accepts a 1D array/sequence, a scalar float, a 2-column DataFrame or
+        ``(N, 2)`` NumPy array of ``(strike, dip)`` pairs (when ``dips`` is
+        omitted), or a column name resolved against ``data``.
+    dips : array-like, str, or None, optional
+        Dip angles in degrees from horizontal (``0`` = horizontal, ``90`` =
+        vertical) matching ``strikes``. Omit only when passing an ``(N, 2)``
+        array or 2-column DataFrame in ``strikes``.
+    kind : StereonetKind or None, optional
+        Stereonet projection (``'schmidt'`` or ``'wulff'``). When ``None``,
+        inherits the projection configured by :func:`stereonet_grid` (or
+        defaults to ``'schmidt'``).
+    n_pts : int, default 121
+        Number of vertices sampled along each great-circle arc (must be >= 2).
+    color : str, sequence of float, or None, optional
+        Uniform stroke color for all planes (ignored per plane when
+        ``cycle_colors=True``).
+    cycle_colors : bool, default False
+        When ``True``, assign distinct colors from the active palette cycle to
+        each individual plane.
+    linewidth : float or None, optional
+        Great-circle stroke width in points (default ``1.35``).
+    lw : float or None, optional
+        Short alias for ``linewidth`` (used when ``linewidth`` is ``None``).
+    linestyle : str or None, optional
+        Great-circle dash pattern (default ``'-'``).
+    ls : str or None, optional
+        Short alias for ``linestyle`` (used when ``linestyle`` is ``None``).
+    alpha : float, default 0.92
+        Great-circle stroke opacity in ``[0, 1]``.
+    label : str or None, optional
+        Optional legend label for this group of planes.
+    show_poles : bool, default False
+        When ``True``, also plot each plane's lower-hemisphere normal pole.
+    pole_marker : str, default 'o'
+        Marker glyph used for normal poles when ``show_poles=True``.
+    pole_markersize : float, default 30.0
+        Marker area in points^2 for normal poles when ``show_poles=True``.
+    zorder : int, default 8
+        Drawing order for the great circles and optional poles.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame or column dict)
+        used when ``strikes`` and ``dips`` are passed as string column names.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance with the great circles added.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import stereonet_grid, stereonet_planes
+    >>> strikes = np.array([25.0, 32.0, 40.0, 205.0, 212.0])
+    >>> dips = np.array([58.0, 64.0, 61.0, 48.0, 52.0])
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> stereonet_grid(ax, kind="schmidt")
+    >>> stereonet_planes(
+    ...     ax,
+    ...     strikes,
+    ...     dips,
+    ...     color="#1d4ed8",
+    ...     show_poles=True,
+    ...     label="Conjugate fault set",
+    ... )
+    >>> fig.save("stereonet_planes.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     strikes_arr, dips_arr = _extract_angle_pair(
         strikes, dips, data=data, first_name="strikes", second_name="dips"
@@ -382,7 +536,112 @@ def stereonet_poles(
     colorbar: bool | str = False,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Plot lower-hemisphere lineations or plane normal poles on a stereonet."""
+    r"""Plot lower-hemisphere lineations or plane normal poles on a stereonet.
+
+    Plots linear structural features given by ``(trend, plunge)`` in degrees
+    (with ``from_planes=False``), or computes and plots lower-hemisphere normal
+    poles to right-hand-rule planes given by ``(strike, dip)`` in degrees (with
+    ``from_planes=True``). Supports continuous scalar colormapping and
+    per-point annotations.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target stereonet :class:`Axes` instance (typically initialized with
+        :func:`stereonet_grid`).
+    trends_or_strikes : array-like, ndarray, DataFrame, or str
+        Lineation trend azimuths (when ``from_planes=False``) or plane strike
+        azimuths (when ``from_planes=True``), in degrees clockwise from North.
+        Also accepts an ``(N, 2)`` array, a 2-column DataFrame, or a column
+        name in ``data``.
+    plunges_or_dips : array-like, str, or None, optional
+        Lineation plunges (0 to 90 deg below horizontal) or plane dips (0 to
+        90 deg) matching ``trends_or_strikes``. Omit only when passing an
+        ``(N, 2)`` array or 2-column DataFrame in ``trends_or_strikes``.
+    from_planes : bool, default False
+        When ``True``, interpret inputs as right-hand-rule ``(strike, dip)``
+        planes and plot their lower-hemisphere normal poles
+        ``(strike - 90 deg, 90 - dip)`` instead of direct ``(trend, plunge)``.
+    kind : StereonetKind or None, optional
+        Stereonet projection (``'schmidt'`` or ``'wulff'``). Inherits the
+        projection configured on ``ax`` when ``None``.
+    color : str, sequence of float, or None, optional
+        Uniform marker face color (hex string, named color, or RGB/RGBA tuple).
+    c_values : array-like, str, or None, optional
+        1D scalar numeric values matching coordinate length (or a column name
+        in ``data``) mapped through ``cmap``/``colormap`` to color each pole.
+    c : str, sequence, array-like, or None, optional
+        Matplotlib-style shorthand accepting either a single color or scalar
+        array/column name for colormapping when ``c_values`` is ``None``.
+    colormap : str, Colormap, or None, optional
+        Colormap name or :class:`Colormap` for scalar ``c_values``.
+    cmap : str, Colormap, or None, optional
+        Short alias for ``colormap`` (used when ``colormap`` is ``None``).
+    vmin : float or None, optional
+        Lower normalization bound for colormapping ``c_values``.
+    vmax : float or None, optional
+        Upper normalization bound for colormapping ``c_values``.
+    marker : str, default 'o'
+        Scatter marker glyph (e.g. ``'o'``, ``'^'``, ``'s'``, ``'D'``).
+    markersize : float or None, optional
+        Marker area in points^2 (default ``36.0``).
+    s : float or None, optional
+        Short alias for ``markersize`` (used when ``markersize`` is ``None``).
+    edgecolor : str, sequence of float, or None, optional
+        Marker outline stroke color.
+    ec : str, sequence of float, or None, optional
+        Short alias for ``edgecolor`` (used when ``edgecolor`` is ``None``).
+    edgewidth : float, default 0.75
+        Marker outline stroke width in points.
+    alpha : float, default 0.95
+        Marker opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label (or default colorbar label when ``colorbar`` is enabled).
+    point_labels : sequence of str, str, or None, optional
+        Optional per-point text annotations matching coordinate length (or a
+        column name resolved against ``data``).
+    label_fontsize : float, default 8.0
+        Font size in points for ``point_labels``.
+    zorder : int, default 10
+        Drawing order for the plotted markers.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame or column dict)
+        used when coordinates, ``c_values``, or ``point_labels`` are column
+        names.
+    colorbar : bool or str, default False
+        When ``True`` or a location string (e.g. ``'right'``) and colormapping
+        is active, attach a colorbar to ``ax``.
+    colorbar_kw : Mapping or None, optional
+        Additional keyword arguments forwarded to ``ax.colorbar()``.
+
+    Returns
+    -------
+    Mappable or Axes
+        Returns a :class:`Mappable` when scalar colormapping (``c_values``/``c``)
+        is used, otherwise returns the target :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import stereonet_grid, stereonet_poles
+    >>> rng = np.random.default_rng(17)
+    >>> strikes = rng.normal(135.0, 14.0, size=40) % 360.0
+    >>> dips = np.clip(rng.normal(52.0, 9.0, size=40), 5.0, 88.0)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> stereonet_grid(ax, kind="schmidt")
+    >>> m = stereonet_poles(
+    ...     ax,
+    ...     strikes,
+    ...     dips,
+    ...     from_planes=True,
+    ...     c_values=dips,
+    ...     cmap="viridis",
+    ...     colorbar="right",
+    ...     label=r"Dip angle ($\delta$, deg)",
+    ... )
+    >>> fig.save("stereonet_poles.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     first_arr, second_arr = _extract_angle_pair(
         trends_or_strikes,
@@ -495,7 +754,70 @@ def stereonet_small_circle(
     label: str | None = None,
     zorder: int = 8,
 ) -> Any:
-    """Plot a conical small circle around ``(trend, plunge)`` with angular radius ``half_angle``."""
+    r"""Plot a conical small circle around ``(trend, plunge)`` with angular radius ``half_angle``.
+
+    Useful for drawing Fisher confidence cones (alpha_95) in paleomagnetism,
+    conical fold hinges, and angular tolerance cones around a principal stress
+    or crystallographic axis.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target stereonet :class:`Axes` instance (typically initialized with
+        :func:`stereonet_grid`).
+    trend : float
+        Azimuth of the cone axis in degrees clockwise from North (``0`` to
+        ``360`` deg).
+    plunge : float
+        Plunge of the cone axis in degrees below horizontal (``0`` to ``90`` deg).
+    half_angle : float
+        Half-apex angular radius of the small circle in degrees (``0`` to
+        ``90`` deg).
+    kind : StereonetKind or None, optional
+        Stereonet projection (``'schmidt'`` or ``'wulff'``). Inherits the
+        projection configured on ``ax`` when ``None``.
+    n_pts : int, default 121
+        Number of polyline vertices along the small-circle curve (must be >= 2).
+    color : str, sequence of float, or None, optional
+        Stroke color for the small-circle cone.
+    linewidth : float or None, optional
+        Stroke width in points (default ``1.35``).
+    lw : float or None, optional
+        Short alias for ``linewidth`` (used when ``linewidth`` is ``None``).
+    linestyle : str or None, optional
+        Stroke dash pattern (default ``'--'``).
+    ls : str or None, optional
+        Short alias for ``linestyle`` (used when ``linestyle`` is ``None``).
+    alpha : float, default 0.92
+        Stroke opacity in ``[0, 1]``.
+    label : str or None, optional
+        Optional legend label for the small-circle cone.
+    zorder : int, default 8
+        Drawing order for the small-circle curve.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance with the small circle added.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import stereonet_grid, stereonet_poles, stereonet_small_circle
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> stereonet_grid(ax, kind="wulff")
+    >>> stereonet_poles(ax, [142.0], [36.0], color="#dc2626", s=55, label="Mean paleopole")
+    >>> stereonet_small_circle(
+    ...     ax,
+    ...     trend=142.0,
+    ...     plunge=36.0,
+    ...     half_angle=18.0,
+    ...     color="#dc2626",
+    ...     linestyle="--",
+    ...     label=r"$\alpha_{95} = 18^\circ$",
+    ... )
+    >>> fig.save("stereonet_small_circle.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     handle.add_stereonet_small_circle(
         axes_id,
@@ -548,7 +870,117 @@ def ipf_triangle(
     label_fontsize: float = 8.0,
     zorder: int = 4,
 ) -> Any:
-    """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle."""
+    """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle.
+
+    Draws the fundamental stereographic triangle of cubic crystal symmetry
+    (``m-3m``), optionally folds 3D crystal direction vectors ``[u, v, w]``
+    into the asymmetric unit, and colors each orientation using the standard
+    EBSD IPF RGB key (red = ``[001]``, green = ``[101]``, blue = ``[111]``).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance to configure as a cubic IPF
+        triangle.
+    orientations : array-like, DataFrame, Mapping, or None, optional
+        3D crystal direction vectors ``[u, v, w]`` to fold into the cubic
+        fundamental triangle and plot. Accepts an ``(N, 3)`` or ``(3,)`` NumPy
+        array, a sequence of 3-element vectors, a 3-column pandas/Polars
+        DataFrame, or a 3-column dict. Pass ``None`` to draw only the empty IPF
+        frame.
+    kind : StereonetKind, default 'wulff'
+        Projection law (``'wulff'`` equal-angle is standard in EBSD;
+        ``'schmidt'`` equal-area is also supported).
+    show_grid : bool, default True
+        Whether to draw angular polar/azimuthal gridlines inside the triangle.
+    grid_spacing_deg : float, default 15.0
+        Angular spacing in degrees for internal IPF gridlines.
+    show_vertex_labels : bool, default True
+        Whether to label the three fundamental cubic corners.
+    label_001 : str, default '[001]'
+        Label text at the ``[001]`` bottom-left vertex.
+    label_101 : str, default '[101]'
+        Label text at the ``[101]`` bottom-right vertex.
+    label_111 : str, default '[111]'
+        Label text at the ``[111]`` top-right vertex.
+    n_arc_pts : int, default 96
+        Number of vertices discretizing the curved ``[101]-[111]`` great-circle
+        edge (must be >= 8).
+    edge_color : str, sequence of float, or None, optional
+        Stroke color for the outer IPF triangle border.
+    edge_linewidth : float or None, optional
+        Outer border stroke width in points (default ``1.35``).
+    lw : float or None, optional
+        Short alias for ``edge_linewidth`` (used when ``edge_linewidth`` is
+        ``None``).
+    grid_color : str, sequence of float, or None, optional
+        Stroke color for internal IPF grid curves.
+    grid_alpha : float, default 0.34
+        Opacity in ``[0, 1]`` for internal IPF grid curves.
+    facecolor : str, sequence of float, or None, optional
+        Optional fill color inside the IPF triangle.
+    fc : str, sequence of float, or None, optional
+        Short alias for ``facecolor`` (used when ``facecolor`` is ``None``).
+    vertex_fontsize : float, default 10.0
+        Font size in points for corner labels (``[001]``, ``[101]``, ``[111]``).
+    color_by_ipf : bool, default True
+        When ``True``, color each plotted crystal direction with its standard
+        EBSD IPF RGB key color. Set ``False`` to use uniform ``color``.
+    color : str, sequence of float, or None, optional
+        Uniform marker color used when ``color_by_ipf=False``.
+    marker : str, default 'o'
+        Scatter marker glyph for plotted grain orientations.
+    markersize : float or None, optional
+        Marker area in points^2 (default ``38.0``).
+    s : float or None, optional
+        Short alias for ``markersize`` (used when ``markersize`` is ``None``).
+    edgecolor : str, sequence of float, or None, optional
+        Marker outline color.
+    ec : str, sequence of float, or None, optional
+        Short alias for ``edgecolor`` (used when ``edgecolor`` is ``None``).
+    edgewidth : float, default 0.75
+        Marker outline stroke width in points.
+    alpha : float, default 0.95
+        Marker opacity in ``[0, 1]``.
+    label : str or None, optional
+        Optional legend label for the orientation dataset.
+    direction_labels : sequence of str or None, optional
+        Optional per-direction annotation labels matching the number of rows in
+        ``orientations``.
+    label_fontsize : float, default 8.0
+        Font size in points for ``direction_labels``.
+    zorder : int, default 4
+        Drawing order for the IPF triangle and orientation markers.
+
+    Returns
+    -------
+    Axes
+        The configured IPF triangle :class:`Axes` instance.
+
+    Raises
+    ------
+    ValueError
+        If ``direction_labels`` is supplied when ``orientations`` is ``None``
+        or empty, or if ``orientations`` does not have 3 components per vector.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import ipf_triangle
+    >>> rng = np.random.default_rng(23)
+    >>> grain_dirs = rng.normal(size=(60, 3))
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ipf_triangle(
+    ...     ax,
+    ...     grain_dirs,
+    ...     kind="wulff",
+    ...     color_by_ipf=True,
+    ...     s=42,
+    ...     edgecolor="#111827",
+    ... )
+    >>> fig.save("cubic_ipf_triangle.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     dirs = _extract_directions_3d(orientations)
 

@@ -59,17 +59,55 @@ IrSplitScaleInput: TypeAlias = bool | float | tuple[float, float] | None
 
 
 class NmrSpectrumResult(TypedDict):
+    """Summary dictionary returned by :func:`nmr_spectrum`.
+
+    Attributes
+    ----------
+    peak_indices : list of int
+        Indices into the input ``ppm``/``intensity`` arrays for auto-picked peaks.
+    peak_label_ppm : list of float
+        Chemical shifts (in ppm) of labeled peaks.
+    integrals : list of tuple of (float, float, float, float)
+        Integrated region summaries as ``(lo_ppm, hi_ppm, raw_area, relative_area)``.
+    """
+
     peak_indices: list[int]
     peak_label_ppm: list[float]
     integrals: list[tuple[float, float, float, float]]
 
 
 class IrSpectrumResult(TypedDict):
+    """Summary dictionary returned by :func:`ir_spectrum`.
+
+    Attributes
+    ----------
+    peak_indices : list of int
+        Indices into the input ``wavenumber``/``signal`` arrays for detected bands.
+    peak_label_cm1 : list of float
+        Wavenumbers (in cm^-1) of labeled absorption or transmittance bands.
+    """
+
     peak_indices: list[int]
     peak_label_cm1: list[float]
 
 
 class MsPeakMatch(TypedDict):
+    """Single matched fragment-ion pair between query and reference MS/MS spectra.
+
+    Attributes
+    ----------
+    query_idx : int
+        Index of the matched peak in the query spectrum arrays.
+    ref_idx : int
+        Index of the matched peak in the reference spectrum arrays.
+    query_mz : float
+        Query ion mass-to-charge ratio (m/z).
+    ref_mz : float
+        Reference ion mass-to-charge ratio (m/z).
+    mz_error : float
+        Signed mass difference ``query_mz - ref_mz`` (Da).
+    """
+
     query_idx: int
     ref_idx: int
     query_mz: float
@@ -78,6 +116,20 @@ class MsPeakMatch(TypedDict):
 
 
 class MsMirrorResult(TypedDict):
+    """Summary dictionary returned by :func:`ms_mirror`.
+
+    Attributes
+    ----------
+    cosine_similarity : float
+        Normalized spectral cosine similarity score in ``[0.0, 1.0]``.
+    matched_peaks : list of MsPeakMatch
+        Fragment peaks matched within the specified ``tolerance`` (Da).
+    n_query_peaks : int
+        Total number of valid positive-intensity query peaks.
+    n_ref_peaks : int
+        Total number of valid positive-intensity reference peaks.
+    """
+
     cosine_similarity: float
     matched_peaks: list[MsPeakMatch]
     n_query_peaks: int
@@ -85,12 +137,36 @@ class MsMirrorResult(TypedDict):
 
 
 class SingleMsResult(TypedDict):
+    """Summary dictionary returned by :func:`spectrum` for single-sided MS stick plots.
+
+    Attributes
+    ----------
+    peak_indices : list of int
+        Original indices of labeled fragment-ion peaks sorted by descending intensity.
+    peak_mz : list of float
+        Mass-to-charge ratios (m/z) of the labeled peaks.
+    n_peaks : int
+        Count of finite positive-intensity ions rendered as sticks.
+    """
+
     peak_indices: list[int]
     peak_mz: list[float]
     n_peaks: int
 
 
 class GenericSpectrumResult(TypedDict):
+    """Summary dictionary returned by :func:`spectrum` for generic 1D spectral traces.
+
+    Attributes
+    ----------
+    n_points : int
+        Number of finite ``(x, y)`` data points plotted.
+    x_range : tuple of (float, float) or None
+        Minimum and maximum finite x values, or ``None`` if no finite points exist.
+    y_range : tuple of (float, float) or None
+        Minimum and maximum finite y values, or ``None`` if no finite points exist.
+    """
+
     n_points: int
     x_range: tuple[float, float] | None
     y_range: tuple[float, float] | None
@@ -366,7 +442,138 @@ def nmr_spectrum(
     ylabel: str | None = None,
     zorder: int | None = None,
 ) -> NmrSpectrumResult:
-    """Plot a 1D NMR spectrum with inverted chemical shift, peaks, integrals, and multiplets."""
+    r"""Plot a 1D NMR spectrum with inverted chemical shift, peaks, integrals, and multiplets.
+
+    Renders a nuclear magnetic resonance spectrum (1H, 13C, 19F, 31P, etc.) via
+    Plotato's native Rust spectroscopy primitive with IUPAC downfield-to-upfield
+    chemical-shift orientation (high ppm on the left, low ppm on the right),
+    automatic peak picking, cumulative integral step curves, and J-coupling
+    multiplet splitting trees.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to draw the NMR spectrum onto.
+    ppm : array-like or str
+        1D chemical shift coordinates in parts per million (ppm). Accepts a
+        NumPy array, Python sequence, pandas/Polars Series, or a column name
+        string resolved against ``data``.
+    intensity : array-like or str
+        1D spectral intensity values matching the length of ``ppm`` (arbitrary
+        units). Accepts a NumPy array, Python sequence, Series, or a column
+        name string resolved against ``data``.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas DataFrame, Polars DataFrame,
+        PyArrow Table, or column dict) used when ``ppm`` or ``intensity`` are
+        passed as string column names.
+    peaks : bool or int, default True
+        Controls automatic peak picking and chemical-shift annotation. Pass
+        ``True`` to pick up to ``max_peaks`` peaks, ``False`` to disable peak
+        picking, or a non-negative ``int`` to set the exact maximum number of
+        picked peaks.
+    integrals : sequence, Mapping, DataFrame, or None, optional
+        Integration windows for cumulative step curves. Accepts a sequence of
+        ``(lo_ppm, hi_ppm)`` or ``(lo_ppm, hi_ppm, label)`` tuples, a single
+        or sequence of dicts with keys ``'lo_ppm'``/``'lo'``/``'start_ppm'``,
+        ``'hi_ppm'``/``'hi'``/``'end_ppm'``, and optional ``'label'``/``'name'``,
+        or a pandas/Polars DataFrame with those columns.
+    multiplets : sequence, Mapping, DataFrame, or None, optional
+        J-coupling multiplet tree annotations drawn above peaks. Accepts a
+        sequence of ``(center_ppm, couplings_hz[, spectrometer_mhz[, label]])``
+        tuples, dicts with keys ``'center_ppm'``/``'ppm'``/``'delta'``,
+        ``'couplings_hz'``/``'j_hz'``/``'J'`` (float or sequence of floats in
+        Hz), optional ``'spectrometer_mhz'`` (default ``400.0`` MHz), and
+        optional ``'label'``, or a DataFrame with those columns.
+    color : str or tuple of float, optional
+        Trace line color as a hex string, named CSS color, or RGB/RGBA tuple
+        with channels in ``[0, 1]``. Defaults to the active palette cycle.
+    linewidth : float, default 1.1
+        Spectrum trace stroke width in points.
+    invert_x : bool, default True
+        When ``True``, orient the chemical-shift axis downfield-to-upfield
+        (decreasing ppm left-to-right) per IUPAC NMR convention.
+    peak_prominence : float, optional
+        Minimum prominence threshold (in intensity units) for automatic peak
+        detection. When ``None``, an adaptive fraction of the signal dynamic
+        range is used.
+    peak_min_distance_ppm : float, optional
+        Minimum separation in ppm between adjacent automatically picked peaks.
+    max_peaks : int, default 12
+        Maximum number of peaks to annotate when ``peaks=True``.
+    peak_label_decimals : int, default 2
+        Number of decimal places for chemical-shift peak labels (use ``2`` for
+        1H NMR and ``1`` for 13C NMR).
+    peak_label_fontsize : float, default 7.5
+        Font size in points for peak chemical-shift annotations.
+    peak_color : str or tuple of float, optional
+        Color for peak tick leaders and shift labels. Defaults to ``color``.
+    integral_reference_area : float, optional
+        Raw integral area corresponding to 1.0 normalized proton/nucleus. When
+        ``None``, areas are normalized relative to the smallest integrated
+        region.
+    integral_color : str or tuple of float, optional
+        Stroke and label color for cumulative integral curves.
+    integral_linewidth : float, default 1.2
+        Line width in points for cumulative integral curves.
+    integral_y_offset_frac : float, default 0.08
+        Vertical baseline offset of integral step curves as a fraction of the
+        spectral intensity range.
+    integral_height_frac : float, default 0.30
+        Maximum vertical span of integral curves as a fraction of the spectral
+        intensity range.
+    multiplet_color : str or tuple of float, optional
+        Color for J-coupling splitting tree brackets and labels.
+    multiplet_linewidth : float, default 0.9
+        Line width in points for multiplet splitting tree branches.
+    show_baseline : bool, default True
+        Whether to draw a subtle horizontal zero-intensity baseline guide.
+    label : str, optional
+        Legend label for this spectrum trace.
+    xlabel : str, optional
+        Custom x-axis label. Defaults to ``"Chemical shift ($\\delta$, ppm)"``.
+    ylabel : str, optional
+        Custom y-axis label. Defaults to ``"Intensity (arb. units)"``.
+    zorder : int, optional
+        Drawing order for the spectrum trace and overlays.
+
+    Returns
+    -------
+    NmrSpectrumResult
+        TypedDict containing ``'peak_indices'``, ``'peak_label_ppm'``, and
+        ``'integrals'`` (list of ``(lo_ppm, hi_ppm, raw_area, relative_area)``
+        tuples).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import nmr_spectrum
+    >>> ppm = np.linspace(0.0, 5.5, 2500)
+    >>> lorentz = lambda x, x0, g, a: a * (g**2) / ((x - x0) ** 2 + g**2)
+    >>> # Simulated 400 MHz 1H NMR of ethanol (CH3 triplet, CH2 quartet, OH singlet)
+    >>> j_ppm = 7.0 / 400.0
+    >>> sig = (
+    ...     lorentz(ppm, 1.22 - j_ppm, 0.012, 0.75)
+    ...     + lorentz(ppm, 1.22, 0.012, 1.50)
+    ...     + lorentz(ppm, 1.22 + j_ppm, 0.012, 0.75)
+    ...     + lorentz(ppm, 3.68 - 1.5 * j_ppm, 0.012, 0.25)
+    ...     + lorentz(ppm, 3.68 - 0.5 * j_ppm, 0.012, 0.75)
+    ...     + lorentz(ppm, 3.68 + 0.5 * j_ppm, 0.012, 0.75)
+    ...     + lorentz(ppm, 3.68 + 1.5 * j_ppm, 0.012, 0.25)
+    ...     + lorentz(ppm, 2.60, 0.035, 0.65)
+    ... )
+    >>> fig, ax = plt.subplots(refwidth=4.6)
+    >>> res = nmr_spectrum(
+    ...     ax,
+    ...     ppm,
+    ...     sig,
+    ...     integrals=[(1.05, 1.38, "3H"), (2.40, 2.80, "1H"), (3.50, 3.86, "2H")],
+    ...     multiplets=[(1.22, [7.0, 7.0], 400.0, "t, J=7.0 Hz")],
+    ...     xlabel="Chemical shift ($\\delta$, ppm)",
+    ...     ylabel="Intensity ($I$, arb. units)",
+    ... )
+    >>> fig.save("ethanol_1h_nmr.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     ppm_arr, int_arr = _extract_pair(ppm, intensity, "ppm", "intensity", data=data)
     auto_pick, eff_max_peaks = _resolve_peaks_arg(peaks, max_peaks)
@@ -429,7 +636,116 @@ def ir_spectrum(
     ylabel: str | None = None,
     zorder: int | None = None,
 ) -> IrSpectrumResult:
-    """Plot an infrared spectrum in transmittance or absorbance mode with optional split scale."""
+    r"""Plot an infrared spectrum in transmittance or absorbance mode with optional split scale.
+
+    Renders an FT-IR spectrum against wavenumber in reciprocal centimeters
+    (cm^-1), oriented high-to-low (e.g. 4000 to 400 cm^-1) by default. Supports
+    diagnostic functional-group shading, automatic band-trough/peak picking,
+    and piecewise split-scale compression above 2000 cm^-1 to expand the
+    fingerprint region.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to draw the infrared spectrum onto.
+    wavenumber : array-like or str
+        1D wavenumber coordinates in reciprocal centimeters (cm^-1). Accepts a
+        NumPy array, Python sequence, Series, or a column name string resolved
+        against ``data``.
+    signal : array-like or str
+        1D spectral values matching ``wavenumber``: percent transmittance
+        (``0`` to ``100`` %) when ``mode='transmittance'`` or absorbance units
+        (AU) when ``mode='absorbance'``. Accepts an array-like or a column name
+        string in ``data``.
+    data : DataFrame, Mapping, or None, optional
+        Optional tabular container (pandas/Polars DataFrame, PyArrow Table, or
+        column dict) used when ``wavenumber`` or ``signal`` are column names.
+    mode : {'transmittance', 'absorbance'}, default 'transmittance'
+        Display mode controlling whether automatic band picking detects
+        downward troughs (``'transmittance'``) or upward peaks
+        (``'absorbance'``), as well as the default y-axis label.
+    split_scale : bool, float, tuple of (float, float), or None, default False
+        Piecewise horizontal scale compression for expanding the fingerprint
+        region. ``False``/``None`` keeps a uniform linear wavenumber axis;
+        ``True`` compresses wavenumbers above ``2000.0`` cm^-1 by ``0.5``; a
+        float sets ``(threshold_cm1, 0.5)``; a 2-tuple sets
+        ``(threshold_cm1, high_region_scale)``.
+    regions : bool, sequence, Mapping, or DataFrame, default True
+        Functional-group shading regions. Pass ``True`` for built-in diagnostic
+        IR bands (O-H, C-H, C=O, etc.), ``False`` to disable shading, or custom
+        region specs as ``(lo_cm1, hi_cm1, label[, color])`` tuples, dicts with
+        ``'lo_cm1'``/``'lo'``, ``'hi_cm1'``/``'hi'``, ``'label'``, and optional
+        ``'color'``, or a DataFrame with those columns.
+    functional_groups : sequence, Mapping, DataFrame, or None, optional
+        Explicit alias that overrides ``regions`` when provided, accepting the
+        same custom region formats (tuples, dicts, or DataFrames).
+    peaks : bool or int, default True
+        Enable or disable automatic band detection. Pass ``True`` to annotate
+        up to ``max_peaks`` bands, ``False`` to disable, or a non-negative
+        ``int`` to specify the maximum number of labeled bands.
+    color : str or tuple of float, optional
+        Trace line color as a hex string, named color, or RGB/RGBA tuple.
+    linewidth : float, default 1.2
+        Spectrum trace stroke width in points.
+    invert_x : bool, default True
+        When ``True``, orient wavenumber from high (left) to low (right) per
+        standard FT-IR convention.
+    band_alpha : float, default 0.13
+        Fill opacity in ``[0, 1]`` for shaded functional-group regions.
+    peak_prominence : float, optional
+        Minimum prominence threshold (in signal units) for band picking.
+    peak_min_distance_cm1 : float, optional
+        Minimum spacing in cm^-1 between adjacent labeled absorption bands.
+    max_peaks : int, default 10
+        Maximum number of bands labeled when ``peaks=True``.
+    peak_label_fontsize : float, default 7.5
+        Font size in points for wavenumber peak annotations.
+    peak_color : str or tuple of float, optional
+        Color for peak callout ticks and labels. Defaults to ``color``.
+    label : str, optional
+        Legend label for this IR trace.
+    xlabel : str, optional
+        Custom x-axis label. Defaults to wavenumber in cm^-1.
+    ylabel : str, optional
+        Custom y-axis label. Defaults to ``"Transmittance (%)"`` or
+        ``"Absorbance (AU)"`` depending on ``mode``.
+    zorder : int, optional
+        Drawing order for the spectrum trace.
+
+    Returns
+    -------
+    IrSpectrumResult
+        TypedDict containing ``'peak_indices'`` (indices of detected bands) and
+        ``'peak_label_cm1'`` (labeled band positions in cm^-1).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import ir_spectrum
+    >>> wn = np.linspace(400.0, 4000.0, 1800)
+    >>> band = lambda c, w, d: d * np.exp(-0.5 * ((wn - c) / w) ** 2)
+    >>> trans = (
+    ...     96.0
+    ...     - band(3350.0, 110.0, 58.0)
+    ...     - band(2950.0, 45.0, 32.0)
+    ...     - band(1715.0, 22.0, 74.0)
+    ...     - band(1240.0, 35.0, 50.0)
+    ...     - band(1050.0, 28.0, 42.0)
+    ... )
+    >>> fig, ax = plt.subplots(refwidth=4.6)
+    >>> res = ir_spectrum(
+    ...     ax,
+    ...     wn,
+    ...     trans,
+    ...     mode="transmittance",
+    ...     split_scale=(2000.0, 0.5),
+    ...     peaks=5,
+    ...     xlabel="Wavenumber ($\\tilde{\\nu}$, cm$^{-1}$)",
+    ...     ylabel="Transmittance ($T$, %)",
+    ... )
+    >>> fig.save("carbonyl_ftir.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     wn_arr, sig_arr = _extract_pair(
         wavenumber, signal, "wavenumber", "signal", data=data
@@ -522,7 +838,124 @@ def ms_mirror(
     ylabel: str | None = None,
     zorder: int | None = None,
 ) -> MsMirrorResult:
-    """Plot an MS/MS mirror (butterfly) stick spectrum comparing query vs. reference."""
+    r"""Plot an MS/MS mirror (butterfly) stick spectrum comparing query vs. reference.
+
+    Draws normalized fragment-ion stick spectra for an experimental query
+    (pointing upward, ``0`` to ``+100`` %) and a library reference (pointing
+    downward, ``0`` to ``-100`` %), highlights fragment peaks matched within
+    ``tolerance`` Da, computes the cosine similarity score, and optionally
+    annotates neutral-loss transitions.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to draw the mirror spectrum onto.
+    mz_top : array-like or str
+        1D query mass-to-charge ratios (m/z). Accepts a NumPy array, Python
+        sequence, Series, or a column name string resolved against ``data_top``.
+    int_top : array-like or str
+        1D query peak intensities matching ``mz_top`` (normalized to base peak
+        ``100`` % internally). Accepts an array-like or a column name in
+        ``data_top``.
+    mz_bot : array-like or str
+        1D reference library mass-to-charge ratios (m/z). Accepts a NumPy
+        array, sequence, Series, or a column name resolved against ``data_bot``
+        (falling back to ``data_top`` when ``data_bot`` is ``None``).
+    int_bot : array-like or str
+        1D reference peak intensities matching ``mz_bot`` (rendered inverted
+        below zero after base-peak normalization). Accepts an array-like or a
+        column name in ``data_bot``/``data_top``.
+    data_top : DataFrame, Mapping, or None, optional
+        Optional tabular container used to resolve string column names for
+        ``mz_top`` and ``int_top`` (and ``mz_bot``/``int_bot`` if ``data_bot``
+        is omitted).
+    data_bot : DataFrame, Mapping, or None, optional
+        Optional tabular container used to resolve string column names for
+        ``mz_bot`` and ``int_bot``.
+    tolerance : float, default 0.02
+        Mass matching tolerance in Daltons (Da, absolute m/z difference) used
+        to pair query and reference fragments for cosine scoring and coloring.
+    show_cosine : bool, default True
+        Whether to display a badge with the computed spectral cosine similarity.
+    losses : sequence, Mapping, DataFrame, or None, optional
+        Neutral-loss bracket annotations connecting two m/z values. Accepts a
+        sequence of ``(from_mz, to_mz[, label])`` tuples, dicts with keys
+        ``'from_mz'``/``'from'``/``'precursor_mz'``,
+        ``'to_mz'``/``'to'``/``'fragment_mz'``, optional ``'label'``, and
+        optional ``'on_query'`` (bool), or a DataFrame with those columns.
+    query_matched_color : str or tuple of float, optional
+        Stick color for matched peaks in the upper (query) spectrum.
+    query_unmatched_color : str or tuple of float, optional
+        Stick color for unmatched peaks in the upper (query) spectrum.
+    ref_matched_color : str or tuple of float, optional
+        Stick color for matched peaks in the lower (reference) spectrum.
+    ref_unmatched_color : str or tuple of float, optional
+        Stick color for unmatched peaks in the lower (reference) spectrum.
+    matched_linewidth : float, default 1.6
+        Line width in points for matched fragment sticks.
+    unmatched_linewidth : float, default 1.0
+        Line width in points for unmatched fragment sticks.
+    unmatched_alpha : float, default 0.55
+        Opacity in ``[0, 1]`` for unmatched fragment sticks.
+    show_peak_labels : bool, default True
+        Whether to annotate prominent m/z values above query sticks and below
+        reference sticks.
+    max_labels_per_side : int, default 8
+        Maximum number of m/z labels placed on each half of the mirror plot.
+    min_label_rel_intensity : float, default 10.0
+        Minimum base-peak-normalized intensity (percent, ``0`` to ``100``)
+        required for a peak to receive an m/z label.
+    peak_label_decimals : int, default 2
+        Decimal precision for fragment m/z labels.
+    peak_label_fontsize : float, default 7.5
+        Font size in points for fragment m/z labels.
+    neutral_loss_color : str or tuple of float, optional
+        Color for neutral-loss horizontal arrows and delta-mass labels.
+    query_label : str, optional
+        Legend label for matched query peaks.
+    ref_label : str, optional
+        Legend label for matched reference peaks.
+    unmatched_label : str, optional
+        Legend label for unmatched peaks.
+    xlabel : str, optional
+        Custom x-axis label. Defaults to ``"Mass-to-charge ratio ($m/z$)"``.
+    ylabel : str, optional
+        Custom y-axis label. Defaults to ``"Relative intensity (%)"``.
+    zorder : int, optional
+        Drawing order for the stick series.
+
+    Returns
+    -------
+    MsMirrorResult
+        TypedDict containing ``'cosine_similarity'`` (float in ``[0, 1]``),
+        ``'matched_peaks'`` (list of :class:`MsPeakMatch`),
+        ``'n_query_peaks'``, and ``'n_ref_peaks'``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import ms_mirror
+    >>> mz_q = np.array([69.04, 83.06, 110.07, 138.07, 167.09, 195.09])
+    >>> int_q = np.array([18.0, 26.0, 42.0, 88.0, 14.0, 100.0])
+    >>> mz_r = np.array([69.05, 83.06, 110.07, 138.07, 151.06, 195.09])
+    >>> int_r = np.array([15.0, 30.0, 39.0, 92.0, 22.0, 100.0])
+    >>> fig, ax = plt.subplots(refwidth=4.6)
+    >>> res = ms_mirror(
+    ...     ax,
+    ...     mz_q,
+    ...     int_q,
+    ...     mz_r,
+    ...     int_r,
+    ...     tolerance=0.02,
+    ...     losses=[(195.09, 138.07, "-CH3NCO (57 Da)")],
+    ...     query_label="Measured caffeine [M+H]+",
+    ...     ref_label="GNPS reference",
+    ...     xlabel="Mass-to-charge ratio ($m/z$)",
+    ...     ylabel="Relative intensity ($I$, %)",
+    ... )
+    >>> fig.save("caffeine_ms_mirror.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     ref_data = data_top if data_bot is None else data_bot
     qmz, qint = _extract_pair(mz_top, int_top, "mz_top", "int_top", data=data_top)
@@ -748,7 +1181,79 @@ def spectrum(
     | SingleMsResult
     | GenericSpectrumResult
 ):
-    """Unified spectroscopy plotting dispatcher (NMR, IR, MS, MS/MS mirror, UV-Vis, Raman, XRD)."""
+    r"""Unified spectroscopy plotting dispatcher (NMR, IR, MS, MS/MS mirror, UV-Vis, Raman, XRD).
+
+    Routes to the appropriate specialized chemistry plotter or configures
+    domain-standard axis labels and orientation based on ``kind``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to render the spectrum onto.
+    x : array-like or str
+        1D spectral abscissa (chemical shift in ppm, wavenumber in cm^-1, m/z,
+        wavelength in nm, Raman shift in cm^-1, or diffraction angle 2-theta in
+        degrees). Accepts a NumPy array, sequence, Series, or a column name
+        resolved against ``data`` (passed via ``**kwargs``).
+    y : array-like or str
+        1D spectral ordinate matching ``x`` (intensity, transmittance %,
+        absorbance AU, or counts). Accepts an array-like or a column name in
+        ``data``.
+    kind : str, default 'nmr'
+        Spectroscopy modality selector (case-insensitive; hyphens, underscores,
+        and spaces are normalized). Accepted values include:
+
+        - NMR: ``'nmr'``, ``'1h'``, ``'1h-nmr'``, ``'proton'``, ``'13c'``,
+          ``'13c-nmr'``, ``'carbon'`` (dispatches to :func:`nmr_spectrum`).
+        - IR: ``'ir'``, ``'ftir'``, ``'ir-t'``, ``'transmittance'``,
+          ``'ir-a'``, ``'absorbance'`` (dispatches to :func:`ir_spectrum`).
+        - MS: ``'ms'``, ``'mass'``, ``'ms1'``, ``'stick'`` for single-sided
+          stick plots, or ``'ms_mirror'``/``'mirror'``/``'ms2'`` (or passing
+          ``mz_bot`` and ``int_bot``) for :func:`ms_mirror`.
+        - Generic traces with domain axis labels: ``'uv'``/``'uv-vis'``,
+          ``'fluorescence'``/``'em'``/``'pl'``, ``'raman'``, ``'xrd'``, and
+          ``'generic'``/``'line'``.
+    **kwargs : Any
+        Additional keyword arguments forwarded to the resolved plotter (e.g.
+        ``integrals``, ``multiplets``, ``split_scale``, ``tolerance``,
+        ``mz_bot``/``int_bot`` or ``ref_mz``/``ref_int``, ``color``/``c``,
+        ``linewidth``/``lw``, ``data``, ``xlabel``, ``ylabel``).
+
+    Returns
+    -------
+    NmrSpectrumResult or IrSpectrumResult or MsMirrorResult or SingleMsResult or GenericSpectrumResult
+        Result dictionary produced by the dispatched spectroscopy helper.
+
+    Raises
+    ------
+    TypeError
+        If ``kind`` is not a string.
+    ValueError
+        If ``kind`` is unrecognized or if an MS/MS mirror kind is requested
+        without both ``mz_bot`` (or ``ref_mz``) and ``int_bot`` (or ``ref_int``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import spectrum
+    >>> wl = np.linspace(240.0, 620.0, 400)
+    >>> absorbance = (
+    ...     1.15 * np.exp(-0.5 * ((wl - 418.0) / 14.0) ** 2)
+    ...     + 0.24 * np.exp(-0.5 * ((wl - 535.0) / 18.0) ** 2)
+    ...     + 0.16 * np.exp(-0.5 * ((wl - 572.0) / 16.0) ** 2)
+    ... )
+    >>> fig, ax = plt.subplots(refwidth=4.2)
+    >>> res = spectrum(
+    ...     ax,
+    ...     wl,
+    ...     absorbance,
+    ...     kind="uv-vis",
+    ...     color="#7c3aed",
+    ...     label="Porphyrin Soret & Q bands",
+    ... )
+    >>> fig.save("uvvis_porphyrin.svg")
+    """
     if not isinstance(kind, str):
         raise TypeError(f"kind must be a string, got {type(kind).__name__}")
     norm_kind = kind.strip().lower().replace("-", "").replace("_", "").replace(" ", "")
