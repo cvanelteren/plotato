@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import inspect
 import pickle
 import subprocess
 import sys
+from pathlib import Path
 
 import plotato as plt
 import pytest
@@ -205,3 +207,63 @@ def test_format_plot_scatter_decomposition_preserves_behavior() -> None:
         axs[0].format(title="Decomposed", xlim=(0.0, 2.0), totally_unknown_fmt_key=True)
     assert axs[0].get_title() == "Decomposed"
     assert "<svg" in fig.to_svg()
+
+
+def test_plotato_pyi_stub_syntax_and_symbol_parity() -> None:
+    """_plotato.pyi is valid AST and covers every compiled _plotato symbol."""
+    import plotato._plotato as ext
+
+    pkg_dir = Path(plt.__file__).resolve().parent
+    py_typed = pkg_dir / "py.typed"
+    pyi_path = pkg_dir / "_plotato.pyi"
+    assert py_typed.is_file(), "py.typed marker must remain present"
+    assert pyi_path.is_file(), "_plotato.pyi type stub must exist"
+
+    tree = ast.parse(pyi_path.read_text(encoding="utf-8"), filename=str(pyi_path))
+
+    stub_funcs = {
+        node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)
+    }
+    stub_classes = {
+        node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+    }
+    assert "FigureHandle" in stub_classes
+
+    ext_funcs = {
+        name
+        for name in dir(ext)
+        if not name.startswith("__") and not inspect.isclass(getattr(ext, name))
+    }
+    missing_funcs = ext_funcs - set(stub_funcs)
+    extra_funcs = set(stub_funcs) - ext_funcs
+    assert not missing_funcs, (
+        f"Missing module functions in _plotato.pyi: {sorted(missing_funcs)}"
+    )
+    assert not extra_funcs, (
+        f"Stale module functions in _plotato.pyi: {sorted(extra_funcs)}"
+    )
+
+    fh_cls_node = stub_classes["FigureHandle"]
+    stub_fh_members = {
+        node.name: node
+        for node in fh_cls_node.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    ext_fh_members = {
+        name for name in dir(ext.FigureHandle) if not name.startswith("__")
+    }
+    missing_fh = ext_fh_members - set(stub_fh_members)
+    extra_fh = (set(stub_fh_members) - {"__init__"}) - ext_fh_members
+    assert not missing_fh, (
+        f"Missing FigureHandle members in _plotato.pyi: {sorted(missing_fh)}"
+    )
+    assert not extra_fh, (
+        f"Stale FigureHandle members in _plotato.pyi: {sorted(extra_fh)}"
+    )
+
+    # Spot-check parameter parity on key methods and module functions
+    assert any(a.arg == "axes_id" for a in stub_fh_members["add_line"].args.args)
+    assert any(a.arg == "axes_id" for a in stub_fh_members["format_axes"].args.args)
+    assert any(a.arg == "dpi" for a in stub_fh_members["to_png"].args.args)
+    assert stub_funcs["version"].returns is not None
+    assert ast.unparse(stub_funcs["version"].returns) == "str"
