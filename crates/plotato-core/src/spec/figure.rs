@@ -92,8 +92,40 @@ pub struct ThemeOverride {
     pub cmap_diverging: Option<String>,
 }
 
+/// Current serialized `FigureSpec` semantic version string (`"1.0"`).
+pub const FIGURE_SPEC_VERSION: &str = "1.0";
+
 /// Current serialized `FigureSpec` JSON schema version.
 pub const FIGURE_SPEC_SCHEMA_VERSION: u32 = 1;
+
+pub(super) fn default_spec_version() -> String {
+    FIGURE_SPEC_VERSION.to_string()
+}
+
+pub(super) fn serialize_spec_version<S>(v: &str, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    if v != FIGURE_SPEC_VERSION {
+        return Err(serde::ser::Error::custom(format!(
+            "unsupported FigureSpec spec_version {v:?} (expected {FIGURE_SPEC_VERSION:?})"
+        )));
+    }
+    serializer.serialize_str(v)
+}
+
+pub(super) fn deserialize_spec_version<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = String::deserialize(deserializer)?;
+    if v != FIGURE_SPEC_VERSION {
+        return Err(serde::de::Error::custom(format!(
+            "unsupported FigureSpec spec_version {v:?} (expected {FIGURE_SPEC_VERSION:?})"
+        )));
+    }
+    Ok(v)
+}
 
 pub(super) fn default_schema_version() -> u32 {
     FIGURE_SPEC_SCHEMA_VERSION
@@ -127,6 +159,14 @@ where
 /// Top-level serializable figure specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FigureSpec {
+    /// Semantic `FigureSpec` format version string (`"1.0"`). Defaults to `"1.0"` when
+    /// omitted in legacy payloads.
+    #[serde(
+        default = "default_spec_version",
+        serialize_with = "serialize_spec_version",
+        deserialize_with = "deserialize_spec_version"
+    )]
+    pub spec_version: String,
     /// Explicit JSON schema version (defaults to `FIGURE_SPEC_SCHEMA_VERSION` when omitted
     /// in legacy v0.5.0 payloads).
     #[serde(
@@ -425,6 +465,7 @@ impl FigureSpec {
             }
         }
         Self {
+            spec_version: FIGURE_SPEC_VERSION.to_string(),
             schema_version: FIGURE_SPEC_SCHEMA_VERSION,
             theme,
             size_in: None,
@@ -828,6 +869,12 @@ impl FigureSpec {
     }
 
     pub fn validate(&self) -> Result<(), CoreError> {
+        if self.spec_version != FIGURE_SPEC_VERSION {
+            return Err(CoreError::InvalidSpec(format!(
+                "unsupported FigureSpec spec_version {:?} (expected {FIGURE_SPEC_VERSION:?})",
+                self.spec_version
+            )));
+        }
         if self.schema_version == 0 || self.schema_version > FIGURE_SPEC_SCHEMA_VERSION {
             return Err(CoreError::InvalidSpec(format!(
                 "unsupported FigureSpec schema_version {} (supported: 1..={FIGURE_SPEC_SCHEMA_VERSION})",

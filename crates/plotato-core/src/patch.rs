@@ -1,6 +1,6 @@
 //! Pure-Rust RFC 6902 JSON Patch engine with atomic `FigureSpec` validation and rollback.
 
-use crate::{CoreError, FIGURE_SPEC_SCHEMA_VERSION, FigureSpec};
+use crate::{CoreError, FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -661,6 +661,12 @@ pub fn json_patch_candidate_with_entry_ids(
             "patched FigureSpec failed deserialization/schema check: {e}"
         ))
     })?;
+    if candidate.spec_version != FIGURE_SPEC_VERSION {
+        return Err(CoreError::InvalidSpec(format!(
+            "unsupported FigureSpec spec_version {:?} (expected {FIGURE_SPEC_VERSION:?})",
+            candidate.spec_version
+        )));
+    }
     if candidate.schema_version != FIGURE_SPEC_SCHEMA_VERSION {
         return Err(CoreError::InvalidSpec(format!(
             "unsupported FigureSpec schema_version {} (expected {FIGURE_SPEC_SCHEMA_VERSION})",

@@ -31,6 +31,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: (*marker != MarkerShape::None).then_some(*marker),
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -50,6 +51,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: (*marker != MarkerShape::None).then_some(*marker),
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -70,12 +72,6 @@ pub(super) fn extract_axes_series_colors(
                 hatch,
                 alpha,
                 ..
-            }
-            | SeriesSpec::FillBetween {
-                color,
-                hatch,
-                alpha,
-                ..
             } => {
                 if *alpha > 0.05 && color.a > 0.05 {
                     let c = Color::rgba(color.r, color.g, color.b, color.a * (*alpha));
@@ -86,6 +82,27 @@ pub(super) fn extract_axes_series_colors(
                         marker: None,
                         hatch: (!hatch.is_none()).then_some(*hatch),
                         is_pie_slice: false,
+                        is_translucent_band: false,
+                    });
+                }
+            }
+            SeriesSpec::FillBetween {
+                color,
+                hatch,
+                alpha,
+                ..
+            } => {
+                if *alpha > 0.05 && color.a > 0.05 {
+                    let eff_a = color.a * (*alpha);
+                    let c = Color::rgba(color.r, color.g, color.b, eff_a);
+                    out.push(SeriesColorItem {
+                        name: label_or_idx,
+                        rgb: composite_over(c, bg_rgb),
+                        linestyle: None,
+                        marker: None,
+                        hatch: (!hatch.is_none()).then_some(*hatch),
+                        is_pie_slice: false,
+                        is_translucent_band: eff_a < 0.5,
                     });
                 }
             }
@@ -102,6 +119,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: None,
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -120,6 +138,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: (*marker != MarkerShape::None).then_some(*marker),
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -138,6 +157,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: Some(MarkerShape::Circle),
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -158,6 +178,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: None,
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -176,6 +197,7 @@ pub(super) fn extract_axes_series_colors(
                         marker: None,
                         hatch: None,
                         is_pie_slice: false,
+                        is_translucent_band: false,
                     });
                 }
             }
@@ -205,6 +227,7 @@ pub(super) fn extract_axes_series_colors(
                             marker: None,
                             hatch: None,
                             is_pie_slice: true,
+                            is_translucent_band: false,
                         });
                     }
                 }
