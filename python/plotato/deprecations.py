@@ -13,7 +13,21 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 
 class PlotatoDeprecationWarning(DeprecationWarning):
-    """Warning category for deprecated Plotato APIs, arguments, and behaviors."""
+    """Warning category for deprecated Plotato APIs, arguments, and behaviors.
+
+    Subclasses Python's built-in ``DeprecationWarning`` so callers can filter
+    Plotato deprecation notices independently of third-party libraries.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import plotato as plt
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always", plt.PlotatoDeprecationWarning)
+    ...     plt.warn_deprecated("old_param", new="new_param", since="0.7.0")
+    ...     assert len(caught) == 1
+    ...     assert issubclass(caught[0].category, plt.PlotatoDeprecationWarning)
+    """
 
 
 def _format_deprecation_message(
@@ -49,13 +63,27 @@ def warn_deprecated(
     old : str
         Name of the deprecated symbol, parameter, or behavior.
     new : str, optional
-        Recommended replacement.
+        Recommended replacement symbol or keyword name.
     since : str, optional
-        Version in which ``old`` was deprecated.
+        Release version in which ``old`` was deprecated.
     remove_in : str, optional
-        Version in which ``old`` is scheduled to be removed.
+        Release version in which ``old`` is scheduled to be removed.
     stacklevel : int, default: 2
         Stack frame offset relative to the caller of ``warn_deprecated``.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import plotato as plt
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always", plt.PlotatoDeprecationWarning)
+    ...     plt.warn_deprecated(
+    ...         "legacy_cmap",
+    ...         new="cmap",
+    ...         since="0.7.0",
+    ...         remove_in="1.0.0",
+    ...     )
+    ...     assert "legacy_cmap" in str(caught[0].message)
     """
     msg = _format_deprecation_message(old, new=new, since=since, remove_in=remove_in)
     warnings.warn(
@@ -76,6 +104,37 @@ def deprecated(
 
     Preserves wrapped metadata via ``functools.wraps`` and emits a
     ``PlotatoDeprecationWarning`` each time the wrapped callable is invoked.
+
+    Parameters
+    ----------
+    since : str, optional
+        Release version in which the decorated callable was deprecated.
+    remove_in : str, optional
+        Release version in which the decorated callable is scheduled for removal.
+    alternative : str, optional
+        Recommended replacement function, method, or workflow name.
+    name : str, optional
+        Explicit display name for the deprecated callable. When ``None``, the
+        qualified name (``__qualname__``) or ``__name__`` of the wrapped function
+        is used automatically.
+
+    Returns
+    -------
+    Callable[[F], F]
+        A decorator that wraps a callable so each call emits
+        ``PlotatoDeprecationWarning`` before forwarding arguments unchanged.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import plotato as plt
+    >>> @plt.deprecated(since="0.7.0", remove_in="1.0.0", alternative="compute_flux")
+    ... def legacy_flux(intensity, area):
+    ...     return intensity * area
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always", plt.PlotatoDeprecationWarning)
+    ...     val = legacy_flux(12.5, 4.0)
+    ...     assert val == 50.0 and len(caught) == 1
     """
 
     def decorator(fn: F) -> F:
@@ -116,8 +175,43 @@ def rename_kwarg(
 
     If both ``old`` and ``new`` are present in ``kwargs``, raises ``TypeError``.
     If only ``old`` is present, removes ``old`` from ``kwargs``, emits a
-    ``PlotatoDeprecationWarning`` via :func:`warn_deprecated`, stores the value
+    ``PlotatoDeprecationWarning`` via ``warn_deprecated``, stores the value
     under ``kwargs[new]``, and returns it. Otherwise returns ``kwargs.get(new)``.
+
+    Parameters
+    ----------
+    old : str
+        Deprecated keyword argument name to inspect and remove from ``kwargs``.
+    new : str
+        Canonical replacement keyword argument name to populate in ``kwargs``.
+    kwargs : dict[str, Any]
+        Mutable keyword-argument mapping passed into the caller; modified in
+        place when ``old`` is present.
+    since : str, optional
+        Release version in which ``old`` was deprecated.
+    remove_in : str, optional
+        Release version in which ``old`` is scheduled to be removed.
+
+    Returns
+    -------
+    Any
+        The resolved value stored under ``kwargs[new]``, or ``None`` if neither
+        ``old`` nor ``new`` was provided.
+
+    Raises
+    ------
+    TypeError
+        If both ``old`` and ``new`` are supplied simultaneously in ``kwargs``.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from plotato.deprecations import PlotatoDeprecationWarning, rename_kwarg
+    >>> opts = {"lw_old": 1.8}
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always", PlotatoDeprecationWarning)
+    ...     width = rename_kwarg("lw_old", "linewidth", opts, since="0.7.0")
+    ...     assert width == 1.8 and opts == {"linewidth": 1.8} and len(caught) == 1
     """
     if old in kwargs:
         if new in kwargs:

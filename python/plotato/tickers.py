@@ -38,18 +38,59 @@ def _normalize_bounds(vmin: float, vmax: float) -> tuple[float, float]:
 
 
 class BaseLocator:
-    """Base callable tick locator: ``locator(vmin, vmax) -> list[float]``."""
+    """Base callable tick locator: ``locator(vmin, vmax) -> list[float]``.
+
+    Subclasses implement ``tick_values`` to compute tick positions across an
+    axis data interval and optionally ``to_plotato_spec`` to serialize native
+    locator configuration for the Rust renderer.
+    """
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute tick positions spanning ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Ordered tick locations in data coordinates.
+        """
         raise NotImplementedError
 
     def __call__(self, vmin: float, vmax: float) -> list[float]:
         return self.tick_values(vmin, vmax)
 
     def to_plotato_ticks(self, vmin: float, vmax: float) -> list[float]:
+        """Return concrete Plotato tick coordinates for ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Evaluated tick locations in data coordinates.
+        """
         return self.tick_values(vmin, vmax)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this locator to a native Plotato specification, or ``None``.
+
+        Returns
+        -------
+        dict[str, Any], str, or None
+            Native locator specification understood by Plotato's Rust engine,
+            or ``None`` when ticks must be pre-evaluated in Python.
+        """
         return None
 
     def __repr__(self) -> str:
@@ -60,7 +101,42 @@ _DEFAULT_MAXN_STEPS: tuple[float, ...] = (1.0, 2.0, 2.5, 5.0, 10.0)
 
 
 class MaxNLocator(BaseLocator):
-    """Wilkinson-style nice-number tick locator targeting at most `nbins` intervals."""
+    """Wilkinson-style nice-number tick locator targeting at most ``nbins`` intervals.
+
+    Parameters
+    ----------
+    nbins : int or str, default: 7
+        Maximum target number of intervals (``"auto"`` resolves to ``7``). Must
+        be ``>= 1``.
+    steps : Sequence[float], optional
+        Positive candidate step mantissas (defaults to ``(1.0, 2.0, 2.5, 5.0, 10.0)``).
+    integer : bool, default: False
+        If ``True``, restrict tick positions to integers whenever the interval
+        contains at least ``min_n_ticks`` integers.
+    symmetric : bool, default: False
+        If ``True``, symmetrize ``[vmin, vmax]`` around zero before selecting
+        tick locations.
+    prune : {"lower", "upper", "both"}, optional
+        Optionally drop the lowest, highest, or both boundary ticks to avoid
+        label collisions in shared-axis grids.
+    min_n_ticks : int, default: 2
+        Minimum number of ticks to return when possible.
+
+    Raises
+    ------
+    ValueError
+        If ``nbins < 1`` or ``prune`` is unrecognized.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 10.0, 120)
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(x, np.sin(x) * np.exp(-0.15 * x))
+    >>> ax.format(xlocator=plt.MaxNLocator(nbins=5, integer=True), xlabel="Cycle ($n$)", ylabel="Response ($y$)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -134,6 +210,20 @@ class MaxNLocator(BaseLocator):
         return [_clean_float(start + i * step) for i in range(max(0, n_ticks))]
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute up to ``nbins + 1`` nice-number tick locations across ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Ordered tick locations satisfying step, integer, and pruning rules.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if self.symmetric:
             bound = max(abs(lo), abs(hi))
@@ -222,6 +312,14 @@ class MaxNLocator(BaseLocator):
         return best_ticks
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize standard ``MaxNLocator`` settings to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any] or None
+            ``{"kind": "maxn", "nbins": self.nbins}`` when using default step
+            and pruning options, otherwise ``None``.
+        """
         if (
             self.integer
             or self.symmetric
@@ -246,19 +344,46 @@ class MaxNLocator(BaseLocator):
 
 
 class AutoLocator(MaxNLocator):
-    """Default automatic nice-number tick locator."""
+    """Default automatic nice-number tick locator.
+
+    Parameters
+    ----------
+    nbins : int, default: 7
+        Maximum target number of intervals between major ticks.
+    """
 
     def __init__(self, nbins: int = 7) -> None:
         super().__init__(nbins=nbins)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this automatic locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            ``{"kind": "auto"}`` for the default ``nbins=7``, or
+            ``{"kind": "maxn", "nbins": self.nbins}`` otherwise.
+        """
         if self.nbins != 7:
             return {"kind": "maxn", "nbins": int(self.nbins)}
         return {"kind": "auto"}
 
 
 class MultipleLocator(BaseLocator):
-    """Place ticks at integer multiples of `base` (shifted by `offset`)."""
+    """Place ticks at integer multiples of ``base`` shifted by ``offset``.
+
+    Parameters
+    ----------
+    base : float, default: 1.0
+        Strictly positive finite tick spacing interval.
+    offset : float, default: 0.0
+        Constant phase offset added to every integer multiple of ``base``.
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is non-finite or ``<= 0``.
+    """
 
     def __init__(self, base: float = 1.0, offset: float = 0.0) -> None:
         b = float(base)
@@ -270,6 +395,20 @@ class MultipleLocator(BaseLocator):
         self.offset = float(offset)
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Return all ``offset + k * base`` values inside ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Ordered multiples falling inside ``[vmin, vmax]``.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         eps = self.base * 1e-9
         k0 = math.ceil((lo - self.offset - eps) / self.base)
@@ -277,6 +416,13 @@ class MultipleLocator(BaseLocator):
         return [_clean_float(self.offset + k * self.base) for k in range(k0, k1 + 1)]
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this multiple locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "multiple", "base": self.base, "offset": self.offset}``.
+        """
         return {"kind": "multiple", "base": self.base, "offset": self.offset}
 
     def __repr__(self) -> str:
@@ -284,7 +430,24 @@ class MultipleLocator(BaseLocator):
 
 
 class DiscreteLocator(BaseLocator):
-    """UltraPlot-style discrete tick locator with nice index steps and zero alignment."""
+    """UltraPlot-style discrete tick locator with nice index subsampling and zero alignment.
+
+    Parameters
+    ----------
+    values : Sequence[float] or numpy.ndarray, default: ()
+        Explicit candidate tick coordinates (for example discrete colorbar
+        boundaries or categorical indices).
+    nbins : int, optional
+        Maximum target number of intervals when subsampling dense ``values``.
+        When ``None``, all in-range ``values`` are returned verbatim.
+    minor : bool, default: False
+        If ``True``, divide the chosen subsample stride by a clean divisor
+        (``4``, ``3``, or ``2``) for minor-tick placement.
+    steps : Sequence[int], default: (1, 2, 3, 4, 5, 6, 8, 10)
+        Allowed integer index-subsampling mantissas in ``[1, 10]``.
+    min_n_ticks : int, default: 2
+        Minimum number of ticks to preserve when subsampling.
+    """
 
     def __init__(
         self,
@@ -304,6 +467,20 @@ class DiscreteLocator(BaseLocator):
         self.min_n_ticks = max(1, int(min_n_ticks))
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Filter and optionally subsample ``values`` within ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Selected subset of ``values`` lying within ``[vmin, vmax]``.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         tol = max(1e-12, (hi - lo) * 1e-9)
         locs = [v for v in self.values if (lo - tol) <= v <= (hi + tol)]
@@ -341,6 +518,14 @@ class DiscreteLocator(BaseLocator):
         return locs[offset % step :: step]
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this discrete locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            ``{"kind": "fixed", "values": ...}`` when ``nbins is None``, or
+            ``{"kind": "discrete", "values": ..., "nbins": ...}`` otherwise.
+        """
         if self.nbins is None:
             return {"kind": "fixed", "values": list(self.values)}
         return {"kind": "discrete", "values": list(self.values), "nbins": self.nbins}
@@ -353,7 +538,18 @@ FixedLocator = DiscreteLocator
 
 
 class LinearLocator(BaseLocator):
-    """Place exactly `numticks` evenly spaced ticks across `[vmin, vmax]`."""
+    """Place exactly ``numticks`` evenly spaced ticks across ``[vmin, vmax]``.
+
+    Parameters
+    ----------
+    numticks : int, default: 5
+        Exact number of evenly spaced ticks to generate (must be ``>= 1``).
+
+    Raises
+    ------
+    ValueError
+        If ``numticks < 1``.
+    """
 
     def __init__(self, numticks: int = 5) -> None:
         n = int(numticks)
@@ -362,12 +558,34 @@ class LinearLocator(BaseLocator):
         self.numticks = n
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute ``numticks`` linearly spaced tick locations across ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            List of ``numticks`` evenly spaced coordinates (or midpoint when
+            ``numticks == 1``).
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if self.numticks == 1:
             return [_clean_float(0.5 * (lo + hi))]
         return [_clean_float(v) for v in np.linspace(lo, hi, self.numticks)]
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this linear locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "linear", "numticks": self.numticks}``.
+        """
         return {"kind": "linear", "numticks": self.numticks}
 
     def __repr__(self) -> str:
@@ -375,7 +593,21 @@ class LinearLocator(BaseLocator):
 
 
 class LogLocator(BaseLocator):
-    """Logarithmic tick locator placing ticks at `sub * base**exp`."""
+    """Logarithmic tick locator placing ticks at ``sub * base**exp``.
+
+    Parameters
+    ----------
+    base : float, default: 10.0
+        Logarithm base (must be finite and ``> 1.0``).
+    subs : Sequence[float], default: (1.0,)
+        Multipliers within each decade (for example ``(1.0,)`` for major ticks
+        or ``tuple(range(1, 10))`` for minor logarithmic ticks).
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is non-finite or ``<= 1.0``.
+    """
 
     def __init__(self, base: float = 10.0, subs: Sequence[float] = (1.0,)) -> None:
         b = float(base)
@@ -385,6 +617,20 @@ class LogLocator(BaseLocator):
         self.subs = tuple(float(s) for s in subs)
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Return sorted logarithmic tick locations ``sub * base**exp`` within ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Sorted positive logarithmic tick coordinates (empty if ``vmax <= 0``).
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if hi <= 0.0:
             return []
@@ -402,6 +648,13 @@ class LogLocator(BaseLocator):
         return sorted(set(ticks))
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this logarithmic locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "log", "base": self.base}``.
+        """
         return {"kind": "log", "base": self.base}
 
     def __repr__(self) -> str:
@@ -409,17 +662,51 @@ class LogLocator(BaseLocator):
 
 
 class NullLocator(BaseLocator):
-    """Locator returning no ticks."""
+    """Locator returning no ticks (hides axis ticks entirely)."""
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Return an empty tick list regardless of bounds.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower axis bound (ignored).
+        vmax : float
+            Upper axis bound (ignored).
+
+        Returns
+        -------
+        list[float]
+            Always an empty list ``[]``.
+        """
         return []
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this null locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "null"}``.
+        """
         return {"kind": "null"}
 
 
 class IndexLocator(BaseLocator):
-    """Place ticks at `offset + k * base` starting at `offset` (`k >= 0`)."""
+    """Place ticks at ``offset + k * base`` starting at ``offset`` for non-negative ``k``.
+
+    Parameters
+    ----------
+    base : float, default: 1.0
+        Strictly positive finite spacing between consecutive index ticks.
+    offset : float, default: 0.0
+        Starting coordinate for the ``k = 0`` tick.
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is non-finite or ``<= 0``.
+    """
 
     def __init__(self, base: float = 1.0, offset: float = 0.0) -> None:
         b = float(base)
@@ -429,6 +716,20 @@ class IndexLocator(BaseLocator):
         self.offset = float(offset)
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Return non-negative indexed tick positions ``offset + k * base`` in ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite axis bound.
+        vmax : float
+            Upper finite axis bound.
+
+        Returns
+        -------
+        list[float]
+            Ordered tick coordinates ``>= offset`` inside ``[vmin, vmax]``.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         eps = self.base * 1e-9
         k0 = max(0, math.ceil((lo - self.offset - eps) / self.base))
@@ -490,7 +791,25 @@ _DMS_STEPS = (
 
 
 class DegreeLocator(BaseLocator):
-    """Geographic degree tick locator picking clean degree (or DMS) intervals."""
+    """Geographic degree tick locator picking clean degree or DMS intervals.
+
+    Parameters
+    ----------
+    step : float, optional
+        Explicit strictly positive tick spacing in degrees. When ``None``, an
+        appropriate step is chosen automatically from nice degree or
+        degrees-minutes-seconds ladders.
+    nbins : int, default: 7
+        Maximum target number of intervals when selecting ``step`` automatically.
+    dms : bool, default: False
+        If ``True``, select candidate intervals from a degrees-minutes-seconds
+        ladder (down to 1 arcsecond) instead of decimal degrees.
+
+    Raises
+    ------
+    ValueError
+        If ``step`` is provided and is non-finite or ``<= 0``.
+    """
 
     _min_bound: float | None = None
     _max_bound: float | None = None
@@ -519,6 +838,20 @@ class DegreeLocator(BaseLocator):
         return steps[-1]
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute clean geographic degree tick positions across ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite angle bound in degrees.
+        vmax : float
+            Upper finite angle bound in degrees.
+
+        Returns
+        -------
+        list[float]
+            Ordered degree tick locations clamped to any subclass bounds.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if self._min_bound is not None:
             lo = max(lo, self._min_bound)
@@ -539,9 +872,23 @@ class DegreeLocator(BaseLocator):
 
 
 class LongitudeLocator(DegreeLocator):
-    """Geographic longitude locator in `[-180, 180]` (or `[0, 360]` when `vmin >= 0, vmax > 180`)."""
+    """Geographic longitude locator clamped to ``[-180, 180]`` (or ``[0, 360]`` when ``vmin >= 0, vmax > 180``)."""
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute longitude tick locations in ``[-180, 180]`` or ``[0, 360]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite longitude bound in degrees.
+        vmax : float
+            Upper finite longitude bound in degrees.
+
+        Returns
+        -------
+        list[float]
+            Ordered longitude tick coordinates in degrees.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if lo >= 0.0 and hi > 180.0:
             lo = max(lo, 0.0)
@@ -553,14 +900,47 @@ class LongitudeLocator(DegreeLocator):
 
 
 class LatitudeLocator(DegreeLocator):
-    """Geographic latitude locator clamped to `[-90, 90]`."""
+    """Geographic latitude locator clamped to ``[-90, 90]`` degrees."""
 
     _min_bound = -90.0
     _max_bound = 90.0
 
 
 class DateLocator(BaseLocator):
-    """Calendar-aware Unix-seconds datetime tick locator."""
+    """Calendar-aware Unix-seconds datetime tick locator.
+
+    Automatically aligns ticks on clean calendar boundaries (years, months,
+    weeks, days, hours, minutes, or seconds) for axes expressed in Unix epoch
+    seconds.
+
+    Parameters
+    ----------
+    interval : {"year", "month", "week", "day", "hour", "minute", "second"}, optional
+        Explicit calendar interval unit. When ``None``, the unit is chosen
+        automatically from the axis time span.
+    count : int, optional
+        Target tick count when ``interval`` is ``None``, or explicit step
+        multiplier (for example ``interval="month", count=3`` for quarterly
+        ticks) when ``interval`` is set. Must be ``>= 1``.
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is provided and ``< 1``.
+
+    Examples
+    --------
+    >>> import datetime as dt
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t0 = dt.datetime(2025, 1, 1, tzinfo=dt.timezone.utc).timestamp()
+    >>> secs = t0 + np.arange(0, 180) * 86400.0
+    >>> temp_c = 12.0 + 9.5 * np.sin(2.0 * np.pi * np.arange(180) / 365.0)
+    >>> fig, ax = plt.subplots(refwidth=4.0)
+    >>> ax.plot(secs, temp_c)
+    >>> ax.format(xlocator=plt.DateLocator(interval="month", count=1), xformatter=plt.ConciseDateFormatter(), xlabel="Date ($t$)", ylabel="Temperature ($T$, C)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -578,6 +958,20 @@ class DateLocator(BaseLocator):
             self.count = None
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        """Compute calendar-aligned Unix-second tick timestamps across ``[vmin, vmax]``.
+
+        Parameters
+        ----------
+        vmin : float
+            Lower finite Unix timestamp in seconds.
+        vmax : float
+            Upper finite Unix timestamp in seconds.
+
+        Returns
+        -------
+        list[float]
+            Ordered calendar-aligned Unix epoch timestamps in seconds.
+        """
         lo, hi = _normalize_bounds(vmin, vmax)
         if lo == hi:
             return [_clean_float(lo)]
@@ -751,6 +1145,13 @@ class DateLocator(BaseLocator):
         return MaxNLocator(nbins=max(1, target)).tick_values(lo, hi)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this datetime locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="datetime"``, ``interval``, and ``count``.
+        """
         return {
             "kind": "datetime",
             "interval": self.interval,
@@ -762,7 +1163,21 @@ class DateLocator(BaseLocator):
 
 
 class CFDatetimeLocator(MaxNLocator):
-    """CF-convention datetime tick locator compatible with numeric time coordinates."""
+    """CF-convention datetime tick locator compatible with numeric time coordinates.
+
+    Parameters
+    ----------
+    nbins : int or str, default: 7
+        Maximum target number of intervals, or a CF units string (such as
+        ``"days since 2000-01-01"``) when passed positionally as the first arg.
+    units : str, default: "days since 1970-01-01"
+        CF-convention time units string (``"<unit> since <reference-date>"``).
+    calendar : str, default: "standard"
+        CF calendar name (for example ``"standard"``, ``"noleap"``, ``"360_day"``).
+    **kwargs : Any
+        Optional extra keyword arguments (for example ``nbins`` when a CF units
+        string was passed as the first positional argument).
+    """
 
     def __init__(
         self,
@@ -781,6 +1196,13 @@ class CFDatetimeLocator(MaxNLocator):
         self.calendar = str(calendar)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this CF datetime locator to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "auto"}``.
+        """
         return {"kind": "auto"}
 
     def __repr__(self) -> str:
@@ -794,7 +1216,36 @@ AutoCFDatetimeLocator = CFDatetimeLocator
 
 
 def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
-    """Factory returning a Plotato `BaseLocator` from a string, number, tuple, sequence, or instance."""
+    """Factory returning a Plotato ``BaseLocator`` from a name, number, tuple, sequence, or instance.
+
+    Parameters
+    ----------
+    spec : str, float, int, bool, Sequence[float], tuple, BaseLocator, or None
+        Locator specification: ``None``/``True``/``"auto"`` for ``AutoLocator``,
+        ``False``/``"null"``/``"none"`` for ``NullLocator``, a positive number
+        for ``MultipleLocator(spec)``, a numeric sequence for ``DiscreteLocator``,
+        a tuple ``(name, *params)``, a named locator (``"maxn"``, ``"multiple"``,
+        ``"discrete"``, ``"fixed"``, ``"linear"``, ``"log"``, ``"logminor"``,
+        ``"index"``, ``"date"``, ``"cfdatetime"``, ``"deg"``, ``"dms"``,
+        ``"lon"``, ``"lat"``, ``"pi"``, ``"tau"``, ``"e"``), or an existing
+        ``BaseLocator`` instance.
+    *args : Any
+        Positional arguments forwarded to the resolved locator class.
+    **kwargs : Any
+        Keyword arguments forwarded to the resolved locator class.
+
+    Returns
+    -------
+    BaseLocator
+        Instantiated or passed-through tick locator.
+
+    Raises
+    ------
+    ValueError
+        If ``spec`` is an unrecognized string locator name.
+    TypeError
+        If ``spec`` has an unsupported type.
+    """
     if isinstance(spec, BaseLocator):
         return spec
     if spec is None or spec is True:
@@ -876,18 +1327,57 @@ def _trim_decimal_str(s: str) -> str:
 
 
 class BaseFormatter:
-    """Base callable tick formatter: ``formatter(val, pos=None) -> str``."""
+    """Base callable tick formatter: ``formatter(val, pos=None) -> str``.
+
+    Subclasses implement ``format_data`` to convert numeric tick values into
+    rendered tick labels and optionally ``to_plotato_spec`` for native Rust
+    formatting.
+    """
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format a single tick value ``val`` into a display label string.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Zero-based tick index along the axis, if available.
+
+        Returns
+        -------
+        str
+            Formatted tick label string.
+        """
         raise NotImplementedError
 
     def __call__(self, val: float, pos: int | None = None) -> str:
         return self.format_data(val, pos=pos)
 
     def format_ticks(self, values: Sequence[float]) -> list[str]:
+        """Format a sequence of tick coordinates into corresponding label strings.
+
+        Parameters
+        ----------
+        values : Sequence[float]
+            Ordered tick coordinates along an axis.
+
+        Returns
+        -------
+        list[str]
+            Formatted tick label string for each entry in ``values``.
+        """
         return [self.format_data(float(v), pos=i) for i, v in enumerate(values)]
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this formatter to a native Plotato spec, or ``None``.
+
+        Returns
+        -------
+        dict[str, Any], str, or None
+            Native formatter specification for Plotato's Rust engine, or
+            ``None`` when formatting must be evaluated in Python.
+        """
         return None
 
     def __repr__(self) -> str:
@@ -895,7 +1385,21 @@ class BaseFormatter:
 
 
 class AutoFormatter(BaseFormatter):
-    """Clean general numeric formatter matching UltraPlot's `AutoFormatter`."""
+    """Clean general numeric formatter matching UltraPlot's ``AutoFormatter``.
+
+    Parameters
+    ----------
+    zerotrim : bool, default: True
+        If ``True``, strip redundant trailing fractional zeros (and trailing
+        decimal point) from formatted numbers.
+    precision : int, optional
+        Fixed number of decimal places. When ``None``, switches automatically
+        between compact general decimal and scientific notation.
+    prefix : str, default: ""
+        Literal prefix prepended to every formatted label (for example ``"$"``).
+    suffix : str, default: ""
+        Literal suffix appended to every formatted label (for example ``" K"``).
+    """
 
     def __init__(
         self,
@@ -910,6 +1414,21 @@ class AutoFormatter(BaseFormatter):
         self.suffix = str(suffix)
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format ``val`` using automatic decimal or general notation.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted string with optional ``prefix`` and ``suffix``, or ``""``
+            for non-finite inputs.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -933,6 +1452,14 @@ class AutoFormatter(BaseFormatter):
         return f"{self.prefix}{text}{self.suffix}"
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this automatic formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="auto"``, ``zerotrim``, ``prefix``,
+            and ``suffix``.
+        """
         return {
             "kind": "auto",
             "zerotrim": self.zerotrim,
@@ -948,7 +1475,19 @@ class AutoFormatter(BaseFormatter):
 
 
 class SimpleFormatter(BaseFormatter):
-    """Plain decimal formatter without automatic scientific notation switching."""
+    """Plain decimal formatter without automatic scientific notation switching.
+
+    Parameters
+    ----------
+    precision : int, optional
+        Fixed number of decimal digits; defaults to up to 10 trimmed digits.
+    zerotrim : bool, default: True
+        If ``True``, strip trailing fractional zeros.
+    prefix : str, default: ""
+        Literal prefix prepended to each label.
+    suffix : str, default: ""
+        Literal suffix appended to each label.
+    """
 
     def __init__(
         self,
@@ -963,6 +1502,20 @@ class SimpleFormatter(BaseFormatter):
         self.suffix = str(suffix)
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format ``val`` as a plain fixed-point decimal string.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Decimal string with ``prefix``/``suffix``, or ``""`` if non-finite.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -979,6 +1532,14 @@ class SimpleFormatter(BaseFormatter):
         return f"{self.prefix}{text}{self.suffix}"
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this simple formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="simple"``, ``precision``,
+            ``zerotrim``, ``prefix``, and ``suffix``.
+        """
         return {
             "kind": "simple",
             "precision": self.precision,
@@ -992,7 +1553,19 @@ class SimpleFormatter(BaseFormatter):
 
 
 class SciFormatter(BaseFormatter):
-    """Scientific notation formatter rendering ``a×10ᵇ`` with Unicode superscripts."""
+    """Scientific notation formatter rendering ``a×10ᵇ`` with Unicode superscripts.
+
+    Parameters
+    ----------
+    precision : int, default: 1
+        Number of fractional digits retained in the normalized mantissa
+        (must be ``>= 0``).
+
+    Raises
+    ------
+    ValueError
+        If ``precision < 0``.
+    """
 
     def __init__(self, precision: int = 1) -> None:
         p = int(precision)
@@ -1001,6 +1574,20 @@ class SciFormatter(BaseFormatter):
         self.precision = p
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format ``val`` in base-10 scientific notation with Unicode superscripts.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Scientific notation label (for example ``"2.5×10⁻³"`` or ``"10⁴"``).
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1022,6 +1609,13 @@ class SciFormatter(BaseFormatter):
         return f"{sign}{mant_str}×10{exp_sup}"
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this scientific formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "sci", "precision": self.precision}``.
+        """
         return {"kind": "sci", "precision": self.precision}
 
     def __repr__(self) -> str:
@@ -1029,7 +1623,34 @@ class SciFormatter(BaseFormatter):
 
 
 class LogFormatter(SciFormatter):
-    """Logarithmic tick formatter rendering powers of `base` cleanly."""
+    """Logarithmic tick formatter rendering powers of ``base`` cleanly.
+
+    Parameters
+    ----------
+    base : float, default: 10.0
+        Logarithm base (must be finite and ``> 1.0``).
+    labelOnlyBase : bool, default: False
+        If ``True``, suppress labels for non-integer powers of ``base``.
+    minor_thresholds : tuple[float, float], optional
+        Pair ``(t_all, t_few)`` of decade-span thresholds controlling when
+        minor sub-decade ticks receive labels.
+    linthresh : float, optional
+        Threshold for symmetrical-log axes below which values use
+        ``AutoFormatter`` linear formatting.
+    precision : int, default: 1
+        Mantissa decimal precision inherited by ``SciFormatter`` for non-decade
+        base-10 ticks.
+    tickrange : tuple[float, float], optional
+        Optional inclusive ``(lo, hi)`` value range outside which tick labels
+        are suppressed.
+    **kwargs : Any
+        Additional Matplotlib-compatible keyword arguments accepted and ignored.
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is non-finite or ``<= 1.0``.
+    """
 
     def __init__(
         self,
@@ -1054,6 +1675,19 @@ class LogFormatter(SciFormatter):
         self._linear_fmt = AutoFormatter()
 
     def format_ticks(self, values: Sequence[float]) -> list[str]:
+        """Format all tick values with decade-span awareness for ``minor_thresholds``.
+
+        Parameters
+        ----------
+        values : Sequence[float]
+            Ordered tick coordinates along a logarithmic axis.
+
+        Returns
+        -------
+        list[str]
+            Formatted logarithmic tick labels (empty strings for suppressed
+            minor ticks).
+        """
         prev_numdec = self._numdec
         try:
             if self.minor_thresholds is not None:
@@ -1077,6 +1711,21 @@ class LogFormatter(SciFormatter):
             self._numdec = prev_numdec
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format a single logarithmic tick value according to base and thresholds.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index along the axis.
+
+        Returns
+        -------
+        str
+            Formatted power-of-``base`` label, linear label inside
+            ``linthresh``, or ``""`` when suppressed.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1128,6 +1777,14 @@ class LogFormatter(SciFormatter):
         return self._linear_fmt.format_data(v, pos=pos)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize default base-10 ``LogFormatter`` settings to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any] or None
+            Native ``SciFormatter`` spec when all extended options are default,
+            otherwise ``None``.
+        """
         if (
             self.base != 10.0
             or self.labelOnlyBase
@@ -1146,7 +1803,23 @@ class LogFormatter(SciFormatter):
 
 
 class SigFigFormatter(BaseFormatter):
-    """UltraPlot-style significant-figure numeric formatter with optional rounding `base`."""
+    """UltraPlot-style significant-figure numeric formatter with optional rounding ``base``.
+
+    Parameters
+    ----------
+    sigfig : int, default: 3
+        Number of significant digits to preserve (must be ``>= 1``).
+    zerotrim : bool, default: True
+        If ``True``, strip trailing fractional zeros.
+    base : float, default: 1.0
+        Strictly positive finite rounding base applied to the least significant
+        digit (for example ``base=5.0`` rounds to multiples of 5 at that place).
+
+    Raises
+    ------
+    ValueError
+        If ``sigfig < 1`` or ``base`` is non-finite or ``<= 0``.
+    """
 
     def __init__(
         self,
@@ -1171,6 +1844,20 @@ class SigFigFormatter(BaseFormatter):
         return -int(math.floor(math.log10(abs(x))))
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format ``val`` rounded to ``sigfig`` significant figures.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Significant-figure formatted string, or ``""`` for non-finite inputs.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1188,6 +1875,14 @@ class SigFigFormatter(BaseFormatter):
         return text
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this significant-figure formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="sigfig"``, ``sigfig``, ``base``, and
+            ``zerotrim``.
+        """
         return {
             "kind": "sigfig",
             "sigfig": self.sigfig,
@@ -1200,7 +1895,37 @@ class SigFigFormatter(BaseFormatter):
 
 
 class FracFormatter(BaseFormatter):
-    """Rational multiple formatter (defaulting to multiples of ``π``)."""
+    r"""Rational multiple formatter (defaulting to multiples of ``π``).
+
+    Approximates ``val / number`` as a reduced fraction ``p / q`` with
+    ``q <= denom_limit`` and formats values such as ``-π/2``, ``π``, or ``3π/4``.
+
+    Parameters
+    ----------
+    symbol : str, default: "\\pi"
+        Symbol string appended to the numerator (``"\\pi"`` renders ``"π"`` and
+        ``"\\tau"`` renders ``"τ"``).
+    number : float, default: numpy.pi
+        Non-zero finite unit constant divided out of tick values.
+    denom_limit : int, default: 12
+        Maximum allowed fraction denominator before falling back to
+        ``AutoFormatter``.
+
+    Raises
+    ------
+    ValueError
+        If ``number`` is non-finite or zero.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> theta = np.linspace(-np.pi, np.pi, 160)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> ax.plot(theta, np.cos(theta), label="cos")
+    >>> ax.format(xlocator=plt.MultipleLocator(np.pi / 2.0), xformatter=plt.FracFormatter(), xlabel=r"Phase ($\theta$, rad)", ylabel="Amplitude ($A$)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1217,6 +1942,20 @@ class FracFormatter(BaseFormatter):
         self._fallback = AutoFormatter()
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format ``val`` as a reduced rational multiple of ``number``.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format.
+        pos : int, optional
+            Tick index passed to the fallback formatter when irrational.
+
+        Returns
+        -------
+        str
+            Rational multiple string (for example ``"π/2"``) or fallback decimal.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1242,6 +1981,13 @@ class FracFormatter(BaseFormatter):
         return f"{sign}{num_str}" if q == 1 else f"{sign}{num_str}/{q}"
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this rational multiple formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "frac", "symbol": self.symbol, "number": self.number}``.
+        """
         return {"kind": "frac", "symbol": self.symbol, "number": self.number}
 
     def __repr__(self) -> str:
@@ -1267,7 +2013,14 @@ def _format_dms(abs_deg: float) -> str:
 
 
 class DegreeFormatter(BaseFormatter):
-    """Geographic degree formatter with optional degrees-minutes-seconds (`dms=True`)."""
+    """Geographic degree formatter with optional degrees-minutes-seconds (``dms=True``).
+
+    Parameters
+    ----------
+    dms : bool, default: False
+        If ``True``, render angles as degrees, minutes, and seconds
+        (for example ``45°30'``) instead of decimal degrees (``45.5°``).
+    """
 
     def __init__(self, dms: bool = False) -> None:
         self.dms = bool(dms)
@@ -1279,6 +2032,20 @@ class DegreeFormatter(BaseFormatter):
         return f"{self._num.format_data(abs_deg)}°"
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format an angle ``val`` in decimal degrees or degrees-minutes-seconds.
+
+        Parameters
+        ----------
+        val : float
+            Angle value in degrees.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted degree string (or ``""`` if non-finite).
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1290,6 +2057,13 @@ class DegreeFormatter(BaseFormatter):
         return f"{self._num.format_data(v)}°"
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this degree formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "deg", "dms": self.dms}``.
+        """
         return {"kind": "deg", "dms": self.dms}
 
     def __repr__(self) -> str:
@@ -1297,12 +2071,33 @@ class DegreeFormatter(BaseFormatter):
 
 
 class LongitudeFormatter(DegreeFormatter):
-    """Geographic longitude formatter appending `E`/`W` hemispheres."""
+    """Geographic longitude formatter appending ``E`` / ``W`` hemisphere suffixes."""
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this longitude formatter to ``"lon"`` or ``"dmslon"``.
+
+        Returns
+        -------
+        str
+            ``"dmslon"`` when ``self.dms`` is ``True``, otherwise ``"lon"``.
+        """
         return "dmslon" if self.dms else "lon"
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format longitude ``val`` wrapped to ``[-180, 180]`` with ``E``/``W`` suffix.
+
+        Parameters
+        ----------
+        val : float
+            Longitude coordinate in degrees.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted longitude string (for example ``"120°W"`` or ``"0°"``).
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1317,12 +2112,33 @@ class LongitudeFormatter(DegreeFormatter):
 
 
 class LatitudeFormatter(DegreeFormatter):
-    """Geographic latitude formatter appending `N`/`S` hemispheres."""
+    """Geographic latitude formatter appending ``N`` / ``S`` hemisphere suffixes."""
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this latitude formatter to ``"lat"`` or ``"dmslat"``.
+
+        Returns
+        -------
+        str
+            ``"dmslat"`` when ``self.dms`` is ``True``, otherwise ``"lat"``.
+        """
         return "dmslat" if self.dms else "lat"
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format latitude ``val`` in degrees with ``N``/``S`` suffix.
+
+        Parameters
+        ----------
+        val : float
+            Latitude coordinate in degrees.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted latitude string (for example ``"35°N"`` or ``"0°"``).
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1333,12 +2149,33 @@ class LatitudeFormatter(DegreeFormatter):
 
 
 class IndexFormatter(BaseFormatter):
-    """Lookup formatter mapping integer positions to string `labels`."""
+    """Lookup formatter mapping integer positions to string ``labels``.
+
+    Parameters
+    ----------
+    labels : Sequence[Any]
+        Ordered sequence of labels (converted to ``str``) indexed by rounded
+        integer tick coordinates ``0, 1, ..., len(labels) - 1``.
+    """
 
     def __init__(self, labels: Sequence[Any]) -> None:
         self.labels = [str(lbl) for lbl in labels]
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Return ``labels[int(val)]`` for in-range integer tick positions.
+
+        Parameters
+        ----------
+        val : float
+            Tick coordinate (returns ``""`` if non-integer or out of bounds).
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Matching label from ``labels`` or ``""``.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -1348,6 +2185,13 @@ class IndexFormatter(BaseFormatter):
         return ""
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this index formatter to a native Plotato fixed-label spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "fixed", "labels": list(self.labels)}``.
+        """
         return {"kind": "fixed", "labels": list(self.labels)}
 
     def __repr__(self) -> str:
@@ -1411,7 +2255,31 @@ def _is_strftime_format(spec: str) -> bool:
 
 
 class DateFormatter(BaseFormatter):
-    """Unix-seconds datetime tick formatter with optional `strftime` format and timezone offset."""
+    """Unix-seconds datetime tick formatter with optional ``strftime`` format and timezone offset.
+
+    Parameters
+    ----------
+    fmt : str, optional
+        Explicit ``strftime`` format pattern (for example ``"%Y-%m-%d"`` or
+        ``"%H:%M"``). When ``None``, adapts precision automatically to the
+        displayed time span.
+    tz_offset_secs : int, default: 0
+        Fixed UTC timezone offset in seconds applied prior to formatting (for
+        example ``3600`` for UTC+1).
+
+    Examples
+    --------
+    >>> import datetime as dt
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t0 = dt.datetime(2025, 6, 1, tzinfo=dt.timezone.utc).timestamp()
+    >>> secs = t0 + np.arange(0, 48) * 3600.0
+    >>> pressure = 1013.0 + 4.5 * np.cos(2.0 * np.pi * np.arange(48) / 24.0)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> ax.plot(secs, pressure)
+    >>> ax.format(xlocator=plt.DateLocator(interval="hour", count=12), xformatter=plt.DateFormatter("%m-%d %H:%M"), xlabel="Time ($t$, UTC)", ylabel="Pressure ($p$, hPa)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1443,6 +2311,20 @@ class DateFormatter(BaseFormatter):
         return "%Y-%m-%d %H:%M:%S"
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format a single Unix-epoch timestamp ``val`` into a date/time label.
+
+        Parameters
+        ----------
+        val : float
+            Unix epoch timestamp in seconds.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted date/time string, or ``""`` if ``val`` cannot be converted.
+        """
         dt_obj = self._to_datetime(val)
         if dt_obj is None:
             return ""
@@ -1452,6 +2334,18 @@ class DateFormatter(BaseFormatter):
         return dt_obj.strftime(eff_fmt)
 
     def format_ticks(self, values: Sequence[float]) -> list[str]:
+        """Format a sequence of Unix timestamps using span-adaptive precision when ``fmt is None``.
+
+        Parameters
+        ----------
+        values : Sequence[float]
+            Ordered Unix epoch timestamps in seconds.
+
+        Returns
+        -------
+        list[str]
+            Formatted date/time tick labels for each entry in ``values``.
+        """
         if self.fmt is not None:
             return [self.format_data(float(v), pos=i) for i, v in enumerate(values)]
         dts = [self._to_datetime(v) for v in values]
@@ -1482,6 +2376,14 @@ class DateFormatter(BaseFormatter):
         return [d.strftime(eff_fmt) if d is not None else "" for d in dts]
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this datetime formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="datetime"``, ``format``, and
+            ``tz_offset_secs``.
+        """
         return {
             "kind": "datetime",
             "format": self.fmt,
@@ -1495,12 +2397,36 @@ class DateFormatter(BaseFormatter):
 
 
 class ConciseDateFormatter(DateFormatter):
-    """Concise calendar-aware Unix-seconds datetime tick formatter."""
+    """Concise calendar-aware Unix-seconds datetime tick formatter.
+
+    Omits redundant year, month, or date prefixes on consecutive ticks while
+    re-introducing them whenever a calendar boundary changes.
+
+    Parameters
+    ----------
+    tz_offset_secs : int, default: 0
+        Fixed UTC timezone offset in seconds applied before formatting.
+    """
 
     def __init__(self, *, tz_offset_secs: int = 0) -> None:
         super().__init__(fmt=None, tz_offset_secs=tz_offset_secs)
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Format a single Unix timestamp concisely based on calendar alignment.
+
+        Parameters
+        ----------
+        val : float
+            Unix epoch timestamp in seconds.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Concise label (for example ``"2025"``, ``"Mar"``, ``"Mar 15"``, or
+            ``"12:00"``).
+        """
         dt_obj = self._to_datetime(val)
         if dt_obj is None:
             return ""
@@ -1526,6 +2452,18 @@ class ConciseDateFormatter(DateFormatter):
         return dt_obj.strftime("%H:%M:%S")
 
     def format_ticks(self, values: Sequence[float]) -> list[str]:
+        """Format a sequence of Unix timestamps suppressing repeated calendar prefixes.
+
+        Parameters
+        ----------
+        values : Sequence[float]
+            Ordered Unix epoch timestamps in seconds.
+
+        Returns
+        -------
+        list[str]
+            Concise context-aware date/time labels.
+        """
         dts = [self._to_datetime(v) for v in values]
         valid = [d for d in dts if d is not None]
         if len(valid) < 2:
@@ -1570,6 +2508,13 @@ class ConciseDateFormatter(DateFormatter):
         return labels
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this concise datetime formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "datetime", "format": None, "tz_offset_secs": ...}``.
+        """
         return {
             "kind": "datetime",
             "format": None,
@@ -1581,7 +2526,37 @@ class ConciseDateFormatter(DateFormatter):
 
 
 class CFDatetimeFormatter(BaseFormatter):
-    """CF-convention numeric datetime formatter supporting `cftime` calendars and stdlib `datetime`."""
+    """CF-convention numeric datetime formatter supporting ``cftime`` calendars and stdlib ``datetime``.
+
+    Converts numeric climate/NetCDF time offsets (such as ``"days since 2000-01-01"``)
+    or direct datetime/``cftime`` scalars into formatted calendar strings across
+    standard, ``noleap``, ``360_day``, and other CF calendars.
+
+    Parameters
+    ----------
+    fmt : str, default: "%Y-%m-%d"
+        ``strftime`` format pattern (or a CF units string containing
+        ``" since "`` when passed positionally as the sole argument).
+    units : str, default: "days since 1970-01-01"
+        CF-convention time units specification (``"<days|hours|minutes|seconds> since <ISO-date>"``).
+    calendar : str, default: "standard"
+        CF calendar name passed to ``cftime.num2date`` when ``cftime`` is
+        installed (for example ``"standard"``, ``"noleap"``, ``"360_day"``).
+    **kwargs : Any
+        Additional keyword arguments accepted for Matplotlib/UltraPlot compatibility.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> days = np.linspace(0.0, 360.0, 90)
+    >>> sst = 18.5 + 4.2 * np.sin(2.0 * np.pi * days / 365.0 - 1.1)
+    >>> fig, ax = plt.subplots(refwidth=4.0)
+    >>> ax.plot(days, sst)
+    >>> fmt = plt.CFDatetimeFormatter("%b %Y", units="days since 2024-01-01", calendar="standard")
+    >>> ax.format(xlocator=plt.MultipleLocator(60.0), xformatter=fmt, xlabel="Model date ($t$)", ylabel="SST ($T$, C)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1614,6 +2589,21 @@ class CFDatetimeFormatter(BaseFormatter):
             self._ref_dt = None
 
     def format_data(self, val: Any, pos: int | None = None) -> str:
+        """Format a CF numeric offset or datetime scalar according to ``self.fmt``.
+
+        Parameters
+        ----------
+        val : float, datetime.datetime, datetime.date, numpy.datetime64, or cftime.datetime
+            Numeric time offset expressed in ``self.units`` or a direct
+            datetime-like scalar.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted calendar string, or ``""`` for non-finite/``NaT`` inputs.
+        """
         if isinstance(val, _dt.datetime):
             dt: Any = val
         elif isinstance(val, _dt.date):
@@ -1768,16 +2758,31 @@ def compute_datetime_axis_ticks(
 ) -> tuple[list[float], list[str], float]:
     """Compute human-readable tick positions, concise labels, and recommended rotation for datetime axes.
 
-    Supports:
-    - `cftime.datetime` arrays across all calendars (`standard`, `gregorian`, `proleptic_gregorian`,
-      `noleap`, `365_day`, `all_leap`, `366_day`, `360_day`, `julian`), including `xarray.CFTimeIndex`.
-    - `numpy.datetime64` arrays (including `pandas.DatetimeIndex` and `xarray.DataArray`).
-    - Python `datetime.datetime` and `datetime.date` arrays.
+    Supports ``cftime.datetime`` arrays across all CF calendars (``standard``,
+    ``gregorian``, ``proleptic_gregorian``, ``noleap``, ``365_day``,
+    ``all_leap``, ``366_day``, ``360_day``, ``julian``), ``xarray.CFTimeIndex``,
+    ``numpy.datetime64`` arrays, ``pandas.DatetimeIndex``, and Python
+    ``datetime``/``date`` sequences.
 
-    Returns `(tick_positions, tick_labels, recommended_rotation_deg)` where `tick_positions`
-    lie in the exact coordinate space of `numeric_values` and `recommended_rotation_deg` is
-    `0.0` for short labels (e.g. `"2000"`, `"2002"`) or `30.0`/`45.0` when longer labels would
-    collide horizontally.
+    Parameters
+    ----------
+    raw_values : array-like, pandas.Index, xarray.DataArray, or Sequence
+        Original temporal values paired with ``numeric_values``.
+    numeric_values : numpy.ndarray
+        1D numeric axis coordinates corresponding to ``raw_values`` (for
+        example Unix seconds or day offsets).
+    target_ticks : int, default: 6
+        Preferred number of calendar-aligned major ticks to place.
+    fmt : str, optional
+        Explicit ``strftime`` format string overriding automatic span-based
+        format selection.
+
+    Returns
+    -------
+    tuple[list[float], list[str], float]
+        Three-tuple ``(tick_positions, tick_labels, recommended_rotation_deg)``
+        where ``tick_positions`` lie in ``numeric_values`` coordinates and
+        ``recommended_rotation_deg`` is ``0.0``, ``30.0``, or ``45.0``.
     """
     if raw_values is None:
         return [], [], 0.0
@@ -2100,17 +3105,54 @@ def compute_datetime_axis_ticks(
 
 
 class NullFormatter(BaseFormatter):
-    """Formatter returning empty strings for all ticks."""
+    """Formatter returning empty strings for all ticks (hides tick labels)."""
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Return an empty string for every tick coordinate.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate (ignored).
+        pos : int, optional
+            Tick index (ignored).
+
+        Returns
+        -------
+        str
+            Always the empty string ``""``.
+        """
         return ""
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this null formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "null"}``.
+        """
         return {"kind": "null"}
 
 
 class PercentFormatter(BaseFormatter):
-    """Percentage tick formatter scaling values by `100 / xmax`."""
+    """Percentage tick formatter scaling values by ``100 / xmax``.
+
+    Parameters
+    ----------
+    xmax : float, default: 100.0
+        Non-zero finite data value representing 100% (use ``xmax=1.0`` for
+        fractional proportions in ``[0, 1]``).
+    decimals : int, optional
+        Fixed number of fractional digits to display; automatic when ``None``.
+    symbol : str, default: "%"
+        Suffix appended after the scaled numeric percentage.
+
+    Raises
+    ------
+    ValueError
+        If ``xmax`` is non-finite or zero.
+    """
 
     def __init__(
         self,
@@ -2127,6 +3169,14 @@ class PercentFormatter(BaseFormatter):
         self._auto = AutoFormatter(precision=self.decimals)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        """Serialize this percentage formatter to a native Plotato spec.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="percent"``, ``xmax``, ``decimals``,
+            and ``symbol``.
+        """
         return {
             "kind": "percent",
             "xmax": self.xmax,
@@ -2135,6 +3185,20 @@ class PercentFormatter(BaseFormatter):
         }
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Scale ``val`` by ``100 / xmax`` and append ``symbol``.
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate to format as a percentage.
+        pos : int, optional
+            Tick index (unused).
+
+        Returns
+        -------
+        str
+            Formatted percentage label (for example ``"75%"``) or ``""``.
+        """
         v = float(val)
         if not math.isfinite(v):
             return ""
@@ -2143,7 +3207,31 @@ class PercentFormatter(BaseFormatter):
 
 
 class FuncFormatter(BaseFormatter):
-    """Matplotlib-compatible tick formatter wrapping a callable ``func(x, pos)`` or ``func(x)``."""
+    r"""Matplotlib-compatible tick formatter wrapping a callable ``func(x, pos)`` or ``func(x)``.
+
+    Parameters
+    ----------
+    func : Callable[..., str]
+        User-defined formatting function accepting ``(val, pos)`` or ``(val,)``
+        and returning the formatted tick label string.
+
+    Raises
+    ------
+    TypeError
+        If ``func`` is not callable.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> wl_nm = np.linspace(400.0, 700.0, 120)
+    >>> trans = np.exp(-((wl_nm - 532.0) / 38.0) ** 2)
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(wl_nm, trans)
+    >>> fmt = plt.FuncFormatter(lambda x, pos: f"{x:.0f} nm")
+    >>> ax.format(xformatter=fmt, xlabel=r"Wavelength ($\lambda$)", ylabel="Transmission ($T$)")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(self, func: Callable[..., str]) -> None:
         if not callable(func):
@@ -2153,6 +3241,20 @@ class FuncFormatter(BaseFormatter):
         self.func = func
 
     def format_data(self, val: float, pos: int | None = None) -> str:
+        """Invoke the wrapped callable on ``(val, pos)`` (falling back to ``(val,)``).
+
+        Parameters
+        ----------
+        val : float
+            Numeric tick coordinate passed to ``self.func``.
+        pos : int, optional
+            Tick index passed as the second argument when accepted.
+
+        Returns
+        -------
+        str
+            Stringified return value of ``self.func``.
+        """
         try:
             return str(self.func(val, pos))
         except TypeError:
@@ -2235,7 +3337,38 @@ def _construct_formatter(
 
 
 def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
-    """Factory returning a Plotato `BaseFormatter` from a name, tuple, format string, sequence, or callable."""
+    """Factory returning a Plotato ``BaseFormatter`` from a name, tuple, format string, sequence, or callable.
+
+    Parameters
+    ----------
+    spec : str, bool, Sequence[str], tuple, Callable, BaseFormatter, or None
+        Formatter specification: ``None``/``True``/``"auto"`` for
+        ``AutoFormatter``, ``False``/``"null"``/``"none"`` for ``NullFormatter``,
+        a named formatter (``"simple"``, ``"sci"``, ``"log"``, ``"sigfig"``,
+        ``"frac"``, ``"pi"``, ``"e"``, ``"tau"``, ``"deg"``, ``"dms"``,
+        ``"lon"``, ``"dmslon"``, ``"lat"``, ``"dmslat"``, ``"index"``,
+        ``"concise"``, ``"date"``, ``"cfdatetime"``, ``"%"``/``"percent"``), a
+        ``strftime`` pattern (for example ``"%Y-%m"``), a ``%`` or ``{}`` format
+        template string, a sequence of string labels for ``IndexFormatter``, a
+        callable for ``FuncFormatter``, a tuple ``(name, *params)``, or an
+        existing ``BaseFormatter`` instance.
+    *args : Any
+        Positional arguments forwarded to the resolved formatter class.
+    **kwargs : Any
+        Keyword arguments forwarded to the resolved formatter class.
+
+    Returns
+    -------
+    BaseFormatter
+        Instantiated or passed-through tick formatter.
+
+    Raises
+    ------
+    ValueError
+        If ``spec`` is an unrecognized string formatter specification.
+    TypeError
+        If ``spec`` has an unsupported type.
+    """
     if isinstance(spec, BaseFormatter):
         return spec
     if spec is None or spec is True:

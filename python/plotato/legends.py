@@ -916,7 +916,46 @@ class _LegendProxy:
 
 @dataclass
 class LegendEntry:
-    """Declarative specification for a single semantic legend swatch and label."""
+    """Declarative specification for a single semantic legend swatch and label.
+
+    Parameters
+    ----------
+    label : str
+        Text label displayed next to the swatch in the legend.
+    color : str or tuple[float, ...], default: "#1f77b4"
+        Primary swatch color (hex string, named color, or RGB/RGBA tuple).
+    kind : {"line", "marker", "patch", "fill"}, default: "line"
+        Visual handle primitive rendered for this entry.
+    linestyle : str, optional
+        Line dash style (for example ``"-"``, ``"--"``, ``":"``, ``"-."``).
+    linewidth : float, optional
+        Stroke width in points for line or patch outlines.
+    marker : str, optional
+        Marker glyph specification (for example ``"o"``, ``"s"``, ``"^"``).
+    markersize : float, optional
+        Marker diameter in points.
+    alpha : float, default: 1.0
+        Opacity in ``[0.0, 1.0]`` applied to the swatch color.
+    edgecolor : str or tuple[float, ...], optional
+        Outline color for marker or patch swatches.
+    hatch : str, optional
+        Hatching pattern string (for example ``"//"``, ``"xx"``) for patch entries.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 120)
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(x, np.exp(-0.4 * x), color="#1f77b4")
+    >>> ax.plot(x, np.exp(-0.9 * x), color="#d62728", linestyle="--")
+    >>> entries = [
+    ...     plt.LegendEntry.line("Slow decay", color="#1f77b4", linestyle="-"),
+    ...     plt.LegendEntry.line("Fast decay", color="#d62728", linestyle="--"),
+    ... ]
+    >>> plt.entrylegend(ax, entries, title="Regime")
+    >>> svg = fig.to_svg()
+    """
 
     label: str
     color: str = "#1f77b4"
@@ -973,7 +1012,36 @@ class LegendEntry:
         ms: float | None = None,
         alpha: float = 1.0,
     ) -> LegendEntry:
-        """Construct a line-kind `LegendEntry`."""
+        """Construct a line-kind ``LegendEntry``.
+
+        Parameters
+        ----------
+        label : str
+            Legend label string.
+        color : str, default: "#1f77b4"
+            Line color string (hex or named color).
+        linestyle : str, optional
+            Line style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        ls : str, optional
+            Shorthand alias for ``linestyle``.
+        linewidth : float, optional
+            Line width in points.
+        lw : float, optional
+            Shorthand alias for ``linewidth``.
+        marker : str, optional
+            Optional marker drawn at the midpoint of the line swatch.
+        markersize : float, optional
+            Optional marker size in points.
+        ms : float, optional
+            Shorthand alias for ``markersize``.
+        alpha : float, default: 1.0
+            Swatch opacity in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        LegendEntry
+            Configured line-kind legend entry.
+        """
         return cls(
             label=label,
             color=color,
@@ -998,7 +1066,32 @@ class LegendEntry:
         mec: str | None = None,
         alpha: float = 1.0,
     ) -> LegendEntry:
-        """Construct a marker-kind `LegendEntry`."""
+        """Construct a marker-kind ``LegendEntry``.
+
+        Parameters
+        ----------
+        label : str
+            Legend label string.
+        color : str, default: "#1f77b4"
+            Marker fill color string.
+        marker : str, default: "o"
+            Marker symbol (for example ``"o"``, ``"s"``, ``"^"``, ``"D"``).
+        markersize : float, optional
+            Marker size in points.
+        ms : float, optional
+            Shorthand alias for ``markersize``.
+        edgecolor : str, optional
+            Marker outline color string.
+        mec : str, optional
+            Shorthand alias for ``edgecolor``.
+        alpha : float, default: 1.0
+            Swatch opacity in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        LegendEntry
+            Configured marker-kind legend entry.
+        """
         return cls(
             label=label,
             color=color,
@@ -1010,7 +1103,15 @@ class LegendEntry:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize this `LegendEntry` to a schema dict accepted by Rust `parse_legend_entries`."""
+        """Serialize this ``LegendEntry`` to a schema dict accepted by Rust ``parse_legend_entries``.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary with keys ``label``, ``color``, ``kind``, ``linestyle``,
+            ``linewidth``, ``marker``, ``markersize``, ``alpha``, ``edgecolor``,
+            and ``hatch``.
+        """
         return {
             "label": self.label,
             "color": _resolve_entry_color_with_alpha(self.color, self.alpha),
@@ -1320,7 +1421,62 @@ def entrylegend(
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Add a legend constructed from explicit `LegendEntry` items to an `Axes` or `Figure`."""
+    """Add a legend constructed from explicit ``LegendEntry`` items to an ``Axes`` or ``Figure``.
+
+    Parameters
+    ----------
+    target : Axes or Figure
+        Destination ``Axes`` or ``Figure`` receiving the legend.
+    entries : Sequence[LegendEntry | Mapping | tuple[str, Any]] or Mapping[str, Any]
+        Explicit legend entries as ``LegendEntry`` instances, style dicts,
+        ``(label, color)`` tuples, or a ``{label: color_or_dict}`` mapping.
+    loc : str, default: "ur"
+        Legend location code (for example ``"ur"``, ``"ul"``, ``"lr"``, ``"ll"``,
+        ``"top"``, ``"bottom"``, ``"right"``, ``"left"``, or ``"best"``).
+    title : str, optional
+        Optional legend title displayed above the entries.
+    ncols : int, optional
+        Number of legend columns.
+    ncol : int, optional
+        Matplotlib-compatible alias for ``ncols``.
+    frameon : bool, optional
+        Whether to draw a frame box around the legend.
+    fontsize : float, optional
+        Legend label font size in points.
+    order : {"C", "F"}, optional
+        Entry fill order across rows (``"C"``) or columns (``"F"``).
+    center : bool, optional
+        If ``True``, center legend rows horizontally when multi-column.
+    alphabetize : bool, optional
+        If ``True``, sort legend entries alphabetically by label.
+    reverse : bool, optional
+        If ``True``, reverse the display order of entries.
+    facecolor : str or tuple[float, ...], optional
+        Legend background fill color (hex string, named color, ``"none"``, or RGB/RGBA tuple).
+    edgecolor : str or tuple[float, ...], optional
+        Legend border stroke color (hex string, named color, ``"none"``, or RGB/RGBA tuple).
+    frame_alpha : float, optional
+        Opacity in ``[0.0, 1.0]`` for the legend background frame.
+    fancybox : bool, optional
+        If ``True``, render rounded corners on the legend frame.
+    shadow : bool, optional
+        If ``True``, draw a subtle drop shadow behind the legend box.
+    align : {"left", "center", "right"}, optional
+        Horizontal alignment of the legend title and entries inside the box.
+    add : bool, default: True
+        If ``True``, attach the legend to ``target`` and return a legend proxy;
+        if ``False``, return ``(entry_list, labels)`` without mutating ``target``.
+    **kwargs : Any
+        Optional figure-span placement keys (``span``, ``row``, ``col``,
+        ``rows``, ``cols``, ``ax``) and styling aliases (``frame``,
+        ``framealpha``, ``labelcolor``, ``label_color``).
+
+    Returns
+    -------
+    Any
+        Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
+        ``add=False``.
+    """
     span_kwargs: dict[str, Any] = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
@@ -1425,7 +1581,50 @@ def catlegend(
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Add a categorical legend mapping `labels` (or a `dict[label, color]`) to swatches."""
+    """Add a categorical legend mapping ``labels`` (or a ``dict[label, color]``) to swatches.
+
+    Parameters
+    ----------
+    target : Axes or Figure
+        Destination ``Axes`` or ``Figure`` receiving the categorical legend.
+    labels : Sequence[str] or Mapping[str, Any]
+        Ordered category labels, or a ``{label: color}`` dictionary supplying
+        both category names and colors.
+    colors : Sequence[Any], Mapping[str, Any], str, Cycle, Colormap, or None, optional
+        Color source mapped onto ``labels`` (sequence, per-label dict, palette
+        or cycle name, ``Cycle``, ``Colormap``, or single color). Defaults to
+        the target's active color cycle.
+    kind : {"marker", "line", "patch", "fill"}, default: "marker"
+        Swatch primitive type drawn for each category.
+    loc : str, default: "ur"
+        Legend location code.
+    title : str, optional
+        Optional legend title.
+    ncols : int, optional
+        Number of legend columns.
+    frameon : bool, optional
+        Whether to draw a frame box around the legend (defaults to ``False``).
+    fontsize : float, optional
+        Legend label font size in points.
+    color : Any, optional
+        Alias for ``colors`` when ``colors`` is ``None``.
+    line : bool, optional
+        If ``True`` and ``kind == "marker"``, switch swatch kind to ``"line"``.
+    handle_kw : Mapping[str, Any], optional
+        Optional per-handle style dictionary (for example ``marker``,
+        ``markersize``, ``linewidth``, ``edgecolor``, ``alpha``).
+    add : bool, default: True
+        If ``True``, attach the legend to ``target``; if ``False``, return
+        ``(entries, labels)`` without mutating ``target``.
+    **kwargs : Any
+        Additional entry-style, legend-frame, or figure-span keyword arguments.
+
+    Returns
+    -------
+    Any
+        Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
+        ``add=False``.
+    """
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
     merged_kw.update(kwargs)
     span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
@@ -1593,7 +1792,54 @@ def numlegend(
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Add a discrete numeric-level legend sampling `Colormap(cmap)` across `values` or `[vmin, vmax]`."""
+    """Add a discrete numeric-level legend sampling ``Colormap(cmap)`` across ``values`` or ``[vmin, vmax]``.
+
+    Parameters
+    ----------
+    target : Axes or Figure
+        Destination ``Axes`` or ``Figure`` receiving the numeric legend.
+    values : Sequence[float] or numpy.ndarray, optional
+        Explicit numeric levels to sample and label. When ``None``, generates
+        ``n`` levels across ``[vmin, vmax]`` (or from the target's last mappable).
+    cmap : str or Colormap, optional
+        Colormap name or ``Colormap`` instance sampled for swatch colors.
+        Defaults to the target's last mappable colormap or ``"Viridis"``.
+    vmin : float, optional
+        Lower normalization bound mapped to the start of ``cmap``.
+    vmax : float, optional
+        Upper normalization bound mapped to the end of ``cmap``.
+    n : int, default: 5
+        Number of sampled levels when ``values`` is omitted (clamped to ``>= 2``).
+    fmt : str or Callable[[float], str], default: "{:.2g}"
+        Format string or callable converting numeric values into tick labels.
+    kind : {"patch", "marker", "line", "fill"}, default: "patch"
+        Swatch primitive type drawn for each numeric level.
+    loc : str, default: "ur"
+        Legend location code.
+    title : str, optional
+        Optional legend title.
+    ncols : int, optional
+        Number of legend columns.
+    frameon : bool, optional
+        Whether to draw a frame box around the legend.
+    fontsize : float, optional
+        Legend label font size in points.
+    handle_kw : Mapping[str, Any], optional
+        Optional swatch style dictionary forwarded to each ``LegendEntry``.
+    add : bool, default: True
+        If ``True``, attach the legend to ``target``; if ``False``, return
+        ``(entries, labels)`` without mutating ``target``.
+    **kwargs : Any
+        Additional options including ``norm`` (normalization descriptor),
+        ``labels`` (explicit label overrides), legend-frame styling, or figure
+        span keys.
+
+    Returns
+    -------
+    Any
+        Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
+        ``add=False``.
+    """
     norm = kwargs.pop("norm", None)
     explicit_labels = kwargs.pop("labels", None)
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
@@ -1737,7 +1983,73 @@ def sizelegend(
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Add a marker-size legend showing scaled markers for each size/value."""
+    """Add a marker-size legend showing scaled markers for each size or data value.
+
+    Parameters
+    ----------
+    target : Axes or Figure
+        Destination ``Axes`` or ``Figure`` receiving the size legend.
+    sizes : Sequence[float] or numpy.ndarray, optional
+        Explicit marker sizes (areas in ``pt^2`` when ``area=True`` or diameters
+        in points when ``area=False``).
+    values : Sequence[float] or numpy.ndarray, optional
+        Data values mapped into ``[smin, smax]`` to compute corresponding marker
+        sizes and labels.
+    labels : Sequence[str], optional
+        Explicit text labels overriding formatted ``values`` or ``sizes``.
+    vmin : float, optional
+        Lower data bound used when scaling ``values`` into ``[smin, smax]``.
+    vmax : float, optional
+        Upper data bound used when scaling ``values`` into ``[smin, smax]``.
+    smin : float, optional
+        Minimum marker size corresponding to ``vmin``.
+    smax : float, optional
+        Maximum marker size corresponding to ``vmax``.
+    scale : float, optional
+        Multiplicative scaling factor applied to marker sizes.
+    area : bool, default: True
+        If ``True``, interpret sizes as marker areas (``pt^2``) matching
+        ``Axes.scatter(s=...)``; if ``False``, interpret sizes as diameters.
+    area_size : bool, optional
+        Optional alias overriding ``area``.
+    absolute_size : bool, optional
+        If ``True``, treat ``sizes`` directly as absolute marker sizes without
+        rescaling to ``[smin, smax]``.
+    minsize : float, optional
+        Minimum displayed marker size floor in points.
+    n : int, default: 4
+        Number of representative levels sampled automatically when ``sizes`` and
+        ``values`` are both omitted.
+    color : Any, default: "#1f77b4"
+        Marker fill color used across size legend entries.
+    marker : str, default: "o"
+        Marker glyph drawn for all size entries.
+    fmt : str or Callable[[float], str], default: "{:g}"
+        Format string or callable formatting numeric level labels.
+    loc : str, default: "ur"
+        Legend location code.
+    title : str, optional
+        Optional legend title.
+    ncols : int, optional
+        Number of legend columns.
+    frameon : bool, optional
+        Whether to draw a frame box around the legend.
+    fontsize : float, optional
+        Legend label font size in points.
+    handle_kw : Mapping[str, Any], optional
+        Optional swatch style dictionary forwarded to each ``LegendEntry``.
+    add : bool, default: True
+        If ``True``, attach the legend to ``target``; if ``False``, return
+        ``(entries, labels)`` without mutating ``target``.
+    **kwargs : Any
+        Additional entry-style, legend-frame, or figure-span keyword arguments.
+
+    Returns
+    -------
+    Any
+        Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
+        ``add=False``.
+    """
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
     merged_kw.update(kwargs)
     span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
@@ -1863,7 +2175,58 @@ def geolegend(
     fontsize: float | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Add a geographic / choropleth patch legend supporting facecolors, hatches, and geometry shorthands."""
+    """Add a geographic or choropleth patch legend supporting facecolors, hatches, and geometry shorthands.
+
+    Parameters
+    ----------
+    target : Axes or Figure
+        Destination ``Axes`` or ``Figure`` receiving the geographic legend.
+    entries_or_labels : Sequence[LegendEntry | Mapping | tuple[str, Any] | str] or Mapping[str, Any]
+        Category labels, ``LegendEntry`` items, ``(label, color)`` tuples, or a
+        ``{label: color_or_style}`` mapping describing map classes.
+    colors : Sequence[Any], str, Cycle, Colormap, or None, optional
+        Fill color source mapped onto labels when not supplied directly in
+        ``entries_or_labels``.
+    labels : Sequence[str], optional
+        Optional explicit label overrides.
+    hatches : Sequence[str | None] or str, optional
+        Hatching pattern(s) (for example ``"//"``, ``"\\\\"``, ``".."``) applied
+        across patch swatches.
+    facecolor : Any, optional
+        Default fallback patch fill color when ``colors`` is omitted.
+    country_reso : str, default: "110m"
+        Natural Earth resolution string (``"110m"``, ``"50m"``, ``"10m"``) used
+        when resolving country-silhouette legend handles.
+    country_territories : bool, default: False
+        Whether to include overseas territories when resolving country handles.
+    country_proj : Any, optional
+        Optional geographic projection applied to country silhouette swatches.
+    handlesize : float, optional
+        Optional custom handle box size in points.
+    handle_kw : Mapping[str, Any], optional
+        Optional swatch style dictionary forwarded to each ``LegendEntry``.
+    add : bool, default: True
+        If ``True``, attach the legend to ``target``; if ``False``, return
+        ``(entries, labels)`` without mutating ``target``.
+    loc : str, default: "ur"
+        Legend location code.
+    title : str, optional
+        Optional legend title.
+    ncols : int, optional
+        Number of legend columns.
+    frameon : bool, optional
+        Whether to draw a frame box around the legend.
+    fontsize : float, optional
+        Legend label font size in points.
+    **kwargs : Any
+        Additional entry-style, legend-frame, or figure-span keyword arguments.
+
+    Returns
+    -------
+    Any
+        Legend proxy handle when ``add=True``, or ``(entries, labels)`` when
+        ``add=False``.
+    """
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
     merged_kw.update(kwargs)
     span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)

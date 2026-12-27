@@ -33,19 +33,54 @@ def _apply_array_or_scalar(
 
 
 class BaseScale:
-    """Base descriptor for axis coordinate transformations."""
+    """Base descriptor for axis coordinate transformations.
+
+    Subclasses implement ``forward`` (data coordinates to display-scaled
+    coordinates), ``inverse`` (display-scaled coordinates back to data
+    coordinates), and ``to_plotato_spec`` for Rust engine serialization.
+    """
 
     kind: str = "linear"
     name: str = "linear"
 
     def forward(self, x: Any) -> Any:
+        """Transform data coordinates ``x`` into axis-scale space.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Scalar or array of data-space values to transform.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Transformed coordinate(s) in scale space (identity for ``BaseScale``).
+        """
         return _apply_array_or_scalar(x, lambda a: a)
 
     def inverse(self, y: Any) -> Any:
+        """Transform scaled coordinates ``y`` back into data space.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of scale-space values to invert.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered data-space coordinate(s) (identity for ``BaseScale``).
+        """
         return _apply_array_or_scalar(y, lambda a: a)
 
     def to_plotato_spec(self) -> str | dict[str, Any]:
-        """Return a string or dict compatible with Plotato's Rust `parse_scale_kind`."""
+        """Return a string or dict compatible with Plotato's Rust ``parse_scale_kind``.
+
+        Returns
+        -------
+        str or dict[str, Any]
+            Scale identifier string or parameterized scale specification dict.
+        """
         return self.kind
 
     def __repr__(self) -> str:
@@ -59,11 +94,46 @@ class LinearScale(BaseScale):
     name = "linear"
 
     def to_plotato_spec(self) -> str:
+        """Serialize this linear scale to the ``"linear"`` specification string.
+
+        Returns
+        -------
+        str
+            The literal specification identifier ``"linear"``.
+        """
         return "linear"
 
 
 class LogScale(BaseScale):
-    """Logarithmic axis scale with configurable `base`."""
+    """Logarithmic axis scale ``log_base(x)`` with configurable ``base``.
+
+    Maps strictly positive values ``x > 0`` logarithmically; non-positive values
+    evaluate to ``NaN``.
+
+    Parameters
+    ----------
+    base : float, default: 10.0
+        Logarithm base (must be finite, strictly positive, and not equal to 1).
+    nonpositive : str, default: "mask"
+        Handling policy for non-positive coordinates (for example ``"mask"`` or
+        ``"clip"``).
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is non-finite, ``<= 0``, or equal to ``1``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> freq_hz = np.geomspace(1.0, 1e4, 120)
+    >>> psd = 1.0 / (1.0 + (freq_hz / 120.0) ** 2)
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(freq_hz, psd)
+    >>> ax.format(xscale=plt.LogScale(base=10.0), yscale="log", xlabel="Frequency ($f$, Hz)", ylabel="Power density ($S$)")
+    >>> svg = fig.to_svg()
+    """
 
     kind = "log"
     name = "log"
@@ -78,6 +148,18 @@ class LogScale(BaseScale):
         self.nonpositive = str(nonpositive)
 
     def forward(self, x: Any) -> Any:
+        """Compute ``log_base(x)`` with non-positive values mapped to ``NaN``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Positive data coordinate(s) to transform.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Base-``base`` logarithm(s), or ``NaN`` where ``x <= 0``.
+        """
         denom = math.log(self.base)
 
         def _fwd(arr: np.ndarray) -> np.ndarray:
@@ -88,9 +170,28 @@ class LogScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Compute ``base ** y`` to invert the logarithmic transform.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of log-scaled coordinate(s) to invert back to data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Data-space coordinate(s) ``base ** y``.
+        """
         return _apply_array_or_scalar(y, lambda a: np.power(self.base, a))
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this logarithmic scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "log", "base": self.base}``.
+        """
         return {"kind": "log", "base": self.base}
 
     def __repr__(self) -> str:
@@ -98,7 +199,40 @@ class LogScale(BaseScale):
 
 
 class SymmetricalLogScale(BaseScale):
-    """Symmetrical logarithmic scale linear within `[-linthresh, linthresh]`."""
+    """Symmetrical logarithmic scale linear within ``[-linthresh, linthresh]``.
+
+    Displays signed quantities spanning several orders of magnitude smoothly
+    across zero by combining a linear band around zero with logarithmic tails.
+
+    Parameters
+    ----------
+    linthresh : float, default: 1.0
+        Strictly positive finite threshold delimiting the linear region
+        ``[-linthresh, linthresh]``.
+    base : float, default: 10.0
+        Logarithm base for values outside ``[-linthresh, linthresh]`` (must be
+        finite and ``> 1.0``).
+    linscale : float, default: 1.0
+        Strictly positive finite scaling factor controlling the visual decade
+        span allotted to the linear band around zero.
+
+    Raises
+    ------
+    ValueError
+        If ``linthresh <= 0``, ``base <= 1``, ``linscale <= 0``, or any parameter
+        is non-finite.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(-4.0, 4.0, 200)
+    >>> current = np.sinh(t) * 1.5
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(t, current)
+    >>> ax.format(yscale=plt.SymmetricalLogScale(linthresh=1.0, base=10.0, linscale=0.8), xlabel="Bias ($V$, V)", ylabel="Current ($I$, mA)", title="Bipolar Diode I-V Curve")
+    >>> svg = fig.to_svg()
+    """
 
     kind = "symlog"
     name = "symlog"
@@ -123,6 +257,18 @@ class SymmetricalLogScale(BaseScale):
         self.linscale = ls
 
     def forward(self, x: Any) -> Any:
+        """Apply the forward symmetrical-log transformation to ``x``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Scalar or array of signed data coordinate(s) to transform into scale space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Transformed coordinate(s) in symmetrical-log space.
+        """
         lt = self.linthresh
         log_b = math.log(self.base)
         lin_adj = self.linscale / (1.0 - 1.0 / self.base)
@@ -138,6 +284,18 @@ class SymmetricalLogScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Invert the symmetrical-log transformation from scale space ``y``.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Symmetrical-log coordinate(s) to invert.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered signed data-space coordinate(s).
+        """
         lt = self.linthresh
         lin_adj = self.linscale / (1.0 - 1.0 / self.base)
         thresh_y = lt * lin_adj
@@ -152,6 +310,13 @@ class SymmetricalLogScale(BaseScale):
         return _apply_array_or_scalar(y, _inv)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this symmetrical-log scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind``, ``linthresh``, ``base``, and ``linscale``.
+        """
         return {
             "kind": "symlog",
             "linthresh": self.linthresh,
@@ -170,7 +335,22 @@ SymlogScale = SymmetricalLogScale
 
 
 class AsinhScale(BaseScale):
-    """Inverse hyperbolic sine scale `linear_width * arcsinh(x / linear_width)`."""
+    """Inverse hyperbolic sine scale ``linear_width * arcsinh(x / linear_width)``.
+
+    Provides a smooth C-infinity alternative to ``SymmetricalLogScale`` that
+    transitions continuously from linear near zero to logarithmic in both tails.
+
+    Parameters
+    ----------
+    linear_width : float, default: 1.0
+        Strictly positive finite scale width controlling the linear-to-log
+        crossover magnitude around zero.
+
+    Raises
+    ------
+    ValueError
+        If ``linear_width`` is non-finite or ``<= 0``.
+    """
 
     kind = "asinh"
     name = "asinh"
@@ -184,14 +364,45 @@ class AsinhScale(BaseScale):
         self.linear_width = lw
 
     def forward(self, x: Any) -> Any:
+        """Transform data coordinates ``x`` via ``linear_width * arcsinh(x / linear_width)``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Scalar or array of signed data coordinate(s) to transform into scale space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Inverse-hyperbolic-sine scaled coordinate(s).
+        """
         lw = self.linear_width
         return _apply_array_or_scalar(x, lambda a: lw * np.arcsinh(a / lw))
 
     def inverse(self, y: Any) -> Any:
+        """Invert ``AsinhScale`` via ``linear_width * sinh(y / linear_width)``.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of scaled coordinate(s) to invert back into data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Data-space coordinate(s).
+        """
         lw = self.linear_width
         return _apply_array_or_scalar(y, lambda a: lw * np.sinh(a / lw))
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this asinh scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "asinh", "linear_width": self.linear_width}``.
+        """
         return {"kind": "asinh", "linear_width": self.linear_width}
 
     def __repr__(self) -> str:
@@ -199,12 +410,26 @@ class AsinhScale(BaseScale):
 
 
 class LogitScale(BaseScale):
-    """Logit axis scale mapping `(0, 1)` probabilities to `(-inf, +inf)`."""
+    """Logit axis scale mapping probabilities in ``(0, 1)`` to ``(-inf, +inf)``."""
 
     kind = "logit"
     name = "logit"
 
     def forward(self, x: Any) -> Any:
+        """Apply the log-odds transform ``ln(x / (1 - x))`` on ``(0, 1)``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Probability coordinate(s) strictly between ``0`` and ``1``. Values
+            outside ``(0, 1)`` evaluate to ``NaN``.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Log-odds value(s) corresponding to ``x``.
+        """
+
         def _fwd(arr: np.ndarray) -> np.ndarray:
             with np.errstate(divide="ignore", invalid="ignore"):
                 valid = (arr > 0.0) & (arr < 1.0)
@@ -214,16 +439,52 @@ class LogitScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Apply the logistic sigmoid ``1 / (1 + exp(-y))`` to invert logit coordinates.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Log-odds coordinate(s) to map back into ``(0, 1)``.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Probability coordinate(s) in ``[0, 1]``.
+        """
         return _apply_array_or_scalar(
             y, lambda a: 1.0 / (1.0 + np.exp(-np.clip(a, -700.0, 700.0)))
         )
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this logit scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "logit"}``.
+        """
         return {"kind": "logit"}
 
 
 class PowerScale(BaseScale):
-    """Power-law axis scale `sign(x) * |x| ** power` (or `1/power` when `inverse=True`)."""
+    """Power-law axis scale ``sign(x) * |x| ** power`` (or ``1/power`` when ``inverse=True``).
+
+    Parameters
+    ----------
+    power : float, optional
+        Strictly positive finite exponent (defaults to ``1.0`` when both
+        ``power`` and ``gamma`` are ``None``).
+    gamma : float, optional
+        Alias for ``power``. Must not conflict with ``power`` if both are given.
+    inverse : bool, default: False
+        If ``True``, apply the reciprocal exponent ``1 / power`` in ``forward``.
+
+    Raises
+    ------
+    ValueError
+        If ``power`` and ``gamma`` disagree, or if the exponent is non-finite or
+        ``<= 0``.
+    """
 
     kind = "power"
     name = "power"
@@ -249,18 +510,50 @@ class PowerScale(BaseScale):
         self.inverse_flag = self.inverse_mode
 
     def forward(self, x: Any) -> Any:
+        """Apply the signed power transform ``sign(x) * |x| ** exp``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Scalar or array of data coordinate(s) to transform into scale space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Power-scaled coordinate(s).
+        """
         exp = (1.0 / self.gamma) if self.inverse_mode else self.gamma
         return _apply_array_or_scalar(
             x, lambda a: np.sign(a) * np.power(np.abs(a), exp)
         )
 
     def inverse(self, y: Any) -> Any:
+        """Invert the signed power transform from scaled coordinate(s) ``y``.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of power-scaled coordinate(s) to invert back into data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Data-space coordinate(s).
+        """
         exp = self.gamma if self.inverse_mode else (1.0 / self.gamma)
         return _apply_array_or_scalar(
             y, lambda a: np.sign(a) * np.power(np.abs(a), exp)
         )
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this power scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="power"``, ``gamma``, and optionally
+            ``inverse=True``.
+        """
         spec: dict[str, Any] = {"kind": "power", "gamma": self.gamma}
         if self.inverse_mode:
             spec["inverse"] = True
@@ -271,7 +564,25 @@ class PowerScale(BaseScale):
 
 
 class ExpScale(BaseScale):
-    """Exponential axis scale `c * a ** (b * x)` (or its inverse when `inverse=True`)."""
+    """Exponential axis scale ``c * a ** (b * x)`` (or its inverse when ``inverse=True``).
+
+    Parameters
+    ----------
+    a : float, default: math.e
+        Strictly positive finite exponential base (``1.0`` aliases ``math.e``).
+    b : float, default: 1.0
+        Non-zero finite exponent multiplier.
+    c : float, default: 1.0
+        Non-zero finite prefactor multiplying the exponential term.
+    inverse : bool, default: False
+        If ``True``, swap forward and inverse directions so ``forward`` applies
+        the logarithmic inverse.
+
+    Raises
+    ------
+    ValueError
+        If any parameter is non-finite, ``a <= 0``, or ``b == 0`` or ``c == 0``.
+    """
 
     kind = "exp"
     name = "exp"
@@ -319,12 +630,43 @@ class ExpScale(BaseScale):
         return _apply_array_or_scalar(y, _inv)
 
     def forward(self, x: Any) -> Any:
+        """Apply the forward exponential (or logarithmic when ``inverse=True``) transform.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Scalar or array of data coordinate(s) to transform into scale space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Transformed coordinate(s) in scale space.
+        """
         return self._inv_exp(x) if self.inverse_mode else self._fwd_exp(x)
 
     def inverse(self, y: Any) -> Any:
+        """Invert the exponential (or logarithmic when ``inverse=True``) transform.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of scaled coordinate(s) to invert back into data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered data-space coordinate(s).
+        """
         return self._fwd_exp(y) if self.inverse_mode else self._inv_exp(y)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this exponential scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="exp"``, ``a``, ``b``, ``c``, and ``inverse``.
+        """
         return {
             "kind": "exp",
             "a": self.a,
@@ -338,12 +680,25 @@ class ExpScale(BaseScale):
 
 
 class InverseScale(BaseScale):
-    """Reciprocal axis scale `1 / x`."""
+    """Reciprocal axis scale ``1 / x`` (self-inverse for non-zero ``x``)."""
 
     kind = "inverse"
     name = "inverse"
 
     def forward(self, x: Any) -> Any:
+        """Transform data coordinates via ``1 / x`` with ``0`` mapped to ``NaN``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Non-zero data coordinate(s) to reciprocate.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Reciprocal value(s) ``1 / x``, or ``NaN`` at ``0``.
+        """
+
         def _fwd(arr: np.ndarray) -> np.ndarray:
             with np.errstate(divide="ignore", invalid="ignore"):
                 return np.where(arr != 0.0, 1.0 / arr, np.nan)
@@ -351,14 +706,52 @@ class InverseScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Invert ``InverseScale`` by applying ``1 / y`` again.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scaled reciprocal coordinate(s) to invert.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered data-space coordinate(s) ``1 / y``.
+        """
         return self.forward(y)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this reciprocal scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "inverse"}``.
+        """
         return {"kind": "inverse"}
 
 
 class CutoffScale(BaseScale):
-    """Piecewise cutoff scale supporting UltraPlot `(thresh1, scale1, ...)` or `(thresholds, scales)`."""
+    """Piecewise cutoff scale supporting alternating ``(thresh1, scale1, ...)`` or ``(thresholds, scales)``.
+
+    Compresses, expands, or excises (via ``math.inf``) selected coordinate
+    intervals along an axis while maintaining monotonicity across thresholds.
+
+    Parameters
+    ----------
+    *args : float or Sequence
+        Either alternating ``(thresh_1, scale_1, thresh_2, scale_2, ...)``
+        floats (with an optional trailing threshold assuming unit scale ``1.0``
+        above it), or a legacy pair ``(thresholds, scales)`` of sequences where
+        ``scales`` has length ``len(thresholds) + 1`` and holds ``BaseScale``
+        names/instances.
+
+    Raises
+    ------
+    ValueError
+        If no threshold is provided, thresholds are out of order, any scale is
+        negative, or the final scale is zero or non-finite.
+    """
 
     kind = "cutoff"
     name = "cutoff"
@@ -415,6 +808,18 @@ class CutoffScale(BaseScale):
         self._dists = np.concatenate((np.asarray([th[0]], dtype=np.float64), seg_dists))
 
     def forward(self, x: Any) -> Any:
+        """Apply the piecewise cutoff transformation to data coordinates ``x``.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Data coordinate(s) to transform across cutoff intervals.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Piecewise-scaled coordinate(s).
+        """
         if self._legacy_scales is not None:
 
             def _fwd_legacy(arr: np.ndarray) -> np.ndarray:
@@ -463,6 +868,18 @@ class CutoffScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Invert the piecewise cutoff transformation from scaled coordinates ``y``.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scaled coordinate(s) to map back to data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered data-space coordinate(s).
+        """
         if self._legacy_scales is not None:
             y_thresh: list[float] = []
             offset = 0.0
@@ -531,6 +948,13 @@ class CutoffScale(BaseScale):
         return _apply_array_or_scalar(y, _inv)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this cutoff scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="cutoff"``, ``thresholds``, and ``scales``.
+        """
         return {
             "kind": "cutoff",
             "thresholds": list(self.thresholds),
@@ -545,7 +969,21 @@ class CutoffScale(BaseScale):
 
 
 class FuncScale(BaseScale):
-    """User-defined arbitrary forward/inverse function axis scale."""
+    """User-defined arbitrary forward/inverse function axis scale.
+
+    Parameters
+    ----------
+    functions : tuple[Callable[[Any], Any], Callable[[Any], Any]]
+        Two-element tuple ``(forward, inverse)`` of callables implementing the
+        monotonic coordinate transform and its inverse.
+
+    Raises
+    ------
+    ValueError
+        If ``functions`` is not a 2-element tuple or list.
+    TypeError
+        If either element of ``functions`` is not callable.
+    """
 
     kind = "function"
     name = "function"
@@ -565,12 +1003,43 @@ class FuncScale(BaseScale):
         self.functions = (fwd, inv)
 
     def forward(self, x: Any) -> Any:
+        """Apply the user-supplied forward transform to ``x``.
+
+        Parameters
+        ----------
+        x : float or array-like
+            Data coordinate(s) passed to ``functions[0]``.
+
+        Returns
+        -------
+        Any
+            Output of ``functions[0](x)``.
+        """
         return self._forward_fn(x)
 
     def inverse(self, y: Any) -> Any:
+        """Apply the user-supplied inverse transform to ``y``.
+
+        Parameters
+        ----------
+        y : float or array-like
+            Scaled coordinate(s) passed to ``functions[1]``.
+
+        Returns
+        -------
+        Any
+            Output of ``functions[1](y)``.
+        """
         return self._inverse_fn(y)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this custom function scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "function"}``.
+        """
         return {"kind": "function"}
 
     def __repr__(self) -> str:
@@ -578,7 +1047,19 @@ class FuncScale(BaseScale):
 
 
 class MercatorLatitudeScale(BaseScale):
-    """Mercator latitude scale `ln(tan(pi/4 + lat/2))` for degrees in `(-thresh, thresh)`."""
+    """Mercator latitude scale ``ln(tan(pi/4 + lat/2))`` for degrees in ``(-thresh, thresh)``.
+
+    Parameters
+    ----------
+    thresh : float, default: 85.0
+        Maximum absolute latitude in degrees strictly within ``(0, 90)`` at
+        which input latitudes are clipped before transformation.
+
+    Raises
+    ------
+    ValueError
+        If ``thresh`` is not strictly between ``0`` and ``90`` degrees.
+    """
 
     kind = "mercator"
     name = "mercator"
@@ -590,6 +1071,18 @@ class MercatorLatitudeScale(BaseScale):
         self.thresh = t
 
     def forward(self, x: Any) -> Any:
+        """Transform latitude degrees ``x`` to Mercator y-coordinates.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Latitude value(s) in degrees (clipped to ``[-thresh, thresh]``).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Mercator-projected coordinate(s).
+        """
         t = self.thresh
 
         def _fwd(arr: np.ndarray) -> np.ndarray:
@@ -599,11 +1092,30 @@ class MercatorLatitudeScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Transform Mercator y-coordinates ``y`` back to latitude degrees.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Mercator-projected coordinate(s) to invert.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Latitude value(s) in degrees.
+        """
         return _apply_array_or_scalar(
             y, lambda a: np.rad2deg(2.0 * np.arctan(np.exp(a)) - np.pi / 2.0)
         )
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this Mercator latitude scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "mercator", "thresh": self.thresh}``.
+        """
         return {"kind": "mercator", "thresh": self.thresh}
 
     def __repr__(self) -> str:
@@ -611,32 +1123,70 @@ class MercatorLatitudeScale(BaseScale):
 
 
 class SineLatitudeScale(BaseScale):
-    """Equal-area sine latitude scale `sin(deg2rad(lat))`."""
+    """Equal-area sine latitude scale ``sin(deg2rad(lat))``."""
 
     kind = "sine"
     name = "sine"
 
     def forward(self, x: Any) -> Any:
+        """Transform latitude degrees ``x`` into equal-area ``sin(lat)`` coordinates.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Latitude value(s) in degrees (clipped to ``[-90, 90]``).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Sine-latitude coordinate(s) in ``[-1, 1]``.
+        """
         return _apply_array_or_scalar(
             x, lambda a: np.sin(np.deg2rad(np.clip(a, -90.0, 90.0)))
         )
 
     def inverse(self, y: Any) -> Any:
+        """Transform ``sin(lat)`` coordinates ``y`` back into latitude degrees.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Sine-latitude coordinate(s) in ``[-1, 1]``.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Latitude value(s) in degrees.
+        """
         return _apply_array_or_scalar(
             y, lambda a: np.rad2deg(np.arcsin(np.clip(a, -1.0, 1.0)))
         )
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this sine latitude scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "sine"}``.
+        """
         return {"kind": "sine"}
 
 
 class DatetimeScale(BaseScale):
-    """Datetime axis scale descriptor."""
+    """Datetime axis scale descriptor for Unix-epoch timestamp coordinates."""
 
     kind = "datetime"
     name = "datetime"
 
     def to_plotato_spec(self) -> str:
+        """Serialize this datetime scale to the ``"datetime"`` specification string.
+
+        Returns
+        -------
+        str
+            The literal specification identifier ``"datetime"``.
+        """
         return "datetime"
 
 
@@ -668,7 +1218,49 @@ def _solve_logicle_d(b: float, w_norm: float) -> float:
 
 
 class LogicleScale(BaseScale):
-    """Parks / Moore / Roederer Logicle biexponential axis scale for flow cytometry."""
+    r"""Parks / Moore / Roederer Logicle biexponential axis scale for flow cytometry.
+
+    Maps compensated fluorescence intensities spanning negative background noise
+    through zero and multiple positive decades into ``[0, 1]`` display units,
+    matching the Gating-ML 2.0 / Bioconductor ``flowCore`` parameterization.
+
+    Parameters
+    ----------
+    t : float, default: 262144.0
+        Top of scale (maximum expected fluorescence intensity, typically
+        ``2 ** 18 = 262144`` for 18-bit cytometers). Must be finite and ``> 0``.
+    w : float, default: 0.5
+        Linearization width in asymptotic decades controlling the breadth of the
+        near-linear transition around zero. Must satisfy ``0 <= w < m`` and
+        ``2 * w < m + a``.
+    m : float, default: 4.5
+        Full positive display width in asymptotic decades (must be finite and
+        ``> 0``).
+    a : float, default: 0.0
+        Additional negative display decades below zero (must satisfy
+        ``a >= -w`` and ``m + a > 0``).
+
+    Raises
+    ------
+    ValueError
+        If parameters violate the Logicle domain constraints or overflow
+        biexponential coefficients.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(7)
+    >>> neg_pop = rng.normal(0.0, 120.0, 400)
+    >>> pos_pop = 10.0 ** rng.normal(3.6, 0.35, 400)
+    >>> cd4 = np.concatenate([neg_pop, pos_pop])
+    >>> cd8 = np.concatenate([10.0 ** rng.normal(3.4, 0.35, 400), rng.normal(20.0, 110.0, 400)])
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.scatter(cd4, cd8, s=8, alpha=0.45)
+    >>> sc = plt.LogicleScale(t=262144.0, w=0.5, m=4.5, a=0.0)
+    >>> ax.format(xscale=sc, yscale=sc, xlabel=r"CD4-FITC ($I_{\mathrm{CD4}}$, a.u.)", ylabel=r"CD8-PE ($I_{\mathrm{CD8}}$, a.u.)", title="Flow Cytometry Logicle Scatter")
+    >>> svg = fig.to_svg()
+    """
 
     kind = "logicle"
     name = "logicle"
@@ -798,6 +1390,20 @@ class LogicleScale(BaseScale):
         return self._x1 + u
 
     def forward(self, x: Any) -> Any:
+        """Transform fluorescence data value(s) ``x`` into Logicle display coordinates.
+
+        Parameters
+        ----------
+        x : float or array-like of float
+            Signed fluorescence intensity value(s) to transform.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Logicle-scaled coordinate(s) (approximately in ``[0, 1]`` for data
+            within the nominal scale range; ``NaN`` for non-finite inputs).
+        """
+
         def _fwd(arr: np.ndarray) -> np.ndarray:
             out = np.full(arr.shape, np.nan, dtype=np.float64)
             finite = np.isfinite(arr)
@@ -812,6 +1418,18 @@ class LogicleScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
+        """Invert Logicle display coordinate(s) ``y`` back into data space.
+
+        Parameters
+        ----------
+        y : float or array-like of float
+            Scalar or array of Logicle-scaled coordinate(s) to invert back into data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Recovered fluorescence intensity value(s) in data units.
+        """
         x1 = self._x1
         b = self._b
         d = self._d
@@ -841,6 +1459,13 @@ class LogicleScale(BaseScale):
         return _apply_array_or_scalar(y, _inv)
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this Logicle scale to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="logicle"``, ``t``, ``w``, ``m``, and ``a``.
+        """
         return {
             "kind": "logicle",
             "t": self.t,
@@ -893,7 +1518,34 @@ SCALES_PRESETS: dict[str, tuple[Any, ...]] = {
 def Scale(
     scale: str | BaseScale | tuple[Any, ...], *args: Any, **kwargs: Any
 ) -> BaseScale:
-    """Factory returning a Plotato `BaseScale` descriptor from a scale name, preset, tuple, or instance."""
+    """Factory returning a Plotato ``BaseScale`` descriptor from a name, preset, tuple, or instance.
+
+    Parameters
+    ----------
+    scale : str, BaseScale, or tuple
+        Scale name (for example ``"linear"``, ``"log"``, ``"symlog"``,
+        ``"asinh"``, ``"logit"``, ``"power"``, ``"exp"``, ``"inverse"``,
+        ``"cutoff"``, ``"mercator"``, ``"sine"``, ``"datetime"``, ``"logicle"``),
+        a preset name from ``SCALES_PRESETS`` (such as ``"quadratic"``,
+        ``"pressure"``, ``"db"``), a tuple ``(name, *params)``, or an existing
+        ``BaseScale`` instance.
+    *args : Any
+        Positional constructor arguments forwarded to the resolved scale class.
+    **kwargs : Any
+        Keyword constructor arguments forwarded to the resolved scale class.
+
+    Returns
+    -------
+    BaseScale
+        Instantiated or passed-through scale descriptor.
+
+    Raises
+    ------
+    ValueError
+        If ``scale`` is an unknown string name.
+    TypeError
+        If ``scale`` is not a string, tuple, or ``BaseScale``.
+    """
     if isinstance(scale, BaseScale):
         return scale
     if isinstance(scale, tuple) and len(scale) >= 1 and isinstance(scale[0], str):
@@ -922,7 +1574,19 @@ def Scale(
 
 
 class LinearNorm:
-    """Linear scalar normalization mapping `[vmin, vmax]` to `[0, 1]`."""
+    """Linear scalar normalization mapping ``[vmin, vmax]`` to ``[0, 1]``.
+
+    Parameters
+    ----------
+    vmin : float, optional
+        Lower data bound mapped to ``0.0``. Inferred from data minimum when
+        ``None``.
+    vmax : float, optional
+        Upper data bound mapped to ``1.0``. Inferred from data maximum when
+        ``None``.
+    clip : bool, default: False
+        If ``True``, clamp out-of-range outputs to ``[0.0, 1.0]``.
+    """
 
     kind: str = "linear"
 
@@ -949,6 +1613,13 @@ class LinearNorm:
         return float(res.item()) if is_scalar else res
 
     def to_plotato_spec(self) -> str:
+        """Serialize this linear normalization to the ``"linear"`` specification string.
+
+        Returns
+        -------
+        str
+            The literal specification identifier ``"linear"``.
+        """
         return "linear"
 
     def __repr__(self) -> str:
@@ -959,7 +1630,36 @@ Normalize = LinearNorm
 
 
 class DiscreteNorm:
-    """Discrete meta-normalizer binning values across `levels` with optional inner `norm`."""
+    """Discrete meta-normalizer binning values across ``levels`` with optional inner ``norm``.
+
+    Parameters
+    ----------
+    levels : Sequence[float] or int
+        Strictly monotonic sequence of at least 2 level boundaries, or an
+        integer count ``>= 2`` generating evenly spaced levels between ``vmin``
+        and ``vmax``.
+    norm : str, tuple, or Norm instance, optional
+        Optional continuous inner normalizer (for example ``"log"`` or
+        ``DivergingNorm``) applied prior to discrete binning.
+    unique : {"neither", "min", "max", "both"}, optional
+        Control whether out-of-range underflow/overflow bins receive distinct
+        endpoint colors.
+    step : float, optional
+        Fractional color-step offset used for out-of-range unique colors
+        (defaults to ``0.5``).
+    clip : bool, default: False
+        If ``True``, clamp normalized outputs to ``[0.0, 1.0]``.
+    vmin : float, optional
+        Lower bound for generated levels and normalization range.
+    vmax : float, optional
+        Upper bound for generated levels and normalization range.
+
+    Raises
+    ------
+    ValueError
+        If ``unique`` is invalid, fewer than 2 levels are supplied, or levels
+        are not strictly monotonic.
+    """
 
     kind: str = "boundary"
 
@@ -1065,6 +1765,14 @@ class DiscreteNorm:
         return float(res.item()) if is_scalar else res
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this discrete normalization to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary with ``kind="discrete"`` (when wrapping an inner norm) or
+            ``kind="boundary"``, together with ``boundaries``.
+        """
         if self.norm is not None:
             inner_spec = (
                 self.norm.to_plotato_spec()
@@ -1089,7 +1797,31 @@ class DiscreteNorm:
 
 
 class DivergingNorm:
-    """Diverging normalization centered around `vcenter` with optional symmetric `fair` scaling."""
+    """Diverging normalization centered around ``vcenter`` with optional symmetric ``fair`` scaling.
+
+    Parameters
+    ----------
+    vcenter : float, default: 0.0
+        Finite central reference value anchored at colormap midpoint ``0.5``.
+    vmin : float, optional
+        Lower data bound mapped to ``0.0`` (or symmetrically adjusted when
+        ``fair=True``). Inferred from data minimum when ``None``.
+    vmax : float, optional
+        Upper data bound mapped to ``1.0`` (or symmetrically adjusted when
+        ``fair=True``). Inferred from data maximum when ``None``.
+    fair : bool, default: True
+        If ``True``, scale both sides using ``max(|vcenter - vmin|, |vmax - vcenter|)``
+        so equal data magnitudes receive equal perceptual contrast on both sides
+        of ``vcenter``. If ``False``, stretch each side independently like
+        ``TwoSlopeNorm``.
+    clip : bool, default: False
+        If ``True``, clamp normalized outputs to ``[0.0, 1.0]``.
+
+    Raises
+    ------
+    ValueError
+        If ``vcenter`` is not finite.
+    """
 
     kind: str = "diverging"
 
@@ -1137,6 +1869,14 @@ class DivergingNorm:
         return float(res.item()) if is_scalar else res
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this diverging normalization to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing ``kind="diverging"``, ``vcenter``, ``fair``,
+            and optional ``vmin``, ``vmax``, and ``clip`` keys.
+        """
         spec: dict[str, Any] = {
             "kind": "diverging",
             "vcenter": self.vcenter,
@@ -1158,7 +1898,33 @@ class DivergingNorm:
 
 
 class SegmentedNorm:
-    """Piecewise linear normalization across uneven `levels` into `[0, 1]`."""
+    """Piecewise linear normalization across uneven ``levels`` into ``[0, 1]``.
+
+    Maps consecutive intervals between ``levels`` onto equal color-space steps
+    so unevenly spaced scientific contour levels receive uniform visual contrast.
+
+    Parameters
+    ----------
+    levels : Sequence[float]
+        Strictly monotonic sequence of at least 2 level boundaries.
+    vmin : float, optional
+        Lower reference bound (defaults to ``min(levels)``).
+    vmax : float, optional
+        Upper reference bound (defaults to ``max(levels)``).
+    clip : bool, default: False
+        If ``True``, clamp normalized outputs to ``[0.0, 1.0]``.
+    vcenter : float, optional
+        Optional finite central value anchored at ``0.5`` in normalized space.
+    fair : bool, default: False
+        When ``vcenter`` is set, use symmetric index scaling on both sides of
+        ``vcenter`` if ``True``.
+
+    Raises
+    ------
+    ValueError
+        If fewer than 2 levels are given, levels are not strictly monotonic, or
+        ``vcenter`` is non-finite.
+    """
 
     kind: str = "segmented"
 
@@ -1232,12 +1998,31 @@ class SegmentedNorm:
         return float(res.item()) if is_scalar else res
 
     def inverse(self, value: Any) -> Any:
+        """Invert normalized ``[0, 1]`` value(s) back into piecewise data coordinates.
+
+        Parameters
+        ----------
+        value : float or array-like of float
+            Normalized scalar or array in ``[0, 1]`` to map back to data space.
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Interpolated data-space value(s) matching scalar or array input.
+        """
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         res = np.interp(arr, self._fp, self._xp)
         return float(res.item()) if is_scalar else res
 
     def to_plotato_spec(self) -> dict[str, Any]:
+        """Serialize this segmented normalization to a Plotato specification dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary ``{"kind": "segmented", "levels": list(self.levels)}``.
+        """
         return {"kind": "segmented", "levels": list(self.levels)}
 
     def __repr__(self) -> str:
@@ -1303,7 +2088,34 @@ _NORM_TYPES = (
 
 
 def Norm(norm: Any, *args: Any, **kwargs: Any) -> Any:
-    """Factory returning a color normalization descriptor from a name, tuple, levels, or instance."""
+    """Factory returning a color normalization descriptor from a name, tuple, levels, or instance.
+
+    Parameters
+    ----------
+    norm : str, tuple, Sequence[float], Norm instance, matplotlib.colors.Normalize, or None
+        Normalization name (``"linear"``, ``"none"``, ``"log"``, ``"discrete"``,
+        ``"boundary"``, ``"diverging"``, ``"twoslope"``, ``"sealevel"``,
+        ``"segmented"``, ``"power"``, ``"symlog"``, ``"centered"``), a tuple
+        ``(name, *params)``, a monotonic level sequence for ``DiscreteNorm``, a
+        Matplotlib ``Normalize`` object, an existing Plotato norm instance, or
+        ``None`` (defaults to ``LinearNorm``).
+    *args : Any
+        Positional constructor arguments forwarded to the resolved norm class.
+    **kwargs : Any
+        Keyword constructor arguments forwarded to the resolved norm class.
+
+    Returns
+    -------
+    LinearNorm, LogNorm, DiscreteNorm, DivergingNorm, TwoSlopeNorm, SeaLevelNorm, SegmentedNorm, BoundaryNorm, PowerNorm, SymLogNorm, CenteredNorm, or NoNorm
+        Instantiated or coerced Plotato color normalization descriptor.
+
+    Raises
+    ------
+    ValueError
+        If ``norm`` is an unrecognized string name.
+    TypeError
+        If ``norm`` has an unsupported type.
+    """
     if isinstance(norm, _NORM_TYPES):
         return norm
     mpl_norm = _coerce_mpl_norm(norm)

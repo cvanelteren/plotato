@@ -1891,7 +1891,30 @@ class _RcSubView(MutableMapping[str, Any]):
 
 
 class RcConfigurator(dict[str, Any]):
-    """Dict-like global configuration store with dot access, `context(...)`, `fill(...)`, and `reset()`."""
+    r"""Dict-like global configuration store with dot access, ``context(...)``, ``fill(...)``, and ``reset()``.
+
+    Supports both UltraPlot short keys (such as ``"cycle"``, ``"font.size"``,
+    ``"grid"``, ``"subplots.refwidth"``) and Matplotlib rcParams aliases
+    (such as ``"axes.prop_cycle"``, ``"axes.grid"``, ``"lines.linewidth"``).
+
+    Parameters
+    ----------
+    defaults : Mapping[str, Any], optional
+        Initial key-value mapping populating the configurator. Defaults to
+        Plotato's built-in UltraPlot-compatible defaults when ``None``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0 * np.pi, 160)
+    >>> with plt.rc.context({"font.size": 10.0, "grid": True, "cycle": "wada_kyoto"}):
+    ...     fig, ax = plt.subplots(refwidth=3.6)
+    ...     ax.plot(x, np.sin(x), label="sin")
+    ...     ax.plot(x, np.cos(x), label="cos")
+    ...     ax.format(xlabel=r"Phase ($\phi$, rad)", ylabel="Amplitude ($A$)")
+    ...     svg = fig.to_svg()
+    """
 
     def __init__(self, defaults: Mapping[str, Any] | None = None) -> None:
         initial = dict(_DEFAULT_RC) if defaults is None else dict(defaults)
@@ -1925,7 +1948,19 @@ class RcConfigurator(dict[str, Any]):
         return diff
 
     def is_explicit(self, key: str) -> bool:
-        """Return True if `key` was explicitly modified by the user or an active `rc.context`."""
+        """Return ``True`` if ``key`` was explicitly modified by the user or an active ``rc.context``.
+
+        Parameters
+        ----------
+        key : str
+            Configuration key name (UltraPlot or Matplotlib alias).
+
+        Returns
+        -------
+        bool
+            ``True`` if ``key`` has been explicitly assigned since initialization
+            or the last ``reset()``, else ``False``.
+        """
         return _canonical_key(key) in self._explicit
 
     def __getitem__(self, key: str) -> Any:
@@ -2007,10 +2042,39 @@ class RcConfigurator(dict[str, Any]):
             self[attr] = value
 
     def get(self, key: str, default: Any = None) -> Any:
+        """Return the value for ``key`` (resolving aliases) or ``default`` if absent.
+
+        Parameters
+        ----------
+        key : str
+            Configuration key name or alias.
+        default : Any, default: None
+            Fallback value returned when ``key`` is not present.
+
+        Returns
+        -------
+        Any
+            Configured value for ``key``, or ``default``.
+        """
         canon = _canonical_key(key)
         return super().get(canon, default)
 
     def pop(self, key: str, default: Any = _MISSING) -> Any:
+        """Remove ``key`` (resolving aliases) and return its value.
+
+        Parameters
+        ----------
+        key : str
+            Configuration key name or alias to remove.
+        default : Any, optional
+            Fallback value returned when ``key`` is absent. Raises ``KeyError``
+            when omitted and ``key`` is missing.
+
+        Returns
+        -------
+        Any
+            Removed value for ``key``, or ``default`` if provided.
+        """
         canon = _canonical_key(key)
         self._explicit.discard(canon)
         object.__setattr__(self, "_theme_override_cache", None)
@@ -2019,12 +2083,40 @@ class RcConfigurator(dict[str, Any]):
         return super().pop(canon, default)
 
     def setdefault(self, key: str, default: Any = None) -> Any:
+        """Insert ``key`` with ``default`` if absent and return its value.
+
+        Parameters
+        ----------
+        key : str
+            Configuration key name or alias.
+        default : Any, default: None
+            Value stored under ``key`` if ``key`` is not currently present.
+
+        Returns
+        -------
+        Any
+            Existing or newly inserted value for ``key``.
+        """
         canon = _canonical_key(key)
         if canon not in self:
             self[canon] = default
         return self[canon]
 
     def update(self, *args: Any, **kwargs: Any) -> None:
+        """Update multiple configuration keys from a mapping/iterable and keyword arguments.
+
+        Parameters
+        ----------
+        *args : Mapping[str, Any] or Iterable[tuple[str, Any]]
+            Optional single mapping or iterable of ``(key, value)`` pairs.
+        **kwargs : Any
+            Additional ``key=value`` pairs validated and stored via ``__setitem__``.
+
+        Raises
+        ------
+        TypeError
+            If more than one positional argument is supplied.
+        """
         if len(args) > 1:
             raise TypeError(
                 f"update expected at most 1 positional argument, got {len(args)}"
@@ -2038,7 +2130,21 @@ class RcConfigurator(dict[str, Any]):
             self[key] = value
 
     def find(self, key: str, context: bool = False) -> Any:
-        """Return a single setting value, or `None` if absent (or not in active context when `context=True`)."""
+        """Return a single setting value, or ``None`` if absent.
+
+        Parameters
+        ----------
+        key : str
+            Configuration key name or alias.
+        context : bool, default: False
+            If ``True``, search only active ``rc.context(...)`` overrides and
+            return ``None`` if ``key`` was not set within any active context.
+
+        Returns
+        -------
+        Any
+            Resolved configuration value or ``None``.
+        """
         canon = _canonical_key(key)
         if context:
             for ctx_dict in reversed(self._context_stack):
@@ -2048,7 +2154,25 @@ class RcConfigurator(dict[str, Any]):
         return super().get(canon, None)
 
     def fill(self, props: Mapping[str, Any], context: bool = False) -> dict[str, Any]:
-        """Resolve `{target_kwarg: rc_key}` mappings into a new dict of current rc values."""
+        """Resolve ``{target_kwarg: rc_key}`` mappings into a new dict of current rc values.
+
+        Parameters
+        ----------
+        props : Mapping[str, Any]
+            Mapping from destination keyword name to rc key string.
+        context : bool, default: False
+            If ``True``, look up values only in active ``rc.context(...)`` scopes.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing resolved non-``None`` values keyed by target name.
+
+        Raises
+        ------
+        TypeError
+            If ``props`` is not a ``Mapping``.
+        """
         if not isinstance(props, Mapping):
             raise TypeError(
                 f"fill expects a mapping of target keys to rc keys, got {type(props).__name__}"
@@ -2068,7 +2192,23 @@ class RcConfigurator(dict[str, Any]):
         trimcat: bool = True,
         context: bool = False,
     ) -> dict[str, Any]:
-        """Return settings beginning with `prefix + '.'` (with `prefix.` trimmed by default)."""
+        """Return settings beginning with ``prefix + '.'`` (with ``prefix.`` trimmed by default).
+
+        Parameters
+        ----------
+        prefix : str
+            Leading category namespace (for example ``"axes"``, ``"grid"``, or
+            ``"font"``).
+        trimcat : bool, default: True
+            If ``True``, strip the leading ``"<prefix>."`` from returned keys.
+        context : bool, default: False
+            If ``True``, include only keys modified in an active ``rc.context``.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary of matching rc settings.
+        """
         cat = str(prefix).strip().rstrip(".")
         head = f"{cat}."
         out: dict[str, Any] = {}
@@ -2088,7 +2228,24 @@ class RcConfigurator(dict[str, Any]):
         user: bool = True,
         comment: bool = True,
     ) -> Path:
-        """Save current configuration to a `plotatorc` YAML-like `key: value` file."""
+        """Save current configuration to a ``plotatorc`` YAML-like ``key: value`` file.
+
+        Parameters
+        ----------
+        path : str or os.PathLike[str], optional
+            Destination file or directory path. Defaults to ``./plotatorc``; if
+            a directory is passed, writes ``<dir>/plotatorc``.
+        user : bool, default: True
+            If ``True``, emit modified user settings uncommented at the top of
+            the file before default entries.
+        comment : bool, default: True
+            If ``True``, prefix unmodified default entries with ``"# "``.
+
+        Returns
+        -------
+        pathlib.Path
+            Resolved path to the written ``plotatorc`` file.
+        """
         target = (
             Path("plotatorc")
             if path is None
@@ -2117,7 +2274,25 @@ class RcConfigurator(dict[str, Any]):
         return target
 
     def load(self, path: str | os.PathLike[str] | None = None) -> RcConfigurator:
-        """Load settings from an `ultraplotrc` / `plotatorc` file safely (`key: value` lines)."""
+        """Load settings from a ``plotatorc`` or ``ultraplotrc`` ``key: value`` file.
+
+        Parameters
+        ----------
+        path : str or os.PathLike[str], optional
+            Explicit path to a configuration file. When ``None``, searches
+            standard project and home-directory locations and silently returns
+            ``self`` if none exist.
+
+        Returns
+        -------
+        RcConfigurator
+            This configurator instance updated in place.
+
+        Raises
+        ------
+        FileNotFoundError
+            If an explicit ``path`` is supplied and does not exist.
+        """
         if path is not None:
             target = Path(os.path.expanduser(os.fspath(path)))
             if not target.is_file():
@@ -2155,7 +2330,13 @@ class RcConfigurator(dict[str, Any]):
         return self
 
     def reset(self) -> RcConfigurator:
-        """Restore all `rc` settings to their built-in UltraPlot defaults."""
+        """Restore all ``rc`` settings to their built-in UltraPlot defaults.
+
+        Returns
+        -------
+        RcConfigurator
+            This configurator instance after clearing overrides and caches.
+        """
         dict.clear(self)
         dict.update(self, _DEFAULT_RC)
         self._explicit.clear()
@@ -2163,9 +2344,28 @@ class RcConfigurator(dict[str, Any]):
         return self
 
     def context(self, *args: Any, **kwargs: Any) -> _RcContext:
-        """Temporarily override `rc` settings inside a `with rc.context(...):` block.
+        """Temporarily override ``rc`` settings inside a ``with rc.context(...):`` block.
 
-        Accepts either a mapping positional argument, keyword arguments, or both.
+        Accepts a mapping/iterable positional argument, keyword arguments, or
+        both, and restores previous values and explicitness flags on exit.
+
+        Parameters
+        ----------
+        *args : Mapping[str, Any] or Iterable[tuple[str, Any]]
+            Optional single mapping or iterable of ``(key, value)`` overrides.
+        **kwargs : Any
+            Additional keyword overrides (for example ``grid=True`` or
+            ``cycle="okabe"``).
+
+        Returns
+        -------
+        _RcContext
+            Context manager applying the requested temporary rc overrides.
+
+        Raises
+        ------
+        TypeError
+            If more than one positional argument is supplied.
         """
         if len(args) > 1:
             raise TypeError(
@@ -2193,7 +2393,17 @@ class RcConfigurator(dict[str, Any]):
         return False, None
 
     def to_theme_override(self) -> dict[str, Any]:
-        """Return a dict of explicitly modified theme-relevant keys for `FigureHandle.set_theme_override`."""
+        """Return a dict of explicitly modified theme-relevant keys for ``FigureHandle.set_theme_override``.
+
+        Converts font sizes and colorbar widths into points, expands generic
+        font families, and resolves cycle/colormap names into Rust theme fields.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary of modified theme override fields ready for the native
+            Plotato engine.
+        """
         cached = self._theme_override_cache
         if cached is not None:
             return dict(cached)
@@ -2411,7 +2621,13 @@ class RcConfigurator(dict[str, Any]):
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        """Return a plain `dict` snapshot of the current configuration."""
+        """Return a plain ``dict`` snapshot of the current configuration.
+
+        Returns
+        -------
+        dict[str, Any]
+            Shallow copy of all active rc key-value pairs.
+        """
         return dict(self)
 
     def __iter__(self) -> Iterator[str]:
@@ -2422,12 +2638,34 @@ class RcConfigurator(dict[str, Any]):
 
 
 def load_plotatorc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
-    """Explicitly load a `plotatorc` file into the global `rc` configurator."""
+    """Explicitly load a ``plotatorc`` file into the global ``rc`` configurator.
+
+    Parameters
+    ----------
+    path : str or os.PathLike[str], optional
+        Path to the ``plotatorc`` file. Searches default locations when ``None``.
+
+    Returns
+    -------
+    RcConfigurator
+        The global ``rc`` configurator updated with settings from the file.
+    """
     return rc.load(path)
 
 
 def load_ultraplotrc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
-    """Explicitly load an `ultraplotrc` file into the global `rc` configurator."""
+    """Explicitly load an ``ultraplotrc`` file into the global ``rc`` configurator.
+
+    Parameters
+    ----------
+    path : str or os.PathLike[str], optional
+        Path to the ``ultraplotrc`` file. Searches default locations when ``None``.
+
+    Returns
+    -------
+    RcConfigurator
+        The global ``rc`` configurator updated with settings from the file.
+    """
     return rc.load(path)
 
 
@@ -2437,7 +2675,7 @@ def load_user_rc(
     home_dir: str | os.PathLike[str] | None = None,
     cwd: str | os.PathLike[str] | None = None,
 ) -> list[Path]:
-    """Load user and project `plotatorc` / `ultraplotrc` files into `configurator`.
+    """Load user and project ``plotatorc`` / ``ultraplotrc`` files into ``configurator``.
 
     Searches (in increasing precedence):
     ``~/.ultraplot/ultraplotrc``, ``~/.ultraplotrc``,
@@ -2446,8 +2684,23 @@ def load_user_rc(
     ``./plotatorc``, ``./.plotatorc``,
     and finally the path in ``$PLOTATORC`` if set.
 
-    Respects ``PLOTATO_NO_RC=1`` and never fails if files are absent or have unknown keys.
-    If ``backend`` is configured on the global ``rc``, syncs the active rendering backend.
+    Respects ``PLOTATO_NO_RC=1`` and never fails if files are absent or contain
+    unknown keys. If ``backend`` is configured on the global ``rc``, syncs the
+    active rendering backend.
+
+    Parameters
+    ----------
+    configurator : RcConfigurator, optional
+        Target configurator to populate. Defaults to the global ``rc`` instance.
+    home_dir : str or os.PathLike[str], optional
+        Override for the user's home directory (useful for isolated tests).
+    cwd : str or os.PathLike[str], optional
+        Override for the current working directory when searching project files.
+
+    Returns
+    -------
+    list[pathlib.Path]
+        Ordered list of configuration file paths actually found and loaded.
     """
     if os.environ.get("PLOTATO_NO_RC", "").strip().lower() in _TRUTHY_ENV:
         return []

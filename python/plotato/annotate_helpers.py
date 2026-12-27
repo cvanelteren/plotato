@@ -419,18 +419,33 @@ def resolve_coord(
 
     Parameters
     ----------
-    ax
-        Plotato ``Axes`` instance (or compatible object with ``get_xlim`` / ``get_ylim``).
-    pt
-        2-element sequence ``(x, y)`` in the coordinate system specified by ``coords``.
-    coords
-        Coordinate system string, Plotato Transform proxy (``ax.transData``,
-        ``ax.transAxes``, ``fig.transFigure``, ``ax.get_xaxis_transform()``,
-        ``ax.get_yaxis_transform()``, or any transform with ``.transform()``),
+    ax : Axes
+        Plotato ``Axes`` instance (or compatible object exposing ``get_xlim``
+        and ``get_ylim``).
+    pt : Sequence[float]
+        2-element sequence ``(x, y)`` expressed in the coordinate system
+        specified by ``coords``.
+    coords : str, Transform, or tuple[str | Transform, str | Transform], default: "data"
+        Coordinate system string (for example ``"data"``, ``"axes fraction"``,
+        ``"figure fraction"``, ``"offset points"``, ``"offset pixels"``), a
+        Plotato Transform proxy (``ax.transData``, ``ax.transAxes``,
+        ``fig.transFigure``, ``ax.get_xaxis_transform()``,
+        ``ax.get_yaxis_transform()``, or any object exposing ``.transform()``),
         or a 2-tuple ``(xcoords, ycoords)``.
-    ref_xy
-        Reference point ``(x, y)`` in data coordinates used by ``"offset points"`` and
-        ``"offset pixels"``. Defaults to ``(0.0, 0.0)`` when omitted.
+    ref_xy : Sequence[float], optional
+        Reference point ``(x, y)`` in data coordinates used by
+        ``"offset points"`` and ``"offset pixels"``. Defaults to ``(0.0, 0.0)``.
+
+    Returns
+    -------
+    tuple[float, float]
+        Resolved ``(x, y)`` coordinates in axes data space.
+
+    Raises
+    ------
+    ValueError
+        If ``pt`` does not have length 2 or an unsupported coordinate system is
+        requested.
     """
     if len(pt) != 2:
         raise ValueError(f"pt must be a 2-element sequence, got length {len(pt)}")
@@ -1361,7 +1376,24 @@ def _collect_blended_annotation_axes(fig: Any) -> list[Any]:
 
 
 def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
-    """Recompute blended-transform (``get_xaxis_transform``/``get_yaxis_transform``) annotations against final limits/scales."""
+    """Recompute blended-transform annotations in ``spec_doc`` against final limits and scales.
+
+    Updates annotations placed with ``ax.get_xaxis_transform()`` or
+    ``ax.get_yaxis_transform()`` after automatic layout and scale bounds settle.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` owning the tracked blended annotations and layout handle.
+    spec_doc : dict[str, Any]
+        Mutable serialized figure specification dictionary updated in place.
+
+    Returns
+    -------
+    bool
+        ``True`` if at least one annotation coordinate in ``spec_doc`` was
+        updated, ``False`` otherwise.
+    """
     tracked_axes = _collect_blended_annotation_axes(fig)
     if not tracked_axes:
         return False
@@ -1455,7 +1487,23 @@ def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool
 
 
 def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
-    """Recompute custom styled-arrow shaft/head geometry in `spec_doc` when layout size or limits change."""
+    """Recompute custom styled-arrow shaft and head geometry in ``spec_doc``.
+
+    Synchronizes point-space curved/bar arrow paths and shrink margins whenever
+    the axes plot-box dimensions or data limits change.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` containing axes with custom styled arrows.
+    spec_doc : dict[str, Any]
+        Mutable serialized figure specification dictionary updated in place.
+
+    Returns
+    -------
+    bool
+        ``True`` if any custom arrow geometry in ``spec_doc`` changed, else ``False``.
+    """
     tracked_axes = _collect_custom_arrow_axes(fig)
     if not tracked_axes:
         return False
@@ -1563,7 +1611,24 @@ def sync_custom_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
 
 
 def sync_custom_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
-    """Recompute custom styled-arrow shaft/head geometry directly in Rust without JSON round-trips."""
+    """Recompute custom styled-arrow shaft and head geometry directly in the Rust handle.
+
+    Avoids full JSON round-trips by patching updated arrow polylines and heads
+    directly through the native ``Figure`` handle.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` whose native Rust handle is updated in place.
+    spec_meta_doc : dict[str, Any]
+        Specification metadata dictionary supplying active font family and text
+        mode settings for text-box shrink calculations.
+
+    Returns
+    -------
+    bool
+        ``True`` if any arrow geometry was pushed to the Rust handle, else ``False``.
+    """
     tracked_axes = _collect_custom_arrow_axes(fig)
     if not tracked_axes:
         return False
@@ -1702,31 +1767,52 @@ def draw_styled_arrow(
 
     Parameters
     ----------
-    ax
-        Plotato ``Axes`` instance.
-    xy
-        Target point ``(x, y)`` in data coordinates.
-    xytext
-        Start / label point ``(x, y)`` in data coordinates.
-    arrowprops
+    ax : Axes
+        Plotato ``Axes`` instance receiving the arrow geometry and optional
+        annotation label.
+    xy : Sequence[float]
+        Target point ``(x, y)`` in axes data coordinates.
+    xytext : Sequence[float]
+        Start / label point ``(x, y)`` in axes data coordinates.
+    arrowprops : Mapping[str, Any], optional
         Mapping of Matplotlib arrow properties: ``connectionstyle`` (``"arc3"``,
-        ``"arc3,rad=0.25"``, ``"bar"``), ``arrowstyle`` (``"->"``, ``"<-"``, ``"<->"``,
-        ``"-|>"``, ``"-"``), ``color`` / ``ec`` / ``fc``, ``lw`` / ``linewidth``,
-        ``ls`` / ``linestyle``, ``alpha``, ``shrinkA``, ``shrinkB``, ``head_length``,
-        ``head_width``, ``mutation_scale``.
-    text
+        ``"arc3,rad=0.25"``, ``"bar"``), ``arrowstyle`` (``"->"``, ``"<-"``,
+        ``"<->"``, ``"-|>"``, ``"-"``), ``color`` / ``ec`` / ``fc``, ``lw`` /
+        ``linewidth``, ``ls`` / ``linestyle``, ``alpha``, ``shrinkA``,
+        ``shrinkB``, ``head_length``, ``head_width``, ``mutation_scale``.
+    text : str, optional
         Optional annotation text rendered at ``xytext``.
-    color
-        Text color (and fallback arrow color when ``arrowprops`` omits color keys).
-    fontsize
+    color : str or tuple[float, ...], optional
+        Text color (and fallback arrow color when ``arrowprops`` omits color
+        keys).
+    fontsize : float or str, optional
         Optional text font size in points (or named size like ``"small"``).
-    linewidth
-        Fallback line width when ``arrowprops`` omits ``lw`` / ``linewidth``.
-    ha
-        Optional horizontal alignment for ``text``.
-    bbox_kw
+    linewidth : float, optional
+        Fallback line width in points when ``arrowprops`` omits ``lw`` /
+        ``linewidth``.
+    ha : str, optional
+        Optional horizontal alignment for ``text`` (``"left"``, ``"center"``,
+        ``"right"``).
+    va : str, optional
+        Optional vertical alignment for ``text`` (``"bottom"``, ``"center"``,
+        ``"top"``, ``"baseline"``).
+    font_weight : str, optional
+        Optional font weight for ``text`` (for example ``"normal"`` or ``"bold"``).
+    linespacing : float, optional
+        Optional line-height multiplier for multi-line ``text``.
+    bbox_kw : Mapping[str, Any], optional
         Optional text-box styling dict (Matplotlib ``bbox`` keys or Plotato
         ``add_annotation`` style kwargs).
+
+    Returns
+    -------
+    Any
+        Annotation/arrow record handle registered on ``ax``.
+
+    Raises
+    ------
+    ValueError
+        If ``arrowprops["arrowstyle"]`` specifies an unsupported arrow style.
     """
     props: dict[str, Any] = dict(arrowprops) if arrowprops is not None else {}
 

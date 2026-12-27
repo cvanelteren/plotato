@@ -14,7 +14,25 @@ from .rosti import rosti_error as _rosti_error
 
 @dataclass(frozen=True)
 class BackendSpec:
-    """Metadata and renderer entrypoint for a registered Plotato backend."""
+    """Metadata and renderer entrypoint for a registered Plotato backend.
+
+    Parameters
+    ----------
+    name : str
+        Canonical lowercase backend identifier (for example ``"cpu"`` or ``"svg"``).
+    renderer : Callable[..., Any]
+        Callable accepting ``(fig, **kwargs)`` and returning rendered output
+        (bytes, markup string, or interactive handle).
+    mime_type : str, default: "application/octet-stream"
+        MIME type describing the rendered artifact (for example ``"image/svg+xml"``).
+    file_ext : str, optional
+        Default filename extension including leading dot (for example ``".svg"``),
+        or ``None`` for interactive display backends.
+    interactive : bool, default: False
+        Whether the backend opens an interactive window or HTML/WASM viewer.
+    description : str, default: ""
+        Short human-readable summary of the backend's rendering engine.
+    """
 
     name: str
     renderer: Callable[..., Any]
@@ -185,7 +203,36 @@ def register_backend(
     interactive: bool = False,
     description: str = "",
 ) -> BackendSpec:
-    """Register (or replace) a rendering backend in the global registry."""
+    """Register (or replace) a rendering backend in the global registry.
+
+    Parameters
+    ----------
+    name : str
+        Backend name (normalized to stripped lowercase).
+    renderer : Callable[..., Any]
+        Callable accepting ``(fig, **kwargs)`` that produces the rendered output.
+    mime_type : str, default: "application/octet-stream"
+        MIME media type for the rendered payload.
+    file_ext : str, optional
+        Default file extension such as ``".png"`` or ``".svg"``; ``None`` for
+        non-file interactive targets.
+    interactive : bool, default: False
+        Set to ``True`` for interactive display or browser backends.
+    description : str, default: ""
+        Short human-readable description of the backend.
+
+    Returns
+    -------
+    BackendSpec
+        Registered immutable backend specification stored in the registry.
+
+    Raises
+    ------
+    TypeError
+        If ``name`` is not a ``str`` or ``renderer`` is not callable.
+    ValueError
+        If ``name`` is empty after stripping whitespace.
+    """
     key = _normalize_key(name)
     if not callable(renderer):
         raise TypeError(
@@ -204,7 +251,21 @@ def register_backend(
 
 
 def unregister_backend(name: str) -> None:
-    """Remove a backend from the global registry."""
+    """Remove a backend from the global registry.
+
+    If the removed backend is currently active, the active backend automatically
+    falls back to ``"wgpu"`` (or the next remaining registered backend).
+
+    Parameters
+    ----------
+    name : str
+        Canonical name of the registered backend to remove.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` is empty or not currently registered.
+    """
     global _ACTIVE_BACKEND
     key = _normalize_key(name)
     if key not in _REGISTRY:
@@ -233,12 +294,28 @@ def unregister_backend(name: str) -> None:
 
 
 def list_backends() -> list[str]:
-    """Return the names of all registered rendering backends."""
+    """Return the canonical names of all registered rendering backends.
+
+    Returns
+    -------
+    list[str]
+        List of registered backend identifiers (for example ``"wgpu"``,
+        ``"cpu"``, ``"svg"``, ``"pdf"``, ``"typst"``, ``"html"``).
+    """
     return list(_REGISTRY.keys())
 
 
 def get_backend() -> str:
-    """Return the currently active rendering backend name."""
+    """Return the currently active rendering backend name.
+
+    Checks ``rc['backend']`` first (resolving aliases such as ``"gpu"`` or
+    ``"tiny-skia"``) and falls back to the module-level active backend.
+
+    Returns
+    -------
+    str
+        Canonical lowercase name of the active rendering backend.
+    """
     rc_backend = rc.get("backend")
     if isinstance(rc_backend, str):
         key = rc_backend.strip().lower()
@@ -251,7 +328,24 @@ def get_backend() -> str:
 
 
 def set_backend(name: str) -> str:
-    """Switch the active rendering backend and sync ``rc['backend']``."""
+    """Switch the active rendering backend and synchronize ``rc['backend']``.
+
+    Parameters
+    ----------
+    name : str
+        Canonical backend name or alias (for example ``"cpu"``, ``"svg"``,
+        ``"pdf"``, ``"wgpu"``, or ``"tiny-skia"``).
+
+    Returns
+    -------
+    str
+        Canonical resolved backend name now active.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` does not match any registered backend or alias.
+    """
     global _ACTIVE_BACKEND
     canonical = _resolve_backend_name(name)
     _ACTIVE_BACKEND = canonical
@@ -265,14 +359,57 @@ def set_backend(name: str) -> str:
 
 
 def get_backend_spec(name: str | None = None) -> BackendSpec:
-    """Return the ``BackendSpec`` for ``name`` (or the active backend if ``None``)."""
+    """Return the ``BackendSpec`` for ``name`` (or the active backend if ``None``).
+
+    Parameters
+    ----------
+    name : str, optional
+        Backend name or alias to inspect. When ``None``, returns the spec for
+        the currently active backend.
+
+    Returns
+    -------
+    BackendSpec
+        Immutable metadata and renderer entrypoint for the resolved backend.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` does not match any registered backend or alias.
+    """
     target = get_backend() if name is None else _resolve_backend_name(name)
     return _REGISTRY[target]
 
 
 @contextmanager
 def backend_context(name: str) -> Iterator[str]:
-    """Temporarily switch the active rendering backend inside a ``with`` block."""
+    """Temporarily switch the active rendering backend inside a ``with`` block.
+
+    Restores both the previous active backend and ``rc['backend']`` explicitness
+    on context exit, even when an exception is raised.
+
+    Parameters
+    ----------
+    name : str
+        Canonical backend name or alias to activate for the duration of the
+        context manager block.
+
+    Yields
+    ------
+    str
+        Canonical name of the activated backend.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0 * np.pi, 100)
+    >>> fig, ax = plt.subplots(refwidth=3.2)
+    >>> ax.plot(x, np.cos(x) * np.exp(-0.15 * x))
+    >>> with plt.backend_context("svg") as active:
+    ...     out = plt.render_figure(fig)
+    ...     assert active == "svg" and "<svg" in out
+    """
     import sys as _sys
 
     prev = get_backend()
@@ -294,7 +431,38 @@ def backend_context(name: str) -> Iterator[str]:
 
 
 def render_figure(fig: Any, backend: str | None = None, **kwargs: Any) -> Any:
-    """Dispatch rendering of ``fig`` to ``backend`` (or the active backend if ``None``)."""
+    """Dispatch rendering of ``fig`` to ``backend`` (or the active backend if ``None``).
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` instance (or Matplotlib ``Figure`` when targeting the
+        ``"matplotlib"`` backend) to render.
+    backend : str, optional
+        Target backend name or alias (for example ``"svg"``, ``"cpu"``,
+        ``"pdf"``, ``"typst"``). Defaults to ``get_backend()`` when ``None``.
+    **kwargs : Any
+        Additional backend-specific rendering options forwarded to the backend's
+        renderer callable (for example ``dpi=300`` for raster output).
+
+    Returns
+    -------
+    Any
+        Rendered payload returned by the selected backend (``bytes`` for PNG/PDF,
+        ``str`` for SVG/Typst/HTML, or an interactive handle).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> freq = np.linspace(1.0, 50.0, 120)
+    >>> gain = 1.0 / np.sqrt(1.0 + (freq / 12.0) ** 2)
+    >>> fig, ax = plt.subplots(refwidth=3.2)
+    >>> ax.plot(freq, gain)
+    >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Gain ($|H|$)")
+    >>> svg = plt.render_figure(fig, backend="svg")
+    >>> assert "<svg" in svg
+    """
     spec = get_backend_spec(backend)
     return spec.renderer(fig, **kwargs)
 

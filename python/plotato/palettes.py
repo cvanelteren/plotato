@@ -6,12 +6,16 @@ deficiency (CVD) safety metadata.
 
 Examples
 --------
+>>> import numpy as np
 >>> import plotato as plt
->>> plt.palettes.list_palettes(collection="sanzo_wada", colorblind_safe=True)
+>>> safe_wada = plt.palettes.list_palettes(collection="sanzo_wada", colorblind_safe=True)
 >>> info = plt.palettes.get_palette("wada_kyoto")
->>> fig, ax = plt.subplots()
->>> ax.plot([0, 1, 2], [1, 2, 3], cycle="wada_kyoto")
->>> ax.imshow([[0, 1], [2, 3]], cmap="wada_sunset")
+>>> t = np.linspace(0.0, 2.0 * np.pi, 120)
+>>> fig, ax = plt.subplots(refwidth=3.6)
+>>> for k, phase in enumerate((0.0, 0.7, 1.4)):
+...     ax.plot(t, np.sin(t + phase) * np.exp(-0.15 * t), color=info.colors[k])
+>>> ax.format(xlabel="Phase ($t$, rad)", ylabel="Amplitude ($A$)")
+>>> svg = fig.to_svg()
 """
 
 from __future__ import annotations
@@ -29,7 +33,51 @@ from .colors import Colormap, Cycle
 
 @dataclass(frozen=True)
 class PaletteInfo:
-    """Metadata and perceptual accessibility summary for a curated Plotato palette."""
+    """Metadata and perceptual accessibility summary for a curated Plotato palette.
+
+    Parameters
+    ----------
+    name : str
+        Canonical machine-readable palette identifier (for example ``"wada_kyoto"``).
+    display_name : str
+        Human-readable title of the palette.
+    collection : str
+        Curated collection name (``"sanzo_wada"`` or ``"editorial"``).
+    kind : str
+        Semantic palette category: ``"discrete"``, ``"sequential"``, or ``"diverging"``.
+    source : str
+        Historical or editorial provenance citation for the palette.
+    description : str
+        Brief description of visual character and recommended use cases.
+    colors : tuple[str, ...]
+        Ordered hex color strings (``"#rrggbb"``) defining the palette stops.
+    colorblind_safe : bool
+        Whether the palette passes Plotato's CVD distinguishability threshold.
+    min_delta_e_normal : float
+        Minimum pairwise CIEDE2000 color distance under normal trichromatic vision.
+    min_delta_e_protanopia : float
+        Minimum pairwise CIEDE2000 distance under simulated protanopia.
+    min_delta_e_deuteranopia : float
+        Minimum pairwise CIEDE2000 distance under simulated deuteranopia.
+    min_delta_e_tritanopia : float
+        Minimum pairwise CIEDE2000 distance under simulated tritanopia.
+    min_contrast_white : float
+        Minimum WCAG 2.1 contrast ratio against a pure white (``#ffffff``) background.
+    max_contrast_white : float
+        Maximum WCAG 2.1 contrast ratio against a pure white background.
+    min_contrast_dark : float
+        Minimum WCAG 2.1 contrast ratio against a dark editorial background.
+    max_contrast_dark : float
+        Maximum WCAG 2.1 contrast ratio against a dark editorial background.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> info = plt.palettes.get_palette("wada_kyoto")
+    >>> cmap = info.to_colormap()
+    >>> cyc = info.to_cycle()
+    >>> assert info.min_delta_e_cvd > 0.0 and len(cyc) == len(info.colors)
+    """
 
     name: str
     display_name: str
@@ -79,15 +127,39 @@ class PaletteInfo:
         )
 
     def to_colormap(self, reverse: bool = False) -> Colormap:
-        """Return this palette as a Plotato `Colormap` (optionally reversed)."""
+        """Return this palette as a Plotato ``Colormap``.
+
+        Parameters
+        ----------
+        reverse : bool, default: False
+            If ``True``, return the reversed colormap (``"<name>_r"``).
+
+        Returns
+        -------
+        Colormap
+            Plotato colormap object backed by this curated palette.
+        """
         return Colormap(f"{self.name}_r" if reverse else self.name)
 
     def to_cycle(self) -> Cycle:
-        """Return this palette as a Plotato `Cycle`."""
+        """Return this palette as a Plotato ``Cycle``.
+
+        Returns
+        -------
+        Cycle
+            Color cycle iterating over the stops of this curated palette.
+        """
         return Cycle(self.name)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize palette metadata to a plain dictionary."""
+        """Serialize palette metadata to a plain JSON-friendly dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary containing palette identity, hex ``colors`` list,
+            CVD CIEDE2000 metrics, and WCAG 2.1 contrast ratios.
+        """
         return {
             "name": self.name,
             "display_name": self.display_name,
@@ -109,12 +181,35 @@ class PaletteInfo:
 
 
 def available_palettes() -> list[str]:
-    """Return canonical names of all curated Sanzo Wada and editorial palettes."""
+    """Return canonical names of all curated Sanzo Wada and editorial palettes.
+
+    Returns
+    -------
+    list[str]
+        Ordered list of registered curated palette names.
+    """
     return list(_rust_available_palettes())
 
 
 def get_palette(name: str) -> PaletteInfo:
-    """Look up a curated palette by name (case-insensitive, `-` and `_` accepted)."""
+    """Look up a curated palette by name (case-insensitive; ``'-'`` and ``'_'`` accepted).
+
+    Parameters
+    ----------
+    name : str
+        Curated palette identifier such as ``"wada_kyoto"`` or
+        ``"editorial_okabe"``.
+
+    Returns
+    -------
+    PaletteInfo
+        Immutable metadata record including hex stops and CVD/WCAG metrics.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` does not match any curated palette.
+    """
     return PaletteInfo._from_dict(_rust_palette_info(str(name)))
 
 
@@ -124,16 +219,23 @@ def list_palettes(
     kind: str | None = None,
     colorblind_safe: bool | None = None,
 ) -> list[PaletteInfo]:
-    """List curated palettes with optional filters for `collection`, `kind`, and `colorblind_safe`.
+    """List curated palettes with optional filters for collection, kind, and CVD safety.
 
     Parameters
     ----------
     collection : {"sanzo_wada", "editorial"}, optional
-        Filter by curated collection name.
+        Filter by curated collection name (``"wada"`` is accepted as an alias
+        for ``"sanzo_wada"``).
     kind : {"discrete", "sequential", "diverging"}, optional
         Filter by semantic palette kind.
     colorblind_safe : bool, optional
-        If True/False, filter by physiological CVD safety status.
+        When set to ``True`` or ``False``, retain only palettes matching the
+        requested physiological CVD safety status.
+
+    Returns
+    -------
+    list[PaletteInfo]
+        Matching curated palette metadata records.
     """
     items = [PaletteInfo._from_dict(d) for d in _rust_curated_palettes_metadata()]
     if collection is not None:
@@ -157,7 +259,38 @@ def show_palettes(
     colorblind_safe: bool | None = None,
     figsize: tuple[float, float] | None = None,
 ):
-    """Render a swatch overview figure of curated Sanzo Wada and editorial palettes."""
+    """Render a swatch overview figure of curated Sanzo Wada and editorial palettes.
+
+    Parameters
+    ----------
+    collection : {"sanzo_wada", "editorial"}, optional
+        Filter displayed palettes to a single collection.
+    kind : {"discrete", "sequential", "diverging"}, optional
+        Filter displayed palettes by semantic kind.
+    colorblind_safe : bool, optional
+        Filter displayed palettes by physiological CVD safety status.
+    figsize : tuple[float, float], optional
+        Explicit figure ``(width, height)`` in inches. When ``None``, height
+        scales automatically with the number of matching palettes.
+
+    Returns
+    -------
+    Figure
+        Figure rendering color swatches, canonical names, and CVD badges for
+        each matching curated palette.
+
+    Raises
+    ------
+    ValueError
+        If no curated palettes match the supplied filter criteria.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig = plt.palettes.show_palettes(collection="sanzo_wada", colorblind_safe=True)
+    >>> svg = fig.to_svg()
+    >>> assert "<svg" in svg
+    """
     from .figure import subplots
     from .patches import Rectangle
 
