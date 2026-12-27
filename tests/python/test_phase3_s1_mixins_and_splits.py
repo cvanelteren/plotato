@@ -22,6 +22,7 @@ from plotato._axes_stats import _AxesStatsMixin
 from plotato._figure_export import _FigureExportMixin
 from plotato._figure_guides import _FigureGuidesMixin
 from plotato._figure_interactive import _FigureInteractiveMixin
+from plotato._layers3d import _AxesLayers3DMixin
 from plotato.axes import Axes, Mappable
 from plotato.extra_plots import ClassicSankeyDiagram, SankeyDiagram
 from plotato.figure import AxesGrid, Figure, Proj
@@ -34,6 +35,7 @@ def test_axes_and_figure_use_normal_class_inheritance_mro() -> None:
         _Axes1DMixin,
         _AxesBarsMixin,
         _Axes2DMixin,
+        _AxesLayers3DMixin,
         _AxesStatsMixin,
         _AxesGeoBioMixin,
         _AxesFormatMixin,

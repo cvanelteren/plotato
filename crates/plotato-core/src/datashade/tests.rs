@@ -769,3 +769,193 @@ fn round8_shared_table_ownership_and_canonical_alias_cleanup() {
     }
     assert_eq!(f.custom_colormaps.len(), 1);
 }
+
+#[test]
+fn eqhist_counting_table_is_bit_identical_to_sort_path() {
+    use super::shade::{compute_eqhist_counting, compute_eqhist_sort};
+
+    // Deterministic LCG generating diverse skewed & tied count distributions.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next_u64 = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        state
+    };
+
+    for case in 0..8 {
+        let n = 4096usize;
+        let mut counts = vec![0u64; n];
+        let mut values = vec![f64::NAN; n];
+        let mut valid_indices = Vec::new();
+        let mut min_c = u64::MAX;
+        let mut max_c = 0u64;
+
+        for i in 0..n {
+            if (next_u64() & 3) == 0 {
+                continue;
+            }
+            let c = match case {
+                0 => 1 + (next_u64() % 10),
+                1 => 1 + (next_u64() % 10_000),
+                2 => 1 + ((next_u64() & 0x3ff) * (next_u64() & 0x3ff)), // up to ~1M <= 2^20
+                3 => 42,                                                // constant count
+                _ => {
+                    let shift = (next_u64() % 19) as u32;
+                    1 + (next_u64() % (1u64 << shift))
+                }
+            };
+            counts[i] = c;
+            values[i] = c as f64;
+            valid_indices.push(i);
+            min_c = min_c.min(c);
+            max_c = max_c.max(c);
+        }
+
+        let mut norm_count = vec![f32::NAN; n];
+        let mut norm_sort = vec![f32::NAN; n];
+        let knots_count =
+            compute_eqhist_counting(&valid_indices, &counts, min_c, max_c, &mut norm_count);
+        let knots_sort = compute_eqhist_sort(&valid_indices, &values, &mut norm_sort);
+
+        assert_eq!(knots_count.len(), knots_sort.len(), "case {case}");
+        for (kc, ks) in knots_count.iter().zip(knots_sort.iter()) {
+            assert_eq!(kc.0.to_bits(), ks.0.to_bits(), "case {case}");
+            assert_eq!(kc.1.to_bits(), ks.1.to_bits(), "case {case}");
+        }
+        for i in 0..n {
+            assert_eq!(
+                norm_count[i].to_bits(),
+                norm_sort[i].to_bits(),
+                "bit mismatch at cell {i} in case {case}"
+            );
+        }
+    }
+}
+
+#[test]
+fn fixed_point_cell_1d_matches_exact_integer_division_and_edges() {
+    use super::binner::{Q_COORD_MAX, compute_fixed_point_mul, fixed_point_cell_1d};
+
+    let spans = [1u32, 2, 3, 7, 15, 255, 1024, 65_537, 1_000_000, Q_COORD_MAX];
+    let dims = [1u32, 2, 3, 16, 100, 400, 600, 1024, 4096, 8192];
+
+    for &q_span in &spans {
+        for &dim in &dims {
+            let (shift, m_hi, m_lo) = compute_fixed_point_mul(q_span, dim).unwrap();
+            // Sample dense offsets near 0, middle, and upper edge.
+            let mut offsets = vec![0u32, q_span];
+            for k in 1..=64u32 {
+                let d = ((u64::from(k) * u64::from(q_span)) / 65) as u32;
+                offsets.push(d);
+                if d > 0 {
+                    offsets.push(d - 1);
+                }
+                if d + 1 < q_span {
+                    offsets.push(d + 1);
+                }
+            }
+            for d in offsets {
+                let got = fixed_point_cell_1d(d, shift, m_hi, m_lo).min(dim - 1);
+                let expected = if d == q_span {
+                    dim - 1
+                } else {
+                    ((u128::from(d) * u128::from(dim)) / u128::from(q_span)) as u32
+                };
+                assert_eq!(
+                    got, expected,
+                    "mismatch for q_span={q_span}, dim={dim}, d={d}"
+                );
+            }
+        }
+    }
+    assert!(compute_fixed_point_mul(0, 10).is_none());
+    assert!(compute_fixed_point_mul(10, 0).is_none());
+}
+
+#[test]
+fn order_preserving_f32_encoding_is_strictly_monotone_and_roundtrips() {
+    use super::binner::{Q_SENTINEL, decode_order_preserving_f32, encode_order_preserving_f32};
+
+    let sorted_vals = [
+        f32::MIN,
+        -1e20,
+        -100.5,
+        -1.0,
+        -f32::MIN_POSITIVE,
+        -f32::from_bits(1),
+        0.0,
+        f32::from_bits(1),
+        f32::MIN_POSITIVE,
+        1.0,
+        100.5,
+        1e20,
+        f32::MAX,
+    ];
+    let mut prev_key = 0u32;
+    for &v in &sorted_vals {
+        let key = encode_order_preserving_f32(v);
+        assert!(
+            key > 0 && key < Q_SENTINEL,
+            "key out of valid range for {v}"
+        );
+        assert!(key > prev_key, "non-monotone key at {v}");
+        assert_eq!(decode_order_preserving_f32(key), v);
+        prev_key = key;
+    }
+    assert_eq!(
+        encode_order_preserving_f32(-0.0),
+        encode_order_preserving_f32(0.0)
+    );
+    assert_eq!(encode_order_preserving_f32(f32::NAN), Q_SENTINEL);
+    assert_eq!(encode_order_preserving_f32(f32::INFINITY), Q_SENTINEL);
+    assert_eq!(encode_order_preserving_f32(f32::NEG_INFINITY), Q_SENTINEL);
+}
+
+#[test]
+fn retained_point_cloud_rebin_and_cpu_fallback_parity() {
+    use super::binner::{FixedPointJob, PointBinner, RetainedPointCloud};
+    use std::sync::Arc;
+
+    struct AlwaysUnsupportedBinner;
+    impl PointBinner for AlwaysUnsupportedBinner {
+        fn bin(&self, _job: &FixedPointJob<'_>) -> Result<Option<DatashadeGrid>, String> {
+            Ok(None)
+        }
+    }
+
+    let x: Vec<f64> = (0..200).map(|i| i as f64 * 0.05).collect();
+    let y: Vec<f64> = (0..200).map(|i| (i as f64 * 0.1).sin() * 5.0).collect();
+    let v: Vec<f64> = (0..200).map(|i| i as f64 * 0.25).collect();
+
+    let cloud = RetainedPointCloud::new(
+        Arc::from(x.as_slice()),
+        Arc::from(y.as_slice()),
+        Some(Arc::from(v.as_slice())),
+        ScaleKind::Linear,
+        ScaleKind::Linear,
+        DatashadeAgg::Mean,
+    )
+    .unwrap();
+
+    let cfg = DatashadeConfig {
+        nx: 32,
+        ny: 24,
+        agg: DatashadeAgg::Mean,
+        ..DatashadeConfig::default()
+    };
+    let view = ((2.0, 8.0), (-4.0, 4.0));
+    let fallback_grid = cloud
+        .rebin(Some(&AlwaysUnsupportedBinner), view, &cfg)
+        .unwrap();
+    let mut cpu_cfg = cfg.clone();
+    cpu_cfg.x_range = Some(view.0);
+    cpu_cfg.y_range = Some(view.1);
+    let direct_grid = aggregate_points(&x, &y, Some(&v), &cpu_cfg).unwrap();
+    assert_eq!(fallback_grid.counts, direct_grid.counts);
+    assert_eq!(fallback_grid.total_binned, direct_grid.total_binned);
+    for (a, b) in fallback_grid.values.iter().zip(direct_grid.values.iter()) {
+        assert_eq!(a.is_nan(), b.is_nan());
+        if a.is_finite() {
+            assert!((a - b).abs() < 1e-12);
+        }
+    }
+}
