@@ -88,24 +88,31 @@ This design provides defense-in-depth for agent plotting workflows and protects 
 
 ## Standalone native Rust MCP binary (`plotato-mcp`)
 
-You can run Plotato as a single native Rust MCP binary with no Python installation. The binary implements MCP JSON-RPC 2.0 over stdio and renders figures directly in Rust.
+You can run Plotato as a single native Rust MCP binary with no Python installation. The binary implements MCP JSON-RPC 2.0 over stdio and renders figures directly in Rust. See [`docs/MCP_SERVER.md`](./MCP_SERVER.md) for the full 9-tool reference and schema topics.
 
-Build the release binary from the workspace root:
+Install or build the release binary from the workspace root:
 
 ```bash
+cargo install plotato-mcp
+# or from a local checkout:
 cargo build --release -p plotato-mcp
 ```
 
-The release binary is at `target/release/plotato-mcp`.
+The local release binary is at `target/release/plotato-mcp`.
 
-### Native Rust MCP tools
+### Native Rust MCP tools (9)
 
-The standalone binary exposes four tools:
+The standalone binary exposes nine tools:
 
-1. `plotato_schema`: Return live `FigureSpec` v1 fields, series variants, scales, themes, journals, colormaps, compose options, datashade settings, CVD modes, and all 10 lint rules.
+1. `plotato_schema`: Return live `FigureSpec` 1.0 fields, series variants, scales, themes, journals, colormaps, curated palettes, geo features, grammar specs, compose options, datashade settings, CVD modes, and publication QA rules.
 2. `plotato_render`: Render a `FigureSpec` JSON or cached `figure_id` to `png`, `svg`, `pdf`, `html`, `embed`, `typst`, or `json`. PNG output returns a native MCP `image` block.
-3. `plotato_compose`: Combine cached `figure_id` handles, inline `FigureSpec` objects, and `null` spacers into one multi-panel plate and cache the new `figure_id`.
-4. `plotato_inspect`: Solve layout geometry, run all 10 publication and CVD lint rules, and return an optional simulated CVD PNG `image` block.
+3. `plotato_render_grammar`: Compile a declarative `GrammarSpec` JSON + columnar JSON table via `plotato-grammar` into a `FigureSpec`, render to PNG/SVG/PDF/HTML/Typst/JSON, cache under `figure_id`, and optionally attach a QA summary.
+4. `plotato_compose`: Combine cached `figure_id` handles, inline `FigureSpec` objects, and `null` spacers into one multi-panel plate and cache the new `figure_id`.
+5. `plotato_inspect`: Solve layout geometry, run publication and CVD QA checks, and return an optional simulated CVD PNG `image` block.
+6. `validate_figure_spec`: Validate a `FigureSpec` 1.0 JSON string/object against schema and round-trip invariants.
+7. `check_figure_qa`: Run the pure-Rust Publication QA engine with journal/page presets, WCAG contrast, overlap/clipping detection, and strict mode.
+8. `render_figure_svg`: Render a `FigureSpec` 1.0 JSON or cached `figure_id` directly to vector SVG.
+9. `list_journal_presets`: List all built-in journal and page/column dimension presets.
 
 ### CLI flags and MCP client setup
 

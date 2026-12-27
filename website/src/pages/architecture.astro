@@ -4,7 +4,7 @@ import { withBase } from "../lib/url";
 
 const headings = [
   { slug: "architecture-map", text: "Overview" },
-  { slug: "workspace-crates", text: "Crates" },
+  { slug: "workspace-crates", text: "Crates (15)" },
   { slug: "backend-pipeline", text: "Render pipeline" },
 ];
 
@@ -14,115 +14,129 @@ const crates = [
     name: "plotato-style",
     path: "crates/plotato-style",
     deps: "none",
-    role: "UltraPlot 2.7 visual defaults (ultraplot, dark, publication). Also 17 perceptual colormaps, 9 color cycles, $...$ Unicode mathtext, unit conversion (pt, in, em, px) and deterministic text metrics.",
+    role: "UltraPlot visual defaults (ultraplot, dark, publication), perceptual colormaps, Sanzo Wada (wada_*) and editorial (editorial_*) palettes, Machado (2009) CVD simulation, WCAG 2.1 contrast metrics, $...$ Unicode mathtext, CJK metrics, and deterministic font measurements.",
   },
   {
     layer: "L0.5",
     name: "plotato-geo",
     path: "crates/plotato-geo",
     deps: "none",
-    role: "Map projections in Rust (PlateCarree, Mercator, Robinson, Mollweide, Orthographic, EqualEarth). Includes Natural Earth coastlines, graticules and 3D globe geometry. Needs no GEOS, PROJ or Cartopy.",
+    role: "58 pure-Rust map projections, Natural Earth coastlines and 177 country polygons, curved graticules, regional CRSs (EURO-CORDEX, GOES geostationary, EASE-Grid 2.0, EPSG:3035/5070), pure-Rust Shapefile/GeoPackage/GeoParquet/GeoTIFF readers, Horn/Swiss hillshading, and satellite RGB/NDVI helpers.",
   },
   {
     layer: "L1",
     name: "plotato-core",
     path: "crates/plotato-core",
     deps: "style, geo",
-    role: "Typed JSON scene graph (FigureSpec) with more than 20 SeriesSpec variants (2D, 3D, Polar, Geo, Globe, WCS). Also ColorNorm (Linear, Log, TwoSlope, Boundary), scales and ticks, KDE, contours, hexbin, streamlines, Camera3D and the RenderBackend trait.",
+    role: "Typed FigureSpec 1.0 JSON scene graph with 2D, 3D/volumetric, Polar, Geo, Globe, and WCS series specs, ColorNorm (Linear, Log, TwoSlope, Boundary, SeaLevelNorm), scales and ticks, KDE, contours, hexbin, streamlines, reactive controls, and the RenderBackend trait.",
+  },
+  {
+    layer: "L1.5",
+    name: "plotato-grammar",
+    path: "crates/plotato-grammar",
+    deps: "style, core",
+    role: "Arrow-compatible declarative Grammar of Graphics and FacetGrid compiler (facet_wrap, facet_grid, 11 geometry layers, aesthetic mappings, OLS/LOESS smoothers) lowering columnar tables directly into FigureSpec across Rust, Python, R, Julia, and MCP.",
   },
   {
     layer: "L2",
     name: "plotato-layout",
     path: "crates/plotato-layout",
     deps: "style, geo, core",
-    role: "Single-pass layout solver in typographic points (1 in = 72 pt, origin at top left). Handles refwidth panel sizing, shared and hidden tick labels, spanning guides and labels, twinx and twiny, marginal panels, and Polar, Geo and 3D bounds.",
+    role: "Single-pass layout solver in typographic points (1 in = 72 pt, origin at top left) plus the publication QA engine. Handles refwidth sizing, patchwork composition, shared/hidden tick labels, outer colorbars and legends, twinx/twiny, marginal panels, and overlap/clipping checks.",
   },
   {
     layer: "L3",
     name: "plotato-render-wgpu",
     path: "crates/plotato-render-wgpu",
     deps: "L0-L2",
-    role: "Raster backends. WgpuFastBackend uses min/max decimation per screen column and 1× SDF markers; WgpuQualityBackend uses 4× MSAA and a Depth32Float Z-buffer. Also includes the pure-Rust CPU rasterizer (tiny-skia + resvg, backend=\"cpu\") for 14.0 ms cold 1×1 PNGs with zero GPU init.",
+    role: "Raster and 3D GPU/CPU backends. WgpuFastBackend uses min/max decimation and 1x SDF markers; WgpuQualityBackend uses 4x MSAA, Depth32Float Z-buffering, and Scene3D volumetric raymarching. Includes pure-Rust CPU rasterization (tiny-skia + resvg, backend=\"cpu\") and lossless 300-600 DPI TIFF export.",
   },
   {
     layer: "L3",
     name: "plotato-export-svg",
     path: "crates/plotato-export-svg",
     deps: "L0-L2",
-    role: "SvgBackend. Writes vector geometry in typographic points. A 2×2 subplot figure takes about 2.5 ms.",
+    role: "SvgBackend. Writes grouped vector geometry in typographic points with depth-sorted 3D triangles. A 2x2 subplot figure takes about 2.5 ms.",
   },
   {
     layer: "L3",
     name: "plotato-export-pdf",
     path: "crates/plotato-export-pdf",
     deps: "L0-L2",
-    role: "PdfBackend, built on krilla and fontdb. Embeds subset fonts. A 50k-point scatter PDF takes 61.0 ms, against 3,959 ms in UltraPlot.",
+    role: "PdfBackend, built on krilla and fontdb. Embeds subset fonts in typographic points. A 50k-point scatter PDF takes 61.0 ms, against 3,959 ms in UltraPlot.",
   },
   {
     layer: "L3",
     name: "plotato-export-typst",
     path: "crates/plotato-export-typst",
     deps: "L0-L2, svg",
-    role: "TypstBackend. Converts LaTeX math (\\frac, \\int, \\sum) to native Typst math and uses the fonts of the host document. Writes .typ, .pdf, .svg and .png.",
+    role: "TypstBackend. Converts LaTeX math (\\frac, \\int, \\sum) to native Typst math, supports optional SVG passthrough, and uses the fonts of the host document.",
   },
   {
     layer: "L3",
     name: "plotato-wasm",
     path: "crates/plotato-wasm",
     deps: "L0-L2, svg",
-    role: "HtmlBackend, collision-free embed fragments (to_embed_html), and wasm-bindgen target. Writes standalone HTML5 files or scoped <div> fragments with hover tooltips, pan and zoom, legend toggles, SVG/PNG export, and 3D orbit. Loads no external JavaScript.",
+    role: "HtmlBackend, collision-free scoped embeds (to_embed_html), zero-JS declarative sliders/toggles/linked brushing, and the @plotato/wasm browser engine with RFC 6902 JSON Patch updates.",
   },
   {
     layer: "L3",
     name: "plotato-window",
     path: "crates/plotato-window",
     deps: "L0-L2, render-wgpu",
-    role: "Desktop viewer at 120 FPS, built on Zed's gpui 0.3 (Metal, Vulkan, DX12). fig.show(window=True) opens it without blocking Python.",
+    role: "Interactive 120 FPS desktop viewer built on Zed's gpui 0.3 (Metal, Vulkan, DX12) with 3D arcball orbit, docked reactive controls, box/lasso selection overlays, 1-click Publish (PDF, SVG, 300/600 DPI TIFF), and bidirectional --stdio-ipc.",
   },
   {
     layer: "L4",
     name: "plotato-py",
     path: "crates/plotato-py",
-    deps: "L0-L3",
-    role: "Python extension (_plotato) built with PyO3 0.30. Reads NumPy arrays without a copy (PyReadonlyArray1/2). Gives the UltraPlot and Matplotlib API, the %plotato notebook magic and Jupyter _repr_*_ methods.",
+    deps: "L0-L3, grammar",
+    role: "Python extension (_plotato) built with PyO3 and abi3 (Python 3.10-3.13). Reads NumPy and Arrow buffers without copying, detaches the GIL for heavy Rust compute, and powers Matplotlib/UltraPlot compatibility, Jupyter widgets, and %plotato magics.",
   },
   {
     layer: "L4",
     name: "plotato",
     path: "crates/plotato",
-    deps: "L0-L3",
-    role: "Rust plotting API (subplots(), Figure, Axes builder, fig.save()). Gives access to every backend without Python.",
+    deps: "L0-L3, grammar",
+    role: "Idiomatic Rust plotting crate (subplots(), Figure, Axes, Grammar, StreamPlot, fig.save()). Supports slim CPU-only builds via --no-default-features with zero GPU crates.",
   },
   {
     layer: "L4",
     name: "plotato-ffi",
     path: "crates/plotato-ffi",
-    deps: "L0-L3",
-    role: "Shared library with a stable C ABI (libplotato_ffi). Used by the Julia bindings (julia/Plotato.jl) and available to other languages.",
+    deps: "L0-L3, grammar",
+    role: "Shared library with a stable C99 ABI (libplotato_ffi, include/plotato.h). Drives the Julia package (Plotato.jl), the R package (r/ on R-universe), and C/C++/Go/Swift/Zig integrations.",
+  },
+  {
+    layer: "L4",
+    name: "plotato-mcp",
+    path: "crates/plotato-mcp",
+    deps: "L0-L3, grammar, plotato",
+    role: "Standalone zero-Python native Rust MCP JSON-RPC 2.0 stdio server exposing 9 tools for schema discovery, grammar compilation, patchwork composition, FigureSpec 1.0 validation, CVD/publication QA, and rendering.",
   },
 ];
 
 const stages = [
   {
     title: "Scene graph",
-    desc: "The Python, Rust and Julia frontends build a FigureSpec. A FigureSpec is a small, serializable description of the figure. It holds the array buffers (without a copy), theme overrides, projections and guide declarations. The frontends never touch renderer state.",
+    desc: "Python, Rust, Julia, R, C99, WebAssembly, and plotato-mcp all build the same FigureSpec 1.0 scene graph (directly or via plotato-grammar). It holds array buffers without copying, theme overrides, projections, reactive controls, and guide declarations.",
   },
   {
-    title: "Layout",
-    desc: "plotato-layout computes panel widths (refwidth), tick extents, hidden shared-axis labels, outer colorbars, legends and a-b-c panel labels. It works in typographic points (1 in = 72 pt) and makes one pass. It never calls back into a renderer.",
+    title: "Layout & QA",
+    desc: "plotato-layout computes panel widths (refwidth), patchwork tracks, tick extents, hidden shared-axis labels, outer colorbars, legends, and a-b-c labels in one pass in typographic points (1 in = 72 pt), and runs WCAG/CVD publication QA checks.",
   },
   {
-    title: "Render",
-    desc: "A RenderBackend reads the FigureSpec and the LayoutResult and draws the figure. Plotato ships six core export backends plus a desktop viewer: wgpu GPU (fast or 4× MSAA), pure-Rust CPU raster (tiny-skia + resvg), SVG, PDF through krilla, Typst, interactive HTML/WASM (standalone or collision-free embeds), and a GPUI 0.3 window.",
+    title: "Render & Export",
+    desc: "A RenderBackend reads the FigureSpec and LayoutResult and draws the figure across wgpu GPU (fast, 4x MSAA, Scene3D), pure-Rust CPU raster (tiny-skia + resvg), lossless 300-600 DPI TIFF, SVG, krilla PDF, Typst, interactive HTML/WASM, or the GPUI 0.3 window.",
   },
 ];
 ---
 
 <DocsLayout
   title="Architecture"
-  seoTitle="Plotato Architecture | 13-Crate Pure-Rust Plotting Engine"
-  description="Inside Plotato's 13-crate Cargo workspace across 5 acyclic layers: FigureSpec scene graph, single-pass typographic-point layout solver, pure-Rust geo projections, and six render backends."
-  keywords="rust plotting architecture, plotato crates, wgpu scientific plotting, krilla pdf rust, tiny-skia plotting, typst plotting backend"
+  seoTitle="Plotato Architecture | 15-Crate Pure-Rust Plotting Engine"
+  description="Inside Plotato's 15-crate Cargo workspace across 5 acyclic layers: FigureSpec 1.0 scene graph, plotato-grammar, single-pass layout solver, pure-Rust geo engine, plotato-mcp server, and native export backends."
+  keywords="rust plotting architecture, plotato crates, plotato-grammar, plotato-mcp, wgpu scientific plotting, krilla pdf rust, tiny-skia plotting, typst plotting backend"
   section="Reference"
   tone="ref"
   headings={headings}
@@ -130,30 +144,35 @@ const stages = [
 >
   <h2 id="architecture-map">Overview</h2>
   <p>
-    Plotato has three frontends. Python uses PyO3, Rust uses the
+    Plotato shares one pure-Rust core across every language and runtime: Python uses PyO3
+    (<code>plotato-py</code>), Rust uses the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    crate, and Julia uses <code>plotato-ffi</code>. All three build the same scene graph. Every figure then
-    goes through one layout solver and one <code>RenderBackend</code> trait.
+    crate, Julia, R, and C99 call <code>plotato-ffi</code>, browsers run <code>@plotato/wasm</code>,
+    and AI/agent clients call <code>plotato-mcp</code>. Every frontend compiles to the same{" "}
+    <code>FigureSpec</code> scene graph, passes through one single-pass layout solver, and renders
+    via the <code>RenderBackend</code> trait.
   </p>
 
   <figure class="plt-diagram-plate plt-wide">
     <img
       src={withBase("/generated/architecture_map.svg")}
-      alt="Plotato 5-layer architecture and 13-crate dependency DAG"
+      alt="Plotato 5-layer architecture and 15-crate dependency DAG"
       width="1120"
       height="680"
     />
     <figcaption>
-      The 13 <code>plotato-*</code> crates in 5 layers. Arrows show dependencies. There are no cycles.{" "}
+      Plotato's 5-layer acyclic dependency graph across 15 <code>plotato-*</code> workspace crates
+      (including <code>plotato-grammar</code> at L1.5 and <code>plotato-mcp</code> at L4).{" "}
       <a href={withBase("/generated/architecture_map.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
     </figcaption>
   </figure>
 
-  <h2 id="workspace-crates">Crates</h2>
+  <h2 id="workspace-crates">Crates (15)</h2>
   <p>
-    The layers go from <code>L0</code> (style and typography) to <code>L4</code> (language frontends). A
-    crate depends only on crates in lower layers. Because of this, Cargo can compile crates in parallel, and
-    the backends do not depend on each other.
+    The workspace is organized into layers from <code>L0</code> (style, typography, and palettes) to{" "}
+    <code>L4</code> (language frontends and the standalone MCP server). A crate depends only on crates
+    in lower layers. Cargo compiles backends and frontends in parallel, and slim CPU-only builds omit
+    <code>wgpu</code> completely via <code>--no-default-features</code>.
   </p>
 
   <div class="plt-table-wrap">
@@ -186,9 +205,9 @@ const stages = [
 
   <h2 id="backend-pipeline">Render pipeline</h2>
   <p>
-    Matplotlib measures layout, changes artists and rasterizes in one interleaved loop. On figures with
-    many panels this adds cost. Plotato splits the work into three passes. No pass changes the output of
-    an earlier pass.
+    Matplotlib measures layout, mutates artists, and rasterizes in one interleaved loop. On figures
+    with many panels this adds cost. Plotato splits the work into three immutable passes: no pass
+    mutates the output of an earlier pass.
   </p>
 
   <ol class="plt-stages plt-wide">

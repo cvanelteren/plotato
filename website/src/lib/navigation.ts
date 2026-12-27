@@ -13,6 +13,8 @@ export interface SidebarSection {
 
 export const GUIDE_NAV: NavItem[] = [
   { label: "Cookbook", href: "/cookbook" },
+  { label: "Grammar, composition & QA", href: "/grammar" },
+  { label: "Interactive & reactive", href: "/interactivity" },
   { label: "Maps & geospatial", href: "/maps" },
   { label: "Projections", href: "/projections" },
   { label: "Chemistry", href: "/chemistry" },
@@ -56,14 +58,16 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     tone: "guide",
     items: [
       { label: "Cookbook", href: "/cookbook" },
+      { label: "Grammar, composition & QA", href: "/grammar" },
+      { label: "Interactive & reactive", href: "/interactivity" },
       { label: "Dynamical systems", href: "/dynamical-systems" },
       { label: "Maps & geospatial", href: "/maps" },
       { label: "Projections", href: "/projections" },
       { label: "Chemistry", href: "/chemistry" },
       { label: "Biosciences", href: "/biosciences" },
       { label: "UltraPlot & Matplotlib migration", href: "/migration" },
-      { label: "Plot catalog (41)", href: "/plot-types" },
-      { label: "Integrations (Seaborn, Cartopy, Astropy)", href: "/how-about" },
+      { label: "Plot catalog (89)", href: "/plot-types" },
+      { label: "Integrations (Quarto, Sphinx, MCP, Seaborn)", href: "/how-about" },
     ],
   },
   {
@@ -77,8 +81,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Reference",
     tone: "ref",
     items: [
-      { label: "Unified API (Py - Rs - Jl - C)", href: "/api" },
-      { label: "Architecture & 13 crates", href: "/architecture" },
+      { label: "Unified API (Py - Rs - Jl - R - C)", href: "/api" },
+      { label: "Architecture & 15 crates", href: "/architecture" },
     ],
   },
 ];
@@ -86,6 +90,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 export const PAGE_ORDER: NavItem[] = [
   { label: "Getting started", href: "/getting-started" },
   { label: "Cookbook", href: "/cookbook" },
+  { label: "Grammar, composition & QA", href: "/grammar" },
+  { label: "Interactive & reactive", href: "/interactivity" },
   { label: "Dynamical systems", href: "/dynamical-systems" },
   { label: "Maps & geospatial", href: "/maps" },
   { label: "Projections", href: "/projections" },
@@ -96,13 +102,15 @@ export const PAGE_ORDER: NavItem[] = [
   { label: "Integrations", href: "/how-about" },
   { label: "API reference", href: "/api" },
   { label: "Multi-backend benchmarks", href: "/benchmarks" },
-  { label: "Architecture & 13 crates", href: "/architecture" },
+  { label: "Architecture & 15 crates", href: "/architecture" },
 ];
 
 export function getSectionTone(currentPath: string): SectionTone {
   if (currentPath.startsWith("/showcase")) return "start";
   if (
     currentPath.startsWith("/cookbook") ||
+    currentPath.startsWith("/grammar") ||
+    currentPath.startsWith("/interactivity") ||
     currentPath.startsWith("/dynamical-systems") ||
     currentPath.startsWith("/maps") ||
     currentPath.startsWith("/projections") ||
