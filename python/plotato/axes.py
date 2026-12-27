@@ -568,7 +568,7 @@ class Axes(_AxesMixinBase):
         labels_out: list[_TextProxy] = []
         seen: set[str] = set()
         try:
-            spec = json.loads(self._handle.to_json())
+            spec = json.loads(self._handle.spec_meta_json())
             for ax_item in spec.get("axes", ()):
                 if int(ax_item.get("id", -1)) == self._id:
                     for ser in ax_item.get("series", ()):
@@ -1018,7 +1018,7 @@ class Axes(_AxesMixinBase):
             return
         try:
             full_layout = json.loads(self._handle.layout_json())
-            spec_doc = json.loads(self._handle.to_json())
+            spec_doc = json.loads(self._handle.spec_meta_json())
         except Exception:
             return
         grid_cfg = spec_doc.get("grid", {}) if isinstance(spec_doc, dict) else {}

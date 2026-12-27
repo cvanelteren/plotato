@@ -22,7 +22,7 @@ class _AxesGeoBioMixin:
 
     def _is_geo_projection(self) -> bool:
         try:
-            spec_doc = json.loads(self._handle.to_json())
+            spec_doc = json.loads(self._handle.spec_meta_json())
             ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
             proj = ax_d.get("projection") if isinstance(ax_d, dict) else None
             return isinstance(proj, dict) and "Geo" in proj
@@ -46,7 +46,7 @@ class _AxesGeoBioMixin:
     ) -> tuple[str, tuple[float, float] | None, tuple[float, float] | None]:
         """Return `(geo_projection_kind, lonlim, latlim)` from this axes' Rust spec."""
         try:
-            spec_doc = json.loads(self._handle.to_json())
+            spec_doc = json.loads(self._handle.spec_meta_json())
             ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
             proj = ax_d.get("projection") if isinstance(ax_d, dict) else None
             if isinstance(proj, dict) and "Geo" in proj:
@@ -2182,6 +2182,32 @@ class _AxesGeoBioMixin:
             hsv_min_sat=hsv_min_sat,
             hsv_max_sat=hsv_max_sat,
         )
+
+        # On 2D Cartesian axes with an explicit spatial extent and unshared y-axis
+        # (e.g. `subplots(..., sharey=False)` or single subplot), auto-apply `ylim`
+        # from `extent` unless the user already fixed y-limits so callers do not
+        # need to pass `ylim` manually.
+        if (
+            eff_extent is not None
+            and not self._is_geo_projection()
+            and not self._user_ylim
+        ):
+            fig_obj = self._figure
+            sharey_unshared = (
+                fig_obj is None
+                or len(fig_obj._axes) <= 1
+                or fig_obj.get_axis_sharing()[1] == 0
+            )
+            if sharey_unshared:
+                y0_e, y1_e = float(eff_extent[2]), float(eff_extent[3])
+                if np.isfinite(y0_e) and np.isfinite(y1_e) and y0_e != y1_e:
+                    ylim_kw: dict[str, Any] = {
+                        "ylim": (min(y0_e, y1_e), max(y0_e, y1_e))
+                    }
+                    if y0_e > y1_e and not self._user_invert_y:
+                        self._invert_y = True
+                        ylim_kw["invert_y"] = True
+                    self._handle.format_axes(self._id, **ylim_kw)
 
         # Mirror auto-selected SeaLevelNorm on the returned Mappable for colorbar parity.
         mappable_norm = eff_norm

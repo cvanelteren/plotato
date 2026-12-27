@@ -1393,7 +1393,7 @@ class _AxesFormatMixin:
             ):
                 spec_axes = None
                 try:
-                    spec_doc = json.loads(self._handle.to_json())
+                    spec_doc = json.loads(self._handle.spec_meta_json())
                     spec_axes = self._find_ax_spec_in_doc(spec_doc, self._id)
                 except Exception:
                     spec_axes = None
@@ -2562,7 +2562,7 @@ class _AxesFormatMixin:
     def _snapshot_spines_from_spec(self) -> list[str] | str | None:
         """Read currently enabled spine sides from Rust spec without mutating overrides."""
         try:
-            spec = json.loads(self._handle.to_json())
+            spec = json.loads(self._handle.spec_meta_json())
             from .patches import _find_axes_spec_and_host
 
             ax_entry, _, _ = _find_axes_spec_and_host(spec, int(self._id))

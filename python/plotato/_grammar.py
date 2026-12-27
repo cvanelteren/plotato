@@ -151,7 +151,7 @@ def _normalize_col_array(col: Any) -> Any:
 
 def _figure_from_handle(handle: Any) -> Figure:
     """Wrap a native Rust `FigureHandle` into a live Python `Figure`."""
-    return Figure.from_json(handle.to_json())
+    return Figure._from_handle(handle)
 
 
 class Grammar:

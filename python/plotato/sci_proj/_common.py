@@ -443,7 +443,7 @@ def inspect_axes_theme(
 ) -> tuple[bool, str, str, tuple[float, float] | None]:
     """Inspect ``(is_dark, axes_bg_hex, label_color_hex, xlim)`` from a figure spec."""
     try:
-        doc = json.loads(handle.to_json())
+        doc = json.loads(handle.spec_meta_json())
     except Exception:
         return False, "#ffffff", "#1f2937", None
 

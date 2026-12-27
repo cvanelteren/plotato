@@ -74,7 +74,21 @@ impl FigureHandle {
             @color facecolor,
             zorder: i32,
         ]
-        |ax, cfg, theme| { apply_stereonet_grid(ax, &cfg, &theme); Ok(()) }
+        |ax, cfg, theme| {
+            let patch_start = ax.patches.len();
+            apply_stereonet_grid(ax, &cfg, &theme);
+            if cfg.facecolor.is_some() {
+                let bg_z = cfg.zorder.saturating_sub(1);
+                for patch in &mut ax.patches[patch_start..] {
+                    if let plotato_core::PatchSpec::Circle { zorder, .. } = patch
+                        && zorder.is_none()
+                    {
+                        *zorder = Some(bg_z);
+                    }
+                }
+            }
+            Ok(())
+        }
     }
 
     sci_cfg_fn! {

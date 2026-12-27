@@ -289,6 +289,8 @@ def _resolve_fig_dpi(
     handle = getattr(fig, "_handle", None)
     if handle is not None and hasattr(handle, "dpi"):
         return float(handle.dpi())
+    if handle is not None and hasattr(handle, "spec_meta_json"):
+        return float(json.loads(handle.spec_meta_json()).get("dpi", 150.0))
     return float(json.loads(fig.to_json()).get("dpi", 150.0))
 
 
@@ -314,7 +316,16 @@ def matplotlib_axes_context(
     fig = ax._figure
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
-    spec = json.loads(fig.to_json()) if apply_theme else None
+    handle = getattr(fig, "_handle", None)
+    spec = (
+        json.loads(
+            handle.spec_meta_json()
+            if handle is not None and hasattr(handle, "spec_meta_json")
+            else fig.to_json()
+        )
+        if apply_theme
+        else None
+    )
     eff_dpi = _resolve_fig_dpi(fig, dpi, spec)
 
     rc_ctx = (

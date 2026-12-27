@@ -2007,7 +2007,7 @@ class FacetGrid:
         # Snapshot existing guide count directly on `_handle` WITHOUT flushing
         # deferred `_guide_queue` entries, so queued user legends/colorbars stay
         # untouched and we know the exact index of the legend added below.
-        n_before = len(json.loads(self.fig._handle.to_json()).get("guides", []))
+        n_before = len(json.loads(self.fig._handle.spec_meta_json()).get("guides", []))
         guide_queue = getattr(self.fig, "_guide_queue", None)
         prev_queued_slot: dict[str, Any] | None = None
         prev_queued_key = self._queued_facet_legend_key
@@ -2100,8 +2100,7 @@ class FacetGrid:
             # Restore stashed user slots verbatim.
             guide_queue.update(stashed_user_slots)
 
-        spec_doc = json.loads(self.fig._handle.to_json())
-        guides = spec_doc.get("guides", [])
+        guides = json.loads(self.fig._handle.spec_meta_json()).get("guides", [])
         if len(guides) > n_before:
             # Immediate legend added at index `n_before`: replace prior immediate legend if any.
             self._queued_facet_legend_key = None
@@ -2113,9 +2112,11 @@ class FacetGrid:
                 and isinstance(guides[self._facet_legend_index], dict)
                 and "Legend" in guides[self._facet_legend_index]
             ):
-                new_guide = guides.pop(new_idx)
-                guides[self._facet_legend_index] = new_guide
-                self.fig._handle.restore_from_json(json.dumps(spec_doc))
+                full_doc = json.loads(self.fig._handle.to_json())
+                full_guides = full_doc.get("guides", [])
+                new_guide = full_guides.pop(new_idx)
+                full_guides[self._facet_legend_index] = new_guide
+                self.fig._handle.restore_from_json(json.dumps(full_doc))
             else:
                 self._facet_legend_index = new_idx
         else:
@@ -2128,8 +2129,10 @@ class FacetGrid:
                 and isinstance(guides[self._facet_legend_index], dict)
                 and "Legend" in guides[self._facet_legend_index]
             ):
-                guides.pop(self._facet_legend_index)
-                self.fig._handle.restore_from_json(json.dumps(spec_doc))
+                full_doc = json.loads(self.fig._handle.to_json())
+                full_guides = full_doc.get("guides", [])
+                full_guides.pop(self._facet_legend_index)
+                self.fig._handle.restore_from_json(json.dumps(full_doc))
                 self._facet_legend_index = None
             self._queued_facet_legend_key = new_isolated_key
             self._queued_facet_slot = new_isolated_slot
