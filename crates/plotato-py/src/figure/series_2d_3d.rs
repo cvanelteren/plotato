@@ -537,6 +537,7 @@ impl FigureHandle {
         wireframe: bool,
         alpha: f32,
         label: Option<String>,
+        vertex_colors: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -552,6 +553,26 @@ impl FigureHandle {
         }
         let cmap = colormap.unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
         self.validate_colormap(&cmap)?;
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .as_ref()
+            .unwrap_or(&self.spec.theme.cycle);
+        let parsed_vc = match vertex_colors {
+            Some(obj) => {
+                let colors = extract_vertex_colors(obj, cycle)?;
+                if colors.len() != nrows * ncols {
+                    return Err(PyValueError::new_err(format!(
+                        "Surface3D: vertex_colors length ({}) != nrows*ncols ({})",
+                        colors.len(),
+                        nrows * ncols
+                    )));
+                }
+                Some(colors)
+            }
+            None => None,
+        };
 
         self.ensure_3d_axes(axes_id)?;
         let ax = self.axes_mut(axes_id)?;
@@ -567,6 +588,7 @@ impl FigureHandle {
             wireframe,
             alpha,
             label,
+            vertex_colors: parsed_vc,
         });
         Ok(())
     }

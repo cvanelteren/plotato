@@ -14,6 +14,7 @@ from .norms import (
     LogNorm,
     NoNorm,
     PowerNorm,
+    SeaLevelNorm,
     SymLogNorm,
     TwoSlopeNorm,
 )
@@ -1292,6 +1293,7 @@ _NORM_TYPES = (
     SegmentedNorm,
     LogNorm,
     TwoSlopeNorm,
+    SeaLevelNorm,
     BoundaryNorm,
     PowerNorm,
     SymLogNorm,
@@ -1323,6 +1325,8 @@ def Norm(norm: Any, *args: Any, **kwargs: Any) -> Any:
             return DiscreteNorm(*args, **kwargs)
         if key in ("diverging", "div", "twoslope", "two_slope", "two-slope"):
             return DivergingNorm(*args, **kwargs)
+        if key in ("sealevel", "sea_level", "sea-level"):
+            return SeaLevelNorm(*args, **kwargs)
         if key in ("segmented", "segments"):
             return SegmentedNorm(*args, **kwargs)
         if key == "power":
@@ -1367,6 +1371,7 @@ __all__ = [
     "SegmentedNorm",
     "LogNorm",
     "TwoSlopeNorm",
+    "SeaLevelNorm",
     "BoundaryNorm",
     "PowerNorm",
     "SymLogNorm",

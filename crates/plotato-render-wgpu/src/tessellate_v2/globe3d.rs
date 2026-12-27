@@ -266,12 +266,26 @@ pub(crate) fn tessellate_axes_globe3d(
                 vmin,
                 vmax,
                 alpha,
+                vertex_colors,
                 ..
             } => {
                 let fast_lod = !sb.options.msaa;
                 tessellate_surface_3d(
-                    &mut sb.b3, sb.spec, &mapper3d, x, y, z, *nrows, *ncols, colormap, *vmin,
-                    *vmax, *alpha, color_norm, fast_lod,
+                    &mut sb.b3,
+                    sb.spec,
+                    &mapper3d,
+                    x,
+                    y,
+                    z,
+                    *nrows,
+                    *ncols,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    *alpha,
+                    vertex_colors.as_deref(),
+                    color_norm,
+                    fast_lod,
                 )?;
             }
             SeriesSpec::Mesh3D {

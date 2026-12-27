@@ -290,14 +290,6 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             nrows,
             ncols,
             ..
-        }
-        | SeriesSpec::Surface3D {
-            x,
-            y,
-            z,
-            nrows,
-            ncols,
-            ..
         } => {
             let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
                 CoreError::InvalidSpec(format!(
@@ -314,6 +306,41 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                     z.len(),
                     nrows,
                     ncols
+                )));
+            }
+        }
+        SeriesSpec::Surface3D {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            vertex_colors,
+            ..
+        } => {
+            let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "Surface3D: nrows*ncols ({nrows}x{ncols}) overflows"
+                ))
+            })?;
+            let ok_1d = x.len() == *ncols && y.len() == *nrows;
+            let ok_2d = x.len() == expected && y.len() == expected;
+            if z.len() != expected || (!ok_1d && !ok_2d) {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "Surface3D: incompatible x={}, y={}, z={} for {}x{}",
+                    x.len(),
+                    y.len(),
+                    z.len(),
+                    nrows,
+                    ncols
+                )));
+            }
+            if let Some(vc) = vertex_colors
+                && vc.len() != expected
+            {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "Surface3D: vertex_colors length ({}) != nrows*ncols ({expected})",
+                    vc.len()
                 )));
             }
         }

@@ -149,6 +149,7 @@ pub(super) fn tessellate_axes_3d(
                 vmin,
                 vmax,
                 alpha,
+                vertex_colors,
                 ..
             } => {
                 let target = if *alpha < 0.999 {
@@ -169,6 +170,7 @@ pub(super) fn tessellate_axes_3d(
                     *vmin,
                     *vmax,
                     *alpha,
+                    vertex_colors.as_deref(),
                     &ax.config.color_norm,
                     fast_lod,
                 )?;
@@ -532,6 +534,7 @@ pub(crate) fn tessellate_surface_3d(
     vmin: Option<f64>,
     vmax: Option<f64>,
     alpha: f32,
+    vertex_colors: Option<&[Color]>,
     color_norm: &ColorNorm,
     fast_lod: bool,
 ) -> Result<(), WgpuError> {
@@ -543,6 +546,7 @@ pub(crate) fn tessellate_surface_3d(
     if !is_1d && !is_2d {
         return Ok(());
     }
+    let valid_vc = vertex_colors.filter(|vc| vc.len() == z.len());
     let cmap = resolve_cmap(spec, colormap);
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
 
@@ -575,7 +579,11 @@ pub(crate) fn tessellate_surface_3d(
             let zv = z[idx];
             positions.push(mapper.to_norm(xv, yv, zv));
             let col = if zv.is_finite() {
-                color_to_arr(cmap.sample(color_norm.normalize(zv, lo, hi)), alpha)
+                if let Some(vc) = valid_vc {
+                    color_to_arr(vc[idx], alpha)
+                } else {
+                    color_to_arr(cmap.sample(color_norm.normalize(zv, lo, hi)), alpha)
+                }
             } else {
                 [0.0; 4]
             };
@@ -584,6 +592,8 @@ pub(crate) fn tessellate_surface_3d(
     }
 
     // Smooth per-vertex normals via central differences across the surface grid.
+    // When pre-shaded `vertex_colors` are supplied, pass `Vec3::ZERO` so `fs_lit` outputs
+    // the exact draped relief color without double-darkening.
     let mut vert_indices: Vec<Option<u32>> = vec![None; sr * sc];
     for r in 0..sr {
         for c in 0..sc {
@@ -591,33 +601,37 @@ pub(crate) fn tessellate_surface_3d(
             let Some(p) = positions[idx] else {
                 continue;
             };
-            let pl = if c > 0 {
-                positions[r * sc + (c - 1)]
+            let normal = if valid_vc.is_some() {
+                Vec3::ZERO
             } else {
-                None
-            }
-            .unwrap_or(p);
-            let pr = if c + 1 < sc {
-                positions[r * sc + (c + 1)]
-            } else {
-                None
-            }
-            .unwrap_or(p);
-            let pd = if r > 0 {
-                positions[(r - 1) * sc + c]
-            } else {
-                None
-            }
-            .unwrap_or(p);
-            let pu = if r + 1 < sr {
-                positions[(r + 1) * sc + c]
-            } else {
-                None
-            }
-            .unwrap_or(p);
-            let du = pr - pl;
-            let dv = pu - pd;
-            let normal = du.cross(dv).normalize_or_zero();
+                let pl = if c > 0 {
+                    positions[r * sc + (c - 1)]
+                } else {
+                    None
+                }
+                .unwrap_or(p);
+                let pr = if c + 1 < sc {
+                    positions[r * sc + (c + 1)]
+                } else {
+                    None
+                }
+                .unwrap_or(p);
+                let pd = if r > 0 {
+                    positions[(r - 1) * sc + c]
+                } else {
+                    None
+                }
+                .unwrap_or(p);
+                let pu = if r + 1 < sr {
+                    positions[(r + 1) * sc + c]
+                } else {
+                    None
+                }
+                .unwrap_or(p);
+                let du = pr - pl;
+                let dv = pu - pd;
+                du.cross(dv).normalize_or_zero()
+            };
             vert_indices[idx] = Some(b3.push_vert(p, normal, colors[idx]));
         }
     }

@@ -355,6 +355,7 @@ pub fn render_axes_3d(
                     vmax,
                     wireframe,
                     alpha,
+                    vertex_colors,
                     ..
                 } => {
                     collect_surface_3d_tris(
@@ -372,6 +373,7 @@ pub fn render_axes_3d(
                         *vmax,
                         *wireframe,
                         *alpha,
+                        vertex_colors.as_deref(),
                         light_dir,
                         |fill, stroke, alpha| TriMeta {
                             fill,
@@ -500,11 +502,25 @@ pub fn render_axes_3d(
                     vmax,
                     wireframe,
                     alpha,
+                    vertex_colors,
                     ..
                 } => {
                     collect_surface_3d(
-                        &mut prims, &mapper, spec, x, y, z, *nrows, *ncols, colormap, *vmin, *vmax,
-                        *wireframe, *alpha, light_dir,
+                        &mut prims,
+                        &mapper,
+                        spec,
+                        x,
+                        y,
+                        z,
+                        *nrows,
+                        *ncols,
+                        colormap,
+                        *vmin,
+                        *vmax,
+                        *wireframe,
+                        *alpha,
+                        vertex_colors.as_deref(),
+                        light_dir,
                     )?;
                 }
                 SeriesSpec::Mesh3D {
@@ -978,6 +994,7 @@ fn collect_surface_3d(
     vmax: Option<f64>,
     wireframe: bool,
     alpha: f32,
+    vertex_colors: Option<&[Color]>,
     light_dir: Vec3,
 ) -> Result<(), SvgError> {
     if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
@@ -988,7 +1005,12 @@ fn collect_surface_3d(
     if !is_1d && !is_2d {
         return Ok(());
     }
-    let cmap = spec.resolve_colormap(colormap)?;
+    let valid_vc = vertex_colors.filter(|vc| vc.len() == nrows * ncols);
+    let cmap = if valid_vc.is_some() {
+        None
+    } else {
+        Some(spec.resolve_colormap(colormap)?)
+    };
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
 
     let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
@@ -1022,10 +1044,26 @@ fn collect_surface_3d(
             let p3 = mapper.project_norm(n3);
             let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
 
-            let mean_z = 0.25 * (z0 + z1 + z2 + z3);
-            let base_col = cmap.sample(mapper.color_norm.normalize(mean_z, lo, hi));
-            let normal = (n2 - n0).cross(n3 - n1);
-            let shaded = shade_lambert(base_col, normal, light_dir);
+            let shaded = if let Some(vc) = valid_vc {
+                let c0 = vc[r * ncols + c];
+                let c1 = vc[r * ncols + (c + 1)];
+                let c2 = vc[(r + 1) * ncols + (c + 1)];
+                let c3 = vc[(r + 1) * ncols + c];
+                Color::rgba(
+                    0.25 * (c0.r + c1.r + c2.r + c3.r),
+                    0.25 * (c0.g + c1.g + c2.g + c3.g),
+                    0.25 * (c0.b + c1.b + c2.b + c3.b),
+                    0.25 * (c0.a + c1.a + c2.a + c3.a),
+                )
+            } else {
+                let mean_z = 0.25 * (z0 + z1 + z2 + z3);
+                let base_col = cmap
+                    .as_ref()
+                    .unwrap()
+                    .sample(mapper.color_norm.normalize(mean_z, lo, hi));
+                let normal = (n2 - n0).cross(n3 - n1);
+                shade_lambert(base_col, normal, light_dir)
+            };
 
             let stroke = if wireframe {
                 Some((Color::from_rgba8(30, 34, 42, 165), 0.45))
@@ -1243,6 +1281,7 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
     vmax: Option<f64>,
     wireframe: bool,
     alpha: f32,
+    vertex_colors: Option<&[Color]>,
     light_dir: Vec3,
     make_meta: F,
 ) -> Result<(), SvgError> {
@@ -1254,7 +1293,12 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
     if !is_1d && !is_2d {
         return Ok(());
     }
-    let cmap = spec.resolve_colormap(colormap)?;
+    let valid_vc = vertex_colors.filter(|vc| vc.len() == nrows * ncols);
+    let cmap = if valid_vc.is_some() {
+        None
+    } else {
+        Some(spec.resolve_colormap(colormap)?)
+    };
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
     let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
         let idx = r * ncols + c;
@@ -1278,10 +1322,26 @@ fn collect_surface_3d_tris<M: Clone, F: Fn(Color, Option<(Color, f64)>, f32) -> 
             ) else {
                 continue;
             };
-            let mean_z = 0.25 * (z0 + z1 + z2 + z3);
-            let base_col = cmap.sample(mapper.color_norm.normalize(mean_z, lo, hi));
-            let normal = (n2 - n0).cross(n3 - n1);
-            let shaded = shade_lambert(base_col, normal, light_dir);
+            let shaded = if let Some(vc) = valid_vc {
+                let c0 = vc[r * ncols + c];
+                let c1 = vc[r * ncols + (c + 1)];
+                let c2 = vc[(r + 1) * ncols + (c + 1)];
+                let c3 = vc[(r + 1) * ncols + c];
+                Color::rgba(
+                    0.25 * (c0.r + c1.r + c2.r + c3.r),
+                    0.25 * (c0.g + c1.g + c2.g + c3.g),
+                    0.25 * (c0.b + c1.b + c2.b + c3.b),
+                    0.25 * (c0.a + c1.a + c2.a + c3.a),
+                )
+            } else {
+                let mean_z = 0.25 * (z0 + z1 + z2 + z3);
+                let base_col = cmap
+                    .as_ref()
+                    .unwrap()
+                    .sample(mapper.color_norm.normalize(mean_z, lo, hi));
+                let normal = (n2 - n0).cross(n3 - n1);
+                shade_lambert(base_col, normal, light_dir)
+            };
             let stroke = if wireframe {
                 Some((Color::from_rgba8(30, 34, 42, 165), 0.45))
             } else if alpha >= 0.99 {

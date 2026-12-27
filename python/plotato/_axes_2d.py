@@ -3872,18 +3872,124 @@ class _Axes2DMixin:
         Y: Any,
         Z: Any,
         *,
-        cmap: str | None = None,
-        colormap: str | None = None,
+        cmap: Any = None,
+        colormap: Any = None,
         vmin: float | None = None,
         vmax: float | None = None,
+        norm: Any = None,
         wireframe: bool = False,
         alpha: float = 1.0,
         label: str | None = None,
+        facecolors: Any = None,
+        shade: Any = None,
+        lightsource: Any = None,
+        azdeg: float = 315.0,
+        altdeg: float = 45.0,
+        multidirectional: bool = True,
+        vert_exag: float = 1.0,
+        blend_mode: str = "soft",
+        fraction: float = 1.0,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
     ) -> Mappable:
-        """Plot a 3D surface on `(X, Y, Z)` and return a `Mappable`."""
+        """Plot a 3D surface on ``(X, Y, Z)`` with optional shaded relief or ``facecolors`` draping."""
         self._is_3d = True
         z_arr = np.asarray(Z, dtype=np.float64)
-        mappable = self._record_mappable(z_arr, cmap or colormap, vmin, vmax)
+        raw_cmap = cmap if cmap is not None else colormap
+
+        # Shaded relief color draping when `lightsource` is given or `shade` requests hillshading.
+        want_hillshade = lightsource is not None or (
+            isinstance(shade, str)
+            and shade.strip().lower() in ("hillshade", "swiss", "relief", "terrain")
+        )
+        if facecolors is None and want_hillshade:
+            use_multi = multidirectional
+            if isinstance(shade, str) and shade.strip().lower() == "swiss":
+                use_multi = True
+            return self.drape_terrain(
+                X,
+                Y,
+                z_arr,
+                cmap=raw_cmap if raw_cmap is not None else "topo_hypsometric",
+                azdeg=azdeg,
+                altdeg=altdeg,
+                multidirectional=use_multi,
+                lightsource=lightsource,
+                vert_exag=vert_exag,
+                blend_mode=blend_mode,
+                fraction=fraction,
+                vmin=vmin,
+                vmax=vmax,
+                norm=norm,
+                wireframe=wireframe,
+                alpha=alpha,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                label=label,
+            )
+
+        vertex_colors_flat: np.ndarray | None = None
+        if facecolors is not None:
+            fc = np.asarray(facecolors)
+            nrows, ncols = z_arr.shape
+            if fc.ndim == 3 and fc.shape[2] in (3, 4):
+                fc_f = (
+                    fc.astype(np.float64) / 255.0
+                    if fc.dtype == np.uint8
+                    else fc.astype(np.float64, copy=False)
+                )
+                if fc_f.shape[:2] == (nrows, ncols):
+                    rgba = np.ones((nrows, ncols, 4), dtype=np.float64)
+                    rgba[:, :, : fc_f.shape[2]] = np.clip(fc_f, 0.0, 1.0)
+                    vertex_colors_flat = rgba.reshape(nrows * ncols, 4)
+                elif fc_f.shape[:2] == (nrows - 1, ncols - 1):
+                    # Smoothly average per-quad facecolors to grid vertices.
+                    acc = np.zeros((nrows, ncols, 4), dtype=np.float64)
+                    cnt = np.zeros((nrows, ncols, 1), dtype=np.float64)
+                    pad = np.ones((nrows - 1, ncols - 1, 4), dtype=np.float64)
+                    pad[:, :, : fc_f.shape[2]] = np.clip(fc_f, 0.0, 1.0)
+                    acc[:-1, :-1] += pad
+                    acc[:-1, 1:] += pad
+                    acc[1:, :-1] += pad
+                    acc[1:, 1:] += pad
+                    cnt[:-1, :-1] += 1.0
+                    cnt[:-1, 1:] += 1.0
+                    cnt[1:, :-1] += 1.0
+                    cnt[1:, 1:] += 1.0
+                    vertex_colors_flat = (acc / np.maximum(cnt, 1.0)).reshape(
+                        nrows * ncols, 4
+                    )
+                else:
+                    raise ValueError(
+                        f"facecolors spatial shape {fc.shape[:2]} incompatible with Z shape {z_arr.shape}"
+                    )
+            elif (
+                fc.ndim == 2 and fc.shape[0] == nrows * ncols and fc.shape[1] in (3, 4)
+            ):
+                fc_f = (
+                    fc.astype(np.float64) / 255.0
+                    if fc.dtype == np.uint8
+                    else fc.astype(np.float64, copy=False)
+                )
+                rgba = np.ones((nrows * ncols, 4), dtype=np.float64)
+                rgba[:, : fc_f.shape[1]] = np.clip(fc_f, 0.0, 1.0)
+                vertex_colors_flat = rgba
+            else:
+                raise ValueError(
+                    f"facecolors shape {fc.shape} incompatible with Z shape {z_arr.shape}"
+                )
+
+        if norm is not None:
+            self._handle.format_axes(self._id, color_norm=_unwrap_plotato_spec(norm))
+            if vmin is None and getattr(norm, "vmin", None) is not None:
+                vmin = float(norm.vmin)
+            if vmax is None and getattr(norm, "vmax", None) is not None:
+                vmax = float(norm.vmax)
+
+        resolved_cmap = self._register_cmap(raw_cmap) if raw_cmap is not None else None
+        mappable = self._record_mappable(z_arr, resolved_cmap, vmin, vmax)
+        if norm is not None:
+            mappable.norm = norm
         self._handle.add_surface3d(
             self._id,
             X,
@@ -3895,6 +4001,190 @@ class _Axes2DMixin:
             wireframe=bool(wireframe),
             alpha=float(alpha),
             label=label,
+            vertex_colors=vertex_colors_flat,
+        )
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
+        return mappable
+
+    def drape_terrain(
+        self,
+        X: Any,
+        Y: Any,
+        Z: Any,
+        *,
+        cmap: Any = "topo_hypsometric",
+        azdeg: float = 315.0,
+        altdeg: float = 45.0,
+        multidirectional: bool = True,
+        lights: Sequence[Sequence[float]] | None = None,
+        lightsource: Any = None,
+        vert_exag: float = 1.0,
+        dx: float | None = None,
+        dy: float | None = None,
+        blend_mode: str = "soft",
+        fraction: float = 1.0,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        norm: Any = None,
+        wireframe: bool = False,
+        alpha: float = 1.0,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+    ) -> Mappable:
+        """Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.
+
+        Combines Horn (1981) or Swiss multi-directional shaded relief with split land/ocean
+        hypsometric coloring anchored at sea level (``0 m``), draped cleanly onto Plotato's
+        3D surface mesh across SVG, PDF, CPU PNG, and WGPU outputs.
+
+        Parameters
+        ----------
+        X, Y : 1D or 2D array-like
+            Grid coordinates matching ``Z`` shape ``(nrows, ncols)``.
+        Z : 2D array-like
+            Elevation / bathymetry array ``(nrows, ncols)``.
+        cmap : str, Colormap, or None, default "topo_hypsometric"
+            Colormap draped onto the terrain surface (``None`` for monochrome relief).
+        azdeg, altdeg : float, default 315.0, 45.0
+            Primary illumination azimuth (clockwise from North) and altitude above horizon.
+        multidirectional : bool, default True
+            Use Swiss-style multi-directional shaded relief (``False`` for single-source Horn).
+        lights : sequence of (azdeg, altdeg, weight), optional
+            Explicit weighted directional lights.
+        lightsource : LightSource, optional
+            Preconfigured ``plotato.LightSource`` instance.
+        vert_exag : float, default 1.0
+            Vertical exaggeration multiplier for terrain gradient calculation.
+        dx, dy : float, optional
+            Optional explicit grid spacing overrides (auto-inferred from ``X``, ``Y`` if omitted).
+        blend_mode : {"hsv", "overlay", "soft", "multiply"}, default "soft"
+            Blend mode combining hillshade illumination with hypsometric colors.
+        fraction : float, default 1.0
+            Shading contrast intensity in ``[0, inf)``.
+        vmin, vmax : float, optional
+            Explicit elevation normalization limits.
+        norm : Norm, str, or dict, optional
+            Explicit color normalization (defaults to ``SeaLevelNorm(0.0)`` for split hypsometric
+            colormaps spanning ``0 m``).
+        wireframe : bool, default False
+            Overlay subtle 3D wireframe mesh lines.
+        alpha : float, default 1.0
+            Surface opacity in ``[0, 1]``.
+        colorbar : bool or str, default False
+            If truthy, attach a colorbar synced with the terrain colormap and sea-level norm.
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional series label.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="3d")
+        >>> m = ax.drape_terrain(X, Y, Z, cmap="swiss_relief", vert_exag=2.0)
+        >>> ax.colorbar(m, label="Elevation (m)")
+        """
+        from .norms import SeaLevelNorm
+        from .terrain import _coerce_lights
+
+        self._is_3d = True
+        z_arr = np.ascontiguousarray(Z, dtype=np.float64)
+
+        eff_az = float(azdeg)
+        eff_alt = float(altdeg)
+        eff_multi = bool(multidirectional)
+        eff_lights = _coerce_lights(lights)
+        hsv_min_val, hsv_max_val, hsv_min_sat, hsv_max_sat = 0.0, 1.0, 1.0, 0.0
+        if lightsource is not None:
+            eff_az = float(getattr(lightsource, "azdeg", eff_az))
+            eff_alt = float(getattr(lightsource, "altdeg", eff_alt))
+            eff_multi = bool(getattr(lightsource, "multidirectional", eff_multi))
+            ls_lights = getattr(lightsource, "lights", None)
+            eff_lights = _coerce_lights(ls_lights) if ls_lights is not None else None
+            hsv_min_val = float(getattr(lightsource, "hsv_min_val", 0.0))
+            hsv_max_val = float(getattr(lightsource, "hsv_max_val", 1.0))
+            hsv_min_sat = float(getattr(lightsource, "hsv_min_sat", 1.0))
+            hsv_max_sat = float(getattr(lightsource, "hsv_max_sat", 0.0))
+
+        eff_cmap: str | None
+        if cmap is None or (isinstance(cmap, str) and not cmap.strip()):
+            eff_cmap = None
+        else:
+            eff_cmap = self._register_cmap(cmap)
+
+        eff_norm = norm
+        norm_spec = (
+            eff_norm.to_plotato_spec()
+            if eff_norm is not None and hasattr(eff_norm, "to_plotato_spec")
+            else eff_norm
+        )
+        eff_vmin = vmin
+        eff_vmax = vmax
+        if eff_norm is not None:
+            if eff_vmin is None and getattr(eff_norm, "vmin", None) is not None:
+                eff_vmin = float(eff_norm.vmin)
+            if eff_vmax is None and getattr(eff_norm, "vmax", None) is not None:
+                eff_vmax = float(eff_norm.vmax)
+
+        lo, hi = self._handle.add_drape_terrain(
+            self._id,
+            X,
+            Y,
+            z_arr,
+            colormap=eff_cmap,
+            vmin=eff_vmin,
+            vmax=eff_vmax,
+            color_norm=norm_spec,
+            azdeg=eff_az,
+            altdeg=eff_alt,
+            multidirectional=eff_multi,
+            lights=eff_lights,
+            blend_mode=str(blend_mode),
+            vert_exag=float(vert_exag),
+            dx=float(dx) if dx is not None else None,
+            dy=float(dy) if dy is not None else None,
+            fraction=float(fraction),
+            wireframe=bool(wireframe),
+            alpha=float(alpha),
+            label=label,
+            hsv_min_val=hsv_min_val,
+            hsv_max_val=hsv_max_val,
+            hsv_min_sat=hsv_min_sat,
+            hsv_max_sat=hsv_max_sat,
+        )
+
+        mappable_norm = eff_norm
+        if (
+            mappable_norm is None
+            and eff_cmap is not None
+            and eff_cmap.lower().rstrip("_rs")
+            in {"topo_hypsometric", "swiss_relief", "ocean_bathy", "etopo_editorial"}
+            and lo < 0.0
+            and hi > 0.0
+        ):
+            mappable_norm = SeaLevelNorm(0.0, vmin=float(lo), vmax=float(hi))
+
+        mappable = Mappable(
+            eff_cmap if eff_cmap is not None else "Greys",
+            float(lo),
+            float(hi),
+            self._id,
+            norm=mappable_norm,
+        )
+        self._last_mappable = mappable
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
         )
         return mappable
 

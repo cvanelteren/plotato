@@ -287,31 +287,60 @@ pub(super) fn tessellate_colorbar(
             }
         }
     } else {
-        let mut ts: Vec<f64> = (0..stops).map(|s| s as f64 / (stops - 1) as f64).collect();
-        if let ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. } = cb.norm
+        let mut sample_pairs: Vec<(f64, f64)> = Vec::new();
+        if let ColorNorm::SeaLevel { sea_level } = cb.norm
             && valid_span
-            && vcenter.is_finite()
+            && sea_level.is_finite()
         {
-            let tc = ((vcenter - lo_v) / span).clamp(0.0, 1.0);
-            if tc > 0.0 && tc < 1.0 {
-                ts.push(tc);
-                ts.sort_by(f64::total_cmp);
-                ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            const OCEAN_TOP: f64 = 127.0 / 255.0;
+            const LAND_BASE: f64 = 128.0 / 255.0;
+            let tc = ((sea_level - lo_v) / span).clamp(0.0, 1.0);
+            if tc > 1e-6 && tc < 1.0 - 1e-6 {
+                let half = (stops / 2).max(2);
+                for s in 0..half {
+                    let frac = s as f64 / half as f64;
+                    sample_pairs.push((frac * tc, frac * OCEAN_TOP));
+                }
+                sample_pairs.push((tc, OCEAN_TOP));
+                sample_pairs.push((tc, LAND_BASE));
+                for s in 1..=half {
+                    let frac = s as f64 / half as f64;
+                    sample_pairs
+                        .push((tc + frac * (1.0 - tc), LAND_BASE + frac * (1.0 - LAND_BASE)));
+                }
             }
         }
-        let n_ts = ts.len();
-        let base = b2.verts.len() as u32;
-        for &t in &ts {
-            let sample_t = match &cb.norm {
-                ColorNorm::TwoSlope { .. }
-                | ColorNorm::Diverging { .. }
-                | ColorNorm::Power { .. }
-                    if valid_span =>
-                {
-                    cb.norm.normalize(lo_v + t * span, lo_v, hi_v)
+        if sample_pairs.is_empty() {
+            let mut ts: Vec<f64> = (0..stops).map(|s| s as f64 / (stops - 1) as f64).collect();
+            if let ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. } = cb.norm
+                && valid_span
+                && vcenter.is_finite()
+            {
+                let tc = ((vcenter - lo_v) / span).clamp(0.0, 1.0);
+                if tc > 0.0 && tc < 1.0 {
+                    ts.push(tc);
+                    ts.sort_by(f64::total_cmp);
+                    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
                 }
-                _ => t,
-            };
+            }
+            for t in ts {
+                let sample_t = match &cb.norm {
+                    ColorNorm::TwoSlope { .. }
+                    | ColorNorm::SeaLevel { .. }
+                    | ColorNorm::Diverging { .. }
+                    | ColorNorm::Power { .. }
+                        if valid_span =>
+                    {
+                        cb.norm.normalize(lo_v + t * span, lo_v, hi_v)
+                    }
+                    _ => t,
+                };
+                sample_pairs.push((t, sample_t));
+            }
+        }
+        let n_ts = sample_pairs.len();
+        let base = b2.verts.len() as u32;
+        for &(t, sample_t) in &sample_pairs {
             let col = sample_col(sample_t);
             if cb.horizontal {
                 let x = r.x + t * r.width;

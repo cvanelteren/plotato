@@ -366,6 +366,7 @@ mod tests {
                 wireframe: true,
                 alpha: 0.9,
                 label: Some("Wave".to_string()),
+                vertex_colors: None,
             });
             ax.add_series(SeriesSpec::Scatter3D {
                 x: vec![-0.5, 0.0, 0.5],

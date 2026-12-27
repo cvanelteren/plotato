@@ -357,6 +357,7 @@ pub(super) fn extract_3d_series(
             vmax,
             wireframe,
             alpha,
+            vertex_colors,
             ..
         } => {
             if *nrows < 2 || *ncols < 2 || nrows.checked_mul(*ncols) != Some(z.len()) {
@@ -367,6 +368,7 @@ pub(super) fn extract_3d_series(
             if !is_1d && !is_2d {
                 return Ok(None);
             }
+            let valid_vc = vertex_colors.as_deref().filter(|vc| vc.len() == z.len());
             let cmap = spec.resolve_colormap(colormap)?;
             let (lo, hi) = resolve_vmin_vmax(z, *vmin, *vmax);
 
@@ -384,6 +386,7 @@ pub(super) fn extract_3d_series(
             let mut vertices = Vec::with_capacity(sr * sc);
             let mut v_idx_grid = vec![u32::MAX; sr * sc];
             let mut raw_z_grid = vec![f64::NAN; sr * sc];
+            let mut raw_c_grid = vec![Color::BLACK; sr * sc];
 
             for (ri, &r) in row_ids.iter().enumerate() {
                 for (ci, &c) in col_ids.iter().enumerate() {
@@ -398,6 +401,9 @@ pub(super) fn extract_3d_series(
                         vertices.push(p);
                         v_idx_grid[ri * sc + ci] = vi;
                         raw_z_grid[ri * sc + ci] = vz;
+                        if let Some(vc) = valid_vc {
+                            raw_c_grid[ri * sc + ci] = vc[src_idx];
+                        }
                     }
                 }
             }
@@ -412,12 +418,25 @@ pub(super) fn extract_3d_series(
                     if i0 == u32::MAX || i1 == u32::MAX || i2 == u32::MAX || i3 == u32::MAX {
                         continue;
                     }
-                    let mean_z = 0.25
-                        * (raw_z_grid[ri * sc + ci]
-                            + raw_z_grid[ri * sc + (ci + 1)]
-                            + raw_z_grid[(ri + 1) * sc + (ci + 1)]
-                            + raw_z_grid[(ri + 1) * sc + ci]);
-                    let col = cmap.sample(normalize_scalar(mean_z, lo, hi));
+                    let col = if valid_vc.is_some() {
+                        let c0 = raw_c_grid[ri * sc + ci];
+                        let c1 = raw_c_grid[ri * sc + (ci + 1)];
+                        let c2 = raw_c_grid[(ri + 1) * sc + (ci + 1)];
+                        let c3 = raw_c_grid[(ri + 1) * sc + ci];
+                        Color::rgba(
+                            0.25 * (c0.r + c1.r + c2.r + c3.r),
+                            0.25 * (c0.g + c1.g + c2.g + c3.g),
+                            0.25 * (c0.b + c1.b + c2.b + c3.b),
+                            0.25 * (c0.a + c1.a + c2.a + c3.a),
+                        )
+                    } else {
+                        let mean_z = 0.25
+                            * (raw_z_grid[ri * sc + ci]
+                                + raw_z_grid[ri * sc + (ci + 1)]
+                                + raw_z_grid[(ri + 1) * sc + (ci + 1)]
+                                + raw_z_grid[(ri + 1) * sc + ci]);
+                        cmap.sample(normalize_scalar(mean_z, lo, hi))
+                    };
                     quads.push(Quad3DMeta {
                         i: [i0, i1, i2, i3],
                         c: col.to_svg_rgb(),

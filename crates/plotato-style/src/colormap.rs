@@ -1,6 +1,18 @@
 use crate::catalog;
 use crate::color::{Color, StyleError};
+use crate::hypsometric;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
+
+static ALL_COLORMAP_NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    let mut names = Vec::with_capacity(
+        catalog::COLORMAP_NAMES.len() + hypsometric::HYPSOMETRIC_COLORMAP_NAMES.len(),
+    );
+    names.extend_from_slice(catalog::COLORMAP_NAMES);
+    names.extend_from_slice(hypsometric::HYPSOMETRIC_COLORMAP_NAMES);
+    names.sort_by(|a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+    names
+});
 
 /// Perceptual colormap backed by a 256-entry lookup table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -157,10 +169,12 @@ impl Colormap {
         }
 
         let lower = base.to_ascii_lowercase();
-        let (stops, mirror_rev) = if let Some(stops) = catalog::lookup_colormap(&lower) {
-            (stops, false)
+        let mut cm = if let Some(stops) = catalog::lookup_colormap(&lower) {
+            Self::from_rgb_stops(base, stops)
+        } else if let Some(lut) = hypsometric::lookup_hypsometric_lut(&lower) {
+            Self::from_rgba_lut(base, lut)
         } else if let Some(pal) = crate::palettes::lookup_palette(&lower) {
-            (pal.colors, false)
+            Self::from_rgb_stops(base, pal.colors)
         } else if let Some(mirrored) = catalog::CMAPS_DIVERGING_PAIRS
             .binary_search_by_key(&lower.as_str(), |(k, _)| *k)
             .ok()
@@ -169,7 +183,9 @@ impl Colormap {
                 catalog::lookup_colormap(target)
             })
         {
-            (mirrored, true)
+            let mut m = Self::from_rgb_stops(base, mirrored);
+            m.lut.reverse();
+            m
         } else if lower.is_ascii()
             && lower.len() >= 4
             && lower.len() % 2 == 0
@@ -179,15 +195,12 @@ impl Colormap {
                 catalog::lookup_colormap(&swapped)
             }
         {
-            (mirrored, true)
+            let mut m = Self::from_rgb_stops(base, mirrored);
+            m.lut.reverse();
+            m
         } else {
             return Err(StyleError::UnknownColormap(name.to_string()));
         };
-
-        let mut cm = Self::from_rgb_stops(base, stops);
-        if mirror_rev {
-            cm.lut.reverse();
-        }
         if rev {
             cm = cm.reversed();
         }
@@ -198,7 +211,7 @@ impl Colormap {
     }
 
     pub fn builtin_names() -> &'static [&'static str] {
-        catalog::COLORMAP_NAMES
+        ALL_COLORMAP_NAMES.as_slice()
     }
 }
 

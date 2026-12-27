@@ -22,6 +22,15 @@ pub enum ColorNorm {
     TwoSlope {
         vcenter: f64,
     },
+    /// Split bathymetric/hypsometric normalization anchored at `sea_level` (default `0.0 m`).
+    ///
+    /// Values strictly below `sea_level` map into `[0.0, 127/255]` (ocean half of a 256-entry
+    /// split LUT) and values at or above `sea_level` map into `[128/255, 1.0]` (land half),
+    /// preserving a crisp shoreline discontinuity with zero cross-boundary color bleeding.
+    SeaLevel {
+        #[serde(default)]
+        sea_level: f64,
+    },
     Boundary(Vec<f64>),
     /// Piecewise-linear interpolation across uneven sorted levels into `[0.0, 1.0]`.
     Segmented(Vec<f64>),
@@ -82,6 +91,11 @@ fn symlog_fwd(x: f64, lt: f64, ls: f64, base: f64) -> f64 {
 }
 
 impl ColorNorm {
+    /// Split bathymetric/hypsometric normalization anchored at mean sea level (`0.0 m`).
+    pub const fn sea_level() -> Self {
+        Self::SeaLevel { sea_level: 0.0 }
+    }
+
     /// Normalize a scalar value `v` given bounds `[vmin, vmax]` into `[0.0, 1.0]`.
     ///
     /// Handles `NaN`, `±Infinity`, and degenerate bounds gracefully without panicking.
@@ -153,6 +167,38 @@ impl ColorNorm {
                         1.0
                     } else {
                         (0.5 + 0.5 * (v - *vcenter) / span).clamp(0.5, 1.0)
+                    }
+                }
+            }
+            Self::SeaLevel { sea_level } => {
+                const OCEAN_TOP: f64 = 127.0 / 255.0;
+                const LAND_BASE: f64 = 128.0 / 255.0;
+                if v.is_nan() {
+                    return 0.0;
+                }
+                if !vmin.is_finite() || !vmax.is_finite() || !sea_level.is_finite() {
+                    return LAND_BASE;
+                }
+                if v == f64::NEG_INFINITY {
+                    return 0.0;
+                }
+                if v == f64::INFINITY {
+                    return 1.0;
+                }
+                if v < *sea_level {
+                    let span = *sea_level - vmin;
+                    if span <= 1e-30 {
+                        0.0
+                    } else {
+                        (OCEAN_TOP * (v - vmin) / span).clamp(0.0, OCEAN_TOP)
+                    }
+                } else {
+                    let span = vmax - *sea_level;
+                    if span <= 1e-30 {
+                        LAND_BASE
+                    } else {
+                        (LAND_BASE + (1.0 - LAND_BASE) * (v - *sea_level) / span)
+                            .clamp(LAND_BASE, 1.0)
                     }
                 }
             }
@@ -362,6 +408,24 @@ mod tests {
     }
 
     #[test]
+    fn sea_level_norm_preserves_crisp_zero_break() {
+        let norm = ColorNorm::sea_level();
+        // Asymmetric Earth-like elevation: -6000 m trench to +4000 m peak
+        assert!((norm.normalize(-6000.0, -6000.0, 4000.0) - 0.0).abs() < 1e-12);
+        let t_shallow = norm.normalize(-0.001, -6000.0, 4000.0);
+        let t_shore = norm.normalize(0.0, -6000.0, 4000.0);
+        let t_coast = norm.normalize(0.001, -6000.0, 4000.0);
+        assert!(t_shallow <= 127.0 / 255.0 + 1e-12);
+        assert!((t_shore - 128.0 / 255.0).abs() < 1e-12);
+        assert!(t_coast >= 128.0 / 255.0);
+        assert!((norm.normalize(4000.0, -6000.0, 4000.0) - 1.0).abs() < 1e-12);
+
+        // Serde default sea_level == 0.0
+        let default_sl: ColorNorm = serde_json::from_str(r#"{"SeaLevel":{}}"#).unwrap();
+        assert_eq!(default_sl, ColorNorm::SeaLevel { sea_level: 0.0 });
+    }
+
+    #[test]
     fn boundary_norm() {
         let norm = ColorNorm::Boundary(vec![0.0, 10.0, 20.0, 30.0]);
         assert!((norm.normalize(-5.0, 0.0, 30.0) - (0.5 / 3.0)).abs() < 1e-12);
@@ -448,6 +512,7 @@ mod tests {
             ColorNorm::Linear,
             ColorNorm::Log,
             ColorNorm::TwoSlope { vcenter: 1.5 },
+            ColorNorm::SeaLevel { sea_level: 0.0 },
             ColorNorm::Boundary(vec![0.0, 1.0, 2.0]),
             ColorNorm::Segmented(vec![0.0, 5.0, 50.0]),
             ColorNorm::Diverging {

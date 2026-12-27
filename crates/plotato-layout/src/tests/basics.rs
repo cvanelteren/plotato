@@ -772,6 +772,7 @@ fn bounds_all_16_series_variants_and_scales() {
         wireframe: false,
         alpha: 1.0,
         label: None,
+        vertex_colors: None,
     });
     fig_3d.axes[1].series.push(SeriesSpec::Scatter3D {
         x: vec![1.0, 2.0],

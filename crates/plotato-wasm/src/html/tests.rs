@@ -472,6 +472,7 @@ fn embed_html_3d_scene_payload_hud_events_and_zero_2d_overhead() {
         wireframe: true,
         alpha: 0.9,
         label: Some("Surf".to_string()),
+        vertex_colors: None,
     });
     fig3d.axes[0].add_series(SeriesSpec::Scatter3D {
         x: vec![0.2, 1.0, 1.8],
