@@ -134,3 +134,114 @@ fn align_row_and_col_labels(spec: &FigureSpec, axes_layouts: &mut [AxesLayout]) 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_core::AbcConfig;
+
+    #[test]
+    fn align_axes_titles_and_labels_aligns_siblings_and_skips_deflected_titles() {
+        let mut spec = FigureSpec::subplots(2, 2);
+        spec.grid.align_row_titles = true;
+        spec.grid.align_labels = true;
+        spec.abc = Some(AbcConfig {
+            style: "a".to_string(),
+            loc: AbcLocation::UpperLeftOuter,
+        });
+
+        spec.axes[0].config.title = Some("Top Panel Host".to_string());
+        spec.axes[0].config.xlabel = Some("X0".to_string());
+        spec.axes[0].config.ylabel = Some("Y0".to_string());
+        spec.axes[0].config.xlim = Some((0.0, 10.0));
+        spec.axes[0].config.ylim = Some((0.0, 1000.0));
+        let mut top_panel = AxesSpec::new(20, spec.axes[0].cell);
+        top_panel.config.xlim = Some((0.0, 10.0));
+        top_panel.config.ylim = Some((0.0, 1.0));
+        spec.axes[0].panels.push(PanelSpec {
+            side: Side::Top,
+            width_pt: 30.0,
+            pad_pt: 4.0,
+            axes: Box::new(top_panel),
+            share: true,
+        });
+
+        spec.axes[1].config.title = Some("Plain Sibling".to_string());
+        spec.axes[1].config.xlabel = Some("X1".to_string());
+        spec.axes[1].config.xlim = Some((0.0, 10.0));
+        spec.axes[1].config.ylim = Some((0.0, 1.0));
+        spec.axes[1].config.tick_rotation_x = 45.0;
+
+        // Row 1: deflected title on axes[2] must not be moved up to match axes[3]
+        spec.axes[2].config.title = Some("Deflected".to_string());
+        spec.axes[2].config.title_above = false;
+        spec.axes[2].config.ylabel = Some("Y2".to_string());
+        spec.axes[2].config.xlim = Some((0.0, 10.0));
+        spec.axes[2].config.ylim = Some((0.0, 1.0));
+        let mut row1_top = AxesSpec::new(21, spec.axes[2].cell);
+        row1_top.config.xlim = Some((0.0, 10.0));
+        row1_top.config.ylim = Some((0.0, 1.0));
+        spec.axes[2].panels.push(PanelSpec {
+            side: Side::Top,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(row1_top),
+            share: true,
+        });
+
+        spec.axes[3].config.title = Some("Row 1 Sibling".to_string());
+        spec.axes[3].config.xlim = Some((0.0, 10.0));
+        spec.axes[3].config.ylim = Some((0.0, 1.0));
+
+        let layout = super::super::solve(&spec).expect("layout solve should succeed");
+
+        // Row 0 titles and outer ABC labels align to identical y
+        let t0 = layout.axes[0].title.as_ref().expect("axes 0 title");
+        let t1 = layout.axes[1].title.as_ref().expect("axes 1 title");
+        let a0 = layout.axes[0].abc_label.as_ref().expect("axes 0 abc");
+        let a1 = layout.axes[1].abc_label.as_ref().expect("axes 1 abc");
+        assert!((t0.y - t1.y).abs() < 1e-6);
+        assert!((a0.y - t0.y).abs() < 1e-6);
+        assert!((a1.y - t1.y).abs() < 1e-6);
+
+        // Row 0 xlabels align horizontally; Col 0 ylabels align vertically
+        let xl0 = layout.axes[0].xlabel.as_ref().expect("axes 0 xlabel");
+        let xl1 = layout.axes[1].xlabel.as_ref().expect("axes 1 xlabel");
+        assert!((xl0.y - xl1.y).abs() < 1e-6);
+        let yl0 = layout.axes[0].ylabel.as_ref().expect("axes 0 ylabel");
+        let yl2 = layout.axes[2].ylabel.as_ref().expect("axes 2 ylabel");
+        assert!((yl0.x - yl2.x).abs() < 1e-6);
+
+        // Deflected title stays below the top panel (closer to plot_box.y than outer panel top)
+        let t2 = layout.axes[2].title.as_ref().expect("axes 2 title");
+        assert!(t2.y < layout.axes[2].plot_box.y);
+        assert!(t2.y > layout.axes[2].panels[0].axes.plot_box.y);
+    }
+
+    #[test]
+    fn align_axes_titles_and_labels_is_noop_when_flags_disabled() {
+        let mut spec = FigureSpec::subplots(1, 2);
+        spec.grid.align_row_titles = false;
+        spec.grid.align_labels = false;
+        spec.axes[0].config.title = Some("A".to_string());
+        spec.axes[0].config.xlabel = Some("X0".to_string());
+        spec.axes[1].config.title = Some("B".to_string());
+        spec.axes[1].config.xlabel = Some("X1".to_string());
+
+        let mut layout = super::super::solve(&spec).expect("layout solve should succeed");
+        layout.axes[0].title.as_mut().unwrap().y = 10.0;
+        layout.axes[1].title.as_mut().unwrap().y = 25.0;
+        layout.axes[0].xlabel.as_mut().unwrap().y = 110.0;
+        layout.axes[1].xlabel.as_mut().unwrap().y = 125.0;
+
+        let metrics = vec![AxesMetrics::default(); 2];
+        let abc_locs = vec![None; 2];
+        let theme = spec.effective_theme();
+        align_axes_titles_and_labels(&spec, &mut layout.axes, &metrics, &abc_locs, &theme);
+
+        assert_eq!(layout.axes[0].title.as_ref().unwrap().y, 10.0);
+        assert_eq!(layout.axes[1].title.as_ref().unwrap().y, 25.0);
+        assert_eq!(layout.axes[0].xlabel.as_ref().unwrap().y, 110.0);
+        assert_eq!(layout.axes[1].xlabel.as_ref().unwrap().y, 125.0);
+    }
+}

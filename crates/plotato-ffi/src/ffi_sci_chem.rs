@@ -1515,3 +1515,94 @@ pub unsafe extern "C" fn plotato_add_bode_phase(
         Ok(())
     })
 }
+
+#[cfg(test)]
+mod broken_axes_tests {
+    use super::*;
+    use crate::{plotato_figure_free, plotato_figure_new, plotato_last_error};
+    use std::ffi::CStr;
+
+    fn last_error_string() -> String {
+        let ptr = plotato_last_error();
+        if ptr.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(ptr) }
+                .to_string_lossy()
+                .into_owned()
+        }
+    }
+
+    #[test]
+    fn broken_axes_rejects_duplicate_and_unknown_ids_without_partial_mutation() {
+        let fig = plotato_figure_new(1, 2, 8.0, 3.0, 96.0);
+        assert!(!fig.is_null());
+
+        let before_json = unsafe { &*fig }
+            .spec
+            .to_json()
+            .expect("serialize figure before broken axes");
+
+        // Valid ID followed by unknown ID must fail and leave figure completely unmodified
+        let unknown_ids = [0_u32, 99_u32];
+        let seg_lo = [0.0, 90.0];
+        let seg_hi = [10.0, 100.0];
+        let rc_unknown = unsafe {
+            plotato_configure_broken_axes(
+                fig,
+                unknown_ids.as_ptr(),
+                seg_lo.as_ptr(),
+                seg_hi.as_ptr(),
+                2,
+                0,
+                8.0,
+                1,
+            )
+        };
+        assert_eq!(rc_unknown, -1);
+        assert!(last_error_string().contains("unknown axes index 99"));
+        let after_unknown_json = unsafe { &*fig }.spec.to_json().unwrap();
+        assert_eq!(before_json, after_unknown_json);
+
+        // Duplicate IDs must fail and leave figure completely unmodified
+        let dup_ids = [0_u32, 0_u32];
+        let rc_dup = unsafe {
+            plotato_configure_broken_axes(
+                fig,
+                dup_ids.as_ptr(),
+                seg_lo.as_ptr(),
+                seg_hi.as_ptr(),
+                2,
+                0,
+                8.0,
+                1,
+            )
+        };
+        assert_eq!(rc_dup, -1);
+        assert!(last_error_string().contains("duplicate axes id 0 in broken axes"));
+        let after_dup_json = unsafe { &*fig }.spec.to_json().unwrap();
+        assert_eq!(before_json, after_dup_json);
+
+        // Valid distinct IDs succeed and apply segment limits and width ratios
+        let valid_ids = [0_u32, 1_u32];
+        let rc_ok = unsafe {
+            plotato_configure_broken_axes(
+                fig,
+                valid_ids.as_ptr(),
+                seg_lo.as_ptr(),
+                seg_hi.as_ptr(),
+                2,
+                0,
+                8.0,
+                1,
+            )
+        };
+        assert_eq!(rc_ok, 0);
+        let spec = &unsafe { &*fig }.spec;
+        assert_eq!(spec.axes[0].config.xlim, Some((0.0, 10.0)));
+        assert_eq!(spec.axes[1].config.xlim, Some((90.0, 100.0)));
+        assert_eq!(spec.grid.width_ratios.len(), 2);
+
+        unsafe { plotato_figure_free(fig) };
+    }
+}

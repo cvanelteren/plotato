@@ -236,3 +236,117 @@ fn compute_twin_ticks(
         .collect();
     (txt, tyt, extra_ticks)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_core::Camera3D;
+
+    #[test]
+    fn compute_all_ticks_handles_host_twins_extra_twins_and_axis_off() {
+        let mut spec = FigureSpec::subplots(1, 2);
+        spec.axes[0].config.xlim = Some((0.0, 10.0));
+        spec.axes[0].config.ylim = Some((-5.0, 5.0));
+        spec.axes[0].config.x_bounds = Some((2.0, 8.0));
+
+        let mut tx = AxesSpec::new(100, spec.axes[0].cell);
+        tx.config.ylim = Some((0.0, 100.0));
+        spec.axes[0].twin_x = Some(Box::new(tx));
+
+        let mut ty = AxesSpec::new(101, spec.axes[0].cell);
+        ty.config.xlim = Some((400.0, 700.0));
+        spec.axes[0].twin_y = Some(Box::new(ty));
+
+        let mut extra = AxesSpec::new(102, spec.axes[0].cell);
+        extra.twin_kind = Some(TwinKind::TwinX);
+        extra.config.ylim = Some((10.0, 20.0));
+        spec.axes[0].extra_twins.push(extra);
+
+        spec.axes[1].config.axis_on = false;
+        spec.axes[1].config.xlim = Some((0.0, 1.0));
+        spec.axes[1].config.ylim = Some((0.0, 1.0));
+
+        let rb = resolve_all_bounds(&spec);
+        let theme = spec.effective_theme();
+        let solved = compute_all_ticks(&spec, &rb, &[180.0, 180.0], &[120.0], &theme);
+
+        assert_eq!(solved.x_ticks_all.len(), 2);
+        assert_eq!(solved.y_ticks_all.len(), 2);
+        assert_eq!(solved.z_ticks_all.len(), 2);
+        assert_eq!(solved.twin_x_ticks_all.len(), 2);
+        assert_eq!(solved.twin_y_ticks_all.len(), 2);
+        assert_eq!(solved.extra_twin_ticks_all.len(), 2);
+        assert_eq!(solved.est_axes_dims, vec![(180.0, 120.0), (180.0, 120.0)]);
+
+        assert!(!solved.x_ticks_all[0].major.is_empty());
+        assert!(
+            solved.x_ticks_all[0]
+                .major
+                .iter()
+                .all(|t| t.value >= 2.0 - 1e-9 && t.value <= 8.0 + 1e-9),
+            "host x ticks should respect spine x_bounds"
+        );
+        assert!(!solved.y_ticks_all[0].major.is_empty());
+        assert!(solved.z_ticks_all[0].is_none());
+        assert!(
+            solved.twin_x_ticks_all[0]
+                .as_ref()
+                .is_some_and(|t| !t.major.is_empty())
+        );
+        assert!(
+            solved.twin_y_ticks_all[0]
+                .as_ref()
+                .is_some_and(|t| !t.major.is_empty())
+        );
+        assert_eq!(solved.extra_twin_ticks_all[0].len(), 1);
+        assert_eq!(solved.extra_twin_ticks_all[0][0].0, TwinKind::TwinX);
+        assert!(!solved.extra_twin_ticks_all[0][0].1.major.is_empty());
+
+        assert!(solved.x_ticks_all[1].major.is_empty());
+        assert!(solved.y_ticks_all[1].major.is_empty());
+        assert!(solved.twin_x_ticks_all[1].is_none());
+        assert!(solved.twin_y_ticks_all[1].is_none());
+        assert!(solved.extra_twin_ticks_all[1].is_empty());
+    }
+
+    #[test]
+    fn compute_all_ticks_3d_z_ticks_and_shared_panel_tick_ownership() {
+        let mut spec = FigureSpec::subplots(1, 2);
+        spec.axes[0].config.xlim = Some((0.0, 10.0));
+        spec.axes[0].config.ylim = Some((0.0, 20.0));
+        let mut right_panel = AxesSpec::new(10, spec.axes[0].cell);
+        right_panel.config.xlim = Some((0.0, 1.0));
+        right_panel.config.ylim = Some((0.0, 20.0));
+        spec.axes[0].panels.push(PanelSpec {
+            side: Side::Right,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(right_panel),
+            share: true,
+        });
+
+        spec.axes[1].projection = AxesProjection::ThreeD(Camera3D::default());
+        spec.axes[1].config.xlim = Some((0.0, 1.0));
+        spec.axes[1].config.ylim = Some((0.0, 2.0));
+        spec.axes[1].config.zlim = Some((0.0, 3.0));
+
+        let layout = super::super::solve(&spec).expect("layout solve should succeed");
+        assert_eq!(layout.axes.len(), 2);
+        assert!(!layout.axes[0].y_ticks.major.is_empty());
+        assert_eq!(
+            layout.axes[0].panels[0].axes.y_ticks.major.len(),
+            layout.axes[0].y_ticks.major.len()
+        );
+        assert_eq!(
+            layout.axes[0].panels[0].axes.y_ticks.major[0].label,
+            layout.axes[0].y_ticks.major[0].label
+        );
+        assert!(
+            layout.axes[1]
+                .z_ticks
+                .as_ref()
+                .is_some_and(|zt| !zt.major.is_empty()),
+            "3D axes must retain moved z_ticks"
+        );
+    }
+}

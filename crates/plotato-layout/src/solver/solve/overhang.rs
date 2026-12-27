@@ -227,3 +227,108 @@ fn accumulate_annotation_overhang(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_core::AnnotationSpec;
+    use plotato_style::Color;
+
+    fn make_annotation(
+        x: f64,
+        y: f64,
+        align: TextAlign,
+        in_axes_fraction: bool,
+        clip_on: Option<bool>,
+    ) -> AnnotationSpec {
+        AnnotationSpec {
+            text: "OVERHANG_LABEL".to_string(),
+            x,
+            y,
+            color: Some(Color::BLACK),
+            font_size: Some(9.0),
+            align,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            italic: false,
+            linespacing: None,
+            in_axes_fraction,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            clip_on,
+        }
+    }
+
+    #[test]
+    fn measure_axes_annotation_overhang_respects_clip_twin_and_invalid_dims() {
+        let mut spec = FigureSpec::subplots(1, 1);
+        spec.axes[0].config.xlim = Some((0.0, 10.0));
+        spec.axes[0].config.ylim = Some((0.0, 10.0));
+
+        // Clipped annotation outside plot box must reserve zero overhang
+        spec.axes[0].annotations.push(make_annotation(
+            12.0,
+            5.0,
+            TextAlign::Left,
+            false,
+            Some(true),
+        ));
+        let theme = spec.effective_theme();
+        let rb = resolve_all_bounds(&spec);
+        let clipped_ov =
+            measure_axes_annotation_overhang(&spec.axes[0], &rb[0], 200.0, 120.0, &theme);
+        assert_eq!(clipped_ov.left, 0.0);
+        assert_eq!(clipped_ov.right, 0.0);
+        assert_eq!(clipped_ov.top, 0.0);
+        assert_eq!(clipped_ov.bottom, 0.0);
+
+        // Unclipped data-space annotation to the right + axes-fraction outside top
+        spec.axes[0].annotations.push(make_annotation(
+            11.0,
+            5.0,
+            TextAlign::Left,
+            false,
+            Some(false),
+        ));
+        spec.axes[0]
+            .annotations
+            .push(make_annotation(0.5, 1.15, TextAlign::Center, true, None));
+
+        // Twin-x unclipped annotation extending below the bottom edge
+        let mut tx = AxesSpec::new(100, spec.axes[0].cell);
+        tx.config.ylim = Some((0.0, 100.0));
+        tx.annotations.push(make_annotation(
+            5.0,
+            -20.0,
+            TextAlign::Center,
+            false,
+            Some(false),
+        ));
+        spec.axes[0].twin_x = Some(Box::new(tx));
+
+        let rb2 = resolve_all_bounds(&spec);
+        let ov = measure_axes_annotation_overhang(&spec.axes[0], &rb2[0], 200.0, 120.0, &theme);
+        assert!(ov.right > 20.0, "expected right overhang, got {}", ov.right);
+        assert!(ov.top > 10.0, "expected top overhang, got {}", ov.top);
+        assert!(
+            ov.bottom > 10.0,
+            "expected bottom overhang from twin_x, got {}",
+            ov.bottom
+        );
+        assert_eq!(ov.left, 0.0);
+
+        // Non-positive or non-finite dimensions produce zero overhang
+        let zero_ov =
+            measure_axes_annotation_overhang(&spec.axes[0], &rb2[0], 0.0, f64::NAN, &theme);
+        assert_eq!(zero_ov.left, 0.0);
+        assert_eq!(zero_ov.right, 0.0);
+        assert_eq!(zero_ov.top, 0.0);
+        assert_eq!(zero_ov.bottom, 0.0);
+    }
+}
