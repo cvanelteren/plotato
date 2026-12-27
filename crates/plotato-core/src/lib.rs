@@ -2,9 +2,11 @@
 
 pub mod backend;
 pub mod bio;
+pub mod bivariate;
 pub mod camera;
 pub mod card;
 pub mod carto;
+pub mod cartogram;
 pub mod categorical;
 pub mod chem;
 pub mod circular;
@@ -14,6 +16,7 @@ pub mod depth3d;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;
+pub mod geo_inset;
 pub mod geo_plots;
 pub mod geo_vectors;
 pub mod hillshade;
@@ -30,11 +33,21 @@ pub mod ternary;
 pub mod ticks;
 
 pub use backend::{BackendKind, RenderBackend, RenderOptions, RenderOutput};
+pub use bivariate::{
+    BivariateBinning, BivariateChoroplethConfig, BivariateChoroplethResult, BivariateLegendShape,
+    BivariatePalette, add_bivariate_legend_inset, apply_bivariate_choropleth,
+    apply_country_bivariate_choropleth, apply_geojson_bivariate_choropleth, compute_bivariate_bins,
+};
 pub use camera::Camera3D;
 pub use card::{CardSpec, add_curved_arrow, add_rounded_rect, apply_card, rounded_rect_points};
 pub use carto::{
     GeoScalebarConfig, GreatCircleConfig, NorthArrowConfig, ScalebarUnit, TissotConfig,
     apply_geo_scalebar, apply_great_circle, apply_north_arrow, apply_tissot,
+};
+pub use cartogram::{
+    CartogramConfig, CartogramKind, CartogramResult, DorlingCircle, apply_cartogram,
+    apply_country_cartogram, apply_geojson_cartogram, solve_contiguous_cartogram,
+    solve_dorling_layout,
 };
 pub use categorical::{
     BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
@@ -70,6 +83,7 @@ pub use flow::{
     TreemapRect, apply_curved_quiver, apply_sankey, apply_treemap, bilinear_sample,
     compute_curved_quiver, compute_sankey_layout, squarify_treemap,
 };
+pub use geo_inset::{GeoInsetZoomConfig, apply_geo_inset_zoom, sample_geo_roi_polygon};
 pub use geo_plots::{
     ChoroplethConfig, GeoMeshConfig, GeoRasterConfig, HealpixConfig, apply_choropleth,
     apply_country_choropleth, apply_curvilinear_quadmesh, apply_geo_mesh, apply_geo_mesh_rings,
@@ -95,22 +109,28 @@ pub use patch::{
     json_patch_candidate_with_entry_ids, parse_json_pointer,
 };
 pub use plotato_geo::{
-    BlendMode, CyclicGridBand, DirectionalLight, GeoRasterExtent, HealpixOrder, InputCrs,
-    LightSource, QuadLonStrip, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,
-    TerrainGradient, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest, ang2pix_ring,
-    antimeridian_crossing_lat, blend_rgba, centers_to_corners_2d, compute_hillshade,
-    detect_enclosed_pole, h3_hex_ring, healpix_cell_polygons, horn_gradient, is_open_cyclic_lon,
-    nest2ring, normalize_lon_180, normalize_lon_360, normalize_lon_relative, npix_to_nside,
-    nside_is_valid, nside_to_npix, pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring,
-    prepare_geo_grid_1d, prepare_geo_quadmesh_strips, prepare_polygon_for_projection,
+    BlendMode, CyclicGridBand, DirectionalLight, GeoRasterExtent, GeoTiffData, GeoTiffRaster,
+    HealpixOrder, InputCrs, LightSource, NaturalEarthCountriesResult, NaturalEarthLayer,
+    NaturalEarthLinesResult, NaturalEarthResolution, QuadLonStrip, RasterInterp, ReprojectedRaster,
+    ReprojectedRgbaRaster, TerrainGradient, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest,
+    ang2pix_ring, antimeridian_crossing_lat, blend_rgba, centers_to_corners_2d, compute_hillshade,
+    default_natural_earth_cache_dir, detect_enclosed_pole, encode_geotiff_f32_bytes, h3_hex_ring,
+    healpix_cell_polygons, horn_gradient, is_open_cyclic_lon, load_natural_earth_countries,
+    load_natural_earth_lines, natural_earth_cache_path, nest2ring, normalize_lon_180,
+    normalize_lon_360, normalize_lon_relative, npix_to_nside, nside_is_valid, nside_to_npix,
+    parse_geo_features_auto, parse_topojson_features, parse_wkb_batch_to_geojson_collection,
+    parse_wkb_rings, parse_wkb_to_geojson_value, pix_boundaries, pix2ang, pix2ang_nest,
+    pix2ang_ring, prepare_geo_grid_1d, prepare_geo_quadmesh_strips, prepare_polygon_for_projection,
     project_curvilinear_quad, project_spherical_cell, projected_polygon_area,
     projection_has_meridian_cut, projection_tangent_basis, quad_is_valid_projected,
-    rasterize_healpix_map, reproject_rgba_raster, reproject_rgba_raster_crs,
-    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_crs,
-    reproject_scalar_raster_shifted, ring2nest, source_raster_wgs84_bounds,
-    spherical_point_in_polygon, split_polygon_antimeridian, split_polygon_geodesic,
-    split_polyline_antimeridian, split_polyline_geodesic, strip_artificial_pole_cut,
-    transform_vector, transform_vectors, tri_mesh_to_cells, try_extract_rectilinear_1d,
+    rasterize_healpix_map, read_geotiff_bytes, read_geotiff_file, reproject_rgba_raster,
+    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
+    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, ring2nest,
+    source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
+    split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic,
+    store_natural_earth_cache, strip_artificial_pole_cut, topojson_object_names,
+    topojson_to_geojson, topojson_to_geojson_value, transform_vector, transform_vectors,
+    tri_mesh_to_cells, try_extract_rectilinear_1d,
 };
 pub use plotato_style::{
     HYPSOMETRIC_COLORMAP_NAMES, JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH,

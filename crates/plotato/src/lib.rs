@@ -52,20 +52,22 @@ pub use chrono;
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AutoscaleY, AxesConfig, AxesProjection, AxesSpec,
     AxesStreamState, BackendKind, BarbDecomposition, BarbFlip, BarbGeometry, BarbIncrements,
-    BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BlendMode,
-    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ChordLayout, ChordSector,
-    ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode,
-    ComposeOptions, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
-    CyclicGridBand, DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS, DEFAULT_Y_PAD_FRAC,
-    DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba,
-    DirectionalLight, DownsampleMethod, DrapeTerrainConfig, FIGURE_SPEC_SCHEMA_VERSION,
+    BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig, BivariateBinning,
+    BivariateChoroplethConfig, BivariateChoroplethResult, BivariateLegendShape, BivariatePalette,
+    BlandAltmanConfig, BlendMode, BoxGroupData, Camera3D, CardSpec, CartogramConfig, CartogramKind,
+    CartogramResult, CelestialFrame, ChordConfig, ChordLayout, ChordSector, ChoroplethConfig,
+    ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, ComposeNode, ComposeOptions,
+    CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, CyclicGridBand,
+    DEFAULT_STREAM_MAX_POINTS, DEFAULT_Y_HYSTERESIS, DEFAULT_Y_PAD_FRAC, DatashadeAgg,
+    DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba, DirectionalLight,
+    DorlingCircle, DownsampleMethod, DrapeTerrainConfig, FIGURE_SPEC_SCHEMA_VERSION,
     FIGURE_SPEC_VERSION, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
-    FormatterSpec, GeoMeshConfig, GeoProjection, GeoRasterConfig, GeoRasterExtent,
-    GeoScalebarConfig, GeoStreamline, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
-    GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, HealpixConfig,
-    HealpixOrder, HillshadeConfig, InputCrs, InsetSpec, IntegratorKind, Interpolation,
-    LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation, LegendSwatchKind,
-    LightSource, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig,
+    FormatterSpec, GeoInsetZoomConfig, GeoMeshConfig, GeoProjection, GeoRasterConfig,
+    GeoRasterExtent, GeoScalebarConfig, GeoStreamline, GreatCircleConfig, GridCell, GridSpec,
+    GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget,
+    HealpixConfig, HealpixOrder, HillshadeConfig, InputCrs, InsetSpec, IntegratorKind,
+    Interpolation, LabelPlacementConfig, LabelPlacementInput, LegendEntry, LegendLocation,
+    LegendSwatchKind, LightSource, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig,
     ParallelCoordsLayout, PatchSpec, PlacedLabel, PolarConfig, QqPlotConfig, QuadLonStrip,
     RadarConfig, RadarLayout, RaincloudConfig, RasterInterp, RegistrySyncReport, RenderBackend,
     RenderOptions, RenderOutput, ReprojectedRaster, ReprojectedRgbaRaster, RidgelineConfig,
@@ -76,41 +78,46 @@ pub use plotato_core::{
     StreamConfig, StreamDeltaBatch, StreamFrameDelta, StreamRegistry, StreamSeries,
     StreamSyncReport, StreamWindowBounds, TernaryConfig, TerrainGradient, TextMode, ThemeOverride,
     TickLoc, TissotConfig, TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind, ViolinGroupData,
-    ViolinSide, VolcanoConfig, WcsSpec, YRangeTracker, add_curved_arrow, add_cyclic_1d,
-    add_cyclic_2d, add_rounded_rect, aggregate_categorical_points, aggregate_lines,
-    aggregate_points, ang2pix, ang2pix_nest, ang2pix_ring, antimeridian_crossing_lat,
-    apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_choropleth,
-    apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh,
-    apply_datashade_categorical, apply_datashade_categorical_at, apply_datashade_lines,
-    apply_datashade_lines_at, apply_datashade_points, apply_datashade_points_at,
-    apply_drape_terrain, apply_fixed_points, apply_forest, apply_geo_mesh, apply_geo_mesh_rings,
-    apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar, apply_geo_trimesh,
-    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
-    apply_healpix, apply_hillshade, apply_json_patch, apply_json_patch_spec, apply_json_patch_str,
+    ViolinSide, VolcanoConfig, WcsSpec, YRangeTracker, add_bivariate_legend_inset,
+    add_curved_arrow, add_cyclic_1d, add_cyclic_2d, add_rounded_rect, aggregate_categorical_points,
+    aggregate_lines, aggregate_points, ang2pix, ang2pix_nest, ang2pix_ring,
+    antimeridian_crossing_lat, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bivariate_choropleth, apply_bland_altman,
+    apply_card, apply_cartogram, apply_chord, apply_choropleth, apply_country_bivariate_choropleth,
+    apply_country_cartogram, apply_country_choropleth, apply_curved_quiver,
+    apply_curvilinear_quadmesh, apply_datashade_categorical, apply_datashade_categorical_at,
+    apply_datashade_lines, apply_datashade_lines_at, apply_datashade_points,
+    apply_datashade_points_at, apply_drape_terrain, apply_fixed_points, apply_forest,
+    apply_geo_inset_zoom, apply_geo_mesh, apply_geo_mesh_rings, apply_geo_raster,
+    apply_geo_rgba_raster, apply_geo_scalebar, apply_geo_trimesh,
+    apply_geojson_bivariate_choropleth, apply_geojson_cartogram, apply_geojson_choropleth,
+    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_healpix,
+    apply_hillshade, apply_json_patch, apply_json_patch_spec, apply_json_patch_str,
     apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
     apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
     apply_treemap, apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice,
     bilinear_sample, blend_rgba, build_barb_geometry, cartesian_to_barycentric,
     cartesian_to_barycentric_slice, centers_to_corners_2d, collect_axes_obstacles, compose_grid,
     compose_h, compose_specs, compose_v, compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical, compute_curved_quiver, compute_dodged_positions,
-    compute_geo_streamlines, compute_hillshade, compute_sankey_layout, decompose_wind_barb,
-    detect_enclosed_pole, downsample_ring_into, figure_spec_json_schema, h3_hex_ring,
-    healpix_cell_polygons, horn_gradient, is_dark_theme, is_open_cyclic_lon, nest2ring, norm_pdf,
-    norm_ppf, normalize_lon_180, normalize_lon_360, normalize_lon_relative, npix_to_nside,
-    nside_is_valid, nside_to_npix, parse_json_pointer, parse_stream_color, pix_boundaries, pix2ang,
-    pix2ang_nest, pix2ang_ring, place_labels_2d, prepare_geo_grid_1d, prepare_geo_quadmesh_strips,
-    prepare_polygon_for_projection, project_curvilinear_quad, project_spherical_cell,
-    projected_polygon_area, projection_has_meridian_cut, projection_tangent_basis,
-    quad_is_valid_projected, rasterize_healpix_map, reproject_rgba_raster,
-    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
-    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, resolve_barb_flip, ring2nest,
-    rounded_rect_points, shade_elevation_rgba, shade_grid, shade_grid_with_options,
-    source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
-    split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic, squarify_treemap,
-    strip_artificial_pole_cut, transform_vector, transform_vectors, tri_mesh_to_cells,
-    try_extract_rectilinear_1d, try_shade_grid, validate_figure_spec_json,
+    compute_beeswarm_offsets_elliptical, compute_bivariate_bins, compute_curved_quiver,
+    compute_dodged_positions, compute_geo_streamlines, compute_hillshade, compute_sankey_layout,
+    decompose_wind_barb, detect_enclosed_pole, downsample_ring_into, figure_spec_json_schema,
+    h3_hex_ring, healpix_cell_polygons, horn_gradient, is_dark_theme, is_open_cyclic_lon,
+    nest2ring, norm_pdf, norm_ppf, normalize_lon_180, normalize_lon_360, normalize_lon_relative,
+    npix_to_nside, nside_is_valid, nside_to_npix, parse_json_pointer, parse_stream_color,
+    pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring, place_labels_2d, prepare_geo_grid_1d,
+    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_curvilinear_quad,
+    project_spherical_cell, projected_polygon_area, projection_has_meridian_cut,
+    projection_tangent_basis, quad_is_valid_projected, rasterize_healpix_map,
+    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
+    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
+    resolve_barb_flip, ring2nest, rounded_rect_points, sample_geo_roi_polygon,
+    shade_elevation_rgba, shade_grid, shade_grid_with_options, solve_contiguous_cartogram,
+    solve_dorling_layout, source_raster_wgs84_bounds, spherical_point_in_polygon,
+    split_polygon_antimeridian, split_polygon_geodesic, split_polyline_antimeridian,
+    split_polyline_geodesic, squarify_treemap, strip_artificial_pole_cut, transform_vector,
+    transform_vectors, tri_mesh_to_cells, try_extract_rectilinear_1d, try_shade_grid,
+    validate_figure_spec_json,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -1720,6 +1727,101 @@ mod tests {
         let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
         assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
         assert!(png_cpu.len() > 1000);
+    }
+
+    #[test]
+    fn geo_bivariate_cartogram_inset_zoom_and_formats_export() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(11.0, 4.8);
+
+        // Subplot 0: Bivariate 3x3 country choropleth + diamond legend + Europe inset zoom
+        {
+            let mut ax0 = fig.axes(0);
+            ax0.geo(GeoProjection::Robinson);
+            let bres = ax0
+                .bivariate_choropleth_countries(
+                    &[
+                        ("USA", 85.0, 90.0),
+                        ("FRA", 75.0, 82.0),
+                        ("DEU", 80.0, 86.0),
+                        ("BRA", 42.0, 50.0),
+                        ("IND", 22.0, 35.0),
+                        ("CHN", 60.0, 68.0),
+                        ("JPN", 88.0, 95.0),
+                    ],
+                    &BivariateChoroplethConfig {
+                        n_bins: 3,
+                        palette: BivariatePalette::StevensBluePink,
+                        legend_shape: BivariateLegendShape::Diamond,
+                        x_label: "Income".to_string(),
+                        y_label: "Education".to_string(),
+                        ..BivariateChoroplethConfig::default()
+                    },
+                )
+                .expect("bivariate_choropleth_countries");
+            assert_eq!(bres.n_bins, 3);
+            let inset_id = ax0
+                .geo_inset_zoom(&GeoInsetZoomConfig {
+                    title: Some("Europe".to_string()),
+                    ..GeoInsetZoomConfig::new([-12.0, 30.0, 35.0, 62.0], [0.66, 0.04, 0.30, 0.34])
+                })
+                .expect("geo_inset_zoom");
+            assert!(inset_id > 0);
+            ax0.title("Bivariate Choropleth & Regional Zoom");
+        }
+
+        // Subplot 1: TopoJSON Dorling cartogram
+        {
+            let topo = r#"{
+                "type": "Topology",
+                "transform": {"scale": [0.1, 0.1], "translate": [0.0, 40.0]},
+                "arcs": [
+                    [[0, 0], [100, 0]],
+                    [[100, 0], [0, 100]],
+                    [[100, 100], [-100, 0], [0, -100]],
+                    [[100, 0], [100, 0], [0, 100], [-100, 0]]
+                ],
+                "objects": {
+                    "regions": {
+                        "type": "GeometryCollection",
+                        "geometries": [
+                            {"type": "Polygon", "id": "W", "properties": {"pop": 40.0}, "arcs": [[0, 1, 2]]},
+                            {"type": "Polygon", "id": "E", "properties": {"pop": 160.0}, "arcs": [[3, -2]]}
+                        ]
+                    }
+                }
+            }"#;
+            let mut ax1 = fig.axes(1);
+            let cres = ax1
+                .cartogram_geojson(
+                    topo,
+                    "pop",
+                    None,
+                    None,
+                    &CartogramConfig {
+                        kind: CartogramKind::Dorling,
+                        ..CartogramConfig::default()
+                    },
+                )
+                .expect("cartogram_geojson on TopoJSON");
+            assert_eq!(cres.circles.len(), 2);
+            assert!(cres.max_overlap <= 1e-6);
+            ax1.title("TopoJSON Dorling Cartogram");
+        }
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(!svg.contains("NaN"));
+        assert!(svg.contains("Income"));
+        assert!(svg.contains("Education"));
+        assert!(svg.contains("Europe"));
+        assert!(svg.contains("<line "));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 
     #[test]
