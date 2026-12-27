@@ -183,8 +183,7 @@ pub fn compute_histogram(
     HistogramResult { edges, counts }
 }
 
-pub fn compute_box_stats(values: &[f64]) -> BoxStats {
-    let sorted = clean_sorted(values);
+fn box_stats_sorted(sorted: &[f64]) -> BoxStats {
     if sorted.is_empty() {
         return BoxStats {
             min_whisker: 0.0,
@@ -197,9 +196,9 @@ pub fn compute_box_stats(values: &[f64]) -> BoxStats {
         };
     }
 
-    let q1 = percentile_sorted(&sorted, 0.25);
-    let median = percentile_sorted(&sorted, 0.50);
-    let q3 = percentile_sorted(&sorted, 0.75);
+    let q1 = percentile_sorted(sorted, 0.25);
+    let median = percentile_sorted(sorted, 0.50);
+    let q3 = percentile_sorted(sorted, 0.75);
     let iqr = q3 - q1;
     let lo_fence = q1 - 1.5 * iqr;
     let hi_fence = q3 + 1.5 * iqr;
@@ -234,8 +233,12 @@ pub fn compute_box_stats(values: &[f64]) -> BoxStats {
     }
 }
 
-pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
+pub fn compute_box_stats(values: &[f64]) -> BoxStats {
     let sorted = clean_sorted(values);
+    box_stats_sorted(&sorted)
+}
+
+fn kde_sorted(sorted: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     if sorted.is_empty() || n_points == 0 {
         return (Vec::new(), Vec::new());
     }
@@ -258,8 +261,8 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
         0.0
     };
 
-    let q1 = percentile_sorted(&sorted, 0.25);
-    let q3 = percentile_sorted(&sorted, 0.75);
+    let q1 = percentile_sorted(sorted, 0.25);
+    let q3 = percentile_sorted(sorted, 0.75);
     let iqr = q3 - q1;
 
     let scale = if iqr > 0.0 && std > 0.0 {
@@ -299,7 +302,7 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     let mut density = Vec::with_capacity(n_points);
     for &gx in &grid {
         let mut sum = 0.0;
-        for &v in &sorted {
+        for &v in sorted {
             let u = (gx - v) * inv_h;
             sum += (-0.5 * u * u).exp();
         }
@@ -309,9 +312,18 @@ pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
     (grid, density)
 }
 
+pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
+    if n_points == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let sorted = clean_sorted(values);
+    kde_sorted(&sorted, n_points)
+}
+
 pub fn compute_violin_stats(values: &[f64], n_points: usize) -> ViolinStats {
-    let (grid, density) = compute_kde(values, n_points);
-    let box_stats = compute_box_stats(values);
+    let sorted = clean_sorted(values);
+    let (grid, density) = kde_sorted(&sorted, n_points);
+    let box_stats = box_stats_sorted(&sorted);
     ViolinStats {
         grid,
         density,
@@ -2473,5 +2485,33 @@ mod tests {
         assert!(
             compute_streamlines(&[0.0, 1.0], &coords, &full_grid, &full_grid, 3, 3, 1.0).is_empty()
         );
+    }
+
+    #[test]
+    fn violin_stats_matches_separate_kde_and_box_stats_across_edge_cases() {
+        let cases: &[(&[f64], usize)] = &[
+            (&[], 64),
+            (&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY], 32),
+            (&[4.25, 4.25, 4.25, f64::NAN], 16),
+            (&[7.0], 1),
+            (&[20.0, 1.0, 5.0, 3.0, 7.0, 2.0, 6.0, 4.0, f64::NAN], 0),
+            (&[20.0, 1.0, 5.0, 3.0, 7.0, 2.0, 6.0, 4.0, -15.0], 64),
+        ];
+
+        for &(vals, n_points) in cases {
+            let v = compute_violin_stats(vals, n_points);
+            let (grid, density) = compute_kde(vals, n_points);
+            let box_stats = compute_box_stats(vals);
+            assert_eq!(v.grid, grid);
+            assert_eq!(v.density, density);
+            assert_eq!(v.box_stats, box_stats);
+        }
+
+        // Verify zero sample count still computes full quartiles and fliers.
+        let v0 = compute_violin_stats(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 20.0], 0);
+        assert!(v0.grid.is_empty());
+        assert!(v0.density.is_empty());
+        assert_eq!(v0.box_stats.fliers, vec![20.0]);
+        assert!((v0.box_stats.median - 4.5).abs() < 1e-12);
     }
 }
