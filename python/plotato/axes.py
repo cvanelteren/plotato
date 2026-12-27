@@ -352,6 +352,7 @@ class Axes(_AxesMixinBase):
         self._xaxis_transform_proxy: _AxesTransformProxy | None = None
         self._yaxis_transform_proxy: _AxesTransformProxy | None = None
         self._insets: list[Axes] = []
+        self._twins: list[Axes] = []
         self._is_inset: bool = False
         self._call_cycle_state: tuple[Any, int] | None = None
         self._wcs_frame: str | None = None
@@ -1180,33 +1181,9 @@ class Axes(_AxesMixinBase):
     def _find_ax_spec_in_doc(
         spec_doc: dict[str, Any], ax_id: int
     ) -> dict[str, Any] | None:
-        def _walk(ax_dict: dict[str, Any]) -> dict[str, Any] | None:
-            if int(ax_dict.get("id", -1)) == ax_id:
-                return ax_dict
-            for tw_k in ("twin_x", "twin_y"):
-                tw = ax_dict.get(tw_k)
-                if isinstance(tw, dict):
-                    found = _walk(tw)
-                    if found is not None:
-                        return found
-            for pan in ax_dict.get("panels", ()):
-                if isinstance(pan, dict) and isinstance(pan.get("axes"), dict):
-                    found = _walk(pan["axes"])
-                    if found is not None:
-                        return found
-            for ins in ax_dict.get("insets", ()):
-                if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
-                    found = _walk(ins["axes"])
-                    if found is not None:
-                        return found
-            return None
+        from ._spec_tree import find_axes_spec
 
-        for ax_d in spec_doc.get("axes", ()):
-            if isinstance(ax_d, dict):
-                found = _walk(ax_d)
-                if found is not None:
-                    return found
-        return None
+        return find_axes_spec(spec_doc, ax_id)
 
     def _current_series_count(self) -> int:
         try:

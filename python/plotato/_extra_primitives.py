@@ -465,42 +465,14 @@ def bar_label(
 
 
 def _find_axes_series_in_json(ax: Any) -> list[dict[str, Any]]:
+    from ._spec_tree import find_axes_spec
+
     try:
         spec = json.loads(ax._handle.to_json())
     except Exception:
         return []
-
-    target_id = int(ax._id)
-
-    def _walk(entry: Mapping[str, Any]) -> list[dict[str, Any]] | None:
-        raw_id = entry.get("id", entry.get("axes_id", -1))
-        if int(raw_id) == target_id:
-            return list(entry.get("series", ()))
-        for key in ("panels", "insets"):
-            for child in entry.get(key, ()):
-                sub = child.get("axes", child) if isinstance(child, Mapping) else None
-                if isinstance(sub, Mapping):
-                    found = _walk(sub)
-                    if found is not None:
-                        return found
-        for key in ("twin_x", "twin_y"):
-            sub = entry.get(key)
-            if isinstance(sub, Mapping):
-                found = _walk(sub)
-                if found is not None:
-                    return found
-        for sub in entry.get("extra_twins") or ():
-            if isinstance(sub, Mapping):
-                found = _walk(sub)
-                if found is not None:
-                    return found
-        return None
-
-    for entry in spec.get("axes", ()):
-        found = _walk(entry)
-        if found is not None:
-            return found
-    return []
+    entry = find_axes_spec(spec, int(ax._id))
+    return list(entry.get("series", ())) if entry is not None else []
 
 
 def _contour_polylines(
