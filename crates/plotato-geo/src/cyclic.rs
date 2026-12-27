@@ -309,8 +309,7 @@ pub fn try_extract_rectilinear_1d(
         return None;
     }
     let mut x1 = Vec::with_capacity(ncols);
-    for c in 0..ncols {
-        let v = x[c];
+    for &v in &x[..ncols] {
         if !v.is_finite() {
             return None;
         }
@@ -324,11 +323,10 @@ pub fn try_extract_rectilinear_1d(
         }
         y1.push(v);
     }
-    for r in 0..nrows {
-        let yr = y1[r];
+    for (r, &yr) in y1.iter().enumerate() {
         let row_off = r * ncols;
-        for c in 0..ncols {
-            if (x[row_off + c] - x1[c]).abs() > 1e-7 || (y[row_off + c] - yr).abs() > 1e-7 {
+        for (c, &xc) in x1.iter().enumerate() {
+            if (x[row_off + c] - xc).abs() > 1e-7 || (y[row_off + c] - yr).abs() > 1e-7 {
                 return None;
             }
         }
@@ -549,12 +547,13 @@ pub fn prepare_geo_grid_1d(
     strips.sort_by(|a, b| a[0].0.total_cmp(&b[0].0));
     let mut merged: Vec<Vec<(f64, Vec<f64>)>> = Vec::with_capacity(strips.len());
     for strip in strips {
-        if let Some(prev) = merged.last_mut() {
-            let prev_end = prev.last().unwrap().0;
+        if let Some(prev) = merged.last_mut()
+            && let Some(&(prev_end, _)) = prev.last()
+        {
             let next_start = strip[0].0;
             if (next_start - prev_end).abs() <= 1e-4 {
                 for (u, vals) in strip.into_iter().skip(1) {
-                    if u > prev.last().unwrap().0 + 1e-7 {
+                    if prev.last().is_none_or(|&(last_u, _)| u > last_u + 1e-7) {
                         prev.push((u, vals));
                     }
                 }

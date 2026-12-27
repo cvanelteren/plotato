@@ -609,8 +609,10 @@ pub fn apply_drape_terrain(
     }
 
     let vertex_colors: Vec<Color> = rgba
-        .chunks_exact(4)
-        .map(|px| Color::from_rgba8(px[0], px[1], px[2], px[3]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r, g, b, a]| Color::from_rgba8(r, g, b, a))
         .collect();
 
     if matches!(ax.projection, AxesProjection::Cartesian2D) {

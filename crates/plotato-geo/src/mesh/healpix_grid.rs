@@ -528,18 +528,18 @@ fn within_domain(
             GeoProjection::NorthPolarStereo { .. }
             | GeoProjection::NorthPolarAeqd { .. }
             | GeoProjection::NorthPolarLaea { .. }
-            | GeoProjection::NorthPolarGnomonic { .. } => {
-                if lat < blat - EPS {
-                    return false;
-                }
+            | GeoProjection::NorthPolarGnomonic { .. }
+                if lat < blat - EPS =>
+            {
+                return false;
             }
             GeoProjection::SouthPolarStereo { .. }
             | GeoProjection::SouthPolarAeqd { .. }
             | GeoProjection::SouthPolarLaea { .. }
-            | GeoProjection::SouthPolarGnomonic { .. } => {
-                if lat > blat + EPS {
-                    return false;
-                }
+            | GeoProjection::SouthPolarGnomonic { .. }
+                if lat > blat + EPS =>
+            {
+                return false;
             }
             _ => {}
         }

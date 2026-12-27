@@ -209,7 +209,10 @@ fn split_polyline_antimeridian(pts: &[(f64, f64)]) -> Vec<Vec<(f64, f64)>> {
     let mut current: Vec<(f64, f64)> = vec![pts[0]];
 
     for &curr in &pts[1..] {
-        let prev = *current.last().unwrap();
+        let Some(&prev) = current.last() else {
+            current.push(curr);
+            continue;
+        };
         let dlon = curr.0 - prev.0;
         if dlon.abs() > 180.0 {
             if prev.0 > 0.0 && curr.0 < 0.0 {

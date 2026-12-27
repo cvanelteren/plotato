@@ -183,8 +183,8 @@ fn gaussian_solve<R: AsMut<[f64]>>(a: &mut [R], b: &mut [f64], rel_tol: f64) -> 
     }
     for row in (0..n).rev() {
         let mut rhs = b[row];
-        for col in (row + 1)..n {
-            rhs -= a[row].as_mut()[col] * b[col];
+        for (col, &bv) in b.iter().enumerate().take(n).skip(row + 1) {
+            rhs -= a[row].as_mut()[col] * bv;
         }
         let val = rhs / a[row].as_mut()[row];
         if !val.is_finite() {

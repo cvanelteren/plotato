@@ -246,7 +246,7 @@ fn spread_and_dynspread_dilate_isolated_point() {
     let s_fixed = shade_grid(&grid, &cmap, DatashadeHow::EqHist, 2, false, 1.0);
     let s_dyn = shade_grid(&grid, &cmap, DatashadeHow::EqHist, 0, true, 1.0);
 
-    let nonzero = |buf: &[u8]| buf.chunks_exact(4).filter(|p| p[3] > 0).count();
+    let nonzero = |buf: &[u8]| buf.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
     assert_eq!(nonzero(&s0.rgba), 1);
     assert!(nonzero(&s_fixed.rgba) >= 13);
     assert!(nonzero(&s_dyn.rgba) > 1);
@@ -452,9 +452,9 @@ fn round3_discrete_categorical_lut_and_recursive_nested_pruning() {
         colspan: 1,
     };
     let panel_id = spec.next_axes_id();
-    let mut panel_ax = crate::spec::AxesSpec::new(panel_id, cell0.clone());
+    let mut panel_ax = crate::spec::AxesSpec::new(panel_id, cell0);
     let inset_id = panel_id + 1;
-    let mut inset_ax = crate::spec::AxesSpec::new(inset_id, cell0.clone());
+    let mut inset_ax = crate::spec::AxesSpec::new(inset_id, cell0);
     let twin_id = inset_id + 1;
     let mut twin_ax = crate::spec::AxesSpec::new(twin_id, cell0);
 

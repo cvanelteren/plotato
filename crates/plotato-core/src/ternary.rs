@@ -151,6 +151,7 @@ fn fmt_tick(val: f64, scale: f64) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_line(
     axes: &mut AxesSpec,
     x: Vec<f64>,

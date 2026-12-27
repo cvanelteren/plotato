@@ -783,7 +783,7 @@ pub fn pack_bracket_levels(pairs: &[(f64, f64)]) -> Vec<usize> {
                     .any(|&(p_lo, p_hi)| lo < p_hi - eps && hi > p_lo + eps)
             })
             .map(|(t, _)| t + 1)
-            .last()
+            .next_back()
             .unwrap_or(0);
 
         let tier_idx = if let Some((t, placed)) =
@@ -1127,7 +1127,7 @@ pub fn apply_stat_brackets(
     let t_base = cfg
         .y_base
         .and_then(fwd_y)
-        .unwrap_or_else(|| t_max + base_frac * t_span);
+        .unwrap_or(t_max + base_frac * t_span);
 
     let line_color = cfg.color.unwrap_or(theme.label_color);
     let text_color = cfg.text_color.unwrap_or(line_color);
@@ -1172,7 +1172,7 @@ pub fn apply_stat_brackets(
                 let x_mid = (tx_lo.is_finite() && tx_hi.is_finite())
                     .then(|| scale_inverse(0.5 * (tx_lo + tx_hi), &xscale))
                     .filter(|v| v.is_finite())
-                    .unwrap_or_else(|| 0.5 * (x_lo + x_hi));
+                    .unwrap_or(0.5 * (x_lo + x_hi));
                 bio_push_text(
                     ax,
                     text.clone(),

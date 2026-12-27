@@ -347,7 +347,9 @@ fn split_polygon_impl(
             return Vec::new();
         }
         // Close the ribbon along the enclosed pole (`+90°` or `-90°`).
-        let end_u = ribbon.last().unwrap().0;
+        let Some(&(end_u, _)) = ribbon.last() else {
+            return Vec::new();
+        };
         let start_u = ribbon[0].0;
         ribbon.push((end_u, pole_lat));
         ribbon.push((start_u, pole_lat));

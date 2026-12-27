@@ -128,15 +128,12 @@ pub fn has_rich_mathtext(input: &str) -> bool {
     if !input.contains('$') || !input.contains('\\') {
         return false;
     }
-
     let bytes = input.as_bytes();
     let len = bytes.len();
     let mut i = 0;
-
     while i < len {
         if bytes[i] == b'\\' {
-            if i + 1 < len {
-                let next_ch = input[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = input.get(i + 1..).and_then(|t| t.chars().next()) {
                 i += 1 + next_ch.len_utf8();
             } else {
                 i += 1;
@@ -162,10 +159,8 @@ pub fn has_rich_mathtext(input: &str) -> bool {
                 continue;
             }
         }
-        let ch = input[i..].chars().next().unwrap();
-        i += ch.len_utf8();
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
     }
-
     false
 }
 
@@ -407,11 +402,11 @@ impl<'a> RichParser<'a> {
 
             if ch == '{' {
                 self.next_char();
-                let (inner, _) = self.parse_seq(StopCond::Brace, style, auto_italic, None);
+                let (mut inner, _) = self.parse_seq(StopCond::Brace, style, auto_italic, None);
                 if !inner.is_empty() {
                     maybe_push_space(&mut nodes, &mut pending_space, style);
                     nodes.push(if inner.len() == 1 {
-                        inner.into_iter().next().unwrap()
+                        inner.pop().unwrap_or_else(|| MathNode::Row(Vec::new()))
                     } else {
                         MathNode::Row(inner)
                     });
@@ -1019,7 +1014,7 @@ impl<'a> RichParser<'a> {
 
 fn collapse_nodes(mut nodes: Vec<MathNode>) -> MathNode {
     if nodes.len() == 1 {
-        nodes.pop().unwrap()
+        nodes.pop().unwrap_or_else(|| MathNode::Row(Vec::new()))
     } else {
         MathNode::Row(nodes)
     }
@@ -1055,14 +1050,16 @@ fn attach_script(nodes: &mut Vec<MathNode>, is_sup: bool, arg: MathNode) {
         }
     }
     let base = match nodes.pop() {
-        Some(MathNode::Text { mut text, style }) if text.chars().count() > 1 => {
-            let last_ch = text.pop().unwrap();
-            nodes.push(MathNode::Text { text, style });
-            MathNode::Text {
-                text: last_ch.to_string(),
-                style,
+        Some(MathNode::Text { mut text, style }) if text.chars().count() > 1 => match text.pop() {
+            Some(last_ch) => {
+                nodes.push(MathNode::Text { text, style });
+                MathNode::Text {
+                    text: last_ch.to_string(),
+                    style,
+                }
             }
-        }
+            None => MathNode::Text { text, style },
+        },
         Some(n) => n,
         None => MathNode::Row(Vec::new()),
     };
@@ -1190,9 +1187,12 @@ fn parse_line_nodes(line: &str, base_style: MathFontStyle) -> Vec<MathNode> {
             continue;
         }
 
-        let ch = line[i..].chars().next().unwrap();
-        push_text_char(&mut nodes, ch, base_style);
-        i += ch.len_utf8();
+        if let Some(ch) = line[i..].chars().next() {
+            push_text_char(&mut nodes, ch, base_style);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
     }
 
     nodes

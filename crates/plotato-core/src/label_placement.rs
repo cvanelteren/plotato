@@ -140,6 +140,7 @@ struct BoxProjector<'a> {
 }
 
 impl<'a> BoxProjector<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         x_bounds: (f64, f64),
         y_bounds: (f64, f64),
@@ -323,7 +324,6 @@ fn build_obstacle_points_pt(
     for b in boxes {
         pts.push((b.anchor_px, b.anchor_py));
     }
-
     if obstacles.is_empty() {
         return pts;
     }
@@ -370,7 +370,7 @@ fn build_obstacle_points_pt(
 /// Core internal solver operating in plot-box points, returning both the resolved
 /// [`PlacedLabel`] entries and their corresponding boxes (guaranteed 1-to-1;
 /// unprojectable or non-finite anchors are filtered out before placement).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn solve_boxes_2d(
     labels: &[LabelPlacementInput],
     obstacles: &[(f64, f64)],
@@ -1203,6 +1203,7 @@ mod tests {
     use super::*;
     use crate::spec::GridCell;
 
+    #[allow(clippy::too_many_arguments)]
     fn count_aabb_overlaps(
         placed: &[PlacedLabel],
         x_bounds: (f64, f64),

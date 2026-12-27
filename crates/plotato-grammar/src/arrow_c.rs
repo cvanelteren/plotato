@@ -705,15 +705,15 @@ impl Table {
                     batch.n_children
                 )));
             }
-            for c in 0..n_cols {
+            for (c, builder) in builders.iter_mut().enumerate().take(n_cols) {
                 let child_schema = unsafe { &*(*schema.children.add(c)) };
                 let child_array = unsafe { &*(*batch.children.add(c)) };
-                unsafe { builders[c].append_array(child_schema, child_array)? };
+                unsafe { builder.append_array(child_schema, child_array)? };
             }
         }
 
         let mut table = Table::new();
-        for (name, builder) in names.into_iter().zip(builders.into_iter()) {
+        for (name, builder) in names.into_iter().zip(builders) {
             table.add_column(name, builder.finish())?;
         }
         Ok(table)

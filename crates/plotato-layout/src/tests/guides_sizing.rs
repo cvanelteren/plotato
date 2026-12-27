@@ -1145,7 +1145,7 @@ fn tufte_spine_bounds_clip_ticks_and_preserve_data_limits() {
         al.x_ticks
             .minor
             .iter()
-            .all(|&v| v >= 2.0 - 1e-9 && v <= 8.0 + 1e-9)
+            .all(|v| ((2.0 - 1e-9)..=(8.0 + 1e-9)).contains(v))
     );
     assert!(!al.y_ticks.major.is_empty());
     assert!(
@@ -1158,7 +1158,7 @@ fn tufte_spine_bounds_clip_ticks_and_preserve_data_limits() {
         al.y_ticks
             .minor
             .iter()
-            .all(|&v| v >= 0.0 - 1e-9 && v <= 10.0 + 1e-9)
+            .all(|v| ((0.0 - 1e-9)..=(10.0 + 1e-9)).contains(v))
     );
 }
 

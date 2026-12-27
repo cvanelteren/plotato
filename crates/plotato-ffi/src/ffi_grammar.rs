@@ -203,6 +203,10 @@ unsafe fn table_from_ffi_columns(
 ///
 /// Pass `columns = NULL, n_columns = 0` when the JSON spec embeds an inline `"data"` object.
 /// Release the returned handle with [`plotato_figure_free`]. Returns `NULL` on error.
+///
+/// # Safety
+/// - Any non-null C string pointer (`spec_json`) must point to a valid NUL-terminated UTF-8 string.
+/// - Any non-null input slice pointer (`columns`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_grammar_build_figure(
     spec_json: *const c_char,
@@ -224,6 +228,10 @@ pub unsafe extern "C" fn plotato_grammar_build_figure(
 ///
 /// Pass `format = NULL` to default to `"svg"`, and `dpi == 0.0` to use the figure's DPI.
 /// Release the returned buffer with [`plotato_free_buffer`].
+///
+/// # Safety
+/// - Any non-null C string pointer (`spec_json`, `format`) must point to a valid NUL-terminated UTF-8 string.
+/// - Any non-null input slice pointer (`columns`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_grammar_spec(
     spec_json: *const c_char,

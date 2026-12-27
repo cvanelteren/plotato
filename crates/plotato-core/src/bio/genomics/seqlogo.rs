@@ -268,7 +268,7 @@ pub fn compute_seqlogo_heights(
 
 #[inline]
 fn poly(coords: &[f64]) -> Vec<[f64; 2]> {
-    coords.chunks_exact(2).map(|c| [c[0], c[1]]).collect()
+    coords.as_chunks::<2>().0.to_vec()
 }
 
 #[inline]

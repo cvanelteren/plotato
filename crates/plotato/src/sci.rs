@@ -88,10 +88,9 @@ pub fn available_journals() -> &'static [&'static str] {
     JournalPreset::available_names()
 }
 
-fn find_axes_layout_geometry(
-    axes: &[AxesLayout],
-    target_id: usize,
-) -> Option<(Rect, (f64, f64), (f64, f64))> {
+type AxesLayoutGeom = (Rect, (f64, f64), (f64, f64));
+
+fn find_axes_layout_geometry(axes: &[AxesLayout], target_id: usize) -> Option<AxesLayoutGeom> {
     for al in axes {
         if al.axes_id == target_id {
             return Some((al.plot_box, al.x_bounds, al.y_bounds));
@@ -2337,13 +2336,13 @@ mod tests {
         fig.axes(1)
             .stereonet_grid(&StereonetConfig::default())
             .stereonet_planes(
-                &[30.0, 145.0],
-                &[45.0, 60.0],
+                [30.0, 145.0],
+                [45.0, 60.0],
                 &StereonetPlanesConfig::default(),
             )
             .stereonet_poles(
-                &[120.0, 235.0],
-                &[45.0, 30.0],
+                [120.0, 235.0],
+                [45.0, 30.0],
                 &StereonetPolesConfig::default(),
             )
             .title("Stereonet");
@@ -2351,8 +2350,8 @@ mod tests {
         fig.axes(2)
             .smith_grid(&SmithConfig::default())
             .smith_impedance(
-                &[25.0, 50.0, 75.0],
-                &[-25.0, 0.0, 30.0],
+                [25.0, 50.0, 75.0],
+                [-25.0, 0.0, 30.0],
                 50.0,
                 &SmithImpedanceConfig::default(),
             )
@@ -2415,7 +2414,7 @@ mod tests {
         let cur = [-1.0, 0.5, 5.0, 2.0, -3.5, -2.0, -1.2];
         let cv = fig
             .axes(1)
-            .cyclic_voltammetry(&pot, &cur, &CyclicVoltammetryConfig::default())
+            .cyclic_voltammetry(pot, cur, &CyclicVoltammetryConfig::default())
             .expect("cv");
         assert!(cv.anodic_peak.is_some());
 

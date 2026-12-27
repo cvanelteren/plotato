@@ -220,19 +220,17 @@ impl CachedFontMetrics {
         let ascender = face.ascender() as f64 * inv_upem;
         let descender = face.descender() as f64 * inv_upem;
         let line_gap = face.line_gap() as f64 * inv_upem;
-
         let mut ascii_advances = [-1.0_f64; 128];
         let mut ascii_gids = [0_u16; 128];
         for code in 0u8..128u8 {
             let ch = code as char;
-            if let Some(gid) = face.glyph_index(ch) {
-                if let Some(adv) = face.glyph_hor_advance(gid) {
-                    ascii_advances[code as usize] = adv as f64 * inv_upem;
-                    ascii_gids[code as usize] = gid.0;
-                }
+            if let Some(gid) = face.glyph_index(ch)
+                && let Some(adv) = face.glyph_hor_advance(gid)
+            {
+                ascii_advances[code as usize] = adv as f64 * inv_upem;
+                ascii_gids[code as usize] = gid.0;
             }
         }
-
         let has_kern_table = face.tables().kern.is_some_and(|kern| {
             kern.subtables
                 .into_iter()
@@ -388,10 +386,11 @@ fn kern_pair_units(face: &ttf_parser::Face<'_>, left_gid: u16, right_gid: u16) -
     let lg = ttf_parser::GlyphId(left_gid);
     let rg = ttf_parser::GlyphId(right_gid);
     for sub in kern.subtables {
-        if sub.horizontal && !sub.variable {
-            if let Some(val) = sub.glyphs_kerning(lg, rg) {
-                return val;
-            }
+        if sub.horizontal
+            && !sub.variable
+            && let Some(val) = sub.glyphs_kerning(lg, rg)
+        {
+            return val;
         }
     }
     0
@@ -547,10 +546,11 @@ fn query_family_metrics(
         }
         let style_ok = face.style == style
             || (style == fontdb::Style::Italic && face.style == fontdb::Style::Oblique);
-        if style_ok && face.weight == weight {
-            if let Some(m) = try_load_metrics_from_db(db, face.id) {
-                return Some(m);
-            }
+        if style_ok
+            && face.weight == weight
+            && let Some(m) = try_load_metrics_from_db(db, face.id)
+        {
+            return Some(m);
         }
         if fallback_style_match.is_none() && style_ok {
             fallback_style_match = Some(face.id);
