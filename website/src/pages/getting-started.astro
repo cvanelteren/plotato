@@ -194,7 +194,8 @@ int main(void) {
 <DocsLayout
   title="Getting started"
   seoTitle="Install Plotato (pip install plotato) | Fast Matplotlib Alternative"
-  description="Install Plotato via pip, cargo, or Julia Pkg and switch from Matplotlib with import plotato as plt. Export PNG (wgpu GPU or 14 ms CPU), SVG, PDF, Typst, and interactive HTML."
+  description="Install Plotato via pip, cargo, or Julia Pkg and switch from Matplotlib with import plotato as plt. Export PNG (wgpu GPU or CPU), SVG, PDF, Typst, and interactive HTML."
+  lead="Install via pip, cargo, or Julia Pkg, switch from Matplotlib with import plotato as plt, and export to PNG, SVG, PDF, Typst, or HTML."
   keywords="pip install plotato, install plotato, fast matplotlib alternative, cargo add plotato, julia plotting, ultraplot python"
   section="Start"
   tone="start"
@@ -220,10 +221,10 @@ int main(void) {
     Here, <code>loc="r"</code> puts the colorbar to the right of the contour map.
   </p>
   <p>
-    You can pass NumPy arrays, Python <code>datetime</code> values, or DataFrame columns directly to{" "}
+    Pass NumPy arrays, Python <code>datetime</code> values, or DataFrame columns directly to{" "}
     <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and <code>imshow()</code>.
-    PyO3 lets Rust read numeric arrays without copying data into Python lists. For pandas workflows,
-    set <code>pd.options.plotting.backend = "plotato"</code> and call <code>df.plot()</code>.
+    PyO3 reads numeric buffers without copying into Python lists. For pandas, set{" "}
+    <code>pd.options.plotting.backend = "plotato"</code> and call <code>df.plot()</code>.
   </p>
   <p>
     Geo axes also support <code>barbs()</code>, <code>streamplot()</code>, <code>fill_between()</code>,{" "}

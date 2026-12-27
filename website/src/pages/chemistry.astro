@@ -234,25 +234,39 @@ fig_tern.save("chem_ternary_tie_line.svg")`;
   title="Chemistry & spectroscopy"
   seoTitle="NMR, FT-IR, MS/MS, Cyclic Voltammetry & Energy Diagrams in Python"
   description="Plot 1H NMR with integrals and J-trees, split-scale FT-IR, MS/MS mirror spectra, IUPAC/US cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius kinetics, reaction energy diagrams, 2D molecules, and \ce{...} formulas in pure Rust."
-  ogImage="/images/showcase_chemistry.png"
-  ogImageAlt="Plotato chemistry showcase: reaction energy diagram, 1H NMR, split-scale FT-IR, MS/MS mirror plot, cyclic voltammetry, and EIS Nyquist with caffeine inset"
+  lead="Chemical formulas (\ce{...}), reaction energy diagrams, NMR, split-scale FT-IR, MS/MS mirror plots, cyclic voltammetry, Nyquist, Bode, Arrhenius, and 2D molecules in Rust."
+  ogImage="/images/showcase/chemistry-electrochem.png"
+  ogImageAlt="Two-panel chemistry and electrochemistry figure showing a catalytic reaction coordinate energy diagram with 2D molecular inset and a cyclic voltammogram rendered at 240 DPI by Plotato"
   keywords="nmr plot python, ftir spectrum python, ms mirror plot python, cyclic voltammetry python, nyquist bode eis python, reaction energy diagram python, mhchem python"
   section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/chemistry-electrochem")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/chemistry-electrochem.png")}
+        alt="Two-panel chemistry and electrochemistry figure showing a catalytic reaction coordinate energy diagram with 2D molecular inset and a cyclic voltammogram rendered by Plotato"
+        width="1584"
+        height="876"
+        loading="eager"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Catalytic reaction coordinate diagram with 2D structure inset alongside a cyclic voltammogram (240 DPI).</span>
+      <a href={withBase("/showcase/chemistry-electrochem")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <h2 id="overview">Pure-Rust chemistry primitives</h2>
   <p>
-    Plotato implements its chemistry functions in <code>plotato-core</code> and{" "}
-    <code>plotato-style</code>, with Python wrappers in <code>plotato.chem</code> and on{" "}
-    <code>Axes</code>. Each method writes standard <code>SeriesSpec</code>,{" "}
-    <code>PatchSpec</code>, and <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>.
-    SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML all render the same geometry.
-  </p>
-  <p>
-    Inputs accept NumPy arrays, Python sequences, pandas DataFrames, and Polars DataFrames.
-    Plotato handles <code>NaN</code>, <code>Inf</code>, and empty arrays without panics.
+    Plotato implements chemistry and spectroscopy helpers in <code>plotato-core</code> and{" "}
+    <code>plotato-style</code>, exposed in <code>plotato.chem</code> and on <code>Axes</code>.
+    Inputs accept NumPy arrays, Python sequences, pandas DataFrames, and Polars DataFrames, and
+    render identically across SVG, PDF, WGPU, CPU PNG, Typst, and HTML.
   </p>
 
   <div class="plt-table-wrap">
@@ -294,18 +308,18 @@ fig_tern.save("chem_ternary_tie_line.svg")`;
     </table>
   </div>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <img
-      src={withBase("/images/showcase_chemistry.png")}
-      alt="Plotato chemistry and spectroscopy suite: reaction coordinate energy diagram, 1H NMR spectrum, split-scale FT-IR transmittance, MS/MS mirror plot, cyclic voltammetry, and EIS Nyquist plot with caffeine molecule inset"
-      loading="lazy"
-      decoding="async"
-      class="plt-showcase-img"
-    />
-    <figcaption class="plt-showcase-caption">
-      Chemistry and spectroscopy plots: (a) reaction energy diagram, (b) <sup>1</sup>H NMR with
-      integrals, (c) split-scale FT-IR with band shading, (d) MS/MS mirror plot, (e) IUPAC cyclic
-      voltammogram, and (f) EIS Nyquist semicircle with a 2D caffeine inset.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase_chemistry.png")}
+        alt="Plotato chemistry and spectroscopy suite: reaction coordinate energy diagram, 1H NMR spectrum, split-scale FT-IR transmittance, MS/MS mirror plot, cyclic voltammetry, and EIS Nyquist plot with caffeine molecule inset"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Reaction energy diagram, <sup>1</sup>H NMR with integrals, split-scale FT-IR, MS/MS mirror plot, cyclic voltammogram, and EIS Nyquist with a 2D caffeine inset.</span>
     </figcaption>
   </figure>
 

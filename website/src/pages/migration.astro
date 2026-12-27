@@ -156,7 +156,7 @@ ax.axvline(dt.date(2025, 3, 1), color="red")`,
   {
     id: "geo",
     title: "proj=\"robin\" without Cartopy",
-    note: "plotato-geo bundles 42 projections and Natural Earth coastlines in Rust, with no GEOS, PROJ, or Shapely install.",
+    note: "plotato-geo bundles 51 projections and Natural Earth coastlines in Rust without GEOS, PROJ, or Shapely.",
     leftTitle: "Matplotlib + Cartopy",
     leftCode: `import cartopy.crs as ccrs
 import cartopy.feature as cfeature
@@ -331,7 +331,7 @@ const parityRows = [
   {
     area: "Geo, polar, 3D, Taylor, ternary, WCS",
     status: "Works identically",
-    notes: "42 map projections in plotato-geo (including Barbs, StreamPlot, FillBetween, TriContour, TriColor, and HexBin across SVG, PDF, and WGPU), polar (including ErrorBar, Stem, Contour, and Quiver across SVG, PDF, and WGPU), contourf(extend=...), 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
+    notes: "51 map projections in plotato-geo (including Barbs, StreamPlot, FillBetween, TriContour, TriColor, and HexBin across SVG, PDF, and WGPU), polar (including ErrorBar, Stem, Contour, and Quiver across SVG, PDF, and WGPU), contourf(extend=...), 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
   },
   {
     area: "Rust, Julia, and C99 ergonomics",
@@ -369,7 +369,8 @@ const parityRows = [
 <DocsLayout
   title="UltraPlot & Matplotlib migration"
   seoTitle="Switch from Matplotlib to Plotato | Fast Python Plotting in Rust"
-  description="Move slow Matplotlib, UltraPlot, and Cartopy scripts to Plotato with import plotato as plt. Compare code side by side, check feature parity, and use embed_matplotlib() for custom panels."
+  description="Move Matplotlib, UltraPlot, and Cartopy scripts to Plotato with import plotato as plt. Compare code side by side, check feature parity, and use embed_matplotlib() for custom panels."
+  lead="Replace import matplotlib.pyplot as plt with import plotato as plt. Side-by-side comparisons, parity table, and the Matplotlib escape hatch."
   keywords="fast matplotlib alternative, matplotlib slow, switch from matplotlib, ultraplot migration, cartopy replacement, embed_matplotlib, python plotting in rust"
   jsonLd={migrationFaqLd}
   section="Guide"
@@ -378,10 +379,9 @@ const parityRows = [
   wide={true}
 >
   <p>
-    In most Matplotlib and UltraPlot scripts, start by changing the import line to
-    <code>import plotato as plt</code> (or <code>import plotato as uplt</code>). The examples below
-    show where Plotato uses UltraPlot conventions and where Rust-native features replace extra
-    Python dependencies.
+    Change the import line to <code>import plotato as plt</code> (or{" "}
+    <code>import plotato as uplt</code>). The examples below compare Matplotlib and Plotato code
+    for common tasks.
   </p>
 
   <h2 id="side-by-side">Side-by-side examples</h2>

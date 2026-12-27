@@ -299,26 +299,40 @@ int main(void) {
   title="Dynamical systems"
   seoTitle="Bifurcation Diagrams & Phase Portraits in Python"
   description="Draw Strogatz-style pitchfork and saddle-node bifurcation diagrams, equilibrium stability markers, and arc-length arrowed 2D phase portraits in Python, Rust, Julia, and C99."
+  lead="Bifurcation branches, equilibrium stability markers, and arc-length arrowed 2D phase portraits in Python, Rust, Julia, and C99."
+  ogImage="/images/showcase/dynamical-systems.png"
+  ogImageAlt="Two-panel dynamical systems figure pairing a Duffing phase portrait with a 3D double-well potential energy surface rendered at 240 DPI by Plotato"
   keywords="bifurcation diagram python, phase portrait python, dynamical systems plotting, strogatz bifurcation plot, fixed points trajectory python"
   section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/dynamical-systems")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/dynamical-systems.png")}
+        alt="Two-panel dynamical systems and nonlinear physics figure pairing a phase portrait with streamlines and classified fixed points next to a depth-buffered 3D potential energy landscape rendered by Plotato"
+        width="1584"
+        height="876"
+        loading="eager"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Duffing phase portrait with classified equilibria alongside a depth-buffered 3D double-well potential (240 DPI).</span>
+      <a href={withBase("/showcase/dynamical-systems")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <h2 id="conventions">Strogatz-style conventions in Rust</h2>
   <p>
-    Plotato implements <code>bifurcation</code>, <code>fixed_points</code> (aliased as{" "}
-    <code>equilibria</code> in Python), and <code>trajectory</code> directly in{" "}
-    <code>plotato-core</code>. Each primitive compiles into standard <code>SeriesSpec</code>,{" "}
-    <code>PatchSpec</code>, and <code>AnnotationSpec</code> nodes. Because the geometry stays in
-    the shared spec layer, SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML embeds render
-    identically.
-  </p>
-  <p>
     <code>bifurcation</code> splits a curve at every stability change and inserts a shared midpoint
-    so solid and dashed segments meet with no gap. <code>trajectory</code> splits on{" "}
-    <code>NaN</code> breaks and spaces shaftless arrowheads by normalized arc length instead of
-    point index.
+    so solid and dashed segments meet without gaps. <code>fixed_points</code> (aliased as{" "}
+    <code>equilibria</code>) draws filled sinks, open sources, half-filled saddles, and diamond
+    bifurcation points. <code>trajectory</code> splits on <code>NaN</code> breaks and spaces
+    arrowheads by normalized arc length instead of point index.
   </p>
 
   <div class="plt-table-wrap">
@@ -403,18 +417,18 @@ int main(void) {
     −1/4 &lt; <em>r</em> &lt; 0. This overlap creates hysteresis.
   </p>
 
-  <figure class="plt-ds-plate plt-wide">
-    <img
-      src={withBase("/generated/dynamical_pitchfork.svg")}
-      alt="Side-by-side supercritical and subcritical pitchfork bifurcation diagrams rendered by Plotato"
-      loading="lazy"
-      decoding="async"
-      class="plt-ds-svg"
-    />
-    <figcaption class="plt-ds-caption">
-      <strong>Pitchfork normal forms:</strong> supercritical <em>ẋ</em> = <em>r</em><em>x</em> − <em>x</em><sup>3</sup>{" "}
-      (left) and subcritical <em>ẋ</em> = <em>r</em><em>x</em> + <em>x</em><sup>3</sup> − <em>x</em><sup>5</sup>{" "}
-      (right) with hysteresis and saddle-node fold points at <em>r</em> = −1/4.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/generated/dynamical_pitchfork.svg")}
+        alt="Side-by-side supercritical and subcritical pitchfork bifurcation diagrams rendered by Plotato"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Supercritical (left) and subcritical (right) pitchfork normal forms with fold points at <em>r</em> = −1/4.</span>
     </figcaption>
   </figure>
 
@@ -434,19 +448,18 @@ int main(void) {
     sources, and half-filled saddles above the curves.
   </p>
 
-  <figure class="plt-ds-plate plt-wide">
-    <img
-      src={withBase("/generated/dynamical_fold_phase.svg")}
-      alt="Saddle-node fold bifurcation diagram next to a 2D phase portrait with directional trajectories and equilibrium markers"
-      loading="lazy"
-      decoding="async"
-      class="plt-ds-svg"
-    />
-    <figcaption class="plt-ds-caption">
-      <strong>Fold bifurcation and 2D phase portrait:</strong> <em>ẋ</em> = <em>r</em> − <em>x</em><sup>2</sup>{" "}
-      with vertical 1D flow arrows and fold point <code>SN</code> at (0, 0) (left), paired with a
-      2D phase portrait built from <code>ax.trajectory(..., n_arrows=...)</code> and{" "}
-      <code>ax.fixed_points(...)</code> showing sinks, sources, and half-filled saddles (right).
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/generated/dynamical_fold_phase.svg")}
+        alt="Saddle-node fold bifurcation diagram next to a 2D phase portrait with directional trajectories and equilibrium markers"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Saddle-node fold bifurcation at (0, 0) with 1D flow arrows (left) and a 2D phase portrait with sinks, sources, and saddles (right).</span>
     </figcaption>
   </figure>
 
@@ -454,21 +467,16 @@ int main(void) {
 
   <h2 id="interactive">Live interactive bifurcation embed</h2>
   <p>
-    Call <code>fig.to_embed_html()</code> to export any bifurcation diagram or phase portrait as a
-    self-contained HTML fragment with scoped CSS and unique SVG IDs. On desktop, hover over
-    branches or equilibria to read coordinates, drag to pan, and scroll or box-select to zoom. On
-    touch screens, tap to inspect, drag to pan, pinch to zoom, double-tap to reset, or use the
-    touch-sized <code>+</code>/<code>−</code> zoom buttons. You can also tap or click legend entries
-    to toggle series and export SVG or PNG files directly.
+    <code>fig.to_embed_html()</code> exports any figure as a self-contained HTML fragment with
+    scoped CSS and unique SVG IDs. Hover or tap points to read coordinates, drag to pan, scroll or
+    pinch to zoom, toggle series in the legend, and export SVG or PNG.
   </p>
 
   <figure class="plt-embed-card plt-wide">
     <div class="plt-embed-stage" set:html={pitchforkEmbed} />
     <figcaption class="plt-ds-caption">
-      <strong>Live pitchfork embed:</strong> Rust generates this fragment with{" "}
-      <code>fig.to_embed_html()</code> and zero external script requests. Pinch, scroll, or tap{" "}
-      <code>+</code>/<code>−</code> to inspect the zero-gap transition midpoint, drag to pan, and
-      double-tap to reset.
+      Live HTML fragment generated by <code>fig.to_embed_html()</code> with no external scripts.
+      Scroll, pinch, or drag to inspect the transition midpoint; double-tap to reset.
     </figcaption>
   </figure>
 
