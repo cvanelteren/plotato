@@ -14,6 +14,10 @@
 //! - [`InputCrs::AlbersEqualArea`]: WGS84 ellipsoidal Albers Equal-Area Conic (e.g. `EPSG:5070` CONUS)
 //! - [`InputCrs::LambertConformalConic`]: WGS84 ellipsoidal LCC 1SP/2SP (e.g. `EPSG:2154`, `EPSG:3347`)
 //! - [`InputCrs::TransverseMercator`]: WGS84 ellipsoidal general Transverse Mercator (e.g. `EPSG:27700`)
+//! - [`InputCrs::RotatedPole`]: CF-Convention `rotated_latitude_longitude` (e.g. EURO-CORDEX)
+//! - [`InputCrs::Geostationary`]: WGS84 ellipsoidal GOES-R (`sweep_x = true`) & Meteosat SEVIRI (`sweep_x = false`)
+//! - [`InputCrs::EaseGrid2North`], [`InputCrs::EaseGrid2South`], [`InputCrs::EaseGrid2Global`]:
+//!   NSIDC EASE-Grid 2.0 (`EPSG:6931`, `EPSG:6932`, `EPSG:6933`)
 
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
@@ -117,6 +121,28 @@ pub enum InputCrs {
         false_easting: f64,
         false_northing: f64,
     },
+    /// CF-Convention rotated pole geographic CRS (`rotated_latitude_longitude`, e.g. EURO-CORDEX).
+    ///
+    /// Coordinates `(x, y)` are rotated longitude and rotated latitude `(rlon, rlat)` in degrees.
+    RotatedPole {
+        pole_lon_deg: f64,
+        pole_lat_deg: f64,
+        north_pole_lon_deg: f64,
+    },
+    /// WGS84 ellipsoidal Geostationary Satellite projection (GOES-R `sweep_x = true`, Meteosat SEVIRI `sweep_x = false`).
+    ///
+    /// Coordinates `(x, y)` are scanning-angle meters `height_m * angle_rad`.
+    Geostationary {
+        lon0_deg: f64,
+        height_m: f64,
+        sweep_x: bool,
+    },
+    /// NSIDC EASE-Grid 2.0 North (`EPSG:6931`, WGS84 ellipsoidal North Polar LAEA).
+    EaseGrid2North,
+    /// NSIDC EASE-Grid 2.0 South (`EPSG:6932`, WGS84 ellipsoidal South Polar LAEA).
+    EaseGrid2South,
+    /// NSIDC EASE-Grid 2.0 Global (`EPSG:6933`, WGS84 ellipsoidal Cylindrical Equal-Area, `lat_ts = 30°`).
+    EaseGrid2Global,
 }
 
 /// Precomputed Karney (2011) / Krüger 6th-order Transverse Mercator constants for WGS84.
@@ -338,6 +364,43 @@ impl InputCrs {
         false_northing: -100_000.0,
     };
 
+    /// EURO-CORDEX standard rotated-pole grid (`pole_lon = -162.0°`, `pole_lat = 39.25°`).
+    pub const EURO_CORDEX: Self = Self::RotatedPole {
+        pole_lon_deg: -162.0,
+        pole_lat_deg: 39.25,
+        north_pole_lon_deg: 0.0,
+    };
+
+    /// GOES-16 / GOES-East geostationary fixed grid (`lon0 = -75.0°`, `h = 35_786_023 m`, `sweep_x = true`).
+    pub const GOES_EAST: Self = Self::Geostationary {
+        lon0_deg: -75.0,
+        height_m: 35_786_023.0,
+        sweep_x: true,
+    };
+
+    /// GOES-18 / GOES-West geostationary fixed grid (`lon0 = -137.0°`, `h = 35_786_023 m`, `sweep_x = true`).
+    pub const GOES_WEST: Self = Self::Geostationary {
+        lon0_deg: -137.0,
+        height_m: 35_786_023.0,
+        sweep_x: true,
+    };
+
+    /// Meteosat SEVIRI geostationary fixed grid (`lon0 = 0.0°`, `h = 35_785_831 m`, `sweep_x = false`).
+    pub const METEOSAT_SEVIRI: Self = Self::Geostationary {
+        lon0_deg: 0.0,
+        height_m: 35_785_831.0,
+        sweep_x: false,
+    };
+
+    /// NSIDC EASE-Grid 2.0 North (`EPSG:6931`).
+    pub const EPSG_6931: Self = Self::EaseGrid2North;
+
+    /// NSIDC EASE-Grid 2.0 South (`EPSG:6932`).
+    pub const EPSG_6932: Self = Self::EaseGrid2South;
+
+    /// NSIDC EASE-Grid 2.0 Global (`EPSG:6933`).
+    pub const EPSG_6933: Self = Self::EaseGrid2Global;
+
     /// Construct a built-in [`InputCrs`] from an EPSG authority code.
     ///
     /// Returns `None` for unsupported/exotic EPSG codes so callers can fall back to `pyproj`
@@ -363,8 +426,21 @@ impl InputCrs {
             2154 => Some(Self::EPSG_2154),
             3347 => Some(Self::EPSG_3347),
             27700 => Some(Self::EPSG_27700),
+            6931 => Some(Self::EaseGrid2North),
+            6932 => Some(Self::EaseGrid2South),
+            6933 => Some(Self::EaseGrid2Global),
             _ => None,
         }
+    }
+
+    /// Parse a CF-Convention `grid_mapping` attribute dictionary into a built-in [`InputCrs`].
+    ///
+    /// Supports `rotated_latitude_longitude`, `geostationary`, `lambert_azimuthal_equal_area`,
+    /// `lambert_cylindrical_equal_area` (EASE-Grid 2.0 Global), `albers_conical_equal_area`,
+    /// `lambert_conformal_conic`, `transverse_mercator`, `polar_stereographic`, `mercator`
+    /// (spherical Web Mercator), and `latitude_longitude`.
+    pub fn from_cf_grid_mapping(mapping: &serde_json::Value) -> Option<Self> {
+        parse_cf_grid_mapping(mapping)
     }
 
     /// Parse an ESRI or OGC WKT1 / WKT2 CRS definition string into a built-in [`InputCrs`].
@@ -485,6 +561,41 @@ impl InputCrs {
             }
             return None;
         }
+        if let Some(rest) = trimmed
+            .strip_prefix("ROTATED_POLE:")
+            .or_else(|| trimmed.strip_prefix("rotated_pole:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 3 {
+                let crs = Self::RotatedPole {
+                    pole_lon_deg: parse_finite_f64(parts[0])?,
+                    pole_lat_deg: parse_finite_f64(parts[1])?,
+                    north_pole_lon_deg: parse_finite_f64(parts[2])?,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("GEOS:")
+            .or_else(|| trimmed.strip_prefix("geos:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 3 {
+                let sweep_x = match parts[0].trim().to_ascii_uppercase().as_str() {
+                    "X" => true,
+                    "Y" => false,
+                    _ => return None,
+                };
+                let crs = Self::Geostationary {
+                    lon0_deg: parse_finite_f64(parts[1])?,
+                    height_m: parse_finite_f64(parts[2])?,
+                    sweep_x,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
 
         // 2. WKT1 / WKT2 strings (contain `[` and `]`)
         if trimmed.contains('[') && trimmed.contains(']') {
@@ -527,6 +638,27 @@ impl InputCrs {
             "web_mercator" | "webmercator" | "web mercator" | "pseudo_mercator" | "mercator_3857"
         ) {
             return Some(Self::WebMercator);
+        }
+        if matches!(low.as_str(), "euro_cordex" | "euro-cordex") {
+            return Some(Self::EURO_CORDEX);
+        }
+        if matches!(
+            low.as_str(),
+            "ease2_north" | "ease_grid_2_north" | "ease_grid_2.0_north"
+        ) {
+            return Some(Self::EaseGrid2North);
+        }
+        if matches!(
+            low.as_str(),
+            "ease2_south" | "ease_grid_2_south" | "ease_grid_2.0_south"
+        ) {
+            return Some(Self::EaseGrid2South);
+        }
+        if matches!(
+            low.as_str(),
+            "ease2_global" | "ease_grid_2_global" | "ease_grid_2.0_global"
+        ) {
+            return Some(Self::EaseGrid2Global);
         }
 
         // Short UTM alias like "utm31n", "utm 31n", "utm_56s"
@@ -625,6 +757,20 @@ impl InputCrs {
                     && false_easting.is_finite()
                     && false_northing.is_finite()
             }
+            Self::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            } => {
+                pole_lon_deg.is_finite()
+                    && pole_lat_deg.is_finite()
+                    && pole_lat_deg.abs() <= 90.0
+                    && north_pole_lon_deg.is_finite()
+            }
+            Self::Geostationary {
+                lon0_deg, height_m, ..
+            } => lon0_deg.is_finite() && height_m.is_finite() && height_m > 0.0,
+            Self::EaseGrid2North | Self::EaseGrid2South | Self::EaseGrid2Global => true,
         }
     }
 
@@ -758,6 +904,24 @@ impl InputCrs {
                     )
                 }
             }
+            Self::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            } => {
+                format!("ROTATED_POLE:{pole_lon_deg:.9}:{pole_lat_deg:.9}:{north_pole_lon_deg:.9}")
+            }
+            Self::Geostationary {
+                lon0_deg,
+                height_m,
+                sweep_x,
+            } => {
+                let sweep = if sweep_x { 'X' } else { 'Y' };
+                format!("GEOS:{sweep}:{lon0_deg:.9}:{height_m:.6}")
+            }
+            Self::EaseGrid2North => "EPSG:6931".to_string(),
+            Self::EaseGrid2South => "EPSG:6932".to_string(),
+            Self::EaseGrid2Global => "EPSG:6933".to_string(),
         }
     }
 
@@ -841,6 +1005,29 @@ impl InputCrs {
                 canonical_f64_bits(false_easting).hash(hasher);
                 canonical_f64_bits(false_northing).hash(hasher);
             }
+            Self::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            } => {
+                8u8.hash(hasher);
+                canonical_f64_bits(pole_lon_deg).hash(hasher);
+                canonical_f64_bits(pole_lat_deg).hash(hasher);
+                canonical_f64_bits(north_pole_lon_deg).hash(hasher);
+            }
+            Self::Geostationary {
+                lon0_deg,
+                height_m,
+                sweep_x,
+            } => {
+                9u8.hash(hasher);
+                canonical_f64_bits(lon0_deg).hash(hasher);
+                canonical_f64_bits(height_m).hash(hasher);
+                sweep_x.hash(hasher);
+            }
+            Self::EaseGrid2North => 10u8.hash(hasher),
+            Self::EaseGrid2South => 11u8.hash(hasher),
+            Self::EaseGrid2Global => 12u8.hash(hasher),
         }
     }
 
@@ -925,6 +1112,25 @@ impl InputCrs {
                 false_easting,
                 false_northing,
             ),
+            Self::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            } => rotated_pole_forward(
+                lon_deg,
+                lat_c,
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            ),
+            Self::Geostationary {
+                lon0_deg,
+                height_m,
+                sweep_x,
+            } => geostationary_forward(lon_deg, lat_c, lon0_deg, height_m, sweep_x),
+            Self::EaseGrid2North => laea_forward(lon_deg, lat_c, 0.0, 90.0, 0.0, 0.0),
+            Self::EaseGrid2South => laea_forward(lon_deg, lat_c, 0.0, -90.0, 0.0, 0.0),
+            Self::EaseGrid2Global => ease_grid2_global_forward(lon_deg, lat_c),
         }
     }
 
@@ -998,6 +1204,19 @@ impl InputCrs {
                 false_easting,
                 false_northing,
             } => tmerc_inverse(x, y, lon0, lat0, k0, false_easting, false_northing),
+            Self::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            } => rotated_pole_inverse(x, y, pole_lon_deg, pole_lat_deg, north_pole_lon_deg),
+            Self::Geostationary {
+                lon0_deg,
+                height_m,
+                sweep_x,
+            } => geostationary_inverse(x, y, lon0_deg, height_m, sweep_x),
+            Self::EaseGrid2North => laea_inverse(x, y, 0.0, 90.0, 0.0, 0.0),
+            Self::EaseGrid2South => laea_inverse(x, y, 0.0, -90.0, 0.0, 0.0),
+            Self::EaseGrid2Global => ease_grid2_global_inverse(x, y),
         }
     }
 
@@ -1778,6 +1997,206 @@ fn polar_stereo_inverse(
     (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
 }
 
+/// CF-Convention rotated pole forward transform: standard WGS84 `(lon, lat)` -> rotated `(rlon, rlat)` degrees.
+///
+/// Matches CF `rotated_latitude_longitude` / PROJ `Pole rotation (netCDF CF convention)`.
+#[inline]
+fn rotated_pole_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    pole_lon_deg: f64,
+    pole_lat_deg: f64,
+    north_pole_lon_deg: f64,
+) -> Option<(f64, f64)> {
+    if !pole_lon_deg.is_finite()
+        || !pole_lat_deg.is_finite()
+        || pole_lat_deg.abs() > 90.0
+        || !north_pole_lon_deg.is_finite()
+    {
+        return None;
+    }
+    let phi = lat_deg.to_radians();
+    let phi_p = pole_lat_deg.to_radians();
+    let dlam = (lon_deg - pole_lon_deg).to_radians();
+    let (sin_phi, cos_phi) = phi.sin_cos();
+    let (sin_p, cos_p) = phi_p.sin_cos();
+    let (sin_dlam, cos_dlam) = dlam.sin_cos();
+
+    let xp = -sin_p * cos_phi * cos_dlam + cos_p * sin_phi;
+    let yp = -cos_phi * sin_dlam;
+    let zp = cos_p * cos_phi * cos_dlam + sin_p * sin_phi;
+
+    let rlon = wrap_lon_180(yp.atan2(xp).to_degrees() + north_pole_lon_deg);
+    let rlat = zp.atan2(xp.hypot(yp)).to_degrees();
+    (rlon.is_finite() && rlat.is_finite()).then_some((rlon, rlat))
+}
+
+/// CF-Convention rotated pole inverse transform: rotated `(rlon, rlat)` -> standard WGS84 `(lon, lat)` degrees.
+#[inline]
+fn rotated_pole_inverse(
+    rlon_deg: f64,
+    rlat_deg: f64,
+    pole_lon_deg: f64,
+    pole_lat_deg: f64,
+    north_pole_lon_deg: f64,
+) -> Option<(f64, f64)> {
+    if !pole_lon_deg.is_finite()
+        || !pole_lat_deg.is_finite()
+        || pole_lat_deg.abs() > 90.0
+        || !north_pole_lon_deg.is_finite()
+        || !(-90.0001..=90.0001).contains(&rlat_deg)
+    {
+        return None;
+    }
+    let rphi = rlat_deg.clamp(-90.0, 90.0).to_radians();
+    let rlam = (rlon_deg - north_pole_lon_deg).to_radians();
+    let phi_p = pole_lat_deg.to_radians();
+    let (sin_rphi, cos_rphi) = rphi.sin_cos();
+    let (sin_rlam, cos_rlam) = rlam.sin_cos();
+    let (sin_p, cos_p) = phi_p.sin_cos();
+
+    let xp = cos_rphi * cos_rlam;
+    let yp = cos_rphi * sin_rlam;
+    let zp = sin_rphi;
+
+    let xs = -sin_p * xp + cos_p * zp;
+    let ys = -yp;
+    let zs = cos_p * xp + sin_p * zp;
+
+    let lon = wrap_lon_180(pole_lon_deg + ys.atan2(xs).to_degrees());
+    let lat = zs.atan2(xs.hypot(ys)).to_degrees();
+    (lon.is_finite() && lat.is_finite()).then_some((lon, lat))
+}
+
+/// WGS84 ellipsoidal Geostationary Satellite forward transform (GOES-R `sweep_x = true`, Meteosat `sweep_x = false`).
+///
+/// Returns scanning-angle meters `(x, y) = (height_m * angle_x_rad, height_m * angle_y_rad)`.
+/// Returns `None` for points beyond the satellite horizon (back hemisphere of the ellipsoid).
+#[inline]
+fn geostationary_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    lon0_deg: f64,
+    height_m: f64,
+    sweep_x: bool,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !height_m.is_finite() || height_m <= 0.0 {
+        return None;
+    }
+    let orbit_r = WGS84_A + height_m;
+    let phi = lat_deg.to_radians();
+    let dlam = wrap_lon_180(lon_deg - lon0_deg).to_radians();
+    let (sin_phi, cos_phi) = phi.sin_cos();
+    let (sin_dlam, cos_dlam) = dlam.sin_cos();
+
+    let n_rad = WGS84_A / (1.0 - WGS84_E2 * sin_phi * sin_phi).sqrt();
+    let px = n_rad * cos_phi * cos_dlam;
+    let py = n_rad * cos_phi * sin_dlam;
+    let pz = n_rad * (1.0 - WGS84_E2) * sin_phi;
+
+    // Exact ellipsoidal horizon visibility test: dot(outward_normal, to_satellite) >= 0 <=> px >= a^2 / H.
+    if px < (WGS84_A * WGS84_A) / orbit_r {
+        return None;
+    }
+
+    let vx = orbit_r - px;
+    let vy = py;
+    let vz = pz;
+
+    let (ax, ay) = if sweep_x {
+        (vy.atan2(vx.hypot(vz)), vz.atan2(vx))
+    } else {
+        (vy.atan2(vx), vz.atan2(vx.hypot(vy)))
+    };
+
+    let x = height_m * ax;
+    let y = height_m * ay;
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
+/// WGS84 ellipsoidal Geostationary Satellite inverse transform.
+///
+/// Maps scanning-angle meters `(x, y)` back to WGS84 `(lon_deg, lat_deg)`, returning `None`
+/// for rays that miss the WGS84 ellipsoid (outer space / off-limb pixels).
+#[inline]
+fn geostationary_inverse(
+    x: f64,
+    y: f64,
+    lon0_deg: f64,
+    height_m: f64,
+    sweep_x: bool,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !height_m.is_finite() || height_m <= 0.0 {
+        return None;
+    }
+    let ax = x / height_m;
+    let ay = y / height_m;
+    if ax.abs() >= FRAC_PI_2 || ay.abs() >= FRAC_PI_2 {
+        return None;
+    }
+    let (sin_ax, cos_ax) = ax.sin_cos();
+    let (sin_ay, cos_ay) = ay.sin_cos();
+
+    let (dx, dy, dz) = if sweep_x {
+        (cos_ax * cos_ay, sin_ax, cos_ax * sin_ay)
+    } else {
+        (cos_ay * cos_ax, cos_ay * sin_ax, sin_ay)
+    };
+
+    let orbit_r = WGS84_A + height_m;
+    let rab = 1.0 / (1.0 - WGS84_E2);
+    let a_coef = dx * dx + dy * dy + rab * dz * dz;
+    let b_coef = orbit_r * dx;
+    let c_coef = orbit_r * orbit_r - WGS84_A * WGS84_A;
+    let disc = b_coef * b_coef - a_coef * c_coef;
+    if disc < 0.0 || !disc.is_finite() || a_coef <= 0.0 {
+        return None;
+    }
+    let t = (b_coef - disc.sqrt()) / a_coef;
+    if t <= 0.0 || !t.is_finite() {
+        return None;
+    }
+
+    let px = orbit_r - t * dx;
+    let py = t * dy;
+    let pz = t * dz;
+
+    let lon_deg = wrap_lon_180(lon0_deg + py.atan2(px).to_degrees());
+    let lat_deg = (rab * pz).atan2(px.hypot(py)).to_degrees();
+    (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
+/// Standard parallel (`30°`) scale factor `k0` for NSIDC EASE-Grid 2.0 Global (`EPSG:6933`).
+#[inline]
+fn ease_grid2_global_k0() -> f64 {
+    polar_stereo_m(30.0_f64.to_radians())
+}
+
+/// WGS84 ellipsoidal NSIDC EASE-Grid 2.0 Global (`EPSG:6933`) forward transform (Brodzik et al. 2012).
+#[inline]
+fn ease_grid2_global_forward(lon_deg: f64, lat_deg: f64) -> Option<(f64, f64)> {
+    let k0 = ease_grid2_global_k0();
+    let x = WGS84_A * k0 * wrap_lon_180(lon_deg).to_radians();
+    let y = WGS84_A * authalic_q(lat_deg.to_radians()) / (2.0 * k0);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
+/// WGS84 ellipsoidal NSIDC EASE-Grid 2.0 Global (`EPSG:6933`) inverse transform (Brodzik et al. 2012).
+#[inline]
+fn ease_grid2_global_inverse(x: f64, y: f64) -> Option<(f64, f64)> {
+    let k0 = ease_grid2_global_k0();
+    let qp = authalic_qp();
+    let max_x = PI * WGS84_A * k0;
+    let max_y = WGS84_A * qp / (2.0 * k0);
+    if x.abs() > max_x + 1e-3 || y.abs() > max_y + 1e-3 {
+        return None;
+    }
+    let q = ((2.0 * k0 * y) / WGS84_A).clamp(-qp, qp);
+    let lat_deg = authalic_q_to_lat(q).to_degrees();
+    let lon_deg = (x / (WGS84_A * k0)).to_degrees().clamp(-180.0, 180.0);
+    (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // CRS String / WKT / PROJ4 Parsing Helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1904,7 +2323,9 @@ fn extract_wkt_parameters(children: &[&str]) -> Option<Vec<(String, f64)>> {
                 let val = parse_finite_f64(unquote_wkt(args[1]))?;
                 params.push((name, val));
             }
-        } else if kw.eq_ignore_ascii_case("CONVERSION") {
+        } else if kw.eq_ignore_ascii_case("CONVERSION")
+            || kw.eq_ignore_ascii_case("DERIVINGCONVERSION")
+        {
             let sub = split_wkt_children(body);
             params.extend(extract_wkt_parameters(&sub)?);
         }
@@ -1941,6 +2362,7 @@ fn wkt_datum_is_wgs84_compatible(wkt_low: &str) -> bool {
         || wkt_low.contains("osgb_1936")
         || wkt_low.contains("osgb36")
         || wkt_low.contains("british_national_grid")
+        || (wkt_low.contains("6378137") && wkt_low.contains("298.25722"))
 }
 
 /// Extract projection method name from WKT1 `PROJECTION["..."]` or WKT2 `CONVERSION[..., METHOD["..."]]`.
@@ -2021,8 +2443,8 @@ fn parse_wkt_crs(wkt: &str) -> Option<InputCrs> {
         .map(|s| unquote_wkt(s).to_ascii_lowercase())
         .unwrap_or_default();
 
-    // Geographic WKT — MUST reject derived/rotated geographic CRSs (e.g. WKT2 rotated pole
-    // containing DERIVINGCONVERSION[...] or BASEGEOGCRS[...] or Pole rotation)!
+    // Geographic WKT — parse WKT2 CF rotated-pole DERIVINGCONVERSION when explicit pole
+    // parameters are provided, and reject incomplete/other derived geographic CRSs cleanly!
     if matches!(kw_low.as_str(), "geogcs" | "geogcrs" | "geographiccrs") {
         let is_derived_or_rotated = children.iter().any(|c| {
             split_wkt_outer(c).is_some_and(|(ck, _)| {
@@ -2035,6 +2457,39 @@ fn parse_wkt_crs(wkt: &str) -> Option<InputCrs> {
             || wkt_low.contains("rotated_latitude_longitude")
             || title_low.contains("rotated");
         if is_derived_or_rotated {
+            if wkt_low.contains("pole rotation (netcdf cf convention)")
+                || wkt_low.contains("rotated_latitude_longitude")
+            {
+                let params = extract_wkt_parameters(&children)?;
+                let pole_lat = find_wkt_param(
+                    &params,
+                    &[
+                        "grid north pole latitude (netcdf cf convention)",
+                        "grid_north_pole_latitude",
+                    ],
+                )?;
+                let pole_lon = find_wkt_param(
+                    &params,
+                    &[
+                        "grid north pole longitude (netcdf cf convention)",
+                        "grid_north_pole_longitude",
+                    ],
+                )?;
+                let north_pole_lon = find_wkt_param(
+                    &params,
+                    &[
+                        "north pole grid longitude (netcdf cf convention)",
+                        "north_pole_grid_longitude",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let crs = InputCrs::RotatedPole {
+                    pole_lon_deg: pole_lon,
+                    pole_lat_deg: pole_lat,
+                    north_pole_lon_deg: north_pole_lon,
+                };
+                return crs.is_valid().then_some(crs);
+            }
             return None;
         }
         if let Some(code) = extract_top_level_wkt_epsg(&children) {
@@ -2268,7 +2723,97 @@ fn parse_wkt_crs(wkt: &str) -> Option<InputCrs> {
                 return crs.is_valid().then_some(crs);
             }
 
-            // 3e. Polar Stereographic WKT
+            // 3e. NSIDC EASE-Grid 2.0 (North / South / Global)
+            if title_low.contains("ease-grid 2.0 north")
+                || title_low.contains("ease_grid_2_0_north")
+            {
+                return Some(InputCrs::EaseGrid2North);
+            }
+            if title_low.contains("ease-grid 2.0 south")
+                || title_low.contains("ease_grid_2_0_south")
+            {
+                return Some(InputCrs::EaseGrid2South);
+            }
+            if title_low.contains("ease-grid 2.0 global")
+                || title_low.contains("ease_grid_2_0_global")
+            {
+                return Some(InputCrs::EaseGrid2Global);
+            }
+            if proj_name.contains("cylindrical_equal_area")
+                || proj_name.contains("lambert cylindrical equal area")
+                || wkt_low.contains("cylindrical_equal_area")
+                || wkt_low.contains("lambert cylindrical equal area")
+            {
+                let lat_ts = find_wkt_param(
+                    &params,
+                    &[
+                        "standard_parallel_1",
+                        "latitude of 1st standard parallel",
+                        "standard_parallel",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let lon0 = find_wkt_param(
+                    &params,
+                    &["central_meridian", "longitude of natural origin"],
+                )
+                .unwrap_or(0.0);
+                if (lat_ts - 30.0).abs() < 1e-6
+                    && lon0.abs() < 1e-9
+                    && fe.abs() < 1e-3
+                    && fn_val.abs() < 1e-3
+                {
+                    return Some(InputCrs::EaseGrid2Global);
+                }
+            }
+
+            // 3f. Geostationary Satellite (GOES-R / Meteosat SEVIRI)
+            if proj_name.contains("geostationary")
+                || wkt_low.contains("geostationary_satellite")
+                || wkt_low.contains("geostationary satellite")
+            {
+                if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
+                    return None;
+                }
+                let lat0 = find_wkt_param(
+                    &params,
+                    &["latitude_of_origin", "latitude of natural origin"],
+                )
+                .unwrap_or(0.0);
+                if lat0.abs() > 1e-6 {
+                    return None;
+                }
+                let height_m = find_wkt_param(
+                    &params,
+                    &[
+                        "satellite_height",
+                        "satellite height",
+                        "perspective_point_height",
+                    ],
+                )?;
+                let lon0_deg = find_wkt_param(
+                    &params,
+                    &[
+                        "central_meridian",
+                        "longitude of natural origin",
+                        "longitude_of_origin",
+                        "longitude_of_projection_origin",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let sweep_x = proj_name.contains("sweep x")
+                    || proj_name.contains("sweep_x")
+                    || wkt_low.contains("sweep x")
+                    || wkt_low.contains("+sweep=x");
+                let crs = InputCrs::Geostationary {
+                    lon0_deg,
+                    height_m,
+                    sweep_x,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+
+            // 3g. Polar Stereographic WKT
             if title_low.contains("nsidc sea ice polar stereographic north") {
                 return Some(InputCrs::EPSG_3413);
             }
@@ -2338,7 +2883,11 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
     let mut x_0: f64 = 0.0;
     let mut y_0: f64 = 0.0;
     let mut k_0: Option<f64> = None;
-    let mut has_o_proj = false;
+    let mut o_proj: Option<String> = None;
+    let mut o_lat_p: Option<f64> = None;
+    let mut o_lon_p: Option<f64> = None;
+    let mut h_param: Option<f64> = None;
+    let mut sweep: Option<String> = None;
     let mut datum_ok = true;
     let mut has_explicit_ellps_or_datum = false;
     let mut is_sphere_nadgrids = false;
@@ -2357,7 +2906,11 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
             let vl = v.to_ascii_lowercase();
             match kl.as_str() {
                 "proj" => proj = Some(vl),
-                "o_proj" => has_o_proj = true,
+                "o_proj" => o_proj = Some(vl),
+                "o_lat_p" => o_lat_p = Some(parse_finite_f64(&vl)?),
+                "o_lon_p" => o_lon_p = Some(parse_finite_f64(&vl)?),
+                "h" => h_param = Some(parse_finite_f64(&vl)?),
+                "sweep" => sweep = Some(vl),
                 "zone" => {
                     let z = parse_ascii_u32(&vl)?;
                     if !(1..=60).contains(&z) {
@@ -2406,13 +2959,18 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
         }
     }
 
-    if has_o_proj || has_flattening_or_shift {
+    if has_flattening_or_shift {
         return None;
     }
 
     let custom_radii = a_param.is_some() || b_param.is_some() || r_param.is_some();
 
-    match proj.as_deref()? {
+    let proj_name = proj.as_deref()?;
+    if proj_name != "ob_tran" && o_proj.is_some() {
+        return None;
+    }
+
+    match proj_name {
         "longlat" | "latlong" => {
             if !datum_ok || custom_radii {
                 return None;
@@ -2540,6 +3098,350 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
                 false_northing: y_0,
             };
             crs.is_valid().then_some(crs)
+        }
+        "geos" => {
+            if !datum_ok || custom_radii || x_0.abs() > 1e-3 || y_0.abs() > 1e-3 {
+                return None;
+            }
+            if let Some(l0) = lat_0
+                && l0.abs() > 1e-6
+            {
+                return None;
+            }
+            let height_m = h_param?;
+            let sweep_x = match sweep.as_deref() {
+                None | Some("y") => false,
+                Some("x") => true,
+                _ => return None,
+            };
+            let crs = InputCrs::Geostationary {
+                lon0_deg: lon_0,
+                height_m,
+                sweep_x,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "cea" => {
+            if !datum_ok
+                || custom_radii
+                || x_0.abs() > 1e-3
+                || y_0.abs() > 1e-3
+                || lon_0.abs() > 1e-9
+            {
+                return None;
+            }
+            let ts = lat_ts?;
+            ((ts - 30.0).abs() < 1e-6).then_some(InputCrs::EaseGrid2Global)
+        }
+        "ob_tran" => {
+            if !datum_ok
+                || custom_radii
+                || !matches!(o_proj.as_deref(), Some("longlat" | "latlong"))
+            {
+                return None;
+            }
+            let pole_lat_deg = o_lat_p?;
+            let pole_lon_deg = wrap_lon_180(lon_0 - 180.0);
+            let north_pole_lon_deg = o_lon_p.unwrap_or(0.0);
+            let crs = InputCrs::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        _ => None,
+    }
+}
+
+fn cf_extract_f64_value(v: &serde_json::Value) -> Option<f64> {
+    match v {
+        serde_json::Value::Number(n) => n.as_f64().filter(|x| x.is_finite()),
+        serde_json::Value::String(s) => parse_finite_f64(s),
+        serde_json::Value::Array(arr) if arr.len() == 1 => cf_extract_f64_value(&arr[0]),
+        _ => None,
+    }
+}
+
+fn cf_get_f64(obj: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> Option<f64> {
+    for &k in keys {
+        if let Some(v) = obj.get(k) {
+            return cf_extract_f64_value(v);
+        }
+    }
+    None
+}
+
+fn cf_get_f64_checked(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    keys: &[&str],
+    default: f64,
+) -> Option<f64> {
+    for &k in keys {
+        if let Some(v) = obj.get(k) {
+            return cf_extract_f64_value(v);
+        }
+    }
+    Some(default)
+}
+
+fn cf_get_standard_parallels(
+    obj: &serde_json::Map<String, serde_json::Value>,
+) -> Option<(f64, f64)> {
+    if let Some(v) = obj.get("standard_parallel") {
+        return match v {
+            serde_json::Value::Array(arr) => match arr.len() {
+                1 => {
+                    let p1 = cf_extract_f64_value(&arr[0])?;
+                    Some((p1, p1))
+                }
+                2 => {
+                    let p1 = cf_extract_f64_value(&arr[0])?;
+                    let p2 = cf_extract_f64_value(&arr[1])?;
+                    Some((p1, p2))
+                }
+                _ => None,
+            },
+            _ => {
+                let p1 = cf_extract_f64_value(v)?;
+                Some((p1, p1))
+            }
+        };
+    }
+    if let Some(p1) = cf_get_f64(obj, &["standard_parallel_1"]) {
+        let p2 = cf_get_f64(obj, &["standard_parallel_2"]).unwrap_or(p1);
+        return Some((p1, p2));
+    }
+    None
+}
+
+fn parse_cf_grid_mapping(mapping: &serde_json::Value) -> Option<InputCrs> {
+    let obj = mapping.as_object()?;
+    let Some(name_raw) = obj
+        .get("grid_mapping_name")
+        .and_then(serde_json::Value::as_str)
+    else {
+        // Optional fallback to embedded WKT or EPSG code if grid_mapping_name is omitted.
+        if let Some(wkt) = obj
+            .get("crs_wkt")
+            .or_else(|| obj.get("spatial_ref"))
+            .and_then(serde_json::Value::as_str)
+        {
+            return InputCrs::from_wkt(wkt);
+        }
+        if let Some(code_str) = obj.get("epsg_code").and_then(serde_json::Value::as_str) {
+            return InputCrs::parse(code_str);
+        }
+        return None;
+    };
+    let name = name_raw.trim().to_ascii_lowercase();
+
+    let fe = cf_get_f64_checked(obj, &["false_easting"], 0.0)?;
+    let fn_val = cf_get_f64_checked(obj, &["false_northing"], 0.0)?;
+
+    match name.as_str() {
+        "latitude_longitude" => Some(InputCrs::Geographic),
+        "rotated_latitude_longitude" => {
+            let pole_lon_deg = cf_get_f64(obj, &["grid_north_pole_longitude"])?;
+            let pole_lat_deg = cf_get_f64(obj, &["grid_north_pole_latitude"])?;
+            let north_pole_lon_deg = cf_get_f64_checked(obj, &["north_pole_grid_longitude"], 0.0)?;
+            let crs = InputCrs::RotatedPole {
+                pole_lon_deg,
+                pole_lat_deg,
+                north_pole_lon_deg,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "geostationary" => {
+            if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
+                return None;
+            }
+            let lat0 = cf_get_f64_checked(obj, &["latitude_of_projection_origin"], 0.0)?;
+            if lat0.abs() > 1e-6 {
+                return None;
+            }
+            let lon0_deg = cf_get_f64_checked(obj, &["longitude_of_projection_origin"], 0.0)?;
+            let height_m = cf_get_f64(obj, &["perspective_point_height", "satellite_height"])?;
+            let sweep_x = if let Some(s) = obj
+                .get("sweep_angle_axis")
+                .and_then(serde_json::Value::as_str)
+            {
+                match s.trim().to_ascii_lowercase().as_str() {
+                    "x" => true,
+                    "y" => false,
+                    _ => return None,
+                }
+            } else if let Some(f) = obj
+                .get("fixed_angle_axis")
+                .and_then(serde_json::Value::as_str)
+            {
+                match f.trim().to_ascii_lowercase().as_str() {
+                    "y" => true,
+                    "x" => false,
+                    _ => return None,
+                }
+            } else {
+                false
+            };
+            let crs = InputCrs::Geostationary {
+                lon0_deg,
+                height_m,
+                sweep_x,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "lambert_azimuthal_equal_area" => {
+            let lon0 = cf_get_f64_checked(obj, &["longitude_of_projection_origin"], 0.0)?;
+            let lat0 = cf_get_f64_checked(obj, &["latitude_of_projection_origin"], 0.0)?;
+            let crs = InputCrs::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting: fe,
+                false_northing: fn_val,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "lambert_cylindrical_equal_area" => {
+            if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
+                return None;
+            }
+            let lon0 = cf_get_f64_checked(obj, &["longitude_of_central_meridian"], 0.0)?;
+            let (p1, _) = cf_get_standard_parallels(obj)?;
+            (lon0.abs() < 1e-9 && (p1 - 30.0).abs() < 1e-6).then_some(InputCrs::EaseGrid2Global)
+        }
+        "albers_conical_equal_area" => {
+            let (lat1, lat2) = cf_get_standard_parallels(obj)?;
+            let lon0 = cf_get_f64_checked(
+                obj,
+                &[
+                    "longitude_of_central_meridian",
+                    "longitude_of_projection_origin",
+                ],
+                0.0,
+            )?;
+            let lat0 = cf_get_f64_checked(obj, &["latitude_of_projection_origin"], 0.0)?;
+            let crs = InputCrs::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting: fe,
+                false_northing: fn_val,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "lambert_conformal_conic" => {
+            let lon0 = cf_get_f64_checked(
+                obj,
+                &[
+                    "longitude_of_central_meridian",
+                    "longitude_of_projection_origin",
+                ],
+                0.0,
+            )?;
+            let lat0 = cf_get_f64_checked(obj, &["latitude_of_projection_origin"], 0.0)?;
+            let (lat1, lat2) = cf_get_standard_parallels(obj).unwrap_or((lat0, lat0));
+            let k0 = cf_get_f64_checked(
+                obj,
+                &["scale_factor_at_projection_origin", "scale_factor"],
+                1.0,
+            )?;
+            let crs = InputCrs::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting: fe,
+                false_northing: fn_val,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "transverse_mercator" => {
+            let lon0 = cf_get_f64_checked(
+                obj,
+                &[
+                    "longitude_of_central_meridian",
+                    "longitude_of_projection_origin",
+                ],
+                0.0,
+            )?;
+            let lat0 = cf_get_f64_checked(obj, &["latitude_of_projection_origin"], 0.0)?;
+            let k0 = cf_get_f64_checked(
+                obj,
+                &[
+                    "scale_factor_at_central_meridian",
+                    "scale_factor_at_projection_origin",
+                    "scale_factor",
+                ],
+                1.0,
+            )?;
+            let crs = InputCrs::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting: fe,
+                false_northing: fn_val,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "polar_stereographic" => {
+            if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
+                return None;
+            }
+            let lat0 = cf_get_f64(obj, &["latitude_of_projection_origin"])?;
+            if (lat0.abs() - 90.0).abs() > 1e-6 {
+                return None;
+            }
+            let south = lat0 < 0.0;
+            let cm = cf_get_f64_checked(
+                obj,
+                &[
+                    "straight_vertical_longitude_from_pole",
+                    "longitude_of_projection_origin",
+                ],
+                0.0,
+            )?;
+            let sp = if let Some(sp_val) = cf_get_f64(obj, &["standard_parallel"]) {
+                sp_val
+            } else {
+                let k0 = cf_get_f64_checked(obj, &["scale_factor_at_projection_origin"], 1.0)?;
+                if (k0 - 1.0).abs() > 1e-9 {
+                    return None;
+                }
+                lat0
+            };
+            let crs = InputCrs::PolarStereographic {
+                south,
+                central_meridian: cm,
+                standard_parallel: sp,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "mercator" => {
+            if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
+                return None;
+            }
+            let lon0 = cf_get_f64_checked(obj, &["longitude_of_projection_origin"], 0.0)?;
+            let sp = cf_get_f64_checked(obj, &["standard_parallel"], 0.0)?;
+            let k0 = cf_get_f64_checked(obj, &["scale_factor_at_projection_origin"], 1.0)?;
+            if lon0.abs() > 1e-9 || sp.abs() > 1e-9 || (k0 - 1.0).abs() > 1e-9 {
+                return None;
+            }
+            // Reject explicitly ellipsoidal Mercator (e.g. EPSG:3395) unless CRS WKT declares EPSG:3857.
+            if let Some(inv_f) = cf_get_f64(obj, &["inverse_flattening"])
+                && inv_f > 0.0
+            {
+                return None;
+            }
+            if let (Some(a), Some(b)) = (
+                cf_get_f64(obj, &["semi_major_axis"]),
+                cf_get_f64(obj, &["semi_minor_axis"]),
+            ) && (a - b).abs() > 1.0
+            {
+                return None;
+            }
+            Some(InputCrs::WebMercator)
         }
         _ => None,
     }
@@ -3086,5 +3988,507 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn climate_and_cryosphere_crs_match_authoritative_pyproj_references() {
+        // Authoritative pyproj 3.7.1 WGS84 reference coordinates for EURO-CORDEX, GOES-16/18,
+        // Meteosat SEVIRI, and NSIDC EASE-Grid 2.0 (EPSG:6931 / 6932 / 6933).
+        let rot_cases: &[(&str, InputCrs, f64, f64, f64, f64)] = &[
+            (
+                "EURO-CORDEX Paris (nplon=0)",
+                InputCrs::EURO_CORDEX,
+                2.3522,
+                48.8566,
+                -10.223_074_620,
+                -0.811_139_801,
+            ),
+            (
+                "EURO-CORDEX Berlin (nplon=0)",
+                InputCrs::EURO_CORDEX,
+                13.4050,
+                52.5200,
+                -2.795_566_288,
+                1.856_818_830,
+            ),
+            (
+                "EURO-CORDEX Madrid (nplon=0)",
+                InputCrs::EURO_CORDEX,
+                -3.7038,
+                40.4168,
+                -16.514_373_575,
+                -7.907_583_373,
+            ),
+            (
+                "EURO-CORDEX North Pole (nplon=0)",
+                InputCrs::EURO_CORDEX,
+                0.0,
+                90.0,
+                0.0,
+                39.25,
+            ),
+            (
+                "EURO-CORDEX Paris (nplon=15)",
+                InputCrs::RotatedPole {
+                    pole_lon_deg: -162.0,
+                    pole_lat_deg: 39.25,
+                    north_pole_lon_deg: 15.0,
+                },
+                2.3522,
+                48.8566,
+                4.776_925_380,
+                -0.811_139_801,
+            ),
+        ];
+
+        for &(name, crs, lon, lat, exp_rlon, exp_rlat) in rot_cases {
+            let (rlon, rlat) = crs
+                .forward(lon, lat)
+                .unwrap_or_else(|| panic!("{name}: forward returned None"));
+            assert!(
+                wrap_lon_180(rlon - exp_rlon).abs() < 1e-6 && (rlat - exp_rlat).abs() < 1e-6,
+                "{name}: got ({rlon:.9}, {rlat:.9}), expected ({exp_rlon:.9}, {exp_rlat:.9})"
+            );
+            let (rt_lon, rt_lat) = crs
+                .inverse(rlon, rlat)
+                .unwrap_or_else(|| panic!("{name}: inverse returned None"));
+            assert!(
+                (rt_lat - lat).abs() < 1e-8,
+                "{name}: inverse lat error {:.3e}",
+                (rt_lat - lat).abs()
+            );
+            if lat.abs() < 89.999 {
+                assert!(
+                    wrap_lon_180(rt_lon - lon).abs() < 1e-8,
+                    "{name}: inverse lon error {:.3e}",
+                    wrap_lon_180(rt_lon - lon).abs()
+                );
+            }
+        }
+
+        let metric_cases: &[(&str, InputCrs, f64, f64, f64, f64)] = &[
+            (
+                "GOES-16 Sub-Satellite",
+                InputCrs::GOES_EAST,
+                -75.0,
+                0.0,
+                0.0,
+                0.0,
+            ),
+            (
+                "GOES-16 Miami",
+                InputCrs::GOES_EAST,
+                -80.19,
+                25.76,
+                -509_134.303_269,
+                2_700_571.125_920,
+            ),
+            (
+                "GOES-16 NYC",
+                InputCrs::GOES_EAST,
+                -74.006,
+                40.7128,
+                80_037.906_407,
+                3_951_696.330_309,
+            ),
+            (
+                "GOES-16 Bogota",
+                InputCrs::GOES_EAST,
+                -74.072,
+                4.711,
+                102_878.229_084,
+                519_980.672_793,
+            ),
+            (
+                "GOES-18 Hawaii",
+                InputCrs::GOES_WEST,
+                -155.5,
+                19.6,
+                -1_866_938.230_209,
+                2_084_148.307_143,
+            ),
+            (
+                "GOES-18 San Francisco",
+                InputCrs::GOES_WEST,
+                -122.42,
+                37.77,
+                1_212_850.799_718,
+                3_716_315.284_943,
+            ),
+            (
+                "Meteosat Sub-Satellite",
+                InputCrs::METEOSAT_SEVIRI,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ),
+            (
+                "Meteosat London",
+                InputCrs::METEOSAT_SEVIRI,
+                -0.127_758,
+                51.507_351,
+                -8_312.623_106,
+                4_630_540.508_856,
+            ),
+            (
+                "Meteosat Cape Town",
+                InputCrs::METEOSAT_SEVIRI,
+                18.4241,
+                -33.9249,
+                1_612_356.613_240,
+                -3_396_999.548_825,
+            ),
+            (
+                "Meteosat Cairo",
+                InputCrs::METEOSAT_SEVIRI,
+                31.2357,
+                30.0444,
+                2_733_584.191_242,
+                3_018_412.778_573,
+            ),
+            (
+                "EASE-Grid 2.0 North Pole (EPSG:6931)",
+                InputCrs::from_epsg(6931).unwrap(),
+                0.0,
+                90.0,
+                0.0,
+                0.0,
+            ),
+            (
+                "EASE-Grid 2.0 North Greenland (EPSG:6931)",
+                InputCrs::from_epsg(6931).unwrap(),
+                -38.46,
+                72.58,
+                -1_205_146.597_006,
+                -1_517_249.916_808,
+            ),
+            (
+                "EASE-Grid 2.0 North Tromso (EPSG:6931)",
+                InputCrs::from_epsg(6931).unwrap(),
+                18.955_324,
+                69.649_205,
+                734_182.776_063,
+                -2_137_634.837_019,
+            ),
+            (
+                "EASE-Grid 2.0 South Pole (EPSG:6932)",
+                InputCrs::from_epsg(6932).unwrap(),
+                0.0,
+                -90.0,
+                0.0,
+                0.0,
+            ),
+            (
+                "EASE-Grid 2.0 South McMurdo (EPSG:6932)",
+                InputCrs::from_epsg(6932).unwrap(),
+                166.6667,
+                -77.8419,
+                312_538.360_952,
+                -1_318_706.455_240,
+            ),
+            (
+                "EASE-Grid 2.0 Global Origin (EPSG:6933)",
+                InputCrs::from_epsg(6933).unwrap(),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ),
+            (
+                "EASE-Grid 2.0 Global NYC (EPSG:6933)",
+                InputCrs::from_epsg(6933).unwrap(),
+                -74.006,
+                40.7128,
+                -7_140_563.656_248,
+                4_776_769.115_606,
+            ),
+            (
+                "EASE-Grid 2.0 Global Brussels (EPSG:6933)",
+                InputCrs::from_epsg(6933).unwrap(),
+                4.3517,
+                50.8503,
+                419_879.345_768,
+                5_683_710.696_561,
+            ),
+            (
+                "EASE-Grid 2.0 Global Sydney (EPSG:6933)",
+                InputCrs::from_epsg(6933).unwrap(),
+                151.215_297,
+                -33.856_784,
+                14_590_201.524_565,
+                -4_077_862.482_877,
+            ),
+            (
+                "EASE-Grid 2.0 Global 30N (EPSG:6933)",
+                InputCrs::from_epsg(6933).unwrap(),
+                10.0,
+                30.0,
+                964_862.802_509,
+                3_658_789.324_855,
+            ),
+        ];
+
+        for &(name, crs, lon, lat, exp_x, exp_y) in metric_cases {
+            let (x, y) = crs
+                .forward(lon, lat)
+                .unwrap_or_else(|| panic!("{name}: forward returned None"));
+            let err_m = (x - exp_x).hypot(y - exp_y);
+            assert!(
+                err_m < 1e-3,
+                "{name}: forward error {err_m:.6} m >= 1 mm (got ({x:.6}, {y:.6}), expected ({exp_x:.6}, {exp_y:.6}))"
+            );
+            let (rt_lon, rt_lat) = crs
+                .inverse(x, y)
+                .unwrap_or_else(|| panic!("{name}: inverse returned None"));
+            assert!(
+                (rt_lat - lat).abs() < 1e-6,
+                "{name}: inverse lat error {:.3e} deg",
+                (rt_lat - lat).abs()
+            );
+            if lat.abs() < 89.999 {
+                assert!(
+                    wrap_lon_180(rt_lon - lon).abs() < 1e-6,
+                    "{name}: inverse lon error {:.3e} deg",
+                    wrap_lon_180(rt_lon - lon).abs()
+                );
+            }
+        }
+
+        // Geostationary far-hemisphere & off-limb rejection checks
+        assert!(InputCrs::GOES_EAST.forward(105.0, 0.0).is_none());
+        assert!(InputCrs::METEOSAT_SEVIRI.forward(180.0, 0.0).is_none());
+        assert!(
+            InputCrs::GOES_EAST
+                .inverse(6_500_000.0, 6_500_000.0)
+                .is_none()
+        );
+        assert!(
+            InputCrs::METEOSAT_SEVIRI
+                .inverse(7_000_000.0, 0.0)
+                .is_none()
+        );
+
+        // EASE-Grid 2.0 Global out-of-domain rejection
+        assert!(
+            InputCrs::EaseGrid2Global
+                .inverse(0.0, 9_000_000.0)
+                .is_none()
+        );
+        assert!(
+            InputCrs::EaseGrid2Global
+                .inverse(20_000_000.0, 0.0)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn parses_cf_grid_mapping_wkt_proj4_and_epsg_for_climate_cryosphere() {
+        use serde_json::json;
+
+        // EPSG & canonical roundtrip
+        assert_eq!(InputCrs::from_epsg(6931), Some(InputCrs::EaseGrid2North));
+        assert_eq!(InputCrs::from_epsg(6932), Some(InputCrs::EaseGrid2South));
+        assert_eq!(InputCrs::from_epsg(6933), Some(InputCrs::EaseGrid2Global));
+        assert_eq!(InputCrs::parse("EPSG:6931"), Some(InputCrs::EaseGrid2North));
+        assert_eq!(InputCrs::parse("EPSG:6932"), Some(InputCrs::EaseGrid2South));
+        assert_eq!(
+            InputCrs::parse("EPSG:6933"),
+            Some(InputCrs::EaseGrid2Global)
+        );
+        assert_eq!(InputCrs::parse("euro_cordex"), Some(InputCrs::EURO_CORDEX));
+
+        for crs in [
+            InputCrs::EURO_CORDEX,
+            InputCrs::RotatedPole {
+                pole_lon_deg: -162.0,
+                pole_lat_deg: 39.25,
+                north_pole_lon_deg: 15.0,
+            },
+            InputCrs::GOES_EAST,
+            InputCrs::GOES_WEST,
+            InputCrs::METEOSAT_SEVIRI,
+            InputCrs::EaseGrid2North,
+            InputCrs::EaseGrid2South,
+            InputCrs::EaseGrid2Global,
+        ] {
+            assert!(crs.is_valid());
+            let name = crs.canonical_name();
+            assert_eq!(
+                InputCrs::parse(&name),
+                Some(crs),
+                "canonical roundtrip failed for {name}"
+            );
+        }
+
+        // PROJ4 strings
+        assert_eq!(
+            InputCrs::parse(
+                "+proj=ob_tran +o_proj=longlat +o_lon_p=0 +o_lat_p=39.25 +lon_0=18 +datum=WGS84 +no_defs"
+            ),
+            Some(InputCrs::EURO_CORDEX)
+        );
+        assert_eq!(
+            InputCrs::parse(
+                "+proj=geos +sweep=x +lon_0=-75 +h=35786023 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+            ),
+            Some(InputCrs::GOES_EAST)
+        );
+        assert_eq!(
+            InputCrs::parse(
+                "+proj=geos +lon_0=0 +h=35785831 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+            ),
+            Some(InputCrs::METEOSAT_SEVIRI)
+        );
+        assert_eq!(
+            InputCrs::parse("+proj=cea +lat_ts=30 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m"),
+            Some(InputCrs::EaseGrid2Global)
+        );
+
+        // WKT1 / WKT2 strings (real pyproj-formatted definitions)
+        let rot_wkt2_full = r#"GEOGCRS["undefined",BASEGEOGCRS["undefined",DATUM["World Geodetic System 1984"]],DERIVINGCONVERSION["Pole rotation (netCDF CF convention)",METHOD["Pole rotation (netCDF CF convention)"],PARAMETER["Grid north pole latitude (netCDF CF convention)",39.25],PARAMETER["Grid north pole longitude (netCDF CF convention)",-162],PARAMETER["North pole grid longitude (netCDF CF convention)",15]]]"#;
+        assert_eq!(
+            InputCrs::from_wkt(rot_wkt2_full),
+            Some(InputCrs::RotatedPole {
+                pole_lon_deg: -162.0,
+                pole_lat_deg: 39.25,
+                north_pole_lon_deg: 15.0,
+            })
+        );
+
+        let goes_wkt2 = r#"PROJCRS["undefined",BASEGEOGCRS["WGS 84",DATUM["World Geodetic System 1984"]],CONVERSION["unknown",METHOD["Geostationary Satellite (Sweep X)"],PARAMETER["Satellite height",35786023],PARAMETER["Latitude of natural origin",0],PARAMETER["Longitude of natural origin",-75],PARAMETER["False easting",0],PARAMETER["False northing",0]],CS[Cartesian,2]]"#;
+        assert_eq!(InputCrs::from_wkt(goes_wkt2), Some(InputCrs::GOES_EAST));
+
+        let meteosat_wkt1 = r#"PROJCS["undefined",GEOGCS["undefined",DATUM["undefined",SPHEROID["undefined",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Geostationary_Satellite"],PARAMETER["satellite_height",35785831],PARAMETER["Latitude of natural origin",0],PARAMETER["central_meridian",0],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["metre",1]]"#;
+        assert_eq!(
+            InputCrs::from_wkt(meteosat_wkt1),
+            Some(InputCrs::METEOSAT_SEVIRI)
+        );
+
+        let ease_global_wkt = r#"PROJCS["WGS 84 / NSIDC EASE-Grid 2.0 Global",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]]],PROJECTION["Cylindrical_Equal_Area"],PARAMETER["standard_parallel_1",30],PARAMETER["central_meridian",0],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["metre",1]]"#;
+        assert_eq!(
+            InputCrs::from_wkt(ease_global_wkt),
+            Some(InputCrs::EaseGrid2Global)
+        );
+
+        // CF-Convention grid_mapping dicts: all 9 required mappings + lambert_cylindrical_equal_area
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "rotated_latitude_longitude",
+                "grid_north_pole_longitude": -162.0,
+                "grid_north_pole_latitude": 39.25
+            })),
+            Some(InputCrs::EURO_CORDEX)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "geostationary",
+                "longitude_of_projection_origin": -75.0,
+                "perspective_point_height": 35_786_023.0,
+                "sweep_angle_axis": "x"
+            })),
+            Some(InputCrs::GOES_EAST)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "geostationary",
+                "longitude_of_projection_origin": 0.0,
+                "perspective_point_height": 35_785_831.0,
+                "sweep_angle_axis": "y"
+            })),
+            Some(InputCrs::METEOSAT_SEVIRI)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "lambert_azimuthal_equal_area",
+                "longitude_of_projection_origin": 10.0,
+                "latitude_of_projection_origin": 52.0,
+                "false_easting": 4_321_000.0,
+                "false_northing": 3_210_000.0
+            })),
+            Some(InputCrs::EPSG_3035)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "lambert_cylindrical_equal_area",
+                "longitude_of_central_meridian": 0.0,
+                "standard_parallel": 30.0
+            })),
+            Some(InputCrs::EaseGrid2Global)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "albers_conical_equal_area",
+                "standard_parallel": [29.5, 45.5],
+                "longitude_of_central_meridian": -96.0,
+                "latitude_of_projection_origin": 23.0
+            })),
+            Some(InputCrs::EPSG_5070)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "lambert_conformal_conic",
+                "standard_parallel": [44.0, 49.0],
+                "longitude_of_central_meridian": 3.0,
+                "latitude_of_projection_origin": 46.5,
+                "false_easting": 700_000.0,
+                "false_northing": 6_600_000.0
+            })),
+            Some(InputCrs::EPSG_2154)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "transverse_mercator",
+                "longitude_of_central_meridian": -2.0,
+                "latitude_of_projection_origin": 49.0,
+                "scale_factor_at_central_meridian": 0.999_601_271_7,
+                "false_easting": 400_000.0,
+                "false_northing": -100_000.0
+            })),
+            Some(InputCrs::EPSG_27700)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "polar_stereographic",
+                "straight_vertical_longitude_from_pole": -45.0,
+                "latitude_of_projection_origin": 90.0,
+                "standard_parallel": 70.0
+            })),
+            Some(InputCrs::EPSG_3413)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "mercator",
+                "longitude_of_projection_origin": 0.0,
+                "standard_parallel": 0.0
+            })),
+            Some(InputCrs::WebMercator)
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "latitude_longitude"
+            })),
+            Some(InputCrs::Geographic)
+        );
+        // Reject unknown / incomplete / ellipsoidal-mercator CF dicts cleanly
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "rotated_latitude_longitude"
+            })),
+            None
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "mercator",
+                "inverse_flattening": 298.257_223_563
+            })),
+            None
+        );
+        assert_eq!(
+            InputCrs::from_cf_grid_mapping(&json!({
+                "grid_mapping_name": "vertical_perspective"
+            })),
+            None
+        );
     }
 }
