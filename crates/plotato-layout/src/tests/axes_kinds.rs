@@ -51,6 +51,11 @@ fn geo_and_globe3d_aspect_and_bounds() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig.axes[1].projection = AxesProjection::Geo {
         projection: plotato_core::GeoProjection::Orthographic {
@@ -82,6 +87,11 @@ fn geo_and_globe3d_aspect_and_bounds() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig.axes[2].projection = AxesProjection::Globe3D {
         camera: Camera3D::default(),
@@ -1035,6 +1045,11 @@ fn tier2_regional_geo_bounds_and_label_gutter() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     // Polar NorthPolarStereo with boundinglat = 60.0
     fig.axes[1].projection = AxesProjection::Geo {
@@ -1064,6 +1079,11 @@ fn tier2_regional_geo_bounds_and_label_gutter() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     let layout = solve_layout(&fig).unwrap();
@@ -1359,4 +1379,228 @@ fn outer_guide_alignment_colorbar_and_legend() {
     let leg_left_bot = &layout.legends[1].box_rect;
     assert!((leg_bot_right.right() - pb.right()).abs() < 1e-6);
     assert!((leg_left_bot.bottom() - pb.bottom()).abs() < 1e-6);
+}
+
+#[test]
+fn curved_geo_edge_labels_zero_overlap_and_cardinal_priority() {
+    use plotato_core::GeoLabelSides;
+    use plotato_geo::GeoProjection;
+
+    let cases: &[(
+        &str,
+        GeoProjection,
+        Option<(f64, f64)>,
+        Option<(f64, f64)>,
+        Option<f64>,
+        bool,
+        f64,
+        f64,
+        GeoLabelSides,
+        GeoLabelSides,
+    )] = &[
+        (
+            "robinson_global_dense",
+            GeoProjection::Robinson,
+            None,
+            None,
+            None,
+            true,
+            15.0,
+            15.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "mollweide_global_dense",
+            GeoProjection::Mollweide,
+            None,
+            None,
+            None,
+            true,
+            20.0,
+            15.0,
+            GeoLabelSides::BOTTOM,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "equal_earth_global",
+            GeoProjection::EqualEarth,
+            None,
+            None,
+            None,
+            true,
+            20.0,
+            15.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "lcc_wedge_us",
+            GeoProjection::LambertConformal {
+                center_lon: -96.0,
+                center_lat: 39.0,
+                std_parallels: (33.0, 45.0),
+            },
+            Some((-125.0, -65.0)),
+            Some((24.0, 50.0)),
+            None,
+            true,
+            10.0,
+            5.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "lcc_tight_zoom",
+            GeoProjection::LambertConformal {
+                center_lon: -96.0,
+                center_lat: 39.0,
+                std_parallels: (33.0, 45.0),
+            },
+            Some((-100.0, -92.0)),
+            Some((36.0, 42.0)),
+            None,
+            true,
+            1.0,
+            1.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "npstere_circle_dense",
+            GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+            None,
+            None,
+            Some(60.0),
+            true,
+            15.0,
+            15.0,
+            GeoLabelSides::ALL,
+            GeoLabelSides::NONE,
+        ),
+        (
+            "spstere_wedge",
+            GeoProjection::SouthPolarStereo { center_lon: 0.0 },
+            Some((-60.0, 60.0)),
+            Some((-80.0, -50.0)),
+            None,
+            true,
+            15.0,
+            10.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "ortho_tilted",
+            GeoProjection::Orthographic {
+                center_lon: -30.0,
+                center_lat: 35.0,
+            },
+            None,
+            None,
+            None,
+            true,
+            15.0,
+            15.0,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+        (
+            "plate_carree_tight_dms",
+            GeoProjection::PlateCarree,
+            Some((-5.0, 5.0)),
+            Some((45.0, 55.0)),
+            None,
+            true,
+            1.5,
+            1.5,
+            GeoLabelSides::BOTTOM_TOP,
+            GeoLabelSides::LEFT_RIGHT,
+        ),
+    ];
+
+    for &(name, proj, lonlim, latlim, blat, round_b, lon_s, lat_s, lon_sides, lat_sides) in cases {
+        for &rotate_labels in &[false, true] {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.size_in = Some((4.8, 3.2));
+            let mut p = AxesProjection::geo(proj);
+            if let AxesProjection::Geo {
+                lonlim: ref mut ll,
+                latlim: ref mut la,
+                boundinglat: ref mut bl,
+                lon_step: ref mut ls,
+                lat_step: ref mut lats,
+                show_labels: ref mut sl,
+                lon_label_sides: ref mut lls,
+                lat_label_sides: ref mut lats_s,
+                dms: ref mut dms_f,
+                round_boundary: ref mut rb,
+                rotate_labels: ref mut rl,
+                ..
+            } = p
+            {
+                *ll = lonlim;
+                *la = latlim;
+                *bl = blat;
+                *ls = Some(lon_s);
+                *lats = Some(lat_s);
+                *sl = true;
+                *lls = Some(lon_sides);
+                *lats_s = Some(lat_sides);
+                *dms_f = name.contains("dms");
+                *rb = round_b;
+                *rl = rotate_labels;
+            }
+            fig.axes[0].projection = p;
+
+            let layout = solve_layout(&fig).unwrap();
+            let labels = &layout.axes[0].geo_labels;
+            assert!(
+                !labels.is_empty(),
+                "expected geo labels for case={name}, rotate={rotate_labels}"
+            );
+            assert!(
+                crate::geo_labels_have_zero_overlap(labels),
+                "bounding-box overlap detected in case={name}, rotate={rotate_labels}: {labels:?}"
+            );
+            for lbl in labels {
+                assert!(lbl.x.is_finite() && lbl.y.is_finite());
+                assert!(lbl.rotation_deg > -90.0 - 1e-6 && lbl.rotation_deg <= 90.0 + 1e-6);
+                let allowed = if lbl.is_lon { lon_sides } else { lat_sides };
+                assert!(
+                    allowed.contains_side(lbl.side),
+                    "label {} placed on disallowed side {} in case={name}",
+                    lbl.text,
+                    lbl.side
+                );
+            }
+            // Verify rotated LCC wedge actually produces non-zero tangent angles
+            if name == "lcc_wedge_us" && rotate_labels {
+                assert!(
+                    labels.iter().any(|l| l.rotation_deg.abs() > 3.0),
+                    "expected tangent-aligned rotation on LCC curved wedge"
+                );
+            }
+            // Verify cardinal labels 0° / 90° / 180° survive dense thinning on global Robinson
+            if name == "robinson_global_dense" && !rotate_labels {
+                assert!(
+                    labels.iter().any(|l| l.is_lon && l.text == "0°"),
+                    "cardinal 0° must survive dense thinning"
+                );
+                assert!(
+                    labels.iter().any(|l| !l.is_lon && l.text == "0°"),
+                    "equator 0° must survive dense thinning"
+                );
+            }
+            // Verify cardinal labels 0°, 90°E, 90°W, 180° survive dense polar rim thinning
+            if name == "npstere_circle_dense" && !rotate_labels {
+                for expected in ["0°", "90°E", "90°W", "180°"] {
+                    assert!(
+                        labels.iter().any(|l| l.text == expected),
+                        "polar cardinal {expected} should survive thinning"
+                    );
+                }
+            }
+        }
+    }
 }

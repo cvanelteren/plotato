@@ -541,7 +541,12 @@ impl FigureHandle {
         lon1 = None,
         lat1 = None,
         lon2 = None,
-        lat2 = None
+        lat2 = None,
+        lon_label_sides = None,
+        lat_label_sides = None,
+        rotate_labels = None,
+        lon_lines = None,
+        lat_lines = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_geo(
@@ -587,6 +592,11 @@ impl FigureHandle {
         lat1: Option<f64>,
         lon2: Option<f64>,
         lat2: Option<f64>,
+        lon_label_sides: Option<&str>,
+        lat_label_sides: Option<&str>,
+        rotate_labels: Option<bool>,
+        lon_lines: Option<Vec<f64>>,
+        lat_lines: Option<Vec<f64>>,
     ) -> PyResult<()> {
         self.impl_set_axes_projection_geo(
             axes_id,
@@ -630,6 +640,11 @@ impl FigureHandle {
             lat1,
             lon2,
             lat2,
+            lon_label_sides,
+            lat_label_sides,
+            rotate_labels,
+            lon_lines,
+            lat_lines,
         )
     }
 
@@ -661,7 +676,12 @@ impl FigureHandle {
         innerborders = None,
         show_innerborders = None,
         innerborders_color = None,
-        basemap = None
+        basemap = None,
+        lon_label_sides = None,
+        lat_label_sides = None,
+        rotate_labels = None,
+        lon_lines = None,
+        lat_lines = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn configure_geo(
@@ -694,6 +714,11 @@ impl FigureHandle {
         show_innerborders: Option<bool>,
         innerborders_color: Option<&str>,
         basemap: Option<&str>,
+        lon_label_sides: Option<&str>,
+        lat_label_sides: Option<&str>,
+        rotate_labels: Option<bool>,
+        lon_lines: Option<Vec<f64>>,
+        lat_lines: Option<Vec<f64>>,
     ) -> PyResult<()> {
         self.impl_configure_geo(
             axes_id,
@@ -724,6 +749,11 @@ impl FigureHandle {
             show_innerborders,
             innerborders_color,
             basemap,
+            lon_label_sides,
+            lat_label_sides,
+            rotate_labels,
+            lon_lines,
+            lat_lines,
         )
     }
 

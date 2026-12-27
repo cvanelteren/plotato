@@ -794,25 +794,11 @@ pub(super) fn compute_axes_metrics(
     }
 
     // Reserve outer tick-label gutter for Geo axes when meridian/parallel labels are enabled
-    if let AxesProjection::Geo {
-        show_labels,
-        show_lon_labels,
-        show_lat_labels,
-        ..
-    } = &ax.projection
-        && (*show_labels || *show_lon_labels == Some(true) || *show_lat_labels == Some(true))
-    {
-        let has_lat = show_lat_labels.unwrap_or(*show_labels);
-        let has_lon = show_lon_labels.unwrap_or(*show_labels);
-        if has_lat {
-            m.extra_pad.left += 22.0;
-            m.extra_pad.right += 22.0;
-        }
-        if has_lon {
-            m.extra_pad.top += 14.0;
-            m.extra_pad.bottom += 14.0;
-        }
-    }
+    let (geo_l, geo_r, geo_t, geo_b) = crate::geo_labels::estimate_geo_label_padding(ax, theme);
+    m.extra_pad.left += geo_l;
+    m.extra_pad.right += geo_r;
+    m.extra_pad.top += geo_t;
+    m.extra_pad.bottom += geo_b;
 
     // Reserve extra top/right breathing room for Taylor correlation arc title
     if let AxesProjection::Taylor { corr_label, .. } = &ax.projection

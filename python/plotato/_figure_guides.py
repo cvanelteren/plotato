@@ -1283,6 +1283,46 @@ class _FigureGuidesMixin:
                     if geo.get("show_labels") != want_any:
                         geo["show_labels"] = want_any
                         dirty = True
+                    # Sync per-side masks unless this is a polar rim with default all-around labels
+                    proj_val = geo.get("projection")
+                    proj_key = (
+                        next(iter(proj_val.keys()), "")
+                        if isinstance(proj_val, dict)
+                        else str(proj_val or "")
+                    )
+                    is_polar_rim = (
+                        "Polar" in proj_key
+                        and geo.get("lonlim") is None
+                        and geo.get("latlim") is None
+                        and bool(geo.get("round_boundary", True))
+                    )
+                    if not (is_polar_rim and geo.get("lon_label_sides") is None):
+                        want_lon_sides = {
+                            "bottom": bool(bot_on),
+                            "top": bool(top_on),
+                            "left": bool(
+                                (geo.get("lon_label_sides") or {}).get("left", False)
+                            ),
+                            "right": bool(
+                                (geo.get("lon_label_sides") or {}).get("right", False)
+                            ),
+                        }
+                        if geo.get("lon_label_sides") != want_lon_sides:
+                            geo["lon_label_sides"] = want_lon_sides
+                            dirty = True
+                    want_lat_sides = {
+                        "bottom": bool(
+                            (geo.get("lat_label_sides") or {}).get("bottom", False)
+                        ),
+                        "top": bool(
+                            (geo.get("lat_label_sides") or {}).get("top", False)
+                        ),
+                        "left": bool(left_on),
+                        "right": bool(right_on),
+                    }
+                    if geo.get("lat_label_sides") != want_lat_sides:
+                        geo["lat_label_sides"] = want_lat_sides
+                        dirty = True
 
         # 4. Top/right tick-label sharing masks & share=1..4 interior xlabel/ylabel suppression
         if len(axes_specs) > 1:

@@ -1004,6 +1004,13 @@ pub(super) fn build_inset_layout(
         grid_alpha_y: ax.config.grid_alpha_y,
         grid_color_x: ax.config.grid_color_x,
         grid_color_y: ax.config.grid_color_y,
+        geo_labels: crate::geo_labels::solve_geo_edge_labels(
+            ax,
+            inset_box,
+            inset_rb.x_bounds,
+            inset_rb.y_bounds,
+            theme,
+        ),
     };
 
     InsetLayout {

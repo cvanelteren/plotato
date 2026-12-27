@@ -261,6 +261,11 @@ fn cpu_raster_3d_geo_and_card_plots_render_non_blank() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax.set_title("World");
     }
@@ -924,6 +929,11 @@ fn cpu_direct_feature6_parity_contours_violins_polar_geo_and_3d_depth() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig_g
         .add_scatter(

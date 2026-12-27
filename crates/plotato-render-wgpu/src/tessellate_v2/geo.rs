@@ -4,13 +4,13 @@ use std::f64::consts::TAU;
 
 use plotato_core::{AxesSpec, GeoProjection, PatchSpec, SeriesSpec};
 use plotato_geo::{
-    geo_tick_labels, graticule_lines_shifted, project_lonlat_shifted,
+    graticule_lines_with_explicit, minor_graticule_lines_with_explicit, project_lonlat_shifted,
     project_polyline_lonlat_shifted, projection_bounds, projection_extent_boundary,
-    projection_extent_bounds, world_borders, world_coastlines, world_innerborders, world_lakes,
-    world_rivers,
+    projection_extent_bounds, resolve_geo_graticule_step, world_borders, world_coastlines,
+    world_innerborders, world_lakes, world_rivers,
 };
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, TextAlign, estimate_text_size};
+use plotato_style::{Color, FontWeight, LineStyle, MarkerShape};
 
 use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
@@ -30,7 +30,7 @@ use super::geo_series::{
     tessellate_geo_tricolor, tessellate_geo_tricontour,
 };
 
-pub(crate) struct GeoRenderParams {
+pub(crate) struct GeoRenderParams<'a> {
     pub projection: GeoProjection,
     pub show_coastlines: bool,
     pub show_graticules: bool,
@@ -44,10 +44,8 @@ pub(crate) struct GeoRenderParams {
     pub boundinglat: Option<f64>,
     pub lon_step: Option<f64>,
     pub lat_step: Option<f64>,
-    pub show_labels: bool,
-    pub show_lon_labels: Option<bool>,
-    pub show_lat_labels: Option<bool>,
-    pub dms: bool,
+    pub lon_lines: Option<&'a [f64]>,
+    pub lat_lines: Option<&'a [f64]>,
     pub show_lakes: bool,
     pub round_boundary: bool,
     pub show_minor_graticules: Option<bool>,
@@ -385,7 +383,7 @@ pub(crate) fn tessellate_axes_geo(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
-    params: &GeoRenderParams,
+    params: &GeoRenderParams<'_>,
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
     let theme = sb.theme;
@@ -446,18 +444,22 @@ pub(crate) fn tessellate_axes_geo(
         push_polygon_ear_clip(&mut sb.b2, &boundary_px, color_to_arr(eff_ocean, 1.0));
     }
 
-    let default_step = match projection {
-        GeoProjection::Orthographic { .. } => 20.0,
-        _ => 30.0,
-    };
-    let lon_step = params
-        .lon_step
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(default_step);
-    let lat_step = params
-        .lat_step
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(default_step);
+    let lon_span = params
+        .lonlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0);
+    let lat_span = params
+        .latlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .or_else(|| {
+            params
+                .boundinglat
+                .filter(|b| b.is_finite())
+                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
+        });
+    let lon_step = resolve_geo_graticule_step(params.lon_step, lon_span, projection);
+    let lat_step = resolve_geo_graticule_step(params.lat_step, lat_span, projection);
 
     let mut order: Vec<usize> = (0..ax.series.len()).collect();
     order.sort_by_key(|&i| series_zorder(&ax.series[i]));
@@ -970,17 +972,19 @@ pub(crate) fn tessellate_axes_geo(
         }
     }
 
-    // 3e. Graticule lines (20° on Orthographic, 30° on other projections unless overridden)
+    // 3e. Graticule lines (honoring explicit lon_lines/lat_lines, adaptive step, and minor gridlines)
     if params.show_graticules {
         let grat_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.24));
         let grat_lw = theme.grid_linewidth.clamp(0.45, 0.65);
         let minor_col = color_to_arr(theme.grid_color, 0.14);
         if params.show_minor_graticules.unwrap_or(true) {
-            for seg in graticule_lines_shifted(
+            for seg in minor_graticule_lines_with_explicit(
                 projection,
                 center_lon,
-                lon_step * 0.5,
-                lat_step * 0.5,
+                lon_step,
+                lat_step,
+                params.lon_lines,
+                params.lat_lines,
                 params.lonlim,
                 params.latlim,
                 params.boundinglat,
@@ -994,11 +998,13 @@ pub(crate) fn tessellate_axes_geo(
                 }
             }
         }
-        for seg in graticule_lines_shifted(
+        for seg in graticule_lines_with_explicit(
             projection,
             center_lon,
             lon_step,
             lat_step,
+            params.lon_lines,
+            params.lat_lines,
             params.lonlim,
             params.latlim,
             params.boundinglat,
@@ -1709,113 +1715,36 @@ pub(crate) fn tessellate_axes_geo(
     }
     sb.flush_2d();
 
-    // 6. Optional meridian / parallel tick labels around the map boundary
-    if params.show_labels
-        || params.show_lon_labels == Some(true)
-        || params.show_lat_labels == Some(true)
-    {
-        let emit_lon = params.show_lon_labels.unwrap_or(params.show_labels);
-        let emit_lat = params.show_lat_labels.unwrap_or(params.show_labels);
-        let ticks = geo_tick_labels(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            params.lonlim,
-            params.latlim,
-            params.boundinglat,
-            params.dms,
-        );
-        let fs = (theme.tick_label_size * 0.92).max(6.5);
-        let pad = (theme.tick_major_pad + 2.5).max(4.0);
-        let polar_center_px =
-            if projection.is_polar() && params.lonlim.is_none() && params.latlim.is_none() {
-                mapper.map_point(0.0, 0.0)
-            } else {
-                None
-            };
-        let collapses_poles = matches!(
-            projection,
-            GeoProjection::Mollweide
-                | GeoProjection::Hammer
-                | GeoProjection::Aitoff
-                | GeoProjection::Sinusoidal
-                | GeoProjection::InterruptedGoodeHomolosine { .. }
-                | GeoProjection::Polyconic { .. }
-                | GeoProjection::Bonne { .. }
-        ) && params.lonlim.is_none()
-            && params.latlim.is_none();
-        let mut placed_geo_labels: Vec<(f64, f64, f64, f64)> = Vec::new();
-        for tick in ticks {
-            if tick.is_lon && !emit_lon {
-                continue;
-            }
-            if !tick.is_lon && !emit_lat {
-                continue;
-            }
-            // Match UltraPlot default (`lonlabels='b', latlabels='l'`): keep bottom/left on non-polar maps
-            // so top titles and right-side colorbars never collide with geo tick labels.
-            if polar_center_px.is_none() && (tick.side == 1 || tick.side == 3) {
-                continue;
-            }
-            if tick.label.is_empty() {
-                continue;
-            }
-            let Some((px, py)) = mapper.map_point(tick.x, tick.y) else {
-                continue;
-            };
-            let (tw, th) = estimate_text_size(&tick.label, fs, false);
-            let (x_pt, y_pt, align) = if let Some((cx, cy)) = polar_center_px {
-                let dx = px - cx;
-                let dy = py - cy;
-                let dist = dx.hypot(dy).max(1e-6);
-                let ux = dx / dist;
-                let uy = dy / dist;
-                let align = if ux > 0.3 {
-                    TextAlign::Left
-                } else if ux < -0.3 {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Center
-                };
-                (px + ux * pad, py + uy * (pad + 0.35 * th), align)
-            } else if collapses_poles && tick.is_lon {
-                (px, py + 0.5 * th + 2.0, TextAlign::Center)
-            } else {
-                match tick.side {
-                    0 => (px, py + pad + 0.5 * th, TextAlign::Center),
-                    1 => (px, py - pad - 0.5 * th, TextAlign::Center),
-                    2 => (px - pad, py, TextAlign::Right),
-                    3 => (px + pad, py, TextAlign::Left),
-                    _ => (px, py, TextAlign::Center),
+    // 6. Pre-solved collision-free meridian / parallel edge labels and outward tick marks
+    if !al.geo_labels.is_empty() {
+        let tick_len = 2.5;
+        let has_tick_marks =
+            theme.tick_major_width > 0.0 && al.geo_labels.iter().any(|l| l.draw_tick_mark);
+        if has_tick_marks {
+            sb.begin_2d(None);
+            for lbl in &al.geo_labels {
+                if lbl.draw_tick_mark && lbl.color.a > 0.0 {
+                    let x2 = lbl.anchor_x + lbl.normal[0] * tick_len;
+                    let y2 = lbl.anchor_y + lbl.normal[1] * tick_len;
+                    sb.b2.push_solid_polyline(
+                        &[(lbl.anchor_x, lbl.anchor_y), (x2, y2)],
+                        theme.tick_major_width,
+                        color_to_arr(lbl.color, 1.0),
+                    );
                 }
-            };
-            let (x0, x1) = match align {
-                TextAlign::Left => (x_pt, x_pt + tw),
-                TextAlign::Right => (x_pt - tw, x_pt),
-                TextAlign::Center => (x_pt - 0.5 * tw, x_pt + 0.5 * tw),
-            };
-            let (y0, y1) = (y_pt - 0.55 * th, y_pt + 0.55 * th);
-            if placed_geo_labels.iter().any(|&(ox0, oy0, ox1, oy1)| {
-                x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0
-            }) {
-                continue;
             }
-            placed_geo_labels.push((x0, y0, x1, y1));
-            let geo_tick_col = if tick.is_lon {
-                ax.config.x_color.unwrap_or(theme.tick_color)
-            } else {
-                ax.config.y_color.unwrap_or(theme.tick_color)
-            };
+            sb.flush_2d();
+        }
+        for lbl in &al.geo_labels {
             sb.labels.push(TextLabel {
-                text: tick.label,
-                x_pt,
-                y_pt,
-                font_size_pt: fs,
+                text: lbl.text.clone(),
+                x_pt: lbl.x,
+                y_pt: lbl.y,
+                font_size_pt: lbl.font_size,
                 weight: FontWeight::Normal,
-                color: geo_tick_col,
-                align,
-                rotation_deg: 0.0,
+                color: lbl.color,
+                align: lbl.align,
+                rotation_deg: lbl.rotation_deg,
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,

@@ -646,6 +646,11 @@ impl FigureHandle {
         lat1: Option<f64>,
         lon2: Option<f64>,
         lat2: Option<f64>,
+        lon_label_sides: Option<&str>,
+        lat_label_sides: Option<&str>,
+        rotate_labels: Option<bool>,
+        lon_lines: Option<Vec<f64>>,
+        lat_lines: Option<Vec<f64>>,
     ) -> PyResult<()> {
         if let Some((a, b)) = lonlim
             && (!a.is_finite() || !b.is_finite())
@@ -713,6 +718,34 @@ impl FigureHandle {
         let parsed_innerborders = innerborders_color
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
+        let parsed_lon_sides = match lon_label_sides {
+            Some(s) if matches!(s.trim().to_ascii_lowercase().as_str(), "default" | "auto") => None,
+            Some(s) => Some(
+                plotato_core::GeoLabelSides::from_side_str(s, true).ok_or_else(|| {
+                    PyValueError::new_err(format!("invalid lon_label_sides: {s:?}"))
+                })?,
+            ),
+            None => None,
+        };
+        let parsed_lat_sides = match lat_label_sides {
+            Some(s) if matches!(s.trim().to_ascii_lowercase().as_str(), "default" | "auto") => None,
+            Some(s) => Some(
+                plotato_core::GeoLabelSides::from_side_str(s, false).ok_or_else(|| {
+                    PyValueError::new_err(format!("invalid lat_label_sides: {s:?}"))
+                })?,
+            ),
+            None => None,
+        };
+        if let Some(ref vals) = lon_lines
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err("lon_lines values must be finite"));
+        }
+        if let Some(ref vals) = lat_lines
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err("lat_lines values must be finite"));
+        }
         ax.projection = AxesProjection::Geo {
             projection: geo_proj,
             show_coastlines: show_coastlines.unwrap_or(false),
@@ -740,6 +773,11 @@ impl FigureHandle {
             lake_color: parsed_lake,
             show_innerborders: show_innerborders.unwrap_or(false),
             innerborders_color: parsed_innerborders,
+            lon_label_sides: parsed_lon_sides,
+            lat_label_sides: parsed_lat_sides,
+            rotate_labels: rotate_labels.unwrap_or(false),
+            lon_lines,
+            lat_lines,
         };
         Ok(())
     }
@@ -775,6 +813,11 @@ impl FigureHandle {
         show_innerborders: Option<bool>,
         innerborders_color: Option<&str>,
         basemap: Option<&str>,
+        lon_label_sides: Option<&str>,
+        lat_label_sides: Option<&str>,
+        rotate_labels: Option<bool>,
+        lon_lines: Option<Vec<f64>>,
+        lat_lines: Option<Vec<f64>>,
     ) -> PyResult<()> {
         if let Some(clon) = center_lon
             && !clon.is_finite()
@@ -842,6 +885,39 @@ impl FigureHandle {
             ax.apply_basemap(preset);
         }
 
+        let parsed_lon_sides = match lon_label_sides {
+            Some(s) if matches!(s.trim().to_ascii_lowercase().as_str(), "default" | "auto") => {
+                Some(None)
+            }
+            Some(s) => Some(Some(
+                plotato_core::GeoLabelSides::from_side_str(s, true).ok_or_else(|| {
+                    PyValueError::new_err(format!("invalid lon_label_sides: {s:?}"))
+                })?,
+            )),
+            None => None,
+        };
+        let parsed_lat_sides = match lat_label_sides {
+            Some(s) if matches!(s.trim().to_ascii_lowercase().as_str(), "default" | "auto") => {
+                Some(None)
+            }
+            Some(s) => Some(Some(
+                plotato_core::GeoLabelSides::from_side_str(s, false).ok_or_else(|| {
+                    PyValueError::new_err(format!("invalid lat_label_sides: {s:?}"))
+                })?,
+            )),
+            None => None,
+        };
+        if let Some(ref vals) = lon_lines
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err("lon_lines values must be finite"));
+        }
+        if let Some(ref vals) = lat_lines
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err("lat_lines values must be finite"));
+        }
+
         let AxesProjection::Geo {
             projection,
             show_coastlines: sc,
@@ -869,6 +945,11 @@ impl FigureHandle {
             lake_color: lk_field,
             show_innerborders: sib_field,
             innerborders_color: ibc_field,
+            lon_label_sides: lls_field,
+            lat_label_sides: lats_sides_field,
+            rotate_labels: rot_lbl_field,
+            lon_lines: lon_lines_field,
+            lat_lines: lat_lines_field,
         } = &mut ax.projection
         else {
             unreachable!("checked Geo projection above");
@@ -949,6 +1030,25 @@ impl FigureHandle {
         }
         if let Some(v) = parsed_innerborders {
             *ibc_field = Some(v);
+        }
+        if let Some(sides_opt) = parsed_lon_sides {
+            *lls_field = sides_opt;
+        }
+        if let Some(sides_opt) = parsed_lat_sides {
+            *lats_sides_field = sides_opt;
+        }
+        if let Some(v) = rotate_labels {
+            *rot_lbl_field = v;
+        }
+        if let Some(vals) = lon_lines {
+            *lon_lines_field = if vals.is_empty() { None } else { Some(vals) };
+        } else if lon_step.is_some() {
+            *lon_lines_field = None;
+        }
+        if let Some(vals) = lat_lines {
+            *lat_lines_field = if vals.is_empty() { None } else { Some(vals) };
+        } else if lat_step.is_some() {
+            *lat_lines_field = None;
         }
         Ok(())
     }

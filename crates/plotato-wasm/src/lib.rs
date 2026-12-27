@@ -757,6 +757,11 @@ mod tests {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax1.add_scatter(
             vec![-74.0, 2.35, 139.69],
@@ -1217,6 +1222,11 @@ mod tests {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         fig.axes[5].add_scatter(
             vec![0.0, 10.0],
@@ -1301,6 +1311,11 @@ mod tests {
                 lake_color: None,
                 show_innerborders: false,
                 innerborders_color: None,
+                lon_label_sides: None,
+                lat_label_sides: None,
+                rotate_labels: false,
+                lon_lines: None,
+                lat_lines: None,
             };
             let ghtml = render_interactive_html(&gfig).unwrap();
             let gpayload = extract_json_payload(&ghtml);

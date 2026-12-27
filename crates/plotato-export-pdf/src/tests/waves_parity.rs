@@ -109,6 +109,11 @@ fn wave_b_new_scales_and_eight_geo_projections_pdf() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let gpdf = render_pdf(&gfig).expect("new GeoProjection PDF should render");
         assert_valid_pdf(&gpdf);
@@ -431,6 +436,11 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax4.config.color_norm = ColorNorm::Segmented(vec![0.0, 0.2, 0.7, 1.0]);
         ax4.add_series(SeriesSpec::Image {
@@ -496,6 +506,11 @@ fn wave2_scales_norms_custom_cmap_per_axis_legend_annotations_and_geo_overlays_p
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax5.config.color_norm = ColorNorm::Power { gamma: 0.7 };
         let nx = 12usize;
@@ -598,6 +613,11 @@ fn tier2_regional_geo_polar_sector_taylor_q3_q4_and_locators_pdf() {
             lake_color: Some(Color::from_rgba8(150, 195, 230, 255)),
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax0.set_title("North America Regional + Lakes");
         ax0.add_series(SeriesSpec::Scatter {
@@ -649,6 +669,11 @@ fn tier2_regional_geo_polar_sector_taylor_q3_q4_and_locators_pdf() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax1.set_title("Arctic Round Polar");
     }
@@ -832,6 +857,11 @@ fn tier2_regional_geo_polar_sector_taylor_q3_q4_and_locators_pdf() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig2.add_line(1, vec![0.0, 0.5, 1.0], vec![0.0, 50.0, 100.0], None)
         .unwrap();
@@ -975,6 +1005,11 @@ fn visual_parity_five_fixes_pdf() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax1.config.x_color = Some(geo_col);
         ax1.config.y_color = Some(geo_col);
@@ -1173,6 +1208,11 @@ fn contourf_extend_modes_cartesian_and_geo_pdf() {
                 lake_color: None,
                 show_innerborders: false,
                 innerborders_color: None,
+                lon_label_sides: None,
+                lat_label_sides: None,
+                rotate_labels: false,
+                lon_lines: None,
+                lat_lines: None,
             };
             (
                 vec![-90.0, -30.0, 30.0, 90.0],

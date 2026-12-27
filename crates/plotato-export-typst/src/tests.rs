@@ -657,6 +657,11 @@ fn wave_b_new_scales_and_geo_projections_typst() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     let typst_src = render_typst(&fig).expect("Typst with new ScaleKinds should render");
@@ -716,6 +721,11 @@ fn wave_b_new_scales_and_geo_projections_typst() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let gtyp = render_typst(&gfig).expect("Typst with new GeoProjection should render");
         assert!(gtyp.contains("#set page("));

@@ -736,6 +736,11 @@ fn geo_and_globe3d_projections_produce_valid_pdf() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax.set_title("Robinson World");
         ax.add_series(SeriesSpec::Line {
@@ -851,6 +856,11 @@ fn geo_and_globe3d_projections_produce_valid_pdf() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     let ortho_pdf = render_pdf(&ortho_fig).expect("orthographic geo PDF should render");
     assert_valid_pdf(&ortho_pdf);

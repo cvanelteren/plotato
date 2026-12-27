@@ -30,9 +30,10 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 pub use plotato_geo::{
-    CelestialFrame, GeoProjection, InputCrs, WcsBeamSpec, WcsOverlaySpec, WcsProjection,
-    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, format_angular_length, format_dec_sexagesimal,
-    format_ra_sexagesimal, transform_celestial_frame,
+    CelestialFrame, GeoLabelSide, GeoLabelSides, GeoProjection, InputCrs, WcsBeamSpec,
+    WcsOverlaySpec, WcsProjection, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat,
+    format_angular_length, format_dec_sexagesimal, format_ra_sexagesimal,
+    transform_celestial_frame,
 };
 
 /// Controls how text labels, titles, and annotations are interpreted and rendered.
