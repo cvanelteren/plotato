@@ -4,9 +4,38 @@
     plot!(ax::Axes, xcol, ycol; data, kwargs...) -> Axes
 
 Add a 2D line series to `ax`. Accepts numeric or `Dates.Date`/`DateTime` vectors
-(including `Missing` values) and duck-typed tables (`NamedTuple`, `Dict`, row tables,
-`DataFrame`, `Tables.jl`). Automatically switches the axis scale to `"datetime"`
-when given `Dates.TimeType` vectors.
+(including `Missing` values, which create line breaks) and duck-typed tables
+(`NamedTuple`, `Dict`, row tables, `DataFrame`, `Tables.jl`). Automatically
+switches the axis scale to `"datetime"` when passed `Dates.TimeType` vectors.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector`: Horizontal coordinate vector (real numbers or `Dates.TimeType`).
+- `y::AbstractVector`: Vertical coordinate vector matching `length(x)`.
+
+# Keywords
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label for the line series.
+- `color::Union{Nothing, AbstractString} = nothing`: Hex or CSS line stroke color override.
+- `linewidth::Real = 0.0`: Stroke width in points (`0.0` uses the active theme default).
+- `linestyle::Union{Nothing, AbstractString} = nothing`: Line dash pattern (`"solid"`, `"dashed"`, `"dotted"`, `"dashdot"`).
+- `marker::Union{Nothing, AbstractString} = nothing`: Optional vertex marker glyph (`"o"`, `"s"`, `"^"`, `"d"`, `"x"`, `"+"`).
+- `alpha::Union{Nothing, Real} = nothing`: Opacity in `[0.0, 1.0]`.
+- `step::Union{Nothing, AbstractString} = nothing`: Optional step interpolation mode (`"pre"`, `"post"`, `"mid"`).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.5))
+t = range(0.0, 10.0, length=120)
+plot!(ax, t, exp.(-0.25 .* t) .* sin.(2.5 .* t); label="Underdamped", color="#1b6ca8", linewidth=1.6)
+plot!(ax, t, exp.(-0.25 .* t); label="Envelope", color="#c0392b", linestyle="dashed", alpha=0.8)
+format!(ax; title="RLC Circuit Transient", xlabel="Time (ms)", ylabel="Current (mA)")
+legend!(ax; loc="upper right")
+```
 """
 function plot!(
     ax::Axes,
@@ -99,9 +128,38 @@ end
     scatter!(ax::Axes, table, xcol, ycol; kwargs...) -> Axes
     scatter!(ax::Axes, xcol, ycol; data, kwargs...) -> Axes
 
-Add a 2D scatter series to `ax`. `size` is marker area in `pt²` (`0.0` uses theme default).
-Supports `Dates.Date`/`DateTime` axes, `Missing` values, color mapping (`c`, `cmap`),
-and duck-typed tables.
+Add a 2D scatter series to `ax`. Supports numeric or `Dates.Date`/`DateTime`
+axes, `Missing` values, continuous scalar color mapping (`c`, `cmap`), and
+duck-typed tables.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector`: Horizontal coordinate vector.
+- `y::AbstractVector`: Vertical coordinate vector matching `length(x)`.
+
+# Keywords
+- `size::Real = 0.0`: Marker area in `pt^2` (`0.0` uses the active theme default).
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label.
+- `color::Union{Nothing, AbstractString} = nothing`: Uniform marker fill color (ignored when `c` is provided).
+- `marker::Union{Nothing, AbstractString} = nothing`: Marker shape (`"o"`, `"s"`, `"^"`, `"v"`, `"d"`, `"x"`, `"+"`).
+- `alpha::Union{Nothing, Real} = nothing`: Marker opacity in `[0.0, 1.0]`.
+- `c::Union{Nothing, AbstractVector} = nothing`: Optional per-point scalar values mapped through `cmap`.
+- `cmap::Union{Nothing, AbstractString} = nothing`: Colormap name used with `c` (e.g. `"viridis"`, `"plasma"`).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.8))
+temp_k = [3200.0, 4100.0, 5200.0, 5778.0, 6800.0, 8400.0, 11200.0, 18500.0]
+lum_log = [-1.8, -0.9, -0.2, 0.0, 0.7, 1.4, 2.3, 3.6]
+scatter!(ax, temp_k, lum_log; size=42.0, c=temp_k, cmap="plasma", alpha=0.9, label="Main sequence")
+series_colorbar!(ax; label="Effective T (K)")
+format!(ax; title="Hertzsprung-Russell Sample", xlabel="Temperature (K)", ylabel="log10(L / L_sun)")
+```
 """
 function scatter!(
     ax::Axes,
@@ -195,7 +253,37 @@ end
     bar!(ax::Axes, table, xcol, hcol; kwargs...) -> Axes
     bar!(ax::Axes, xcol, hcol; data, kwargs...) -> Axes
 
-Add a vertical or horizontal bar series to `ax`.
+Add a vertical or horizontal bar series to `ax`, supporting stacked baselines
+(`bottoms`), hatch patterns, custom category tick labels, and table inputs.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector`: Bar anchor positions along the categorical/independent axis.
+- `h::AbstractVector`: Bar heights (or lengths when `horizontal=true`) matching `length(x)`.
+
+# Keywords
+- `width::Real = 0.0`: Bar width in data units (`0.0` uses automatic spacing).
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label.
+- `color::Union{Nothing, AbstractString} = nothing`: Bar fill color override.
+- `horizontal::Bool = false`: Draw horizontal bars when `true` (`barh` layout).
+- `bottoms::Union{Nothing, Real, AbstractVector} = nothing`: Scalar or per-bar baseline offset for stacked bars.
+- `hatch::Union{Nothing, AbstractString} = nothing`: Optional fill hatch pattern (e.g. `"/"`, `"\\\\"`, `"x"`, `"+"`).
+- `category_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing`: Optional tick labels displayed at each bar position.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.5))
+pos = collect(1.0:5.0)
+yields = [68.4, 74.2, 81.9, 88.5, 92.1]
+solvents = ["Hexane", "Toluene", "THF", "EtOH", "DMSO"]
+bar!(ax, pos, yields; width=0.65, color="#2b5b84", category_labels=solvents, label="Isolated yield")
+format!(ax; title="Solvent Screening", xlabel="Solvent", ylabel="Yield (%)")
+```
 """
 function bar!(
     ax::Axes,
@@ -331,7 +419,31 @@ end
     hist!(ax::Axes, table, col; kwargs...) -> Axes
     hist!(ax::Axes, col; data, kwargs...) -> Axes
 
-Add a 1D histogram series to `ax`. Pass `bins=0` for automatic bin selection.
+Compute and add a 1D histogram series to `ax` from numeric observations `values`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `values::AbstractVector`: Sample observations to bin (missing values are ignored).
+
+# Keywords
+- `bins::Integer = 0`: Number of equal-width bins (`0` selects an automatic rule).
+- `density::Bool = false`: Normalize bar heights to probability density integrating to `1.0` when `true`.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label.
+- `color::Union{Nothing, AbstractString} = nothing`: Bar fill color override.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 3.4))
+energies = [511.0 + 12.0 * sin(0.7 * i) + 4.5 * cos(1.9 * i) for i in 1:240]
+hist!(ax, energies; bins=24, density=true, color="#1b9e77", label="511 keV peak")
+format!(ax; title="Positron Annihilation Line", xlabel="Photon energy (keV)", ylabel="Probability density")
+legend!(ax; loc="upper right")
+```
 """
 function hist!(
     ax::Axes,
@@ -375,8 +487,35 @@ end
     errorbar!(ax::Axes, table, xcol, ycol; yerr=nothing, kwargs...) -> Axes
     errorbar!(ax::Axes, xcol, ycol; data, yerr=nothing, kwargs...) -> Axes
 
-Add a 2D error-bar series to `ax`. Supports `Dates.Date`/`DateTime` axes, `Missing`
-values, and duck-typed tables.
+Add a 2D line/marker series with symmetric vertical error bars to `ax`. Supports
+`Dates.Date`/`DateTime` axes, `Missing` values, and duck-typed tables.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector`: Horizontal coordinate vector.
+- `y::AbstractVector`: Vertical mean/central value vector matching `length(x)`.
+
+# Keywords
+- `yerr::Union{Nothing, AbstractVector} = nothing`: Symmetric vertical half-error magnitudes matching `length(x)`.
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label.
+- `color::Union{Nothing, AbstractString} = nothing`: Stroke and marker color override.
+- `linewidth::Real = 0.0`: Error bar and connecting line width in points (`0.0` uses theme default).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 3.5))
+conc = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
+vel = [0.18, 0.31, 0.52, 0.71, 0.85, 0.93]
+sem = [0.02, 0.03, 0.04, 0.04, 0.03, 0.02]
+errorbar!(ax, conc, vel; yerr=sem, color="#2b5b84", linewidth=1.4, label="Enzyme velocity")
+format!(ax; title="Michaelis-Menten Kinetics", xlabel="Substrate [S] (mM)", ylabel="Rate (umol/min)")
+legend!(ax; loc="lower right")
+```
 """
 function errorbar!(
     ax::Axes,
@@ -483,7 +622,36 @@ end
     fill_between!(ax::Axes, table, xcol, y1col, y2col=nothing; kwargs...) -> Axes
     fill_between!(ax::Axes, xcol, y1col, y2col=nothing; data, kwargs...) -> Axes
 
-Add a shaded fill-between band between `y1` and `y2` along `x` (`y2=nothing` fills to `0.0`).
+Add a translucent shaded band between `y1` and `y2` along `x`, useful for
+confidence intervals, prediction envelopes, and integrated areas.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector`: Horizontal coordinate vector.
+- `y1::AbstractVector`: First bounding curve matching `length(x)`.
+- `y2::Union{Nothing, Real, AbstractVector} = nothing`: Second bounding curve, constant scalar baseline, or `nothing` to fill down to `0.0`.
+
+# Keywords
+- `label::Union{Nothing, AbstractString} = nothing`: Legend entry label for the shaded band.
+- `color::Union{Nothing, AbstractString} = nothing`: Fill color override.
+- `alpha::Real = 0.35`: Band opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 3.5))
+t = range(0.0, 12.0, length=100)
+mean_y = 2.0 .* (1.0 .- exp.(-0.3 .* t))
+ci = 0.12 .+ 0.02 .* t
+fill_between!(ax, t, mean_y .- ci, mean_y .+ ci; color="#1b6ca8", alpha=0.25, label="95% CI")
+plot!(ax, t, mean_y; color="#1b6ca8", linewidth=1.8, label="Posterior mean")
+format!(ax; title="Bayesian Growth Trajectory", xlabel="Day", ylabel="Biomass (g/L)")
+legend!(ax; loc="lower right")
+```
 """
 function fill_between!(
     ax::Axes,

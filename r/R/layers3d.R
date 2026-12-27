@@ -143,6 +143,12 @@ layer3d_append <- function(fig, ax, layer_json) {
 #' @param zorder Drawing z-order integer (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' verts <- matrix(c(0, 0, 0, 1, 0, 0.2, 0.4, 1, 0.8, 0.2, 0.3, 1.1), ncol = 3L, byrow = TRUE)
+#' tris <- matrix(c(0L, 1L, 2L, 0L, 1L, 3L, 1L, 2L, 3L, 0L, 2L, 3L), ncol = 3L, byrow = TRUE)
+#' fig <- plotato_figure(width = 5.2, height = 4.2) |>
+#'   plt_mesh(verts, tris, values = verts[, 3L], cmap = "Viridis", shading = "smooth", label = "Tetrahedron") |>
+#'   plt_format(title = "Indexed 3D Triangle Mesh")
 plt_mesh <- function(
   fig,
   positions,
@@ -227,6 +233,12 @@ plt_mesh <- function(
 #' @param zorder Drawing z-order integer (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' t <- seq(0, 6 * pi, length.out = 120)
+#' pts <- cbind(cos(t), sin(t), t / (6 * pi))
+#' fig <- plotato_figure(width = 5.2, height = 4.2) |>
+#'   plt_points3d(pts, values = pts[, 3L], cmap = "Plasma", radius_pt = 2.8, label = "Helical trace") |>
+#'   plt_format(title = "3D Helical Point Cloud")
 plt_points3d <- function(
   fig,
   positions,
@@ -302,6 +314,16 @@ plt_points3d <- function(
 #' @param zorder Drawing z-order integer (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' g <- seq(-1.0, 1.0, length.out = 12L)
+#' vol <- array(0.0, dim = c(12L, 12L, 12L))
+#' for (k in seq_along(g)) {
+#'   for (j in seq_along(g)) {
+#'     vol[k, j, ] <- exp(-3.0 * (g^2 + g[j]^2 + g[k]^2))
+#'   }
+#' }
+#' fig <- plotato_figure(width = 5.4, height = 4.2) |>
+#'   plt_volume(vol, extent = c(-1, 1, -1, 1, -1, 1), cmap = "Inferno", mode = "shaded", label = "Electron cloud")
 plt_volume <- function(
   fig,
   data,
@@ -373,6 +395,16 @@ plt_volume <- function(
 #' @param zorder Drawing z-order integer (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' g <- seq(-2.0, 2.0, length.out = 12L)
+#' field <- array(0.0, dim = c(12L, 12L, 12L))
+#' for (k in seq_along(g)) {
+#'   for (j in seq_along(g)) {
+#'     field[k, j, ] <- sin(g) * cos(g[j]) + sin(g[j]) * cos(g[k]) + sin(g[k]) * cos(g)
+#'   }
+#' }
+#' fig <- plotato_figure(width = 5.4, height = 4.2) |>
+#'   plt_isosurface(field, levels = c(-0.4, 0.4), extent = c(-2, 2, -2, 2, -2, 2), cmap = "RdBu_r", label = "Gyroid")
 plt_isosurface <- function(
   fig,
   data,
@@ -442,6 +474,16 @@ plt_isosurface <- function(
 #' @param zorder Drawing z-order integer (default `0L`).
 #'
 #' @return The modified `plotato_figure`, invisibly.
+#' @examples
+#' g <- seq(-1.0, 1.0, length.out = 10L)
+#' cube <- array(0.0, dim = c(3L, 6L, 10L, 10L))
+#' for (tt in 1:3) {
+#'   for (k in 1:6) {
+#'     cube[tt, k, , ] <- outer(g, g, function(y, x) exp(-2.5 * (x^2 + y^2)) * (0.6 + 0.15 * tt + 0.08 * k))
+#'   }
+#' }
+#' fig <- plotato_figure(width = 5.2, height = 4.2) |>
+#'   plt_image_cube(cube, extent = c(-1, 1, -1, 1, -1, 1), axis = "z", index = 2L, time = 1L, cmap = "Magma")
 plt_image_cube <- function(
   fig,
   data,
