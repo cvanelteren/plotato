@@ -99,7 +99,79 @@ def raincloud(
     edgecolor: str = "#22252A",
     gridsize: int = 96,
 ) -> Any:
-    """Draw UltraPlot's signature raincloud plot: translucent half-KDE + slim boxplot with median & caps + jittered rain."""
+    r"""Draw a raincloud plot combining a half-KDE cloud, slim boxplot, and jittered raw points.
+
+    Renders three complementary views of each group's distribution side by
+    side: a translucent Gaussian kernel density estimate ("cloud"), a slim
+    interquartile boxplot with whiskers and median bar, and jittered raw
+    observations ("rain").
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the raincloud plot.
+    data : array-like, sequence of array-like, or mapping of str to array-like
+        Distribution samples to plot. Accepts a 1D array (single group), a 2D
+        array or sequence of 1D arrays (one group per entry), or a mapping
+        ``{group_name: values}`` whose keys supply default category labels.
+    positions : sequence of float or None, optional
+        Explicit coordinate centers for each group along the category axis.
+        Defaults to ``0, 1, ..., n_groups - 1``.
+    labels : sequence of str or None, optional
+        Tick labels for each group along the category axis. Defaults to the
+        mapping keys when ``data`` is a dict-like object.
+    colors : str, sequence of str, or Cycle, optional
+        Fill colors for the KDE clouds, boxes, and jittered points. Accepts a
+        single color string, a sequence of per-group colors, or a Plotato
+        color cycle; defaults to the active property cycle.
+    orientation : {'v', 'h', 'vertical', 'horizontal'}, default 'v'
+        Orientation of the distribution axis. Values starting with ``'h'``
+        draw horizontal clouds along the x-axis; otherwise vertical along y.
+    jitter : float, default 0.075
+        Half-width of uniform random jitter applied to the raw observation
+        points in category-axis units.
+    width : float, default 0.36
+        Nominal width scaling the KDE cloud height, boxplot thickness, and
+        offset between cloud, box, and rain points.
+    alpha : float, default 0.45
+        Opacity of the translucent KDE cloud polygons in ``[0, 1]``.
+    seed : int, default 42
+        Random seed used by ``numpy.random.default_rng`` for reproducible
+        point jitter.
+    show_box : bool, default True
+        Whether to draw the slim interquartile boxplot with whiskers and
+        median bar next to each cloud.
+    show_points : bool, default True
+        Whether to overlay the jittered raw observations alongside each box.
+    point_size : float, default 11.0
+        Marker area in points squared for the jittered scatter points.
+    edgecolor : str, default '#22252A'
+        Stroke color used for KDE outlines, boxplot borders, whiskers, and
+        median bars.
+    gridsize : int, default 96
+        Number of evaluation points used for each Gaussian KDE curve across
+        the finite data support.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered raincloud layers.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(7)
+    >>> reaction_ms = {
+    ...     "Baseline": rng.normal(310.0, 28.0, size=90),
+    ...     "Caffeine": rng.normal(278.0, 22.0, size=90),
+    ...     "Sleep Deprived": rng.gamma(6.0, 14.0, size=90) + 280.0,
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.8)
+    >>> plt.plot_types.raincloud(ax, reaction_ms, orientation="v", seed=7)
+    >>> ax.format(ylabel="Reaction time ($t_r$, ms)", title="Psychomotor Vigilance")
+    >>> fig.save("raincloud_reaction_time.svg")
+    """
     if labels is None and isinstance(data, Mapping):
         labels = [str(k) for k in data.keys()]
     groups = _normalize_group_arrays(data)
@@ -807,7 +879,101 @@ def parametric(
     colorbar: bool | str | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Plot a color-graded polyline colored by scalar or categorical values `c` and return a `Mappable`."""
+    r"""Plot a color-graded polyline colored by scalar or categorical values ``c``.
+
+    Splits a 2D curve into color-mapped segments according to vertex values
+    (midpoint-split so every vertex color is represented cleanly) or segment
+    values, and returns a :class:`~plotato.axes.Mappable` suitable for
+    colorbars.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the parametric curve.
+    x : array-like
+        1D sequence of x-coordinates, or y-values when ``y`` is ``None`` (in
+        which case ``x`` defaults to ``0, 1, ..., N - 1``). Must contain at
+        least 2 elements.
+    y : array-like or None, optional
+        1D sequence of y-coordinates with the same length as ``x``. When
+        ``None``, ``x`` is treated as y-values against integer indices.
+    c : array-like of float or str, optional
+        Coloring variable of length ``N`` (per-vertex) or ``N - 1``
+        (per-segment). Accepts numeric arrays or sequences of categorical
+        string labels; defaults to normalized cumulative arc length.
+    cmap : str or Colormap or None, optional
+        Colormap name or :class:`~plotato.colors.Colormap` instance mapping
+        ``c`` to stroke colors. Defaults to ``rc["cmap"]``.
+    vmin : float or None, optional
+        Lower bound for scalar color normalization. Inferred from finite
+        values of ``c`` when ``None``.
+    vmax : float or None, optional
+        Upper bound for scalar color normalization. Inferred from finite
+        values of ``c`` when ``None``.
+    linewidth : float or None, optional
+        Polyline stroke width in points. Defaults to ``lw`` or ``2.0``.
+    alpha : float, default 1.0
+        Opacity of the rendered polyline segments in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the first plotted segment of the curve.
+    n_bins : int, default 96
+        Number of discrete color buckets used when discretizing continuous
+        scalar values along the curve.
+    lw : float or None, optional
+        Alias for ``linewidth`` in points (used when ``linewidth`` is ``None``).
+    cmap_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to :class:`~plotato.colors.Colormap`
+        (such as ``left``, ``right``, or ``reverse``).
+    norm : Normalize, str, or None, optional
+        Color normalizer instance (e.g. ``LogNorm``, ``TwoSlopeNorm``) or
+        normalizer name controlling how ``c`` maps onto ``[0, 1]``.
+    levels : int or sequence of float, optional
+        Explicit level count or monotonic bin edges for discrete color
+        quantization along the trajectory.
+    discrete : bool or None, optional
+        Whether to use discrete binned colormap sampling instead of
+        continuous interpolation.
+    robust : bool, float, or sequence of float, default False
+        Clip color limits to robust percentiles (2nd-98th when ``True``, or
+        custom percentile bounds) to ignore outliers.
+    symmetric : bool, default False
+        If ``True``, center the color range symmetrically around ``0`` (or
+        ``vcenter``).
+    vcenter : float or None, optional
+        Diverging midpoint value for asymmetric or centered two-slope color
+        normalization.
+    cbar : bool, default False
+        If ``True``, automatically attach a colorbar for the returned
+        mappable.
+    colorbar : bool, str, or None, optional
+        Overrides ``cbar`` when provided. Accepts ``True`` or a colorbar
+        location string such as ``'r'``, ``'b'``, ``'l'``, or ``'t'``.
+    colorbar_kw : mapping of str to Any, optional
+        Extra keyword arguments forwarded to ``ax.colorbar()`` (for example
+        ``{"label": "Time ($t$, s)"}``).
+
+    Returns
+    -------
+    Mappable
+        Color-mapping handle recording the resolved colormap, limits, levels,
+        and norm for attaching colorbars.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 4.0 * np.pi, 240)
+    >>> decay = np.exp(-0.12 * t)
+    >>> x = decay * np.cos(t)
+    >>> y = decay * np.sin(t)
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+    >>> m = plt.plot_types.parametric(
+    ...     ax, x, y, c=t, cmap="viridis", linewidth=2.4, colorbar="r",
+    ...     colorbar_kw={"label": "Phase time ($t$, s)"},
+    ... )
+    >>> ax.format(xlabel="Displacement ($x$)", ylabel="Velocity ($v$)", aspect="equal")
+    >>> fig.save("parametric_damped_spiral.svg")
+    """
     eff_lw = (
         float(linewidth)
         if linewidth is not None
@@ -1050,7 +1216,99 @@ def heatmap(
     vcenter: float | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Draw an annotated 2D matrix heatmap with optional colorbar and WCAG-contrasting cell text."""
+    r"""Draw an annotated 2D matrix heatmap with optional colorbar and high-contrast cell text.
+
+    Renders a 2D numeric array or DataFrame as a grid of color-mapped cells,
+    automatically choosing light or dark annotation text per cell for WCAG
+    contrast against the cell background color.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to render the heatmap.
+    data : 2D array-like or DataFrame
+        Matrix of numeric values with shape ``(nrows, ncols)``. When a
+        pandas/Polars-like DataFrame is passed, its ``index`` and ``columns``
+        populate default row and column tick labels.
+    xlabels : sequence of str or None, optional
+        Column tick labels along the x-axis (length ``ncols``).
+    ylabels : sequence of str or None, optional
+        Row tick labels along the y-axis (length ``nrows``).
+    cmap : str or Colormap or None, optional
+        Colormap name or :class:`~plotato.colors.Colormap` instance.
+    vmin : float or None, optional
+        Lower data limit for color mapping; inferred from ``data`` if ``None``.
+    vmax : float or None, optional
+        Upper data limit for color mapping; inferred from ``data`` if ``None``.
+    annot : bool, default True
+        Whether to draw formatted numeric value text inside each finite cell.
+    fmt : str or None, optional
+        Python format specification for cell text (e.g. ``'.2f'`` or
+        ``'.1%'``). Defaults to ``SimpleFormatter(precision=2, zerotrim=True)``.
+    cbar : bool, default False
+        If ``True``, attach a colorbar next to the heatmap.
+    cbar_label : str or None, optional
+        Axis label placed on the attached colorbar.
+    annot_fontsize : float, default 7.5
+        Font size in points for cell value annotations.
+    alpha : float, default 1.0
+        Opacity of the rendered heatmap image in ``[0, 1]``.
+    origin : {'lower', 'upper'}, default 'lower'
+        Placement of row index ``0`` at the bottom (``'lower'``) or top
+        (``'upper'``) of the axes.
+    xticklabels : sequence of str or None, optional
+        Alias for ``xlabels`` used when ``xlabels`` is ``None``.
+    yticklabels : sequence of str or None, optional
+        Alias for ``ylabels`` used when ``ylabels`` is ``None``.
+    labels : bool or None, optional
+        Alias overriding ``annot`` when provided.
+    colorbar : bool, str, or None, optional
+        Overrides ``cbar`` when provided; accepts ``True`` or a colorbar
+        location string such as ``'r'`` or ``'b'``.
+    aspect : float, str, or None, default 1.0
+        Axes aspect ratio passed to ``ax.format(aspect=...)``; ``1.0`` draws
+        square cells and ``None`` leaves the aspect unconstrained.
+    extend : {'neither', 'both', 'min', 'max'} or None, optional
+        Triangular out-of-range extension arrows drawn on the colorbar.
+    norm : Normalize, str, or None, optional
+        Color normalizer instance or name (e.g. ``'log'``, ``TwoSlopeNorm``).
+    levels : int or sequence of float, optional
+        Discrete color level count or explicit monotonic level edges.
+    discrete : bool or None, optional
+        Whether to quantize colors into discrete bands.
+    robust : bool, float, or sequence of float, default False
+        Compute ``vmin``/``vmax`` from robust percentiles instead of raw
+        min/max.
+    symmetric : bool, default False
+        Center the color range symmetrically around zero or ``vcenter``.
+    vcenter : float or None, optional
+        Diverging midpoint value for two-slope color normalization.
+    colorbar_kw : mapping of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.colorbar()``.
+
+    Returns
+    -------
+    Mappable
+        Color-mapping handle returned by the underlying image layer.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(11)
+    >>> samples = rng.normal(size=(200, 4))
+    >>> samples[:, 1] += 0.7 * samples[:, 0]
+    >>> samples[:, 3] -= 0.5 * samples[:, 2]
+    >>> corr = np.corrcoef(samples, rowvar=False)
+    >>> names = ["Temp", "Flux", "Press", "Flow"]
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+    >>> plt.plot_types.heatmap(
+    ...     ax, corr, xlabels=names, ylabels=names, cmap="coolwarm",
+    ...     vmin=-1.0, vmax=1.0, fmt=".2f", cbar=True, cbar_label="Correlation ($r$)",
+    ... )
+    >>> ax.format(title="Sensor Correlation Matrix")
+    >>> fig.save("heatmap_sensor_corr.svg")
+    """
     eff_xlabels = xlabels if xlabels is not None else xticklabels
     eff_ylabels = ylabels if ylabels is not None else yticklabels
     if eff_xlabels is None and hasattr(data, "columns"):
@@ -1348,7 +1606,104 @@ def area(
     colorbar: Any = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Fill area between `(x, y)` and `(x, y2)` with optional stacking, `where` mask, and `negpos` split."""
+    r"""Fill vertical area between ``(x, y)`` and baseline ``(x, y2)`` with optional stacking or sign splitting.
+
+    Supports single 1D series, multi-series 2D arrays/DataFrames/dicts,
+    cumulative stacking across series or successive calls, boolean ``where``
+    masks, and two-color positive/negative crossover splitting.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the filled area.
+    x : array-like
+        1D array or sequence of x-coordinates of length ``N`` along the
+        horizontal axis (broadcast with ``y`` and ``y2``).
+    y : array-like, 2D array, mapping, or DataFrame
+        Upper curve values. Accepts a 1D array of length ``N``, a 2D array of
+        shape ``(n_series, N)`` or ``(N, n_series)``, a mapping of
+        ``{label: values}``, or a DataFrame whose columns define series.
+    y2 : float or array-like, default 0.0
+        Baseline scalar or 1D array broadcastable to ``x`` forming the lower
+        boundary of the filled region.
+    color : str, tuple, or sequence, optional
+        Single fill color or color sequence for single or multi-series input.
+    colors : sequence of str or Cycle, optional
+        Explicit per-series color palette taking precedence over ``color``.
+    alpha : float, default 0.35
+        Opacity of the filled polygon region(s) in ``[0, 1]``.
+    edgecolor : str or None, optional
+        Outline stroke color for polygon borders and the optional top line.
+    edgewidth : float or None, optional
+        Outline stroke width in points for polygon borders.
+    line : bool, default True
+        Whether to draw a crisp polyline along the upper boundary ``(x, y)``.
+    linewidth : float or None, optional
+        Width in points of the upper boundary polyline (defaults to ``lw`` or
+        ``1.4``).
+    lw : float or None, optional
+        Alias for ``linewidth`` in points.
+    label : str or sequence of str, optional
+        Legend label for a single series or per-series labels for multi-series
+        data.
+    labels : sequence of str or None, optional
+        Explicit per-series legend labels overriding ``label``.
+    hatch : str or None, optional
+        Hatching pattern string applied to the filled polygon(s) (e.g.
+        ``'///'``, ``'xx'``).
+    stacked : bool, default False
+        If ``True``, stack multi-series layers cumulatively (or stack
+        successive single-series calls sharing the same ``x`` grid).
+    stack : bool or None, optional
+        Alias overriding ``stacked`` when provided.
+    where : array-like of bool or None, optional
+        Boolean mask broadcastable to ``x`` selecting finite runs to fill.
+    negpos : bool, default False
+        If ``True``, split regions where ``y >= y2`` and ``y < y2`` at exact
+        linear crossings and fill them with ``poscolor`` and ``negcolor``.
+    negcolor : str or None, optional
+        Fill color used where ``y < y2`` when ``negpos=True`` (defaults to
+        ``'#1f77b4'``).
+    poscolor : str or None, optional
+        Fill color used where ``y >= y2`` when ``negpos=True`` (defaults to
+        ``'#d62728'``).
+    cycle : str, sequence, or Cycle, optional
+        Color cycle specification used when ``colors`` is not provided.
+    cycle_kw : mapping of str to Any, optional
+        Reserved keyword options for cycle customization.
+    zorder : int or None, optional
+        Drawing order determining layering relative to other artists.
+    legend : bool, str, or None, optional
+        If truthy (or a location string like ``'ur'``), automatically add a
+        legend to ``ax``.
+    legend_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.legend()``.
+    colorbar : bool, str, or None, optional
+        Optional colorbar directive forwarded to the axes guide helper.
+    colorbar_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.colorbar()`` when ``colorbar`` is
+        requested.
+
+    Returns
+    -------
+    Axes or list of LegendEntry
+        Returns ``ax`` for single-series calls, or a list of
+        :class:`~plotato.legends.LegendEntry` handles for multi-series inputs.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> year = np.linspace(1980.0, 2024.0, 120)
+    >>> anomaly = 0.35 * np.sin(0.35 * (year - 1980.0)) + 0.018 * (year - 2000.0)
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.plot_types.area(
+    ...     ax, year, anomaly, y2=0.0, negpos=True,
+    ...     poscolor="#d9483b", negcolor="#2b6cb0", alpha=0.45,
+    ... )
+    >>> ax.format(xlabel="Year ($t$)", ylabel="Temp. anomaly ($\\Delta T$, K)")
+    >>> fig.save("area_temp_anomaly.svg")
+    """
     x_arr = np.asarray(x, dtype=np.float64).ravel()
     if x_arr.size == 0:
         return ax
@@ -1578,7 +1933,101 @@ def areax(
     colorbar: Any = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Fill horizontal area between `(x, y)` and `(x2, y)` along `y`."""
+    r"""Fill horizontal area between ``(x, y)`` and baseline ``(x2, y)`` along the y-axis.
+
+    Horizontal counterpart to :func:`area`, filling between x-values and a
+    reference baseline ``x2`` as a function of ``y`` with support for
+    multi-series inputs, cumulative stacking, ``where`` masks, and ``negpos``
+    crossover splitting.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the horizontal filled area.
+    y : array-like
+        1D array or sequence of y-coordinates of length ``N`` along the
+        vertical axis (broadcast with ``x`` and ``x2``).
+    x : array-like, 2D array, mapping, or DataFrame
+        Primary horizontal curve values. Accepts a 1D array of length ``N``, a
+        2D array of shape ``(n_series, N)`` or ``(N, n_series)``, a mapping of
+        ``{label: values}``, or a DataFrame.
+    x2 : float or array-like, default 0.0
+        Horizontal reference baseline scalar or 1D array broadcastable to ``y``.
+    color : str, tuple, or sequence, optional
+        Single fill color or color sequence for single or multi-series input.
+    colors : sequence of str or Cycle, optional
+        Explicit per-series color palette taking precedence over ``color``.
+    alpha : float, default 0.35
+        Opacity of the filled polygon region(s) in ``[0, 1]``.
+    edgecolor : str or None, optional
+        Outline stroke color for polygon borders and the optional edge line.
+    edgewidth : float or None, optional
+        Outline stroke width in points for polygon borders.
+    line : bool, default True
+        Whether to draw a polyline along ``(x, y)``.
+    linewidth : float or None, optional
+        Stroke width in points for the boundary polyline (defaults to ``lw``
+        or ``1.4``).
+    lw : float or None, optional
+        Alias for ``linewidth`` in points.
+    label : str or sequence of str, optional
+        Legend label for a single series or per-series labels for multi-series
+        data.
+    labels : sequence of str or None, optional
+        Explicit per-series legend labels overriding ``label``.
+    hatch : str or None, optional
+        Hatching pattern string applied to the filled polygon(s).
+    stacked : bool, default False
+        If ``True``, stack multi-series layers horizontally (or stack
+        successive single-series calls sharing the same ``y`` grid).
+    stack : bool or None, optional
+        Alias overriding ``stacked`` when provided.
+    where : array-like of bool or None, optional
+        Boolean mask broadcastable to ``y`` selecting finite runs to fill.
+    negpos : bool, default False
+        If ``True``, split regions where ``x >= x2`` and ``x < x2`` at exact
+        crossings and color them with ``poscolor`` and ``negcolor``.
+    negcolor : str or None, optional
+        Fill color used where ``x < x2`` when ``negpos=True`` (defaults to
+        ``'#1f77b4'``).
+    poscolor : str or None, optional
+        Fill color used where ``x >= x2`` when ``negpos=True`` (defaults to
+        ``'#d62728'``).
+    cycle : str, sequence, or Cycle, optional
+        Color cycle specification used when ``colors`` is not provided.
+    cycle_kw : mapping of str to Any, optional
+        Reserved keyword options for cycle customization.
+    zorder : int or None, optional
+        Drawing order controlling artist layering.
+    legend : bool, str, or None, optional
+        If truthy (or a location string like ``'lr'``), add a legend to ``ax``.
+    legend_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.legend()``.
+    colorbar : bool, str, or None, optional
+        Optional colorbar directive forwarded to the axes guide helper.
+    colorbar_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.colorbar()``.
+
+    Returns
+    -------
+    Axes or list of LegendEntry
+        Returns ``ax`` for single-series calls, or a list of
+        :class:`~plotato.legends.LegendEntry` handles for multi-series inputs.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> altitude_km = np.linspace(0.0, 25.0, 100)
+    >>> zonal_wind = 32.0 * np.exp(-0.5 * ((altitude_km - 11.5) / 3.2) ** 2) - 6.0
+    >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.8)
+    >>> plt.plot_types.areax(
+    ...     ax, altitude_km, zonal_wind, x2=0.0, negpos=True,
+    ...     poscolor="#e07a5f", negcolor="#3d5a80", alpha=0.45,
+    ... )
+    >>> ax.format(xlabel="Zonal wind ($u$, m/s)", ylabel="Altitude ($z$, km)")
+    >>> fig.save("areax_jet_profile.svg")
+    """
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     if y_arr.size == 0:
         return ax
@@ -1781,7 +2230,79 @@ def hist2d(
     vcenter: float | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Plot a 2D histogram via `np.histogram2d` and Plotato's native `pcolormesh`."""
+    r"""Plot a 2D bivariate histogram using ``numpy.histogram2d`` and ``pcolormesh``.
+
+    Bins finite ``(x, y)`` observations into a 2D rectangular grid and renders
+    the resulting counts (or probability density) as a color-mapped quad mesh.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the 2D histogram.
+    x : array-like
+        1D array of x-coordinates (flattened internally; non-finite pairs are
+        dropped).
+    y : array-like
+        1D array of y-coordinates matching the length of ``x``.
+    bins : int, tuple of (int, int), or sequence of array-like, default 25
+        Bin specification forwarded to ``numpy.histogram2d``: a single integer
+        for both axes, ``(nx, ny)``, or explicit ``[xedges, yedges]`` arrays.
+    range : sequence of (float, float) or None, optional
+        Explicit ``[[xmin, xmax], [ymin, ymax]]`` histogram bounds forwarded
+        to ``numpy.histogram2d``. Defaults to data min/max.
+    cmap : str or Colormap or None, optional
+        Colormap name or :class:`~plotato.colors.Colormap` instance.
+    vmin : float or None, optional
+        Lower bound of the color scale.
+    vmax : float or None, optional
+        Upper bound of the color scale.
+    density : bool, default False
+        If ``True``, normalize bin values so the 2D integral equals ``1.0``
+        instead of raw counts.
+    cbar : bool, default False
+        If ``True``, attach a colorbar for the binned density/counts.
+    colorbar : bool, str, or None, optional
+        Overrides ``cbar`` when provided; accepts ``True`` or a colorbar
+        location string such as ``'r'`` or ``'b'``.
+    alpha : float, default 1.0
+        Opacity of the histogram mesh in ``[0, 1]``.
+    norm : Normalize, str, or None, optional
+        Color normalizer instance or name (e.g. ``LogNorm()`` or ``'log'``)
+        for wide dynamic-range counts.
+    levels : int or sequence of float, optional
+        Discrete color level count or explicit monotonic bin edges.
+    discrete : bool or None, optional
+        Whether to discretize colormap lookup into distinct bands.
+    robust : bool, float, or sequence of float, default False
+        Compute ``vmin``/``vmax`` from robust percentiles instead of raw
+        min/max.
+    symmetric : bool, default False
+        Center the color scale symmetrically around ``0`` or ``vcenter``.
+    vcenter : float or None, optional
+        Diverging center value for two-slope normalization.
+    colorbar_kw : mapping of str to Any, optional
+        Extra keyword arguments forwarded to ``ax.colorbar()``.
+
+    Returns
+    -------
+    Mappable
+        Color-mapping handle for the rendered 2D histogram mesh.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(19)
+    >>> x = rng.normal(0.0, 1.0, size=2500)
+    >>> y = 0.65 * x + rng.normal(0.0, 0.75, size=2500)
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.2)
+    >>> plt.plot_types.hist2d(
+    ...     ax, x, y, bins=(30, 30), cmap="magma", colorbar="r",
+    ...     colorbar_kw={"label": "Bin count ($N$)"},
+    ... )
+    >>> ax.format(xlabel="PC 1 ($z_1$)", ylabel="PC 2 ($z_2$)", title="Bivariate Density")
+    >>> fig.save("hist2d_bivariate.svg")
+    """
     x_arr = np.asarray(x, dtype=np.float64).ravel()
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     mask = np.isfinite(x_arr) & np.isfinite(y_arr)
@@ -1840,7 +2361,59 @@ def kde(
     horizontal: bool = False,
     rug: bool = False,
 ) -> Any:
-    """Plot a pure-NumPy Gaussian kernel density estimate."""
+    r"""Plot a 1D Gaussian kernel density estimate curve with optional fill and rug marks.
+
+    Evaluates a pure-NumPy Gaussian KDE over a padded uniform grid spanning
+    the finite data support using Silverman's rule of thumb when ``bandwidth``
+    is omitted.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the density curve.
+    data : array-like
+        1D (or flattenable) numeric sample values. Non-finite entries are
+        ignored; raises ``ValueError`` if no finite values remain.
+    gridsize : int, default 200
+        Number of evaluation points along the padded density grid.
+    bandwidth : float or None, optional
+        Gaussian kernel standard deviation in data units. Uses Silverman's
+        bandwidth rule when ``None``.
+    color : str or None, optional
+        Line and fill color string. Defaults to the first color in the active
+        ``rc["cycle"]``.
+    linewidth : float, default 1.6
+        Stroke width in points for the density curve outline.
+    fill : bool, default True
+        Whether to shade the area underneath the density curve to zero.
+    alpha : float, default 0.25
+        Opacity of the shaded area under the curve in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the density curve.
+    horizontal : bool, default False
+        If ``True``, plot density along the x-axis and data values along the
+        y-axis.
+    rug : bool, default False
+        If ``True``, draw small sample markers near the zero baseline showing
+        individual observation positions.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered KDE curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(23)
+    >>> bimodal = np.concatenate([rng.normal(-1.4, 0.55, 180), rng.normal(1.6, 0.7, 220)])
+    >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.6)
+    >>> plt.plot_types.kde(ax, bimodal, color="#0f766e", fill=True, rug=True, label="Mixture")
+    >>> ax.format(xlabel="Log-intensity ($x$)", ylabel="Density ($p(x)$)")
+    >>> ax.legend(loc="ur")
+    >>> fig.save("kde_bimodal.svg")
+    """
     vals = np.asarray(data, dtype=np.float64).ravel()
     vals = vals[np.isfinite(vals)]
     if vals.size == 0:
@@ -1878,7 +2451,45 @@ def radar(
     labels: Sequence[str] | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Draw a multi-variable radar (spider) chart using Plotato's native Rust engine."""
+    r"""Draw a multi-variable radar (spider) chart using Plotato's native engine.
+
+    Convenience wrapper forwarding to :func:`plotato.extra_plots.radar` for
+    plotting one or more multivariate profiles around shared radial spokes.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the radar chart.
+    values : 1D array-like, 2D array-like, or mapping of str to sequence of float
+        Profile values across at least 3 variables. Accepts a 1D vector of
+        length ``M``, a 2D array of shape ``(n_series, M)``, or a mapping
+        ``{series_name: values}``.
+    labels : sequence of str or None, optional
+        Spoke labels for each of the ``M`` variables around the perimeter.
+    **kwargs : Any
+        Additional keyword options forwarded to
+        :func:`plotato.extra_plots.radar`, including ``colors``, ``fill``,
+        ``fill_alpha``, ``vmax``, ``r_lim``, ``n_rings``, ``circular``,
+        ``start_angle_deg``, ``fontsize``, and ``legend``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered radar chart.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> metrics = ["Accuracy", "Precision", "Recall", "Calibration", "Throughput"]
+    >>> profiles = {
+    ...     "Model A": [0.91, 0.88, 0.86, 0.82, 0.74],
+    ...     "Model B": [0.85, 0.84, 0.90, 0.89, 0.92],
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+    >>> plt.plot_types.radar(ax, profiles, labels=metrics, vmax=1.0, legend="ur")
+    >>> ax.format(title="Classifier Benchmark Profile")
+    >>> fig.save("radar_classifier_profile.svg")
+    """
     from . import extra_plots as _extra_plots
 
     return _extra_plots.radar(ax, values, labels=labels, **kwargs)
@@ -1906,7 +2517,61 @@ def plot_corr(
     alpha: float = 1.0,
     **kwargs: Any,
 ) -> Any:
-    """Plot `(correlation, stddev)` points/curves on a Taylor diagram axes."""
+    r"""Plot ``(correlation, stddev)`` curves or markers on a Taylor diagram axes.
+
+    Converts Pearson correlation ``r in [-1, 1]`` and standard deviation
+    ``sigma >= 0`` into Taylor Cartesian coordinates
+    ``(sigma * r, sigma * sqrt(1 - r^2))`` and delegates rendering to
+    ``ax.plot()``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Taylor-diagram axes (typically created with ``proj="taylor"``).
+    correlation : float or array-like
+        Pearson correlation coefficient(s) clipped to ``[-1, 1]``. Accepts a
+        scalar or 1D sequence matching ``stddev``.
+    stddev : float or array-like
+        Standard deviation value(s) defining radial distance from the origin.
+        Accepts a scalar or 1D sequence matching ``correlation``.
+    color : str or None, optional
+        Stroke and marker color string.
+    linestyle : str or None, optional
+        Line style connecting successive points (e.g. ``'-'``, ``'--'``,
+        ``'none'``).
+    linewidth : float or None, optional
+        Connecting line width in points.
+    marker : str or None, default 'o'
+        Marker glyph placed at each ``(correlation, stddev)`` coordinate.
+    markersize : float or None, default 5.0
+        Marker diameter in points.
+    label : str or None, optional
+        Legend label for the plotted series.
+    alpha : float, default 1.0
+        Opacity in ``[0, 1]``.
+    **kwargs : Any
+        Additional keyword arguments forwarded directly to ``ax.plot()`` (such
+        as ``edgecolor``, ``edgewidth``, or ``zorder``).
+
+    Returns
+    -------
+    Axes
+        The handle returned by ``ax.plot()``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> corr = np.array([0.78, 0.86, 0.91, 0.95])
+    >>> std = np.array([1.28, 1.14, 1.05, 0.98])
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+    >>> plt.plot_types.plot_corr(
+    ...     ax, corr, std, color="#1d4ed8", linestyle="--", marker="o", label="Ensemble"
+    ... )
+    >>> ax.format(xlabel="Standard deviation ($\\sigma_x$)", ylabel="Standard deviation ($\\sigma_y$)")
+    >>> ax.legend(loc="ur")
+    >>> fig.save("plot_corr_taylor.svg")
+    """
     x, y = _taylor_xy(correlation, stddev)
     return ax.plot(
         x,
@@ -1938,7 +2603,67 @@ def scatter_corr(
     alpha: float = 1.0,
     **kwargs: Any,
 ) -> Any:
-    """Scatter `(correlation, stddev)` points on a Taylor diagram axes."""
+    r"""Scatter ``(correlation, stddev)`` points on a Taylor diagram axes.
+
+    Maps Pearson correlation ``r in [-1, 1]`` and standard deviation
+    ``sigma >= 0`` to Taylor Cartesian coordinates
+    ``(sigma * r, sigma * sqrt(1 - r^2))`` and delegates rendering to
+    ``ax.scatter()``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Taylor-diagram axes (typically created with ``proj="taylor"``).
+    correlation : float or array-like
+        Pearson correlation coefficient(s) clipped to ``[-1, 1]``. Accepts a
+        scalar or 1D sequence matching ``stddev``.
+    stddev : float or array-like
+        Standard deviation value(s) defining radial distance from the origin.
+        Accepts a scalar or 1D sequence matching ``correlation``.
+    s : float or array-like or None, optional
+        Marker area(s) in points squared. Accepts a scalar or 1D array matching
+        the number of plotted models.
+    c : str, sequence of str, or array-like of float, optional
+        Per-point colors or numeric values mapped through ``cmap`` and
+        ``vmin``/``vmax``.
+    color : str or None, optional
+        Uniform marker color when ``c`` is not color-mapped.
+    cmap : str or Colormap or None, optional
+        Colormap used to map numeric ``c`` values.
+    vmin : float or None, optional
+        Lower normalization limit for numeric ``c``.
+    vmax : float or None, optional
+        Upper normalization limit for numeric ``c``.
+    marker : str or None, default 'o'
+        Marker symbol drawn at each point.
+    label : str or None, optional
+        Legend label for the scatter collection.
+    alpha : float, default 1.0
+        Marker opacity in ``[0, 1]``.
+    **kwargs : Any
+        Additional keyword arguments forwarded directly to ``ax.scatter()``
+        (such as ``edgecolor``, ``edgewidth``, or ``colorbar``).
+
+    Returns
+    -------
+    Axes or Mappable
+        The handle returned by ``ax.scatter()`` (a :class:`~plotato.axes.Mappable`
+        when color-mapped via ``c``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> corr = np.array([0.74, 0.82, 0.88, 0.93, 0.96])
+    >>> std = np.array([1.35, 1.22, 1.08, 0.97, 1.02])
+    >>> bias = np.array([-0.4, -0.15, 0.05, 0.12, 0.28])
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+    >>> plt.plot_types.scatter_corr(
+    ...     ax, corr, std, s=55.0, c=bias, cmap="coolwarm", vmin=-0.5, vmax=0.5,
+    ... )
+    >>> ax.format(xlabel="Standard deviation ($\\sigma_x$)", ylabel="Standard deviation ($\\sigma_y$)")
+    >>> fig.save("scatter_corr_taylor.svg")
+    """
     x, y = _taylor_xy(correlation, stddev)
     return ax.scatter(
         x,

@@ -56,10 +56,65 @@ def chord(
     rotate_labels: bool = False,
     start_angle_deg: float = 90.0,
 ) -> Any:
-    """Draw a circular chord diagram with annular sector arcs and quadratic-Bezier ribbons.
+    r"""Draw a circular chord diagram with annular sector arcs and quadratic-Bezier ribbons.
 
-    Delegates geometry computation natively to Rust (`plotato_core::circular::apply_chord`)
-    when available, with a pure-Python fallback.
+    Visualizes pairwise directed or symmetric flow magnitudes in a square
+    non-negative matrix as proportional arcs around a circle connected by
+    translucent quadratic-Bezier chords. Geometry is computed natively in Rust.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the chord diagram.
+    matrix : 2D array-like or DataFrame
+        Square ``(N, N)`` matrix of non-negative pairwise flow weights where
+        entry ``(i, j)`` represents flow from node ``i`` to node ``j``.
+        Non-finite or non-positive entries are treated as zero.
+    labels : sequence of str or None, optional
+        Display names for each of the ``N`` sectors. Inferred from
+        ``matrix.index`` when available, otherwise ``'N0'``, ``'N1'``, etc.
+    colors : str, sequence of str, or Cycle, optional
+        Per-sector color palette; defaults to the active Plotato color cycle.
+    gap_deg : float, default 1.2
+        Angular gap in degrees separating adjacent outer sector arcs.
+    alpha : float, default 0.52
+        Opacity of the interior chord ribbons in ``[0, 1]``.
+    radius : float, default 1.0
+        Outer radius of the annular sector ring in axes data units.
+    inner_radius : float, default 0.94
+        Inner radius of the annular sector ring (must be strictly less than
+        ``radius``).
+    fontsize : float, default 8.2
+        Font size in points for sector labels.
+    show_labels : bool, default True
+        Whether to render text labels outside each sector arc.
+    rotate_labels : bool, default False
+        If ``True``, rotate sector labels tangentially/radially along their
+        arc mid-angle.
+    start_angle_deg : float, default 90.0
+        Starting angle in degrees (counter-clockwise from positive x-axis) for
+        the first sector.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered chord diagram.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> migration = np.array([
+    ...     [0.0, 18.0, 12.0, 7.0],
+    ...     [14.0, 0.0, 22.0, 9.0],
+    ...     [10.0, 16.0, 0.0, 15.0],
+    ...     [6.0, 11.0, 19.0, 0.0],
+    ... ])
+    >>> regions = ["North", "East", "South", "West"]
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.8)
+    >>> plt.extra_plots.chord(ax, migration, labels=regions, gap_deg=3.0, alpha=0.58)
+    >>> ax.format(title="Inter-Regional Commuter Flows (k)")
+    >>> fig.save("chord_commuter_flows.svg")
     """
     if labels is None and hasattr(matrix, "index"):
         labels = [str(v) for v in matrix.index]
@@ -117,10 +172,79 @@ def parallel_coords(
     colors: Any = None,
     legend: Any = None,
 ) -> Any:
-    """Draw a native parallel coordinates plot across multidimensional features.
+    r"""Draw a native parallel coordinates plot across multidimensional features.
 
-    Delegates geometry natively to Rust (`plotato_core::circular::apply_parallel_coords`)
-    when available, with a pure-Python fallback.
+    Maps each feature column onto a vertical axis spaced uniformly along x and
+    connects each observation's values across axes with straight polylines or
+    smooth cubic curves, optionally colored by class/group membership.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the parallel coordinates plot.
+    data : 2D array-like, mapping of str to array-like, or DataFrame
+        Multivariate dataset with shape ``(n_samples, n_features)`` (at least 2
+        numeric columns), a dict mapping feature names to 1D arrays, or a
+        pandas/Polars-like DataFrame.
+    columns : sequence of str or None, optional
+        Ordered feature column names to plot (or labels for 2D array columns).
+        Defaults to all numeric/non-class columns in ``data``.
+    groups : sequence of Any or str, optional
+        Per-observation group/class values (length ``n_samples``), or a column
+        name in ``data`` to use as the grouping variable.
+    group_ids : sequence of int or None, optional
+        Explicit integer group indices (length ``n_samples``) overriding
+        ``groups``/``hue``.
+    group_labels : sequence of str or None, optional
+        Display names for each integer group in legend entries.
+    class_column : str or None, optional
+        Column name in a DataFrame or mapping ``data`` holding class labels.
+    hue : sequence of Any or str, optional
+        Seaborn-style alias for ``groups`` used when ``groups`` is ``None``.
+    normalize : bool, default True
+        If ``True``, min-max scale each feature column independently to
+        ``[0, 1]`` so features with different units share the vertical span.
+    curved : bool, default False
+        If ``True``, connect adjacent vertical axes with smooth S-curves
+        instead of straight line segments.
+    curve_steps : int, default 16
+        Number of interpolation vertices per segment when ``curved=True``.
+    linewidth : float, default 1.25
+        Stroke width in points for observation polylines.
+    alpha : float, default 0.65
+        Opacity of observation polylines in ``[0, 1]``.
+    show_bounds : bool, default True
+        Whether to annotate the minimum and maximum numeric bounds at the
+        bottom and top of each feature axis.
+    colors : str, sequence of str, or Cycle, optional
+        Color palette mapped to groups; defaults to the active Plotato cycle.
+    legend : bool, str, or None, optional
+        If ``True`` (places legend at ``'ur'``) or a location string, attach a
+        group legend to ``ax``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered parallel coordinates plot.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(31)
+    >>> n = 36
+    >>> group = np.repeat(["Alloy A", "Alloy B", "Alloy C"], n // 3)
+    >>> offsets = np.repeat([0.0, 1.4, -0.9], n // 3)
+    >>> table = {
+    ...     "Yield (MPa)": 320.0 + 45.0 * offsets + rng.normal(0.0, 18.0, n),
+    ...     "Modulus (GPa)": 185.0 - 12.0 * offsets + rng.normal(0.0, 8.0, n),
+    ...     "Ductility (%)": 14.0 - 2.5 * offsets + rng.normal(0.0, 1.4, n),
+    ...     "Fatigue (MPa)": 210.0 + 30.0 * offsets + rng.normal(0.0, 12.0, n),
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=4.8, refheight=2.8)
+    >>> plt.extra_plots.parallel_coords(ax, table, groups=group, curved=True, legend="ur")
+    >>> ax.format(title="Structural Alloy Property Trade-Offs")
+    >>> fig.save("parallel_coords_alloys.svg")
     """
     eff_groups = groups if groups is not None else hue
     eff_class_col = class_column
@@ -264,10 +388,92 @@ def radar(
     fontsize: float = 8.2,
     legend: Any = None,
 ) -> Any:
-    """Draw a native multi-variable radar (spider) chart.
+    r"""Draw a native multi-variable radar (spider) chart across radial spokes.
 
-    Delegates geometry natively to Rust (`plotato_core::circular::apply_radar`)
-    when available, with a pure-Python fallback.
+    Plots one or more multivariate profiles as closed polygonal (or circular
+    grid) rings on evenly spaced angular spokes, with geometry computed
+    natively in Rust.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the radar chart.
+    values : 1D array-like, 2D array-like, or mapping of str to sequence of float
+        Variable scores across ``M >= 3`` spokes. Accepts a 1D vector of length
+        ``M``, a 2D array of shape ``(n_series, M)``, or a mapping
+        ``{series_name: values}`` whose keys supply default ``series_labels``.
+    labels : sequence of str or None, optional
+        Spoke labels placed around the outer ring (length ``M``). Defaults to
+        ``'V0'``, ``'V1'``, etc.
+    colors : str, sequence of str, or Cycle, optional
+        Color palette assigned to each series; defaults to the active cycle.
+    fill : bool, default True
+        Whether to fill the interior of each closed radar polygon.
+    alpha : float or None, optional
+        Fill opacity override in ``[0, 1]`` (takes precedence over
+        ``fill_alpha``).
+    fill_alpha : float, default 0.24
+        Interior polygon fill opacity in ``[0, 1]`` when ``alpha`` is ``None``.
+    linewidth : float, default 1.8
+        Stroke width in points for each radar outline.
+    marker : str, default 'o'
+        Marker symbol placed at each spoke vertex (pass ``''`` to omit).
+    markersize : float, default 3.8
+        Vertex marker diameter in points.
+    series_labels : sequence of str or None, optional
+        Legend labels for each series (inferred from dict keys when ``values``
+        is a mapping).
+    vmax : float or None, optional
+        Upper radial limit when ``r_lim`` is not specified (lower limit
+        defaults to ``0.0``).
+    grid_rings : int or None, optional
+        Number of concentric radial grid rings (used when ``n_rings`` is
+        ``None``).
+    n_rings : int or None, optional
+        Explicit number of concentric radial grid rings (defaults to ``4``).
+    show_labels : bool, default True
+        Whether to display spoke variable labels around the perimeter.
+    r_lim : tuple of (float, float) or None, optional
+        Explicit ``(r_min, r_max)`` radial value range overriding ``vmax``.
+    circular : bool, default False
+        If ``True``, draw circular concentric grid rings instead of polygonal
+        web rings.
+    bg_color : str or None, optional
+        Optional background fill color inside the outer radar boundary.
+    show_grid_label : bool or None, optional
+        Alias overriding ``show_ring_labels`` when provided.
+    show_ring_labels : bool, default True
+        Whether to annotate numeric tick values along the concentric grid
+        rings.
+    grid_interval_ratio : float or None, optional
+        Fractional ring spacing in ``(0.05, 1.0]`` used to derive the ring
+        count when neither ``n_rings`` nor ``grid_rings`` is given.
+    start_angle_deg : float, default 90.0
+        Angle in degrees for the first spoke (``90.0`` places it at 12 o'clock).
+    fontsize : float, default 8.2
+        Font size in points for spoke and ring labels.
+    legend : bool, str, or None, optional
+        If truthy (or a location string like ``'ur'``), attach a series legend.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered radar chart.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> axes_names = ["SNR", "Resolution", "Linearity", "Stability", "Dynamic Range"]
+    >>> sensors = {
+    ...     "Cryo Detector": [0.94, 0.88, 0.85, 0.91, 0.89],
+    ...     "CMOS Array": [0.76, 0.95, 0.90, 0.82, 0.78],
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.8)
+    >>> plt.extra_plots.radar(
+    ...     ax, sensors, labels=axes_names, vmax=1.0, circular=True, legend="ur"
+    ... )
+    >>> ax.format(title="Detector Performance Comparison")
+    >>> fig.save("radar_detector_profile.svg")
     """
     if isinstance(values, Mapping):
         if series_labels is None:
@@ -688,7 +894,91 @@ def graph(
     layout_kw: Mapping[str, Any] | None = None,
     rescale: bool = True,
 ) -> tuple[_GraphOffsetProxy, _GraphOffsetProxy, dict[Any, Any] | bool]:
-    """Plot a network graph from edge list, adjacency matrix, or duck-typed NetworkX graph."""
+    r"""Plot a network graph from an edge list, adjacency matrix, or NetworkX-like graph.
+
+    Computes 2D node positions via built-in layout algorithms (or uses explicit
+    ``pos`` coordinates), draws undirected edges, self-loops, or directed
+    arrows, overlays styled node markers, and optionally annotates node labels.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the network graph.
+    edges_or_adj : sequence of edges, 2D ndarray, or NetworkX-like graph
+        Graph structure in one of three forms: (1) a sequence of ``(u, v)`` or
+        ``(u, v, weight)`` edge tuples, (2) a square ``(N, N)`` numeric
+        adjacency matrix, or (3) a duck-typed graph exposing ``.nodes()`` and
+        ``.edges()``.
+    nodes : sequence of Hashable or None, optional
+        Explicit ordered list of node identifiers (useful to include isolated
+        nodes or fix adjacency-matrix labels).
+    pos : mapping of node to (float, float) or ndarray of shape ``(N, 2)``, optional
+        Precomputed 2D coordinates for every node. When ``None``, coordinates
+        are computed using ``layout``.
+    layout : {'spring', 'circular', 'grid', 'spectral', 'random', 'arf', 'forceatlas2'} or callable, default 'spring'
+        Layout algorithm name or custom callable returning node positions.
+    node_color : str, RGB/RGBA tuple, sequence of colors, or None, optional
+        Single color or per-node color sequence for node markers; defaults to
+        the first color of ``rc["cycle"]``.
+    node_size : float or sequence of float, default 140.0
+        Node marker area(s) in points squared.
+    edge_color : str, RGB/RGBA tuple, or sequence of colors, default '#6b7280'
+        Single color or per-edge color sequence for graph edges.
+    edge_width : float, default 1.1
+        Stroke width in points for edges and directed arrows.
+    edge_alpha : float, default 0.65
+        Opacity of edge lines in ``[0, 1]``.
+    directed : bool, default False
+        If ``True``, render edges with arrowheads pointing from source to
+        target (also inferred automatically from directed NetworkX graphs).
+    labels : mapping, sequence of str, bool, or None, optional
+        Node label specification: ``True`` labels every node with ``str(node)``,
+        ``False`` suppresses labels, or pass a mapping/sequence of custom text.
+    with_labels : bool or None, optional
+        NetworkX-compatible flag overriding ``labels`` visibility when set.
+    fontsize : float, default 8.0
+        Font size in points for node labels.
+    seed : int, default 42
+        Random seed used by stochastic layouts such as ``'spring'``,
+        ``'random'``, ``'arf'``, and ``'forceatlas2'``.
+    edges : sequence of tuples or None, optional
+        Optional explicit edge sequence overriding edges parsed from
+        ``edges_or_adj``.
+    node_kw : mapping of str to Any, optional
+        Extra node styling options (e.g. ``edgecolor``, ``edgewidth``,
+        ``alpha``, ``node_size``, ``node_color``).
+    edge_kw : mapping of str to Any, optional
+        Extra edge styling options (e.g. ``linestyle``, ``alpha``,
+        ``edge_width``, ``edge_color``).
+    layout_kw : mapping of str to Any, optional
+        Extra keyword arguments forwarded to the layout solver.
+    rescale : bool, default True
+        If ``True``, normalize computed node positions into ``[0.05, 0.95]``
+        and apply clean ``[-0.05, 1.05]`` square framing.
+
+    Returns
+    -------
+    tuple of (_GraphOffsetProxy, _GraphOffsetProxy, dict or bool)
+        Three-tuple ``(node_offsets, edge_midpoints, label_handles)`` where
+        ``label_handles`` is a dict mapping node ID to text handle when labels
+        are drawn, or ``False`` otherwise.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> edges = [
+    ...     ("EGFR", "RAS"), ("RAS", "RAF"), ("RAF", "MEK"),
+    ...     ("MEK", "ERK"), ("EGFR", "PI3K"), ("PI3K", "AKT"),
+    ...     ("AKT", "mTOR"), ("ERK", "MYC"),
+    ... ]
+    >>> fig, ax = plt.subplots(refwidth=4.2, refheight=3.4)
+    >>> plt.extra_plots.graph(
+    ...     ax, edges, layout="spring", directed=True, labels=True,
+    ...     node_color="#0f766e", node_size=220.0, seed=12,
+    ... )
+    >>> ax.format(title="MAPK / PI3K Signaling Subnetwork")
+    >>> fig.save("graph_signaling_network.svg")
+    """
     node_list, edge_list, is_dir, nx_graph = _parse_graph_input(
         edges_or_adj, nodes, directed, edges_override=edges
     )
@@ -1039,7 +1329,75 @@ def phylogeny(
     ladderize: bool = False,
     reverse: bool = False,
 ) -> Any:
-    """Plot a rectangular or circular/polar phylogram from Newick, nested dict, or linkage matrix."""
+    r"""Plot a rectangular or circular/polar phylogram from Newick, dict, or linkage data.
+
+    Parses hierarchical trees from Newick strings, nested Python dictionaries
+    mapping clade names to branch lengths/subtrees, or SciPy-style ``(n-1, 4)``
+    hierarchical clustering linkage matrices, and renders branch topology with
+    optional radial projection and ladderized clade ordering.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the phylogenetic tree.
+    tree : str, nested mapping, or 2D ndarray of shape ``(n - 1, 4)``
+        Tree input in one of three formats: (1) a Newick string such as
+        ``"((A:0.2,B:0.3):0.4,(C:0.5,D:0.1):0.3);"``, (2) a nested dict of
+        ``{clade: {child: length}}``, or (3) a linkage matrix with columns
+        ``[idx1, idx2, dist, count]``.
+    orientation : {'right', 'left', 'up', 'down'}, default 'right'
+        Leaf-growth direction for rectangular trees (ignored when
+        ``circular=True`` or ``polar=True``).
+    branch_color : str, default '#22252A'
+        Stroke color for all tree branches and circular clade arcs.
+    linewidth : float, default 1.2
+        Branch stroke width in points.
+    show_labels : bool, default True
+        Whether to draw leaf taxon names beyond the terminal tips.
+    fontsize : float, default 8.0
+        Font size in points for leaf labels.
+    node_size : float, default 0.0
+        Optional marker area in points squared drawn at internal and leaf
+        nodes (``0.0`` omits node markers).
+    circular : bool, default False
+        If ``True``, lay out the tree radially on a polar/circular ring.
+    polar : bool, default False
+        Alias for ``circular`` enabling radial layout.
+    start : float, default 0.0
+        Starting angle in degrees for circular/polar tree layouts.
+    end : float, default 360.0
+        Ending angle in degrees for circular/polar tree layouts (use e.g.
+        ``340.0`` to leave a radial gap).
+    r_lim : tuple of (float, float), default (0.15, 0.92)
+        Inner and outer radial bounds ``(r_min, r_max)`` for circular layouts.
+    align_leaf_label : bool, default True
+        If ``True``, align leaf labels along a shared outer radius/column
+        rather than immediately at each individual branch tip.
+    ladderize : bool, default False
+        If ``True``, sort sibling clades by descendant leaf count so smaller
+        subtrees group consistently on one side.
+    reverse : bool, default False
+        If ``True``, reverse the child ordering at every internal node.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered phylogenetic tree.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> newick = (
+    ...     "(((Human:0.06,Chimp:0.07):0.09,Gorilla:0.15):0.18,"
+    ...     "(Orangutan:0.28,(Gibbon:0.22,Macaque:0.25):0.12):0.14);"
+    ... )
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+    >>> plt.extra_plots.phylogeny(
+    ...     ax, newick, orientation="right", ladderize=True, node_size=18.0
+    ... )
+    >>> ax.format(title="Primate Evolutionary Phylogram")
+    >>> fig.save("phylogeny_primates.svg")
+    """
     if isinstance(tree, str):
         root = _parse_newick(tree)
     elif isinstance(tree, Mapping):
