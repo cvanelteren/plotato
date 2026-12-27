@@ -19,6 +19,7 @@ pub mod mesh;
 pub mod natural_earth;
 pub mod projections;
 pub mod raster;
+pub mod satellite;
 pub mod shapefile;
 pub mod tiff_encode;
 pub mod topojson;
@@ -48,7 +49,8 @@ pub use geodesic::{
 pub use geojson::{GeoJsonFeature, parse_geojson_features};
 pub use geopackage::{list_geopackage_layers, read_geopackage_bytes, read_geopackage_file};
 pub use geotiff::{
-    GeoTiffData, GeoTiffRaster, encode_geotiff_f32_bytes, read_geotiff_bytes, read_geotiff_file,
+    GeoTiffData, GeoTiffRaster, MultiBandGeoTiff, encode_geotiff_f32_bytes, read_geotiff_bytes,
+    read_geotiff_file, read_geotiff_multiband_bytes, read_geotiff_multiband_file,
 };
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
@@ -85,6 +87,10 @@ pub use raster::{
     GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
+};
+pub use satellite::{
+    StretchMode, compose_rgb_rgba8, compute_ndvi, compute_normalized_difference,
+    scale_band_reflectance,
 };
 pub use shapefile::{parse_shapefile_features, read_shapefile_bytes, read_shapefile_file};
 pub use tiff_encode::{
