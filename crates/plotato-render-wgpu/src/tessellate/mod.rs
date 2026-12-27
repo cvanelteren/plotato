@@ -2,6 +2,7 @@
 
 mod axes;
 mod axes_3d;
+mod axes_3d_frame;
 mod display_list;
 mod guides;
 mod primitives;
@@ -27,6 +28,10 @@ pub(crate) use axes::{
     tick_endpoints,
 };
 pub(crate) use axes_3d::{tessellate_mesh_3d, tessellate_scatter_3d, tessellate_surface_3d};
+pub(crate) use axes_3d_frame::{
+    sort_translucent_triangles_3d, tessellate_axes_3d_back_chrome, tessellate_axes_3d_front_chrome,
+    tessellate_axes_3d_ticks_and_labels,
+};
 pub(crate) use primitives::{
     DataMapper2D, Mapper3D, MeshBuilder2D, MeshBuilder3D, resolve_vmin_vmax,
 };
