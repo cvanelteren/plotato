@@ -82,7 +82,56 @@ def _validate_metric_method(metric: str, method: str) -> None:
 
 @dataclass
 class ClusterGrid(FigureResultMixin):
-    """Container returned by :func:`clustermap` holding figure, axes, and cluster orderings."""
+    """Container returned by :func:`clustermap` holding figure, axes, and cluster orderings.
+
+    Parameters
+    ----------
+    fig : Figure
+        Parent Plotato figure containing the heatmap, dendrograms, and color tracks.
+    ax_heatmap : Axes
+        Main heatmap axes displaying the clustered matrix ``data2d``.
+    ax_row_dendrogram : Axes or None
+        Left-side hierarchical row dendrogram axes, or ``None`` when ``row_cluster=False``.
+    ax_col_dendrogram : Axes or None
+        Top hierarchical column dendrogram axes, or ``None`` when ``col_cluster=False``.
+    row_order : list of int
+        Permutation of original row indices ordered by the row dendrogram leaves.
+    col_order : list of int
+        Permutation of original column indices ordered by the column dendrogram leaves.
+    mappable : Mappable
+        Color-mapped handle referencing the heatmap series for colorbar attachment.
+    data : ndarray of float64
+        Normalized 2D matrix in original row/column order prior to leaf permutation.
+    data2d : ndarray of float64
+        Clustered (and masked, if ``mask`` was given) 2D matrix rendered on ``ax_heatmap``.
+    row_labels : list of str
+        Row tick labels reordered according to ``row_order``.
+    col_labels : list of str
+        Column tick labels reordered according to ``col_order``.
+    ax_row_colors : Axes or None, optional
+        Side annotation strip axes for ``row_colors``, or ``None`` if omitted.
+    ax_col_colors : Axes or None, optional
+        Top annotation strip axes for ``col_colors``, or ``None`` if omitted.
+    row_linkage : dict of str to Any or None, optional
+        Raw hierarchical clustering linkage output returned by Rust for rows.
+    col_linkage : dict of str to Any or None, optional
+        Raw hierarchical clustering linkage output returned by Rust for columns.
+    row_color_palettes : dict of str to dict, optional
+        Mapping from row track name to ``{category: hex_color}`` for categorical tracks.
+    col_color_palettes : dict of str to dict, optional
+        Mapping from column track name to ``{category: hex_color}`` for categorical tracks.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(14)
+    >>> block_a = rng.normal(1.5, 0.5, size=(6, 4))
+    >>> block_b = rng.normal(-1.2, 0.5, size=(6, 4))
+    >>> mat = np.vstack([np.hstack([block_a, block_b]), np.hstack([block_b, block_a])])
+    >>> grid = plt.clustermap(mat, z_score="row", cmap="RdBu_r")
+    >>> assert len(grid.row_order) == 12 and len(grid.col_order) == 8
+    """
 
     fig: Figure
     ax_heatmap: Axes
@@ -784,7 +833,51 @@ def hierarchical_cluster(
     metric: str = "euclidean",
     method: str = "ward",
 ) -> dict[str, Any]:
-    """Run Rust hierarchical agglomerative clustering on a 2D matrix."""
+    """Run pure-Rust hierarchical agglomerative clustering on a 2D observation matrix.
+
+    Computes pairwise distances across rows using ``metric``, merges clusters via
+    Lance-Williams linkage ``method``, and returns leaf ordering and dendrogram
+    branch coordinates suitable for downstream clustering or reordering.
+
+    Parameters
+    ----------
+    data : 2D ndarray, pandas.DataFrame, polars.DataFrame, or xarray.DataArray
+        Numeric 2D matrix of shape ``(n_observations, n_features)``. For pandas
+        or Polars DataFrames, numeric columns are extracted automatically (with a
+        single leading non-numeric Polars ID column stripped automatically).
+    metric : str, default 'euclidean'
+        Pairwise row distance metric supported by the Rust clustering engine
+        (for example ``'euclidean'``, ``'correlation'``/``'pearson'``,
+        ``'cosine'``, or ``'manhattan'``/``'cityblock'``).
+    method : str, default 'ward'
+        Agglomerative linkage criterion (``'ward'``, ``'average'``,
+        ``'complete'``, or ``'single'``). ``'ward'`` requires
+        ``metric='euclidean'``.
+
+    Returns
+    -------
+    dict of str to Any
+        Dictionary containing ``leaf_order`` (list of int row indices),
+        linkage merge tree metadata, and dendrogram coordinates.
+
+    Raises
+    ------
+    ValueError
+        If ``method='ward'`` is combined with a non-Euclidean ``metric``, or if
+        ``data`` cannot be coerced to a 2D float64 matrix.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(3)
+    >>> expr = np.vstack([
+    ...     rng.normal(loc=2.0, scale=0.4, size=(5, 6)),
+    ...     rng.normal(loc=-1.8, scale=0.4, size=(5, 6)),
+    ... ])
+    >>> res = plt.bio.hierarchical_cluster(expr, metric="euclidean", method="ward")
+    >>> assert sorted(res["leaf_order"]) == list(range(10))
+    """
     _validate_metric_method(metric, method)
     extracted = _extract_2d_matrix(data)
     return dict(
@@ -845,7 +938,175 @@ def clustermap(
     tree_kws: Mapping[str, Any] | None = None,
     **heatmap_kwargs: Any,
 ) -> ClusterGrid:
-    """Plot a hierarchically clustered matrix heatmap with aligned dendrograms and color tracks."""
+    r"""Plot a hierarchically clustered matrix heatmap with aligned dendrograms and color tracks.
+
+    Clusters rows and/or columns using pure-Rust Lance-Williams agglomerative
+    clustering, optionally standardizes rows or columns via z-score or min-max
+    scaling, and arranges dendrograms, categorical or color annotation strips,
+    and the reordered heatmap in a synchronized :class:`GridSpec` layout.
+
+    Parameters
+    ----------
+    data : 2D ndarray, pandas.DataFrame, polars.DataFrame, or xarray.DataArray
+        Two-dimensional numeric matrix of shape ``(n_rows, n_cols)``. Pandas
+        index/column labels, Polars leading string ID columns and column names,
+        and xarray dimension coordinates are automatically used for tick labels
+        and default axis titles.
+    metric : str, default 'euclidean'
+        Pairwise distance metric for hierarchical clustering (``'euclidean'``,
+        ``'correlation'``/``'pearson'``, ``'cosine'``, ``'manhattan'``/``'cityblock'``).
+    method : str, default 'ward'
+        Linkage criterion (``'ward'``, ``'average'``, ``'complete'``, or
+        ``'single'``). ``'ward'`` requires ``metric='euclidean'``.
+    row_cluster : bool, default True
+        Whether to hierarchically cluster rows and display the left dendrogram.
+    col_cluster : bool, default True
+        Whether to hierarchically cluster columns and display the top dendrogram.
+    row_colors : sequence, Mapping, pandas.Series, pandas.DataFrame, or None, optional
+        One or more side color/category annotation tracks aligned with matrix rows.
+        Accepts raw color strings/RGB tuples (length ``n_rows``), categorical labels
+        auto-mapped to a colorblind-safe palette, a sequence of tracks, a dict of
+        ``{track_name: values}``, or a pandas Series/DataFrame aligned by index.
+    col_colors : sequence, Mapping, pandas.Series, pandas.DataFrame, or None, optional
+        One or more top color/category annotation tracks aligned with matrix columns,
+        accepting the same formats as ``row_colors``.
+    z_score : {0, 1, 'row', 'rows', 'col', 'cols', 'column', 'columns'} or None, optional
+        Axis along which to apply mean-zero unit-variance z-score standardization
+        before clustering. Mutually exclusive with ``standard_scale``.
+    standard_scale : {0, 1, 'row', 'rows', 'col', 'cols', 'column', 'columns'} or None, optional
+        Axis along which to linearly rescale values to ``[0, 1]`` before
+        clustering. Mutually exclusive with ``z_score``.
+    cmap : str or Colormap, default 'RdBu_r'
+        Colormap name or Plotato :class:`Colormap` instance for the heatmap cells.
+    figsize : tuple of (float, float), optional
+        Explicit figure width and height in inches. Auto-sized from matrix
+        dimensions, dendrograms, color tracks, and colorbar when ``None``.
+    center : float, optional
+        Data value at which to center a diverging color scale (for example ``0.0``).
+    vmin : float, optional
+        Lower bound of the heatmap color normalization.
+    vmax : float, optional
+        Upper bound of the heatmap color normalization.
+    robust : bool, default False
+        When ``True`` and ``vmin``/``vmax`` are omitted, compute robust color
+        limits from the 2nd and 98th percentiles of finite heatmap values.
+    annot : bool or 2D array-like, default False
+        If ``True``, annotate every finite cell with its formatted numeric value.
+        If a 2D array of shape ``(n_rows, n_cols)`` is passed, display those custom
+        strings/values in the reordered cells.
+    fmt : str, optional
+        Python format specifier (for example ``'.2f'`` or ``'.1e'``) used when
+        ``annot=True``.
+    annot_fontsize : float, default 7.5
+        Font size in points for cell text annotations.
+    annot_kws : Mapping of str to Any, optional
+        Extra keyword arguments forwarded to ``ax_heatmap.text`` for cell labels.
+    cbar : bool, default True
+        Whether to attach a colorbar to the heatmap axes.
+    cbar_label : str, optional
+        Title label displayed on the heatmap colorbar.
+    cbar_loc : str, default 'r'
+        Colorbar placement side (``'r'``, ``'l'``, ``'t'``, or ``'b'``).
+    cbar_kw : Mapping of str to Any, optional
+        Additional keyword arguments forwarded to ``ax_heatmap.colorbar``.
+    dendrogram_ratio : float or tuple of (float, float), default 0.2
+        Relative size of the dendrogram panels versus the heatmap, either as a
+        single scalar or ``(row_dendrogram_ratio, col_dendrogram_ratio)``.
+    colors_ratio : float or tuple of (float, float), default 0.035
+        Relative thickness per annotation color track versus the heatmap, either
+        as a scalar or ``(row_colors_ratio, col_colors_ratio)``.
+    wspace : float, optional
+        Horizontal GridSpec spacing between left panels and the heatmap
+        (defaults to ``0.04``).
+    hspace : float, optional
+        Vertical GridSpec spacing between top panels and the heatmap
+        (defaults to ``0.04``).
+    dendrogram_color : str, optional
+        Line color applied to both row and column dendrogram branches.
+    dendrogram_linewidth : float, default 1.0
+        Line width in points for dendrogram branches.
+    xticklabels : bool, int, sequence of str, or 'auto', default 'auto'
+        Controls column tick labels: ``'auto'`` shows labels when legible,
+        ``True``/``False`` forces all or none, an integer ``k`` labels every
+        ``k``-th column, or a sequence supplies custom labels.
+    yticklabels : bool, int, sequence of str, or 'auto', default 'auto'
+        Controls row tick labels with the same options as ``xticklabels``.
+    xlabel : str, optional
+        X-axis title for the heatmap (overrides DataFrame/xarray column name).
+    ylabel : str, optional
+        Y-axis title for the heatmap (overrides DataFrame/xarray row name).
+    xrotation : float, optional
+        Counter-clockwise rotation angle in degrees for column tick labels.
+    yrotation : float, optional
+        Counter-clockwise rotation angle in degrees for row tick labels.
+    title : str, optional
+        Figure suptitle placed above the clustermap.
+    row_color_labels : sequence of str, optional
+        Explicit names for ``row_colors`` tracks when passing unlabeled sequences.
+    col_color_labels : sequence of str, optional
+        Explicit names for ``col_colors`` tracks when passing unlabeled sequences.
+    row_color_edgecolor : str, default 'none'
+        Cell border color drawn around ``row_colors`` rectangles.
+    col_color_edgecolor : str, default 'none'
+        Cell border color drawn around ``col_colors`` rectangles.
+    mask : 2D array-like of bool or None, optional
+        Boolean array of shape ``(n_rows, n_cols)`` where ``True`` entries are
+        masked to ``NaN`` in the displayed heatmap (after clustering).
+    norm : Normalize or None, optional
+        Optional Plotato color normalization object (for example ``DivergingNorm``)
+        passed through to the heatmap renderer.
+    linewidths : float, default 0.0
+        Gridline stroke width separating adjacent heatmap cells.
+    linecolor : str, default 'white'
+        Stroke color for cell-separating gridlines when ``linewidths > 0``.
+    theme : str, optional
+        Named Plotato theme applied to the created figure.
+    dpi : float, optional
+        Figure resolution in dots per inch for raster exports.
+    tree_kws : Mapping of str to Any, optional
+        Additional keyword arguments forwarded to the dendrogram renderer.
+    **heatmap_kwargs : Any
+        Additional keyword arguments forwarded to ``ax_heatmap.heatmap`` (note
+        that fixed ``aspect``, ``extent``, and ``transpose=True`` are rejected
+        to preserve dendrogram alignment).
+
+    Returns
+    -------
+    ClusterGrid
+        Result object exposing ``fig``, ``ax_heatmap``, dendrogram/color-track
+        axes, ``row_order``, ``col_order``, ``data2d``, and category palettes.
+
+    Raises
+    ------
+    ValueError
+        If both ``z_score`` and ``standard_scale`` are set, ``method='ward'``
+        is paired with a non-Euclidean ``metric``, or array/mask/color-track
+        shapes disagree with ``data``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(21)
+    >>> genes = [f"GENE{i + 1}" for i in range(12)]
+    >>> samples = [f"S{j + 1}" for j in range(10)]
+    >>> base = rng.normal(0.0, 0.5, size=(12, 10))
+    >>> base[:6, :5] += 2.2
+    >>> base[6:, 5:] += 2.0
+    >>> cohorts = ["Responder"] * 5 + ["Non-responder"] * 5
+    >>> grid = plt.clustermap(
+    ...     base,
+    ...     z_score="row",
+    ...     cmap="RdBu_r",
+    ...     center=0.0,
+    ...     col_colors={"Response": cohorts},
+    ...     xticklabels=samples,
+    ...     yticklabels=genes,
+    ...     cbar_label=r"Expression ($z$-score)",
+    ...     title="Differential Gene Module Clustermap",
+    ... )
+    >>> grid.fig.save("gene_clustermap.svg")
+    """
     if z_score is not None and standard_scale is not None:
         raise ValueError("Cannot specify both 'z_score' and 'standard_scale'")
     if row_cluster or col_cluster:
