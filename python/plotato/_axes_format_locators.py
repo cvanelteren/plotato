@@ -1,0 +1,442 @@
+"""Axes format helpers for locators, formatters, cached metadata, and theme styles."""
+
+from __future__ import annotations
+
+import sys
+import math
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+import numpy as np
+from . import data as _mp_data
+from ._axes_helpers import (
+    _coerce_fontsize_pt,
+    _coerce_unit_pt,
+    _extract_formatter_spec,
+    _extract_locator_spec,
+)
+
+if TYPE_CHECKING:
+    pass
+
+
+def _coerce_single_color(val: Any) -> str | None:
+    """Resolve ``_coerce_single_color`` via the ``_axes_format`` facade so monkeypatching works."""
+    return sys.modules[f"{__package__}._axes_format"]._coerce_single_color(val)
+
+
+class _AxesFormatLocatorsMixin:
+    """Axes format helpers for locators, formatters, cached metadata, and theme styles."""
+
+    def _format_resolve_ticks_locators_formatters(
+        self,
+        *,
+        xticks: Any,
+        yticks: Any,
+        xticklabels: Sequence[str] | None,
+        yticklabels: Sequence[str] | None,
+        xlocator: Any,
+        ylocator: Any,
+        xformatter: Any,
+        yformatter: Any,
+        rlines: Any,
+        rlim: tuple[float, float] | None,
+        rmax: float | None,
+        eff_xlim: tuple[float, float] | None,
+        eff_ylim: tuple[float, float] | None,
+        hide_x_ticks: bool,
+        hide_y_ticks: bool,
+        get_ax_layout: Any,
+    ) -> dict[str, Any]:
+        """Resolve declarative Rust LocatorSpec/FormatterSpec or eager Python fallback ticks."""
+        eff_xticks: Any = xticks
+        eff_yticks: Any = yticks
+        if eff_yticks is None and rlines is not None:
+            if isinstance(rlines, (int, float, np.integer, np.floating)):
+                step_r = float(rlines)
+                if step_r > 0.0:
+                    r_lo_lim, r_hi_lim = (
+                        (float(rlim[0]), float(rlim[1]))
+                        if rlim is not None
+                        else (
+                            eff_ylim
+                            if eff_ylim is not None
+                            else (0.0, float(rmax) if rmax is not None else 1.0)
+                        )
+                    )
+                    k0 = int(np.ceil((r_lo_lim - 1e-9) / step_r))
+                    k1 = int(np.floor((r_hi_lim + 1e-9) / step_r))
+                    eff_yticks = [
+                        float(np.round(k * step_r, 10)) for k in range(k0, k1 + 1)
+                    ]
+            elif isinstance(rlines, (list, tuple, np.ndarray)):
+                eff_yticks = [
+                    float(v) for v in np.asarray(rlines, dtype=np.float64).ravel()
+                ]
+
+        eff_xticklabels: list[str] | None = (
+            list(xticklabels) if xticklabels is not None else None
+        )
+        eff_yticklabels: list[str] | None = (
+            list(yticklabels) if yticklabels is not None else None
+        )
+        eff_x_locator: Any = None
+        eff_y_locator: Any = None
+        eff_x_formatter: Any = None
+        eff_y_formatter: Any = None
+        loc_x_obj: Any = None
+        loc_y_obj: Any = None
+
+        if eff_xticks is None and xlocator is not None:
+            eff_x_locator, loc_x_obj = _extract_locator_spec(xlocator)
+            if eff_x_locator is None and loc_x_obj is not None:
+                if eff_xlim is not None:
+                    lo_x, hi_x = eff_xlim
+                else:
+                    ax_lay = get_ax_layout()
+                    bx = (
+                        ax_lay.get("x_bounds", [0.0, 1.0])
+                        if ax_lay is not None
+                        else [0.0, 1.0]
+                    )
+                    lo_x, hi_x = float(bx[0]), float(bx[1])
+                eff_xticks = [float(v) for v in loc_x_obj.tick_values(lo_x, hi_x)]
+
+        if eff_yticks is None and ylocator is not None:
+            eff_y_locator, loc_y_obj = _extract_locator_spec(ylocator)
+            if eff_y_locator is None and loc_y_obj is not None:
+                if eff_ylim is not None:
+                    lo_y, hi_y = eff_ylim
+                else:
+                    ax_lay = get_ax_layout()
+                    by = (
+                        ax_lay.get("y_bounds", [0.0, 1.0])
+                        if ax_lay is not None
+                        else [0.0, 1.0]
+                    )
+                    lo_y, hi_y = float(by[0]), float(by[1])
+                eff_yticks = [float(v) for v in loc_y_obj.tick_values(lo_y, hi_y)]
+
+        if eff_xticklabels is None and xformatter is not None:
+            eff_x_formatter, fmt_x_obj = _extract_formatter_spec(xformatter)
+            if eff_x_formatter is None and fmt_x_obj is not None:
+                if eff_xticks is not None:
+                    x_vals = [float(v) for v in eff_xticks]
+                elif loc_x_obj is not None:
+                    if eff_xlim is not None:
+                        lo_x, hi_x = eff_xlim
+                    else:
+                        ax_lay = get_ax_layout()
+                        bx = (
+                            ax_lay.get("x_bounds", [0.0, 1.0])
+                            if ax_lay is not None
+                            else [0.0, 1.0]
+                        )
+                        lo_x, hi_x = float(bx[0]), float(bx[1])
+                    x_vals = [float(v) for v in loc_x_obj.tick_values(lo_x, hi_x)]
+                else:
+                    ax_lay = get_ax_layout()
+                    maj = ((ax_lay or {}).get("x_ticks") or {}).get("major") or []
+                    x_vals = [float(t["value"]) for t in maj]
+                eff_xticklabels = fmt_x_obj.format_ticks(x_vals)
+
+        if eff_yticklabels is None and yformatter is not None:
+            eff_y_formatter, fmt_y_obj = _extract_formatter_spec(yformatter)
+            if eff_y_formatter is None and fmt_y_obj is not None:
+                if eff_yticks is not None:
+                    y_vals = [float(v) for v in eff_yticks]
+                elif loc_y_obj is not None:
+                    if eff_ylim is not None:
+                        lo_y, hi_y = eff_ylim
+                    else:
+                        ax_lay = get_ax_layout()
+                        by = (
+                            ax_lay.get("y_bounds", [0.0, 1.0])
+                            if ax_lay is not None
+                            else [0.0, 1.0]
+                        )
+                        lo_y, hi_y = float(by[0]), float(by[1])
+                    y_vals = [float(v) for v in loc_y_obj.tick_values(lo_y, hi_y)]
+                else:
+                    ax_lay = get_ax_layout()
+                    maj = ((ax_lay or {}).get("y_ticks") or {}).get("major") or []
+                    y_vals = [float(t["value"]) for t in maj]
+                eff_yticklabels = fmt_y_obj.format_ticks(y_vals)
+
+        if eff_xticks is not None and not isinstance(
+            eff_xticks, (int, float, np.number)
+        ):
+            try:
+                coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
+                eff_xticks = coerced_xt
+                self._format_meta["xticks"] = coerced_xt
+            except Exception:
+                pass
+        if eff_yticks is not None and not isinstance(
+            eff_yticks, (int, float, np.number)
+        ):
+            try:
+                coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
+                eff_yticks = coerced_yt
+                self._format_meta["yticks"] = coerced_yt
+            except Exception:
+                pass
+        if eff_xticklabels is not None:
+            self._format_meta["xticklabels"] = list(eff_xticklabels)
+        if eff_yticklabels is not None:
+            self._format_meta["yticklabels"] = list(eff_yticklabels)
+
+        # Handle scalar xticks/yticks (UltraPlot step shorthand like xticks=0.1)
+        if isinstance(eff_xticks, (int, float, np.number)) and not isinstance(
+            eff_xticks, bool
+        ):
+            step_x = float(eff_xticks)
+            if step_x > 0.0 and eff_x_locator is None:
+                eff_x_locator = {"kind": "multiple", "base": step_x}
+            eff_xticks = None
+        if isinstance(eff_yticks, (int, float, np.number)) and not isinstance(
+            eff_yticks, bool
+        ):
+            step_y = float(eff_yticks)
+            if step_y > 0.0 and eff_y_locator is None:
+                eff_y_locator = {"kind": "multiple", "base": step_y}
+            eff_yticks = None
+
+        if hide_x_ticks and eff_xticks is None:
+            eff_xticks = []
+        if hide_y_ticks and eff_yticks is None:
+            eff_yticks = []
+
+        return {
+            "eff_xticks": eff_xticks,
+            "eff_yticks": eff_yticks,
+            "eff_xticklabels": eff_xticklabels,
+            "eff_yticklabels": eff_yticklabels,
+            "eff_x_locator": eff_x_locator,
+            "eff_y_locator": eff_y_locator,
+            "eff_x_formatter": eff_x_formatter,
+            "eff_y_formatter": eff_y_formatter,
+        }
+
+    def _format_cache_meta_and_normalize_limits(
+        self,
+        *,
+        eff_title: str | None,
+        eff_title_align: str | None,
+        extra_titles: dict[str, str | None],
+        xlabel: str | None,
+        ylabel: str | None,
+        xticklabelloc: Any,
+        yticklabelloc: Any,
+        xtickloc: Any,
+        ytickloc: Any,
+        eff_xlim: tuple[float, float] | None,
+        eff_ylim: tuple[float, float] | None,
+        ix: bool | None,
+        iy: bool | None,
+    ) -> tuple[
+        tuple[float, float] | None,
+        tuple[float, float] | None,
+        bool | None,
+        bool | None,
+    ]:
+        """Cache formatted labels/titles for Matplotlib getters and normalize inverted limits."""
+        if eff_title is not None:
+            self._format_meta["title"] = str(eff_title)
+        if eff_title_align is not None:
+            ta = str(eff_title_align).strip().lower()
+            if ta in ("l", "left"):
+                self._format_meta["title_align"] = "left"
+            elif ta in ("r", "right"):
+                self._format_meta["title_align"] = "right"
+            elif ta in ("c", "center"):
+                self._format_meta["title_align"] = "center"
+        if xticklabelloc is not None:
+            self._format_meta["xticklabelloc"] = xticklabelloc
+        if yticklabelloc is not None:
+            self._format_meta["yticklabelloc"] = yticklabelloc
+        if xtickloc is not None:
+            self._format_meta["xtickloc"] = xtickloc
+        if ytickloc is not None:
+            self._format_meta["ytickloc"] = ytickloc
+        if extra_titles["ltitle"] is not None:
+            self._format_meta["ltitle"] = str(extra_titles["ltitle"])
+        if extra_titles["rtitle"] is not None:
+            self._format_meta["rtitle"] = str(extra_titles["rtitle"])
+        if xlabel is not None:
+            self._format_meta["xlabel"] = str(xlabel)
+        if ylabel is not None:
+            self._format_meta["ylabel"] = str(ylabel)
+
+        if eff_xlim is not None:
+            lo_x_lim, hi_x_lim = eff_xlim
+            if (
+                math.isfinite(lo_x_lim)
+                and math.isfinite(hi_x_lim)
+                and lo_x_lim > hi_x_lim
+            ):
+                eff_xlim = (hi_x_lim, lo_x_lim)
+                if ix is None:
+                    ix = True
+                    self._invert_x = True
+                    self._auto_inverted_x = True
+            elif (
+                math.isfinite(lo_x_lim)
+                and math.isfinite(hi_x_lim)
+                and lo_x_lim < hi_x_lim
+                and ix is None
+            ):
+                ix = False
+                self._invert_x = False
+                self._auto_inverted_x = False
+                self._user_invert_x = False
+            self._format_meta["xlim"] = eff_xlim
+            self._user_xlim = True
+
+        if eff_ylim is not None:
+            lo_y_lim, hi_y_lim = eff_ylim
+            if (
+                math.isfinite(lo_y_lim)
+                and math.isfinite(hi_y_lim)
+                and lo_y_lim > hi_y_lim
+            ):
+                eff_ylim = (hi_y_lim, lo_y_lim)
+                if iy is None:
+                    iy = True
+                    self._invert_y = True
+                    self._auto_inverted_y = True
+            elif (
+                math.isfinite(lo_y_lim)
+                and math.isfinite(hi_y_lim)
+                and lo_y_lim < hi_y_lim
+                and iy is None
+            ):
+                iy = False
+                self._invert_y = False
+                self._auto_inverted_y = False
+                self._user_invert_y = False
+            self._format_meta["ylim"] = eff_ylim
+            self._user_ylim = True
+
+        return eff_xlim, eff_ylim, ix, iy
+
+    def _format_resolve_extra_styles_and_theme(
+        self,
+        *,
+        facecolor: str | None,
+        eff_axes_lw_pt: float | None,
+        eff_lw_pt: float | None,
+        extra_format_kwargs: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Apply theme/text-mode overrides and coerce extra color/pad/width styling kwargs."""
+        eff_facecolor = _coerce_single_color(
+            facecolor if facecolor is not None else extra_format_kwargs.get("fc")
+        )
+        if eff_facecolor is not None:
+            self._facecolor = str(eff_facecolor)
+
+        eff_label_pad = _coerce_unit_pt(extra_format_kwargs.get("labelpad"))
+        eff_label_pad_x = _coerce_unit_pt(extra_format_kwargs.get("xlabelpad"))
+        if eff_label_pad_x is None:
+            eff_label_pad_x = eff_label_pad
+        eff_label_pad_y = _coerce_unit_pt(extra_format_kwargs.get("ylabelpad"))
+        if eff_label_pad_y is None:
+            eff_label_pad_y = eff_label_pad
+
+        eff_tick_color = _coerce_single_color(extra_format_kwargs.get("tickcolor"))
+        eff_xtick_color = _coerce_single_color(extra_format_kwargs.get("xtickcolor"))
+        if eff_xtick_color is None:
+            eff_xtick_color = eff_tick_color
+        eff_ytick_color = _coerce_single_color(extra_format_kwargs.get("ytickcolor"))
+        if eff_ytick_color is None:
+            eff_ytick_color = eff_tick_color
+
+        eff_ticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("ticklabelcolor")
+        )
+        eff_xticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("xticklabelcolor")
+        )
+        if eff_xticklabel_color is None:
+            eff_xticklabel_color = eff_ticklabel_color
+        eff_yticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("yticklabelcolor")
+        )
+        if eff_yticklabel_color is None:
+            eff_yticklabel_color = eff_ticklabel_color
+
+        eff_spine_lw_raw = (
+            eff_axes_lw_pt
+            if eff_axes_lw_pt is not None
+            else (
+                eff_lw_pt
+                if eff_lw_pt is not None
+                else _coerce_unit_pt(extra_format_kwargs.get("lw"))
+            )
+        )
+        eff_spine_lw = (
+            eff_spine_lw_raw
+            if (eff_spine_lw_raw is not None and eff_spine_lw_raw > 0.0)
+            else None
+        )
+
+        ax_theme_ov: dict[str, Any] = {}
+        if extra_format_kwargs.get("titlesize") is not None:
+            ts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("titlesize"))
+            if ts_pt is not None:
+                ax_theme_ov["title_size"] = ts_pt
+        if extra_format_kwargs.get("abcweight") is not None:
+            ax_theme_ov["abc_weight"] = str(extra_format_kwargs.get("abcweight"))
+        if extra_format_kwargs.get("suptitlesize") is not None:
+            sts_pt = _coerce_fontsize_pt(extra_format_kwargs.get("suptitlesize"))
+            if sts_pt is not None:
+                ax_theme_ov["suptitle_size"] = sts_pt
+        if extra_format_kwargs.get("suptitleweight") is not None:
+            ax_theme_ov["suptitle_weight"] = str(
+                extra_format_kwargs.get("suptitleweight")
+            )
+        if extra_format_kwargs.get("suptitlepad") is not None:
+            stp_pt = _coerce_unit_pt(extra_format_kwargs.get("suptitlepad"))
+            if stp_pt is not None:
+                ax_theme_ov["suptitle_pad"] = stp_pt
+        if ax_theme_ov:
+            self._handle.set_theme_override(ax_theme_ov)
+
+        if extra_format_kwargs.get("text_mode") is not None:
+            tm = extra_format_kwargs.get("text_mode")
+            if self._figure is not None:
+                self._figure.set_text_mode(tm)
+            else:
+                self._handle.set_text_mode(str(tm))
+        if extra_format_kwargs.get("typst_preamble") is not None:
+            tp = extra_format_kwargs.get("typst_preamble")
+            if self._figure is not None:
+                self._figure.set_typst_preamble(tp)
+            else:
+                self._handle.set_typst_preamble(None if tp is None else str(tp))
+
+        eff_grid_color = (
+            _coerce_single_color(extra_format_kwargs.get("gridcolor"))
+            if extra_format_kwargs.get("gridcolor") is not None
+            else None
+        )
+        return {
+            "eff_facecolor": eff_facecolor,
+            "eff_grid_ls": extra_format_kwargs.get("gridlinestyle"),
+            "eff_grid_lw": extra_format_kwargs.get("gridlinewidth"),
+            "eff_grid_alpha": extra_format_kwargs.get("gridalpha"),
+            "eff_grid_color": eff_grid_color,
+            "eff_title_weight": extra_format_kwargs.get("titleweight"),
+            "eff_title_color": _coerce_single_color(
+                extra_format_kwargs.get("titlecolor")
+            ),
+            "eff_label_pad_x": eff_label_pad_x,
+            "eff_label_pad_y": eff_label_pad_y,
+            "eff_abc_size": _coerce_fontsize_pt(extra_format_kwargs.get("abcsize")),
+            "eff_abc_color": _coerce_single_color(extra_format_kwargs.get("abccolor")),
+            "eff_xtick_color": eff_xtick_color,
+            "eff_ytick_color": eff_ytick_color,
+            "eff_xticklabel_color": eff_xticklabel_color,
+            "eff_yticklabel_color": eff_yticklabel_color,
+            "eff_edgecolor": _coerce_single_color(extra_format_kwargs.get("edgecolor")),
+            "eff_spine_lw": eff_spine_lw,
+        }

@@ -1,0 +1,489 @@
+"""Log-scale plot shortcuts and scatter argument/style helpers for Plotato Axes."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+import numpy as np
+from . import data as _mp_data
+from ._axes_helpers import (
+    Mappable,
+    _coerce_single_color,
+    _to_float_array,
+)
+from .colors import parse_color_rgba
+from .data import (
+    extract_1d_values,
+    extract_xy,
+)
+from .rc import rc
+from .wcs import _is_skycoord
+
+if TYPE_CHECKING:
+    from .axes import Axes
+
+
+class _Axes1DScalesMixin:
+    """Log-scale plot shortcuts and scatter argument/style helpers for Plotato Axes."""
+
+    def semilogx(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
+        r"""Plot 2D lines with a logarithmic x-axis scale.
+
+        Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
+        x-axis scale to ``'log'`` with base ``base``.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        base : float, default 10.0
+            Logarithm base applied to the x-axis scale.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> freq = np.logspace(0.0, 4.0, 120)
+        >>> gain_db = -10.0 * np.log10(1.0 + (freq / 250.0) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.semilogx(freq, gain_db, color="#1d4ed8", linewidth=2.0, label="Low-pass")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Gain ($G$, dB)")
+        >>> fig.save("semilogx_bode_gain.svg")
+        """
+        self.plot(*args, **kwargs)
+        self.set_xscale("log", base=float(base))
+        return self
+
+    def semilogy(self, *args: Any, base: float = 10.0, **kwargs: Any) -> Axes:
+        r"""Plot 2D lines with a logarithmic y-axis scale.
+
+        Calls :meth:`plot` with ``*args`` and ``**kwargs`` and switches the
+        y-axis scale to ``'log'`` with base ``base``.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        base : float, default 10.0
+            Logarithm base applied to the y-axis scale.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 80)
+        >>> activity = 1200.0 * np.exp(-0.48 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.semilogy(t, activity, color="#dc2626", linewidth=2.0, label="Decay")
+        >>> ax.format(xlabel="Time ($t$, h)", ylabel="Activity ($A$, Bq)")
+        >>> fig.save("semilogy_radioactive_decay.svg")
+        """
+        self.plot(*args, **kwargs)
+        self.set_yscale("log", base=float(base))
+        return self
+
+    def loglog(
+        self,
+        *args: Any,
+        basex: float | None = None,
+        basey: float | None = None,
+        base: float = 10.0,
+        **kwargs: Any,
+    ) -> Axes:
+        r"""Plot 2D lines with logarithmic x- and y-axis scales.
+
+        Calls :meth:`plot` and configures both axes to logarithmic scaling
+        using ``basex``/``basey`` (or shared ``base``).
+
+        Parameters
+        ----------
+        *args : Any
+            Positional coordinate and format arguments forwarded to :meth:`plot`.
+        basex : float or None, optional
+            Logarithm base for the x-axis (defaults to ``base``).
+        basey : float or None, optional
+            Logarithm base for the y-axis (defaults to ``base``).
+        base : float, default 10.0
+            Shared logarithm base when ``basex`` or ``basey`` is ``None``.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to :meth:`plot`.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> k = np.logspace(0.0, 2.5, 90)
+        >>> ek = 0.8 * k ** (-5.0 / 3.0)
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.8)
+        >>> ax.loglog(k, ek, color="#0f766e", linewidth=2.0, label="Kolmogorov -5/3")
+        >>> ax.format(xlabel="Wavenumber ($k$, m$^{-1}$)", ylabel="Energy spectrum ($E(k)$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("loglog_turbulence_spectrum.svg")
+        """
+        self.plot(*args, **kwargs)
+        self.set_xscale("log", base=float(basex if basex is not None else base))
+        self.set_yscale("log", base=float(basey if basey is not None else base))
+        return self
+
+    def _scatter_rasterize(
+        self,
+        args: tuple[Any, ...],
+        *,
+        x: Any,
+        y: Any,
+        c: Any,
+        data: Any,
+        color: Any,
+        cmap: Any,
+        colormap: Any,
+        vmin: float | None,
+        vmax: float | None,
+        norm: Any,
+        values: Any,
+        alpha: Any,
+        label: Any,
+        labels: Any,
+        zorder: int | None,
+        colorbar: Any,
+        colorbar_kw: dict[str, Any] | None,
+        legend: Any,
+        legend_kw: dict[str, Any] | None,
+        extra_kwargs: dict[str, Any],
+    ) -> Mappable:
+        """Delegate ``scatter(..., rasterize=True)`` to ``datashade(kind='points')``."""
+        rx, ry, rc_val = x, y, c
+        if len(args) >= 1 and rx is None:
+            rx = args[0]
+        if len(args) >= 2 and ry is None:
+            ry = args[1]
+        if len(args) >= 4 and rc_val is None:
+            rc_val = args[3]
+        ds_values: Any = values
+        if data is not None:
+            rx, ry = extract_xy(data=data, x=rx, y=ry)
+            if isinstance(rc_val, str) and rc_val in data:
+                rc_val = data[rc_val]
+            if isinstance(ds_values, str) and ds_values in data:
+                ds_values = data[ds_values]
+        if ry is None and rx is not None:
+            ry = rx
+            rx = np.arange(np.asarray(ry).shape[0], dtype=np.float64)
+        if rx is None or ry is None:
+            raise ValueError("scatter(..., rasterize=True) requires x and y data")
+
+        n_pts = (
+            rx.shape[0]
+            if (isinstance(rx, np.ndarray) and rx.ndim == 1)
+            else np.asarray(rx).ravel().shape[0]
+        )
+        ds_categories = extra_kwargs.pop("categories", None)
+        ds_color_key = extra_kwargs.pop("color_key", None)
+
+        from_color_kw = rc_val is None and color is not None
+        color_source = rc_val if rc_val is not None else color
+
+        if color_source is not None and ds_values is None and ds_categories is None:
+            if isinstance(color_source, str):
+                parse_color_rgba(color_source)
+                ds_categories = np.zeros(n_pts, dtype=np.uint32)
+                ds_color_key = [color_source]
+            else:
+                cs_arr = np.asarray(color_source)
+                is_single_rgba = (
+                    cs_arr.ndim == 1
+                    and cs_arr.shape[0] in (3, 4)
+                    and cs_arr.dtype.kind in ("f", "i", "u")
+                    and (
+                        from_color_kw
+                        or (
+                            isinstance(color_source, tuple) and n_pts != cs_arr.shape[0]
+                        )
+                    )
+                )
+                if is_single_rgba:
+                    rgba_t = tuple(float(v) for v in cs_arr.tolist())
+                    parse_color_rgba(rgba_t)
+                    ds_categories = np.zeros(n_pts, dtype=np.uint32)
+                    ds_color_key = [rgba_t]
+                elif (
+                    cs_arr.ndim == 2
+                    and cs_arr.shape[0] == n_pts
+                    and cs_arr.shape[1] in (3, 4)
+                    and cs_arr.dtype.kind in ("f", "i", "u")
+                ):
+                    uniq_rgb: list[tuple[float, ...]] = []
+                    seen_rgb: dict[tuple[float, ...], int] = {}
+                    codes_rgb = np.empty(n_pts, dtype=np.uint32)
+                    for idx_c, row in enumerate(cs_arr.tolist()):
+                        key_t = tuple(float(v) for v in row)
+                        parse_color_rgba(key_t)
+                        ci = seen_rgb.get(key_t)
+                        if ci is None:
+                            ci = len(uniq_rgb)
+                            seen_rgb[key_t] = ci
+                            uniq_rgb.append(key_t)
+                        codes_rgb[idx_c] = ci
+                    ds_categories = codes_rgb
+                    ds_color_key = uniq_rgb
+                elif cs_arr.ndim == 1:
+                    if cs_arr.shape[0] != n_pts:
+                        raise ValueError(
+                            f"scatter(..., rasterize=True) color/c length ({cs_arr.shape[0]}) != x length ({n_pts})"
+                        )
+                    if cs_arr.dtype.kind in ("f", "i", "u") and not from_color_kw:
+                        ds_values = cs_arr
+                    else:
+                        uniq_order: list[Any] = []
+                        seen_map: dict[Any, int] = {}
+                        codes_arr = np.empty(n_pts, dtype=np.uint32)
+                        for idx_c, item in enumerate(cs_arr.tolist()):
+                            ci = seen_map.get(item)
+                            if ci is None:
+                                ci = len(uniq_order)
+                                seen_map[item] = ci
+                                uniq_order.append(item)
+                            codes_arr[idx_c] = ci
+                        all_colors = True
+                        for item in uniq_order:
+                            try:
+                                parse_color_rgba(item)
+                            except (ValueError, TypeError):
+                                all_colors = False
+                                break
+                        ds_categories = codes_arr
+                        if all_colors:
+                            ds_color_key = uniq_order
+                else:
+                    raise ValueError(
+                        f"scatter(..., rasterize=True) expected 1D c/color array or (N, 3|4) RGB(A) array matching x length ({n_pts}), got shape {cs_arr.shape}"
+                    )
+
+        ds_kw = self._pop_rasterize_datashade_kwargs(
+            extra_kwargs,
+            caller="scatter",
+            has_values=ds_values is not None,
+            cmap=cmap,
+            colormap=colormap,
+            vmin=vmin,
+            vmax=vmax,
+            norm=norm,
+            pop_cmap_and_norm=False,
+        )
+        eff_alpha = float(alpha) if isinstance(alpha, (int, float, np.number)) else 1.0
+        eff_lbl = (
+            str(labels)
+            if labels is not None
+            else (str(label) if label is not None else None)
+        )
+        return self.datashade(
+            rx,
+            ry,
+            values=ds_values,
+            categories=ds_categories,
+            color_key=ds_color_key,
+            kind="points",
+            alpha=eff_alpha,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            legend=legend,
+            legend_kw=legend_kw,
+            zorder=zorder,
+            label=eff_lbl,
+            **ds_kw,
+        )
+
+    def _scatter_parse_positional_args(
+        self,
+        args: tuple[Any, ...],
+        *,
+        data: Any,
+        x: Any,
+        y: Any,
+        s: Any,
+        c: Any,
+    ) -> tuple[Any, Any, Any, Any, bool]:
+        """Unpack ternary or Cartesian positional scatter arguments and 1-arg ``scatter(y)``."""
+        if args:
+            if (
+                self._is_ternary
+                and data is None
+                and x is None
+                and y is None
+                and len(args) >= 3
+            ):
+                x, y = self._project_ternary(args[0], args[1], args[2])
+                if len(args) >= 4 and s is None:
+                    s = args[3]
+                if len(args) >= 5 and c is None:
+                    c = args[4]
+                if len(args) > 5:
+                    raise TypeError(
+                        f"scatter() on ternary axes takes at most 5 positional args (t, l, r, s, c), got {len(args)}"
+                    )
+            else:
+                if len(args) >= 1:
+                    if x is not None:
+                        raise TypeError(
+                            "scatter() got multiple values for argument 'x'"
+                        )
+                    x = args[0]
+                if len(args) >= 2:
+                    if y is not None:
+                        raise TypeError(
+                            "scatter() got multiple values for argument 'y'"
+                        )
+                    y = args[1]
+                if len(args) >= 3:
+                    if s is not None:
+                        raise TypeError(
+                            "scatter() got multiple values for argument 's'"
+                        )
+                    s = args[2]
+                if len(args) >= 4:
+                    if c is not None:
+                        raise TypeError(
+                            "scatter() got multiple values for argument 'c'"
+                        )
+                    c = args[3]
+                if len(args) > 4:
+                    raise TypeError(
+                        f"scatter() takes at most 4 positional arguments (x, y, s, c), got {len(args)}"
+                    )
+
+        auto_x_from_1arg = False
+        if y is None and x is not None and data is None and not _is_skycoord(x):
+            y = x
+            y_probe = np.asarray(y)
+            n_pts = (
+                y_probe.shape[0] if y_probe.ndim >= 1 else _mp_data._to_numpy_1d(y).size
+            )
+            x = np.arange(n_pts, dtype=np.float64)
+            auto_x_from_1arg = True
+        return x, y, s, c, auto_x_from_1arg
+
+    @staticmethod
+    def _scatter_resolve_sizes(
+        *,
+        data: Any,
+        s: Any,
+        size: Any,
+        sizes: Any,
+        ms: Any,
+        markersize: Any,
+        area_size: bool | None,
+        absolute_size: bool | None,
+        smin: float | None,
+        smax: float | None,
+        sc_call_entries: list[dict[str, Any]] | None,
+    ) -> Any:
+        """Resolve scatter marker sizes with UltraPlot ``area_size``/``absolute_size`` scaling."""
+        eff_s = s
+        for cand_s in (size, sizes, ms, markersize):
+            if eff_s is None and cand_s is not None:
+                eff_s = cand_s
+        if data is not None and isinstance(eff_s, str):
+            eff_s = extract_1d_values(data=data, key_or_values=eff_s)
+        default_ms = (
+            float(rc["lines.markersize"]) if rc.is_explicit("lines.markersize") else 6.0
+        )
+        if eff_s is not None:
+            s_arr_probe = _to_float_array(eff_s)
+            eff_area = True if area_size is None else bool(area_size)
+            finite_s = s_arr_probe[np.isfinite(s_arr_probe)]
+            s_min_d = float(np.min(finite_s)) if finite_s.size > 0 else 0.0
+            s_max_d = float(np.max(finite_s)) if finite_s.size > 0 else 0.0
+            if absolute_size is not None:
+                should_rescale = (
+                    (not bool(absolute_size))
+                    or (smin is not None)
+                    or (smax is not None)
+                )
+            elif smin is not None or smax is not None:
+                should_rescale = True
+            elif not eff_area:
+                should_rescale = False
+            else:
+                should_rescale = (
+                    (s_arr_probe.size > 1)
+                    and (s_max_d <= 1.0 + 1e-12)
+                    and (s_min_d >= 0.0)
+                )
+            if should_rescale and finite_s.size > 0 and s_max_d > s_min_d:
+                lo_s = 1.0 if smin is None else float(smin)
+                hi_s = (
+                    (default_ms**2 if eff_area else default_ms)
+                    if smax is None
+                    else float(smax)
+                )
+                s_arr_probe = lo_s + (s_arr_probe - s_min_d) / (s_max_d - s_min_d) * (
+                    hi_s - lo_s
+                )
+            if not eff_area:
+                s_arr_probe = np.square(s_arr_probe)
+            return s_arr_probe
+        if sc_call_entries is None or not any(
+            k in sc_call_entries[0] for k in ("sizes", "s", "size", "markersize", "ms")
+        ):
+            return default_ms**2
+        return eff_s
+
+    @staticmethod
+    def _scatter_resolve_colors(
+        *,
+        data: Any,
+        c: Any,
+        color: Any,
+        eff_fc: Any,
+    ) -> tuple[Any, Any, list[str] | None]:
+        """Resolve scatter ``color``/``facecolor``/``c`` into scalar color, numeric ``c_values``, or string list."""
+        c_values = None
+        per_point_str_colors: list[str] | None = None
+        resolved_color: Any = _coerce_single_color(
+            color if color is not None else eff_fc
+        )
+        if (
+            isinstance(resolved_color, (list, tuple))
+            and len(resolved_color) > 0
+            and isinstance(resolved_color[0], str)
+        ):
+            if len(resolved_color) > 1:
+                per_point_str_colors = [str(v) for v in resolved_color]
+            resolved_color = str(resolved_color[0])
+        elif (
+            isinstance(resolved_color, str) and resolved_color.strip().lower() == "none"
+        ):
+            resolved_color = "#00000000"
+
+        if c is not None:
+            if data is not None and isinstance(c, str):
+                c_values = extract_1d_values(data=data, key_or_values=c)
+            elif isinstance(c, str):
+                resolved_color = c
+            else:
+                c_probe = np.asarray(c)
+                if c_probe.dtype.kind in ("U", "S", "O"):
+                    if c_probe.size > 0 and isinstance(c_probe.flat[0], str):
+                        if c_probe.size > 1:
+                            per_point_str_colors = [str(v) for v in c_probe.ravel()]
+                        resolved_color = str(c_probe.flat[0])
+                else:
+                    c_values = _to_float_array(c_probe)
+        return resolved_color, c_values, per_point_str_colors
