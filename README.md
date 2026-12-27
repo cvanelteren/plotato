@@ -28,6 +28,17 @@
   <sub>&lt; 100 ms across all 5 native backends (wgpu, SVG, PDF, Typst, WASM/HTML), faster than a human blink.</sub>
 </p>
 
+### Why Plotato?
+
+- **Familiar ergonomics + grammar**: Matplotlib/UltraPlot `ax.format()` API and immutable ggplot2-style `+` grammar on one pure-Rust core.
+- **One portable IR across 5 languages**: Versioned `FigureSpec` JSON across Python, Rust, Julia, R, and WASM/TypeScript, plus a 158-function C99 ABI and native MCP server.
+- **Hybrid GPU 3D + deterministic CPU twin**: Direct WGSL shaders (1M+ points, 2M meshes, `256^3` volumes, 4D `ImageCube`) paired with zero-`wgpu` CPU rendering, SVG, PDF, Typst, and 300/600 DPI LZW TIFF.
+- **Write-once interactivity**: One `InteractiveSpec` drives the native `gpui` window, offline zero-JS HTML5, and Jupyter widgets, with UI chrome stripped cleanly on static exports.
+- **Zero-dependency scientific stack**: Pure-Rust GeoTIFF, Shapefile, GeoPackage, GeoParquet, 58 projections, and 1-line `xarray` `cf_plot` (no GDAL/PROJ/Cartopy) plus 89 domain-native plot types.
+- **Built-in publication QA**: `fig.check()` CVD and layout linting, constraint layout solver, native Typst math, editorial/Sanzo Wada palettes, and `DisplayList`/`PlotRecipe` extensibility.
+
+Read the full comparison and design rationale on [Why Plotato](https://plotato.readthedocs.io/en/latest/why-plotato/).
+
 ```python
 import numpy as np
 import plotato as plt
@@ -69,5 +80,5 @@ If you use Plotato in your research, please cite it (kept in sync with [CITATION
 </p>
 
 <p align="center">
-  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./docs/QUARTO_SPHINX.md">Quarto &amp; Sphinx</a> | <a href="./docs/CODEMODE.md">Code Mode (MCP)</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
+  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="https://plotato.readthedocs.io/en/latest/why-plotato/">Why Plotato</a> | <a href="./docs/QUARTO_SPHINX.md">Quarto &amp; Sphinx</a> | <a href="./docs/CODEMODE.md">Code Mode (MCP)</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./CONTRIBUTING.md">Contributing</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
 </p>

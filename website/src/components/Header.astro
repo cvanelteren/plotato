@@ -8,8 +8,13 @@ interface Props {
 
 const { showSidebarToggle = false } = Astro.props;
 const currentPath = Astro.url.pathname;
-const guideActive = isGuidePath(stripBase(currentPath));
+const cleanPath = stripBase(currentPath);
+const guideActive = isGuidePath(cleanPath) || cleanPath === "/why-plotato";
 const [firstNav, ...restNav] = TOP_NAV;
+const dropdownItems = [
+  { label: "Why Plotato", href: "/why-plotato" },
+  ...GUIDE_NAV,
+];
 ---
 
 <header class="plt-header">
@@ -68,7 +73,7 @@ const [firstNav, ...restNav] = TOP_NAV;
           </button>
           <div class="plt-nav-dropdown-menu" role="menu" aria-label="Guides" data-nav-dropdown-menu>
             {
-              GUIDE_NAV.map((item) => {
+              dropdownItems.map((item) => {
                 const active = isActivePath(currentPath, item.href);
                 return (
                   <a
