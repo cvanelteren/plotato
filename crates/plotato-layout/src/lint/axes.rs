@@ -73,8 +73,19 @@ fn lint_twin_axes(
         check_contrast(findings, opts.min_contrast, fg, bg, el, Some(host_ax_idx));
     }
 
+    let items = extract_axes_series_colors(twin_spec, ax_bg, theme);
+    for item in &items {
+        check_series_contrast(
+            findings,
+            opts.min_series_contrast,
+            item,
+            ax_bg,
+            prefix,
+            Some(host_ax_idx),
+        );
+    }
+
     if opts.cvd {
-        let items = extract_axes_series_colors(twin_spec, ax_bg, theme);
         for i in 0..items.len() {
             for j in (i + 1)..items.len() {
                 if has_redundant_encoding(&items[i], &items[j]) {
@@ -115,6 +126,14 @@ fn lint_twin_axes(
                             opts.min_cvd_delta_e
                         ),
                         axes_index: Some(host_ax_idx),
+                        element: Some(format!(
+                            "{prefix}.series[{}, {}]",
+                            items[i].name, items[j].name
+                        )),
+                        metric: Some(json!({
+                            "min_simulated_delta_e": (min_sim_de * 100.0).round() / 100.0,
+                            "min_cvd_delta_e": opts.min_cvd_delta_e,
+                        })),
                         suggestion: Some(
                             "Use a colorblind-safe palette (e.g., Okabe-Ito or Plotato's default 'colorblind' cycle) or add distinct linestyles/markers."
                                 .to_string(),
@@ -149,6 +168,8 @@ fn lint_twin_axes(
                             "{prefix} uses non-colorblind-safe rainbow/red-green colormap {cmap:?}."
                         ),
                         axes_index: Some(host_ax_idx),
+                        element: Some(format!("{prefix}.colormap")),
+                        metric: Some(json!({ "colormap": cmap })),
                         suggestion: Some(
                             "Replace with a perceptually uniform, CVD-safe colormap such as 'Viridis', 'Cividis', 'Batlow', or 'Plasma'."
                                 .to_string(),
@@ -284,6 +305,7 @@ pub(super) fn lint_axes_node(
     rows_with_ylabel: &HashSet<usize>,
     flagged_cmaps: &mut HashSet<(Option<usize>, String)>,
     total_series: &mut usize,
+    qa_boxes: &mut Vec<QaPositionedBox>,
     findings: &mut Vec<CheckFinding>,
 ) {
     let mode = spec.text_mode;
@@ -323,15 +345,23 @@ pub(super) fn lint_axes_node(
             el.clone(),
             Some(ax_idx),
         );
+        let bbox = positioned_text_bbox(title, font_stack, mode);
         check_clip(
             findings,
             fig_w,
             fig_h,
-            positioned_text_bbox(title, font_stack, mode),
-            el,
+            bbox,
+            el.clone(),
             Some(ax_idx),
             false,
         );
+        qa_boxes.push(QaPositionedBox {
+            label: el,
+            rect: bbox,
+            axes_index: Some(ax_idx),
+            axes_id: Some(ax_spec.id),
+            kind: QaBoxKind::Title,
+        });
     }
     for (ti, extra) in ax_l.extra_titles.iter().enumerate() {
         let el = format!("{prefix}.extra_title[{ti}]");
@@ -355,15 +385,23 @@ pub(super) fn lint_axes_node(
             el.clone(),
             Some(ax_idx),
         );
+        let bbox = positioned_text_bbox(extra, font_stack, mode);
         check_clip(
             findings,
             fig_w,
             fig_h,
-            positioned_text_bbox(extra, font_stack, mode),
-            el,
+            bbox,
+            el.clone(),
             Some(ax_idx),
             false,
         );
+        qa_boxes.push(QaPositionedBox {
+            label: el,
+            rect: bbox,
+            axes_index: Some(ax_idx),
+            axes_id: Some(ax_spec.id),
+            kind: QaBoxKind::ExtraTitle,
+        });
     }
     if let Some(ref abc) = ax_l.abc_label {
         let el = format!("{prefix}.abc");
@@ -387,15 +425,23 @@ pub(super) fn lint_axes_node(
             el.clone(),
             Some(ax_idx),
         );
+        let bbox = positioned_text_bbox(abc, font_stack, mode);
         check_clip(
             findings,
             fig_w,
             fig_h,
-            positioned_text_bbox(abc, font_stack, mode),
-            el,
+            bbox,
+            el.clone(),
             Some(ax_idx),
             false,
         );
+        qa_boxes.push(QaPositionedBox {
+            label: el,
+            rect: bbox,
+            axes_index: Some(ax_idx),
+            axes_id: Some(ax_spec.id),
+            kind: QaBoxKind::AbcLabel,
+        });
     }
     if let Some(ref xl) = ax_l.xlabel {
         let el = format!("{prefix}.xlabel");
@@ -414,15 +460,23 @@ pub(super) fn lint_axes_node(
             el.clone(),
             Some(ax_idx),
         );
+        let bbox = positioned_text_bbox(xl, font_stack, mode);
         check_clip(
             findings,
             fig_w,
             fig_h,
-            positioned_text_bbox(xl, font_stack, mode),
-            el,
+            bbox,
+            el.clone(),
             Some(ax_idx),
             false,
         );
+        qa_boxes.push(QaPositionedBox {
+            label: el,
+            rect: bbox,
+            axes_index: Some(ax_idx),
+            axes_id: Some(ax_spec.id),
+            kind: QaBoxKind::AxisLabel,
+        });
     }
     if let Some(ref yl) = ax_l.ylabel {
         let el = format!("{prefix}.ylabel");
@@ -441,15 +495,23 @@ pub(super) fn lint_axes_node(
             el.clone(),
             Some(ax_idx),
         );
+        let bbox = positioned_text_bbox(yl, font_stack, mode);
         check_clip(
             findings,
             fig_w,
             fig_h,
-            positioned_text_bbox(yl, font_stack, mode),
-            el,
+            bbox,
+            el.clone(),
             Some(ax_idx),
             false,
         );
+        qa_boxes.push(QaPositionedBox {
+            label: el,
+            rect: bbox,
+            axes_index: Some(ax_idx),
+            axes_id: Some(ax_spec.id),
+            kind: QaBoxKind::AxisLabel,
+        });
     }
 
     // Tick label font sizes & contrast (only when ticks are shown and non-empty)
@@ -507,7 +569,7 @@ pub(super) fn lint_axes_node(
         );
     }
 
-    // Annotations font size & contrast (resolved against actual cell fill for 2D heatmaps/rasters)
+    // Annotations font size, contrast, clipping & bounding-box overlap tracking
     for (ai, ann) in ax_spec.annotations.iter().enumerate() {
         if ann.text.trim().is_empty() {
             continue;
@@ -523,12 +585,89 @@ pub(super) fn lint_axes_node(
             ax_bg,
             Some((ax_l.x_bounds, ax_l.y_bounds)),
         );
-        check_contrast(findings, opts.min_contrast, fg, bg, el, Some(ax_idx));
+        check_contrast(
+            findings,
+            opts.min_contrast,
+            fg,
+            bg,
+            el.clone(),
+            Some(ax_idx),
+        );
+        if let Some((px, py)) = map_axes_annotation_point(ann, ax_spec, ax_l) {
+            let bbox = annotation_bbox(ann, px, py, theme, font_stack, mode);
+            check_clip(
+                findings,
+                fig_w,
+                fig_h,
+                bbox,
+                el.clone(),
+                Some(ax_idx),
+                false,
+            );
+            if ann.clip_on == Some(true) {
+                let pb = ax_l.plot_box;
+                let pb_escape = (pb.x - bbox.x)
+                    .max(pb.y - bbox.y)
+                    .max(bbox.right() - pb.right())
+                    .max(bbox.bottom() - pb.bottom())
+                    .max(0.0);
+                if pb_escape > 2.5 && rect_canvas_escape(bbox, fig_w, fig_h) <= 2.5 {
+                    let severity = if pb_escape > 8.0 {
+                        CheckSeverity::Error
+                    } else {
+                        CheckSeverity::Warning
+                    };
+                    let rounded_escape = (pb_escape * 10.0).round() / 10.0;
+                    findings.push(CheckFinding {
+                        code: "canvas_clipping".to_string(),
+                        severity,
+                        category: "layout".to_string(),
+                        message: format!(
+                            "{el} with clip_on=true extends {pb_escape:.1} pt outside the axes plot area."
+                        ),
+                        axes_index: Some(ax_idx),
+                        element: Some(el.clone()),
+                        metric: Some(json!({
+                            "escape_pt": rounded_escape,
+                            "clipped_by": "axes_plot_box",
+                        })),
+                        suggestion: Some(
+                            "Move the annotation inside the axes bounds or set `clip_on=False`."
+                                .to_string(),
+                        ),
+                        details: json!({
+                            "element": el,
+                            "escape_pt": rounded_escape,
+                            "clipped_by": "axes_plot_box",
+                        }),
+                    });
+                }
+            }
+            qa_boxes.push(QaPositionedBox {
+                label: el,
+                rect: bbox,
+                axes_index: Some(ax_idx),
+                axes_id: Some(ax_spec.id),
+                kind: QaBoxKind::Annotation,
+            });
+        }
+    }
+
+    // --- Series vs background WCAG contrast + CVD palette conflicts ---
+    let items = extract_axes_series_colors(ax_spec, ax_bg, theme);
+    for item in &items {
+        check_series_contrast(
+            findings,
+            opts.min_series_contrast,
+            item,
+            ax_bg,
+            prefix,
+            Some(ax_idx),
+        );
     }
 
     // --- Rule 1: CVD palette conflicts ---
     if opts.cvd {
-        let items = extract_axes_series_colors(ax_spec, ax_bg, theme);
         for i in 0..items.len() {
             for j in (i + 1)..items.len() {
                 if has_redundant_encoding(&items[i], &items[j]) {
@@ -569,6 +708,14 @@ pub(super) fn lint_axes_node(
                             opts.min_cvd_delta_e
                         ),
                         axes_index: Some(ax_idx),
+                        element: Some(format!(
+                            "{prefix}.series[{}, {}]",
+                            items[i].name, items[j].name
+                        )),
+                        metric: Some(json!({
+                            "min_simulated_delta_e": (min_sim_de * 100.0).round() / 100.0,
+                            "min_cvd_delta_e": opts.min_cvd_delta_e,
+                        })),
                         suggestion: Some(
                             "Use a colorblind-safe palette (e.g., Okabe-Ito or Plotato's default 'colorblind' cycle) or add distinct linestyles/markers."
                                 .to_string(),
@@ -605,6 +752,8 @@ pub(super) fn lint_axes_node(
                             "{prefix} uses non-colorblind-safe rainbow/red-green colormap {cmap:?}."
                         ),
                         axes_index: Some(ax_idx),
+                        element: Some(format!("{prefix}.colormap")),
+                        metric: Some(json!({ "colormap": cmap })),
                         suggestion: Some(
                             "Replace with a perceptually uniform, CVD-safe colormap such as 'Viridis', 'Cividis', 'Batlow', or 'Plasma'."
                                 .to_string(),
@@ -666,6 +815,8 @@ pub(super) fn lint_axes_node(
                         missing.join(" and ")
                     ),
                     axes_index: Some(ax_idx),
+                    element: Some(prefix.to_string()),
+                    metric: Some(json!({ "missing_count": missing.len() })),
                     suggestion: Some(
                         "Add descriptive axis labels with units (e.g. `ax.set_xlabel('Time (s)')`, `ax.set_ylabel('Signal (mV)')`)."
                             .to_string(),
@@ -726,6 +877,11 @@ pub(super) fn lint_axes_node(
                     "{prefix} has {colliding_x} overlapping adjacent x-tick label pair(s)."
                 ),
                 axes_index: Some(ax_idx),
+                element: Some(format!("{prefix}.xtick_labels")),
+                metric: Some(json!({
+                    "colliding_pairs": colliding_x,
+                    "tick_count": positioned.len(),
+                })),
                 suggestion: Some(
                     "Reduce x-tick count, shorten tick formatting, rotate tick labels (`xrotation=45`), or widen the figure."
                         .to_string(),
@@ -737,6 +893,32 @@ pub(super) fn lint_axes_node(
                     "tick_count": positioned.len(),
                 }),
             });
+        }
+        // Check x-tick labels for horizontal canvas clipping
+        let xtick_y = if ax_l.xtick_label_loc == Some(TickLoc::Top) {
+            ax_l.plot_box.y - theme.tick_major_size - 2.0 - 0.5 * tick_fs_x
+        } else {
+            ax_l.plot_box.bottom() + theme.tick_major_size + 2.0 + 0.5 * tick_fs_x
+        };
+        for &(px, eff_w, _) in &positioned {
+            let tick_rect = Rect::new(
+                px - 0.5 * eff_w,
+                xtick_y - 0.5 * tick_fs_x,
+                eff_w,
+                tick_fs_x,
+            );
+            if rect_canvas_escape(tick_rect, fig_w, fig_h) > 2.5 {
+                check_clip(
+                    findings,
+                    fig_w,
+                    fig_h,
+                    tick_rect,
+                    format!("{prefix}.xtick_labels"),
+                    Some(ax_idx),
+                    false,
+                );
+                break;
+            }
         }
     }
 
@@ -785,6 +967,11 @@ pub(super) fn lint_axes_node(
                     "{prefix} has {colliding_y} overlapping adjacent y-tick label pair(s)."
                 ),
                 axes_index: Some(ax_idx),
+                element: Some(format!("{prefix}.ytick_labels")),
+                metric: Some(json!({
+                    "colliding_pairs": colliding_y,
+                    "tick_count": positioned.len(),
+                })),
                 suggestion: Some(
                     "Reduce y-tick count, adjust y-tick rotation, or increase figure height."
                         .to_string(),
@@ -829,6 +1016,11 @@ pub(super) fn lint_axes_node(
                         distinct_labeled_colors.len()
                     ),
                     axes_index: Some(ax_idx),
+                    element: Some(prefix.to_string()),
+                    metric: Some(json!({
+                        "labeled_series_count": labeled_count,
+                        "distinct_color_count": distinct_labeled_colors.len(),
+                    })),
                     suggestion: Some(
                         "Call `ax.legend()` or `fig.legend()` to identify each series.".to_string(),
                     ),
@@ -926,6 +1118,7 @@ pub(super) fn lint_axes_node(
                 rows_with_ylabel,
                 flagged_cmaps,
                 total_series,
+                qa_boxes,
                 findings,
             );
         } else {
@@ -971,6 +1164,7 @@ pub(super) fn lint_axes_node(
                 rows_with_ylabel,
                 flagged_cmaps,
                 total_series,
+                qa_boxes,
                 findings,
             );
         } else {

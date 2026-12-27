@@ -1975,3 +1975,77 @@ fn suptitle_style_fields_json_roundtrip_and_legacy_compat() {
     assert!(legacy.suptitle_ha.is_none());
     assert!(legacy.suptitle_va.is_none());
 }
+
+#[test]
+fn figure_spec_1_0_schema_export_and_roundtrip_validation() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((4.0, 3.0));
+    fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.5, 1.5], Some("Signal"))
+        .unwrap();
+    assert_eq!(fig.spec_version, FIGURE_SPEC_VERSION);
+    assert_eq!(fig.spec_version, "1.0");
+
+    let spec_json = fig.to_spec_json().unwrap();
+    let parsed_val: serde_json::Value = serde_json::from_str(&spec_json).unwrap();
+    assert_eq!(parsed_val["spec_version"], "1.0");
+    assert_eq!(parsed_val["schema_version"], FIGURE_SPEC_SCHEMA_VERSION);
+
+    let rt = FigureSpec::from_spec_json(&spec_json).unwrap();
+    assert_eq!(rt, fig);
+
+    // Formal JSON Schema 2020-12 export
+    let schema = FigureSpec::json_schema();
+    assert_eq!(
+        schema["$schema"],
+        "https://json-schema.org/draft/2020-12/schema"
+    );
+    assert_eq!(schema["properties"]["spec_version"]["const"], "1.0");
+    assert_eq!(schema["properties"]["schema_version"]["const"], 1);
+    assert!(schema["$defs"]["AxesSpec"].is_object());
+    assert!(schema["$defs"]["Color"].is_object());
+
+    // Round-trip validation helper passes valid spec
+    let ok_rep = FigureSpec::validate_json(&spec_json);
+    assert!(ok_rep.valid, "errors: {:?}", ok_rep.errors);
+    assert_eq!(ok_rep.spec_version.as_deref(), Some("1.0"));
+    assert_eq!(ok_rep.schema_version, Some(1));
+    assert_eq!(ok_rep.axes_count, 1);
+    assert_eq!(ok_rep.series_count, 1);
+    assert_eq!(ok_rep.guide_count, 0);
+
+    // Legacy payload without spec_version defaults cleanly to "1.0"
+    let mut legacy_val = parsed_val.clone();
+    legacy_val.as_object_mut().unwrap().remove("spec_version");
+    let legacy_json = serde_json::to_string(&legacy_val).unwrap();
+    let legacy_rep = validate_figure_spec_json(&legacy_json);
+    assert!(legacy_rep.valid, "errors: {:?}", legacy_rep.errors);
+    assert_eq!(legacy_rep.spec_version.as_deref(), Some("1.0"));
+
+    // Invalid spec_version rejected
+    for bad in [
+        serde_json::json!("2.0"),
+        serde_json::json!("0.9"),
+        serde_json::json!(""),
+        serde_json::json!(1.0),
+        serde_json::Value::Null,
+    ] {
+        let mut bad_val = parsed_val.clone();
+        bad_val["spec_version"] = bad;
+        let bad_json = serde_json::to_string(&bad_val).unwrap();
+        assert!(FigureSpec::from_spec_json(&bad_json).is_err());
+        let bad_rep = validate_figure_spec_json(&bad_json);
+        assert!(!bad_rep.valid);
+        assert!(bad_rep.errors.iter().any(|e| e.path == "/spec_version"));
+    }
+
+    // Syntax error and non-object JSON rejected cleanly
+    assert!(!validate_figure_spec_json("{not valid json").valid);
+    assert!(!validate_figure_spec_json("[1, 2, 3]").valid);
+
+    // Structural data mismatch rejected cleanly
+    let mut mismatch = parsed_val.clone();
+    mismatch["axes"][0]["series"][0]["Line"]["y"] = serde_json::json!([1.0]);
+    let mismatch_rep = validate_figure_spec_json(&serde_json::to_string(&mismatch).unwrap());
+    assert!(!mismatch_rep.valid);
+    assert!(!mismatch_rep.errors.is_empty());
+}

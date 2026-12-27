@@ -1,8 +1,11 @@
 use plotato_core::{
-    FIGURE_SPEC_SCHEMA_VERSION, FigureSpec, MAX_COMPOSED_GRID_DIM, MAX_DATASHADE_DIM,
-    MIN_DATASHADE_DIM, SeriesSpec,
+    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, MAX_COMPOSED_GRID_DIM,
+    MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, SeriesSpec, figure_spec_json_schema,
 };
-use plotato_layout::{DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT};
+use plotato_layout::{
+    DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT,
+    DEFAULT_MIN_SERIES_CONTRAST, list_journal_qa_presets,
+};
 use plotato_style::{Color, ColorCycle, Colormap, CvdType, JournalPreset, LineStyle, MarkerShape};
 use serde_json::{Value, json};
 
@@ -126,9 +129,21 @@ const TOPIC_CATALOG: &[TopicEntry] = &[
     },
     TopicEntry {
         name: "journals",
-        summary: "Publication journal presets with exact physical column widths (mm), typography, and DPI",
+        summary: "Publication journal and page/column presets with exact physical column widths (mm), max height, typography, and DPI",
         keywords: &[
-            "nature", "science", "pnas", "cell", "ieee", "aps", "lancet", "nejm", "elsevier", "agu",
+            "nature",
+            "science",
+            "pnas",
+            "cell",
+            "ieee",
+            "aps",
+            "lancet",
+            "nejm",
+            "elsevier",
+            "agu",
+            "a4",
+            "single_col",
+            "double_col",
         ],
     },
     TopicEntry {
@@ -182,18 +197,23 @@ const TOPIC_CATALOG: &[TopicEntry] = &[
     },
     TopicEntry {
         name: "lint",
-        summary: "Pure-Rust publication & accessibility linter (CheckOptions, CheckReport, all 10 rules)",
+        summary: "Pure-Rust publication QA & accessibility engine (CheckOptions, QaReport, all 13 rules)",
         keywords: &[
             "check",
+            "qa",
+            "strict",
             "font_too_small",
             "low_text_contrast",
+            "low_series_contrast",
             "canvas_clipping",
+            "text_overlap",
             "cvd_palette_conflict",
             "cvd_colormap_risk",
             "missing_axis_labels",
             "tick_label_overlap",
             "legend_duplicate_or_unlabeled",
             "journal_width_mismatch",
+            "journal_height_exceeded",
             "panel_overlap",
         ],
     },
@@ -274,12 +294,13 @@ fn topic_overview() -> Value {
         "topic": "overview",
         "server": "plotato-mcp",
         "version": env!("CARGO_PKG_VERSION"),
+        "spec_version": FIGURE_SPEC_VERSION,
         "schema_version": FIGURE_SPEC_SCHEMA_VERSION,
         "runtime": "native-rust-zero-python",
         "tools": [
             {
                 "name": "plotato_schema",
-                "purpose": "Inspect FigureSpec JSON schema, series/scales, themes, journals, colormaps, compose, datashade, CVD, and lint rules."
+                "purpose": "Inspect FigureSpec 1.0 JSON schema, series/scales, themes, journals, colormaps, compose, datashade, CVD, and QA rules."
             },
             {
                 "name": "plotato_render",
@@ -291,7 +312,23 @@ fn topic_overview() -> Value {
             },
             {
                 "name": "plotato_inspect",
-                "purpose": "Solve figure layout, run all 10 pure-Rust publication & CVD lint rules, and optionally render a simulated CVD PNG."
+                "purpose": "Solve figure layout, run all pure-Rust publication QA & CVD rules, and optionally render a simulated CVD PNG."
+            },
+            {
+                "name": "validate_figure_spec",
+                "purpose": "Validate a FigureSpec 1.0 JSON string/object against schema and round-trip invariants."
+            },
+            {
+                "name": "check_figure_qa",
+                "purpose": "Run the Publication QA engine (overlap, clipping, font size, WCAG contrast, CVD, journal/page presets, strict mode)."
+            },
+            {
+                "name": "render_figure_svg",
+                "purpose": "Render a FigureSpec 1.0 JSON or cached figure_id directly to publication vector SVG."
+            },
+            {
+                "name": "list_journal_presets",
+                "purpose": "List all built-in publication journal and page/column dimension presets (nature, science, pnas, a4, single_col, double_col, etc.)."
             }
         ],
         "topics": TOPIC_CATALOG
@@ -304,7 +341,8 @@ fn topic_overview() -> Value {
             "color_cycles": ColorCycle::builtin_names().len(),
             "themes": BUILTIN_THEME_NAMES.len(),
             "journals": JournalPreset::available_names().len(),
-            "lint_rules": 10
+            "qa_presets": list_journal_qa_presets().len(),
+            "lint_rules": 13
         }
     })
 }
@@ -370,17 +408,20 @@ fn topic_spec() -> Value {
 
     json!({
         "topic": "spec",
+        "spec_version": FIGURE_SPEC_VERSION,
         "schema_version": FIGURE_SPEC_SCHEMA_VERSION,
+        "supported_spec_versions": [FIGURE_SPEC_VERSION],
         "supported_schema_versions": [FIGURE_SPEC_SCHEMA_VERSION],
         "top_level_keys": top_keys,
         "axes_keys": axes_keys,
         "axes_config_keys": config_keys,
         "text_modes": ["mathtext", "typst", "plain"],
         "notes": [
-            "Pass a FigureSpec JSON object or JSON string to plotato_render(spec=...) or plotato_inspect(spec=...).",
-            "schema_version must be 1 (or omitted for legacy v0.5.0 payloads, which default to 1).",
+            "Pass a FigureSpec 1.0 JSON object or JSON string to plotato_render, render_figure_svg, validate_figure_spec, check_figure_qa, or plotato_inspect.",
+            "spec_version must be \"1.0\" and schema_version must be 1 (or omitted for legacy payloads, which default to 1.0 / 1).",
             "Typeset mathematical symbols in axis labels in math mode inside parentheses, e.g. 'Time ($t$)'."
         ],
+        "json_schema": figure_spec_json_schema(),
         "minimal_example": example_val
     })
 }
@@ -507,12 +548,18 @@ fn topic_journals() -> Value {
         })
         .collect();
 
+    let qa_presets = list_journal_qa_presets();
+
     json!({
         "topic": "journals",
         "presets": presets,
+        "qa_presets": qa_presets,
         "lint_extra_journals": [
-            {"name": "elsevier", "col1_mm": 90.0, "col15_mm": 140.0, "col2_mm": 190.0, "min_font_pt": 6.0},
-            {"name": "agu", "col1_mm": 95.0, "col15_mm": null, "col2_mm": 190.0, "min_font_pt": 6.0}
+            {"name": "elsevier", "col1_mm": 90.0, "col15_mm": 140.0, "col2_mm": 190.0, "max_height_mm": 240.0, "min_font_pt": 6.0},
+            {"name": "agu", "col1_mm": 95.0, "col15_mm": null, "col2_mm": 190.0, "max_height_mm": 230.0, "min_font_pt": 6.0},
+            {"name": "a4", "col1_mm": 89.0, "col15_mm": 170.0, "col2_mm": 210.0, "max_height_mm": 297.0, "min_font_pt": 6.0},
+            {"name": "single_col", "col1_mm": 89.0, "col15_mm": null, "col2_mm": 89.0, "max_height_mm": 230.0, "min_font_pt": 6.0},
+            {"name": "double_col", "col1_mm": 180.0, "col15_mm": null, "col2_mm": 180.0, "max_height_mm": 240.0, "min_font_pt": 6.0}
         ]
     })
 }
@@ -607,24 +654,30 @@ fn topic_lint() -> Value {
     json!({
         "topic": "lint",
         "options": {
+            "strict": {"type": "boolean", "default": false},
             "cvd": {"type": "boolean", "default": true},
             "cvd_severity": {"type": "number", "range": [0.0, 1.0], "default": 1.0},
             "journal": {"type": "string | null", "default": null},
+            "custom_journal": {"type": "object | null", "default": null},
             "min_font_pt": {"type": "number | null", "default": DEFAULT_MIN_FONT_PT},
             "min_contrast": {"type": "number", "default": DEFAULT_MIN_CONTRAST},
+            "min_series_contrast": {"type": "number", "default": DEFAULT_MIN_SERIES_CONTRAST},
             "min_cvd_delta_e": {"type": "number", "default": DEFAULT_MIN_CVD_DELTA_E},
             "simulate_cvd": {"type": "string | null", "values": ["protanopia", "deuteranopia", "tritanopia", "achromatopsia"]}
         },
         "rules": [
             {"code": "font_too_small", "category": "typography", "summary": "Text smaller than min_font_pt or target journal minimum"},
             {"code": "low_text_contrast", "category": "accessibility", "summary": "Text contrast ratio below min_contrast (WCAG 2.1)"},
-            {"code": "canvas_clipping", "category": "layout", "summary": "Text, legend, or axes element extends outside figure canvas"},
+            {"code": "low_series_contrast", "category": "accessibility", "summary": "Data series contrast ratio against axes background below min_series_contrast (WCAG 2.1)"},
+            {"code": "canvas_clipping", "category": "layout", "summary": "Text, annotation, tick label, legend, or axes element extends outside figure canvas"},
+            {"code": "text_overlap", "category": "layout", "summary": "Overlapping text, annotation, title, suptitle, or legend bounding boxes"},
             {"code": "cvd_palette_conflict", "category": "accessibility", "summary": "Categorical series colors collapse under protanopia/deuteranopia/tritanopia (CIEDE2000 < min_cvd_delta_e)"},
             {"code": "cvd_colormap_risk", "category": "accessibility", "summary": "Non-perceptual rainbow/red-green colormap (e.g. jet, rainbow, RdYlGn) detected"},
-            {"code": "missing_axis_labels", "category": "clarity", "summary": "Data-bearing axes missing x or y label"},
+            {"code": "missing_axis_labels", "category": "completeness", "summary": "Data-bearing axes missing x or y label"},
             {"code": "tick_label_overlap", "category": "layout", "summary": "Adjacent tick labels collide along an axis"},
-            {"code": "legend_duplicate_or_unlabeled", "category": "clarity", "summary": "Duplicate legend labels or unlabeled multi-series legend"},
-            {"code": "journal_width_mismatch", "category": "publication", "summary": "Figure width does not match target journal 1-col / 1.5-col / 2-col width"},
+            {"code": "legend_duplicate_or_unlabeled", "category": "completeness", "summary": "Duplicate legend labels or unlabeled multi-series legend"},
+            {"code": "journal_width_mismatch", "category": "journal", "summary": "Figure width does not match target journal/page column width"},
+            {"code": "journal_height_exceeded", "category": "journal", "summary": "Figure height exceeds target journal/page maximum height"},
             {"code": "panel_overlap", "category": "layout", "summary": "Subplot plot boxes, colorbars, or legend rectangles overlap"}
         ]
     })
@@ -667,7 +720,7 @@ fn search_schema(query: &str, limit: usize) -> Value {
     for (idx, name) in JournalPreset::available_names()
         .iter()
         .copied()
-        .chain(["elsevier", "agu"])
+        .chain(["elsevier", "agu", "a4", "single_col", "double_col"])
         .enumerate()
     {
         if let Some(rank) = match_rank(name, &needle) {
