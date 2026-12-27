@@ -42,11 +42,14 @@ pub use globe::{
 pub use innerborders::world_innerborders;
 pub use lakes::world_lakes;
 pub use projections::{
-    GeoProjection, GeoTickLabel, format_geo_tick_label, geo_tick_labels, graticule_lines,
-    graticule_lines_shifted, inverse_project_lonlat, inverse_project_lonlat_shifted,
-    project_lonlat, project_lonlat_shifted, project_polyline_lonlat,
-    project_polyline_lonlat_shifted, projection_boundary, projection_bounds,
-    projection_extent_boundary, projection_extent_bounds, unproject_xy,
+    GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, format_geo_tick_label,
+    geo_tick_labels, geo_tick_labels_with_options, geo_tick_priority, graticule_lines,
+    graticule_lines_shifted, graticule_lines_with_explicit, inverse_project_lonlat,
+    inverse_project_lonlat_shifted, minor_graticule_lines_with_explicit, project_lonlat,
+    project_lonlat_shifted, project_polyline_lonlat, project_polyline_lonlat_shifted,
+    projection_boundary, projection_bounds, projection_extent_boundary, projection_extent_bounds,
+    resolve_effective_lat_sides, resolve_effective_lon_sides, resolve_geo_graticule_step,
+    unproject_xy,
 };
 pub use raster::{
     GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,

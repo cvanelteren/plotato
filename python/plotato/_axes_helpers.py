@@ -1121,70 +1121,170 @@ def _coerce_step_deg(val: Any) -> float | None:
     return float(val)
 
 
-def _parse_geo_labels(
+def _coerce_geo_lines(val: Any) -> tuple[float | None, list[float] | None]:
+    """Parse UltraPlot `lonlines` / `latlines` into `(step_deg, explicit_lines)`."""
+    if val is None or isinstance(val, bool):
+        return None, None
+    if isinstance(val, (int, float, np.number)):
+        return float(val), None
+    if isinstance(val, (Sequence, np.ndarray)) and not isinstance(val, (str, bytes)):
+        arr = np.asarray(val, dtype=np.float64).ravel()
+        vals = [float(v) for v in arr if math.isfinite(float(v))]
+        if not vals:
+            return None, None
+        return None, vals
+    return float(val), None
+
+
+def _normalize_geo_side_spec(val: Any, *, is_lon: bool) -> tuple[bool, str]:
+    """Parse a single `lonlabels` or `latlabels` argument into `(enabled, rust_side_str)`."""
+    if isinstance(val, bool):
+        return (True, "default") if val else (False, "")
+    if isinstance(val, str):
+        tok = val.strip().lower()
+        if tok in ("", "none", "false", "off", "neither"):
+            return False, ""
+        if tok in ("true", "on"):
+            return True, "default"
+        if tok == "both":
+            return True, "bt" if is_lon else "lr"
+        if tok == "all":
+            return True, "lrtb"
+        word_map = {
+            "bottom": "b",
+            "top": "t",
+            "left": "l",
+            "right": "r",
+            "bottomtop": "bt",
+            "topbottom": "bt",
+            "bottom_top": "bt",
+            "top_bottom": "bt",
+            "leftright": "lr",
+            "rightleft": "lr",
+            "left_right": "lr",
+            "right_left": "lr",
+        }
+        chars = word_map.get(tok, tok)
+        sides = "".join(ch for ch in ("b", "t", "l", "r") if ch in chars)
+        if sides:
+            return True, sides
+        return True, "default"
+    if isinstance(val, (tuple, list)):
+        if len(val) == 2:
+            if is_lon:
+                sides = ("b" if bool(val[0]) else "") + ("t" if bool(val[1]) else "")
+            else:
+                sides = ("l" if bool(val[0]) else "") + ("r" if bool(val[1]) else "")
+            return bool(sides), sides
+        if len(val) == 4:
+            l_on, r_on, b_on, t_on = (bool(v) for v in val)
+            sides = (
+                ("b" if b_on else "")
+                + ("t" if t_on else "")
+                + ("l" if l_on else "")
+                + ("r" if r_on else "")
+            )
+            return bool(sides), sides
+    return (True, "default") if bool(val) else (False, "")
+
+
+def _parse_geo_label_sides(
     labels: Any,
     lonlabels: Any,
     latlabels: Any,
-) -> tuple[bool | None, bool | None, bool | None]:
+) -> tuple[bool | None, bool | None, bool | None, str | None, str | None]:
+    """Parse UltraPlot `(labels, lonlabels, latlabels)` into booleans and Rust side strings."""
     show_labels: bool | None = None
     show_lon_labels: bool | None = None
     show_lat_labels: bool | None = None
+    lon_label_sides: str | None = None
+    lat_label_sides: str | None = None
 
     if labels is not None:
         if isinstance(labels, bool):
             show_labels = labels
+            if labels:
+                lon_label_sides = "default"
+                lat_label_sides = "default"
+            else:
+                lon_label_sides = ""
+                lat_label_sides = ""
         elif isinstance(labels, str):
             tok = labels.strip().lower()
-            if tok in ("", "none", "false", "off"):
+            if tok in ("", "none", "false", "off", "neither"):
                 show_labels = False
-            elif tok in ("all", "both", "true", "on"):
+                lon_label_sides = ""
+                lat_label_sides = ""
+            elif tok in ("true", "on"):
                 show_labels = True
+                lon_label_sides = "default"
+                lat_label_sides = "default"
+            elif tok in ("all", "both"):
+                show_labels = True
+                show_lon_labels = True
+                show_lat_labels = True
+                lon_label_sides = "bt"
+                lat_label_sides = "lr"
             else:
-                show_labels = True
-                show_lon_labels = any(ch in tok for ch in ("b", "t"))
-                show_lat_labels = any(ch in tok for ch in ("l", "r"))
+                word_map = {
+                    "bottom": "b",
+                    "top": "t",
+                    "left": "l",
+                    "right": "r",
+                }
+                chars = word_map.get(tok, tok)
+                lon_s = ("b" if "b" in chars else "") + ("t" if "t" in chars else "")
+                lat_s = ("l" if "l" in chars else "") + ("r" if "r" in chars else "")
+                show_lon_labels = bool(lon_s)
+                show_lat_labels = bool(lat_s)
+                show_labels = show_lon_labels or show_lat_labels
+                lon_label_sides = lon_s
+                lat_label_sides = lat_s
         elif isinstance(labels, (tuple, list)):
             if len(labels) == 4:
                 l_on, r_on, b_on, t_on = (bool(v) for v in labels)
-                show_labels = l_on or r_on or b_on or t_on
-                show_lon_labels = b_on or t_on
-                show_lat_labels = l_on or r_on
+                lon_s = ("b" if b_on else "") + ("t" if t_on else "")
+                lat_s = ("l" if l_on else "") + ("r" if r_on else "")
+                show_lon_labels = bool(lon_s)
+                show_lat_labels = bool(lat_s)
+                show_labels = show_lon_labels or show_lat_labels
+                lon_label_sides = lon_s
+                lat_label_sides = lat_s
             else:
                 show_labels = any(bool(v) for v in labels)
         else:
             show_labels = bool(labels)
 
     if lonlabels is not None:
-        if isinstance(lonlabels, bool):
-            show_lon_labels = lonlabels
-        elif isinstance(lonlabels, str):
-            show_lon_labels = lonlabels.strip().lower() not in (
-                "",
-                "none",
-                "false",
-                "off",
-            )
-        else:
-            show_lon_labels = bool(lonlabels)
+        lon_on, lon_s = _normalize_geo_side_spec(lonlabels, is_lon=True)
+        show_lon_labels = lon_on
+        lon_label_sides = lon_s
         if show_lon_labels and show_labels is None:
             show_labels = True
 
     if latlabels is not None:
-        if isinstance(latlabels, bool):
-            show_lat_labels = latlabels
-        elif isinstance(latlabels, str):
-            show_lat_labels = latlabels.strip().lower() not in (
-                "",
-                "none",
-                "false",
-                "off",
-            )
-        else:
-            show_lat_labels = bool(latlabels)
+        lat_on, lat_s = _normalize_geo_side_spec(latlabels, is_lon=False)
+        show_lat_labels = lat_on
+        lat_label_sides = lat_s
         if show_lat_labels and show_labels is None:
             show_labels = True
 
-    return show_labels, show_lon_labels, show_lat_labels
+    return (
+        show_labels,
+        show_lon_labels,
+        show_lat_labels,
+        lon_label_sides,
+        lat_label_sides,
+    )
+
+
+def _parse_geo_labels(
+    labels: Any,
+    lonlabels: Any,
+    latlabels: Any,
+) -> tuple[bool | None, bool | None, bool | None]:
+    sl, sllon, sllat, _, _ = _parse_geo_label_sides(labels, lonlabels, latlabels)
+    return sl, sllon, sllat
 
 
 _POLAR_THETA0_MAP: dict[str, float] = {

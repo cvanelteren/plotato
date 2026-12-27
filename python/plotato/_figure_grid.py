@@ -1356,19 +1356,47 @@ def _apply_axes_projection(
             geo_extra["latlim"] = _coerce_f64_pair(kw["latlim"], "latlim")
         if kw.get("boundinglat") is not None:
             geo_extra["boundinglat"] = float(kw["boundinglat"])
+        from ._axes_helpers import _coerce_geo_lines, _parse_geo_label_sides
+
+        lon_step_arg, lon_lines_arg = _coerce_geo_lines(kw.get("lonlines"))
+        lat_step_arg, lat_lines_arg = _coerce_geo_lines(kw.get("latlines"))
         if kw.get("lon_step") is not None:
             geo_extra["lon_step"] = float(kw["lon_step"])
+        elif lon_step_arg is not None:
+            geo_extra["lon_step"] = lon_step_arg
         if kw.get("lat_step") is not None:
             geo_extra["lat_step"] = float(kw["lat_step"])
+        elif lat_step_arg is not None:
+            geo_extra["lat_step"] = lat_step_arg
+        if kw.get("lon_lines") is not None:
+            geo_extra["lon_lines"] = [float(v) for v in kw["lon_lines"]]
+        elif lon_lines_arg is not None:
+            geo_extra["lon_lines"] = lon_lines_arg
+        if kw.get("lat_lines") is not None:
+            geo_extra["lat_lines"] = [float(v) for v in kw["lat_lines"]]
+        elif lat_lines_arg is not None:
+            geo_extra["lat_lines"] = lat_lines_arg
         sl = kw.get("show_labels", kw.get("labels"))
-        if sl is not None:
-            geo_extra["show_labels"] = bool(sl)
         sllon = kw.get("show_lon_labels", kw.get("lonlabels"))
-        if sllon is not None:
-            geo_extra["show_lon_labels"] = bool(sllon)
         sllat = kw.get("show_lat_labels", kw.get("latlabels"))
-        if sllat is not None:
-            geo_extra["show_lat_labels"] = bool(sllat)
+        p_sl, p_lon, p_lat, p_lon_s, p_lat_s = _parse_geo_label_sides(sl, sllon, sllat)
+        if p_sl is not None:
+            geo_extra["show_labels"] = p_sl
+        if p_lon is not None:
+            geo_extra["show_lon_labels"] = p_lon
+        if p_lat is not None:
+            geo_extra["show_lat_labels"] = p_lat
+        if kw.get("lon_label_sides") is not None:
+            geo_extra["lon_label_sides"] = str(kw["lon_label_sides"])
+        elif p_lon_s is not None:
+            geo_extra["lon_label_sides"] = p_lon_s
+        if kw.get("lat_label_sides") is not None:
+            geo_extra["lat_label_sides"] = str(kw["lat_label_sides"])
+        elif p_lat_s is not None:
+            geo_extra["lat_label_sides"] = p_lat_s
+        rot_lbl = kw.get("rotate_labels", kw.get("rotatelabels"))
+        if rot_lbl is not None:
+            geo_extra["rotate_labels"] = bool(rot_lbl)
         if kw.get("dms") is not None:
             geo_extra["dms"] = bool(kw["dms"])
         slakes = kw.get("show_lakes", kw.get("lakes"))

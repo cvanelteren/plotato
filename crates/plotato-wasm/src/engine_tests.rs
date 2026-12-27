@@ -255,6 +255,11 @@ fn geo_adaptive_embed_unproject_and_zoom() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig.add_scatter(
         0,

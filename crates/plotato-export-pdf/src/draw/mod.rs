@@ -30,11 +30,10 @@ pub(super) mod prelude {
         delaunay_triangulate, format_tick_with_spec, scale_forward, scale_inverse, scale_normalize,
     };
     pub(crate) use plotato_geo::{
-        GeoProjection, WcsSpec, geo_tick_labels, graticule_lines, graticule_lines_shifted,
-        lonlat_to_sphere3d, project_lonlat, project_lonlat_shifted,
-        project_polyline_lonlat_shifted, projection_bounds, projection_extent_boundary,
-        projection_extent_bounds, world_borders, world_coastlines, world_innerborders, world_lakes,
-        world_rivers,
+        GeoProjection, WcsSpec, graticule_lines, lonlat_to_sphere3d, project_lonlat,
+        project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+        projection_extent_boundary, world_borders, world_coastlines, world_innerborders,
+        world_lakes, world_rivers,
     };
     pub(crate) use plotato_layout::{
         AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, Rect, resolve_x_tick_label_sides,
@@ -149,10 +148,6 @@ fn render_axes(
             boundinglat,
             lon_step,
             lat_step,
-            show_labels,
-            show_lon_labels,
-            show_lat_labels,
-            dms,
             show_lakes,
             round_boundary,
             show_minor_graticules,
@@ -162,6 +157,9 @@ fn render_axes(
             lake_color,
             show_innerborders,
             innerborders_color,
+            lon_lines,
+            lat_lines,
+            ..
         } => {
             let geo_cfg = GeoRenderConfig {
                 projection: *projection,
@@ -177,10 +175,8 @@ fn render_axes(
                 boundinglat: *boundinglat,
                 lon_step: *lon_step,
                 lat_step: *lat_step,
-                show_labels: *show_labels,
-                show_lon_labels: *show_lon_labels,
-                show_lat_labels: *show_lat_labels,
-                dms: *dms,
+                lon_lines: lon_lines.as_deref(),
+                lat_lines: lat_lines.as_deref(),
                 show_lakes: *show_lakes,
                 round_boundary: *round_boundary,
                 show_minor_graticules: *show_minor_graticules,

@@ -84,6 +84,11 @@ fn visual_parity_five_fixes_svg() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax1.config.x_color = Some(geo_col);
         ax1.config.y_color = Some(geo_col);

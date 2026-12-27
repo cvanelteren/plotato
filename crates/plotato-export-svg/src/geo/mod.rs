@@ -20,18 +20,18 @@ use paths::{
 };
 use plotato_core::{AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec};
 use plotato_geo::{
-    GeoProjection, geo_tick_labels, graticule_lines_shifted, project_polyline_lonlat_shifted,
-    projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
-    world_innerborders, world_lakes, world_rivers,
+    GeoProjection, graticule_lines_with_explicit, minor_graticule_lines_with_explicit,
+    project_polyline_lonlat_shifted, projection_extent_boundary, resolve_geo_graticule_step,
+    world_borders, world_coastlines, world_innerborders, world_lakes, world_rivers,
 };
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, FontWeight, TextAlign, Theme, estimate_text_size};
+use plotato_style::{Color, FontWeight, Theme};
 use series::render_geo_series;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Copy)]
-pub struct GeoRenderOptions {
+pub struct GeoRenderOptions<'a> {
     pub projection: GeoProjection,
     pub show_coastlines: bool,
     pub show_graticules: bool,
@@ -45,10 +45,8 @@ pub struct GeoRenderOptions {
     pub boundinglat: Option<f64>,
     pub lon_step: Option<f64>,
     pub lat_step: Option<f64>,
-    pub show_labels: bool,
-    pub show_lon_labels: Option<bool>,
-    pub show_lat_labels: Option<bool>,
-    pub dms: bool,
+    pub lon_lines: Option<&'a [f64]>,
+    pub lat_lines: Option<&'a [f64]>,
     pub show_lakes: bool,
     pub round_boundary: bool,
     pub show_minor_graticules: Option<bool>,
@@ -60,45 +58,12 @@ pub struct GeoRenderOptions {
     pub innerborders_color: Option<Color>,
 }
 
-fn resolve_geo_step(explicit: Option<f64>, span_deg: Option<f64>, default_step: f64) -> f64 {
-    if let Some(s) = explicit
-        && s.is_finite()
-        && s > 0.0
-    {
-        return s;
-    }
-    if let Some(span) = span_deg
-        && span.is_finite()
-        && span > 0.0
-    {
-        if span <= 6.0 {
-            return 1.0;
-        }
-        if span <= 14.0 {
-            return 2.0;
-        }
-        if span <= 30.0 {
-            return 5.0;
-        }
-        if span <= 60.0 {
-            return 10.0;
-        }
-        if span <= 100.0 {
-            return 15.0;
-        }
-        if span <= 160.0 {
-            return 20.0;
-        }
-    }
-    default_step
-}
-
 pub fn render_axes_geo(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    opts: &GeoRenderOptions,
+    opts: &GeoRenderOptions<'_>,
     theme: &Theme,
     clip_id: &str,
     series_order: &[usize],
@@ -116,13 +81,6 @@ pub fn render_axes_geo(
 
     let projection = opts.projection;
     let center_lon = opts.center_lon;
-    let ext_bounds = projection_extent_bounds(
-        projection,
-        center_lon,
-        opts.lonlim,
-        opts.latlim,
-        opts.boundinglat,
-    );
     let boundary = projection_extent_boundary(
         projection,
         center_lon,
@@ -156,11 +114,6 @@ pub fn render_axes_geo(
         out.push_str("/>\n");
     }
 
-    let default_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
-        20.0
-    } else {
-        30.0
-    };
     let lon_span = opts
         .lonlim
         .map(|(a, b)| (b - a).abs())
@@ -174,8 +127,8 @@ pub fn render_axes_geo(
                 .filter(|b| b.is_finite())
                 .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
         });
-    let lon_step = resolve_geo_step(opts.lon_step, lon_span, default_step);
-    let lat_step = resolve_geo_step(opts.lat_step, lat_span, default_step);
+    let lon_step = resolve_geo_graticule_step(opts.lon_step, lon_span, projection);
+    let lat_step = resolve_geo_graticule_step(opts.lat_step, lat_span, projection);
 
     // 2. Clipped map content: gridded ocean overlays, land/lakes, rivers/borders/coastlines, graticules, non-filled overlays
     let _ = writeln!(out, "<g clip-path=\"url(#{geo_clip_id})\">");
@@ -363,11 +316,13 @@ pub fn render_axes_geo(
 
     if opts.show_graticules {
         if opts.show_minor_graticules.unwrap_or(true) {
-            let minor_grat = graticule_lines_shifted(
+            let minor_grat = minor_graticule_lines_with_explicit(
                 projection,
                 center_lon,
-                lon_step * 0.5,
-                lat_step * 0.5,
+                lon_step,
+                lat_step,
+                opts.lon_lines,
+                opts.lat_lines,
                 opts.lonlim,
                 opts.latlim,
                 opts.boundinglat,
@@ -384,11 +339,13 @@ pub fn render_axes_geo(
                 );
             }
         }
-        let grat = graticule_lines_shifted(
+        let grat = graticule_lines_with_explicit(
             projection,
             center_lon,
             lon_step,
             lat_step,
+            opts.lon_lines,
+            opts.lat_lines,
             opts.lonlim,
             opts.latlim,
             opts.boundinglat,
@@ -469,115 +426,39 @@ pub fn render_axes_geo(
         });
     }
 
-    // 4. Meridian & parallel tick labels cleanly outside the map boundary
-    let emit_lon_labels = opts.show_lon_labels.unwrap_or(opts.show_labels);
-    let emit_lat_labels = opts.show_lat_labels.unwrap_or(opts.show_labels);
-    if emit_lon_labels || emit_lat_labels {
-        let ticks = geo_tick_labels(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            opts.lonlim,
-            opts.latlim,
-            opts.boundinglat,
-            opts.dms,
-        );
-        let (map_cx, map_cy) = mapper
-            .map_point(
-                0.5 * (ext_bounds.0 + ext_bounds.1),
-                0.5 * (ext_bounds.2 + ext_bounds.3),
-            )
-            .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
-        let fs = (theme.tick_label_size * 0.92).max(6.5);
-        let pad = theme.tick_major_pad.max(3.0) + 1.5;
-        let is_polar_rim = projection.is_polar() && opts.lonlim.is_none() && opts.latlim.is_none();
-        let collapses_poles = matches!(
-            projection,
-            GeoProjection::Mollweide
-                | GeoProjection::Hammer
-                | GeoProjection::Aitoff
-                | GeoProjection::Sinusoidal
-                | GeoProjection::InterruptedGoodeHomolosine { .. }
-                | GeoProjection::Polyconic { .. }
-                | GeoProjection::Bonne { .. }
-        ) && opts.lonlim.is_none()
-            && opts.latlim.is_none();
-
-        let mut placed_geo_labels: Vec<(f64, f64, f64, f64)> = Vec::new();
-        for tick in &ticks {
-            if (tick.is_lon && !emit_lon_labels) || (!tick.is_lon && !emit_lat_labels) {
-                continue;
+    // 4. Pre-solved collision-free meridian & parallel edge labels outside the curved map boundary
+    if !al.geo_labels.is_empty() {
+        let tick_len = 2.5;
+        let tick_w = theme.tick_major_width;
+        for lbl in &al.geo_labels {
+            if lbl.draw_tick_mark && tick_w > 0.0 && lbl.color.a > 0.0 {
+                let x2 = lbl.anchor_x + lbl.normal[0] * tick_len;
+                let y2 = lbl.anchor_y + lbl.normal[1] * tick_len;
+                emit_chrome(out, ChromeKind::Stroke, tick_chrome_ok, |out| {
+                    let _ = write!(
+                        out,
+                        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"",
+                        lbl.anchor_x,
+                        lbl.anchor_y,
+                        x2,
+                        y2,
+                        lbl.color.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", lbl.color.a);
+                    out.push_str("/>\n");
+                });
             }
-            if !is_polar_rim && (tick.side == 1 || tick.side == 3) {
-                continue;
-            }
-            let Some((sx, sy)) = mapper.map_point(tick.x, tick.y) else {
-                continue;
-            };
-            let (tw, th) = estimate_text_size(&tick.label, fs, false);
-            let (lx, ly, align) = if is_polar_rim {
-                let dx = sx - map_cx;
-                let dy = sy - map_cy;
-                let dist = dx.hypot(dy).max(1e-6);
-                let ux = dx / dist;
-                let uy = dy / dist;
-                let mut py = sy + uy * pad;
-                if uy.abs() > 0.7 {
-                    py += uy.signum() * 0.35 * th;
-                }
-                let align = if ux > 0.25 {
-                    TextAlign::Left
-                } else if ux < -0.25 {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Center
-                };
-                (sx + ux * pad, py, align)
-            } else if collapses_poles && tick.is_lon {
-                (sx, sy + 0.5 * th + 2.0, TextAlign::Center)
-            } else {
-                match tick.side {
-                    0 => (sx, sy + pad + 0.5 * th, TextAlign::Center),
-                    1 => (sx, sy - pad - 0.5 * th, TextAlign::Center),
-                    2 => (sx - pad, sy, TextAlign::Right),
-                    _ => (sx + pad, sy, TextAlign::Left),
-                }
-            };
-            let (x0, x1) = match align {
-                TextAlign::Left => (lx, lx + tw),
-                TextAlign::Right => (lx - tw, lx),
-                TextAlign::Center => (lx - 0.5 * tw, lx + 0.5 * tw),
-            };
-            let (y0, y1) = (ly - 0.55 * th, ly + 0.55 * th);
-            if placed_geo_labels.iter().any(|&(ox0, oy0, ox1, oy1)| {
-                x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0
-            }) {
-                continue;
-            }
-            placed_geo_labels.push((x0, y0, x1, y1));
-            let tick_col = if tick.is_lon {
-                ax.config
-                    .x_color
-                    .or(ax.config.y_color)
-                    .unwrap_or(theme.tick_color)
-            } else {
-                ax.config
-                    .y_color
-                    .or(ax.config.x_color)
-                    .unwrap_or(theme.tick_color)
-            };
             emit_chrome(out, ChromeKind::Text, tick_chrome_ok, |out| {
                 push_text(
                     out,
-                    &tick.label,
-                    lx,
-                    ly,
-                    fs,
+                    &lbl.text,
+                    lbl.x,
+                    lbl.y,
+                    lbl.font_size,
                     FontWeight::Normal,
-                    tick_col,
-                    align,
-                    0.0,
+                    lbl.color,
+                    lbl.align,
+                    lbl.rotation_deg,
                 );
             });
         }
@@ -620,6 +501,11 @@ mod tests {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let theme = Theme::default();
         let cfg = plotato_core::ChoroplethConfig::default();

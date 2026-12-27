@@ -552,6 +552,11 @@ fn geo_and_taylor_extra_pad_clears_outer_colorbar_guides() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig_geo.add_colorbar(
         GuideTarget::Axes(0),

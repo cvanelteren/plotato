@@ -6,16 +6,14 @@ use plotato_core::{
     compute_contours, compute_ticks,
 };
 use plotato_geo::{
-    geo_tick_labels, graticule_lines_shifted, prepare_geo_grid_1d, prepare_geo_quadmesh_strips,
-    prepare_polygon_for_projection, project_lonlat_shifted, project_polyline_lonlat_shifted,
-    projection_bounds, projection_extent_boundary, projection_extent_bounds,
-    try_extract_rectilinear_1d, world_borders, world_coastlines, world_innerborders, world_lakes,
-    world_rivers,
+    graticule_lines_with_explicit, minor_graticule_lines_with_explicit, prepare_geo_grid_1d,
+    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_lonlat_shifted,
+    project_polyline_lonlat_shifted, projection_bounds, projection_extent_boundary,
+    resolve_geo_graticule_step, try_extract_rectilinear_1d, world_borders, world_coastlines,
+    world_innerborders, world_lakes, world_rivers,
 };
 use plotato_layout::AxesLayout;
-use plotato_style::{
-    Color, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
-};
+use plotato_style::{Color, FontWeight, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
 };
@@ -33,7 +31,7 @@ use super::primitives::{
 use super::series_2d::render_geo_raster_rgba_direct;
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct GeoDirectOptions {
+pub(super) struct GeoDirectOptions<'a> {
     pub projection: GeoProjection,
     pub show_coastlines: bool,
     pub show_graticules: bool,
@@ -47,10 +45,8 @@ pub(super) struct GeoDirectOptions {
     pub boundinglat: Option<f64>,
     pub lon_step: Option<f64>,
     pub lat_step: Option<f64>,
-    pub show_labels: bool,
-    pub show_lon_labels: Option<bool>,
-    pub show_lat_labels: Option<bool>,
-    pub dms: bool,
+    pub lon_lines: Option<&'a [f64]>,
+    pub lat_lines: Option<&'a [f64]>,
     pub show_lakes: bool,
     pub round_boundary: bool,
     pub show_minor_graticules: Option<bool>,
@@ -94,39 +90,6 @@ pub(super) fn is_geo_series_supported(
 
 pub(super) fn is_geo_patch_supported(patch: &PatchSpec) -> bool {
     matches!(patch, PatchSpec::Polygon { .. } | PatchSpec::Circle { .. })
-}
-
-fn resolve_geo_step(explicit: Option<f64>, span_deg: Option<f64>, default_step: f64) -> f64 {
-    if let Some(s) = explicit
-        && s.is_finite()
-        && s > 0.0
-    {
-        return s;
-    }
-    if let Some(span) = span_deg
-        && span.is_finite()
-        && span > 0.0
-    {
-        if span <= 6.0 {
-            return 1.0;
-        }
-        if span <= 14.0 {
-            return 2.0;
-        }
-        if span <= 30.0 {
-            return 5.0;
-        }
-        if span <= 60.0 {
-            return 10.0;
-        }
-        if span <= 100.0 {
-            return 15.0;
-        }
-        if span <= 160.0 {
-            return 20.0;
-        }
-    }
-    default_step
 }
 
 fn build_closed_geo_path(pts: &[[f64; 2]], mapper: &DirectMapper<'_>) -> Option<Path> {
@@ -373,7 +336,7 @@ pub(super) fn render_axes_geo_direct(
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    opts: &GeoDirectOptions,
+    opts: &GeoDirectOptions<'_>,
     theme: &Theme,
     sx: f64,
     sy: f64,
@@ -394,13 +357,6 @@ pub(super) fn render_axes_geo_direct(
 
     let projection = opts.projection;
     let center_lon = opts.center_lon;
-    let ext_bounds = projection_extent_bounds(
-        projection,
-        center_lon,
-        opts.lonlim,
-        opts.latlim,
-        opts.boundinglat,
-    );
     let boundary = projection_extent_boundary(
         projection,
         center_lon,
@@ -439,11 +395,6 @@ pub(super) fn render_axes_geo_direct(
         );
     }
 
-    let default_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
-        20.0
-    } else {
-        30.0
-    };
     let lon_span = opts
         .lonlim
         .map(|(a, b)| (b - a).abs())
@@ -457,8 +408,8 @@ pub(super) fn render_axes_geo_direct(
                 .filter(|b| b.is_finite())
                 .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
         });
-    let lon_step = resolve_geo_step(opts.lon_step, lon_span, default_step);
-    let lat_step = resolve_geo_step(opts.lat_step, lat_span, default_step);
+    let lon_step = resolve_geo_graticule_step(opts.lon_step, lon_span, projection);
+    let lat_step = resolve_geo_graticule_step(opts.lat_step, lat_span, projection);
 
     let mut series_order: Vec<usize> = (0..ax.series.len()).collect();
     series_order.sort_by_key(|&i| series_zorder(&ax.series[i]));
@@ -686,11 +637,13 @@ pub(super) fn render_axes_geo_direct(
     // 6. Graticules
     if opts.show_graticules {
         if opts.show_minor_graticules.unwrap_or(true) {
-            let minor_grat = graticule_lines_shifted(
+            let minor_grat = minor_graticule_lines_with_explicit(
                 projection,
                 center_lon,
-                lon_step * 0.5,
-                lat_step * 0.5,
+                lon_step,
+                lat_step,
+                opts.lon_lines,
+                opts.lat_lines,
                 opts.lonlim,
                 opts.latlim,
                 opts.boundinglat,
@@ -719,11 +672,13 @@ pub(super) fn render_axes_geo_direct(
                 );
             }
         }
-        let grat = graticule_lines_shifted(
+        let grat = graticule_lines_with_explicit(
             projection,
             center_lon,
             lon_step,
             lat_step,
+            opts.lon_lines,
+            opts.lat_lines,
             opts.lonlim,
             opts.latlim,
             opts.boundinglat,
@@ -830,113 +785,36 @@ pub(super) fn render_axes_geo_direct(
         pixmap.stroke_path(&boundary_path, &paint, &stroke, Transform::identity(), None);
     }
 
-    // 11. Geo lon/lat labels
-    let show_lon = opts.show_lon_labels.unwrap_or(opts.show_labels);
-    let show_lat = opts.show_lat_labels.unwrap_or(opts.show_labels);
-    if show_lon || show_lat {
-        let tick_labels = geo_tick_labels(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            opts.lonlim,
-            opts.latlim,
-            opts.boundinglat,
-            opts.dms,
-        );
-        let (map_cx, map_cy) = mapper
-            .map_point_pt(
-                0.5 * (ext_bounds.0 + ext_bounds.1),
-                0.5 * (ext_bounds.2 + ext_bounds.3),
-            )
-            .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
-        let tick_fs = (theme.tick_label_size * 0.92).max(6.5);
-        let pad = theme.tick_major_pad.max(3.0) + 1.5;
-        let is_polar_rim = projection.is_polar() && opts.lonlim.is_none() && opts.latlim.is_none();
-        let collapses_poles = matches!(
-            projection,
-            GeoProjection::Mollweide
-                | GeoProjection::Hammer
-                | GeoProjection::Aitoff
-                | GeoProjection::Sinusoidal
-                | GeoProjection::InterruptedGoodeHomolosine { .. }
-                | GeoProjection::Polyconic { .. }
-                | GeoProjection::Bonne { .. }
-        ) && opts.lonlim.is_none()
-            && opts.latlim.is_none();
-
-        let mut placed_geo_labels: Vec<(f64, f64, f64, f64)> = Vec::new();
-        for tl in &tick_labels {
-            if (tl.is_lon && !show_lon) || (!tl.is_lon && !show_lat) {
-                continue;
-            }
-            if !is_polar_rim && (tl.side == 1 || tl.side == 3) {
-                continue;
-            }
-            let Some((px_pt, py_pt)) = mapper.map_point_pt(tl.x, tl.y) else {
-                continue;
-            };
-            let (tw, th) = estimate_text_size(&tl.label, tick_fs, false);
-            let (x_pt, y_pt, align) = if is_polar_rim {
-                let dx = px_pt - map_cx;
-                let dy = py_pt - map_cy;
-                let dist = dx.hypot(dy).max(1e-6);
-                let ux = dx / dist;
-                let uy = dy / dist;
-                let mut py = py_pt + uy * pad;
-                if uy.abs() > 0.7 {
-                    py += uy.signum() * 0.35 * th;
+    // 11. Pre-solved collision-free Geo lon/lat edge labels and outward tick marks
+    if !al.geo_labels.is_empty() {
+        let tick_len = 2.5;
+        let tick_w = theme.tick_major_width;
+        for lbl in &al.geo_labels {
+            if lbl.draw_tick_mark && tick_w > 0.0 && lbl.color.a > 0.0 {
+                let mut tpb = PathBuilder::new();
+                tpb.move_to((lbl.anchor_x * sx) as f32, (lbl.anchor_y * sy) as f32);
+                tpb.line_to(
+                    ((lbl.anchor_x + lbl.normal[0] * tick_len) * sx) as f32,
+                    ((lbl.anchor_y + lbl.normal[1] * tick_len) * sy) as f32,
+                );
+                if let Some(tpath) = tpb.finish() {
+                    let paint = solid_paint(lbl.color, 1.0, true);
+                    let stroke = Stroke {
+                        width: (tick_w as f32) * scale,
+                        ..Stroke::default()
+                    };
+                    pixmap.stroke_path(&tpath, &paint, &stroke, Transform::identity(), None);
                 }
-                let align = if ux > 0.25 {
-                    TextAlign::Left
-                } else if ux < -0.25 {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Center
-                };
-                (px_pt + ux * pad, py, align)
-            } else if collapses_poles && tl.is_lon {
-                (px_pt, py_pt + 0.5 * th + 2.0, TextAlign::Center)
-            } else {
-                match tl.side {
-                    0 => (px_pt, py_pt + pad + 0.5 * th, TextAlign::Center),
-                    1 => (px_pt, py_pt - pad - 0.5 * th, TextAlign::Center),
-                    2 => (px_pt - pad, py_pt, TextAlign::Right),
-                    _ => (px_pt + pad, py_pt, TextAlign::Left),
-                }
-            };
-            let (x0, x1) = match align {
-                TextAlign::Left => (x_pt, x_pt + tw),
-                TextAlign::Right => (x_pt - tw, x_pt),
-                TextAlign::Center => (x_pt - 0.5 * tw, x_pt + 0.5 * tw),
-            };
-            let (y0, y1) = (y_pt - 0.55 * th, y_pt + 0.55 * th);
-            if placed_geo_labels.iter().any(|&(ox0, oy0, ox1, oy1)| {
-                x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0
-            }) {
-                continue;
             }
-            placed_geo_labels.push((x0, y0, x1, y1));
-            let tick_col = if tl.is_lon {
-                ax.config
-                    .x_color
-                    .or(ax.config.y_color)
-                    .unwrap_or(theme.tick_color)
-            } else {
-                ax.config
-                    .y_color
-                    .or(ax.config.x_color)
-                    .unwrap_or(theme.tick_color)
-            };
             labels.push(TextLabel {
-                text: tl.label.clone(),
-                x_pt,
-                y_pt,
-                font_size_pt: tick_fs,
+                text: lbl.text.clone(),
+                x_pt: lbl.x,
+                y_pt: lbl.y,
+                font_size_pt: lbl.font_size,
                 weight: FontWeight::Normal,
-                color: tick_col,
-                align,
-                rotation_deg: 0.0,
+                color: lbl.color,
+                align: lbl.align,
+                rotation_deg: lbl.rotation_deg,
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,

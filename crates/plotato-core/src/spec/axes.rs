@@ -53,6 +53,16 @@ pub enum AxesProjection {
         show_innerborders: bool,
         #[serde(default)]
         innerborders_color: Option<Color>,
+        #[serde(default)]
+        lon_label_sides: Option<GeoLabelSides>,
+        #[serde(default)]
+        lat_label_sides: Option<GeoLabelSides>,
+        #[serde(default)]
+        rotate_labels: bool,
+        #[serde(default)]
+        lon_lines: Option<Vec<f64>>,
+        #[serde(default)]
+        lat_lines: Option<Vec<f64>>,
     },
     Globe3D {
         camera: Camera3D,
@@ -283,6 +293,43 @@ impl BasemapPreset {
 }
 
 impl AxesProjection {
+    /// Construct a default `AxesProjection::Geo` with standard defaults for the given projection.
+    pub fn geo(projection: GeoProjection) -> Self {
+        Self::Geo {
+            projection,
+            show_coastlines: false,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
+        }
+    }
+
     /// Apply a curated [`BasemapPreset`] directly to a `Geo` or `Globe3D` projection.
     pub fn apply_basemap(&mut self, preset: BasemapPreset) {
         let s = preset.style();

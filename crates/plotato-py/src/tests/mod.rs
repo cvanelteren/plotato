@@ -891,6 +891,11 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert!(matches!(
@@ -2266,6 +2271,11 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -2914,6 +2924,11 @@ fn parse_geo_projection_supports_all_eight_new_projections() {
         None,
         Some(true),
         Some(true),
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
         None,
@@ -3969,6 +3984,11 @@ fn configure_geo_polar_and_taylor_bindings() {
         None,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .unwrap();
 
@@ -4055,6 +4075,11 @@ fn configure_geo_polar_and_taylor_bindings() {
         None,
         Some("#555555"),
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .unwrap();
 
@@ -4102,7 +4127,8 @@ fn configure_geo_polar_and_taylor_bindings() {
     assert!(
         h.configure_geo(
             1, None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-            None, None, None, None, None, None, None, None, None, None, None, None, None,
+            None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+            None, None, None, None,
         )
         .is_err()
     );
@@ -6270,7 +6296,8 @@ fn pyo3_geo_wave7_basemaps_choropleths_carto_and_helpers() {
         h.set_axes_projection_geo(
             id, "robinson", None, None, None, None, None, None, None, None, None, None, None, None,
             None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-            None, None, None, None, None, None, None, None, None, None, None, None, None,
+            None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+            None, None, None, None,
         )
         .unwrap();
     }
@@ -6370,6 +6397,11 @@ fn pyo3_geo_wave7_basemaps_choropleths_carto_and_helpers() {
         None,
         None,
         Some("dark"),
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .unwrap();
     let dark_style = plotato_core::BasemapPreset::Dark.style();
@@ -6418,6 +6450,11 @@ fn pyo3_geo_wave7_basemaps_choropleths_carto_and_helpers() {
             None,
             None,
             Some("unknown_preset"),
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .is_err()
     );

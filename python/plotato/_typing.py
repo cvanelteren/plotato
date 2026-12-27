@@ -544,8 +544,10 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     latgrid: bool | None
     geogridminor: bool | None
     labels: bool | str | Sequence[bool] | None
-    lonlabels: bool | str | None
-    latlabels: bool | str | None
+    lonlabels: bool | str | Sequence[bool] | None
+    latlabels: bool | str | Sequence[bool] | None
+    rotate_labels: bool | None
+    rotatelabels: bool | None
     inlinelabels: bool | None
     dms: bool | None
     round: bool | None

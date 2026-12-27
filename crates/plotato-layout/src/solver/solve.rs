@@ -1897,6 +1897,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             grid_alpha_y: ax.config.grid_alpha_y,
             grid_color_x: ax.config.grid_color_x,
             grid_color_y: ax.config.grid_color_y,
+            geo_labels: crate::geo_labels::solve_geo_edge_labels(
+                ax,
+                plot_box,
+                rb.x_bounds,
+                rb.y_bounds,
+                theme,
+            ),
         });
     }
 

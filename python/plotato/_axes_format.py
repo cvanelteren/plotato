@@ -12,6 +12,7 @@ import numpy as np
 from . import data as _mp_data
 from ._axes_helpers import (
     _coerce_fontsize_pt,
+    _coerce_geo_lines,
     _coerce_mpl_rotation_to_svg_deg,
     _coerce_single_color,
     _coerce_step_deg,
@@ -24,7 +25,7 @@ from ._axes_helpers import (
     _normalize_spine_loc_for_rust,
     _normalize_tick_loc_for_rust,
     _normalize_tick_side_for_rust,
-    _parse_geo_labels,
+    _parse_geo_label_sides,
     _parse_polar_rscale,
     _parse_polar_theta0,
     _parse_polar_thetadir,
@@ -494,6 +495,8 @@ class _AxesFormatMixin:
         labels: Any = None,
         lonlabels: Any = None,
         latlabels: Any = None,
+        rotate_labels: bool | None = None,
+        rotatelabels: bool | None = None,
         dms: bool | None = None,
         round: bool | None = None,
         round_boundary: bool | None = None,
@@ -1124,13 +1127,20 @@ class _AxesFormatMixin:
                 eff_lonlim = (float(extent[0]), float(extent[1]))
             if eff_latlim is None:
                 eff_latlim = (float(extent[2]), float(extent[3]))
-        eff_lon_step = _coerce_step_deg(lon_step if lon_step is not None else lonlines)
-        eff_lat_step = _coerce_step_deg(lat_step if lat_step is not None else latlines)
+        eff_lon_step_arg, eff_lon_lines = _coerce_geo_lines(lonlines)
+        eff_lat_step_arg, eff_lat_lines = _coerce_geo_lines(latlines)
+        eff_lon_step = float(lon_step) if lon_step is not None else eff_lon_step_arg
+        eff_lat_step = float(lat_step) if lat_step is not None else eff_lat_step_arg
         eff_round = round_boundary if round_boundary is not None else round
         eff_geo_minor = geogridminor if geogridminor is not None else gridminor
-        show_geo_labels, show_lon_labels, show_lat_labels = _parse_geo_labels(
-            labels, lonlabels, latlabels
-        )
+        eff_rotate_labels = rotate_labels if rotate_labels is not None else rotatelabels
+        (
+            show_geo_labels,
+            show_lon_labels,
+            show_lat_labels,
+            lon_label_sides,
+            lat_label_sides,
+        ) = _parse_geo_label_sides(labels, lonlabels, latlabels)
         eff_geo_ocean = _resolve_geo_color_arg(
             ocean, oceancolor, str(rc.get("ocean.color", "#cfe5f5") or "#cfe5f5")
         )
@@ -1172,13 +1182,19 @@ class _AxesFormatMixin:
                 boundinglat,
                 eff_lon_step,
                 eff_lat_step,
+                eff_lon_lines,
+                eff_lat_lines,
                 show_geo_labels,
                 show_lon_labels,
                 show_lat_labels,
+                lon_label_sides,
+                lat_label_sides,
+                eff_rotate_labels,
                 dms,
                 lakes,
                 eff_round,
                 geogridminor,
+                gridminor if self.projection == "geo" else None,
                 coastcolor,
                 bordercolor,
                 eff_innerborders_color,
@@ -1276,6 +1292,15 @@ class _AxesFormatMixin:
                         if eff_innerborders_color is not None
                         else None
                     ),
+                    lon_label_sides=lon_label_sides,
+                    lat_label_sides=lat_label_sides,
+                    rotate_labels=(
+                        bool(eff_rotate_labels)
+                        if eff_rotate_labels is not None
+                        else None
+                    ),
+                    lon_lines=eff_lon_lines,
+                    lat_lines=eff_lat_lines,
                 )
                 # Synchronize Cartopy-compatible gridliner proxy & invoke _toggle_gridliner_labels
                 # once per axis (lon/x and lat/y) for UltraPlot geo parity.
@@ -1315,7 +1340,7 @@ class _AxesFormatMixin:
                         if isinstance(lonlabels, str)
                         else None
                     )
-                    if lon_tok in ("both", "all"):
+                    if lon_tok in ("both", "all", "bt", "tb", "lrtb", "lrbt"):
                         top_on = bflags["top"] if has_multi else True
                         bot_on = bflags["bottom"] if has_multi else True
                     elif lon_tok in ("t", "top"):
@@ -1323,7 +1348,8 @@ class _AxesFormatMixin:
                         bot_on = False
                     elif lon_tok in ("b", "bottom") or lonlabels is True:
                         bot_on = bflags["bottom"] if has_multi else True
-                    elif lonlabels is False:
+                        top_on = False
+                    elif lonlabels is False or lon_tok in ("", "none", "false", "off"):
                         top_on = bot_on = False
                 if latlabels is not None:
                     lat_tok = (
@@ -1331,7 +1357,7 @@ class _AxesFormatMixin:
                         if isinstance(latlabels, str)
                         else None
                     )
-                    if lat_tok in ("both", "all"):
+                    if lat_tok in ("both", "all", "lr", "rl", "lrtb", "lrbt"):
                         left_on = bflags["left"] if has_multi else True
                         right_on = bflags["right"] if has_multi else True
                     elif lat_tok in ("r", "right"):
@@ -1339,7 +1365,8 @@ class _AxesFormatMixin:
                         left_on = False
                     elif lat_tok in ("l", "left") or latlabels is True:
                         left_on = bflags["left"] if has_multi else True
-                    elif latlabels is False:
+                        right_on = False
+                    elif latlabels is False or lat_tok in ("", "none", "false", "off"):
                         left_on = right_on = False
                 self._toggle_gridliner_labels(top=top_on, bottom=bot_on)
                 self._toggle_gridliner_labels(left=left_on, right=right_on)

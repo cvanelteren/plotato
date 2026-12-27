@@ -1,170 +1,24 @@
-use super::helpers::{Mapper2D, TypstLabel, has_user_x_ticklabels, has_user_y_ticklabels};
+use super::helpers::{TypstLabel, has_user_x_ticklabels, has_user_y_ticklabels};
 use glam::Vec3;
 use plotato_core::{
     AxesSpec, FormatterSpec, LocatorSpec, ScaleKind, compute_ticks, format_tick_with_spec,
     scale_normalize,
 };
-use plotato_geo::{GeoProjection, geo_tick_labels, projection_extent_bounds};
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{Color, FontWeight, TextAlign, Theme, estimate_text_size};
 use std::borrow::Cow;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn collect_axes_geo_labels<'a>(
-    ax: &'a AxesSpec,
-    al: &'a AxesLayout,
-    projection: GeoProjection,
-    center_lon: f64,
-    lonlim: Option<(f64, f64)>,
-    latlim: Option<(f64, f64)>,
-    boundinglat: Option<f64>,
-    lon_step_opt: Option<f64>,
-    lat_step_opt: Option<f64>,
-    show_labels: bool,
-    show_lon_labels: Option<bool>,
-    show_lat_labels: Option<bool>,
-    dms: bool,
-    theme: &Theme,
-    out: &mut Vec<TypstLabel<'a>>,
-) {
-    let emit_lon = show_lon_labels.unwrap_or(show_labels);
-    let emit_lat = show_lat_labels.unwrap_or(show_labels);
-    if !emit_lon && !emit_lat {
-        return;
-    }
-    let default_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
-        20.0
-    } else {
-        30.0
-    };
-    let resolve_step = |explicit: Option<f64>, span: Option<f64>| -> f64 {
-        if let Some(s) = explicit
-            && s.is_finite()
-            && s > 0.0
-        {
-            return s;
-        }
-        if let Some(sp) = span
-            && sp.is_finite()
-            && sp > 0.0
-        {
-            if sp <= 6.0 {
-                return 1.0;
-            }
-            if sp <= 14.0 {
-                return 2.0;
-            }
-            if sp <= 30.0 {
-                return 5.0;
-            }
-            if sp <= 60.0 {
-                return 10.0;
-            }
-            if sp <= 100.0 {
-                return 15.0;
-            }
-            if sp <= 160.0 {
-                return 20.0;
-            }
-        }
-        default_step
-    };
-    let lon_span = lonlim.map(|(a, b)| (b - a).abs());
-    let lat_span = latlim.map(|(a, b)| (b - a).abs()).or_else(|| {
-        boundinglat
-            .filter(|b| b.is_finite())
-            .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
-    });
-    let lon_step = resolve_step(lon_step_opt, lon_span);
-    let lat_step = resolve_step(lat_step_opt, lat_span);
-
-    let ext_bounds = projection_extent_bounds(projection, center_lon, lonlim, latlim, boundinglat);
-    let mapper = Mapper2D {
-        plot_box: al.plot_box,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
-        xscale: &ScaleKind::Linear,
-        yscale: &ScaleKind::Linear,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
-    };
-    let (map_cx, map_cy) = mapper
-        .map_point(
-            0.5 * (ext_bounds.0 + ext_bounds.1),
-            0.5 * (ext_bounds.2 + ext_bounds.3),
-        )
-        .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
-
-    let ticks = geo_tick_labels(
-        projection,
-        center_lon,
-        lon_step,
-        lat_step,
-        lonlim,
-        latlim,
-        boundinglat,
-        dms,
-    );
-    let fs = (theme.tick_label_size * 0.92).max(6.5);
-    let pad = theme.tick_major_pad.max(3.0) + 1.5;
-    let is_polar_rim = projection.is_polar() && lonlim.is_none() && latlim.is_none();
-    let collapses_poles = matches!(
-        projection,
-        GeoProjection::Mollweide
-            | GeoProjection::Hammer
-            | GeoProjection::Aitoff
-            | GeoProjection::Sinusoidal
-            | GeoProjection::InterruptedGoodeHomolosine { .. }
-            | GeoProjection::Polyconic { .. }
-            | GeoProjection::Bonne { .. }
-    ) && lonlim.is_none()
-        && latlim.is_none();
-
-    for tick in ticks {
-        if (tick.is_lon && !emit_lon) || (!tick.is_lon && !emit_lat) {
-            continue;
-        }
-        let Some((sx, sy)) = mapper.map_point(tick.x, tick.y) else {
-            continue;
-        };
-        let (_, th) = estimate_text_size(&tick.label, fs, false);
-        let (lx, ly, align) = if is_polar_rim {
-            let dx = sx - map_cx;
-            let dy = sy - map_cy;
-            let dist = dx.hypot(dy).max(1e-6);
-            let ux = dx / dist;
-            let uy = dy / dist;
-            let mut py = sy + uy * pad;
-            if uy.abs() > 0.7 {
-                py += uy.signum() * 0.35 * th;
-            }
-            let align = if ux > 0.25 {
-                TextAlign::Left
-            } else if ux < -0.25 {
-                TextAlign::Right
-            } else {
-                TextAlign::Center
-            };
-            (sx + ux * pad, py, align)
-        } else if collapses_poles && tick.is_lon {
-            (sx, sy + 0.5 * th + 2.0, TextAlign::Center)
-        } else {
-            match tick.side {
-                0 => (sx, sy + pad + 0.5 * th, TextAlign::Center),
-                1 => (sx, sy - pad - 0.5 * th, TextAlign::Center),
-                2 => (sx - pad, sy, TextAlign::Right),
-                _ => (sx + pad, sy, TextAlign::Left),
-            }
-        };
+pub(super) fn collect_axes_geo_labels<'a>(al: &'a AxesLayout, out: &mut Vec<TypstLabel<'a>>) {
+    for lbl in &al.geo_labels {
         out.push(TypstLabel {
-            text: Cow::Owned(tick.label),
-            x: lx,
-            y: ly,
-            font_size: fs,
+            text: Cow::Borrowed(&lbl.text),
+            x: lbl.x,
+            y: lbl.y,
+            font_size: lbl.font_size,
             weight: FontWeight::Normal,
-            color: theme.tick_color,
-            align,
-            rotation_deg: 0.0,
+            color: lbl.color,
+            align: lbl.align,
+            rotation_deg: lbl.rotation_deg,
             italic: false,
             is_auto_tick: true,
         });

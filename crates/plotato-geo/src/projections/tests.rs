@@ -1719,3 +1719,330 @@ fn new_9_projections_serde_defaults() {
     let spil: GeoProjection = serde_json::from_str(r#""Spilhaus""#).unwrap();
     assert_eq!(spil, GeoProjection::Spilhaus);
 }
+
+#[test]
+fn curved_boundary_intersections_normals_and_tangents_exact() {
+    // 1. Robinson: left/right limbs curve inward toward poles, normals tilt outward up/down
+    let rob = geo_tick_labels_with_options(
+        GeoProjection::Robinson,
+        0.0,
+        60.0,
+        30.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+        true,
+        false,
+    );
+    let rob_60n_l = rob
+        .iter()
+        .find(|t| !t.is_lon && t.side == 2 && t.label == "60°N")
+        .expect("Robinson 60N left tick");
+    let rob_60n_r = rob
+        .iter()
+        .find(|t| !t.is_lon && t.side == 3 && t.label == "60°N")
+        .expect("Robinson 60N right tick");
+    let rob_60s_l = rob
+        .iter()
+        .find(|t| !t.is_lon && t.side == 2 && t.label == "60°S")
+        .expect("Robinson 60S left tick");
+    assert!((rob_60n_l.normal[0].hypot(rob_60n_l.normal[1]) - 1.0).abs() < 1e-9);
+    assert!(rob_60n_l.normal[0] < -0.5 && rob_60n_l.normal[1] > 0.15);
+    assert!(rob_60n_r.normal[0] > 0.5 && rob_60n_r.normal[1] > 0.15);
+    assert!(rob_60s_l.normal[0] < -0.5 && rob_60s_l.normal[1] < -0.15);
+    // Tangent must be orthogonal to outward normal
+    let dot_rob =
+        rob_60n_l.normal[0] * rob_60n_l.tangent[0] + rob_60n_l.normal[1] * rob_60n_l.tangent[1];
+    assert!(dot_rob.abs() < 1e-9);
+
+    // 2. Mollweide: ellipse boundary (x/a)^2 + (y/b)^2 == 1 with analytical outward normal
+    let moll = geo_tick_labels_with_options(
+        GeoProjection::Mollweide,
+        0.0,
+        60.0,
+        30.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+        true,
+        false,
+    );
+    let a = 2.0 * SQRT_2;
+    let b = SQRT_2;
+    for t in moll.iter().filter(|t| !t.is_lon) {
+        let ellipse_val = (t.x / a).powi(2) + (t.y / b).powi(2);
+        assert!(
+            (ellipse_val - 1.0).abs() < 1e-6,
+            "Mollweide parallel {} not on exact ellipse: {}",
+            t.label,
+            ellipse_val
+        );
+        // Analytical normal proportional to (x / a^2, y / b^2)
+        let gx = t.x / (a * a);
+        let gy = t.y / (b * b);
+        let gn = gx.hypot(gy);
+        let expected = [gx / gn, gy / gn];
+        assert!(
+            (t.normal[0] - expected[0]).hypot(t.normal[1] - expected[1]) < 1e-3,
+            "Mollweide normal mismatch at {}: {:?} vs {:?}",
+            t.label,
+            t.normal,
+            expected
+        );
+    }
+
+    // 3. Equal Earth: flat polar edges + smooth curved side limbs
+    let eq = geo_tick_labels_with_options(
+        GeoProjection::EqualEarth,
+        0.0,
+        60.0,
+        30.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+        true,
+        false,
+    );
+    let eq_0_bot = eq
+        .iter()
+        .find(|t| t.is_lon && t.side == 0 && t.label == "0°")
+        .expect("Equal Earth 0 bottom tick");
+    assert!((eq_0_bot.normal[0]).abs() < 1e-6 && (eq_0_bot.normal[1] + 1.0).abs() < 1e-6);
+    assert_eq!(eq_0_bot.priority, 3);
+
+    // 4. Lambert Conformal Conic curved wedge: radial normals along curved bottom/top arcs
+    let lcc = GeoProjection::LambertConformal {
+        center_lon: -96.0,
+        center_lat: 39.0,
+        std_parallels: (33.0, 45.0),
+    };
+    let lcc_ticks = geo_tick_labels_with_options(
+        lcc,
+        0.0,
+        15.0,
+        10.0,
+        None,
+        None,
+        Some((-125.0, -65.0)),
+        Some((24.0, 50.0)),
+        None,
+        true,
+        false,
+    );
+    let lcc_w_bot = lcc_ticks
+        .iter()
+        .find(|t| t.is_lon && t.side == 0 && t.label == "120°W")
+        .expect("LCC 120W bottom tick");
+    let lcc_e_bot = lcc_ticks
+        .iter()
+        .find(|t| t.is_lon && t.side == 0 && t.label == "75°W")
+        .expect("LCC 75W bottom tick");
+    assert!(lcc_w_bot.normal[0] < -0.1 && lcc_w_bot.normal[1] < -0.5);
+    assert!(lcc_e_bot.normal[0] > 0.1 && lcc_e_bot.normal[1] < -0.5);
+    assert!(lcc_w_bot.tangent_deg.abs() > 5.0);
+    assert!(lcc_e_bot.tangent_deg.abs() > 5.0);
+
+    // 5. North & South Polar Stereographic circles: exact radius & radial outward normals
+    for proj in [
+        GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+        GeoProjection::SouthPolarStereo { center_lon: 0.0 },
+    ] {
+        let blat = if matches!(proj, GeoProjection::NorthPolarStereo { .. }) {
+            60.0
+        } else {
+            -60.0
+        };
+        let expected_r = (0.5 * 30.0_f64.to_radians()).tan();
+        let pticks = geo_tick_labels_with_options(
+            proj,
+            0.0,
+            45.0,
+            15.0,
+            None,
+            None,
+            None,
+            None,
+            Some(blat),
+            true,
+            false,
+        );
+        assert_eq!(pticks.len(), 8);
+        for t in &pticks {
+            let r = t.x.hypot(t.y);
+            assert!((r - expected_r).abs() < 1e-9);
+            assert!((t.normal[0] - t.x / r).abs() < 1e-9);
+            assert!((t.normal[1] - t.y / r).abs() < 1e-9);
+        }
+    }
+
+    // 6. Polar Stereo square frame (round_boundary == false): exact rectangle intersections
+    let np_sq = geo_tick_labels_with_options(
+        GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+        0.0,
+        45.0,
+        15.0,
+        None,
+        None,
+        None,
+        None,
+        Some(60.0),
+        false,
+        false,
+    );
+    let (xmin, xmax, ymin, ymax) = projection_extent_bounds(
+        GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+        0.0,
+        None,
+        None,
+        Some(60.0),
+    );
+    assert!(!np_sq.is_empty());
+    for t in &np_sq {
+        let on_edge = (t.x - xmin).abs() < 1e-6
+            || (t.x - xmax).abs() < 1e-6
+            || (t.y - ymin).abs() < 1e-6
+            || (t.y - ymax).abs() < 1e-6;
+        assert!(on_edge, "square polar tick not on rect edge: {t:?}");
+    }
+
+    // 7. Orthographic tilted limb: exact unit-circle horizon intersection (r == 1.0)
+    let ortho_tilted = geo_tick_labels_with_options(
+        GeoProjection::Orthographic {
+            center_lon: -30.0,
+            center_lat: 35.0,
+        },
+        0.0,
+        30.0,
+        30.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+        true,
+        false,
+    );
+    assert!(ortho_tilted.iter().any(|t| t.is_lon));
+    assert!(ortho_tilted.iter().any(|t| !t.is_lon));
+    for t in &ortho_tilted {
+        let r = t.x.hypot(t.y);
+        assert!(
+            (r - 1.0).abs() < 1e-6,
+            "Orthographic tick {} not on unit limb: r={r}",
+            t.label
+        );
+        assert!((t.normal[0] - t.x).abs() < 1e-5 && (t.normal[1] - t.y).abs() < 1e-5);
+    }
+
+    // 8. PlateCarree & Mercator rectangles: exact axis-aligned normals
+    for proj in [GeoProjection::PlateCarree, GeoProjection::Mercator] {
+        let rticks = geo_tick_labels_with_options(
+            proj, 0.0, 60.0, 30.0, None, None, None, None, None, true, false,
+        );
+        assert!(
+            rticks
+                .iter()
+                .any(|t| t.is_lon && t.side == 0 && t.normal == [0.0, -1.0])
+        );
+        assert!(
+            rticks
+                .iter()
+                .any(|t| t.is_lon && t.side == 1 && t.normal == [0.0, 1.0])
+        );
+        assert!(
+            rticks
+                .iter()
+                .any(|t| !t.is_lon && t.side == 2 && t.normal == [-1.0, 0.0])
+        );
+        assert!(
+            rticks
+                .iter()
+                .any(|t| !t.is_lon && t.side == 3 && t.normal == [1.0, 0.0])
+        );
+    }
+}
+
+#[test]
+fn geo_label_sides_parsing_explicit_lines_and_dms() {
+    assert_eq!(
+        GeoLabelSides::from_side_str("b", true),
+        Some(GeoLabelSides::BOTTOM)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("t", true),
+        Some(GeoLabelSides::TOP)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("bt", true),
+        Some(GeoLabelSides::BOTTOM_TOP)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("l", false),
+        Some(GeoLabelSides::LEFT)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("r", false),
+        Some(GeoLabelSides::RIGHT)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("lr", false),
+        Some(GeoLabelSides::LEFT_RIGHT)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("lrtb", true),
+        Some(GeoLabelSides::ALL)
+    );
+    assert_eq!(
+        GeoLabelSides::from_side_str("none", true),
+        Some(GeoLabelSides::NONE)
+    );
+    assert_eq!(GeoLabelSides::from_side_str("invalid_xyz", true), None);
+
+    // Explicit non-uniform parallels (tropics + polar circles) with DMS formatting
+    let explicit_lats = [-66.5, -23.5, 0.0, 23.5, 66.5];
+    let explicit_lons = [-120.5, 0.0, 120.5];
+    let ticks = geo_tick_labels_with_options(
+        GeoProjection::Robinson,
+        0.0,
+        30.0,
+        30.0,
+        Some(&explicit_lons),
+        Some(&explicit_lats),
+        None,
+        None,
+        None,
+        true,
+        true,
+    );
+    assert!(ticks.iter().any(|t| !t.is_lon && t.label == "23°30'N"));
+    assert!(ticks.iter().any(|t| !t.is_lon && t.label == "66°30'S"));
+    assert!(ticks.iter().any(|t| t.is_lon && t.label == "120°30'W"));
+
+    // Minor graticules strictly between major lines
+    let minor = minor_graticule_lines_with_explicit(
+        GeoProjection::PlateCarree,
+        0.0,
+        60.0,
+        30.0,
+        Some(&explicit_lons),
+        Some(&explicit_lats),
+        None,
+        None,
+        None,
+    );
+    assert!(!minor.is_empty());
+
+    // Priority ranking: cardinals (0, +/-90, 180) outrank 30/45 and 15/5
+    assert_eq!(geo_tick_priority(0.0, true), 3);
+    assert_eq!(geo_tick_priority(-90.0, true), 3);
+    assert_eq!(geo_tick_priority(180.0, true), 3);
+    assert_eq!(geo_tick_priority(30.0, true), 2);
+    assert_eq!(geo_tick_priority(15.0, true), 1);
+    assert_eq!(geo_tick_priority(5.0, true), 0);
+}

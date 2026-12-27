@@ -220,6 +220,11 @@ fn v02_projections_patches_twins_and_series_round_trip() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig.axes[1].config.color_norm = ColorNorm::TwoSlope { vcenter: 5.0 };
     fig.axes[1].add_series(SeriesSpec::HexBin {
@@ -548,6 +553,11 @@ fn v03_insets_secondary_axes_abc_hatch_and_series_round_trip() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     fig.add_legend(
@@ -666,6 +676,11 @@ fn v03_validation_errors_and_backward_compat_json() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig_compat
         .add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.5, Some("B"))
@@ -815,6 +830,11 @@ fn tier2_geo_polar_taylor_and_specs_round_trip_and_compat() {
         lake_color: Some(Color::from_rgba8(160, 200, 235, 255)),
         show_innerborders: true,
         innerborders_color: Some(Color::from_rgba8(128, 128, 128, 255)),
+        lon_label_sides: Some(GeoLabelSides::BOTTOM_TOP),
+        lat_label_sides: Some(GeoLabelSides::LEFT_RIGHT),
+        rotate_labels: true,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     // 2. Polar with PolarConfig + declarative locators/formatters
@@ -1258,6 +1278,11 @@ fn basemap_preset_from_name_and_apply_basemap() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         fig.axes[0].apply_basemap(preset);
         assert!(fig.validate().is_ok());

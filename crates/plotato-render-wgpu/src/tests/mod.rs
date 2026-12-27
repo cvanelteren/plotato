@@ -1335,6 +1335,11 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax.set_title("Robinson Map");
         ax.add_series(SeriesSpec::Line {
@@ -2609,6 +2614,11 @@ fn geo_orthographic_and_globe3d_borders_rivers_limb_culling_and_diameter() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         f
     };
@@ -3080,6 +3090,11 @@ fn wcs_overlays_beam_scalebar_and_new_geo_projections_render() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     fig.axes[2].projection = AxesProjection::Geo {
         projection: GeoProjection::NorthPolarStereo { center_lon: 0.0 },
@@ -3108,6 +3123,11 @@ fn wcs_overlays_beam_scalebar_and_new_geo_projections_render() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     let layout = solve_layout(&fig).unwrap();
@@ -3245,6 +3265,11 @@ fn wave_b_new_scales_and_eight_geo_projections_wgpu() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let gimg = render_rgba_with_options(&gfig, &RenderOptions::fast(72.0))
             .expect("wgpu render with new GeoProjection should succeed");
@@ -3518,6 +3543,11 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let x_edges: Vec<f64> = (-180..=180).step_by(30).map(|v| v as f64).collect();
         let y_edges: Vec<f64> = (-90..=90).step_by(30).map(|v| v as f64).collect();
@@ -3610,6 +3640,11 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let nrows = 8;
         let ncols = 16;
@@ -3727,6 +3762,11 @@ fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
         lake_color: Some(Color::from_hex("#93c5fd").unwrap()),
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     let geo_layout = solve_layout(&geo_fig).unwrap();
     let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
@@ -3964,6 +4004,11 @@ fn visual_parity_fixes_inset_spines_abc_geo_polar_contourf() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     let geo_layout = solve_layout(&geo_fig).unwrap();
     let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
@@ -4337,6 +4382,11 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     geo_fig.axes[0].add_series(SeriesSpec::Image {
         data: vec![0.5, 0.5, 0.5, 0.5],
@@ -4450,6 +4500,11 @@ fn contourf_extend_modes_cartesian_and_geo_wgpu() {
                     lake_color: None,
                     show_innerborders: false,
                     innerborders_color: None,
+                    lon_label_sides: None,
+                    lat_label_sides: None,
+                    rotate_labels: false,
+                    lon_lines: None,
+                    lat_lines: None,
                 };
                 (
                     vec![-90.0, -30.0, 30.0, 90.0],
@@ -4533,6 +4588,11 @@ fn geo_series_parity_barbs_streamplot_fillbetween_tricontour_tricolor_hexbin_wgp
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         fig
     };
@@ -5210,6 +5270,11 @@ fn npstere_boundinglat_60_has_zero_pixels_south_of_60n_in_wgpu_and_cpu() {
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
 
     let src = vec![0.8_f64; 36 * 72];
@@ -5803,6 +5868,11 @@ fn projected_utm_and_rotated_georaster_wgpu_cpu_pdf_parity_and_cache_invalidatio
                 lake_color: None,
                 show_innerborders: false,
                 innerborders_color: None,
+                lon_label_sides: None,
+                lat_label_sides: None,
+                rotate_labels: false,
+                lon_lines: None,
+                lat_lines: None,
             };
             fig
         };
