@@ -160,8 +160,319 @@ class _AxesGeoBioMixin:
         ``linewidth=(min_lw, max_lw)``, ``vary_linewidth=True``, and ``arrowsize``.
         """
         if not self._is_geo_projection():
-            self._handle.set_axes_geo(self._id, "plate_carree")
+            self._handle.set_axes_projection_geo(self._id, "plate_carree")
         return self.streamplot(*args, **kwargs)
+
+    def _geo_cf_2d_plot(
+        self,
+        method_name: str,
+        args: tuple[Any, ...],
+        *,
+        dataset: Any = None,
+        cyclic_wrap: bool | None = None,
+        coast: bool | None = None,
+        title: str | None = None,
+        autoformat: bool = True,
+        colorbar: Any = None,
+        colorbar_kw: Mapping[str, Any] | None = None,
+        kwargs: dict[str, Any],
+    ) -> Mappable:
+        """Shared CF-Conventions auto-mapping path for `geo_contourf`, `geo_pcolormesh`, and `geo_contour`."""
+        from ._axes_helpers import _is_duck_xarray_dataarray
+        from .xarray_cf import _prepare_geo_field, extract_cf_metadata
+
+        call_kw = dict(kwargs)
+        eff_cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+
+        if len(args) >= 1 and _is_duck_xarray_dataarray(args[0]):
+            da = args[0]
+            meta = extract_cf_metadata(da, dataset=dataset)
+
+            if not self._is_geo_projection():
+                proj_name = meta.projection_hint or (
+                    "robin" if meta.is_cyclic_lon else "plate_carree"
+                )
+                proj_call_kw: dict[str, Any] = {}
+                if "lon_0" in meta.projection_kw:
+                    proj_call_kw["center_lon"] = float(meta.projection_kw["lon_0"])
+                if "lat_0" in meta.projection_kw:
+                    proj_call_kw["center_lat"] = float(meta.projection_kw["lat_0"])
+                if "standard_parallels" in meta.projection_kw:
+                    sp = meta.projection_kw["standard_parallels"]
+                    proj_call_kw["std_parallels"] = (float(sp[0]), float(sp[1]))
+                if "std_parallel" in meta.projection_kw:
+                    proj_call_kw["std_parallel"] = float(
+                        meta.projection_kw["std_parallel"]
+                    )
+                if "pole_lon" in meta.projection_kw:
+                    proj_call_kw["pole_lon"] = float(meta.projection_kw["pole_lon"])
+                if "pole_lat" in meta.projection_kw:
+                    proj_call_kw["pole_lat"] = float(meta.projection_kw["pole_lat"])
+                self._handle.set_axes_projection_geo(
+                    self._id, proj_name, **proj_call_kw
+                )
+
+            lon, lat, z_arr = _prepare_geo_field(da, meta, cyclic_wrap=cyclic_wrap)
+            eff_args: tuple[Any, ...] = (lon, lat, z_arr) + tuple(args[1:])
+
+            if autoformat:
+                if meta.is_diverging:
+                    has_explicit_color = (
+                        call_kw.get("cmap") is not None
+                        or call_kw.get("colormap") is not None
+                        or call_kw.get("colors") is not None
+                        or (
+                            method_name == "contour"
+                            and call_kw.get("color") is not None
+                        )
+                    )
+                    if not has_explicit_color:
+                        call_kw["cmap"] = meta.recommended_cmap
+                    explicit_levels = call_kw.get("levels")
+                    is_seq_levels = explicit_levels is not None and not isinstance(
+                        explicit_levels, (int, float, np.number, bool)
+                    )
+                    if (
+                        call_kw.get("norm") is None
+                        and call_kw.get("vmin") is None
+                        and call_kw.get("vmax") is None
+                        and not is_seq_levels
+                    ):
+                        call_kw["vmin"] = meta.recommended_vmin
+                        call_kw["vmax"] = meta.recommended_vmax
+                if meta.colorbar_label and "label" not in eff_cb_kw:
+                    eff_cb_kw["label"] = meta.colorbar_label
+
+            want_coast = (
+                bool(coast)
+                if coast is not None
+                else (
+                    method_name in ("contourf", "pcolormesh")
+                    or self._last_mappable is None
+                )
+            )
+            if want_coast:
+                self.format(coast=True)
+
+            mappable = getattr(self, method_name)(
+                *eff_args,
+                autoformat=False,
+                colorbar=colorbar,
+                colorbar_kw=eff_cb_kw or None,
+                **call_kw,
+            )
+            if autoformat and meta.colorbar_label:
+                mappable.cbar_label = meta.colorbar_label
+
+            eff_title = (
+                title if title is not None else (meta.title if autoformat else None)
+            )
+            if eff_title:
+                has_existing_title = False
+                try:
+                    spec_doc = json.loads(self._handle.spec_meta_json())
+                    ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
+                    if isinstance(ax_d, dict):
+                        has_existing_title = bool(
+                            (ax_d.get("config") or {}).get("title")
+                        )
+                except Exception:
+                    pass
+                if title is not None or not has_existing_title:
+                    self.format(title=eff_title)
+            return mappable
+
+        # Non-DataArray path: ensure geographic axes and optional cyclic wrap.
+        if not self._is_geo_projection():
+            self._handle.set_axes_projection_geo(self._id, "plate_carree")
+
+        eff_raw_args = list(args)
+        if cyclic_wrap is True and len(eff_raw_args) >= 3:
+            from . import geo_io as _geo_io
+
+            z_cyc, lon_cyc = _geo_io.add_cyclic(eff_raw_args[2], eff_raw_args[0])
+            eff_raw_args[0] = lon_cyc
+            eff_raw_args[2] = z_cyc
+
+        if coast is True:
+            self.format(coast=True)
+
+        mappable = getattr(self, method_name)(
+            *eff_raw_args,
+            autoformat=autoformat,
+            colorbar=colorbar,
+            colorbar_kw=eff_cb_kw or None,
+            **call_kw,
+        )
+        if title is not None:
+            self.format(title=title)
+        return mappable
+
+    def geo_contourf(
+        self,
+        *args: Any,
+        dataset: Any = None,
+        cyclic_wrap: bool | None = None,
+        coast: bool | None = None,
+        title: str | None = None,
+        autoformat: bool = True,
+        colorbar: Any = None,
+        colorbar_kw: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Draw filled geographic contours with automatic xarray CF-Conventions mapping.
+
+        Accepts either an `xarray.DataArray` (auto-detecting lon/lat, `[0, 360]`
+        cyclic wrapping, coastlines, colorbar label with units, title, and
+        diverging colormap/norm) or raw `(lon, lat, Z)` arrays. Switches a
+        non-geographic axes to a map projection automatically.
+
+        Parameters
+        ----------
+        *args : xarray.DataArray or (lon, lat, Z)
+            CF-compliant 2D `DataArray` or raw longitude, latitude, and scalar grid arrays.
+        dataset : xarray.Dataset or Mapping, optional
+            Optional parent Dataset for resolving external CF `grid_mapping` variables.
+        cyclic_wrap : bool, optional
+            Override automatic cyclic longitude seam wrapping.
+        coast : bool, optional
+            Draw Natural Earth coastlines (defaults to `True` for CF DataArrays).
+        title : str, optional
+            Explicit axes title overriding CF `long_name` / `standard_name`.
+        autoformat : bool, default True
+            Apply CF-inferred labels, title, and diverging colormap/bounds.
+        colorbar : bool or str, optional
+            Attach a colorbar (e.g. `"b"`, `"r"`, or `True`).
+        colorbar_kw : Mapping, optional
+            Extra keyword arguments passed to `colorbar(...)`.
+
+        Returns
+        -------
+        Mappable
+            Discrete contour handle with `cbar_label` populated from CF metadata.
+        """
+        return self._geo_cf_2d_plot(
+            "contourf",
+            args,
+            dataset=dataset,
+            cyclic_wrap=cyclic_wrap,
+            coast=coast,
+            title=title,
+            autoformat=autoformat,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            kwargs=kwargs,
+        )
+
+    def geo_pcolormesh(
+        self,
+        *args: Any,
+        dataset: Any = None,
+        cyclic_wrap: bool | None = None,
+        coast: bool | None = None,
+        title: str | None = None,
+        autoformat: bool = True,
+        colorbar: Any = None,
+        colorbar_kw: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Draw a geographic pseudocolor mesh with automatic xarray CF-Conventions mapping.
+
+        Accepts either an `xarray.DataArray` (rectilinear or 2D curvilinear lon/lat,
+        auto-detecting `[0, 360]` cyclic wrapping, coastlines, colorbar label with
+        units, title, and diverging colormap/norm) or raw `(lon, lat, Z)` arrays.
+
+        Parameters
+        ----------
+        *args : xarray.DataArray or (lon, lat, Z)
+            CF-compliant 2D `DataArray` or raw longitude, latitude, and scalar grid arrays.
+        dataset : xarray.Dataset or Mapping, optional
+            Optional parent Dataset for resolving external CF `grid_mapping` variables.
+        cyclic_wrap : bool, optional
+            Override automatic cyclic longitude seam wrapping.
+        coast : bool, optional
+            Draw Natural Earth coastlines (defaults to `True` for CF DataArrays).
+        title : str, optional
+            Explicit axes title overriding CF `long_name` / `standard_name`.
+        autoformat : bool, default True
+            Apply CF-inferred labels, title, and diverging colormap/bounds.
+        colorbar : bool or str, optional
+            Attach a colorbar (e.g. `"b"`, `"r"`, or `True`).
+        colorbar_kw : Mapping, optional
+            Extra keyword arguments passed to `colorbar(...)`.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle with `cbar_label` populated from CF metadata.
+        """
+        return self._geo_cf_2d_plot(
+            "pcolormesh",
+            args,
+            dataset=dataset,
+            cyclic_wrap=cyclic_wrap,
+            coast=coast,
+            title=title,
+            autoformat=autoformat,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            kwargs=kwargs,
+        )
+
+    def geo_contour(
+        self,
+        *args: Any,
+        dataset: Any = None,
+        cyclic_wrap: bool | None = None,
+        coast: bool | None = None,
+        title: str | None = None,
+        autoformat: bool = True,
+        colorbar: Any = None,
+        colorbar_kw: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Draw geographic isoline contours with automatic xarray CF-Conventions mapping.
+
+        Accepts either an `xarray.DataArray` (auto-detecting lon/lat, `[0, 360]`
+        cyclic wrapping, colorbar label with units, coastlines on empty axes, and
+        diverging colormap/norm) or raw `(lon, lat, Z)` arrays.
+
+        Parameters
+        ----------
+        *args : xarray.DataArray or (lon, lat, Z)
+            CF-compliant 2D `DataArray` or raw longitude, latitude, and scalar grid arrays.
+        dataset : xarray.Dataset or Mapping, optional
+            Optional parent Dataset for resolving external CF `grid_mapping` variables.
+        cyclic_wrap : bool, optional
+            Override automatic cyclic longitude seam wrapping.
+        coast : bool, optional
+            Draw Natural Earth coastlines (defaults to `True` on a fresh axes).
+        title : str, optional
+            Explicit axes title overriding CF `long_name` / `standard_name`.
+        autoformat : bool, default True
+            Apply CF-inferred labels, title, and diverging colormap/bounds.
+        colorbar : bool or str, optional
+            Attach a colorbar (e.g. `"b"`, `"r"`, or `True`).
+        colorbar_kw : Mapping, optional
+            Extra keyword arguments passed to `colorbar(...)`.
+
+        Returns
+        -------
+        Mappable
+            Contour handle with `cbar_label` populated from CF metadata.
+        """
+        return self._geo_cf_2d_plot(
+            "contour",
+            args,
+            dataset=dataset,
+            cyclic_wrap=cyclic_wrap,
+            coast=coast,
+            title=title,
+            autoformat=autoformat,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            kwargs=kwargs,
+        )
 
     def bivariate_choropleth(
         self,
