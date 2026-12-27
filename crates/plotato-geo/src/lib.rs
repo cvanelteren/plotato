@@ -18,6 +18,7 @@ pub mod mesh;
 pub mod natural_earth;
 pub mod projections;
 pub mod raster;
+pub mod tiff_encode;
 pub mod topojson;
 pub mod vectors;
 pub mod wcs;
@@ -81,6 +82,9 @@ pub use raster::{
     GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
+};
+pub use tiff_encode::{
+    TiffCompression, TiffEncodeOptions, encode_rgb_tiff_bytes, encode_rgba_tiff_bytes,
 };
 pub use topojson::{
     parse_geo_features_auto, parse_topojson_features, topojson_object_names, topojson_to_geojson,
