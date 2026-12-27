@@ -1515,26 +1515,7 @@ pub(crate) fn orthographic_clip_polyline(
 }
 
 fn point_in_single_poly(lon_deg: f64, lat_deg: f64, poly: &[(f64, f64)]) -> bool {
-    if !lon_deg.is_finite() || !lat_deg.is_finite() || !(-90.0..=90.0).contains(&lat_deg) {
-        return false;
-    }
-    if lat_deg <= -89.99 && poly.iter().any(|&(_, lat)| lat <= -89.9) {
-        return true;
-    }
-    let lon = (lon_deg + 180.0).rem_euclid(360.0) - 180.0;
-    let mut inside = false;
-    let n = poly.len();
-    for i in 0..n {
-        let (x1, y1) = poly[i];
-        let (x2, y2) = poly[(i + 1) % n];
-        if (y1 > lat_deg) != (y2 > lat_deg) {
-            let x_intersect = x1 + (lat_deg - y1) * (x2 - x1) / (y2 - y1);
-            if lon < x_intersect {
-                inside = !inside;
-            }
-        }
-    }
-    inside
+    plotato_geo::spherical_point_in_polygon(lon_deg, lat_deg, poly)
 }
 
 /// Compute Taylor diagram origin `(cx, cy)` and radius `outer_r` in canvas points inside `plot_box`.

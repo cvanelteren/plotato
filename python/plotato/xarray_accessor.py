@@ -468,6 +468,12 @@ class DataArrayPlotatoAccessor:
     def contourf(self, **kwargs: Any) -> Any:
         return xarray_plot(self._obj, kind="contourf", **kwargs)
 
+    def add_cyclic(self, dim: str | None = None, period: float = 360.0) -> Any:
+        """Return a copy of this DataArray with a cyclic wrap column along longitude."""
+        from .geo_io import add_cyclic as _add_cyclic
+
+        return _add_cyclic(self._obj, dim=dim, period=period)
+
 
 class DatasetPlotatoAccessor:
     """`ds.plotato` accessor registered on `xarray.Dataset`."""
@@ -498,6 +504,12 @@ class DatasetPlotatoAccessor:
 
     def imshow(self, **kwargs: Any) -> Any:
         return xarray_plot(self._obj, kind="imshow", **kwargs)
+
+    def add_cyclic(self, dim: str | None = None, period: float = 360.0) -> Any:
+        """Return a copy of this Dataset with a cyclic wrap column along longitude."""
+        from .geo_io import add_cyclic as _add_cyclic
+
+        return _add_cyclic(self._obj, dim=dim, period=period)
 
 
 def register_xarray_accessor(name: str = "plotato") -> bool:

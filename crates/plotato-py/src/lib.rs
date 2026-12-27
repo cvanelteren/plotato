@@ -258,6 +258,58 @@ fn haversine_km(lon0: f64, lat0: f64, lon1: f64, lat1: f64) -> f64 {
 }
 
 #[pyfunction]
+fn normalize_lon_180(lon_deg: f64) -> f64 {
+    plotato_geo::normalize_lon_180(lon_deg)
+}
+
+#[pyfunction]
+fn add_cyclic_2d_rs(
+    py: Python<'_>,
+    z: &Bound<'_, PyAny>,
+    lons: &Bound<'_, PyAny>,
+) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+    let (z_flat, nrows, ncols) = numpy_extract::extract_2d_f64(z)?;
+    let lon_vec = numpy_extract::extract_1d_f64(lons)?;
+    let (z_out, lon_out, new_ncols) = plotato_geo::add_cyclic_2d(&z_flat, nrows, ncols, &lon_vec)
+        .map_err(PyValueError::new_err)?;
+    let arr_z = numpy::ndarray::Array2::from_shape_vec((nrows, new_ncols), z_out)
+        .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+    let py_z = numpy::PyArray2::from_owned_array(py, arr_z)
+        .into_any()
+        .unbind();
+    let py_lon = numpy::PyArray1::from_vec(py, lon_out).into_any().unbind();
+    Ok((py_z, py_lon))
+}
+
+#[pyfunction]
+#[pyo3(signature = (ring, center_lon = 0.0, geodesic = false))]
+fn split_antimeridian_polygon_rs(
+    ring: Vec<(f64, f64)>,
+    center_lon: f64,
+    geodesic: bool,
+) -> Vec<Vec<(f64, f64)>> {
+    if geodesic {
+        plotato_geo::split_polygon_geodesic(&ring, center_lon)
+    } else {
+        plotato_geo::split_polygon_antimeridian(&ring, center_lon)
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (pts, center_lon = 0.0, geodesic = false))]
+fn split_antimeridian_polyline_rs(
+    pts: Vec<(f64, f64)>,
+    center_lon: f64,
+    geodesic: bool,
+) -> Vec<Vec<(f64, f64)>> {
+    if geodesic {
+        plotato_geo::split_polyline_geodesic(&pts, center_lon)
+    } else {
+        plotato_geo::split_polyline_antimeridian(&pts, center_lon)
+    }
+}
+
+#[pyfunction]
 fn parse_input_crs(crs_str: &str) -> Option<String> {
     plotato_geo::InputCrs::parse(crs_str).map(|c| c.canonical_name())
 }
@@ -863,6 +915,10 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(available_geo_projections, m)?)?;
     m.add_function(wrap_pyfunction!(available_basemaps, m)?)?;
     m.add_function(wrap_pyfunction!(haversine_km, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_lon_180, m)?)?;
+    m.add_function(wrap_pyfunction!(add_cyclic_2d_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(split_antimeridian_polygon_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(split_antimeridian_polyline_rs, m)?)?;
     m.add_function(wrap_pyfunction!(parse_input_crs, m)?)?;
     m.add_function(wrap_pyfunction!(reproject_coords_to_wgs84, m)?)?;
     m.add_function(wrap_pyfunction!(reproject_coords_from_wgs84, m)?)?;
