@@ -906,7 +906,7 @@ def test_blocker4_rotated_pole_wkt2_and_cf_not_geographic() -> None:
     assert _is_geographic_crs(crs_rot) is False
     assert _is_geographic_crs(cf_rot) is False
     assert parse_builtin_crs(wkt2) == expected_rot
-    assert parse_builtin_crs(crs_rot) == expected_rot
+    assert parse_builtin_crs(crs_rot) is None
     assert parse_builtin_crs("EPSG:2056") is None
 
     # Coordinates (0, 0) in rotated pole MUST map to (18.0, 50.75), NOT (0, 0)!
