@@ -66,6 +66,7 @@ if TYPE_CHECKING:
         split_antimeridian_polyline as split_antimeridian_polyline,
     )
     from . import geo_io as geo_io
+    from . import grammar_plus as grammar_plus
     from . import gridspec as gridspec
     from . import hsluv as hsluv
     from . import legends as legends
@@ -89,6 +90,7 @@ if TYPE_CHECKING:
     from . import wcs as wcs
     from . import widget as widget
     from . import xarray_accessor as xarray_accessor
+    from . import xarray_cf as xarray_cf
     from .animation import (
         Animation as Animation,
         ArtistAnimation as ArtistAnimation,
@@ -215,6 +217,34 @@ if TYPE_CHECKING:
     from ._grammar import (
         Grammar as Grammar,
         grammar as grammar,
+    )
+    from .grammar_plus import (
+        Aes as Aes,
+        GeomLayer as GeomLayer,
+        GrammarComponent as GrammarComponent,
+        aes as aes,
+        facet_grid as facet_grid,
+        facet_wrap as facet_wrap,
+        geom_area as geom_area,
+        geom_bar as geom_bar,
+        geom_boxplot as geom_boxplot,
+        geom_col as geom_col,
+        geom_density as geom_density,
+        geom_histogram as geom_histogram,
+        geom_hline as geom_hline,
+        geom_line as geom_line,
+        geom_point as geom_point,
+        geom_ribbon as geom_ribbon,
+        geom_smooth as geom_smooth,
+        geom_violin as geom_violin,
+        geom_vline as geom_vline,
+        ggplot as ggplot,
+        labs as labs,
+        lims as lims,
+        scale_color_cmap as scale_color_cmap,
+        scale_x_log10 as scale_x_log10,
+        scale_y_log10 as scale_y_log10,
+        theme_plotato as theme_plotato,
     )
     from .figure import (
         AlbersEqualArea as AlbersEqualArea,
@@ -391,6 +421,12 @@ if TYPE_CHECKING:
     from .xarray_accessor import (
         register_xarray_accessor as register_xarray_accessor,
         xarray_plot as xarray_plot,
+    )
+    from .xarray_cf import (
+        CFMetadata as CFMetadata,
+        cf_plot as cf_plot,
+        extract_cf_metadata as extract_cf_metadata,
+        format_cf_label as format_cf_label,
     )
     from .bio.clustermap import clustermap as clustermap
     from .bio.genomics import upset as upset
@@ -613,6 +649,33 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "facet": (".facet", "facet"),
     "Grammar": ("._grammar", "Grammar"),
     "grammar": ("._grammar", "grammar"),
+    # Additive `+` Grammar of Graphics
+    "Aes": (".grammar_plus", "Aes"),
+    "GeomLayer": (".grammar_plus", "GeomLayer"),
+    "GrammarComponent": (".grammar_plus", "GrammarComponent"),
+    "ggplot": (".grammar_plus", "ggplot"),
+    "aes": (".grammar_plus", "aes"),
+    "geom_point": (".grammar_plus", "geom_point"),
+    "geom_line": (".grammar_plus", "geom_line"),
+    "geom_bar": (".grammar_plus", "geom_bar"),
+    "geom_col": (".grammar_plus", "geom_col"),
+    "geom_area": (".grammar_plus", "geom_area"),
+    "geom_ribbon": (".grammar_plus", "geom_ribbon"),
+    "geom_histogram": (".grammar_plus", "geom_histogram"),
+    "geom_density": (".grammar_plus", "geom_density"),
+    "geom_boxplot": (".grammar_plus", "geom_boxplot"),
+    "geom_violin": (".grammar_plus", "geom_violin"),
+    "geom_smooth": (".grammar_plus", "geom_smooth"),
+    "geom_hline": (".grammar_plus", "geom_hline"),
+    "geom_vline": (".grammar_plus", "geom_vline"),
+    "facet_wrap": (".grammar_plus", "facet_wrap"),
+    "facet_grid": (".grammar_plus", "facet_grid"),
+    "labs": (".grammar_plus", "labs"),
+    "lims": (".grammar_plus", "lims"),
+    "scale_x_log10": (".grammar_plus", "scale_x_log10"),
+    "scale_y_log10": (".grammar_plus", "scale_y_log10"),
+    "scale_color_cmap": (".grammar_plus", "scale_color_cmap"),
+    "theme_plotato": (".grammar_plus", "theme_plotato"),
     # Figure, projections, & top-level helpers
     "AlbersEqualArea": (".figure", "AlbersEqualArea"),
     "AxesGrid": (".figure", "AxesGrid"),
@@ -669,6 +732,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Runtime / backend / metadata
     "register_xarray_accessor": (".xarray_accessor", "register_xarray_accessor"),
     "xarray_plot": (".xarray_accessor", "xarray_plot"),
+    "CFMetadata": (".xarray_cf", "CFMetadata"),
+    "cf_plot": (".xarray_cf", "cf_plot"),
+    "extract_cf_metadata": (".xarray_cf", "extract_cf_metadata"),
+    "format_cf_label": (".xarray_cf", "format_cf_label"),
     "load_ipython_extension": (".magic", "load_ipython_extension"),
     "try_auto_register_magic": (".magic", "try_auto_register_magic"),
     # Quarto integration
@@ -804,6 +871,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "external",
         "extra_plots",
         "geo_io",
+        "grammar_plus",
         "gridspec",
         "hsluv",
         "legends",
@@ -827,6 +895,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "wcs",
         "widget",
         "xarray_accessor",
+        "xarray_cf",
     }
 )
 
@@ -951,6 +1020,32 @@ __all__ = [
     "FacetGrid",
     "grammar",
     "Grammar",
+    "ggplot",
+    "aes",
+    "Aes",
+    "GeomLayer",
+    "GrammarComponent",
+    "geom_point",
+    "geom_line",
+    "geom_bar",
+    "geom_col",
+    "geom_area",
+    "geom_ribbon",
+    "geom_histogram",
+    "geom_density",
+    "geom_boxplot",
+    "geom_violin",
+    "geom_smooth",
+    "geom_hline",
+    "geom_vline",
+    "facet_wrap",
+    "facet_grid",
+    "labs",
+    "lims",
+    "scale_x_log10",
+    "scale_y_log10",
+    "scale_color_cmap",
+    "theme_plotato",
     "legend",
     "close",
     "embed_html_runtime_js",
@@ -1193,6 +1288,11 @@ __all__ = [
     "xarray_accessor",
     "xarray_plot",
     "register_xarray_accessor",
+    "xarray_cf",
+    "CFMetadata",
+    "cf_plot",
+    "extract_cf_metadata",
+    "format_cf_label",
     "set_backend",
     "get_backend",
     "set_notebook_format",

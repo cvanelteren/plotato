@@ -1,17 +1,101 @@
 {
   "counts": {
-    "python_top": 424,
+    "python_top": 455,
     "python_figure": 73,
-    "python_axes": 312,
+    "python_axes": 315,
     "projections": 10,
-    "python_total": 819,
+    "python_total": 853,
     "rust": 409,
     "julia": 173,
     "c_abi": 148,
-    "all": 1549
+    "all": 1583
   },
   "python": {
     "top_level": [
+      {
+        "slug": "plt-aes",
+        "symbol": "plt.Aes",
+        "name": "Aes",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.Aes(x=None, y=None, color=None, fill=None, size=None, shape=None, alpha=None, group=None, ymi, ...)",
+        "full_signature": "plt.Aes(x=None, y=None, color=None, fill=None, size=None, shape=None, alpha=None, group=None, ymin=None, ymax=None, label=None)",
+        "desc": "Immutable aesthetic mapping returned by `aes(...)`.",
+        "full_desc": "Immutable aesthetic mapping returned by `aes(...)`.\n\nMaps column names to visual channels (`x`, `y`, `color`, `fill`, `size`,\n`shape`, `alpha`, `group`, `ymin`, `ymax`, `label`). Can be passed to\n`ggplot(data, aes(...))`, to individual `geom_*(aes(...))` layers, or\nadded directly via `ggplot(data) + aes(...)`.",
+        "params": [
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "size",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "alpha",
+            "type": "str | float | None",
+            "default": "None",
+            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "group",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymin",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymax",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.Aes()",
+        "icon": ""
+      },
       {
         "slug": "plt-albersequalarea",
         "symbol": "plt.AlbersEqualArea",
@@ -613,6 +697,222 @@
         ],
         "returns": "None",
         "example": "import numpy as np\nimport plotato as plt\n\ndays = np.arange(0, 120, 10)\ntemps = 15.0 + 5.0 * np.sin(days / 30.0)\nfig, ax = plt.subplots()\nax.plot(days, temps)\nax.xaxis.set_major_formatter(plt.CFDatetimeFormatter(\"%b %d\", units=\"days since 2024-01-01\"))\nfig.savefig(\"cf_dates.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-cfmetadata",
+        "symbol": "plt.CFMetadata",
+        "name": "CFMetadata",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.CFMetadata(lon_name=None, lat_name=None, time_name=None, vertical_name=None, lon=None, lat=None, is_, ...)",
+        "full_signature": "plt.CFMetadata(lon_name=None, lat_name=None, time_name=None, vertical_name=None, lon=None, lat=None, is_geo=False, is_curvilinear=False, lon_convention=None, is_cyclic_lon=False, needs_cyclic_wrap=False, colorbar_label=None, title=None, xlabel=None, ylabel=None, units=None, long_name=None, standard_name=None, grid_mapping_name=None, crs=None, epsg=None, projection_hint=None, projection_kw=<factory>, is_diverging=False, recommended_cmap='Viridis', recommended_vmin=None, recommended_vmax=None, recommended_vcenter=None, is_cftime=False, calendar=None, time_numeric=None, time_labels=None, invert_y=False)",
+        "desc": "Structured CF-Conventions metadata extracted from an `xarray.DataArray`.",
+        "full_desc": "Structured CF-Conventions metadata extracted from an `xarray.DataArray`.",
+        "params": [
+          {
+            "name": "lon_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lat_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "time_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "vertical_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lon",
+            "type": "np.ndarray | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lat",
+            "type": "np.ndarray | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "is_geo",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "is_curvilinear",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "lon_convention",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "is_cyclic_lon",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "needs_cyclic_wrap",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "colorbar_label",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Axes or figure title string (supports $...$ LaTeX math)."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis label string."
+          },
+          {
+            "name": "ylabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis label string."
+          },
+          {
+            "name": "units",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Distance unit for a geographic scalebar: 'km' (or 'kilometers') or 'mi' (or 'miles')."
+          },
+          {
+            "name": "long_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "standard_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "grid_mapping_name",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "epsg",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "projection_hint",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "projection_kw",
+            "type": "dict[str, Any]",
+            "default": "<factory>",
+            "desc": ""
+          },
+          {
+            "name": "is_diverging",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "recommended_cmap",
+            "type": "str",
+            "default": "'Viridis'",
+            "desc": ""
+          },
+          {
+            "name": "recommended_vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "recommended_vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "recommended_vcenter",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "is_cftime",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "calendar",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "time_numeric",
+            "type": "np.ndarray | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "time_labels",
+            "type": "tuple[str, ...] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "invert_y",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.CFMetadata()",
         "icon": ""
       },
       {
@@ -2373,6 +2673,48 @@
         "icon": ""
       },
       {
+        "slug": "plt-geomlayer",
+        "symbol": "plt.GeomLayer",
+        "name": "GeomLayer",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.GeomLayer(kind, params=<factory>, mapping=None, label=None)",
+        "full_signature": "plt.GeomLayer(kind, params=<factory>, mapping=None, label=None)",
+        "desc": "Immutable geometric mark layer added to a `ggplot(...)` via `+`.",
+        "full_desc": "Immutable geometric mark layer added to a `ggplot(...)` via `+`.",
+        "params": [
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "params",
+            "type": "dict[str, Any]",
+            "default": "<factory>",
+            "desc": ""
+          },
+          {
+            "name": "mapping",
+            "type": "Aes | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.GeomLayer(kind)",
+        "icon": ""
+      },
+      {
         "slug": "plt-geostationary",
         "symbol": "plt.Geostationary",
         "name": "Geostationary",
@@ -2411,7 +2753,7 @@
         "group": "Top-level plotting",
         "kind": "class",
         "signature": "plt.Grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ...)",
-        "full_signature": "plt.Grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ymax=None, label=None, _spec=None)",
+        "full_signature": "plt.Grammar(data, x=None, y=None, color=None, hue=None, size=None, shape=None, group=None, ymin=None, ymax=None, label=None, _spec=None, _density_layers=None, _default_alpha=None)",
         "desc": "Immutable fluent declarative grammar builder backed by Rust `plotato-grammar`.",
         "full_desc": "Immutable fluent declarative grammar builder backed by Rust `plotato-grammar`.\n\nEach builder method returns a new `Grammar` copy, making it safe to branch\nspecifications and share base templates across figures.",
         "params": [
@@ -2486,10 +2828,39 @@
             "type": "dict[str, Any] | None",
             "default": "None",
             "desc": ""
+          },
+          {
+            "name": "_density_layers",
+            "type": "list[dict[str, Any]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "_default_alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
           }
         ],
         "returns": "None",
         "example": "import plotato as plt\n\nresult = plt.Grammar(data)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-grammarcomponent",
+        "symbol": "plt.GrammarComponent",
+        "name": "GrammarComponent",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Config & rc",
+        "kind": "class",
+        "signature": "plt.GrammarComponent()",
+        "full_signature": "plt.GrammarComponent()",
+        "desc": "Base class for immutable additive `+` Grammar of Graphics components.",
+        "full_desc": "Base class for immutable additive `+` Grammar of Graphics components.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.GrammarComponent()",
         "icon": ""
       },
       {
@@ -5839,6 +6210,102 @@
         "icon": "/generated/plot_types/annotate.svg"
       },
       {
+        "slug": "plt-aes-2",
+        "symbol": "plt.aes",
+        "name": "aes",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.aes(x=None, y=None, color=None, colour=None, fill=None, hue=None, size=None, shape=None, alph, ...)",
+        "full_signature": "plt.aes(x=None, y=None, color=None, colour=None, fill=None, hue=None, size=None, shape=None, alpha=None, group=None, ymin=None, ymax=None, label=None)",
+        "desc": "Create an immutable aesthetic mapping for `ggplot(...)` and `geom_*` layers.",
+        "full_desc": "Create an immutable aesthetic mapping for `ggplot(...)` and `geom_*` layers.",
+        "params": [
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "size",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "alpha",
+            "type": "str | float | None",
+            "default": "None",
+            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "group",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymin",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ymax",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Column name mapped to point text annotations."
+          }
+        ],
+        "returns": "Aes Immutable aesthetic mapping composable with `ggplot(...)` and `geom_*`.",
+        "example": "import plotato as plt\n\nresult = plt.aes()",
+        "icon": ""
+      },
+      {
         "slug": "plt-align_text",
         "symbol": "plt.align_text",
         "name": "align_text",
@@ -7252,6 +7719,168 @@
         "returns": "str",
         "example": "import plotato as plt\n\nresult = plt.ce(expr)",
         "icon": "/generated/plot_types/molecule2d.svg"
+      },
+      {
+        "slug": "plt-cf_plot",
+        "symbol": "plt.cf_plot",
+        "name": "cf_plot",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.cf_plot(da, kind=None, proj=None, proj_kw=None, ax=None, dataset=None, coast=None, borders=False, ...)",
+        "full_signature": "plt.cf_plot(da, kind=None, proj=None, proj_kw=None, ax=None, dataset=None, coast=None, borders=False, grid=None, labels=None, cyclic_wrap=None, cmap=None, vmin=None, vmax=None, vcenter=None, norm=None, levels=None, colorbar=True, colorbar_kw=None, title=None, figsize=None, refwidth=None, autoformat=True, **kwargs)",
+        "desc": "1-line CF-Conventions auto-mapping plot helper for `xarray.DataArray`.",
+        "full_desc": "1-line CF-Conventions auto-mapping plot helper for `xarray.DataArray`.\n\nAutomatically inspects CF metadata via `extract_cf_metadata(da)` to configure:\n- Longitude/latitude coordinates & `[0, 360]` cyclic wrapping\n- Map projection & Natural Earth coastlines for geographic fields\n- Publication colorbar and axis labels with units (`'Surface temperature (K)'`)\n- Diverging colormap (`wada_terra`) and symmetric centered normalization for\n  anomalies, differences, biases, trends, or symmetric signed fields\n- `cftime` (`noleap`, `360_day`, `all_leap`) coordinate formatting for\n  time-series and Hovmoeller diagrams\n\nEvery inferred default can be overridden via explicit keyword arguments.",
+        "params": [
+          {
+            "name": "da",
+            "type": "Any",
+            "default": "",
+            "desc": "Input CF-compliant labeled array (1D time-series or 2D geo / Hovmoeller field)."
+          },
+          {
+            "name": "kind",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Plot type. Defaults to `\"contourf\"` for 2D fields and `\"line\"` for 1D arrays."
+          },
+          {
+            "name": "proj",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Geographic projection override (defaults to `\"robin\"` for global grids, CF `grid_mapping` projection when specified, or `\"plate_carree\"` for regional grids)."
+          },
+          {
+            "name": "proj_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Additional projection parameters merged over CF `grid_mapping` parameters."
+          },
+          {
+            "name": "ax",
+            "type": "Any",
+            "default": "None",
+            "desc": "Existing target axes. Creates a new figure/axes when omitted."
+          },
+          {
+            "name": "dataset",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional parent Dataset for resolving external CF `grid_mapping` variables."
+          },
+          {
+            "name": "coast",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Draw Natural Earth coastlines on geographic fields (default `True`)."
+          },
+          {
+            "name": "borders",
+            "type": "bool",
+            "default": "False",
+            "desc": "Draw country borders on geographic fields."
+          },
+          {
+            "name": "grid",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Show map graticules / panel gridlines."
+          },
+          {
+            "name": "labels",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Show geographic graticule labels."
+          },
+          {
+            "name": "cyclic_wrap",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Force or suppress `[0, 360]` cyclic longitude seam wrapping."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "None",
+            "desc": "Colormap name (e.g. 'Fire', 'IceFire', 'Magma', 'Viridis') or Colormap instance."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "vcenter",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Color normalization (Normalize, LogNorm, DiscreteNorm, TwoSlopeNorm, etc.)."
+          },
+          {
+            "name": "levels",
+            "type": "Any",
+            "default": "None",
+            "desc": "Number of contour levels (int) or explicit sorted sequence of threshold values."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "True",
+            "desc": "Attach a colorbar (e.g. `True`, `\"b\"`, `\"r\"`, or `False` to disable)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `colorbar(...)`."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axes title (defaults to CF `long_name` / `standard_name`)."
+          },
+          {
+            "name": "figsize",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Explicit figure size in inches when creating a new figure."
+          },
+          {
+            "name": "refwidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Reference panel width in inches when creating a new figure."
+          },
+          {
+            "name": "autoformat",
+            "type": "bool",
+            "default": "True",
+            "desc": "Apply automatic CF labels, title, coastlines, and diverging defaults."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "tuple of (Figure, Axes) The figure and axes containing the rendered CF plot.",
+        "example": "import plotato as plt\n\nresult = plt.cf_plot(da)",
+        "icon": ""
       },
       {
         "slug": "plt-check_palette",
@@ -8905,6 +9534,36 @@
         "icon": "/generated/plot_types/eventplot.svg"
       },
       {
+        "slug": "plt-extract_cf_metadata",
+        "symbol": "plt.extract_cf_metadata",
+        "name": "extract_cf_metadata",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.extract_cf_metadata(da, dataset=None)",
+        "full_signature": "plt.extract_cf_metadata(da, dataset=None)",
+        "desc": "Extract CF-Conventions coordinates, labels, CRS, diverging norm, and `cftime` metadata.",
+        "full_desc": "Extract CF-Conventions coordinates, labels, CRS, diverging norm, and `cftime` metadata.\n\nWorks on real `xarray.DataArray` instances as well as duck-typed labeled\narrays with `.values`, `.dims`, `.coords`, and `.attrs` (no hard `xarray`\nor `cftime` import required).",
+        "params": [
+          {
+            "name": "da",
+            "type": "Any",
+            "default": "",
+            "desc": "Input labeled data array."
+          },
+          {
+            "name": "dataset",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional parent Dataset used to resolve external `grid_mapping` variables."
+          }
+        ],
+        "returns": "CFMetadata Extracted CF-Conventions metadata summary.",
+        "example": "import plotato as plt\n\nresult = plt.extract_cf_metadata(da)",
+        "icon": ""
+      },
+      {
         "slug": "plt-facet",
         "symbol": "plt.facet",
         "name": "facet",
@@ -9100,6 +9759,114 @@
         ],
         "returns": "A populated FacetGrid wrapping the Figure and SubplotGrid.",
         "example": "import plotato as plt\n\ndata = {\n    \"x\": [1, 2, 3, 1, 2, 3],\n    \"y\": [1.2, 2.4, 3.1, 2.0, 2.9, 4.3],\n    \"panel\": [\"A\", \"A\", \"A\", \"B\", \"B\", \"B\"],\n    \"group\": [\"ctrl\", \"treat\", \"ctrl\", \"ctrl\", \"treat\", \"treat\"],\n}\ng = plt.facet(data, x=\"x\", y=\"y\", col=\"panel\", hue=\"group\", kind=\"scatter\")\nsvg = g.to_svg()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-facet_grid",
+        "symbol": "plt.facet_grid",
+        "name": "facet_grid",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.facet_grid(rows=None, cols=None, scales='fixed', share_x=None, share_y=None, row_order=None, col_ord, ...)",
+        "full_signature": "plt.facet_grid(rows=None, cols=None, scales='fixed', share_x=None, share_y=None, row_order=None, col_order=None, margin_titles=None)",
+        "desc": "Arrange panels in a 2D matrix conditioned on `rows` and/or `cols`.",
+        "full_desc": "Arrange panels in a 2D matrix conditioned on `rows` and/or `cols`.\n\nSupports both keyword/positional column names (`facet_grid(\"dose\", \"cohort\")`)\nand ggplot2 formula strings (`facet_grid(\"dose ~ cohort\")`, `facet_grid(\". ~ cohort\")`).",
+        "params": [
+          {
+            "name": "rows",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Row faceting column name or `\"row_col ~ col_col\"` formula string."
+          },
+          {
+            "name": "cols",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Column faceting column name."
+          },
+          {
+            "name": "scales",
+            "type": "str",
+            "default": "'fixed'",
+            "desc": "Axis sharing preset when `share_x`/`share_y` are omitted."
+          },
+          {
+            "name": "share_x",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "share_y",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "row_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col_order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "margin_titles",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Place facet strip labels on the outer top/right margins."
+          }
+        ],
+        "returns": "FacetGrid Immutable grid faceting component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.facet_grid()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-facet_wrap",
+        "symbol": "plt.facet_wrap",
+        "name": "facet_wrap",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.facet_wrap(facets, ncol=None, scales='fixed', order=None)",
+        "full_signature": "plt.facet_wrap(facets, ncol=None, scales='fixed', order=None)",
+        "desc": "Wrap 1D facet panels across `ncol` columns.",
+        "full_desc": "Wrap 1D facet panels across `ncol` columns.\n\nAccepts either a bare column name (e.g. `\"panel\"`) or ggplot2 formula\nsyntax (e.g. `\"~panel\"`).",
+        "params": [
+          {
+            "name": "facets",
+            "type": "str",
+            "default": "",
+            "desc": "Column name to facet by (leading `~` is stripped automatically)."
+          },
+          {
+            "name": "ncol",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Number of panel columns."
+          },
+          {
+            "name": "scales",
+            "type": "str",
+            "default": "'fixed'",
+            "desc": "Axis sharing behavior across panels."
+          },
+          {
+            "name": "order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Explicit panel ordering."
+          }
+        ],
+        "returns": "FacetWrap Immutable faceting component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.facet_wrap(facets)",
         "icon": ""
       },
       {
@@ -9606,6 +10373,36 @@
         "icon": "/generated/plot_types/fill.svg"
       },
       {
+        "slug": "plt-format_cf_label",
+        "symbol": "plt.format_cf_label",
+        "name": "format_cf_label",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.format_cf_label(obj, fallback=None)",
+        "full_signature": "plt.format_cf_label(obj, fallback=None)",
+        "desc": "Format a publication-ready CF label `'Long name (units)'` with zero Unicode dots.",
+        "full_desc": "Format a publication-ready CF label `'Long name (units)'` with zero Unicode dots.",
+        "params": [
+          {
+            "name": "obj",
+            "type": "Any",
+            "default": "",
+            "desc": "Labeled array or coordinate carrying optional `attrs` (`long_name`, `standard_name`, `units`) and `name`."
+          },
+          {
+            "name": "fallback",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Fallback name when neither `long_name`, `standard_name`, nor `obj.name` is set."
+          }
+        ],
+        "returns": "str or None Formatted label such as `'Surface temperature (K)'`, or `None` if unavailable.",
+        "example": "import plotato as plt\n\nresult = plt.format_cf_label(obj)",
+        "icon": ""
+      },
+      {
         "slug": "plt-from_matplotlib",
         "symbol": "plt.from_matplotlib",
         "name": "from_matplotlib",
@@ -9762,6 +10559,978 @@
         "icon": "/generated/plot_types/legend.svg"
       },
       {
+        "slug": "plt-geom_area",
+        "symbol": "plt.geom_area",
+        "name": "geom_area",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_area(mapping=None, position='identity', alpha=None, color=None, colour=None, fill=None, outlin, ...)",
+        "full_signature": "plt.geom_area(mapping=None, position='identity', alpha=None, color=None, colour=None, fill=None, outline=True, label=None)",
+        "desc": "Create an additive filled area layer for `ggplot(...) + geom_area(...)`.",
+        "full_desc": "Create an additive filled area layer for `ggplot(...) + geom_area(...)`.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "position",
+            "type": "str",
+            "default": "'identity'",
+            "desc": "Whether grouped areas overlap (`\"identity\"`) or stack (`\"stack\"`)."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "outline",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw a crisp top curve outline above the shaded region."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_area()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_bar",
+        "symbol": "plt.geom_bar",
+        "name": "geom_bar",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_bar(mapping=None, width=None, position='identity', horizontal=False, alpha=None, color=None, ...)",
+        "full_signature": "plt.geom_bar(mapping=None, width=None, position='identity', horizontal=False, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "desc": "Create an additive bar layer (counts by `x`, or sums `y` when `y` is mapped).",
+        "full_desc": "Create an additive bar layer (counts by `x`, or sums `y` when `y` is mapped).",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Bar width in axis units."
+          },
+          {
+            "name": "position",
+            "type": "str",
+            "default": "'identity'",
+            "desc": "Position adjustment for grouped bars."
+          },
+          {
+            "name": "horizontal",
+            "type": "bool",
+            "default": "False",
+            "desc": "Draw horizontal bars when `True`."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Bar fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Bar outline color."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_bar()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_boxplot",
+        "symbol": "plt.geom_boxplot",
+        "name": "geom_boxplot",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_boxplot(mapping=None, width=None, show_fliers=True, outliers=None, show_means=False, alpha=None, ...)",
+        "full_signature": "plt.geom_boxplot(mapping=None, width=None, show_fliers=True, outliers=None, show_means=False, alpha=None, color=None, colour=None, fill=None, label=None)",
+        "desc": "Create an additive boxplot layer (supports grouped hue dodging automatically).",
+        "full_desc": "Create an additive boxplot layer (supports grouped hue dodging automatically).",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Box width in category units."
+          },
+          {
+            "name": "show_fliers",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "outliers",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "show_means",
+            "type": "bool",
+            "default": "False",
+            "desc": "Overlay group mean markers inside each box."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Box fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_boxplot()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_col",
+        "symbol": "plt.geom_col",
+        "name": "geom_col",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_col(mapping=None, width=None, position='identity', horizontal=False, alpha=None, color=None, ...)",
+        "full_signature": "plt.geom_col(mapping=None, width=None, position='identity', horizontal=False, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "desc": "Create an additive column bar layer whose bar heights come directly from `y`.",
+        "full_desc": "Create an additive column bar layer whose bar heights come directly from `y`.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Column width in axis units."
+          },
+          {
+            "name": "position",
+            "type": "str",
+            "default": "'identity'",
+            "desc": "Position adjustment for grouped columns."
+          },
+          {
+            "name": "horizontal",
+            "type": "bool",
+            "default": "False",
+            "desc": "Draw horizontal bars when `True`."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Bar outline color."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_col()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_density",
+        "symbol": "plt.geom_density",
+        "name": "geom_density",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_density(mapping=None, bw_adjust=1.0, adjust=None, n_points=200, alpha=0.35, color=None, colour=No, ...)",
+        "full_signature": "plt.geom_density(mapping=None, bw_adjust=1.0, adjust=None, n_points=200, alpha=0.35, color=None, colour=None, fill=None, outline=True, linewidth=None, label=None)",
+        "desc": "Create an additive Gaussian kernel density estimate (KDE) layer.",
+        "full_desc": "Create an additive Gaussian kernel density estimate (KDE) layer.\n\nComputes Silverman-bandwidth KDE curves per facet panel and color group and\ncompiles them cleanly through Plotato's pure-Rust Grammar engine.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "bw_adjust",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "adjust",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "n_points",
+            "type": "int",
+            "default": "200",
+            "desc": "Number of evaluation points along the smooth density curve."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "0.35",
+            "desc": "Shaded density fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "outline",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw a crisp outline curve along the KDE ridge."
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width for the KDE outline curve."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_density()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_histogram",
+        "symbol": "plt.geom_histogram",
+        "name": "geom_histogram",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_histogram(mapping=None, bins=0, binwidth=None, density=False, cumulative=False, alpha=None, color=N, ...)",
+        "full_signature": "plt.geom_histogram(mapping=None, bins=0, binwidth=None, density=False, cumulative=False, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "desc": "Create an additive histogram layer (`bins=0` selects auto bins).",
+        "full_desc": "Create an additive histogram layer (`bins=0` selects auto bins).",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "bins",
+            "type": "int",
+            "default": "0",
+            "desc": "Number of histogram bins (`0` uses Freedman-Diaconis / Sturges auto binning)."
+          },
+          {
+            "name": "binwidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit bin width in data units (used when `bins=0`)."
+          },
+          {
+            "name": "density",
+            "type": "bool",
+            "default": "False",
+            "desc": "Normalize histogram area to integrate to 1."
+          },
+          {
+            "name": "cumulative",
+            "type": "bool",
+            "default": "False",
+            "desc": "Plot cumulative counts or cumulative density."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Bar fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Bar outline color."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_histogram()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_hline",
+        "symbol": "plt.geom_hline",
+        "name": "geom_hline",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_hline(yintercept, color=None, colour=None, linewidth=None, linestyle=None, linetype=None, alpha, ...)",
+        "full_signature": "plt.geom_hline(yintercept, color=None, colour=None, linewidth=None, linestyle=None, linetype=None, alpha=None, label=None)",
+        "desc": "Create an additive horizontal reference line layer at `yintercept`.",
+        "full_desc": "Create an additive horizontal reference line layer at `yintercept`.",
+        "params": [
+          {
+            "name": "yintercept",
+            "type": "float | Sequence[float]",
+            "default": "",
+            "desc": "One or more y-axis reference positions."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Line stroke width in points."
+          },
+          {
+            "name": "linestyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
+          },
+          {
+            "name": "linetype",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Line opacity in `[0, 1]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_hline(yintercept)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_line",
+        "symbol": "plt.geom_line",
+        "name": "geom_line",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_line(mapping=None, linewidth=None, size=None, linestyle=None, linetype=None, marker=None, alph, ...)",
+        "full_signature": "plt.geom_line(mapping=None, linewidth=None, size=None, linestyle=None, linetype=None, marker=None, alpha=None, color=None, colour=None, sort_x=True, label=None)",
+        "desc": "Create an additive line layer for `ggplot(...) + geom_line(...)`.",
+        "full_desc": "Create an additive line layer for `ggplot(...) + geom_line(...)`.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linestyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
+          },
+          {
+            "name": "linetype",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "marker",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional vertex marker symbol."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Line opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "sort_x",
+            "type": "bool",
+            "default": "True",
+            "desc": "Sort observations by `x` before connecting segments (ggplot2 convention)."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_line()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_point",
+        "symbol": "plt.geom_point",
+        "name": "geom_point",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_point(mapping=None, size=None, marker=None, shape=None, alpha=None, color=None, colour=None, fi, ...)",
+        "full_signature": "plt.geom_point(mapping=None, size=None, marker=None, shape=None, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "desc": "Create an additive scatter/point layer for `ggplot(...) + geom_point(...)`.",
+        "full_desc": "Create an additive scatter/point layer for `ggplot(...) + geom_point(...)`.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "size",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Fixed marker area in square points."
+          },
+          {
+            "name": "marker",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Marker glyph ('o', 's', '^', 'D', '+', 'x', etc.)."
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Marker opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Marker outline color."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_point()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_ribbon",
+        "symbol": "plt.geom_ribbon",
+        "name": "geom_ribbon",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_ribbon(mapping=None, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "full_signature": "plt.geom_ribbon(mapping=None, alpha=None, color=None, colour=None, fill=None, edgecolor=None, label=None)",
+        "desc": "Create an additive shaded ribbon layer spanning `ymin` to `ymax`.",
+        "full_desc": "Create an additive shaded ribbon layer spanning `ymin` to `ymax`.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides (e.g. `aes(ymin=\"lo\", ymax=\"hi\")`)."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Ribbon fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Ribbon boundary outline color."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_ribbon()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_smooth",
+        "symbol": "plt.geom_smooth",
+        "name": "geom_smooth",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_smooth(mapping=None, method='ols', span=0.75, window=5, se=True, linewidth=None, alpha=None, col, ...)",
+        "full_signature": "plt.geom_smooth(mapping=None, method='ols', span=0.75, window=5, se=True, linewidth=None, alpha=None, color=None, colour=None, label=None)",
+        "desc": "Create an additive statistical trend smoother layer (`\"ols\"`, `\"loess\"`, or `\"rolling\"`).",
+        "full_desc": "Create an additive statistical trend smoother layer (`\"ols\"`, `\"loess\"`, or `\"rolling\"`).",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "method",
+            "type": "str",
+            "default": "'ols'",
+            "desc": "Smoothing estimator compiled natively in Rust."
+          },
+          {
+            "name": "span",
+            "type": "float",
+            "default": "0.75",
+            "desc": "Neighborhood fraction for LOESS smoothing."
+          },
+          {
+            "name": "window",
+            "type": "int",
+            "default": "5",
+            "desc": "Moving window size for rolling-mean smoothing."
+          },
+          {
+            "name": "se",
+            "type": "bool",
+            "default": "True",
+            "desc": "Shade a 95% confidence band around the fitted curve."
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Fitted line stroke width in points."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Confidence-band opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_smooth()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_violin",
+        "symbol": "plt.geom_violin",
+        "name": "geom_violin",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_violin(mapping=None, width=None, show_box=True, show_median=True, alpha=None, color=None, colour, ...)",
+        "full_signature": "plt.geom_violin(mapping=None, width=None, show_box=True, show_median=True, alpha=None, color=None, colour=None, fill=None, label=None)",
+        "desc": "Create an additive violin density distribution layer.",
+        "full_desc": "Create an additive violin density distribution layer.",
+        "params": [
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional per-layer aesthetic overrides."
+          },
+          {
+            "name": "width",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Violin width in category units."
+          },
+          {
+            "name": "show_box",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw an interior IQR box inside each violin."
+          },
+          {
+            "name": "show_median",
+            "type": "bool",
+            "default": "True",
+            "desc": "Highlight the median inside each violin."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Violin fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for ungrouped layers."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_violin()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-geom_vline",
+        "symbol": "plt.geom_vline",
+        "name": "geom_vline",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.geom_vline(xintercept, color=None, colour=None, linewidth=None, linestyle=None, linetype=None, alpha, ...)",
+        "full_signature": "plt.geom_vline(xintercept, color=None, colour=None, linewidth=None, linestyle=None, linetype=None, alpha=None, label=None)",
+        "desc": "Create an additive vertical reference line layer at `xintercept`.",
+        "full_desc": "Create an additive vertical reference line layer at `xintercept`.",
+        "params": [
+          {
+            "name": "xintercept",
+            "type": "float | Sequence[float]",
+            "default": "",
+            "desc": "One or more x-axis reference positions."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Line stroke width in points."
+          },
+          {
+            "name": "linestyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
+          },
+          {
+            "name": "linetype",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Line opacity in `[0, 1]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label."
+          }
+        ],
+        "returns": "GeomLayer Immutable layer object composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.geom_vline(xintercept)",
+        "icon": ""
+      },
+      {
         "slug": "plt-get_backend",
         "symbol": "plt.get_backend",
         "name": "get_backend",
@@ -9876,6 +11645,42 @@
         "params": [],
         "returns": "str",
         "example": "import plotato as plt\n\nmode = plt.get_show_mode()\nprint(\"Current show mode:\", mode)\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 1, 4])\nfig.savefig(\"show_mode_check.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-ggplot",
+        "symbol": "plt.ggplot",
+        "name": "ggplot",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.ggplot(data=None, mapping=None, **aes_kwargs)",
+        "full_signature": "plt.ggplot(data=None, mapping=None, **aes_kwargs)",
+        "desc": "Create an immutable Plotato Grammar object supporting additive `+` composition.",
+        "full_desc": "Create an immutable Plotato Grammar object supporting additive `+` composition.\n\nAccepts pandas DataFrames, Polars DataFrames, PyArrow Tables, DuckDB relations,\nNarwhals frames, xarray Datasets, and dicts of arrays, compiling directly down\nto Plotato's zero-copy pure-Rust Arrow Grammar (`plotato-grammar`).",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "None",
+            "desc": "Columnar tabular data source."
+          },
+          {
+            "name": "mapping",
+            "type": "Aes | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Plot-level aesthetic mapping created via `aes(...)`."
+          },
+          {
+            "name": "**aes_kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Grammar Immutable declarative plot object supporting `+ geom_*()`, `+ facet_*()`, `+ labs(...)`, `+ lims(...)`, `+ scale_*()`, `+ theme_plotato(...)`, `.render()`, `.save(...)`, and Jupyter SVG/PNG display.",
+        "example": "import plotato as plt\n\nresult = plt.ggplot()",
         "icon": ""
       },
       {
@@ -10413,6 +12218,78 @@
         "icon": "/generated/plot_types/kaplan_meier.svg"
       },
       {
+        "slug": "plt-labs",
+        "symbol": "plt.labs",
+        "name": "labs",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.labs(title=None, x=None, y=None, xlabel=None, ylabel=None, color=None, colour=None, fill=None, ...)",
+        "full_signature": "plt.labs(title=None, x=None, y=None, xlabel=None, ylabel=None, color=None, colour=None, fill=None, shape=None)",
+        "desc": "Configure figure title, axis labels, and legend/colorbar titles.",
+        "full_desc": "Configure figure title, axis labels, and legend/colorbar titles.",
+        "params": [
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Figure suptitle."
+          },
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "xlabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis label string."
+          },
+          {
+            "name": "ylabel",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis label string."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "colour",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fill",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shape",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Shape legend title."
+          }
+        ],
+        "returns": "Labs Immutable labels component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.labs()",
+        "icon": ""
+      },
+      {
         "slug": "plt-legend",
         "symbol": "plt.legend",
         "name": "legend",
@@ -10441,6 +12318,48 @@
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 100)\nfig, ax = plt.subplots()\nax.plot(x, np.sin(x), label=\"sin(x)\")\nax.plot(x, np.cos(x), label=\"cos(x)\")\nplt.legend(ax, loc=\"upper right\")",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "plt-lims",
+        "symbol": "plt.lims",
+        "name": "lims",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.lims(x=None, y=None, xlim=None, ylim=None)",
+        "full_signature": "plt.lims(x=None, y=None, xlim=None, ylim=None)",
+        "desc": "Set explicit x-axis and/or y-axis limits for `ggplot(...) + lims(...)`.",
+        "full_desc": "Set explicit x-axis and/or y-axis limits for `ggplot(...) + lims(...)`.",
+        "params": [
+          {
+            "name": "x",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "xlim",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "X-axis limits as (min, max)."
+          },
+          {
+            "name": "ylim",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Y-axis limits as (min, max)."
+          }
+        ],
+        "returns": "Lims Immutable axis-limits component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.lims()",
+        "icon": ""
       },
       {
         "slug": "plt-list_backends",
@@ -11994,6 +13913,60 @@
         "icon": ""
       },
       {
+        "slug": "plt-scale_color_cmap",
+        "symbol": "plt.scale_color_cmap",
+        "name": "scale_color_cmap",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "signature": "plt.scale_color_cmap(cmap=None, palette=None, colors=None, order=None, limits=None, discrete=None)",
+        "full_signature": "plt.scale_color_cmap(cmap=None, palette=None, colors=None, order=None, limits=None, discrete=None)",
+        "desc": "Configure a Plotato colormap or palette scale for `ggplot(...) + scale_color_cmap(...)`.",
+        "full_desc": "Configure a Plotato colormap or palette scale for `ggplot(...) + scale_color_cmap(...)`.",
+        "params": [
+          {
+            "name": "cmap",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Named Plotato colormap or color cycle (e.g. `\"Viridis\"`, `\"wada_terra\"`, `\"okabe_ito\"`)."
+          },
+          {
+            "name": "palette",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Alias for `cmap`."
+          },
+          {
+            "name": "colors",
+            "type": "Sequence[str] | None",
+            "default": "None",
+            "desc": "Explicit list of hex/CSS colors for categorical levels."
+          },
+          {
+            "name": "order",
+            "type": "Sequence[Any] | None",
+            "default": "None",
+            "desc": "Explicit categorical level ordering."
+          },
+          {
+            "name": "limits",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Explicit `(vmin, vmax)` bounds for continuous color scales."
+          },
+          {
+            "name": "discrete",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Force discrete or continuous color interpretation."
+          }
+        ],
+        "returns": "ScaleColorCmap Immutable color-scale component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.scale_color_cmap()",
+        "icon": ""
+      },
+      {
         "slug": "plt-scale_luminance",
         "symbol": "plt.scale_luminance",
         "name": "scale_luminance",
@@ -12063,6 +14036,66 @@
         ],
         "returns": "str",
         "example": "import plotato as plt\n\nbase = \"#2b8cbe\"\nmuted = plt.scale_saturation(base, scale=0.45, space=\"hcl\")\nfig, ax = plt.subplots()\nax.bar([0, 1], [3.2, 2.4], color=[base, muted])\nax.set_xticks([0, 1], [\"Original\", \"Desaturated\"])\nfig.savefig(\"scale_saturation.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-scale_x_log10",
+        "symbol": "plt.scale_x_log10",
+        "name": "scale_x_log10",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.scale_x_log10(base=10.0, limits=None)",
+        "full_signature": "plt.scale_x_log10(base=10.0, limits=None)",
+        "desc": "Configure a base-10 logarithmic x-axis scale for `ggplot(...) + scale_x_log10()`.",
+        "full_desc": "Configure a base-10 logarithmic x-axis scale for `ggplot(...) + scale_x_log10()`.",
+        "params": [
+          {
+            "name": "base",
+            "type": "float",
+            "default": "10.0",
+            "desc": "Logarithm base."
+          },
+          {
+            "name": "limits",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Optional x-axis limits."
+          }
+        ],
+        "returns": "ScaleAxis Immutable x-scale component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.scale_x_log10()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-scale_y_log10",
+        "symbol": "plt.scale_y_log10",
+        "name": "scale_y_log10",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.scale_y_log10(base=10.0, limits=None)",
+        "full_signature": "plt.scale_y_log10(base=10.0, limits=None)",
+        "desc": "Configure a base-10 logarithmic y-axis scale for `ggplot(...) + scale_y_log10()`.",
+        "full_desc": "Configure a base-10 logarithmic y-axis scale for `ggplot(...) + scale_y_log10()`.",
+        "params": [
+          {
+            "name": "base",
+            "type": "float",
+            "default": "10.0",
+            "desc": "Logarithm base."
+          },
+          {
+            "name": "limits",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Optional y-axis limits."
+          }
+        ],
+        "returns": "ScaleAxis Immutable y-scale component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.scale_y_log10()",
         "icon": ""
       },
       {
@@ -13804,6 +15837,84 @@
         "icon": "/generated/plot_types/table.svg"
       },
       {
+        "slug": "plt-theme_plotato",
+        "symbol": "plt.theme_plotato",
+        "name": "theme_plotato",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.theme_plotato(name=None, grid=None, figsize=None, refwidth=None, aspect=None, dpi=None, legend_loc=None, ...)",
+        "full_signature": "plt.theme_plotato(name=None, grid=None, figsize=None, refwidth=None, aspect=None, dpi=None, legend_loc=None, legend_position=None, show_legend=None, abc=None)",
+        "desc": "Configure Plotato theme, layout sizing, legend placement, and panel lettering.",
+        "full_desc": "Configure Plotato theme, layout sizing, legend placement, and panel lettering.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Built-in Plotato theme preset."
+          },
+          {
+            "name": "grid",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Enable or disable panel gridlines."
+          },
+          {
+            "name": "figsize",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Explicit figure `(width, height)` in inches."
+          },
+          {
+            "name": "refwidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Reference panel width in inches."
+          },
+          {
+            "name": "aspect",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Reference panel width/height aspect ratio."
+          },
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Output raster DPI."
+          },
+          {
+            "name": "legend_loc",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "legend_position",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "show_legend",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Explicitly show or hide unified figure legends and colorbars."
+          },
+          {
+            "name": "abc",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Automatic panel lettering format (e.g. `\"(a)\"`, `\"A.\"`)."
+          }
+        ],
+        "returns": "ThemePlotato Immutable theme component composable via `+`.",
+        "example": "import plotato as plt\n\nresult = plt.theme_plotato()",
+        "icon": ""
+      },
+      {
         "slug": "plt-to_hex",
         "symbol": "plt.to_hex",
         "name": "to_hex",
@@ -14627,6 +16738,23 @@
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.xarray_accessor()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-xarray_cf",
+        "symbol": "plt.xarray_cf",
+        "name": "xarray_cf",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.xarray_cf",
+        "full_signature": "plt.xarray_cf",
+        "desc": "CF-Conventions metadata extraction and 1-line climate plotting for xarray DataArrays.",
+        "full_desc": "CF-Conventions metadata extraction and 1-line climate plotting for xarray DataArrays.\n\nZero hard runtime dependency on `xarray` or `cftime`: works cleanly with real\n`xarray.DataArray` objects as well as lightweight duck-typed labeled arrays.\n\nProvides:\n- `CFMetadata`: immutable structured summary of detected CF coordinates, cyclic\n  longitude wrapping, clean publication labels, `grid_mapping` / EPSG / projection\n  hints, diverging field detection, and `cftime` calendar conversion.\n- `extract_cf_metadata(da, *, dataset=None)`: inspect a DataArray and extract\n  CF-Conventions metadata.\n- `cf_plot(da, ...)`: 1-line climate-scientist plotting helper that automatically\n  wires geographic projections, cyclic `[0, 360]` wrapping, coastlines, colorbar\n  labels with units, titles, diverging norms, and `cftime` axes (all overridable).",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.xarray_cf()",
         "icon": ""
       },
       {
@@ -38201,6 +40329,150 @@
         "icon": "/generated/plot_types/gene_track.svg"
       },
       {
+        "slug": "ax-geo_contour",
+        "symbol": "ax.geo_contour",
+        "name": "geo_contour",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_contour(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=, ...)",
+        "full_signature": "ax.geo_contour(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=None, colorbar_kw=None, **kwargs)",
+        "desc": "Draw geographic isoline contours with automatic xarray CF-Conventions mapping.",
+        "full_desc": "Draw geographic isoline contours with automatic xarray CF-Conventions mapping.\n\nAccepts either an `xarray.DataArray` (auto-detecting lon/lat, `[0, 360]`\ncyclic wrapping, colorbar label with units, coastlines on empty axes, and\ndiverging colormap/norm) or raw `(lon, lat, Z)` arrays.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "Any",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
+          {
+            "name": "dataset",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional parent Dataset for resolving external CF `grid_mapping` variables."
+          },
+          {
+            "name": "cyclic_wrap",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Override automatic cyclic longitude seam wrapping."
+          },
+          {
+            "name": "coast",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Draw Natural Earth coastlines (defaults to `True` on a fresh axes)."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axes title overriding CF `long_name` / `standard_name`."
+          },
+          {
+            "name": "autoformat",
+            "type": "bool",
+            "default": "True",
+            "desc": "Apply CF-inferred labels, title, and diverging colormap/bounds."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach a colorbar (e.g. `\"b\"`, `\"r\"`, or `True`)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `colorbar(...)`."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Contour handle with `cbar_label` populated from CF metadata.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_contour()\nfig.save(\"geo_contour.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-geo_contourf",
+        "symbol": "ax.geo_contourf",
+        "name": "geo_contourf",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_contourf(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=, ...)",
+        "full_signature": "ax.geo_contourf(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=None, colorbar_kw=None, **kwargs)",
+        "desc": "Draw filled geographic contours with automatic xarray CF-Conventions mapping.",
+        "full_desc": "Draw filled geographic contours with automatic xarray CF-Conventions mapping.\n\nAccepts either an `xarray.DataArray` (auto-detecting lon/lat, `[0, 360]`\ncyclic wrapping, coastlines, colorbar label with units, title, and\ndiverging colormap/norm) or raw `(lon, lat, Z)` arrays. Switches a\nnon-geographic axes to a map projection automatically.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "Any",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
+          {
+            "name": "dataset",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional parent Dataset for resolving external CF `grid_mapping` variables."
+          },
+          {
+            "name": "cyclic_wrap",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Override automatic cyclic longitude seam wrapping."
+          },
+          {
+            "name": "coast",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Draw Natural Earth coastlines (defaults to `True` for CF DataArrays)."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axes title overriding CF `long_name` / `standard_name`."
+          },
+          {
+            "name": "autoformat",
+            "type": "bool",
+            "default": "True",
+            "desc": "Apply CF-inferred labels, title, and diverging colormap/bounds."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach a colorbar (e.g. `\"b\"`, `\"r\"`, or `True`)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `colorbar(...)`."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Discrete contour handle with `cbar_label` populated from CF metadata.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_contourf()\nfig.save(\"geo_contourf.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-geo_imshow",
         "symbol": "ax.geo_imshow",
         "name": "geo_imshow",
@@ -38612,6 +40884,78 @@
         ],
         "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_mesh(cell_vertices)\nfig.save(\"geo_mesh.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-geo_pcolormesh",
+        "symbol": "ax.geo_pcolormesh",
+        "name": "geo_pcolormesh",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_pcolormesh(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=, ...)",
+        "full_signature": "ax.geo_pcolormesh(*args, dataset=None, cyclic_wrap=None, coast=None, title=None, autoformat=True, colorbar=None, colorbar_kw=None, **kwargs)",
+        "desc": "Draw a geographic pseudocolor mesh with automatic xarray CF-Conventions mapping.",
+        "full_desc": "Draw a geographic pseudocolor mesh with automatic xarray CF-Conventions mapping.\n\nAccepts either an `xarray.DataArray` (rectilinear or 2D curvilinear lon/lat,\nauto-detecting `[0, 360]` cyclic wrapping, coastlines, colorbar label with\nunits, title, and diverging colormap/norm) or raw `(lon, lat, Z)` arrays.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "Any",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
+          {
+            "name": "dataset",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional parent Dataset for resolving external CF `grid_mapping` variables."
+          },
+          {
+            "name": "cyclic_wrap",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Override automatic cyclic longitude seam wrapping."
+          },
+          {
+            "name": "coast",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Draw Natural Earth coastlines (defaults to `True` for CF DataArrays)."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit axes title overriding CF `long_name` / `standard_name`."
+          },
+          {
+            "name": "autoformat",
+            "type": "bool",
+            "default": "True",
+            "desc": "Apply CF-inferred labels, title, and diverging colormap/bounds."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach a colorbar (e.g. `\"b\"`, `\"r\"`, or `True`)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments passed to `colorbar(...)`."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle with `cbar_label` populated from CF metadata.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_pcolormesh()\nfig.save(\"geo_pcolormesh.svg\")",
         "icon": ""
       },
       {
