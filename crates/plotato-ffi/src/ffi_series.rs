@@ -19,7 +19,7 @@ pub unsafe extern "C" fn plotato_add_line(
     linewidth: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!("linewidth must be finite, got {linewidth}"));
         }
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn plotato_add_line_styled(
     opts: *const PlotatoLineOpts,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!("linewidth must be finite, got {linewidth}"));
         }
@@ -177,7 +177,7 @@ pub unsafe extern "C" fn plotato_add_scatter(
     color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !size.is_finite() {
             return Err(format!("scatter size must be finite, got {size}"));
         }
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn plotato_add_scatter_styled(
     opts: *const PlotatoScatterOpts,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !size.is_finite() {
             return Err(format!("scatter size must be finite, got {size}"));
         }
@@ -334,7 +334,7 @@ pub unsafe extern "C" fn plotato_add_bar(
     color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !width.is_finite() {
             return Err(format!("bar width must be finite, got {width}"));
         }
@@ -392,7 +392,7 @@ pub unsafe extern "C" fn plotato_add_bar_styled(
     opts: *const PlotatoBarOpts,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !width.is_finite() {
             return Err(format!("bar width must be finite, got {width}"));
         }
@@ -471,7 +471,7 @@ pub unsafe extern "C" fn plotato_add_heatmap(
     cmap: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if nrows == 0 || ncols == 0 {
             return Err(format!(
                 "heatmap nrows ({nrows}) and ncols ({ncols}) must be >= 1"
@@ -529,7 +529,7 @@ pub unsafe extern "C" fn plotato_add_heatmap_styled(
     opts: *const PlotatoHeatmapOpts,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if nrows == 0 || ncols == 0 {
             return Err(format!(
                 "heatmap nrows ({nrows}) and ncols ({ncols}) must be >= 1"
@@ -615,7 +615,7 @@ pub unsafe extern "C" fn plotato_add_hist(
     color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let vals = unsafe { copy_f64_slice(values, n, "values") }?;
         let lbl = unsafe { cstr_nonempty(label, "label") }?;
         let col_str = unsafe { cstr_nonempty(color, "color") }?;
@@ -668,7 +668,7 @@ pub unsafe extern "C" fn plotato_add_errorbar(
     linewidth: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!(
                 "errorbar linewidth must be finite, got {linewidth}"
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn plotato_add_fill_between(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let resolved_alpha = parse_opt_alpha(alpha, 0.35)?;
         let xs = unsafe { copy_f64_slice(x, n, "x") }?;
         let y1s = unsafe { copy_f64_slice(y1, n, "y1") }?;
@@ -806,7 +806,7 @@ pub unsafe extern "C" fn plotato_add_contour(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if nrows == 0 || ncols == 0 {
             return Err(format!(
                 "contour nrows ({nrows}) and ncols ({ncols}) must be >= 1"
@@ -882,7 +882,7 @@ pub unsafe extern "C" fn plotato_set_ternary(
     rlabel: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !scale.is_finite() {
             return Err(format!("ternary scale must be finite, got {scale}"));
         }
@@ -925,7 +925,7 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
     size: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !size.is_finite() {
             return Err(format!("ternary scatter size must be finite, got {size}"));
         }
@@ -993,7 +993,7 @@ pub unsafe extern "C" fn plotato_add_card(
     accent: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !x.is_finite() || !y.is_finite() || !w.is_finite() || !h.is_finite() {
             return Err("card coordinates and dimensions must be finite".to_string());
         }
@@ -1041,7 +1041,7 @@ pub unsafe extern "C" fn plotato_add_beeswarm(
     horizontal: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !max_width.is_finite() {
             return Err(format!("invalid max_width: {max_width}"));
         }
@@ -1105,7 +1105,7 @@ pub unsafe extern "C" fn plotato_add_grouped_boxplot(
     horizontal: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !group_width.is_finite() {
             return Err(format!("invalid group_width: {group_width}"));
         }
@@ -1179,7 +1179,7 @@ pub unsafe extern "C" fn plotato_add_grouped_violin(
     horizontal: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !group_width.is_finite() {
             return Err(format!("invalid group_width: {group_width}"));
         }
@@ -1256,7 +1256,7 @@ pub unsafe extern "C" fn plotato_add_raincloud(
     show_rain: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !width.is_finite() {
             return Err(format!("invalid raincloud width: {width}"));
         }
@@ -1319,7 +1319,7 @@ pub unsafe extern "C" fn plotato_add_ridgeline(
     cmap: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !overlap.is_finite() {
             return Err(format!("invalid ridgeline overlap: {overlap}"));
         }

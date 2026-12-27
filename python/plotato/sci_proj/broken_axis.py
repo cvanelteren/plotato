@@ -527,40 +527,7 @@ def _compute_inset_rects(
     return rects, col_widths, row_heights
 
 
-def _find_ax_spec_by_id(
-    spec_doc: Mapping[str, Any], ax_id: int
-) -> dict[str, Any] | None:
-    def _walk(node: Any) -> dict[str, Any] | None:
-        if not isinstance(node, dict):
-            return None
-        if node.get("id") == ax_id:
-            return node
-        for key in ("twin_x", "twin_y"):
-            if node.get(key) is not None:
-                found = _walk(node[key])
-                if found is not None:
-                    return found
-        for twin in node.get("extra_twins") or ():
-            found = _walk(twin)
-            if found is not None:
-                return found
-        for panel in node.get("panels") or ():
-            if isinstance(panel, dict):
-                found = _walk(panel.get("axes"))
-                if found is not None:
-                    return found
-        for inset in node.get("insets") or ():
-            if isinstance(inset, dict):
-                found = _walk(inset.get("axes"))
-                if found is not None:
-                    return found
-        return None
-
-    for ax_d in spec_doc.get("axes") or ():
-        found = _walk(ax_d)
-        if found is not None:
-            return found
-    return None
+from .._spec_tree import find_axes_spec as _find_ax_spec_by_id
 
 
 def _apply_despine_to_grid(axs: AxesGrid, despine: bool | None) -> None:

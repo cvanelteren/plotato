@@ -856,6 +856,7 @@ class _AxesGuidesMixin:
 
         twin = Axes(self._figure, self._handle, twin_id)
         twin._is_twin_x = True
+        self._twins.append(twin)
         if kwargs:
             fmt_kw = _prefix_alt_kwargs(kwargs, "y")
             if fmt_kw:
@@ -1066,6 +1067,7 @@ class _AxesGuidesMixin:
 
         twin = Axes(self._figure, self._handle, twin_id)
         twin._is_twin_y = True
+        self._twins.append(twin)
         if kwargs:
             fmt_kw = _prefix_alt_kwargs(kwargs, "x")
             if fmt_kw:

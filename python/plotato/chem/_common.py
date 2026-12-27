@@ -178,30 +178,7 @@ def finish_axes_plot(
         notify()
 
 
-def find_axes_spec(spec_doc: dict[str, Any], axes_id: int) -> dict[str, Any] | None:
-    """Locate the serialized ``AxesSpec`` dict for ``axes_id`` inside ``spec_doc``."""
-
-    def _walk(node: Any) -> dict[str, Any] | None:
-        if not isinstance(node, dict):
-            return None
-        if node.get("id") == axes_id:
-            return node
-        children = [node.get("twin_x"), node.get("twin_y")]
-        for k in ("extra_twins", "secondary_axes"):
-            children.extend(node.get(k) or ())
-        for k in ("panels", "insets"):
-            children.extend(
-                w.get("axes") for w in (node.get(k) or ()) if isinstance(w, dict)
-            )
-        for child in children:
-            if (found := _walk(child)) is not None:
-                return found
-        return None
-
-    for item in spec_doc.get("axes") or ():
-        if (found := _walk(item)) is not None:
-            return found
-    return None
+from .._spec_tree import find_axes_spec
 
 
 def mutate_axes_spec(

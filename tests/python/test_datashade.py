@@ -10,24 +10,7 @@ import time
 import numpy as np
 import plotato as plt
 import pytest
-
-
-def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
-    """Decode RGBA8 PNG bytes into an (H, W, 4) uint8 NumPy array."""
-    try:
-        from PIL import Image
-
-        return np.asarray(Image.open(io.BytesIO(png_bytes)).convert("RGBA"))
-    except ImportError:
-        import matplotlib.image as mpimg
-
-        arr = mpimg.imread(io.BytesIO(png_bytes), format="png")
-        if arr.dtype.kind == "f":
-            arr = np.clip(np.round(arr * 255.0), 0, 255).astype(np.uint8)
-        if arr.shape[2] == 3:
-            alpha = np.full(arr.shape[:2] + (1,), 255, dtype=np.uint8)
-            arr = np.concatenate([arr, alpha], axis=2)
-        return arr
+from _helpers import _decode_png_rgba
 
 
 def _count_colored_pixels(

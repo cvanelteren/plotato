@@ -13,6 +13,9 @@ from plotato.chem import EnergyBracket, EnergyPathway, EnergyState, energy_diagr
 _FORBIDDEN_DOTS = ("\u00b7", "\u2022", "\u25cf")
 
 
+from _helpers import assert_all_backends as _base_assert_all_backends
+
+
 def _assert_all_backends(
     fig: plt.Figure,
     *,
@@ -20,30 +23,13 @@ def _assert_all_backends(
     check_wgpu_png: bool = False,
 ) -> tuple[str, bytes, bytes]:
     """Render ``fig`` across SVG, PDF, and PNG and assert valid output."""
-    svg = fig.to_svg()
-    assert isinstance(svg, str)
-    assert "<svg" in svg
-    assert "</svg>" in svg
-    for needle in expected_svg_substrings:
-        assert needle in svg, f"Expected {needle!r} in SVG output"
+    svg, pdf, png_cpu = _base_assert_all_backends(
+        fig,
+        expected_svg_substrings=expected_svg_substrings,
+        check_wgpu_png=check_wgpu_png,
+    )
     for dot in _FORBIDDEN_DOTS:
         assert dot not in svg, f"Forbidden dot {dot!r} found in SVG output"
-
-    pdf = fig.to_pdf()
-    assert isinstance(pdf, (bytes, bytearray))
-    assert pdf.startswith(b"%PDF-")
-    assert len(pdf) > 500
-
-    png_cpu = fig.to_png(dpi=96.0, backend="cpu")
-    assert isinstance(png_cpu, (bytes, bytearray))
-    assert png_cpu.startswith(b"\x89PNG\r\n\x1a\n")
-    assert len(png_cpu) > 500
-
-    if check_wgpu_png:
-        png_default = fig.to_png(dpi=96.0)
-        assert png_default.startswith(b"\x89PNG\r\n\x1a\n")
-        assert len(png_default) > 500
-
     return svg, pdf, png_cpu
 
 

@@ -12,14 +12,7 @@ import pytest
 
 import plotato as mp
 from plotato.figure import _GEO_PROJECTION_ALIASES
-
-
-def _assert_valid_svg(svg: str) -> ET.Element:
-    assert isinstance(svg, str)
-    assert svg.startswith("<svg ")
-    root = ET.fromstring(svg)
-    assert root.tag.endswith("svg")
-    return root
+from _helpers import _assert_valid_svg
 
 
 def _has_native_scale(scale_name: str) -> bool:

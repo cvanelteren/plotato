@@ -25,12 +25,6 @@ GOLD = "#ffcc00"
 _ELEM_RE = re.compile(r"<([a-zA-Z]+)\b([^>]*)>([^<]*)")
 
 
-@pytest.fixture(autouse=True)
-def _isolated_rc():
-    with plt.rc.context():
-        yield
-
-
 def _svg_part(html: str) -> str:
     start = html.index("<svg")
     return html[start : html.index("</svg>", start)]

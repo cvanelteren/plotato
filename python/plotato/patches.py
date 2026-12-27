@@ -2567,78 +2567,11 @@ def _scale_inverse_scalar(t: float, scale_spec: Any) -> float:
     return t
 
 
-def _find_axes_spec_and_host(
-    spec_doc: dict[str, Any], axes_id: int
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-    """Locate `(ax_spec, host_spec, twin_kind)` for `axes_id` in a `FigureSpec` JSON dict."""
-
-    def _walk(
-        entry: Any,
-        host: dict[str, Any] | None = None,
-        tkind: str | None = None,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-        if not isinstance(entry, dict):
-            return (None, None, None)
-        if int(entry.get("id", -1)) == axes_id:
-            return (entry, host, tkind)
-        for tw_key, kind_name in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
-            tw = entry.get(tw_key)
-            if isinstance(tw, dict):
-                found = _walk(tw, entry, kind_name)
-                if found[0] is not None:
-                    return found
-        for tw in entry.get("extra_twins") or ():
-            if isinstance(tw, dict):
-                found = _walk(tw, entry, "TwinX")
-                if found[0] is not None:
-                    return found
-        for container_key in ("panels", "insets"):
-            for wrapper in entry.get(container_key) or ():
-                if isinstance(wrapper, dict):
-                    found = _walk(wrapper.get("axes"), None, None)
-                    if found[0] is not None:
-                        return found
-        return (None, None, None)
-
-    for ax_item in spec_doc.get("axes") or ():
-        found = _walk(ax_item, None, None)
-        if found[0] is not None:
-            return found
-    return (None, None, None)
-
-
-def _find_axes_layout_with_host(
-    layout_doc: dict[str, Any], axes_id: int
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-    """Locate `(ax_layout, host_layout, twin_kind)` for `axes_id` in a `LayoutResult` JSON dict."""
-
-    def _walk(
-        entry: Any,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-        if not isinstance(entry, dict):
-            return (None, None, None)
-        if int(entry.get("axes_id", -1)) == axes_id:
-            return (entry, None, None)
-        for tw_key, kind_name in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
-            tw = entry.get(tw_key)
-            if isinstance(tw, dict) and int(tw.get("axes_id", -1)) == axes_id:
-                return (tw, entry, tw.get("kind") or kind_name)
-        for tw in entry.get("extra_twins") or ():
-            if isinstance(tw, dict) and int(tw.get("axes_id", -1)) == axes_id:
-                return (tw, entry, tw.get("kind") or "TwinX")
-        for container_key in ("panels", "insets"):
-            for wrapper in entry.get(container_key) or ():
-                if isinstance(wrapper, dict):
-                    found = _walk(wrapper.get("axes"))
-                    if found[0] is not None:
-                        return found
-        return (None, None, None)
-
-    for ax_item in layout_doc.get("axes") or ():
-        found = _walk(ax_item)
-        if found[0] is not None:
-            return found
-    return (None, None, None)
+from ._spec_tree import (
+    find_axes_layout_with_host as _find_axes_layout_with_host,
+    find_axes_spec_with_host as _find_axes_spec_and_host,
+    iter_live_axes as _iter_live_axes,
+)
 
 
 def _extract_cartesian_transform_state(
@@ -3017,41 +2950,28 @@ def _collect_live_figure_axes(fig: Any) -> list[Any]:
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:
         return []
-    live: list[Any] = []
-    seen: set[int] = set()
-
-    def _visit(ax_obj: Any) -> None:
-        if ax_obj is None or id(ax_obj) in seen:
-            return
-        if getattr(ax_obj, "_handle", None) is not fig_handle:
-            return
-        seen.add(id(ax_obj))
-        live.append(ax_obj)
-        for child_attr in ("_insets", "_panels", "_twins", "_extra_twins"):
-            children = getattr(ax_obj, child_attr, None)
-            if isinstance(children, (list, tuple)):
-                for ch in children:
-                    _visit(ch)
-
-    for a in getattr(fig, "_axes", ()) or ():
-        _visit(a)
     for attr, rec_attr in (
         ("_fancy_arrow_axes", "_fancy_arrows"),
         ("_transformed_patch_axes", "_transformed_patches"),
     ):
         tracked = getattr(fig, attr, None)
         if isinstance(tracked, list):
-            kept: list[Any] = []
-            for a in tracked:
-                if (
-                    getattr(a, "_handle", None) is fig_handle
+            setattr(
+                fig,
+                attr,
+                [
+                    a
+                    for a in tracked
+                    if getattr(a, "_handle", None) is fig_handle
                     and getattr(a, "_figure", None) is fig
                     and getattr(a, rec_attr, None)
-                ):
-                    kept.append(a)
-                    _visit(a)
-            setattr(fig, attr, kept)
-    return live
+                ],
+            )
+    return _iter_live_axes(
+        fig,
+        extra_fig_attrs=("_fancy_arrow_axes", "_transformed_patch_axes"),
+        match_handle=True,
+    )
 
 
 def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:

@@ -28,6 +28,7 @@ from plotato.patches import (
     Polygon,
     Rectangle,
 )
+from _helpers import _pdf_bytes_to_rgb
 
 
 def _has_pdf_rasterizer() -> bool:
@@ -41,44 +42,6 @@ def _has_pdf_rasterizer() -> bool:
 
 def _png_bytes_to_rgb(png_bytes: bytes) -> np.ndarray:
     return np.asarray(Image.open(io.BytesIO(png_bytes)).convert("RGB"))
-
-
-def _pdf_bytes_to_rgb(pdf_bytes: bytes, dpi: int = 144) -> np.ndarray:
-    """Rasterize the first page of `pdf_bytes` to an RGB numpy array via PyMuPDF or Poppler `pdftoppm`."""
-    try:
-        import fitz  # type: ignore[import-untyped]
-
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        try:
-            page = doc[0]
-            mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
-            pix = page.get_pixmap(matrix=mat, alpha=False)
-            return (
-                np.frombuffer(pix.samples, dtype=np.uint8)
-                .reshape(pix.height, pix.width, 3)
-                .copy()
-            )
-        finally:
-            doc.close()
-    except ImportError:
-        with tempfile.TemporaryDirectory() as td:
-            pdf_path = Path(td) / "out.pdf"
-            prefix = Path(td) / "page"
-            pdf_path.write_bytes(pdf_bytes)
-            subprocess.run(
-                [
-                    "pdftoppm",
-                    "-png",
-                    "-r",
-                    str(dpi),
-                    "-singlefile",
-                    str(pdf_path),
-                    str(prefix),
-                ],
-                check=True,
-                capture_output=True,
-            )
-            return np.asarray(Image.open(prefix.with_suffix(".png")).convert("RGB"))
 
 
 def _render_all_raster_backends(

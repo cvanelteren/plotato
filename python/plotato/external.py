@@ -27,25 +27,7 @@ def _import_matplotlib() -> tuple[Any, Any, Any]:
     return mpl, MplFigure, FigureCanvasAgg
 
 
-def _find_axes_layout(layout: dict[str, Any], axes_id: int) -> dict[str, Any] | None:
-    def _search(ax_layout: dict[str, Any]) -> dict[str, Any] | None:
-        if int(ax_layout.get("axes_id", -1)) == axes_id:
-            return ax_layout
-        for panel in ax_layout.get("panels", ()):
-            found = _search(panel["axes"])
-            if found is not None:
-                return found
-        for inset in ax_layout.get("insets", ()):
-            found = _search(inset["axes"])
-            if found is not None:
-                return found
-        return None
-
-    for ax_layout in layout.get("axes", ()):
-        found = _search(ax_layout)
-        if found is not None:
-            return found
-    return None
+from ._spec_tree import find_axes_layout as _find_axes_layout
 
 
 def _slot_box_pt(
