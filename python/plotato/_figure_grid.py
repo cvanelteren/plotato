@@ -85,7 +85,7 @@ def _default_proj_aspect(proj_item: Any) -> float:
     return 1.0
 
 
-class _ProjMixin:
+class Proj:
     """Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."""
 
     def __init__(self, name: str | Proj, **kwargs: Any) -> None:
@@ -115,7 +115,7 @@ class _ProjMixin:
         return f"Proj({self.name!r})"
 
 
-class _AxesGridMixin:
+class AxesGrid:
     """1D, 2D, and mosaic indexable container of `Axes` with broadcast `.format(...)` support."""
 
     def __init__(
@@ -3583,10 +3583,4 @@ def adjust_text(
     return ax.adjust_text(x, y, labels, **kwargs)
 
 
-# Placeholders replaced by `plotato.figure` upon initialization.
-if TYPE_CHECKING:
-    from .figure import AxesGrid, Proj, SubplotGrid
-else:
-    Proj: Any = _ProjMixin
-    AxesGrid: Any = _AxesGridMixin
-    SubplotGrid: Any = _AxesGridMixin
+SubplotGrid = AxesGrid
