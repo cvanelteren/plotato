@@ -14,6 +14,7 @@ import pandas as pd
 import plotato as plt
 import plotato.bio as bio
 import pytest
+from _helpers import _assert_valid_pdf, _assert_valid_png
 
 _FORBIDDEN_DOTS = ("\u00b7", "\u2022", "\u25cf")  # ·, •, ●
 
@@ -47,21 +48,6 @@ def _collect_spec_texts(node: Any) -> list[str]:
         for item in node:
             texts.extend(_collect_spec_texts(item))
     return texts
-
-
-def _assert_valid_png(data: bytes) -> None:
-    assert data[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(data) > 512
-    # PNG IHDR chunk starts at byte 8: length(4), b"IHDR"(4), width(4), height(4)
-    assert data[12:16] == b"IHDR"
-    width, height = struct.unpack(">II", data[16:24])
-    assert width > 0 and height > 0
-
-
-def _assert_valid_pdf(data: bytes) -> None:
-    assert data.startswith(b"%PDF-")
-    assert len(data) > 512
-    assert b"%%EOF" in data[-128:]
 
 
 # ---------------------------------------------------------------------------

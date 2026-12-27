@@ -20,27 +20,7 @@ from plotato.sci_proj import (
     y_to_gamma,
     z_to_gamma,
 )
-
-
-def _assert_valid_svg(svg: str, *, expected_tokens: tuple[str, ...] = ()) -> None:
-    assert isinstance(svg, str)
-    assert "<svg" in svg
-    assert "</svg>" in svg
-    assert len(svg) > 500
-    for token in expected_tokens:
-        assert token in svg
-
-
-def _assert_valid_pdf(pdf_bytes: bytes) -> None:
-    assert isinstance(pdf_bytes, (bytes, bytearray))
-    assert pdf_bytes.startswith(b"%PDF-")
-    assert len(pdf_bytes) > 500
-
-
-def _assert_valid_png(png_bytes: bytes) -> None:
-    assert isinstance(png_bytes, (bytes, bytearray))
-    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-    assert len(png_bytes) > 500
+from _helpers import _assert_valid_pdf, _assert_valid_png, _assert_valid_svg
 
 
 def test_smith_math_transforms_roundtrip_duality_and_edge_cases() -> None:

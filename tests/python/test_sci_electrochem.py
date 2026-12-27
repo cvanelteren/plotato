@@ -10,28 +10,12 @@ import pytest
 
 import plotato as plt
 from plotato.chem import arrhenius, bode, cyclic_voltammetry, nyquist
+from _helpers import _assert_all_backends
 
 GAS_CONSTANT_R = 8.314_462_618_153_24
 BOLTZMANN_KB = 1.380_649e-23
 PLANCK_H = 6.626_070_15e-34
 KELVIN_OFFSET = 273.15
-
-
-def _assert_all_backends(
-    fig: plt.Figure, expected_svg_substrings: tuple[str, ...] = ()
-) -> None:
-    """Render a figure to SVG, PDF, and PNG and assert valid output."""
-    svg = fig.to_svg()
-    pdf = fig.to_pdf()
-    png = fig.to_png(dpi=96.0, backend="cpu")
-
-    assert "<svg" in svg and "</svg>" in svg
-    for snippet in expected_svg_substrings:
-        assert snippet in svg
-    assert pdf.startswith(b"%PDF-")
-    assert len(pdf) > 200
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(png) > 200
 
 
 def _synthetic_cv(

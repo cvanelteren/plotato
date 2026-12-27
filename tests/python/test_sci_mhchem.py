@@ -16,6 +16,7 @@ import plotato as plt
 import pytest
 from plotato import Figure
 from plotato.chem import ce, format_chem
+from _helpers import _assert_valid_pdf, _assert_valid_svg, _decode_png_rgba
 
 _CIRCULAR_DOTS = ("\u00b7", "\u2022", "\u25cf")
 
@@ -23,58 +24,6 @@ _CIRCULAR_DOTS = ("\u00b7", "\u2022", "\u25cf")
 def _assert_no_circular_dots(text: str) -> None:
     for dot in _CIRCULAR_DOTS:
         assert dot not in text, f"unexpected circular dot {dot!r} in {text!r}"
-
-
-def _assert_valid_svg(svg: str) -> ET.Element:
-    assert isinstance(svg, str)
-    assert "<svg" in svg and "</svg>" in svg
-    start = svg.index("<svg")
-    root = ET.fromstring(svg[start:])
-    assert root.tag.endswith("svg")
-    return root
-
-
-def _assert_valid_pdf(pdf_bytes: bytes, min_bytes: int = 1024) -> None:
-    assert isinstance(pdf_bytes, (bytes, bytearray))
-    assert len(pdf_bytes) > min_bytes, f"PDF too small: {len(pdf_bytes)} bytes"
-    assert pdf_bytes.startswith(b"%PDF-"), "PDF missing %PDF- header"
-    assert b"%%EOF" in pdf_bytes[-64:], "PDF missing %%EOF trailer"
-
-
-def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
-    """Validate PNG signature/IHDR and decode to an ``(H, W, 4)`` uint8 array."""
-    assert isinstance(png_bytes, (bytes, bytearray))
-    assert len(png_bytes) > 200
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-    ihdr_len = struct.unpack(">I", png_bytes[8:12])[0]
-    assert ihdr_len == 13
-    assert png_bytes[12:16] == b"IHDR"
-    width, height, bit_depth, color_type = struct.unpack(">IIBB", png_bytes[16:26])
-    assert width > 0 and height > 0
-    assert bit_depth == 8
-
-    try:
-        from PIL import Image
-
-        with Image.open(io.BytesIO(png_bytes)) as im:
-            rgba = np.asarray(im.convert("RGBA"), dtype=np.uint8)
-            assert rgba.shape == (height, width, 4)
-            return rgba
-    except ImportError:
-        assert color_type == 6
-        idat_parts = []
-        pos = 8
-        while pos < len(png_bytes):
-            chunk_len = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
-            chunk_type = png_bytes[pos + 4 : pos + 8]
-            chunk_data = png_bytes[pos + 8 : pos + 8 + chunk_len]
-            pos += 12 + chunk_len
-            if chunk_type == b"IDAT":
-                idat_parts.append(chunk_data)
-        raw = zlib.decompress(b"".join(idat_parts))
-        stride = width * 4 + 1
-        arr = np.frombuffer(raw, dtype=np.uint8).reshape(height, stride)
-        return arr[:, 1:].reshape(height, width, 4)
 
 
 def _extract_svg_text_content(svg: str) -> str:

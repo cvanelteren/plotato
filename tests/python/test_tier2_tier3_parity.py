@@ -11,15 +11,7 @@ import numpy as np
 import pytest
 
 import plotato as mp
-
-
-def _assert_all_backends(fig: mp.Figure) -> None:
-    svg = fig.to_svg()
-    assert svg.startswith("<svg") and svg.rstrip().endswith("</svg>")
-    pdf = fig.to_pdf()
-    assert pdf.startswith(b"%PDF-")
-    png = fig.to_png(dpi=96)
-    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+from _helpers import _assert_all_backends
 
 
 @pytest.mark.parametrize(

@@ -17,64 +17,7 @@ import pytest
 
 import plotato as mp
 from plotato import Axes, AxesGrid, Figure
-
-
-def _assert_valid_svg(svg: str) -> ET.Element:
-    assert isinstance(svg, str)
-    assert svg.startswith("<svg ")
-    root = ET.fromstring(svg)
-    assert root.tag.endswith("svg")
-    return root
-
-
-def _assert_valid_pdf(pdf: bytes, min_bytes: int = 1024) -> None:
-    assert isinstance(pdf, bytes)
-    assert len(pdf) > min_bytes, f"PDF too small: {len(pdf)} bytes"
-    assert pdf.startswith(b"%PDF-"), "PDF missing %PDF- header"
-    assert b"%%EOF" in pdf[-64:], "PDF missing %%EOF trailer"
-
-
-def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
-    """Validate PNG signature/chunks and decode to an (H, W, 4) uint8 array."""
-    assert isinstance(png_bytes, bytes)
-    assert len(png_bytes) > 100
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n", (
-        "PNG missing standard 8-byte signature"
-    )
-    # Verify IHDR chunk header
-    ihdr_len = struct.unpack(">I", png_bytes[8:12])[0]
-    assert ihdr_len == 13
-    assert png_bytes[12:16] == b"IHDR"
-    width, height, bit_depth, color_type = struct.unpack(">IIBB", png_bytes[16:26])
-    assert width > 0 and height > 0
-    assert bit_depth == 8
-
-    try:
-        from PIL import Image
-
-        with Image.open(io.BytesIO(png_bytes)) as im:
-            rgba = np.asarray(im.convert("RGBA"), dtype=np.uint8)
-            assert rgba.shape == (height, width, 4)
-            return rgba
-    except ImportError:
-        # Pure-stdlib PNG zlib validation fallback for RGBA (color_type == 6)
-        assert color_type == 6
-        idat_parts = []
-        pos = 8
-        while pos < len(png_bytes):
-            chunk_len = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
-            chunk_type = png_bytes[pos + 4 : pos + 8]
-            chunk_data = png_bytes[pos + 8 : pos + 8 + chunk_len]
-            pos += 12 + chunk_len
-            if chunk_type == b"IDAT":
-                idat_parts.append(chunk_data)
-            elif chunk_type == b"IEND":
-                break
-        raw = zlib.decompress(b"".join(idat_parts))
-        stride = 1 + width * 4
-        assert len(raw) == height * stride
-        arr = np.frombuffer(raw, dtype=np.uint8).reshape(height, stride)[:, 1:]
-        return arr.reshape(height, width, 4)
+from _helpers import _assert_valid_pdf, _assert_valid_svg, _decode_png_rgba
 
 
 def _assert_valid_html(html: str) -> dict:

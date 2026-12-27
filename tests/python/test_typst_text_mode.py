@@ -11,13 +11,7 @@ import numpy as np
 import pytest
 
 import plotato as plt
-
-
-@pytest.fixture(autouse=True)
-def _reset_rc():
-    plt.rc.reset()
-    yield
-    plt.rc.reset()
+from _helpers import _decode_png_rgba
 
 
 def _has_typst() -> bool:
@@ -53,14 +47,6 @@ def _pixel_bbox(mask: np.ndarray) -> tuple[int, int, int, int]:
     ys, xs = np.nonzero(mask)
     assert len(xs) > 0, "expected non-empty pixel mask"
     return int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
-
-
-def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
-    from PIL import Image
-    import io
-
-    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
-    return np.asarray(img)
 
 
 def test_rc_defaults_validation_and_context():

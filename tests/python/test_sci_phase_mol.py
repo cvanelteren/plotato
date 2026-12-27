@@ -10,23 +10,7 @@ import pytest
 
 import plotato as plt
 from plotato.chem import molecule2d, tie_line
-
-
-def _assert_all_backends(
-    fig: plt.Figure, expected_svg_substrings: tuple[str, ...] = ()
-) -> None:
-    """Render a figure to SVG, PDF, and PNG and assert valid output."""
-    svg = fig.to_svg()
-    pdf = fig.to_pdf()
-    png = fig.to_png(dpi=96.0, backend="cpu")
-
-    assert "<svg" in svg and "</svg>" in svg
-    for snippet in expected_svg_substrings:
-        assert snippet in svg
-    assert pdf.startswith(b"%PDF-")
-    assert len(pdf) > 200
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(png) > 200
+from _helpers import _assert_all_backends
 
 
 # ============================================================================

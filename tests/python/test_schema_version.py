@@ -67,9 +67,9 @@ def test_unsupported_or_malformed_schema_version_is_rejected(bad_version: Any) -
         fig._handle.restore_from_json(bad_json)
     assert fig.to_json() == original_json
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="schema_version|invalid type|invalid value"):
         plotato_exec(spec=bad_json, output_format="svg")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="schema_version|invalid type|invalid value"):
         plotato_inspect(bad_json)
 
 

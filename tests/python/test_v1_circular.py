@@ -6,12 +6,7 @@ import numpy as np
 import pytest
 
 import plotato as mp
-
-
-def _assert_valid_svg(svg: str) -> None:
-    assert isinstance(svg, str)
-    assert svg.lstrip().startswith("<svg")
-    assert "</svg>" in svg
+from _helpers import _assert_valid_svg
 
 
 def test_chord_and_chord_diagram_symmetric_and_directed() -> None:

@@ -15,22 +15,12 @@ import xarray as xr
 from PIL import Image
 
 import plotato as uplt
+from _helpers import _decode_png_rgba
 
 
 # ---------------------------------------------------------------------------
 # Helpers: public JSON/SVG/PNG validation & non-blank ink verification
 # ---------------------------------------------------------------------------
-
-
-def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
-    assert isinstance(png_bytes, bytes)
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(png_bytes) > 500
-    with Image.open(io.BytesIO(png_bytes)) as im:
-        rgba = np.asarray(im.convert("RGBA"), dtype=np.uint8)
-    assert rgba.ndim == 3 and rgba.shape[2] == 4
-    assert rgba.shape[0] > 10 and rgba.shape[1] > 10
-    return rgba
 
 
 def _assert_render_ink(

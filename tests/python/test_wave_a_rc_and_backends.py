@@ -15,24 +15,6 @@ from plotato import backends
 from plotato.rc import RcConfigurator, load_user_rc, rc, rc_matplotlib, rc_ultraplot
 
 
-@pytest.fixture(autouse=True)
-def _clean_rc_and_backend() -> Any:
-    """Restore rc and active backend state around each test."""
-    prev_backend = backends.get_backend()
-    rc.reset()
-    backends.set_backend("wgpu")
-    rc._explicit.discard("backend")
-    try:
-        yield
-    finally:
-        rc.reset()
-        if prev_backend in backends.list_backends():
-            backends.set_backend(prev_backend)
-        else:
-            backends.set_backend("wgpu")
-        rc._explicit.discard("backend")
-
-
 def _make_sample_figure() -> mp.Figure:
     fig, ax = mp.subplots(1, 1, size_in=(3.0, 2.0))
     x = np.linspace(0.0, 2.0 * np.pi, 32)
