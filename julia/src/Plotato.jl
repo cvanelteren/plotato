@@ -161,6 +161,12 @@ export Figure,
     check_figure,
     simulate_cvd,
     apply_patch!,
+    stream_line!,
+    stream_push!,
+    stream_push_batch!,
+    stream_clear!,
+    stream_sync!,
+    stream_frame_delta_json,
     to_pdf,
     to_html,
     to_embed_html,
@@ -180,5 +186,6 @@ include("scientific.jl")
 include("chemistry.jl")
 include("biology.jl")
 include("compose_cvd.jl")
+include("streaming.jl")
 
 end # module Plotato

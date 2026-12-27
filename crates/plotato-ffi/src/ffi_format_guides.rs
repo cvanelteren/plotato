@@ -68,7 +68,7 @@ pub extern "C" fn plotato_figure_new(
             spec = spec.with_dpi(dpi);
         }
         spec.validate().map_err(|e| e.to_string())?;
-        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+        Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
 
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn plotato_figure_from_json(json_utf8: *const c_char) -> *
             .map_err(|e| format!("invalid UTF-8 in json_utf8: {e}"))?;
         let spec = FigureSpec::from_json(s).map_err(|e| format!("JSON parse error: {e}"))?;
         spec.validate().map_err(|e| e.to_string())?;
-        Ok(Box::into_raw(Box::new(PlotatoFigure { spec })))
+        Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
 

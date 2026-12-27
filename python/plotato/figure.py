@@ -610,6 +610,7 @@ class Figure(_FigureMixinBase):
         self._last_legend_ref: Any = None
         self._live_viewer: LiveViewerSession | None = None
         self._syncing_live_viewer: bool = False
+        self._has_streams: bool = False
         self._canvas = _FigureCanvas(self)
         self._trans_figure_proxy: _FigureTransformProxy | None = None
         self.patches: list[Any] = []
