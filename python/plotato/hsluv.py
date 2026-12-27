@@ -89,7 +89,23 @@ def _distance_line_origin(line: tuple[float, float]) -> float:
 
 
 def max_safe_chroma_for_l(l: float) -> float:
-    """Return the maximum sRGB-safe chroma (inscribed circle radius) at lightness `l`."""
+    """Return the maximum sRGB-safe chroma (inscribed circle radius) at lightness ``l``.
+
+    This equals the radius of the largest circle centered at ``(u*, v*) = (0, 0)``
+    that stays entirely within the sRGB gamut boundary at lightness ``l``, used
+    by HPLuv (pastel) color space conversions.
+
+    Parameters
+    ----------
+    l : float
+        CIE lightness in ``[0, 100]``.
+
+    Returns
+    -------
+    float
+        Maximum hue-independent chroma inside sRGB at lightness ``l`` (``0.0``
+        at pure black ``l <= 0`` or pure white ``l >= 100``).
+    """
     lf = float(l)
     if lf <= 0.0 or lf >= 100.0:
         return 0.0
@@ -97,7 +113,20 @@ def max_safe_chroma_for_l(l: float) -> float:
 
 
 def max_chroma_for_lh(l: float, h: float) -> float:
-    """Return the maximum sRGB gamut chroma at lightness `l` and hue angle `h` (degrees)."""
+    """Return the maximum sRGB gamut chroma at lightness ``l`` and hue angle ``h``.
+
+    Parameters
+    ----------
+    l : float
+        CIE lightness in ``[0, 100]``.
+    h : float
+        CIE LCHuv hue angle in degrees (wrapped modulo 360).
+
+    Returns
+    -------
+    float
+        Maximum representable sRGB chroma along hue ray ``h`` at lightness ``l``.
+    """
     lf = float(l)
     if lf <= 0.0 or lf >= 100.0:
         return 0.0
@@ -275,37 +304,154 @@ def rgb_to_lch(rgb: np.ndarray) -> np.ndarray: ...
 
 
 def rgb_to_lch(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
-    """Convert sRGB `[0, 1]^3` to CIE LCHuv `(L in [0, 100], C, H in [0, 360))`."""
+    """Convert sRGB ``[0, 1]^3`` to CIE LCHuv ``(L in [0, 100], C, H in [0, 360))``.
+
+    Parameters
+    ----------
+    rgb : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element sRGB triplet, an array of sRGB triplets with trailing
+        axis length 3, or the scalar red channel in ``[0, 1]`` when ``g`` and
+        ``b`` are passed separately.
+    g : float, optional
+        Green channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+    b : float, optional
+        Blue channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        Converted CIE LCHuv ``(L, C, H)`` tuple for a single color or array of
+        identical shape for batched inputs.
+    """
     return _apply_triplet_fn(_rgb_to_lch_scalar, rgb, g, b)
 
 
 def lch_to_rgb(lch: Any, c: float | None = None, h: float | None = None) -> Any:
-    """Convert CIE LCHuv `(L, C, H)` to sRGB `[0, 1]^3`."""
+    """Convert CIE LCHuv ``(L, C, H)`` to sRGB ``[0, 1]^3``.
+
+    Parameters
+    ----------
+    lch : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element ``(L, C, H)`` triplet, an array with trailing axis
+        length 3, or the scalar lightness ``L`` in ``[0, 100]`` when ``c`` and
+        ``h`` are passed separately.
+    c : float, optional
+        Chroma ``C >= 0`` when passing scalar ``(L, C, H)`` arguments.
+    h : float, optional
+        Hue angle ``H`` in degrees when passing scalar ``(L, C, H)`` arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        Clamped sRGB triplet in ``[0, 1]^3`` or array of matching shape.
+    """
     return _apply_triplet_fn(_lch_to_rgb_scalar, lch, c, h)
 
 
 def rgb_to_hsluv(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
-    """Convert sRGB `[0, 1]^3` to HSLuv `(H in [0, 360), S in [0, 100], L in [0, 100])`."""
+    """Convert sRGB ``[0, 1]^3`` to perceptual HSLuv ``(H, S, L)``.
+
+    Parameters
+    ----------
+    rgb : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element sRGB triplet, an array with trailing axis length 3,
+        or the scalar red channel in ``[0, 1]`` when ``g`` and ``b`` are passed
+        separately.
+    g : float, optional
+        Green channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+    b : float, optional
+        Blue channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        HSLuv coordinates ``(H in [0, 360), S in [0, 100], L in [0, 100])``.
+    """
     return _apply_triplet_fn(_rgb_to_hsluv_scalar, rgb, g, b)
 
 
 def hsluv_to_rgb(hsluv: Any, s: float | None = None, l: float | None = None) -> Any:
-    """Convert HSLuv `(H, S, L)` to sRGB `[0, 1]^3`."""
+    """Convert perceptual HSLuv ``(H, S, L)`` to sRGB ``[0, 1]^3``.
+
+    Parameters
+    ----------
+    hsluv : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element ``(H, S, L)`` triplet, an array with trailing axis
+        length 3, or the scalar hue angle ``H`` in degrees when ``s`` and ``l``
+        are passed separately.
+    s : float, optional
+        Perceptual saturation in ``[0, 100]`` when passing scalar arguments.
+    l : float, optional
+        Perceptual lightness in ``[0, 100]`` when passing scalar arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        sRGB coordinates in ``[0, 1]^3`` matching the input container shape.
+    """
     return _apply_triplet_fn(_hsluv_to_rgb_scalar, hsluv, s, l)
 
 
 def rgb_to_hpluv(rgb: Any, g: float | None = None, b: float | None = None) -> Any:
-    """Convert sRGB `[0, 1]^3` to HPLuv `(H in [0, 360), S in [0, 100], L in [0, 100])`."""
+    """Convert sRGB ``[0, 1]^3`` to pastel HPLuv ``(H, S, L)``.
+
+    Parameters
+    ----------
+    rgb : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element sRGB triplet, an array with trailing axis length 3,
+        or the scalar red channel in ``[0, 1]`` when ``g`` and ``b`` are passed
+        separately.
+    g : float, optional
+        Green channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+    b : float, optional
+        Blue channel in ``[0, 1]`` when passing scalar ``(r, g, b)`` arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        HPLuv coordinates ``(H in [0, 360), S, L in [0, 100])`` relative to the
+        inscribed hue-independent sRGB chroma circle.
+    """
     return _apply_triplet_fn(_rgb_to_hpluv_scalar, rgb, g, b)
 
 
 def hpluv_to_rgb(hpluv: Any, s: float | None = None, l: float | None = None) -> Any:
-    """Convert HPLuv `(H, S, L)` to sRGB `[0, 1]^3`."""
+    """Convert pastel HPLuv ``(H, S, L)`` to sRGB ``[0, 1]^3``.
+
+    Parameters
+    ----------
+    hpluv : tuple[float, float, float], ndarray of shape (..., 3), or float
+        Either a 3-element ``(H, S, L)`` triplet, an array with trailing axis
+        length 3, or the scalar hue angle ``H`` in degrees when ``s`` and ``l``
+        are passed separately.
+    s : float, optional
+        Pastel saturation percentage in ``[0, 100]`` when passing scalar
+        arguments.
+    l : float, optional
+        Perceptual lightness in ``[0, 100]`` when passing scalar arguments.
+
+    Returns
+    -------
+    tuple[float, float, float] or numpy.ndarray
+        sRGB coordinates in ``[0, 1]^3`` matching the input container shape.
+    """
     return _apply_triplet_fn(_hpluv_to_rgb_scalar, hpluv, s, l)
 
 
 def hsluv_to_hex(hsluv: Any) -> str:
-    """Convert HSLuv `(H, S, L)` to `#rrggbb` hex string."""
+    """Convert perceptual HSLuv ``(H, S, L)`` to a lowercase ``"#rrggbb"`` hex string.
+
+    Parameters
+    ----------
+    hsluv : tuple[float, float, float] or array-like of length 3
+        3-element ``(H, S, L)`` sequence with hue ``H`` in ``[0, 360)``,
+        saturation ``S`` in ``[0, 100]``, and lightness ``L`` in ``[0, 100]``.
+
+    Returns
+    -------
+    str
+        Lowercase 6-digit sRGB hex string (``"#rrggbb"``).
+    """
     r, g, b = hsluv_to_rgb(hsluv)
     return "#{:02x}{:02x}{:02x}".format(
         int(round(max(0.0, min(1.0, r)) * 255.0)),
@@ -315,7 +461,20 @@ def hsluv_to_hex(hsluv: Any) -> str:
 
 
 def hpluv_to_hex(hpluv: Any) -> str:
-    """Convert HPLuv `(H, S, L)` to `#rrggbb` hex string."""
+    """Convert pastel HPLuv ``(H, S, L)`` to a lowercase ``"#rrggbb"`` hex string.
+
+    Parameters
+    ----------
+    hpluv : tuple[float, float, float] or array-like of length 3
+        3-element ``(H, S, L)`` sequence with hue ``H`` in ``[0, 360)``,
+        pastel saturation ``S`` in ``[0, 100]``, and lightness ``L`` in
+        ``[0, 100]``.
+
+    Returns
+    -------
+    str
+        Lowercase 6-digit sRGB hex string (``"#rrggbb"``).
+    """
     r, g, b = hpluv_to_rgb(hpluv)
     return "#{:02x}{:02x}{:02x}".format(
         int(round(max(0.0, min(1.0, r)) * 255.0)),
@@ -325,7 +484,24 @@ def hpluv_to_hex(hpluv: Any) -> str:
 
 
 def hex_to_hsluv(hex_color: str) -> tuple[float, float, float]:
-    """Convert `#rrggbb` hex string to HSLuv `(H, S, L)`."""
+    """Convert an sRGB hex color string to perceptual HSLuv ``(H, S, L)``.
+
+    Parameters
+    ----------
+    hex_color : str
+        3-digit or 6-digit hex color string with or without a leading ``"#"``
+        (for example ``"#2a6f97"`` or ``"39c"``).
+
+    Returns
+    -------
+    tuple[float, float, float]
+        Perceptual HSLuv triplet ``(H in [0, 360), S in [0, 100], L in [0, 100])``.
+
+    Raises
+    ------
+    ValueError
+        If ``hex_color`` is shorter than 6 hex digits after 3-digit expansion.
+    """
     s = hex_color.strip().lstrip("#")
     if len(s) == 3:
         s = "".join(ch * 2 for ch in s)
@@ -338,7 +514,24 @@ def hex_to_hsluv(hex_color: str) -> tuple[float, float, float]:
 
 
 def hex_to_hpluv(hex_color: str) -> tuple[float, float, float]:
-    """Convert `#rrggbb` hex string to HPLuv `(H, S, L)`."""
+    """Convert an sRGB hex color string to pastel HPLuv ``(H, S, L)``.
+
+    Parameters
+    ----------
+    hex_color : str
+        3-digit or 6-digit hex color string with or without a leading ``"#"``
+        (for example ``"#2a6f97"`` or ``"39c"``).
+
+    Returns
+    -------
+    tuple[float, float, float]
+        Pastel HPLuv triplet ``(H in [0, 360), S, L in [0, 100])``.
+
+    Raises
+    ------
+    ValueError
+        If ``hex_color`` is shorter than 6 hex digits after 3-digit expansion.
+    """
     s = hex_color.strip().lstrip("#")
     if len(s) == 3:
         s = "".join(ch * 2 for ch in s)

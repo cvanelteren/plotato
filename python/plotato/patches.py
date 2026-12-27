@@ -442,6 +442,29 @@ def rounded_rect_vertices(
 
     Corner radii are cleanly clamped to ``rx <= width / 2`` and
     ``ry <= height / 2`` (with ``ry`` scaled by ``aspect`` when ``aspect != 1``).
+
+    Parameters
+    ----------
+    x : float
+        Lower-left corner x-coordinate (negative ``width`` is normalized).
+    y : float
+        Lower-left corner y-coordinate (negative ``height`` is normalized).
+    width : float
+        Rectangle horizontal extent in data coordinates.
+    height : float
+        Rectangle vertical extent in data coordinates.
+    radius : float
+        Desired corner rounding radius along the x-axis (clamped to half the
+        width/height).
+    n_arc : int, default: 12
+        Number of polyline segments approximating each quarter-ellipse corner arc.
+    aspect : float, default: 1.0
+        Vertical-to-horizontal corner-radius aspect ratio (``ry = radius * aspect``).
+
+    Returns
+    -------
+    list[tuple[float, float]]
+        Counter-clockwise ``(x, y)`` polygon vertices tracing the rounded box.
     """
     x_f = float(x)
     y_f = float(y)
@@ -846,10 +869,63 @@ def _quadratic_bezier_tangent(
 
 
 class Patch:
-    """Base Matplotlib-compatible patch artist with common styling getters/setters.
+    """Base Matplotlib-compatible patch artist with common styling getters and setters.
 
-    Defaults to Matplotlib's ``zorder=1``; numeric ``zorder`` values are rounded to
-    the nearest integer layer when serialized to the Rust rendering backends.
+    Defaults to Matplotlib's ``zorder=1``; numeric ``zorder`` values are rounded
+    to the nearest integer layer when serialized to the Rust rendering backends.
+
+    Parameters
+    ----------
+    facecolor : str or tuple[float, ...], optional
+        Interior fill color (hex string, named color, ``"none"``, or RGB/RGBA
+        tuple).
+    fc : str or tuple[float, ...], optional
+        Shorthand alias for ``facecolor``.
+    edgecolor : str or tuple[float, ...], optional
+        Border stroke color.
+    ec : str or tuple[float, ...], optional
+        Shorthand alias for ``edgecolor``.
+    color : str or tuple[float, ...], optional
+        Convenience color setting both ``facecolor`` and ``edgecolor`` when
+        either is unset.
+    linewidth : float, optional
+        Border stroke width in points.
+    lw : float, optional
+        Shorthand alias for ``linewidth``.
+    linestyle : str or tuple, optional
+        Border dash pattern (for example ``"-"``, ``"--"``, ``":"``, ``"-."``).
+    ls : str or tuple, optional
+        Shorthand alias for ``linestyle``.
+    alpha : float, optional
+        Opacity in ``[0.0, 1.0]``.
+    hatch : str, optional
+        Fill hatch pattern string (for example ``"//"``, ``"xx"``, ``".."``).
+    fill : bool, default: True
+        Whether to fill the patch interior.
+    label : str, optional
+        Legend label associated with the patch when drawn on an ``Axes``.
+    zorder : float, optional
+        Drawing layer order (defaults to ``1.0``).
+    transform : Any, optional
+        Optional coordinate transform (such as ``ax.transAxes`` or
+        ``ax.get_xaxis_transform()``). Defaults to data coordinates.
+    visible : bool, default: True
+        Whether the patch is rendered.
+    **extra_kwargs : Any
+        Additional Matplotlib-compatible artist attributes preserved on the
+        patch instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 10.0, 120)
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.plot(x, np.sin(x))
+    >>> patch = plt.Rectangle((2.0, -0.8), 3.0, 1.6, facecolor="#4c78a8", edgecolor="#1f2937", alpha=0.28, label="ROI")
+    >>> ax.add_patch(patch)
+    >>> ax.format(xlabel="Position ($x$, mm)", ylabel="Signal ($y$)")
+    >>> svg = fig.to_svg()
     """
 
     def __init__(
@@ -903,85 +979,256 @@ class Patch:
     # Getters / setters -----------------------------------------------------
 
     def get_facecolor(self) -> Any:
+        """Return the interior fill color specification.
+
+        Returns
+        -------
+        Any
+            Configured facecolor (color string, tuple, or ``None``).
+        """
         return self._facecolor
 
     def set_facecolor(self, color: Any) -> None:
+        """Set the interior fill color specification.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            New fill color specification (hex, named color, RGBA tuple, or ``None``).
+        """
         self._facecolor = color
 
     set_fc = set_facecolor
 
     def get_edgecolor(self) -> Any:
+        """Return the border stroke color specification.
+
+        Returns
+        -------
+        Any
+            Configured edgecolor (color string, tuple, or ``None``).
+        """
         return self._edgecolor
 
     def set_edgecolor(self, color: Any) -> None:
+        """Set the border stroke color specification.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            New edge color specification (hex, named color, RGBA tuple, or ``None``).
+        """
         self._edgecolor = color
 
     set_ec = set_edgecolor
 
     def set_color(self, color: Any) -> None:
+        """Set both interior ``facecolor`` and border ``edgecolor`` simultaneously.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            Color specification applied to both fill and stroke.
+        """
         self._facecolor = color
         self._edgecolor = color
 
     def get_linewidth(self) -> float | None:
+        """Return the border stroke width in points, or ``None`` if default.
+
+        Returns
+        -------
+        float or None
+            Line width in points.
+        """
         return self._linewidth
 
     def set_linewidth(self, lw: float | None) -> None:
+        """Set the border stroke width in points.
+
+        Parameters
+        ----------
+        lw : float or None
+            Stroke width in points (or ``None`` to use the theme default).
+        """
         self._linewidth = None if lw is None else float(lw)
 
     set_lw = set_linewidth
 
     def get_linestyle(self) -> Any:
+        """Return the border line dash style specification.
+
+        Returns
+        -------
+        Any
+            Configured linestyle (string, dash tuple, or ``None``).
+        """
         return self._linestyle
 
     def set_linestyle(self, ls: Any) -> None:
+        """Set the border line dash style specification.
+
+        Parameters
+        ----------
+        ls : str, tuple, or None
+            Line style string (``"-"``, ``"--"``, ``":"``, ``"-."``, ``"none"``)
+            or Matplotlib dash tuple.
+        """
         self._linestyle = ls
 
     set_ls = set_linestyle
 
     def get_alpha(self) -> float | None:
+        """Return the patch opacity in ``[0.0, 1.0]``, or ``None``.
+
+        Returns
+        -------
+        float or None
+            Opacity factor.
+        """
         return self._alpha
 
     def set_alpha(self, alpha: float | None) -> None:
+        """Set the patch opacity in ``[0.0, 1.0]``.
+
+        Parameters
+        ----------
+        alpha : float or None
+            Opacity value in ``[0.0, 1.0]``, or ``None`` for opaque default.
+        """
         self._alpha = None if alpha is None else float(alpha)
 
     def get_hatch(self) -> str | None:
+        """Return the hatch pattern string, or ``None``.
+
+        Returns
+        -------
+        str or None
+            Configured hatch pattern string.
+        """
         return self._hatch
 
     def set_hatch(self, hatch: str | None) -> None:
+        """Set the interior hatch pattern string.
+
+        Parameters
+        ----------
+        hatch : str or None
+            Hatch pattern using ``/``, ``\\``, ``x``, ``+``, ``-``, ``|``,
+            ``.``, ``o``, or ``None`` to disable hatching.
+        """
         self._hatch = hatch
 
     def get_fill(self) -> bool:
+        """Return whether the patch interior is filled.
+
+        Returns
+        -------
+        bool
+            ``True`` when filled, ``False`` for outline-only rendering.
+        """
         return self._fill
 
     def set_fill(self, fill: bool) -> None:
+        """Enable or disable interior fill rendering.
+
+        Parameters
+        ----------
+        fill : bool
+            ``True`` to fill the interior; ``False`` to stroke outline only.
+        """
         self._fill = bool(fill)
 
     def get_label(self) -> str:
+        """Return the legend label string attached to this patch.
+
+        Returns
+        -------
+        str
+            Legend label string (``""`` if unlabeled).
+        """
         return self._label
 
     def set_label(self, label: Any) -> None:
+        """Set the legend label string for this patch.
+
+        Parameters
+        ----------
+        label : Any
+            Legend label value (converted to ``str``, or ``""`` when ``None``).
+        """
         self._label = "" if label is None else str(label)
 
     def get_zorder(self) -> float | None:
+        """Return the drawing layer ``zorder`` of this patch.
+
+        Returns
+        -------
+        float or None
+            Layer priority (higher values render on top).
+        """
         return self._zorder
 
     def set_zorder(self, zorder: float | None) -> None:
+        """Set the drawing layer ``zorder`` of this patch.
+
+        Parameters
+        ----------
+        zorder : float or None
+            Numeric drawing layer order (rounded to integer layer in Rust).
+        """
         self._zorder = None if zorder is None else float(zorder)
 
     def get_transform(self) -> Any:
+        """Return the coordinate transform associated with this patch.
+
+        Returns
+        -------
+        Any
+            Transform object (such as ``ax.transAxes``) or ``None`` for data space.
+        """
         return self._transform
 
     def set_transform(self, transform: Any) -> None:
+        """Set the coordinate transform used when rendering this patch.
+
+        Parameters
+        ----------
+        transform : Any
+            Plotato transform proxy (for example ``ax.transAxes`` or
+            ``ax.get_xaxis_transform()``), custom transform, or ``None``.
+        """
         self._transform = transform
 
     def get_visible(self) -> bool:
+        """Return whether this patch is visible when drawn.
+
+        Returns
+        -------
+        bool
+            ``True`` if rendered, ``False`` if hidden.
+        """
         return self._visible
 
     def set_visible(self, visible: bool) -> None:
+        """Set visibility of this patch.
+
+        Parameters
+        ----------
+        visible : bool
+            ``True`` to render the patch, ``False`` to suppress it.
+        """
         self._visible = bool(visible)
 
     def set(self, **kwargs: Any) -> None:
-        """Apply multiple property setters via ``set_<key>(val)``."""
+        """Apply multiple property setters via ``set_<key>(val)``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Property name-value pairs dispatched to ``self.set_<key>(val)``
+            when available, or assigned directly via ``setattr``.
+        """
         for key, val in kwargs.items():
             setter = getattr(self, f"set_{key}", None)
             if callable(setter):
@@ -991,7 +1238,38 @@ class Patch:
 
 
 class Rectangle(Patch):
-    """Axis-aligned or rotated rectangle anchored at lower-left corner ``xy``."""
+    """Axis-aligned or rotated rectangle patch anchored at lower-left corner ``xy``.
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Anchor corner ``(x, y)`` (bottom-left before rotation).
+    width : float
+        Horizontal extent of the rectangle in data or transformed coordinates.
+    height : float
+        Vertical extent of the rectangle.
+    angle : float, default: 0.0
+        Counter-clockwise rotation angle in degrees around ``rotation_point``.
+    rotation_point : {"xy", "center"} or tuple[float, float], default: "xy"
+        Pivot point for rotation: ``"xy"`` (anchor corner), ``"center"``
+        (rectangle midpoint), or an explicit ``(rx, ry)`` coordinate pair.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 24.0, 180)
+    >>> signal = 1.0 + 0.6 * np.sin(2.0 * np.pi * t / 12.0) + 0.4 * np.exp(-((t - 15.0) / 1.8) ** 2)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> ax.plot(t, signal, color="#1f77b4")
+    >>> ax.add_patch(plt.Rectangle((12.5, 0.2), 5.0, 1.8, facecolor="#f59e0b", alpha=0.22, edgecolor="#b45309", label="Stimulus window"))
+    >>> ax.format(xlabel="Time ($t$, h)", ylabel="Response ($R$)", title="Highlighted Event Window")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1013,6 +1291,7 @@ class Rectangle(Patch):
 
     @property
     def xy(self) -> tuple[float, float]:
+        """Anchor corner ``(x, y)`` of the rectangle."""
         return (self._x0, self._y0)
 
     @xy.setter
@@ -1021,42 +1300,134 @@ class Rectangle(Patch):
         self._y0 = float(value[1])
 
     def get_xy(self) -> tuple[float, float]:
+        """Return the rectangle anchor corner ``(x, y)``.
+
+        Returns
+        -------
+        tuple[float, float]
+            Lower-left corner coordinates ``(x, y)``.
+        """
         return (self._x0, self._y0)
 
     def set_xy(self, xy: tuple[float, float]) -> None:
+        """Set the rectangle anchor corner ``(x, y)``.
+
+        Parameters
+        ----------
+        xy : tuple[float, float]
+            New anchor corner coordinates ``(x, y)``.
+        """
         self.xy = xy
 
     def get_x(self) -> float:
+        """Return the x-coordinate of the rectangle anchor corner.
+
+        Returns
+        -------
+        float
+            Lower-left x-coordinate.
+        """
         return self._x0
 
     def set_x(self, x: float) -> None:
+        """Set the x-coordinate of the rectangle anchor corner.
+
+        Parameters
+        ----------
+        x : float
+            New lower-left x-coordinate.
+        """
         self._x0 = float(x)
 
     def get_y(self) -> float:
+        """Return the y-coordinate of the rectangle anchor corner.
+
+        Returns
+        -------
+        float
+            Lower-left y-coordinate.
+        """
         return self._y0
 
     def set_y(self, y: float) -> None:
+        """Set the y-coordinate of the rectangle anchor corner.
+
+        Parameters
+        ----------
+        y : float
+            New lower-left y-coordinate.
+        """
         self._y0 = float(y)
 
     def get_width(self) -> float:
+        """Return the rectangle width.
+
+        Returns
+        -------
+        float
+            Horizontal extent.
+        """
         return self._width
 
     def set_width(self, width: float) -> None:
+        """Set the rectangle width.
+
+        Parameters
+        ----------
+        width : float
+            New horizontal extent.
+        """
         self._width = float(width)
 
     def get_height(self) -> float:
+        """Return the rectangle height.
+
+        Returns
+        -------
+        float
+            Vertical extent.
+        """
         return self._height
 
     def set_height(self, height: float) -> None:
+        """Set the rectangle height.
+
+        Parameters
+        ----------
+        height : float
+            New vertical extent.
+        """
         self._height = float(height)
 
     def get_angle(self) -> float:
+        """Return the counter-clockwise rotation angle in degrees.
+
+        Returns
+        -------
+        float
+            Rotation angle in degrees.
+        """
         return self._angle
 
     def set_angle(self, angle: float) -> None:
+        """Set the counter-clockwise rotation angle in degrees.
+
+        Parameters
+        ----------
+        angle : float
+            New rotation angle in degrees.
+        """
         self._angle = float(angle)
 
     def get_corners(self) -> list[tuple[float, float]]:
+        """Return the four corner coordinates ``[(x, y), ...]`` after rotation.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Four counter-clockwise corner points incorporating ``angle`` and
+            ``rotation_point``.
+        """
         x0, y0 = self._x0, self._y0
         w, h = self._width, self._height
         pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
@@ -1077,7 +1448,32 @@ class Rectangle(Patch):
 
 
 class Circle(Patch):
-    """Circle centered at ``xy`` with radius ``radius``."""
+    """Circle patch centered at ``xy`` with radius ``radius``.
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Center coordinates ``(cx, cy)``.
+    radius : float, default: 5.0
+        Circle radius in data or transformed coordinates.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(42)
+    >>> x = rng.normal(0.0, 0.8, 120)
+    >>> y = rng.normal(0.0, 0.8, 120)
+    >>> fig, ax = plt.subplots(refwidth=3.4)
+    >>> ax.scatter(x, y, s=14, alpha=0.6)
+    >>> ax.add_patch(plt.Circle((0.0, 0.0), radius=1.6, fill=False, edgecolor="#dc2626", linewidth=1.6, linestyle="--"))
+    >>> ax.format(aspect=1.0, xlabel="Offset ($x$, mm)", ylabel="Offset ($y$, mm)", title="Beam Aperture Ring")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1091,6 +1487,7 @@ class Circle(Patch):
 
     @property
     def center(self) -> tuple[float, float]:
+        """Center coordinates ``(cx, cy)`` of the circle."""
         return self._center
 
     @center.setter
@@ -1099,6 +1496,7 @@ class Circle(Patch):
 
     @property
     def radius(self) -> float:
+        """Radius of the circle."""
         return self._radius
 
     @radius.setter
@@ -1106,20 +1504,77 @@ class Circle(Patch):
         self._radius = float(radius)
 
     def get_center(self) -> tuple[float, float]:
+        """Return the circle center ``(cx, cy)``.
+
+        Returns
+        -------
+        tuple[float, float]
+            Center coordinates.
+        """
         return self._center
 
     def set_center(self, xy: tuple[float, float]) -> None:
+        """Set the circle center ``(cx, cy)``.
+
+        Parameters
+        ----------
+        xy : tuple[float, float]
+            New center coordinates ``(cx, cy)``.
+        """
         self.center = xy
 
     def get_radius(self) -> float:
+        """Return the circle radius.
+
+        Returns
+        -------
+        float
+            Circle radius.
+        """
         return self._radius
 
     def set_radius(self, radius: float) -> None:
+        """Set the circle radius.
+
+        Parameters
+        ----------
+        radius : float
+            New circle radius.
+        """
         self.radius = radius
 
 
 class Ellipse(Patch):
-    """Ellipse centered at ``xy`` with total ``width``, ``height``, and ``angle`` (degrees)."""
+    """Ellipse patch centered at ``xy`` with total ``width``, ``height``, and ``angle`` (degrees).
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Center coordinates ``(cx, cy)``.
+    width : float
+        Total length of the horizontal axis (2 * semi-major/minor x-radius).
+    height : float
+        Total length of the vertical axis (2 * semi-major/minor y-radius).
+    angle : float, default: 0.0
+        Counter-clockwise rotation angle in degrees.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(11)
+    >>> cov = np.array([[1.4, 0.75], [0.75, 0.8]])
+    >>> pts = rng.multivariate_normal([1.0, 2.0], cov, size=150)
+    >>> fig, ax = plt.subplots(refwidth=3.5)
+    >>> ax.scatter(pts[:, 0], pts[:, 1], s=14, alpha=0.55)
+    >>> ax.add_patch(plt.Ellipse((1.0, 2.0), width=4.8, height=2.2, angle=32.0, facecolor="#2563eb", alpha=0.18, edgecolor="#1d4ed8", linewidth=1.4))
+    >>> ax.format(xlabel="Feature ($x_1$)", ylabel="Feature ($x_2$)", title="Covariance Confidence Ellipse")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1138,6 +1593,7 @@ class Ellipse(Patch):
 
     @property
     def center(self) -> tuple[float, float]:
+        """Center coordinates ``(cx, cy)`` of the ellipse."""
         return self._center
 
     @center.setter
@@ -1146,6 +1602,7 @@ class Ellipse(Patch):
 
     @property
     def width(self) -> float:
+        """Total horizontal axis length of the ellipse."""
         return self._width
 
     @width.setter
@@ -1154,6 +1611,7 @@ class Ellipse(Patch):
 
     @property
     def height(self) -> float:
+        """Total vertical axis length of the ellipse."""
         return self._height
 
     @height.setter
@@ -1162,6 +1620,7 @@ class Ellipse(Patch):
 
     @property
     def angle(self) -> float:
+        """Counter-clockwise rotation angle in degrees."""
         return self._angle
 
     @angle.setter
@@ -1169,32 +1628,113 @@ class Ellipse(Patch):
         self._angle = float(angle)
 
     def get_center(self) -> tuple[float, float]:
+        """Return the ellipse center ``(cx, cy)``.
+
+        Returns
+        -------
+        tuple[float, float]
+            Center coordinates.
+        """
         return self._center
 
     def set_center(self, xy: tuple[float, float]) -> None:
+        """Set the ellipse center ``(cx, cy)``.
+
+        Parameters
+        ----------
+        xy : tuple[float, float]
+            New center coordinates ``(cx, cy)``.
+        """
         self.center = xy
 
     def get_width(self) -> float:
+        """Return the total horizontal axis length of the ellipse.
+
+        Returns
+        -------
+        float
+            Ellipse width.
+        """
         return self._width
 
     def set_width(self, width: float) -> None:
+        """Set the total horizontal axis length of the ellipse.
+
+        Parameters
+        ----------
+        width : float
+            New ellipse width.
+        """
         self.width = width
 
     def get_height(self) -> float:
+        """Return the total vertical axis length of the ellipse.
+
+        Returns
+        -------
+        float
+            Ellipse height.
+        """
         return self._height
 
     def set_height(self, height: float) -> None:
+        """Set the total vertical axis length of the ellipse.
+
+        Parameters
+        ----------
+        height : float
+            New ellipse height.
+        """
         self.height = height
 
     def get_angle(self) -> float:
+        """Return the counter-clockwise rotation angle in degrees.
+
+        Returns
+        -------
+        float
+            Rotation angle in degrees.
+        """
         return self._angle
 
     def set_angle(self, angle: float) -> None:
+        """Set the counter-clockwise rotation angle in degrees.
+
+        Parameters
+        ----------
+        angle : float
+            New rotation angle in degrees.
+        """
         self.angle = angle
 
 
 class Polygon(Patch):
-    """General closed or open polygon defined by ``xy`` vertices."""
+    """General closed or open polygon patch defined by ``xy`` vertices.
+
+    Parameters
+    ----------
+    xy : Sequence[Sequence[float]] or numpy.ndarray
+        Array-like of shape ``(N, 2)`` containing ordered ``(x, y)`` polygon
+        vertices.
+    closed : bool, default: True
+        If ``True``, connect the last vertex back to the first to form a closed
+        polygon; if ``False``, render as an open polyline.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> hull = np.array([[0.5, 0.4], [2.8, 0.9], [3.6, 2.7], [1.9, 3.4], [0.2, 1.8]])
+    >>> fig, ax = plt.subplots(refwidth=3.4)
+    >>> ax.add_patch(plt.Polygon(hull, closed=True, facecolor="#10b981", alpha=0.28, edgecolor="#047857", linewidth=1.6))
+    >>> ax.scatter(hull[:, 0], hull[:, 1], color="#047857", s=24)
+    >>> ax.format(xlim=(-0.2, 4.0), ylim=(0.0, 3.8), xlabel="East ($x$, km)", ylabel="North ($y$, km)", title="Survey Convex Hull")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1208,20 +1748,73 @@ class Polygon(Patch):
         self._closed: bool = bool(closed)
 
     def get_xy(self) -> np.ndarray:
+        """Return a copy of the ``(N, 2)`` polygon vertex array.
+
+        Returns
+        -------
+        numpy.ndarray
+            ``float64`` array of shape ``(N, 2)`` holding ``(x, y)`` vertices.
+        """
         return self._xy.copy()
 
     def set_xy(self, xy: Sequence[Sequence[float]] | np.ndarray) -> None:
+        """Replace the polygon vertices with a new ``(N, 2)`` sequence or array.
+
+        Parameters
+        ----------
+        xy : Sequence[Sequence[float]] or numpy.ndarray
+            Vertex coordinates reshaped to ``(-1, 2)``.
+        """
         self._xy = np.asarray(xy, dtype=np.float64).reshape(-1, 2)
 
     def get_closed(self) -> bool:
+        """Return whether the polygon closes its last vertex back to the first.
+
+        Returns
+        -------
+        bool
+            ``True`` if closed, ``False`` if open.
+        """
         return self._closed
 
     def set_closed(self, closed: bool) -> None:
+        """Set whether the polygon is closed or open.
+
+        Parameters
+        ----------
+        closed : bool
+            ``True`` for a closed polygon, ``False`` for an open polyline.
+        """
         self._closed = bool(closed)
 
 
 class RegularPolygon(Patch):
-    """Regular ``numVertices``-gon centered at ``xy`` with ``radius`` and ``orientation`` (rad)."""
+    """Regular ``numVertices``-gon patch centered at ``xy`` with ``radius`` and ``orientation`` (rad).
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Center coordinates ``(cx, cy)`` of the regular polygon.
+    numVertices : int
+        Number of polygon sides/vertices (clamped to ``>= 3``).
+    radius : float, default: 5.0
+        Circumradius from ``xy`` to each vertex.
+    orientation : float, default: 0.0
+        Counter-clockwise rotation offset in radians (``0.0`` places the first
+        vertex pointing straight up along ``+y``).
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=3.4)
+    >>> ax.add_patch(plt.RegularPolygon((0.0, 0.0), numVertices=6, radius=1.2, facecolor="#6366f1", alpha=0.35, edgecolor="#3730a3", linewidth=1.6))
+    >>> ax.format(xlim=(-1.8, 1.8), ylim=(-1.8, 1.8), aspect=1.0, xlabel="Lattice ($x$, A)", ylabel="Lattice ($y$, A)", title="Hexagonal Wigner-Seitz Cell")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1239,6 +1832,13 @@ class RegularPolygon(Patch):
         self.orientation: float = float(orientation)
 
     def get_verts(self) -> list[tuple[float, float]]:
+        """Compute the ``numVertices`` counter-clockwise perimeter vertices.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Ordered ``(x, y)`` coordinates of all polygon vertices.
+        """
         cx, cy = self.xy
         n = self.numVertices
         r = self.radius
@@ -1251,7 +1851,36 @@ class RegularPolygon(Patch):
 
 
 class Wedge(Patch):
-    """Circular sector or annular ring wedge from ``theta1`` to ``theta2`` (degrees)."""
+    """Circular sector or annular ring wedge from ``theta1`` to ``theta2`` (degrees).
+
+    Parameters
+    ----------
+    center : tuple[float, float]
+        Center coordinates ``(cx, cy)`` of the circular sector.
+    r : float
+        Outer radius of the wedge.
+    theta1 : float
+        Starting angle in degrees measured counter-clockwise from ``+x``.
+    theta2 : float
+        Ending angle in degrees measured counter-clockwise from ``+x``.
+    width : float, optional
+        Optional radial thickness creating an annular ring sector spanning
+        ``[r - width, r]`` when ``0 < width < r``. When ``None``, draws a full
+        pie wedge meeting at ``center``.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=3.4)
+    >>> ax.add_patch(plt.Wedge((0.0, 0.0), r=1.5, theta1=15.0, theta2=135.0, width=0.55, facecolor="#0ea5e9", alpha=0.55, edgecolor="#0369a1", linewidth=1.4))
+    >>> ax.add_patch(plt.Wedge((0.0, 0.0), r=1.5, theta1=135.0, theta2=280.0, width=0.55, facecolor="#f97316", alpha=0.55, edgecolor="#c2410c", linewidth=1.4))
+    >>> ax.format(xlim=(-1.9, 1.9), ylim=(-1.9, 1.9), aspect=1.0, xlabel="East ($x$, km)", ylabel="North ($y$, km)", title="Radar Sweep Sectors")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1271,24 +1900,73 @@ class Wedge(Patch):
         self.width: float | None = None if width is None else float(width)
 
     def get_center(self) -> tuple[float, float]:
+        """Return the wedge center ``(cx, cy)``.
+
+        Returns
+        -------
+        tuple[float, float]
+            Center coordinates.
+        """
         return self.center
 
     def set_center(self, center: tuple[float, float]) -> None:
+        """Set the wedge center ``(cx, cy)``.
+
+        Parameters
+        ----------
+        center : tuple[float, float]
+            New center coordinates ``(cx, cy)``.
+        """
         self.center = (float(center[0]), float(center[1]))
 
     def set_radius(self, r: float) -> None:
+        """Set the outer radius of the wedge.
+
+        Parameters
+        ----------
+        r : float
+            New outer radius.
+        """
         self.r = float(r)
 
     def set_theta1(self, theta1: float) -> None:
+        """Set the starting angle ``theta1`` in degrees.
+
+        Parameters
+        ----------
+        theta1 : float
+            New start angle in degrees.
+        """
         self.theta1 = float(theta1)
 
     def set_theta2(self, theta2: float) -> None:
+        """Set the ending angle ``theta2`` in degrees.
+
+        Parameters
+        ----------
+        theta2 : float
+            New end angle in degrees.
+        """
         self.theta2 = float(theta2)
 
     def set_width(self, width: float | None) -> None:
+        """Set the annular ring thickness (or ``None`` for a full sector).
+
+        Parameters
+        ----------
+        width : float or None
+            Radial band width, or ``None`` for a solid wedge from the center.
+        """
         self.width = None if width is None else float(width)
 
     def get_verts(self) -> list[tuple[float, float]]:
+        """Compute polygon vertices approximating the wedge or annular sector.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Ordered ``(x, y)`` vertices along the wedge boundary.
+        """
         return _wedge_vertices(
             self.center[0],
             self.center[1],
@@ -1300,7 +1978,34 @@ class Wedge(Patch):
 
 
 class Arc(Ellipse):
-    """Open stroked elliptical arc from ``theta1`` to ``theta2`` (degrees)."""
+    """Open stroked elliptical arc from ``theta1`` to ``theta2`` (degrees).
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Center coordinates ``(cx, cy)`` of the underlying ellipse.
+    width : float
+        Total horizontal axis length of the ellipse.
+    height : float
+        Total vertical axis length of the ellipse.
+    angle : float, default: 0.0
+        Counter-clockwise ellipse rotation angle in degrees.
+    theta1 : float, default: 0.0
+        Starting arc angle in degrees.
+    theta2 : float, default: 360.0
+        Ending arc angle in degrees.
+    **kwargs : Any
+        Common ``Patch`` styling options (defaults to ``fill=False`` and
+        ``edgecolor="#000000"`` when no stroke color is given).
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=3.4)
+    >>> ax.add_patch(plt.Arc((0.0, 0.0), width=3.0, height=2.0, angle=20.0, theta1=15.0, theta2=210.0, edgecolor="#2563eb", linewidth=2.0))
+    >>> ax.format(xlim=(-2.0, 2.0), ylim=(-1.6, 1.6), aspect=1.0, xlabel="Axis ($x$)", ylabel="Axis ($y$)", title="Elliptical Orbital Arc")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1325,6 +2030,13 @@ class Arc(Ellipse):
         self.theta2: float = float(theta2)
 
     def get_verts(self) -> list[tuple[float, float]]:
+        """Sample open polyline vertices along the elliptical arc from ``theta1`` to ``theta2``.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Ordered ``(x, y)`` sample points along the arc.
+        """
         return _ellipse_points(
             self._center[0],
             self._center[1],
@@ -1338,7 +2050,38 @@ class Arc(Ellipse):
 
 
 class FancyBboxPatch(Patch):
-    """Styled bounding-box patch supporting ``round``, ``square``, ``rarrow``, ``larrow``."""
+    """Styled bounding-box patch supporting ``round``, ``square``, ``rarrow``, ``larrow``, ``darrow``, and ``circle``.
+
+    Parameters
+    ----------
+    xy : tuple[float, float]
+        Lower-left corner ``(x, y)`` of the inner unpadded box.
+    width : float
+        Inner box width before boxstyle padding.
+    height : float
+        Inner box height before boxstyle padding.
+    boxstyle : str or BoxStyle, default: "round,pad=0.04,rounding_size=0.08"
+        Box style specification string (for example ``"round,pad=0.1"``,
+        ``"square"``, ``"rarrow"``, ``"larrow"``, ``"darrow"``, ``"circle"``)
+        or duck-typed Matplotlib ``BoxStyle`` object.
+    mutation_scale : float, default: 1.0
+        Global scale multiplier applied to ``pad`` and ``rounding_size``.
+    mutation_aspect : float, default: 1.0
+        Vertical-to-horizontal scaling aspect ratio for padding and corner arcs.
+    **kwargs : Any
+        Common ``Patch`` styling options (``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``hatch``, ``fill``, ``label``,
+        ``zorder``, ``transform``).
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.add_patch(plt.FancyBboxPatch((0.2, 0.3), 1.4, 0.5, boxstyle="round,pad=0.08,rounding_size=0.14", facecolor="#dbeafe", edgecolor="#1d4ed8", linewidth=1.4))
+    >>> ax.text(0.9, 0.55, "Encoder", ha="center", va="center")
+    >>> ax.format(xlim=(0.0, 2.0), ylim=(0.0, 1.1), xlabel="Stage ($x$)", ylabel="Layer ($y$)", title="Rounded Module Box")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1361,48 +2104,153 @@ class FancyBboxPatch(Patch):
         self._mutation_aspect: float = float(mutation_aspect)
 
     def get_x(self) -> float:
+        """Return the inner box lower-left x-coordinate.
+
+        Returns
+        -------
+        float
+            Lower-left x-coordinate.
+        """
         return self._x0
 
     def set_x(self, x: float) -> None:
+        """Set the inner box lower-left x-coordinate.
+
+        Parameters
+        ----------
+        x : float
+            New lower-left x-coordinate.
+        """
         self._x0 = float(x)
 
     def get_y(self) -> float:
+        """Return the inner box lower-left y-coordinate.
+
+        Returns
+        -------
+        float
+            Lower-left y-coordinate.
+        """
         return self._y0
 
     def set_y(self, y: float) -> None:
+        """Set the inner box lower-left y-coordinate.
+
+        Parameters
+        ----------
+        y : float
+            New lower-left y-coordinate.
+        """
         self._y0 = float(y)
 
     def get_width(self) -> float:
+        """Return the inner box width.
+
+        Returns
+        -------
+        float
+            Inner box width.
+        """
         return self._width
 
     def set_width(self, width: float) -> None:
+        """Set the inner box width.
+
+        Parameters
+        ----------
+        width : float
+            New inner box width.
+        """
         self._width = float(width)
 
     def get_height(self) -> float:
+        """Return the inner box height.
+
+        Returns
+        -------
+        float
+            Inner box height.
+        """
         return self._height
 
     def set_height(self, height: float) -> None:
+        """Set the inner box height.
+
+        Parameters
+        ----------
+        height : float
+            New inner box height.
+        """
         self._height = float(height)
 
     def get_boxstyle(self) -> Any:
+        """Return the box style specification string or object.
+
+        Returns
+        -------
+        Any
+            Configured boxstyle specification.
+        """
         return self._boxstyle
 
     def set_boxstyle(self, boxstyle: Any) -> None:
+        """Set the box style specification string or object.
+
+        Parameters
+        ----------
+        boxstyle : str or BoxStyle
+            New boxstyle specification (for example ``"round,pad=0.1"``).
+        """
         self._boxstyle = boxstyle
 
     def get_mutation_scale(self) -> float:
+        """Return the mutation scale multiplier for padding and rounding.
+
+        Returns
+        -------
+        float
+            Mutation scale factor.
+        """
         return self._mutation_scale
 
     def set_mutation_scale(self, scale: float) -> None:
+        """Set the mutation scale multiplier for padding and rounding.
+
+        Parameters
+        ----------
+        scale : float
+            New mutation scale factor.
+        """
         self._mutation_scale = float(scale)
 
     def get_mutation_aspect(self) -> float:
+        """Return the vertical-to-horizontal mutation aspect ratio.
+
+        Returns
+        -------
+        float
+            Mutation aspect ratio.
+        """
         return self._mutation_aspect
 
     def set_mutation_aspect(self, aspect: float) -> None:
+        """Set the vertical-to-horizontal mutation aspect ratio.
+
+        Parameters
+        ----------
+        aspect : float
+            New mutation aspect ratio.
+        """
         self._mutation_aspect = float(aspect)
 
     def get_verts(self) -> list[tuple[float, float]]:
+        """Compute polygon vertices for the styled bounding box.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Counter-clockwise ``(x, y)`` outline vertices.
+        """
         return _fancy_bbox_vertices(
             self._x0,
             self._y0,
@@ -1415,18 +2263,53 @@ class FancyBboxPatch(Patch):
 
 
 class FancyArrowPatch(Patch):
-    """Straight or quadratic-Bezier curved arrow from ``posA`` to ``posB``.
+    """Straight or quadratic-Bezier curved arrow patch from ``posA`` to ``posB``.
+
+    Parameters
+    ----------
+    posA : tuple[float, float]
+        Start point ``(xA, yA)`` of the arrow.
+    posB : tuple[float, float]
+        End point ``(xB, yB)`` of the arrow.
+    arrowstyle : str or ArrowStyle, default: "->"
+        Arrowhead style (for example ``"->"``, ``"<-"``, ``"<->"``, ``"-|>"``,
+        ``"<|-"``, ``"<|-|>"``, ``"-"``, ``"simple"``, ``"fancy"``, ``"wedge"``)
+        with optional comma-separated ``head_length``/``head_width`` parameters.
+    connectionstyle : str or ConnectionStyle, default: "arc3,rad=0.0"
+        Shaft connection path (for example ``"arc3,rad=0.25"`` for a curved
+        quadratic Bezier connector).
+    mutation_scale : float, default: 1.0
+        Scale factor in points multiplying ``head_length`` and ``head_width``.
+    shrinkA : float, default: 0.0
+        Arc-length trim in points at start point ``posA``.
+    shrinkB : float, default: 0.0
+        Arc-length trim in points at end point ``posB``.
+    **kwargs : Any
+        Common ``Patch`` styling options (``color``, ``facecolor``, ``edgecolor``,
+        ``linewidth``, ``linestyle``, ``alpha``, ``label``, ``zorder``,
+        ``transform``).
 
     Notes
     -----
-    - ``mutation_scale`` defaults to ``1.0`` (matching Matplotlib). For curve arrow
-      styles (``"->"``, ``"-|>"``, ``"<->"``, etc.), ``head_length`` and ``head_width``
-      are multiplied by ``mutation_scale`` in typographic points (with ``head_width``
-      as half-width on each side of the shaft).
+    - ``mutation_scale`` defaults to ``1.0`` (matching Matplotlib). For curve
+      arrow styles (``"->"``, ``"-|>"``, ``"<->"``, etc.), ``head_length`` and
+      ``head_width`` are multiplied by ``mutation_scale`` in typographic points
+      (with ``head_width`` as half-width on each side of the shaft).
     - ``simple``, ``fancy``, and ``wedge`` styles are approximated as filled
       triangular arrowheads scaled by ``mutation_scale``.
-    - ``shrinkA`` and ``shrinkB`` default to ``0.0`` points (Matplotlib defaults to
-      ``2`` points); when nonzero, endpoints are trimmed by exact arc length in points.
+    - ``shrinkA`` and ``shrinkB`` default to ``0.0`` points (Matplotlib defaults
+      to ``2`` points); when nonzero, endpoints are trimmed by exact arc length
+      in points.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots(refwidth=3.6)
+    >>> ax.scatter([0.5, 2.5], [0.8, 2.1], s=48, color="#1d4ed8")
+    >>> arrow = plt.FancyArrowPatch((0.5, 0.8), (2.5, 2.1), arrowstyle="-|>", connectionstyle="arc3,rad=0.22", mutation_scale=14.0, shrinkA=6.0, shrinkB=6.0, color="#dc2626", linewidth=1.6)
+    >>> ax.add_patch(arrow)
+    >>> ax.format(xlim=(0.0, 3.0), ylim=(0.0, 2.8), xlabel="State ($x$)", ylabel="Energy ($E$, eV)", title="Curved Transition Arrow")
+    >>> svg = fig.to_svg()
     """
 
     def __init__(
@@ -1459,6 +2342,15 @@ class FancyArrowPatch(Patch):
         posA: tuple[float, float] | None,
         posB: tuple[float, float] | None,
     ) -> None:
+        """Update the start point ``posA`` and/or end point ``posB``.
+
+        Parameters
+        ----------
+        posA : tuple[float, float] or None
+            New start coordinates ``(xA, yA)``, or ``None`` to keep unchanged.
+        posB : tuple[float, float] or None
+            New end coordinates ``(xB, yB)``, or ``None`` to keep unchanged.
+        """
         if posA is not None:
             self._posA = (float(posA[0]), float(posA[1]))
         if posB is not None:
@@ -1466,26 +2358,135 @@ class FancyArrowPatch(Patch):
         self._posA_posB = (self._posA, self._posB)
 
     def get_arrowstyle(self) -> Any:
+        """Return the configured arrowhead style specification.
+
+        Returns
+        -------
+        Any
+            Arrowstyle string or object.
+        """
         return self._arrowstyle
 
     def set_arrowstyle(self, arrowstyle: Any) -> None:
+        """Set the arrowhead style specification.
+
+        Parameters
+        ----------
+        arrowstyle : str or ArrowStyle
+            New arrowstyle string (for example ``"-|>"``) or style object.
+        """
         self._arrowstyle = arrowstyle
 
     def get_connectionstyle(self) -> Any:
+        """Return the configured shaft connection style specification.
+
+        Returns
+        -------
+        Any
+            Connectionstyle string or object.
+        """
         return self._connectionstyle
 
     def set_connectionstyle(self, connectionstyle: Any) -> None:
+        """Set the shaft connection style specification.
+
+        Parameters
+        ----------
+        connectionstyle : str or ConnectionStyle
+            New connectionstyle string (for example ``"arc3,rad=0.2"``) or object.
+        """
         self._connectionstyle = connectionstyle
 
     def get_mutation_scale(self) -> float:
+        """Return the arrowhead mutation scale in points.
+
+        Returns
+        -------
+        float
+            Mutation scale factor.
+        """
         return self._mutation_scale
 
     def set_mutation_scale(self, scale: float) -> None:
+        """Set the arrowhead mutation scale in points.
+
+        Parameters
+        ----------
+        scale : float
+            New mutation scale factor.
+        """
         self._mutation_scale = float(scale)
 
 
 class Line2D:
-    """Matplotlib-compatible 2D line artist."""
+    """Matplotlib-compatible 2D line artist for direct addition via ``ax.add_line`` or ``ax.add_artist``.
+
+    Parameters
+    ----------
+    xdata : Sequence[float] or numpy.ndarray
+        1D sequence of x-coordinates.
+    ydata : Sequence[float] or numpy.ndarray
+        1D sequence of y-coordinates matching ``xdata``.
+    color : str or tuple[float, ...], optional
+        Line stroke color (and default marker color).
+    c : str or tuple[float, ...], optional
+        Shorthand alias for ``color``.
+    linewidth : float, optional
+        Line stroke width in points.
+    lw : float, optional
+        Shorthand alias for ``linewidth``.
+    linestyle : str or tuple, optional
+        Line dash style (``"-"``, ``"--"``, ``":"``, ``"-."``, ``"none"``).
+    ls : str or tuple, optional
+        Shorthand alias for ``linestyle``.
+    marker : str, optional
+        Marker glyph drawn at each vertex (for example ``"o"``, ``"s"``, ``"^"``).
+    markersize : float, optional
+        Marker size in points.
+    ms : float, optional
+        Shorthand alias for ``markersize``.
+    markerfacecolor : str or tuple[float, ...], optional
+        Marker interior fill color.
+    mfc : str or tuple[float, ...], optional
+        Shorthand alias for ``markerfacecolor``.
+    markeredgecolor : str or tuple[float, ...], optional
+        Marker outline color.
+    mec : str or tuple[float, ...], optional
+        Shorthand alias for ``markeredgecolor``.
+    markeredgewidth : float, optional
+        Marker outline width in points.
+    mew : float, optional
+        Shorthand alias for ``markeredgewidth``.
+    drawstyle : {"default", "steps", "steps-pre", "steps-mid", "steps-post"}, optional
+        Interpolation style connecting consecutive vertices.
+    ds : str, optional
+        Shorthand alias for ``drawstyle``.
+    alpha : float, optional
+        Opacity in ``[0.0, 1.0]`` (defaults to ``1.0``).
+    label : str, optional
+        Legend label string.
+    zorder : float, optional
+        Drawing layer priority (defaults to ``2.0``).
+    transform : Any, optional
+        Optional coordinate transform proxy (defaults to data coordinates).
+    visible : bool, default: True
+        Whether the line artist is rendered.
+    **extra_kwargs : Any
+        Additional Matplotlib-compatible artist attributes preserved on the
+        instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 4.0 * np.pi, 80)
+    >>> y = np.sin(x) * np.exp(-0.12 * x)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> line = plt.Line2D(x, y, color="#0f766e", linewidth=1.8, marker="o", markersize=3.5, label="Damped wave")
+    >>> ax.add_line(line)
+    >>> ax.format(xlabel="Phase ($t$, rad)", ylabel="Amplitude ($A$)", title="Explicit Line2D Artist")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -1556,18 +2557,53 @@ class Line2D:
         self._extra_kwargs: dict[str, Any] = dict(extra_kwargs)
 
     def get_xdata(self) -> np.ndarray:
+        """Return a copy of the 1D x-coordinate array.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D ``float64`` x-coordinate array.
+        """
         return self._xdata.copy()
 
     def set_xdata(self, xdata: Sequence[float] | np.ndarray) -> None:
+        """Replace the 1D x-coordinate array.
+
+        Parameters
+        ----------
+        xdata : Sequence[float] or numpy.ndarray
+            New x-coordinate values (flattened to 1D ``float64``).
+        """
         self._xdata = np.asarray(xdata, dtype=np.float64).ravel()
 
     def get_ydata(self) -> np.ndarray:
+        """Return a copy of the 1D y-coordinate array.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D ``float64`` y-coordinate array.
+        """
         return self._ydata.copy()
 
     def set_ydata(self, ydata: Sequence[float] | np.ndarray) -> None:
+        """Replace the 1D y-coordinate array.
+
+        Parameters
+        ----------
+        ydata : Sequence[float] or numpy.ndarray
+            New y-coordinate values (flattened to 1D ``float64``).
+        """
         self._ydata = np.asarray(ydata, dtype=np.float64).ravel()
 
     def get_data(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return copies of both ``(xdata, ydata)`` coordinate arrays.
+
+        Returns
+        -------
+        tuple[numpy.ndarray, numpy.ndarray]
+            Pair ``(xdata, ydata)`` of 1D ``float64`` arrays.
+        """
         return (self.get_xdata(), self.get_ydata())
 
     def set_data(
@@ -1575,112 +2611,326 @@ class Line2D:
         xdata: Sequence[float] | np.ndarray,
         ydata: Sequence[float] | np.ndarray,
     ) -> None:
+        """Replace both ``xdata`` and ``ydata`` coordinate arrays.
+
+        Parameters
+        ----------
+        xdata : Sequence[float] or numpy.ndarray
+            New x-coordinate values.
+        ydata : Sequence[float] or numpy.ndarray
+            New y-coordinate values.
+        """
         self.set_xdata(xdata)
         self.set_ydata(ydata)
 
     def get_color(self) -> Any:
+        """Return the line stroke color specification.
+
+        Returns
+        -------
+        Any
+            Configured line color (string, tuple, or ``None``).
+        """
         return self._color
 
     def set_color(self, color: Any) -> None:
+        """Set the line stroke color specification.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            New line stroke color specification (hex string, named color, RGBA tuple, or ``None``).
+        """
         self._color = color
 
     def get_linewidth(self) -> float | None:
+        """Return the line stroke width in points.
+
+        Returns
+        -------
+        float or None
+            Line width in points.
+        """
         return self._linewidth
 
     def set_linewidth(self, lw: float | None) -> None:
+        """Set the line stroke width in points.
+
+        Parameters
+        ----------
+        lw : float or None
+            Line width in points (or ``None`` for default).
+        """
         self._linewidth = None if lw is None else float(lw)
 
     set_lw = set_linewidth
 
     def get_linestyle(self) -> Any:
+        """Return the line dash style specification.
+
+        Returns
+        -------
+        Any
+            Configured linestyle (string, dash tuple, or ``None``).
+        """
         return self._linestyle
 
     def set_linestyle(self, ls: Any) -> None:
+        """Set the line dash style specification.
+
+        Parameters
+        ----------
+        ls : str, tuple, or None
+            Dash style string or Matplotlib dash tuple.
+        """
         self._linestyle = ls
 
     set_ls = set_linestyle
 
     def get_marker(self) -> str | None:
+        """Return the vertex marker symbol, or ``None``.
+
+        Returns
+        -------
+        str or None
+            Marker symbol string.
+        """
         return self._marker
 
     def set_marker(self, marker: str | None) -> None:
+        """Set the vertex marker symbol.
+
+        Parameters
+        ----------
+        marker : str or None
+            Marker glyph code (for example ``"o"``, ``"s"``, ``"^"``) or ``None``.
+        """
         self._marker = marker
 
     def get_markersize(self) -> float | None:
+        """Return the marker size in points.
+
+        Returns
+        -------
+        float or None
+            Marker diameter in points.
+        """
         return self._markersize
 
     def set_markersize(self, ms: float | None) -> None:
+        """Set the marker size in points.
+
+        Parameters
+        ----------
+        ms : float or None
+            Marker diameter in points, or ``None`` for default.
+        """
         self._markersize = None if ms is None else float(ms)
 
     set_ms = set_markersize
 
     def get_markerfacecolor(self) -> Any:
+        """Return the marker interior fill color specification.
+
+        Returns
+        -------
+        Any
+            Configured marker fill color or ``None``.
+        """
         return self._markerfacecolor
 
     def set_markerfacecolor(self, color: Any) -> None:
+        """Set the marker interior fill color specification.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            New marker face color specification (hex string, named color, RGBA tuple, or ``None``).
+        """
         self._markerfacecolor = color
 
     get_mfc = get_markerfacecolor
     set_mfc = set_markerfacecolor
 
     def get_markeredgecolor(self) -> Any:
+        """Return the marker outline color specification.
+
+        Returns
+        -------
+        Any
+            Configured marker edge color or ``None``.
+        """
         return self._markeredgecolor
 
     def set_markeredgecolor(self, color: Any) -> None:
+        """Set the marker outline color specification.
+
+        Parameters
+        ----------
+        color : str, tuple[float, ...], or None
+            New marker edge color specification (hex string, named color, RGBA tuple, or ``None``).
+        """
         self._markeredgecolor = color
 
     get_mec = get_markeredgecolor
     set_mec = set_markeredgecolor
 
     def get_markeredgewidth(self) -> float | None:
+        """Return the marker outline stroke width in points.
+
+        Returns
+        -------
+        float or None
+            Marker edge width in points.
+        """
         return self._markeredgewidth
 
     def set_markeredgewidth(self, ew: float | None) -> None:
+        """Set the marker outline stroke width in points.
+
+        Parameters
+        ----------
+        ew : float or None
+            Marker edge width in points, or ``None`` for default.
+        """
         self._markeredgewidth = None if ew is None else float(ew)
 
     get_mew = get_markeredgewidth
     set_mew = set_markeredgewidth
 
     def get_drawstyle(self) -> str | None:
+        """Return the line connection drawstyle.
+
+        Returns
+        -------
+        str or None
+            Configured drawstyle string (for example ``"steps-post"``).
+        """
         return self._drawstyle
 
     def set_drawstyle(self, drawstyle: str | None) -> None:
+        """Set the line connection drawstyle.
+
+        Parameters
+        ----------
+        drawstyle : str or None
+            Interpolation mode (``"default"``, ``"steps"``, ``"steps-pre"``,
+            ``"steps-mid"``, ``"steps-post"``).
+        """
         self._drawstyle = drawstyle
 
     get_ds = get_drawstyle
     set_ds = set_drawstyle
 
     def get_alpha(self) -> float | None:
+        """Return the line opacity in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        float or None
+            Opacity factor.
+        """
         return self._alpha
 
     def set_alpha(self, alpha: float | None) -> None:
+        """Set the line opacity in ``[0.0, 1.0]``.
+
+        Parameters
+        ----------
+        alpha : float or None
+            Opacity value in ``[0.0, 1.0]``, or ``None``.
+        """
         self._alpha = None if alpha is None else float(alpha)
 
     def get_label(self) -> str:
+        """Return the legend label string attached to this line.
+
+        Returns
+        -------
+        str
+            Legend label string (``""`` if unlabeled).
+        """
         return self._label
 
     def set_label(self, label: Any) -> None:
+        """Set the legend label string for this line.
+
+        Parameters
+        ----------
+        label : Any
+            Legend label value (converted to ``str``, or ``""`` when ``None``).
+        """
         self._label = "" if label is None else str(label)
 
     def get_zorder(self) -> float | None:
+        """Return the drawing layer ``zorder`` of this line.
+
+        Returns
+        -------
+        float or None
+            Layer priority (defaults to ``2.0``).
+        """
         return self._zorder
 
     def set_zorder(self, zorder: float | None) -> None:
+        """Set the drawing layer ``zorder`` of this line.
+
+        Parameters
+        ----------
+        zorder : float or None
+            Numeric drawing layer order.
+        """
         self._zorder = None if zorder is None else float(zorder)
 
     def get_transform(self) -> Any:
+        """Return the coordinate transform associated with this line.
+
+        Returns
+        -------
+        Any
+            Transform proxy or ``None`` for data coordinates.
+        """
         return self._transform
 
     def set_transform(self, transform: Any) -> None:
+        """Set the coordinate transform used when rendering this line.
+
+        Parameters
+        ----------
+        transform : Any
+            Plotato transform proxy, custom transform, or ``None``.
+        """
         self._transform = transform
 
     def get_visible(self) -> bool:
+        """Return whether this line artist is visible when drawn.
+
+        Returns
+        -------
+        bool
+            ``True`` if rendered, ``False`` if hidden.
+        """
         return self._visible
 
     def set_visible(self, visible: bool) -> None:
+        """Set visibility of this line artist.
+
+        Parameters
+        ----------
+        visible : bool
+            ``True`` to render the line, ``False`` to suppress it.
+        """
         self._visible = bool(visible)
 
     def set(self, **kwargs: Any) -> None:
+        """Apply multiple property setters via ``set_<key>(val)``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Property name-value pairs dispatched to ``self.set_<key>(val)``
+            when available, or assigned directly via ``setattr``.
+        """
         for key, val in kwargs.items():
             setter = getattr(self, f"set_{key}", None)
             if callable(setter):
@@ -2975,7 +4225,25 @@ def _collect_live_figure_axes(fig: Any) -> list[Any]:
 
 
 def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
-    """Recompute non-data-transform patch/line/scatter vertices against final solved limits and scales."""
+    """Recompute non-data-transform patch, line, and scatter vertices against solved limits and scales.
+
+    Updates polygon, polyline, and scatter marker coordinates in ``spec_doc``
+    for artists positioned in axes, figure, or blended transform coordinates
+    after autoscale and layout settle.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` owning the axes with tracked transformed artists.
+    spec_doc : dict[str, Any]
+        Mutable serialized figure specification dictionary updated in place.
+
+    Returns
+    -------
+    bool
+        ``True`` if at least one artist geometry in ``spec_doc`` changed, else
+        ``False``.
+    """
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:
         return False
@@ -3187,7 +4455,20 @@ def sync_transformed_patches_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool
 
 
 def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
-    """Recompute live `FancyArrowPatch` shaft/head/endpoint geometry against the solved layout."""
+    """Recompute live ``FancyArrowPatch`` shaft, head, and endpoint geometry against the solved layout.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` owning axes with tracked ``FancyArrowPatch`` artists.
+    spec_doc : dict[str, Any]
+        Mutable serialized figure specification dictionary updated in place.
+
+    Returns
+    -------
+    bool
+        ``True`` if any arrow geometry in ``spec_doc`` was modified, else ``False``.
+    """
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:
         return False
@@ -3352,7 +4633,21 @@ def sync_fancy_arrows_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:
 
 
 def sync_fancy_arrows_in_handle(fig: Any, spec_meta_doc: dict[str, Any]) -> bool:
-    """Recompute live `FancyArrowPatch` geometry directly in Rust without full JSON round-trips."""
+    """Recompute live ``FancyArrowPatch`` geometry directly in Rust without full JSON round-trips.
+
+    Parameters
+    ----------
+    fig : Figure
+        Plotato ``Figure`` whose native Rust handle is updated in place.
+    spec_meta_doc : dict[str, Any]
+        Specification metadata dictionary providing axis limits, scales, and
+        inversion flags.
+
+    Returns
+    -------
+    bool
+        ``True`` if any arrow geometry was pushed to the Rust handle, else ``False``.
+    """
     fig_handle = getattr(fig, "_handle", None)
     if fig_handle is None:
         return False
@@ -4128,7 +5423,25 @@ def _draw_line2d(ax: Any, line: Any) -> None:
 
 
 def draw_patch(ax: Any, patch: Any) -> Any:
-    """Render a Plotato ``Patch`` or duck-typed ``matplotlib.patches.*`` object onto ``ax``."""
+    """Render a Plotato ``Patch`` or duck-typed ``matplotlib.patches.*`` object onto ``ax``.
+
+    Dispatches native Plotato patches (``Rectangle``, ``Circle``, ``Ellipse``,
+    ``Polygon``, ``RegularPolygon``, ``Wedge``, ``Arc``, ``FancyBboxPatch``,
+    ``FancyArrowPatch``), Matplotlib patches, and custom objects exposing
+    ``get_verts()`` directly onto the Rust axes handle.
+
+    Parameters
+    ----------
+    ax : Axes
+        Destination Plotato ``Axes`` receiving the rendered patch geometry.
+    patch : Patch or matplotlib.patches.Patch
+        Native Plotato patch instance or duck-typed Matplotlib patch object.
+
+    Returns
+    -------
+    Any
+        The input ``patch`` instance (matching Matplotlib's ``ax.add_patch``).
+    """
     _record_collection(ax, patch, is_line=False)
     _record_label(ax, patch)
     if not _is_visible(patch):
@@ -4256,7 +5569,21 @@ def draw_patch(ax: Any, patch: Any) -> Any:
 
 
 def draw_artist(ax: Any, artist: Any) -> Any:
-    """Render a Plotato or duck-typed Matplotlib ``Line2D`` or ``Patch`` onto ``ax``."""
+    """Render a Plotato or duck-typed Matplotlib ``Line2D`` or ``Patch`` onto ``ax``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Destination Plotato ``Axes`` receiving the rendered artist.
+    artist : Line2D, Patch, or matplotlib.artist.Artist
+        Native Plotato ``Line2D``/``Patch`` or duck-typed Matplotlib line/patch
+        object.
+
+    Returns
+    -------
+    Any
+        The input ``artist`` instance (matching Matplotlib's ``ax.add_artist``).
+    """
     cls_name = type(artist).__name__
     if (
         isinstance(artist, Line2D)
