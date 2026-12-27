@@ -4,9 +4,21 @@ use super::FigureHandle;
 use super::helpers::prelude::*;
 use super::helpers::*;
 
+#[pymethods]
 impl FigureHandle {
+    #[pyo3(signature = (
+        axes_id,
+        ltitle = None,
+        rtitle = None,
+        ultitle = None,
+        uctitle = None,
+        urtitle = None,
+        lltitle = None,
+        lctitle = None,
+        lrtitle = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_axes_extra_titles(
+    pub fn set_axes_extra_titles(
         &mut self,
         axes_id: usize,
         ltitle: Option<String>,
@@ -46,7 +58,15 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_clear_axes_overrides(
+    #[pyo3(signature = (
+        axes_id,
+        clear_facecolor = false,
+        clear_xticks = false,
+        clear_yticks = false,
+        clear_grid = false,
+        clear_minor_ticks = false
+    ))]
+    pub fn clear_axes_overrides(
         &mut self,
         axes_id: usize,
         clear_facecolor: bool,
@@ -80,7 +100,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_axes_visibility(
+    #[pyo3(signature = (axes_id, axis_on = None, frame_on = None, internal_backing_canvas = None))]
+    pub fn set_axes_visibility(
         &mut self,
         axes_id: usize,
         axis_on: Option<bool>,
@@ -100,7 +121,7 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_axes_axisbelow(&mut self, axes_id: usize, mode: &str) -> PyResult<()> {
+    pub fn set_axes_axisbelow(&mut self, axes_id: usize, mode: &str) -> PyResult<()> {
         let parsed = match mode.trim().to_ascii_lowercase().as_str() {
             "below" | "true" => plotato_core::AxisBelow::Below,
             "line" => plotato_core::AxisBelow::Line,
@@ -116,8 +137,123 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        title = None,
+        title_align = None,
+        xlabel = None,
+        ylabel = None,
+        zlabel = None,
+        xlim = None,
+        ylim = None,
+        zlim = None,
+        xscale = None,
+        yscale = None,
+        zscale = None,
+        invert_x = None,
+        invert_y = None,
+        aspect = None,
+        grid_x = None,
+        grid_y = None,
+        minor_ticks_x = None,
+        minor_ticks_y = None,
+        spines = None,
+        xticks = None,
+        yticks = None,
+        xticklabels = None,
+        yticklabels = None,
+        tick_rotation_x = None,
+        facecolor = None,
+        margin_x = None,
+        margin_y = None,
+        cycle = None,
+        color_norm = None,
+        hatch = None,
+        grid_minor_x = None,
+        grid_minor_y = None,
+        tick_rotation_y = None,
+        x_tick_loc = None,
+        y_tick_loc = None,
+        tick_dir_x = None,
+        tick_dir_y = None,
+        x_bounds = None,
+        y_bounds = None,
+        x_spine_loc = None,
+        y_spine_loc = None,
+        xlabel_size = None,
+        ylabel_size = None,
+        xlabel_color = None,
+        ylabel_color = None,
+        xlabel_pos = None,
+        ylabel_pos = None,
+        tick_label_size_x = None,
+        tick_label_size_y = None,
+        abc = None,
+        abcloc = None,
+        x_locator = None,
+        y_locator = None,
+        x_formatter = None,
+        y_formatter = None,
+        x_color = None,
+        y_color = None,
+        xtick_len_pt = None,
+        ytick_len_pt = None,
+        xtick_width_pt = None,
+        ytick_width_pt = None,
+        title_pad_pt = None,
+        title_above = None,
+        title_border = None,
+        title_bbox = None,
+        abc_border = None,
+        abc_bbox = None,
+        x_spine_bounds = None,
+        y_spine_bounds = None,
+        inbounds = None,
+        xtick_minor_len_pt = None,
+        ytick_minor_len_pt = None,
+        xtick_loc = None,
+        ytick_loc = None,
+        xtick_label_loc = None,
+        ytick_label_loc = None,
+        tick_label_weight_x = None,
+        tick_label_weight_y = None,
+        grid_linestyle = None,
+        grid_linewidth = None,
+        grid_alpha = None,
+        title_weight = None,
+        title_color = None,
+        label_pad_x = None,
+        label_pad_y = None,
+        abc_size = None,
+        abc_color = None,
+        spine_linewidth = None,
+        spine_lw_bottom = None,
+        spine_lw_top = None,
+        spine_lw_left = None,
+        spine_lw_right = None,
+        grid_linestyle_x = None,
+        grid_linestyle_y = None,
+        grid_linewidth_x = None,
+        grid_linewidth_y = None,
+        grid_alpha_x = None,
+        grid_alpha_y = None,
+        grid_color_x = None,
+        grid_color_y = None,
+        xlabel_rotation = None,
+        ylabel_rotation = None,
+        spine_color_bottom = None,
+        spine_color_top = None,
+        spine_color_left = None,
+        spine_color_right = None,
+        tick_color_x = None,
+        tick_color_y = None,
+        tick_minor_color_x = None,
+        tick_minor_color_y = None,
+        tick_label_color_x = None,
+        tick_label_color_y = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_format_axes(
+    pub fn format_axes(
         &mut self,
         axes_id: usize,
         title: Option<String>,
@@ -811,7 +947,7 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_get_figure_facecolor_override(&self) -> Option<String> {
+    pub fn get_figure_facecolor_override(&self) -> Option<String> {
         self.spec
             .theme_override
             .as_ref()
@@ -833,10 +969,7 @@ impl FigureHandle {
             })
     }
 
-    pub(super) fn impl_set_figure_facecolor_override(
-        &mut self,
-        color: Option<&str>,
-    ) -> PyResult<()> {
+    pub fn set_figure_facecolor_override(&mut self, color: Option<&str>) -> PyResult<()> {
         let parsed = match color {
             None => None,
             Some(raw) => {
@@ -859,8 +992,28 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        text,
+        x,
+        y,
+        color = None,
+        font_size = None,
+        align = None,
+        valign = None,
+        font_weight = None,
+        linespacing = None,
+        rotation_deg = None,
+        border_color = None,
+        border_width = None,
+        bbox_facecolor = None,
+        bbox_edgecolor = None,
+        bbox_pad = None,
+        bbox_radius_pt = None,
+        bbox_linewidth = None,
+        italic = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_figure_annotation(
+    pub fn add_figure_annotation(
         &mut self,
         text: String,
         x: f64,
@@ -948,8 +1101,31 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        text,
+        x,
+        y,
+        color = None,
+        font_size = None,
+        align = None,
+        valign = None,
+        font_weight = None,
+        linespacing = None,
+        in_axes_fraction = false,
+        rotation_deg = None,
+        border_color = None,
+        border_width = None,
+        bbox_facecolor = None,
+        bbox_edgecolor = None,
+        bbox_pad = None,
+        bbox_radius_pt = None,
+        bbox_linewidth = None,
+        italic = false,
+        clip_on = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_annotation(
+    pub fn add_annotation(
         &mut self,
         axes_id: usize,
         text: String,
@@ -1046,8 +1222,46 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        target_kind = "axes",
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        side = "right",
+        colormap = None,
+        vmin = 0.0,
+        vmax = 1.0,
+        label = None,
+        ticks = None,
+        width_pt = None,
+        pad_pt = None,
+        extend = None,
+        length = None,
+        frameon = None,
+        framealpha = None,
+        norm = None,
+        length_frac = None,
+        draw_edges = None,
+        reverse = None,
+        tick_loc = None,
+        locator = None,
+        formatter = None,
+        align = None,
+        tick_len_pt = None,
+        tick_dir = None,
+        minor_ticks = None,
+        label_loc = None,
+        label_weight = None,
+        label_rotation = None,
+        extend_size_pt = None,
+        extend_rect = None,
+        label_size = None,
+        tick_label_size = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_colorbar(
+    pub fn add_colorbar(
         &mut self,
         target_kind: &str,
         axes_id: Option<usize>,
@@ -1180,8 +1394,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        cb_id,
+        label = None,
+        ticks = None,
+        ticklabels = None,
+        label_size = None,
+        tick_label_size = None,
+        minor_ticks = None,
+        vmin = None,
+        vmax = None,
+        colormap = None,
+        norm = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_update_colorbar_by_id(
+    pub fn update_colorbar_by_id(
         &mut self,
         cb_id: u64,
         label: Option<String>,
@@ -1273,8 +1500,17 @@ impl FigureHandle {
         Ok(false)
     }
 
+    #[pyo3(signature = (
+        index,
+        label = None,
+        ticks = None,
+        ticklabels = None,
+        label_size = None,
+        tick_label_size = None,
+        minor_ticks = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_update_colorbar(
+    pub fn update_colorbar(
         &mut self,
         index: usize,
         label: Option<String>,
@@ -1332,8 +1568,39 @@ impl FigureHandle {
         )))
     }
 
+    #[pyo3(signature = (
+        target_kind = "axes",
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        loc = "ur",
+        title = None,
+        ncols = None,
+        frameon = None,
+        fontsize = None,
+        auto_entries_from_axes_ids = None,
+        entries = None,
+        order = None,
+        center = None,
+        alphabetize = None,
+        reverse = None,
+        facecolor = None,
+        edgecolor = None,
+        frame_alpha = None,
+        align = None,
+        fancybox = None,
+        shadow = None,
+        columnspacing = None,
+        pad = None,
+        bbox_to_anchor = None,
+        bbox_to_anchor_size = None,
+        label_color = None,
+        title_color = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_legend(
+    pub fn add_legend(
         &mut self,
         target_kind: &str,
         axes_id: Option<usize>,
@@ -1495,8 +1762,20 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        y,
+        xmin_frac = 0.0,
+        xmax_frac = 1.0,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_hline(
+    pub fn add_hline(
         &mut self,
         axes_id: usize,
         y: f64,
@@ -1539,8 +1818,20 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        ymin_frac = 0.0,
+        ymax_frac = 1.0,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_vline(
+    pub fn add_vline(
         &mut self,
         axes_id: usize,
         x: f64,
@@ -1583,8 +1874,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        ymin,
+        ymax,
+        xmin_frac = 0.0,
+        xmax_frac = 1.0,
+        color = None,
+        alpha = 0.25,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        hatch = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_hspan(
+    pub fn add_hspan(
         &mut self,
         axes_id: usize,
         ymin: f64,
@@ -1637,8 +1942,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        xmin,
+        xmax,
+        ymin_frac = 0.0,
+        ymax_frac = 1.0,
+        color = None,
+        alpha = 0.25,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        hatch = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_vspan(
+    pub fn add_vspan(
         &mut self,
         axes_id: usize,
         xmin: f64,
@@ -1691,8 +2010,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        width,
+        height,
+        facecolor = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        hatch = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_rect(
+    pub fn add_rect(
         &mut self,
         axes_id: usize,
         x: f64,
@@ -1738,8 +2070,20 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        cx,
+        cy,
+        radius,
+        facecolor = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        hatch = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_circle(
+    pub fn add_circle(
         &mut self,
         axes_id: usize,
         cx: f64,
@@ -1783,8 +2127,19 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        points,
+        facecolor = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        hatch = None,
+        zorder = None,
+        exclude_from_bounds = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_polygon(
+    pub fn add_polygon(
         &mut self,
         axes_id: usize,
         points: &Bound<'_, PyAny>,
@@ -1827,8 +2182,29 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        xytext,
+        text = None,
+        color = None,
+        linewidth = None,
+        head_length = 6.0,
+        head_width = 4.0,
+        font_size = None,
+        clip_text = None,
+        clip_ha = None,
+        clip_va = None,
+        clip_pad_pt = None,
+        zorder = None,
+        clip_rotation_deg = None,
+        clip_bold = false,
+        clip_italic = false,
+        clip_linespacing = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_arrow(
+    pub fn add_arrow(
         &mut self,
         axes_id: usize,
         x: f64,
@@ -1893,8 +2269,29 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        width,
+        height,
+        title = None,
+        body = None,
+        subtitle = None,
+        footer = None,
+        radius = 0.0,
+        facecolor = None,
+        edgecolor = None,
+        accent = None,
+        accent_left = true,
+        divider = true,
+        shadow = true,
+        alpha = 0.96,
+        title_size = 10.5,
+        body_size = 8.5
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_card(
+    pub fn add_card(
         &mut self,
         axes_id: usize,
         x: f64,
@@ -1958,8 +2355,21 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        width,
+        height,
+        radius = 0.0,
+        facecolor = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        n_arc = 12
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_rounded_rect(
+    pub fn add_rounded_rect(
         &mut self,
         axes_id: usize,
         x: f64,
@@ -1990,8 +2400,20 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        start,
+        end,
+        rad = 0.2,
+        color = None,
+        linewidth = None,
+        head_length = 0.0,
+        head_width = 0.0,
+        alpha = 1.0,
+        n_steps = 24
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_curved_arrow(
+    pub fn add_curved_arrow(
         &mut self,
         axes_id: usize,
         start: [f64; 2],
@@ -2031,11 +2453,9 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_remove_axes_legend_at(
-        &mut self,
-        axes_id: usize,
-        loc: &str,
-    ) -> PyResult<bool> {
+    /// Remove any existing `GuideSpec::Legend` attached to `GuideTarget::Axes(axes_id)`
+    /// at the given location string without roundtripping the full spec through JSON.
+    pub fn remove_axes_legend_at(&mut self, axes_id: usize, loc: &str) -> PyResult<bool> {
         let Ok(want_loc) = parse_legend_location(loc) else {
             return Ok(false);
         };
@@ -2053,7 +2473,8 @@ impl FigureHandle {
         Ok(self.spec.guides.len() != before)
     }
 
-    pub(super) fn impl_remove_axes_annotations_at(
+    /// Remove annotations at the given 0-based indices on `axes_id` in place.
+    pub fn remove_axes_annotations_at(
         &mut self,
         axes_id: usize,
         indices: Vec<usize>,
@@ -2161,42 +2582,6 @@ impl FigureHandle {
                 .then_some(gi);
         }
         self.spec.guides.iter().rposition(|g| q.matches_filters(g))
-    }
-
-    /// Remove the legend carrying stable id `legend_id`; `false` when it no longer exists.
-    pub(super) fn impl_remove_legend(&mut self, legend_id: u64) -> bool {
-        let before = self.spec.guides.len();
-        self.spec
-            .guides
-            .retain(|g| !matches!(g, GuideSpec::Legend { id: Some(id), .. } if *id == legend_id));
-        self.spec.guides.len() != before
-    }
-
-    /// Remove every figure-level (`Figure` / `GridSpan`) legend; returns how many were removed.
-    pub(super) fn impl_remove_figure_legends(&mut self) -> usize {
-        let before = self.spec.guides.len();
-        self.spec.guides.retain(|g| {
-            !matches!(
-                g,
-                GuideSpec::Legend {
-                    target: GuideTarget::Figure | GuideTarget::GridSpan { .. },
-                    ..
-                }
-            )
-        });
-        before - self.spec.guides.len()
-    }
-
-    /// Stable id of the most recently added legend still present.
-    pub(super) fn impl_last_legend_id(&self) -> Option<u64> {
-        self.spec
-            .guides
-            .iter()
-            .filter_map(|g| match g {
-                GuideSpec::Legend { id, .. } => *id,
-                _ => None,
-            })
-            .max()
     }
 
     pub(super) fn impl_legend_text_info(
@@ -2311,5 +2696,216 @@ impl FigureHandle {
             None => *label_color = Some(col),
         }
         Ok(true)
+    }
+}
+#[pymethods]
+impl FigureHandle {
+    /// Remove the legend with stable id `legend_id`; returns `False` if it no longer exists.
+    pub fn remove_legend(&mut self, legend_id: u64) -> bool {
+        let before = self.spec.guides.len();
+        self.spec
+            .guides
+            .retain(|g| !matches!(g, GuideSpec::Legend { id: Some(id), .. } if *id == legend_id));
+        self.spec.guides.len() != before
+    }
+
+    /// Remove all figure-level (`Figure` / grid-span) legends; returns how many were removed.
+    pub fn remove_figure_legends(&mut self) -> usize {
+        let before = self.spec.guides.len();
+        self.spec.guides.retain(|g| {
+            !matches!(
+                g,
+                GuideSpec::Legend {
+                    target: GuideTarget::Figure | GuideTarget::GridSpan { .. },
+                    ..
+                }
+            )
+        });
+        before - self.spec.guides.len()
+    }
+
+    /// Stable id of the most recently added legend still present (`None` if no legend).
+    pub fn last_legend_id(&self) -> Option<u64> {
+        self.spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Legend { id, .. } => *id,
+                _ => None,
+            })
+            .max()
+    }
+
+    pub fn clear_figure_annotations(&mut self) {
+        self.spec.annotations.clear();
+    }
+
+    pub fn last_colorbar_id(&self) -> Option<u64> {
+        self.spec.guides.iter().rev().find_map(|g| match g {
+            GuideSpec::Colorbar { id, .. } => *id,
+            _ => None,
+        })
+    }
+
+    pub fn next_colorbar_id(&self) -> u64 {
+        self.next_colorbar_id
+    }
+
+    pub fn set_next_colorbar_id(&mut self, min_next: u64) {
+        if min_next > self.next_colorbar_id {
+            self.next_colorbar_id = min_next;
+        }
+    }
+
+    pub fn colorbar_count(&self) -> usize {
+        self.spec
+            .guides
+            .iter()
+            .filter(|g| matches!(g, GuideSpec::Colorbar { .. }))
+            .count()
+    }
+
+    /// Text-color metadata for a legend guide (display-ordered labels and color overrides).
+    ///
+    /// Locates the legend by `guide_index` when it names a matching legend, otherwise the last
+    /// legend matching the optional target / `loc` filters. Returns `None` when none matches.
+    #[pyo3(signature = (
+        guide_index = None,
+        target_kind = None,
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        loc = None,
+        legend_id = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn legend_text_info(
+        &self,
+        py: Python<'_>,
+        guide_index: Option<usize>,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+        row_start: Option<usize>,
+        row_end: Option<usize>,
+        col_start: Option<usize>,
+        col_end: Option<usize>,
+        loc: Option<&str>,
+        legend_id: Option<u64>,
+    ) -> PyResult<Option<Py<PyAny>>> {
+        let q = LegendQuery::parse(
+            legend_id,
+            guide_index,
+            target_kind,
+            axes_id,
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+            loc,
+        )?;
+        self.impl_legend_text_info(py, &q)
+    }
+
+    /// Set a legend text color: the title (`is_title`), a single entry by stable `entry_id`
+    /// or by display index (`item_index`), or the legend-wide label color. Returns `False`
+    /// if no legend (or no entry with `entry_id`) matched.
+    #[pyo3(signature = (
+        color,
+        guide_index = None,
+        target_kind = None,
+        axes_id = None,
+        row_start = None,
+        row_end = None,
+        col_start = None,
+        col_end = None,
+        loc = None,
+        item_index = None,
+        is_title = false,
+        legend_id = None,
+        entry_id = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_legend_text_color(
+        &mut self,
+        color: &str,
+        guide_index: Option<usize>,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+        row_start: Option<usize>,
+        row_end: Option<usize>,
+        col_start: Option<usize>,
+        col_end: Option<usize>,
+        loc: Option<&str>,
+        item_index: Option<usize>,
+        is_title: bool,
+        legend_id: Option<u64>,
+        entry_id: Option<u64>,
+    ) -> PyResult<bool> {
+        let q = LegendQuery::parse(
+            legend_id,
+            guide_index,
+            target_kind,
+            axes_id,
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+            loc,
+        )?;
+        self.impl_set_legend_text_color(color, &q, item_index, entry_id, is_title)
+    }
+
+    /// Stable ids of the legends on `axes_id` at `loc` (same matching as
+    /// `remove_axes_legend_at`), in guide order.
+    pub fn axes_legend_ids_at(&self, axes_id: usize, loc: &str) -> Vec<u64> {
+        let Ok(want_loc) = parse_legend_location(loc) else {
+            return Vec::new();
+        };
+        self.spec
+            .guides
+            .iter()
+            .filter_map(|g| match g {
+                GuideSpec::Legend {
+                    target: GuideTarget::Axes(id),
+                    loc,
+                    id: Some(lid),
+                    ..
+                } if *id == axes_id && *loc == want_loc => Some(*lid),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Stable ids of every legend matching the optional target filter (`target_kind` as in
+    /// `legend_text_info`, including `"figure_or_span"`), in guide order.
+    #[pyo3(signature = (target_kind = None, axes_id = None))]
+    pub fn legend_ids(
+        &self,
+        target_kind: Option<&str>,
+        axes_id: Option<usize>,
+    ) -> PyResult<Vec<u64>> {
+        let q = LegendQuery::parse(
+            None,
+            None,
+            target_kind,
+            axes_id,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        Ok(self
+            .spec
+            .guides
+            .iter()
+            .filter(|g| q.matches_filters(g))
+            .filter_map(|g| match g {
+                GuideSpec::Legend { id, .. } => *id,
+                _ => None,
+            })
+            .collect())
     }
 }

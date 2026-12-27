@@ -30,6 +30,6 @@ plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
 plotato.workspace = true
 plotato-window = { workspace = true, optional = true }
-pyo3 = { workspace = true, features = ["abi3-py310"] }
+pyo3 = { workspace = true, features = ["abi3-py310", "multiple-pymethods"] }
 numpy.workspace = true
 serde_json.workspace = true
