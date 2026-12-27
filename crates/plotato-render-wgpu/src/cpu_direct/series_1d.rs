@@ -1481,6 +1481,8 @@ pub(super) fn render_single_series_direct(
     mapper: &DirectMapper<'_>,
     theme: &Theme,
     scale: f32,
+    dpi: f64,
+    font_stack: &str,
     clip_box_px: (f32, f32, f32, f32),
     clip_mask: &Mask,
     decimate_lines: bool,
@@ -1867,6 +1869,20 @@ pub(super) fn render_single_series_direct(
                 *alpha,
                 scale,
                 mapper,
+                clip_mask,
+            )?;
+        }
+        SeriesSpec::DisplayList { display_list, .. } => {
+            super::display_list::paint_display_list(
+                pixmap,
+                display_list,
+                axes_hatch,
+                mapper,
+                theme,
+                scale,
+                dpi,
+                font_stack,
+                clip_box_px,
                 clip_mask,
             )?;
         }

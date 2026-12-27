@@ -5,6 +5,7 @@
 //! expression directly from `(FigureSpec, LayoutResult)` using Typst 0.15 typography.
 
 mod axes;
+mod display_list;
 mod guides;
 mod helpers;
 pub mod latex;

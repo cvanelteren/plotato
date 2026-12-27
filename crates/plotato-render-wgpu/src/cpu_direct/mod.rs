@@ -15,6 +15,7 @@
 //! pipeline in [`crate::cpu`].
 
 mod axes;
+mod display_list;
 mod geo;
 mod guides;
 mod hatch;
@@ -87,7 +88,8 @@ fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) ->
         | SeriesSpec::Histogram { .. }
         | SeriesSpec::BoxPlot { .. }
         | SeriesSpec::ViolinPlot { .. }
-        | SeriesSpec::ErrorBar { .. } => true,
+        | SeriesSpec::ErrorBar { .. }
+        | SeriesSpec::DisplayList { .. } => true,
         SeriesSpec::Scatter {
             c_values, colormap, ..
         } => {
