@@ -2,6 +2,7 @@
   "core_strict_paths": [
     "python/plotato/_plotato.pyi",
     "python/plotato/_typing.py",
+    "python/plotato/_typing_protocols.py",
     "python/plotato/typing.py",
     "tests/python/test_typing_ergonomics.py"
   ],

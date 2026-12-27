@@ -317,16 +317,25 @@ class _MockFormatter:
 
 
 def test_typing_modules_have_zero_heavy_runtime_imports() -> None:
-    """Importing ``plotato._typing`` and ``plotato.typing`` must use stdlib only."""
+    """Importing ``plotato._typing_protocols``, ``_typing``, and ``typing`` uses stdlib only."""
     probe = (
-        "import importlib.util, sys; "
-        "spec = importlib.util.spec_from_file_location('_pt_iso', 'python/plotato/_typing.py'); "
-        "mod = importlib.util.module_from_spec(spec); "
-        "spec.loader.exec_module(mod); "
-        "heavy = {'numpy', 'pandas', 'polars', 'xarray', 'pint', 'pyarrow', 'matplotlib'}; "
-        "loaded = sorted(heavy.intersection(sys.modules)); "
-        "assert not loaded, f'Heavy deps loaded: {loaded}'; "
-        "print('OK')"
+        "import importlib.util, sys, types\n"
+        "pkg = types.ModuleType('_pt_iso')\n"
+        "pkg.__path__ = ['python/plotato']\n"
+        "sys.modules['_pt_iso'] = pkg\n"
+        "for mod_name, path in (\n"
+        "    ('_pt_iso._typing_protocols', 'python/plotato/_typing_protocols.py'),\n"
+        "    ('_pt_iso._typing', 'python/plotato/_typing.py'),\n"
+        "    ('_pt_iso.typing', 'python/plotato/typing.py'),\n"
+        "):\n"
+        "    spec = importlib.util.spec_from_file_location(mod_name, path)\n"
+        "    mod = importlib.util.module_from_spec(spec)\n"
+        "    sys.modules[mod_name] = mod\n"
+        "    spec.loader.exec_module(mod)\n"
+        "heavy = {'numpy', 'pandas', 'polars', 'xarray', 'pint', 'pyarrow', 'matplotlib'}\n"
+        "loaded = sorted(heavy.intersection(sys.modules))\n"
+        "assert not loaded, f'Heavy deps loaded: {loaded}'\n"
+        "print('OK')\n"
     )
     proc = subprocess.run(
         [sys.executable, "-c", probe],
