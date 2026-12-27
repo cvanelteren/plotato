@@ -1,3 +1,4 @@
+use super::interactive::resolve_dock_str;
 use super::{EmbedHtmlOptions, color_to_css, escape_html_text, escape_json_for_html_script};
 use plotato_core::{FigureSpec, is_dark_theme};
 use plotato_layout::LayoutResult;
@@ -137,6 +138,135 @@ pub(super) fn build_embed_fragment(
 #{embed_id} .mp-3d-hud-reset:hover {{
   background: {ui_btn_hover};
   border-color: {ui_accent};
+}}
+"#
+        )
+    } else {
+        String::new()
+    };
+
+    let controls_dock = spec
+        .interactive
+        .as_ref()
+        .filter(|i| !i.controls.is_empty())
+        .map(resolve_dock_str);
+    let css_controls = if controls_dock.is_some() {
+        format!(
+            r#"#{embed_id} .mp-body {{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}}
+#{embed_id} .mp-body[data-dock="top"] {{
+  flex-direction: column-reverse;
+}}
+#{embed_id} .mp-body[data-dock="right"] {{
+  flex-direction: row;
+  align-items: flex-start;
+}}
+#{embed_id} .mp-body[data-dock="left"] {{
+  flex-direction: row-reverse;
+  align-items: flex-start;
+}}
+#{embed_id} .mp-body[data-dock="right"] .mp-stage,
+#{embed_id} .mp-body[data-dock="left"] .mp-stage {{
+  flex: 1 1 auto;
+  min-width: 0;
+}}
+#{embed_id} .mp-controls {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 10px;
+  background: {ui_bg};
+  border: 1px solid {ui_border};
+  border-radius: 5px;
+  font-size: 11px;
+  color: {ui_text};
+}}
+#{embed_id} .mp-controls[data-dock="right"],
+#{embed_id} .mp-controls[data-dock="left"] {{
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 220px;
+  max-width: 240px;
+}}
+#{embed_id} .mp-ctrl-item {{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}}
+#{embed_id} .mp-ctrl-slider {{
+  flex: 1 1 180px;
+}}
+#{embed_id} .mp-ctrl-label {{
+  font-weight: 500;
+  white-space: nowrap;
+  color: {ui_text};
+}}
+#{embed_id} .mp-ctrl-range {{
+  flex: 1 1 90px;
+  min-width: 72px;
+  accent-color: {ui_accent};
+  cursor: pointer;
+}}
+#{embed_id} .mp-ctrl-val {{
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: right;
+  opacity: 0.85;
+}}
+#{embed_id} .mp-ctrl-select {{
+  border: 1px solid {ui_border};
+  background: {ui_btn_bg};
+  color: {ui_text};
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}}
+#{embed_id} .mp-ctrl-toggle {{
+  appearance: none;
+  border: 1px solid {ui_border};
+  background: {ui_btn_bg};
+  color: {ui_text};
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}}
+#{embed_id} .mp-ctrl-toggle[aria-checked="true"] {{
+  background: {ui_accent};
+  color: {ui_accent_text};
+  border-color: {ui_accent};
+}}
+#{embed_id} .mp-ctrl-badge {{
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid {ui_border};
+  opacity: 0.72;
+}}
+@media (pointer: coarse), (max-width: 640px) {{
+  #{embed_id} .mp-body[data-dock="right"],
+  #{embed_id} .mp-body[data-dock="left"] {{
+    flex-direction: column;
+    align-items: stretch;
+  }}
+  #{embed_id} .mp-controls[data-dock="right"],
+  #{embed_id} .mp-controls[data-dock="left"] {{
+    flex: 1 1 auto;
+    max-width: none;
+  }}
+  #{embed_id} .mp-ctrl-select,
+  #{embed_id} .mp-ctrl-toggle {{
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }}
 }}
 "#
         )
@@ -360,7 +490,7 @@ pub(super) fn build_embed_fragment(
 #{embed_id} svg [data-mp-brush-dimmed="1"] {{
   opacity: 0.2;
 }}
-{css_3d}{adaptive_css}</style>
+{css_3d}{css_controls}{adaptive_css}</style>
 "#
     );
 
@@ -376,13 +506,14 @@ pub(super) fn build_embed_fragment(
     } else {
         ""
     };
+    let has_linked_brush = options.linked_brush
+        || spec
+            .interactive
+            .as_ref()
+            .is_some_and(|i| i.brushes.iter().any(|b| b.linked));
     let zoom_btn = if has_2d {
-        let link_btn = if has_multi_2d || options.linked_brush {
-            let pressed = if options.linked_brush {
-                "true"
-            } else {
-                "false"
-            };
+        let link_btn = if has_multi_2d || has_linked_brush {
+            let pressed = if has_linked_brush { "true" } else { "false" };
             format!(
                 "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"linked-brush\" aria-pressed=\"{pressed}\" title=\"Toggle linked cross-panel brushing\">Link</button>"
             )
@@ -414,7 +545,10 @@ pub(super) fn build_embed_fragment(
          </div>"
     );
 
-    // Interactive Stage
+    // Interactive Stage (+ optional docked reactive widget bar)
+    if let Some(dock) = controls_dock {
+        let _ = writeln!(out, "<div class=\"mp-body\" data-dock=\"{dock}\">");
+    }
     let _ = writeln!(out, "<div class=\"mp-stage\" data-mp-stage=\"1\">");
     out.push_str(annotated_svg);
     out.push_str("<div class=\"mp-crosshair-v\" data-mp-xhair-v=\"1\"></div>");
@@ -423,6 +557,12 @@ pub(super) fn build_embed_fragment(
     out.push_str("<div class=\"mp-zoom-box\" data-mp-zoom-box=\"1\"></div>");
     out.push_str("<div class=\"mp-tooltip\" data-mp-tooltip=\"1\"></div>");
     out.push_str("</div>\n");
+    if let Some(dock) = controls_dock {
+        let _ = writeln!(
+            out,
+            "<div class=\"mp-controls\" data-mp-controls=\"1\" data-dock=\"{dock}\"></div>\n</div>"
+        );
+    }
 
     // Safely escaped interaction metadata JSON
     let _ = writeln!(
@@ -452,7 +592,11 @@ pub(super) fn build_embed_fragment(
     out
 }
 
-pub(super) const INTERACTIVE_JS: &str = include_str!("../embed.js");
+pub(super) const INTERACTIVE_JS: &str = concat!(
+    include_str!("../embed.js"),
+    "\n",
+    include_str!("../embed_controls.js")
+);
 
 /// Toolbar / HUD / tooltip colors: literal values for fixed themes, CSS custom properties
 /// (resolved by [`adaptive_theme_css`]) for adaptive host-themed embeds.

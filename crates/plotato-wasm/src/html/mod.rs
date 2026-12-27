@@ -11,6 +11,7 @@
 //!   4. HiDPI 60 FPS `<canvas>` 3D orbit & zoom with Lambert shading & bounding cube
 //!   5. Minimal UltraPlot toolbar (Reset View, Toggle Crosshair, Download SVG)
 
+mod interactive;
 mod metadata;
 mod payload;
 mod scene3d;
@@ -19,6 +20,8 @@ mod template;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod unit_tests;
+
+pub use interactive::MAX_COMPILED_HTML_STATES;
 
 use crate::WasmError;
 use metadata::extract_metadata;

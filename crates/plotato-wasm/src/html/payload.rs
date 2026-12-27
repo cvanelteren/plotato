@@ -1,3 +1,4 @@
+use super::interactive::InteractiveHtmlMeta;
 use plotato_core::{Camera3D, ScaleKind, Side};
 use plotato_layout::Rect;
 use serde::Serialize;
@@ -19,6 +20,8 @@ pub(super) struct InteractionPayload {
     pub(super) adaptive_theme: bool,
     pub(super) axes: Vec<AxesMeta>,
     pub(super) legends: Vec<LegendMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) interactive: Option<InteractiveHtmlMeta>,
 }
 
 #[derive(Debug, Serialize)]
@@ -483,4 +486,146 @@ pub(super) struct TickInkMeta {
     pub(super) adaptive_y_ticks: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub(super) adaptive_y_labels: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlPlaybackMeta {
+    pub(super) fps: f64,
+    pub(super) loop_mode: &'static str,
+    pub(super) autoplay: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(super) enum HtmlControlAction {
+    SeriesVisibility {
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        #[serde(skip_serializing_if = "is_false")]
+        invert: bool,
+    },
+    CameraPreset {
+        axes_id: usize,
+        presets: std::collections::BTreeMap<String, CameraMeta>,
+    },
+    Track {
+        track_id: String,
+        interpolate: bool,
+    },
+}
+
+#[derive(Debug, Default, Serialize)]
+pub(super) struct HtmlControlMeta {
+    pub(super) kind: &'static str,
+    pub(super) id: String,
+    pub(super) label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) step: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) value: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) play: Option<HtmlPlaybackMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) options: Option<Vec<plotato_core::DropdownOption>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) selected: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) plugin_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) config: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) actions: Vec<HtmlControlAction>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) host_callback: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlBrushMeta {
+    pub(super) id: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) axes_ids: Vec<usize>,
+    pub(super) modes: Vec<&'static str>,
+    pub(super) default_mode: &'static str,
+    pub(super) linked: bool,
+    pub(super) unselected_alpha: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) highlight_color: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) host_callback: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlNumericStop {
+    pub(super) at: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) label: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) series: Vec<HtmlSeriesDelta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) axes: Vec<HtmlAxesDelta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlSeriesDelta {
+    pub(super) axes_id: usize,
+    pub(super) series_idx: usize,
+    pub(super) series_kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) x: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) y: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) sizes: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) heights: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) alpha: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) bar_width: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) bar_horizontal: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlAxesDelta {
+    pub(super) axes_id: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) xlim: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ylim: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) camera: Option<CameraMeta>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlSnapshotAxesState {
+    pub(super) axes_id: usize,
+    pub(super) x_bounds: [f64; 2],
+    pub(super) y_bounds: [f64; 2],
+    pub(super) xscale: ScaleMeta,
+    pub(super) yscale: ScaleMeta,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct HtmlSnapshotStop {
+    pub(super) at: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) label: Option<String>,
+    pub(super) snapshot_idx: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) axes_state: Vec<HtmlSnapshotAxesState>,
 }

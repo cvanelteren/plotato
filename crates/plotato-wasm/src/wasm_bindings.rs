@@ -42,6 +42,7 @@ pub struct PlotatoFigure {
     on_hover_cb: Option<Function>,
     on_click_cb: Option<Function>,
     on_viewport_cb: Option<Function>,
+    on_control_cb: Option<Function>,
 }
 
 #[wasm_bindgen]
@@ -56,6 +57,7 @@ impl PlotatoFigure {
             on_hover_cb: None,
             on_click_cb: None,
             on_viewport_cb: None,
+            on_control_cb: None,
         })
     }
 
@@ -94,6 +96,29 @@ impl PlotatoFigure {
     pub fn apply_patch_detailed(&mut self, patch_json: &str) -> Result<String, JsValue> {
         let update = self.engine.apply_patch(patch_json).map_err(to_js_err)?;
         to_json_js(&update)
+    }
+
+    /// Update a declarative interactive control value via `ReactiveRuntime`, optionally chaining
+    /// into a smooth keyframe transition when `transition_ms > 0`, and fire `onControl`.
+    pub fn set_control_value(
+        &mut self,
+        control_id: &str,
+        value_json: &str,
+        transition_ms: Option<f64>,
+        easing: Option<String>,
+    ) -> Result<String, JsValue> {
+        let update = self
+            .engine
+            .set_control_value(control_id, value_json, transition_ms, easing.as_deref())
+            .map_err(to_js_err)?;
+        invoke_callback(&self.on_control_cb, &update);
+        to_json_js(&update)
+    }
+
+    /// Return the current declarative interactive control values as a JSON object.
+    pub fn get_control_state(&self) -> Result<String, JsValue> {
+        let state = self.engine.get_control_state();
+        to_json_js(&state)
     }
 
     /// Begin a smooth keyframe transition to a target `FigureSpec` JSON document.
@@ -335,6 +360,12 @@ impl PlotatoFigure {
     #[wasm_bindgen(js_name = onViewportChange)]
     pub fn on_viewport_change(&mut self, callback: Option<Function>) {
         self.on_viewport_cb = callback;
+    }
+
+    /// Register or clear the `onControl` JavaScript callback.
+    #[wasm_bindgen(js_name = onControl)]
+    pub fn on_control(&mut self, callback: Option<Function>) {
+        self.on_control_cb = callback;
     }
 }
 

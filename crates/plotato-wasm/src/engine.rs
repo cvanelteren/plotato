@@ -15,16 +15,19 @@ use crate::html::{
 };
 use crate::patch::{JsonPatchOp, apply_json_patch};
 use crate::transition::{Easing, interpolate_specs};
+use plotato_core::reactive::{
+    ParamValue, ReactiveRuntime, UpdateTier, resolve_axis_link_peers, resolve_camera_link_peers,
+};
 use plotato_core::{
-    AxesProjection, AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec, scale_forward,
-    scale_inverse, scale_normalize,
+    AxesProjection, AxesSpec, Camera3D, CoreError, FigureSpec, ScaleKind, SeriesSpec,
+    scale_forward, scale_inverse, scale_normalize,
 };
 use plotato_export_svg::{render_svg_with_layout, taylor_diagram_rect};
 use plotato_geo::{GeoProjection, inverse_project_lonlat_shifted, project_lonlat_shifted};
 use plotato_layout::{AxesLayout, LayoutResult, Rect, solve_layout};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Default hit-testing snap radius in SVG points.
 pub const DEFAULT_HIT_RADIUS_PT: f64 = 26.0;
@@ -198,6 +201,20 @@ pub struct TransitionFrame {
     pub figure_height_pt: f64,
 }
 
+/// Result returned by [`PlotatoEngine::set_control_value`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ControlUpdate {
+    pub control_id: String,
+    pub value: Value,
+    pub state: BTreeMap<String, Value>,
+    pub tier: String,
+    pub touched_axes: Vec<usize>,
+    pub transitioning: bool,
+    pub svg: String,
+    pub figure_width_pt: f64,
+    pub figure_height_pt: f64,
+}
+
 #[derive(Debug, Clone)]
 struct ActiveTransition {
     from_spec: FigureSpec,
@@ -227,6 +244,7 @@ pub struct PlotatoEngine {
     linked_brush: bool,
     selection: Option<BrushSelection>,
     active_transition: Option<ActiveTransition>,
+    reactive: Option<ReactiveRuntime>,
 }
 
 impl PlotatoEngine {
@@ -244,14 +262,24 @@ impl PlotatoEngine {
         let layout = solve_layout(&spec)?;
         let mut initial_limits = HashMap::new();
         capture_initial_limits(&spec, &mut initial_limits);
+        let linked_brush = spec
+            .interactive
+            .as_ref()
+            .is_some_and(|i| i.brushes.iter().any(|b| b.linked));
+        let reactive = if spec.interactive.is_some() {
+            Some(ReactiveRuntime::new(spec.clone())?)
+        } else {
+            None
+        };
         Ok(Self {
             spec,
             spec_value,
             layout,
             initial_limits,
-            linked_brush: false,
+            linked_brush,
             selection: None,
             active_transition: None,
+            reactive,
         })
     }
 
@@ -333,10 +361,16 @@ impl PlotatoEngine {
 
         // Capture initial limits for any newly added axes without overwriting existing baselines.
         capture_missing_initial_limits(&next_spec, &mut self.initial_limits);
+        let next_reactive = if next_spec.interactive.is_some() {
+            Some(ReactiveRuntime::new(next_spec.clone())?)
+        } else {
+            None
+        };
         self.spec = next_spec;
         self.spec_value = next_value;
         self.layout = next_layout;
         self.active_transition = None;
+        self.reactive = next_reactive;
 
         Ok(PatchUpdate {
             svg,
@@ -344,6 +378,97 @@ impl PlotatoEngine {
             figure_width_pt,
             figure_height_pt,
         })
+    }
+
+    /// Update a declarative interactive control via [`ReactiveRuntime`].
+    ///
+    /// When `transition_ms` is `Some(ms)` with `ms > 0.0`, chains smoothly into
+    /// [`PlotatoEngine::begin_transition_spec`] so callers can step interpolated frames
+    /// using [`PlotatoEngine::step_transition`]. Otherwise commits and re-renders SVG immediately.
+    pub fn set_control_value(
+        &mut self,
+        control_id: &str,
+        value_json: &str,
+        transition_ms: Option<f64>,
+        easing: Option<&str>,
+    ) -> Result<ControlUpdate, WasmError> {
+        let param_val: ParamValue = serde_json::from_str(value_json)?;
+        let (effect, applied_val, state) = {
+            let runtime = self.reactive.as_mut().ok_or_else(|| {
+                WasmError::Core(CoreError::InvalidSpec(
+                    "figure has no interactive specification".to_string(),
+                ))
+            })?;
+            let effect = runtime.set_param(control_id, param_val)?;
+            let applied_val = runtime
+                .get_param(control_id)
+                .map(ParamValue::to_json_value)
+                .unwrap_or(Value::Null);
+            let state = runtime
+                .values()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.to_json_value()))
+                .collect::<BTreeMap<_, _>>();
+            (effect, applied_val, state)
+        };
+
+        let tier = update_tier_name(effect.tier).to_string();
+        if let Some(ms) = transition_ms
+            && ms.is_finite()
+            && ms > 0.0
+        {
+            let target_json = effect.spec.to_json()?;
+            let easing_name = easing.unwrap_or("cubicInOut");
+            self.begin_transition_spec(&target_json, ms, easing_name)?;
+            let svg = self.render_svg()?;
+            return Ok(ControlUpdate {
+                control_id: control_id.to_string(),
+                value: applied_val,
+                state,
+                tier,
+                touched_axes: effect.touched_axes,
+                transitioning: true,
+                svg,
+                figure_width_pt: self.layout.figure_width_pt,
+                figure_height_pt: self.layout.figure_height_pt,
+            });
+        }
+
+        effect.spec.validate()?;
+        let next_layout = solve_layout(&effect.spec)?;
+        let svg = render_svg_with_layout(&effect.spec, &next_layout)?;
+        let next_value = serde_json::to_value(&effect.spec)?;
+        let figure_width_pt = next_layout.figure_width_pt;
+        let figure_height_pt = next_layout.figure_height_pt;
+
+        self.spec = effect.spec;
+        self.spec_value = next_value;
+        self.layout = next_layout;
+        self.active_transition = None;
+
+        Ok(ControlUpdate {
+            control_id: control_id.to_string(),
+            value: applied_val,
+            state,
+            tier,
+            touched_axes: effect.touched_axes,
+            transitioning: false,
+            svg,
+            figure_width_pt,
+            figure_height_pt,
+        })
+    }
+
+    /// Return the current declarative interactive control values keyed by control ID.
+    pub fn get_control_state(&self) -> BTreeMap<String, Value> {
+        let Some(runtime) = self.reactive.as_ref() else {
+            return BTreeMap::new();
+        };
+        runtime
+            .values()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_json_value()))
+            .collect()
     }
 
     /// Start a smooth keyframe transition from the current figure state to `target_spec_json`.
@@ -898,6 +1023,20 @@ impl PlotatoEngine {
             }
         };
 
+        if next_spec.interactive.is_some() {
+            let peers = resolve_axis_link_peers(&next_spec, axes_id);
+            for (peer_id, link_x, link_y) in peers {
+                if let Some(peer_ax) = next_spec.axes_mut(peer_id) {
+                    if link_x {
+                        peer_ax.config.xlim = Some((lo_x, hi_x));
+                    }
+                    if link_y {
+                        peer_ax.config.ylim = Some((lo_y, hi_y));
+                    }
+                }
+            }
+        }
+
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
         let svg = render_svg_with_layout(&next_spec, &next_layout)?;
@@ -1146,6 +1285,28 @@ impl PlotatoEngine {
             }
             _ => return Err(WasmError::NotThreeD(axes_id)),
         };
+
+        if next_spec.interactive.is_some() {
+            let peers = resolve_camera_link_peers(&next_spec, axes_id);
+            for (peer_id, sync_dist, sync_fov) in peers {
+                if let Some(peer_ax) = next_spec.axes_mut(peer_id) {
+                    match &mut peer_ax.projection {
+                        AxesProjection::ThreeD(cam)
+                        | AxesProjection::Globe3D { camera: cam, .. } => {
+                            cam.elev_deg = camera_state.elev_deg;
+                            cam.azim_deg = camera_state.azim_deg;
+                            if sync_dist {
+                                cam.distance = camera_state.distance;
+                            }
+                            if sync_fov {
+                                cam.fov_deg = camera_state.fov_deg;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
 
         next_spec.validate()?;
         let next_layout = solve_layout(&next_spec)?;
@@ -1684,5 +1845,14 @@ fn extract_series_points(series: &SeriesSpec) -> Vec<(usize, f64, f64)> {
             out
         }
         _ => Vec::new(),
+    }
+}
+
+fn update_tier_name(tier: UpdateTier) -> &'static str {
+    match tier {
+        UpdateTier::UniformViewOnly => "uniform_view_only",
+        UpdateTier::VisibilityOnly => "visibility_only",
+        UpdateTier::DataOnlyLayoutInvariant => "data_only_layout_invariant",
+        UpdateTier::FullLayoutAndRebuild => "full_layout_and_rebuild",
     }
 }

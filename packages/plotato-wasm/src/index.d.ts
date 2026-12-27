@@ -238,6 +238,39 @@ export interface BrushRectEventPayload {
   rawEvent: unknown;
 }
 
+export interface ControlUpdate {
+  control_id: string;
+  value: unknown;
+  state: Record<string, unknown>;
+  tier: string;
+  touched_axes: number[];
+  transitioning: boolean;
+  svg: string;
+  figure_width_pt: number;
+  figure_height_pt: number;
+  transition?: TransitionHandle;
+}
+
+export interface SetControlOptions {
+  transitionMs?: number;
+  easing?: EasingName;
+  onFrame?: (frame: TransitionFrame) => void;
+  onComplete?: (frame: TransitionFrame) => void;
+  manual?: boolean;
+}
+
+export interface ControlEventPayload {
+  controlId: string;
+  value: unknown;
+  state: Record<string, unknown>;
+  tier?: string;
+  touchedAxes?: number[];
+  transitioning?: boolean;
+  final: boolean;
+  update?: ControlUpdate;
+  rawEvent: unknown;
+}
+
 export interface PlotatoEventMap {
   click: MarkEventPayload;
   hover: MarkEventPayload;
@@ -246,6 +279,7 @@ export interface PlotatoEventMap {
   drag: MarkDragEventPayload;
   dragEnd: MarkDragEventPayload;
   brush: BrushRectEventPayload;
+  control: ControlEventPayload;
 }
 
 export type PlotatoEventName = keyof PlotatoEventMap;
@@ -255,6 +289,7 @@ export interface PlotatoCallbacks {
   onHover?: (hit: HitTestResult | null) => void;
   onClick?: (hit: HitTestResult | null) => void;
   onViewportChange?: (event: ViewportEvent | Orbit3DEvent) => void;
+  onControl?: (event: ControlUpdate | Record<string, unknown>) => void;
 }
 
 export interface WasmFigureInstance {
@@ -265,6 +300,13 @@ export interface WasmFigureInstance {
   render_interactive_html(): string;
   apply_patch(patch_json: string): string;
   apply_patch_detailed(patch_json: string): string;
+  set_control_value?(
+    control_id: string,
+    value_json: string,
+    transition_ms?: number | null,
+    easing?: string | null
+  ): string;
+  get_control_state?(): string;
   begin_transition_spec?(target_spec_json: string, duration_ms: number, easing: string): void;
   begin_transition_patch?(patch_json: string, duration_ms: number, easing: string): void;
   step_transition?(elapsed_ms: number): string;
@@ -292,6 +334,7 @@ export interface WasmFigureInstance {
   onHover(callback?: ((hit: HitTestResult | null) => void) | null): void;
   onClick(callback?: ((hit: HitTestResult | null) => void) | null): void;
   onViewportChange(callback?: ((event: ViewportEvent | Orbit3DEvent) => void) | null): void;
+  onControl?(callback?: ((event: ControlUpdate) => void) | null): void;
   free?(): void;
 }
 
@@ -368,6 +411,8 @@ export class PlotatoCanvas {
   render(): string;
   applyPatch(patch: JsonPatchOperation[] | string): PatchUpdate;
   patch(patch: JsonPatchOperation[] | string): PatchUpdate;
+  setControlValue(controlId: string, value: unknown, options?: SetControlOptions): ControlUpdate;
+  getControlState(): Record<string, unknown>;
   transitionTo(
     targetSpecOrPatch: FigureSpecInput | JsonPatchOperation[],
     options?: TransitionOptions

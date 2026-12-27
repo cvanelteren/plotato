@@ -37,6 +37,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   let boxSelectMode = false;
   let lassoMode = false;
   let linkedBrushEnabled = !!meta.linked_brush;
+  let brushUnselectedAlpha = 0.2;
+  let brushHighlightColor = null;
+  let controlsHandle = null;
   let activeSelection = null;
   let pointerInside = false;
   let lastActive2dId = null;
@@ -618,7 +621,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const linkedAxes = [];
     const targetAxes = linkedBrushEnabled ? all2dAxes : [activeAx];
     const isDark = root.getAttribute("data-plotato-theme") === "dark";
-    const ringColor = isDark ? "#ffffff" : "#111827";
+    const ringColor = brushHighlightColor || (isDark ? "#ffffff" : "#111827");
+    const dimOpacityStr = String(brushUnselectedAlpha);
 
     for (let a = 0; a < targetAxes.length; a++) {
       const targetAx = targetAxes[a];
@@ -649,7 +653,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         );
         if (serEl) {
           serEl.setAttribute("data-mp-brush-dimmed", "1");
-          serEl.style.opacity = "0.2";
+          serEl.style.opacity = dimOpacityStr;
         }
         if (!brushLayer || !idxSet || idxSet.size === 0) continue;
         const pts = ser.points || [];
@@ -1783,7 +1787,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     return null;
   }
 
-  function apply2dTransform(axesId) {
+  function apply2dTransform(axesId, skipLinks) {
     const v = view2d.get(axesId);
     if (!v) return;
     const layer = svg.querySelector('[data-mp-zoom-layer="' + axesId + '"]');
@@ -1796,6 +1800,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     }
     const ax = axes2dById.get(axesId);
     if (ax) updateDynamicTicks(ax);
+    if (!skipLinks && controlsHandle && typeof controlsHandle.syncAxisLinks === "function") {
+      controlsHandle.syncAxisLinks(axesId);
+    }
   }
 
   function update2dStatus(ax) {
@@ -2559,8 +2566,11 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     }
     updateHud3d();
 
-    function emitCamera3d(isReset) {
+    function emitCamera3d(isReset, skipLinks) {
       const baseDist = Math.max(0.1, initCam.distance || 2.6);
+      if (!skipLinks && controlsHandle && typeof controlsHandle.syncCameraLinks === "function") {
+        controlsHandle.syncCameraLinks(ax.axes_id, state);
+      }
       dispatchPlotatoEvent("plotato:camera3d", {
         container_id: meta.container_id,
         axes_id: ax.axes_id,
@@ -3147,12 +3157,13 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     controllers3d.push({
       axesId: ax.axes_id,
       reset: reset3d,
-      setCamera: function(elevDeg, azimDeg, dist) {
+      setCamera: function(elevDeg, azimDeg, dist, skipLinks, fovDeg) {
         if (Number.isFinite(elevDeg)) state.elev = Math.max(-89.9, Math.min(89.9, elevDeg));
         if (Number.isFinite(azimDeg)) state.azim = azimDeg;
         if (Number.isFinite(dist) && dist > 0.1) state.dist = Math.max(0.5, Math.min(20.0, dist));
+        if (Number.isFinite(fovDeg) && fovDeg >= 5 && fovDeg <= 160) state.fov = fovDeg;
         scheduleRender3d();
-        emitCamera3d(false);
+        emitCamera3d(false, !!skipLinks);
       },
       getCamera: function() {
         return { elev: state.elev, azim: state.azim, dist: state.dist };
@@ -3489,10 +3500,10 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     disposers.length = 0;
     if (root.dataset) root.dataset.plotatoEmbedInit = "0";
   }
-  root.__plotatoSetCamera3d = function(axesId, elevDeg, azimDeg, dist) {
+  root.__plotatoSetCamera3d = function(axesId, elevDeg, azimDeg, dist, skipLinks, fovDeg) {
     for (let i = 0; i < controllers3d.length; i++) {
       if (controllers3d[i].axesId === axesId) {
-        controllers3d[i].setCamera(elevDeg, azimDeg, dist);
+        controllers3d[i].setCamera(elevDeg, azimDeg, dist, skipLinks, fovDeg);
         return true;
       }
     }
@@ -3514,7 +3525,10 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       boxZoomMode: boxZoomMode,
       boxSelectMode: boxSelectMode,
       lassoMode: lassoMode,
-      linkedBrushEnabled: linkedBrushEnabled
+      linkedBrushEnabled: linkedBrushEnabled,
+      controls: controlsHandle && typeof controlsHandle.getControlState === "function"
+        ? controlsHandle.getControlState()
+        : null
     };
   };
   root.__plotatoRestoreState = function(st) {
@@ -3531,6 +3545,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       linkedBrushEnabled = st.linkedBrushEnabled;
       if (linkedBrushBtn) linkedBrushBtn.setAttribute("aria-pressed", linkedBrushEnabled ? "true" : "false");
     }
+    if (st.controls && controlsHandle && typeof controlsHandle.restoreControlState === "function") {
+      controlsHandle.restoreControlState(st.controls);
+    }
     if (st.views && typeof st.views === "object") {
       for (const k in st.views) {
         const id = Number(k);
@@ -3538,7 +3555,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           const sv = st.views[k];
           const v = view2d.get(id);
           v.zx = sv.zx; v.zy = sv.zy; v.tx = sv.tx; v.ty = sv.ty;
-          apply2dTransform(id);
+          apply2dTransform(id, true);
         }
       }
     }
@@ -3546,7 +3563,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       for (const k in st.cameras3d) {
         const id = Number(k);
         const cam = st.cameras3d[k];
-        if (cam) root.__plotatoSetCamera3d(id, cam.elev, cam.azim, cam.dist);
+        if (cam) root.__plotatoSetCamera3d(id, cam.elev, cam.azim, cam.dist, true);
       }
     }
   };
@@ -3644,6 +3661,46 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     return applied;
   }
 
+  if (meta.interactive && typeof window.__plotatoInitControls === "function") {
+    controlsHandle = window.__plotatoInitControls({
+      root: root,
+      svg: svg,
+      meta: meta,
+      axes2dById: axes2dById,
+      controllers3d: controllers3d,
+      view2d: view2d,
+      hiddenSeries: hiddenSeries,
+      disposers: disposers,
+      dataToSvg0: dataToSvg0,
+      current2dDataBounds: current2dDataBounds,
+      apply2dTransform: apply2dTransform,
+      updateDynamicTicks: updateDynamicTicks,
+      buildStreamPathD: buildStreamPathD,
+      dispatchPlotatoEvent: dispatchPlotatoEvent,
+      setCamera3d: root.__plotatoSetCamera3d,
+      setBrushConfig: function(cfg) {
+        if (!cfg) return;
+        if (typeof cfg.unselected_alpha === "number" && Number.isFinite(cfg.unselected_alpha)) {
+          brushUnselectedAlpha = Math.max(0, Math.min(1, cfg.unselected_alpha));
+        }
+        if (typeof cfg.highlight_color === "string" && cfg.highlight_color) {
+          brushHighlightColor = cfg.highlight_color;
+        }
+        if (typeof cfg.linked === "boolean") {
+          linkedBrushEnabled = cfg.linked;
+          if (linkedBrushBtn) linkedBrushBtn.setAttribute("aria-pressed", linkedBrushEnabled ? "true" : "false");
+        }
+        if (cfg.default_mode === "lasso") {
+          boxZoomMode = false; boxSelectMode = false; lassoMode = true;
+          syncDragModeButtons();
+        } else if (cfg.default_mode === "box") {
+          boxZoomMode = false; boxSelectMode = true; lassoMode = false;
+          syncDragModeButtons();
+        }
+      }
+    });
+  }
+
   root.__plotatoApplyStreamDelta = applyStreamDelta;
   root.__plotatoDispose = dispose;
   return dispose;
@@ -3653,9 +3710,3 @@ window.__plotatoApplyStreamDelta = window.__plotatoApplyStreamDelta || function 
   if (!root || typeof root.__plotatoApplyStreamDelta !== "function") return false;
   return root.__plotatoApplyStreamDelta(deltaBatch);
 };
-if (Array.isArray(window.__plotatoEmbedQueue)) {
-  var q = window.__plotatoEmbedQueue.splice(0);
-  for (var qi = 0; qi < q.length; qi++) {
-    window.__plotatoInitEmbed(q[qi]);
-  }
-}
