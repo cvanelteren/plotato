@@ -21,8 +21,10 @@ import argparse
 import ast
 import builtins
 import json
+import os
 import re
 import sys
+import tempfile
 import textwrap
 import time
 from pathlib import Path
@@ -40,18 +42,35 @@ _EXAMPLE_REQUIRED_PREFIXES = (
     "python/plotato/chem/",
     "python/plotato/sci_proj/",
 )
+_EXAMPLE_REQUIRED_MODULE_STEMS = (
+    "extra_plots",
+    "plot_types",
+    "plot3d",
+    "grammar_plus",
+    "facet",
+    "xarray_cf",
+    "compose",
+    "streaming",
+    "widget",
+)
 _EXAMPLE_REQUIRED_FILES = {
-    "python/plotato/extra_plots.py",
-    "python/plotato/plot_types.py",
-    "python/plotato/plot3d.py",
-    "python/plotato/grammar_plus.py",
-    "python/plotato/facet.py",
-    "python/plotato/xarray_cf.py",
-    "python/plotato/compose.py",
-    "python/plotato/streaming.py",
-    "python/plotato/widget.py",
+    f"python/plotato/{stem}.py" for stem in _EXAMPLE_REQUIRED_MODULE_STEMS
 }
-_EXAMPLE_REQUIRED_BASENAME_PREFIXES = ("_axes_", "_extra_")
+_EXAMPLE_REQUIRED_SUBDIRS = tuple(
+    f"python/plotato/{stem}/" for stem in _EXAMPLE_REQUIRED_MODULE_STEMS
+)
+_EXAMPLE_REQUIRED_BASENAME_PREFIXES = (
+    "_axes_",
+    "_extra_",
+    *(f"_{stem}_" for stem in _EXAMPLE_REQUIRED_MODULE_STEMS),
+)
+_PUBLIC_PRIVATE_MODULE_PREFIXES = (
+    "_axes_",
+    "_figure_",
+    "_extra_",
+    "_grammar",
+    *(f"_{stem}_" for stem in _EXAMPLE_REQUIRED_MODULE_STEMS),
+)
 
 # Private mixin classes whose public methods are exposed on public classes
 _PUBLIC_MIXIN_PREFIXES = (
@@ -419,6 +438,8 @@ def _requires_example(rel_path: str, sym_name: str, is_prop: bool) -> bool:
         return True
     if rel_path in _EXAMPLE_REQUIRED_FILES:
         return True
+    if any(rel_path.startswith(p) for p in _EXAMPLE_REQUIRED_SUBDIRS):
+        return True
     base = Path(rel_path).name
     return any(base.startswith(p) for p in _EXAMPLE_REQUIRED_BASENAME_PREFIXES)
 
@@ -450,12 +471,16 @@ def _check_python_example(code: str) -> str | None:
 
 def _is_public_python_module(rel_path: str) -> bool:
     p = Path(rel_path)
-    if p.name == "__init__.py" or p.suffix != ".py":
+    if p.name in ("__init__.py", "_common.py") or p.suffix != ".py":
         return False
-    # Include public modules and known mixin/helper modules backing public APIs
+    # Include public modules and known mixin/split submodules backing public APIs
     if not p.name.startswith("_"):
         return True
-    return p.name.startswith(("_axes_", "_figure_", "_extra_", "_grammar"))
+    if p.name.startswith(_PUBLIC_PRIVATE_MODULE_PREFIXES):
+        return True
+    # Split private submodules inside domain subpackages (bio/, chem/, sci_proj/)
+    # inherit full docstring and example coverage (excluding _common.py above).
+    return any(rel_path.startswith(pref) for pref in _EXAMPLE_REQUIRED_PREFIXES)
 
 
 def check_python_docstrings(
@@ -999,6 +1024,198 @@ def build_baseline_payload(violations: dict[str, list[str]]) -> dict[str, Any]:
     }
 
 
+def _matches_example_filter(rel_path: str, qualname: str, filt: str) -> bool:
+    """Match an `--example-filter` prefix against path, relative module, or symbol."""
+    norm_filt = filt.strip()
+    if not norm_filt:
+        return True
+    key = f"{rel_path}::{qualname}"
+    short_rel = rel_path.removeprefix("python/plotato/")
+    dotted = short_rel.removesuffix(".py").replace("/", ".")
+    candidates = (
+        rel_path,
+        short_rel,
+        dotted,
+        Path(rel_path).name,
+        Path(rel_path).stem,
+        qualname,
+        key,
+    )
+    return any(c.startswith(norm_filt) for c in candidates)
+
+
+def collect_python_examples(
+    repo_root: Path,
+    filter_paths: set[str] | None = None,
+    example_filter: str | None = None,
+) -> list[tuple[str, str]]:
+    """Collect executable docstring examples from public Python symbols."""
+    examples: list[tuple[str, str]] = []
+    py_root = repo_root / "python" / "plotato"
+    if not py_root.exists():
+        return examples
+
+    for path in sorted(py_root.rglob("*.py")):
+        rel = path.relative_to(repo_root).as_posix()
+        if filter_paths is not None and rel not in filter_paths:
+            continue
+        if not _is_public_python_module(rel):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        except SyntaxError:
+            continue
+
+        def _maybe_collect(
+            node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+            qualname: str,
+            rel_file: str = rel,
+        ) -> None:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+                _is_overload(node) or _is_property_setter(node)
+            ):
+                return
+            if example_filter and not _matches_example_filter(
+                rel_file, qualname, example_filter
+            ):
+                return
+            doc = ast.get_docstring(node)
+            if not doc:
+                return
+            parsed = _parse_py_doc(doc)
+            code = parsed["example"].strip()
+            if code:
+                examples.append((f"{rel_file}::{qualname}", code))
+
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("_"):
+                    continue
+                _maybe_collect(node, node.name)
+            elif isinstance(node, ast.ClassDef):
+                is_public_cls = not node.name.startswith("_")
+                is_public_mixin = node.name.startswith(_PUBLIC_MIXIN_PREFIXES)
+                if not (is_public_cls or is_public_mixin):
+                    continue
+                if is_public_cls:
+                    _maybe_collect(node, node.name)
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        if item.name.startswith("_"):
+                            continue
+                        _maybe_collect(item, f"{node.name}.{item.name}")
+
+    return examples
+
+
+def _is_optional_dependency_error(exc: BaseException) -> bool:
+    """Return True ONLY when `exc` indicates a missing optional third-party package.
+
+    Errors originating from `plotato` itself (including `ImportError` on
+    `plotato` or `plotato.*`) always return False so Plotato bugs are never
+    silently skipped.
+    """
+    if not isinstance(exc, ImportError):
+        return False
+    mod_name = getattr(exc, "name", None) or ""
+    if mod_name == "plotato" or mod_name.startswith("plotato."):
+        return False
+    msg = str(exc)
+    return not ("from 'plotato" in msg or "No module named 'plotato" in msg)
+
+
+def _select_example_sample(
+    examples: list[tuple[str, str]], sample: int | None
+) -> list[tuple[str, str]]:
+    if sample is None or sample <= 0 or sample >= len(examples):
+        return list(examples)
+    total = len(examples)
+    return [examples[int(i * total / sample)] for i in range(sample)]
+
+
+def run_python_examples(
+    examples: list[tuple[str, str]],
+    *,
+    sample: int | None = None,
+) -> dict[str, Any]:
+    """Execute collected Python docstring examples in isolated headless temp dirs."""
+    selected = _select_example_sample(examples, sample)
+    t0 = time.monotonic()
+
+    prev_no_rc = os.environ.get("PLOTATO_NO_RC")
+    prev_backend = os.environ.get("PLOTATO_BACKEND")
+    os.environ["PLOTATO_NO_RC"] = "1"
+    os.environ["PLOTATO_BACKEND"] = "cpu"
+
+    orig_cwd = os.getcwd()
+    patched_attrs: list[tuple[Any, str, Any]] = []
+    passed = 0
+    skipped: list[dict[str, str]] = []
+    failures: list[dict[str, str]] = []
+
+    try:
+        try:
+            import plotato as _plt
+
+            if hasattr(_plt, "Figure") and hasattr(_plt.Figure, "show"):
+                patched_attrs.append((_plt.Figure, "show", _plt.Figure.show))
+                _plt.Figure.show = lambda self, *a, **kw: None  # type: ignore[method-assign]
+            if hasattr(_plt, "show"):
+                patched_attrs.append((_plt, "show", _plt.show))
+                _plt.show = lambda *a, **kw: None  # type: ignore[assignment]
+        except ImportError:
+            # Let individual examples surface any Plotato import error directly.
+            patched_attrs = []
+
+        for key, code in selected:
+            with tempfile.TemporaryDirectory(prefix="plotato_doctest_") as tmpdir:
+                os.chdir(tmpdir)
+                try:
+                    ns: dict[str, Any] = {"__name__": "__main__"}
+                    exec(compile(code, key, "exec"), ns, ns)  # noqa: S102
+                    passed += 1
+                except Exception as exc:  # noqa: BLE001
+                    if _is_optional_dependency_error(exc):
+                        skipped.append(
+                            {
+                                "key": key,
+                                "reason": f"{type(exc).__name__}: {exc}",
+                            }
+                        )
+                    else:
+                        failures.append(
+                            {
+                                "key": key,
+                                "error": f"{type(exc).__name__}: {exc}",
+                            }
+                        )
+                finally:
+                    os.chdir(orig_cwd)
+    finally:
+        os.chdir(orig_cwd)
+        for obj, attr, orig_val in reversed(patched_attrs):
+            setattr(obj, attr, orig_val)
+        if prev_no_rc is None:
+            os.environ.pop("PLOTATO_NO_RC", None)
+        else:
+            os.environ["PLOTATO_NO_RC"] = prev_no_rc
+        if prev_backend is None:
+            os.environ.pop("PLOTATO_BACKEND", None)
+        else:
+            os.environ["PLOTATO_BACKEND"] = prev_backend
+
+    return {
+        "total_discovered": len(examples),
+        "selected": len(selected),
+        "passed": passed,
+        "skipped": len(skipped),
+        "failed": len(failures),
+        "skipped_items": skipped,
+        "failures": failures,
+        "elapsed_s": round(time.monotonic() - t0, 3),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Ratcheting CI docstring & documentation quality gate for Plotato."
@@ -1024,6 +1241,25 @@ def main(argv: list[str] | None = None) -> int:
         nargs="*",
         default=None,
         help="Optional repo-relative file paths to restrict checks to.",
+    )
+    parser.add_argument(
+        "--run-examples",
+        action="store_true",
+        help="Execute extracted Python docstring examples in isolated headless temp dirs.",
+    )
+    parser.add_argument(
+        "--run-examples-sample",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Deterministically execute an evenly-spaced sample of N docstring examples (implies --run-examples).",
+    )
+    parser.add_argument(
+        "--example-filter",
+        type=str,
+        default=None,
+        metavar="PREFIX",
+        help="Restrict --run-examples to modules or symbols matching PREFIX.",
     )
     parser.add_argument(
         "--json",
@@ -1078,23 +1314,38 @@ def main(argv: list[str] | None = None) -> int:
     total_current = sum(len(v) for v in current.values())
     total_new = sum(len(v) for v in new_violations.values())
 
-    if args.emit_json:
-        print(
-            json.dumps(
-                {
-                    "elapsed_s": round(elapsed, 3),
-                    "total_current": total_current,
-                    "total_new": total_new,
-                    "resolved": resolved_count,
-                    "counts": {k: len(v) for k, v in current.items()},
-                    "new_violations": new_violations,
-                },
-                indent=2,
-            )
+    run_ex_report: dict[str, Any] | None = None
+    should_run_examples = args.run_examples or args.run_examples_sample is not None
+    if should_run_examples:
+        discovered = collect_python_examples(
+            REPO_ROOT,
+            filter_paths=filter_paths,
+            example_filter=args.example_filter,
         )
-        return 1 if total_new > 0 else 0
+        run_ex_report = run_python_examples(
+            discovered,
+            sample=args.run_examples_sample,
+        )
 
+    ex_failed = run_ex_report["failed"] if run_ex_report is not None else 0
+
+    if args.emit_json:
+        out_payload: dict[str, Any] = {
+            "elapsed_s": round(elapsed, 3),
+            "total_current": total_current,
+            "total_new": total_new,
+            "resolved": resolved_count,
+            "counts": {k: len(v) for k, v in current.items()},
+            "new_violations": new_violations,
+        }
+        if run_ex_report is not None:
+            out_payload["examples"] = run_ex_report
+        print(json.dumps(out_payload, indent=2))
+        return 1 if (total_new > 0 or ex_failed > 0) else 0
+
+    exit_code = 0
     if total_new > 0:
+        exit_code = 1
         print(
             f"Docstring gate FAILED ({total_new} new/regressed violation(s) in {elapsed:.2f}s):",
             file=sys.stderr,
@@ -1110,19 +1361,38 @@ def main(argv: list[str] | None = None) -> int:
             "review before running `python scripts/check_docstrings.py --update-baseline`).",
             file=sys.stderr,
         )
-        return 1
-
-    msg = (
-        f"Docstring gate PASSED in {elapsed:.2f}s "
-        f"(0 regressions; {total_current} tracked baseline items)."
-    )
-    if resolved_count > 0:
-        msg += (
-            f" {resolved_count} baseline item(s) cleared -- run "
-            "`python scripts/check_docstrings.py --update-baseline` to ratchet the baseline down."
+    else:
+        msg = (
+            f"Docstring gate PASSED in {elapsed:.2f}s "
+            f"(0 regressions; {total_current} tracked baseline items)."
         )
-    print(msg)
-    return 0
+        if resolved_count > 0:
+            msg += (
+                f" {resolved_count} baseline item(s) cleared -- run "
+                "`python scripts/check_docstrings.py --update-baseline` to ratchet the baseline down."
+            )
+        print(msg)
+
+    if run_ex_report is not None:
+        if ex_failed > 0:
+            exit_code = 1
+            print(
+                f"Docstring examples FAILED ({ex_failed}/{run_ex_report['selected']} failed, "
+                f"{run_ex_report['passed']} passed, {run_ex_report['skipped']} skipped "
+                f"in {run_ex_report['elapsed_s']:.2f}s):",
+                file=sys.stderr,
+            )
+            for fail in run_ex_report["failures"][:25]:
+                print(f"  - {fail['key']}: {fail['error']}", file=sys.stderr)
+        else:
+            print(
+                f"Docstring examples PASSED in {run_ex_report['elapsed_s']:.2f}s: "
+                f"{run_ex_report['passed']}/{run_ex_report['selected']} passed "
+                f"({run_ex_report['skipped']} skipped, 0 failed; "
+                f"{run_ex_report['total_discovered']} discovered)."
+            )
+
+    return exit_code
 
 
 if __name__ == "__main__":
