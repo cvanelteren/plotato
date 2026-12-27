@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Unified v0.9 3D Layers (Mesh, Points3D, Volume, Isosurface) & 4D Image Cubes
+# Unified v0.8.0 3D Layers (Mesh, Points3D, Volume, Isosurface) & 4D Image Cubes
 # ---------------------------------------------------------------------------
 
 function _layer_json_val(v)::String
@@ -91,7 +91,7 @@ end
 """
     add_layer!(ax::Axes, meta_json::AbstractString, buffers::AbstractDict{<:AbstractString, <:AbstractVector{UInt8}}) -> Axes
 
-Attach a generic v0.9 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian
+Attach a generic v0.8.0 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian
 binary byte buffers via `plotato_add_layer` (zero JSON array serialization).
 
 # Arguments

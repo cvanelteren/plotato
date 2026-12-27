@@ -1,4 +1,4 @@
-"""Unified v0.9 3D layer and multidimensional image-cube methods for Plotato Axes.
+"""Unified v0.8.0 3D layer and multidimensional image-cube methods for Plotato Axes.
 
 All five public methods (`mesh`, `points3d`, `volume`, `isosurface`, `image_cube`)
 lower large NumPy arrays through the binary-buffer `add_layer` PyO3 entrypoint with
@@ -233,7 +233,7 @@ def _normalize_wireframe(
 
 
 class _AxesLayers3DMixin:
-    """Unified v0.9 3D layer and image-cube plotting methods mixed onto :class:`Axes`."""
+    """Unified v0.8.0 3D layer and image-cube plotting methods mixed onto :class:`Axes`."""
 
     def _ensure_3d_layer_axes(self: Axes) -> None:
         if not getattr(self, "_is_3d", False):

@@ -616,7 +616,7 @@ fn topic_series() -> Value {
                     {"kind": "isosurface", "fields": ["data", "levels", "color", "shading", "common"]},
                     {"kind": "cube", "fields": ["data", "dims", "extent", "view", "map", "interpolation", "common"]}
                 ],
-                "notes": "Unified v0.9 3D and multidimensional layer specification (Mesh, Points, Volume3D, Isosurface3D, ImageCube). Large float/index arrays serialize as base64 little-endian f32/u32 or JSON number/null arrays."
+                "notes": "Unified v0.8.0 3D and multidimensional layer specification (Mesh, Points, Volume3D, Isosurface3D, ImageCube). Large float/index arrays serialize as base64 little-endian f32/u32 or JSON number/null arrays."
             }
         ],
         "marker_shapes": [
