@@ -1,12 +1,22 @@
+use plotato::{BasemapPreset, GeoProjection};
 use plotato_core::{
-    FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION, FigureSpec, MAX_COMPOSED_GRID_DIM,
-    MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, SeriesSpec, figure_spec_json_schema,
+    AxesProjection, BarbFlip, BarbIncrements, Camera3D, DEFAULT_STREAM_MAX_POINTS,
+    DEFAULT_Y_HYSTERESIS, DEFAULT_Y_PAD_FRAC, FIGURE_SPEC_SCHEMA_VERSION, FIGURE_SPEC_VERSION,
+    FigureSpec, MAX_COMPOSED_GRID_DIM, MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, SeriesSpec,
+    figure_spec_json_schema,
+};
+use plotato_grammar::{
+    Aes, FacetScales, FacetSpec, GeomSpec, GrammarSpec, LabelsSpec, LayerSpec, SmoothMethod, Table,
+    ThemeSpec, compile_grammar,
 };
 use plotato_layout::{
     DEFAULT_MIN_CONTRAST, DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT,
     DEFAULT_MIN_SERIES_CONTRAST, list_journal_qa_presets,
 };
-use plotato_style::{Color, ColorCycle, Colormap, CvdType, JournalPreset, LineStyle, MarkerShape};
+use plotato_style::{
+    Color, ColorCycle, Colormap, CvdType, HYPSOMETRIC_COLORMAP_NAMES, JournalPreset, LineStyle,
+    MarkerShape, all_palettes,
+};
 use serde_json::{Value, json};
 
 /// Canonical topic names supported by `plotato_schema`.
@@ -18,8 +28,13 @@ pub const SCHEMA_TOPICS: &[&str] = &[
     "themes",
     "journals",
     "colormaps",
+    "palettes",
+    "geo",
+    "grammar",
     "compose",
     "datashade",
+    "streaming",
+    "wasm",
     "cvd",
     "lint",
 ];
@@ -42,9 +57,9 @@ struct TopicEntry {
 const TOPIC_CATALOG: &[TopicEntry] = &[
     TopicEntry {
         name: "overview",
-        summary: "Server capabilities, 4 pure-Rust MCP tools, output formats, and workflow",
+        summary: "Server capabilities, 9 pure-Rust MCP tools, output formats, and workflow",
         keywords: &[
-            "mcp", "tools", "render", "compose", "inspect", "schema", "formats",
+            "mcp", "tools", "render", "grammar", "compose", "inspect", "schema", "formats",
         ],
     },
     TopicEntry {
@@ -148,10 +163,95 @@ const TOPIC_CATALOG: &[TopicEntry] = &[
     },
     TopicEntry {
         name: "colormaps",
-        summary: "Built-in perceptual, diverging, and cyclic colormaps plus _r/_s modifiers",
+        summary: "Built-in perceptual, diverging, hypsometric, and cyclic colormaps plus _r/_s modifiers",
         keywords: &[
-            "cmap", "viridis", "fire", "burd", "twilight", "plasma", "inferno", "magma",
-            "reversed", "shifted",
+            "cmap",
+            "viridis",
+            "fire",
+            "burd",
+            "twilight",
+            "plasma",
+            "inferno",
+            "magma",
+            "reversed",
+            "shifted",
+            "hypsometric",
+        ],
+    },
+    TopicEntry {
+        name: "palettes",
+        summary: "Curated Sanzo Wada (15 wada_*), editorial (6 editorial_*), and split sea-level hypsometric (4) palettes",
+        keywords: &[
+            "wada",
+            "sanzo",
+            "editorial",
+            "hypsometric",
+            "bathymetry",
+            "topo_hypsometric",
+            "swiss_relief",
+            "ocean_bathy",
+            "etopo_editorial",
+            "sealevel",
+            "colorblind",
+        ],
+    },
+    TopicEntry {
+        name: "geo",
+        summary: "Next-Gen Geo: cyclic [0, 360] wrapping, curved graticules, HEALPix/ICON/MPAS/H3 meshes, WMO barbs, spherical RK4 streamlines, Horn/Swiss hillshading, SeaLevelNorm, 3D draped relief, bivariate choropleths, cartograms, inset zoom, Natural Earth, TopoJSON/GeoTIFF/WKB",
+        keywords: &[
+            "geo",
+            "map",
+            "projection",
+            "cyclic",
+            "antimeridian",
+            "graticule",
+            "curvilinear",
+            "healpix",
+            "icon",
+            "mpas",
+            "h3",
+            "geo_imshow",
+            "geomesh",
+            "georaster",
+            "barbs",
+            "wmo",
+            "quiver",
+            "streamlines",
+            "rk4",
+            "hillshade",
+            "swiss",
+            "horn",
+            "sealevel",
+            "hypsometry",
+            "relief",
+            "bivariate",
+            "choropleth",
+            "cartogram",
+            "dorling",
+            "gastner",
+            "inset",
+            "natural_earth",
+            "topojson",
+            "geotiff",
+            "wkb",
+        ],
+    },
+    TopicEntry {
+        name: "grammar",
+        summary: "Declarative Arrow-compatible Grammar of Graphics, FacetGrid/FacetWrap compilation, and plotato_render_grammar usage",
+        keywords: &[
+            "grammar",
+            "arrow",
+            "table",
+            "aes",
+            "geom",
+            "facet",
+            "facetgrid",
+            "facetwrap",
+            "smooth",
+            "loess",
+            "ols",
+            "plotato_render_grammar",
         ],
     },
     TopicEntry {
@@ -180,6 +280,39 @@ const TOPIC_CATALOG: &[TopicEntry] = &[
             "std",
             "dynspread",
             "spread_px",
+        ],
+    },
+    TopicEntry {
+        name: "streaming",
+        summary: "60-120 FPS zero-allocation ring-buffer telemetry engine (RingBuffer, AutoscaleY, MinMax/LTTB, StreamDeltaBatch)",
+        keywords: &[
+            "streaming",
+            "ringbuffer",
+            "telemetry",
+            "realtime",
+            "live",
+            "lttb",
+            "minmax",
+            "autoscale",
+            "hysteresis",
+            "delta",
+        ],
+    },
+    TopicEntry {
+        name: "wasm",
+        summary: "@plotato/wasm client-side interactive engine, standalone/embeddable HTML5 export, JSON-Patch updates, and adaptive Geo/Polar/Taylor/3D embeds",
+        keywords: &[
+            "wasm",
+            "html",
+            "embed",
+            "interactive",
+            "jupyter",
+            "marimo",
+            "quarto",
+            "astro",
+            "json_patch",
+            "orbit",
+            "brush",
         ],
     },
     TopicEntry {
@@ -278,8 +411,13 @@ pub fn query_schema(
         "themes" => Ok(topic_themes()),
         "journals" => Ok(topic_journals()),
         "colormaps" => Ok(topic_colormaps(limit)),
+        "palettes" => Ok(topic_palettes()),
+        "geo" => Ok(topic_geo()),
+        "grammar" => Ok(topic_grammar()),
         "compose" => Ok(topic_compose()),
         "datashade" => Ok(topic_datashade()),
+        "streaming" => Ok(topic_streaming()),
+        "wasm" => Ok(topic_wasm()),
         "cvd" => Ok(topic_cvd()),
         "lint" => Ok(topic_lint()),
         other => Err(format!(
@@ -290,6 +428,45 @@ pub fn query_schema(
 }
 
 fn topic_overview() -> Value {
+    let tools = vec![
+        json!({
+            "name": "plotato_schema",
+            "purpose": "Inspect FigureSpec 1.0 JSON schema, series/scales, themes, journals, colormaps, curated palettes, Next-Gen Geo, declarative grammar, compose, datashade, streaming, WASM, CVD, and QA rules."
+        }),
+        json!({
+            "name": "plotato_render",
+            "purpose": "Render a FigureSpec JSON or cached figure_id to png (fast CPU), svg, pdf, html, embed, typst, or json."
+        }),
+        json!({
+            "name": "plotato_compose",
+            "purpose": "Compose cached figure_ids, inline FigureSpecs, and null spacers into a unified multi-panel plate."
+        }),
+        json!({
+            "name": "plotato_inspect",
+            "purpose": "Solve figure layout, run all 13 pure-Rust publication QA & CVD rules, and optionally render a simulated CVD PNG."
+        }),
+        json!({
+            "name": "validate_figure_spec",
+            "purpose": "Validate a FigureSpec 1.0 JSON string/object against schema and round-trip invariants."
+        }),
+        json!({
+            "name": "check_figure_qa",
+            "purpose": "Run the Publication QA engine (overlap, clipping, font size, WCAG contrast, CVD, journal/page presets, strict mode)."
+        }),
+        json!({
+            "name": "render_figure_svg",
+            "purpose": "Render a FigureSpec 1.0 JSON or cached figure_id directly to publication vector SVG."
+        }),
+        json!({
+            "name": "list_journal_presets",
+            "purpose": "List all built-in publication journal and page/column dimension presets (nature, science, pnas, a4, single_col, double_col, etc.)."
+        }),
+        json!({
+            "name": "plotato_render_grammar",
+            "purpose": "Compile a declarative Arrow-compatible GrammarSpec JSON + inline columnar JSON table via plotato-grammar into FigureSpec 1.0, render to png/svg/pdf/html/embed/typst/json, cache under figure_id, and optionally attach a QA summary."
+        }),
+    ];
+    let tool_count = tools.len();
     json!({
         "topic": "overview",
         "server": "plotato-mcp",
@@ -297,48 +474,20 @@ fn topic_overview() -> Value {
         "spec_version": FIGURE_SPEC_VERSION,
         "schema_version": FIGURE_SPEC_SCHEMA_VERSION,
         "runtime": "native-rust-zero-python",
-        "tools": [
-            {
-                "name": "plotato_schema",
-                "purpose": "Inspect FigureSpec 1.0 JSON schema, series/scales, themes, journals, colormaps, compose, datashade, CVD, and QA rules."
-            },
-            {
-                "name": "plotato_render",
-                "purpose": "Render a FigureSpec JSON or cached figure_id to png (fast CPU), svg, pdf, html, embed, typst, or json."
-            },
-            {
-                "name": "plotato_compose",
-                "purpose": "Compose cached figure_ids, inline FigureSpecs, and null spacers into a unified multi-panel plate."
-            },
-            {
-                "name": "plotato_inspect",
-                "purpose": "Solve figure layout, run all pure-Rust publication QA & CVD rules, and optionally render a simulated CVD PNG."
-            },
-            {
-                "name": "validate_figure_spec",
-                "purpose": "Validate a FigureSpec 1.0 JSON string/object against schema and round-trip invariants."
-            },
-            {
-                "name": "check_figure_qa",
-                "purpose": "Run the Publication QA engine (overlap, clipping, font size, WCAG contrast, CVD, journal/page presets, strict mode)."
-            },
-            {
-                "name": "render_figure_svg",
-                "purpose": "Render a FigureSpec 1.0 JSON or cached figure_id directly to publication vector SVG."
-            },
-            {
-                "name": "list_journal_presets",
-                "purpose": "List all built-in publication journal and page/column dimension presets (nature, science, pnas, a4, single_col, double_col, etc.)."
-            }
-        ],
+        "tool_count": tool_count,
+        "tools": tools,
         "topics": TOPIC_CATALOG
             .iter()
             .map(|t| json!({"name": t.name, "summary": t.summary}))
             .collect::<Vec<_>>(),
         "formats": ["png", "svg", "pdf", "html", "embed", "typst", "json"],
         "builtin_counts": {
+            "tools": tool_count,
+            "schema_topics": SCHEMA_TOPICS.len(),
             "colormaps": Colormap::builtin_names().len(),
             "color_cycles": ColorCycle::builtin_names().len(),
+            "curated_palettes": all_palettes().len(),
+            "hypsometric_colormaps": HYPSOMETRIC_COLORMAP_NAMES.len(),
             "themes": BUILTIN_THEME_NAMES.len(),
             "journals": JournalPreset::available_names().len(),
             "qa_presets": list_journal_qa_presets().len(),
@@ -446,15 +595,15 @@ fn topic_series() -> Value {
             {"name": "GeoMesh", "key_fields": ["lons", "lats", "cell_offsets", "values", "colormap", "vmin", "vmax", "alpha", "edgecolor", "linewidth", "label", "zorder"]},
             {"name": "Contour", "key_fields": ["x", "y", "z", "nrows", "ncols", "levels", "filled", "extend", "colormap", "vmin", "vmax", "linewidth", "linestyles", "alpha", "label", "zorder"]},
             {"name": "Quiver", "key_fields": ["x", "y", "u", "v", "color", "scale", "linewidth", "head_length", "head_width", "alpha", "label", "zorder"]},
-            {"name": "Surface3D", "key_fields": ["x", "y", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "wireframe", "alpha", "label"]},
+            {"name": "Surface3D", "key_fields": ["x", "y", "z", "nrows", "ncols", "colormap", "vmin", "vmax", "wireframe", "alpha", "label", "vertex_colors"]},
             {"name": "Scatter3D", "key_fields": ["x", "y", "z", "sizes", "color", "c_values", "colormap", "vmin", "vmax", "alpha", "label"]},
             {"name": "Line3D", "key_fields": ["x", "y", "z", "color", "linewidth", "alpha", "label"]},
             {"name": "Mesh3D", "key_fields": ["vertices", "indices", "vertex_colors", "face_color", "alpha", "label"]},
             {"name": "HexBin", "key_fields": ["x", "y", "gridsize", "colormap", "vmin", "vmax", "norm", "alpha", "label", "zorder"]},
             {"name": "Stem", "key_fields": ["x", "y", "baseline", "line_color", "marker_color", "linewidth", "markersize", "alpha", "label", "zorder"]},
             {"name": "Pie", "key_fields": ["values", "labels", "colors", "explode", "start_angle_deg", "show_pct", "alpha", "zorder"]},
-            {"name": "StreamPlot", "key_fields": ["x", "y", "u", "v", "nrows", "ncols", "density", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder"]},
-            {"name": "Barbs", "key_fields": ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder"]},
+            {"name": "StreamPlot", "key_fields": ["x", "y", "u", "v", "nrows", "ncols", "density", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder", "vmin", "vmax", "linewidth_range", "linewidth_field"]},
+            {"name": "Barbs", "key_fields": ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder", "increments", "flip_barb", "c_values", "colormap", "vmin", "vmax"]},
             {"name": "TriColor", "key_fields": ["x", "y", "z", "triangles", "colormap", "vmin", "vmax", "edgecolor", "edgewidth", "alpha", "label", "zorder"]},
             {"name": "TriContour", "key_fields": ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"]}
         ],
@@ -576,8 +725,516 @@ fn topic_colormaps(limit: usize) -> Value {
             "_r": "Reverse colormap LUT (case-insensitive)",
             "_s": "180-degree cyclic shift (for cyclic colormaps like twilight_s, phase_s)"
         },
-        "recommended_cvd_safe": ["Viridis", "Cividis", "Inferno", "Plasma", "Magma", "Fire", "BuRd", "PuOr", "twilight"],
+        "recommended_cvd_safe": [
+            "Viridis", "Cividis", "Inferno", "Plasma", "Magma", "Fire", "BuRd", "PuOr", "twilight",
+            "wada_sunset", "wada_fjord", "wada_terra", "editorial_earth", "editorial_slate",
+            "editorial_diverging"
+        ],
+        "hypsometric_sea_level": HYPSOMETRIC_COLORMAP_NAMES,
         "names": sample
+    })
+}
+
+fn sample_palette_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((4.2, 3.0));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    ax.config.title = Some("Elevation Hypsometry".to_string());
+    ax.config.xlabel = Some("East ($x$)".to_string());
+    ax.config.ylabel = Some("North ($y$)".to_string());
+    ax.series.push(SeriesSpec::Image {
+        data: vec![-1200.0, -300.0, 200.0, 1800.0],
+        nrows: 2,
+        ncols: 2,
+        extent: Some([0.0, 10.0, 0.0, 10.0]),
+        colormap: "topo_hypsometric".to_string(),
+        vmin: Some(-1500.0),
+        vmax: Some(2500.0),
+        origin_lower: true,
+        interpolation: plotato_core::Interpolation::Bilinear,
+        alpha: 1.0,
+        label: Some("Elevation (m)".to_string()),
+        zorder: 1,
+    });
+    spec
+}
+
+fn topic_palettes() -> Value {
+    let wada: Vec<Value> = all_palettes()
+        .iter()
+        .filter(|p| p.collection == "sanzo_wada")
+        .map(|p| {
+            let m = p.metrics();
+            json!({
+                "name": p.name,
+                "display_name": p.display_name,
+                "kind": p.kind.as_str(),
+                "description": p.description,
+                "hex_colors": p.hex_colors(),
+                "colorblind_safe": m.colorblind_safe
+            })
+        })
+        .collect();
+
+    let editorial: Vec<Value> = all_palettes()
+        .iter()
+        .filter(|p| p.collection == "editorial")
+        .map(|p| {
+            let m = p.metrics();
+            json!({
+                "name": p.name,
+                "display_name": p.display_name,
+                "kind": p.kind.as_str(),
+                "description": p.description,
+                "hex_colors": p.hex_colors(),
+                "colorblind_safe": m.colorblind_safe
+            })
+        })
+        .collect();
+
+    let hypsometric = vec![
+        json!({
+            "name": "topo_hypsometric",
+            "sea_level_split_lut": "0..=127 bathymetry (< 0 m), 128..=255 land (>= 0 m)",
+            "description": "Classic physical atlas hypsometric tint from abyssal navy through coastal sage and piedmont ochre to glacial white."
+        }),
+        json!({
+            "name": "swiss_relief",
+            "sea_level_split_lut": "0..=127 bathymetry (< 0 m), 128..=255 land (>= 0 m)",
+            "description": "Imhof/Swiss pastel-natural relief palette calibrated to remain luminous under multi-directional hillshading."
+        }),
+        json!({
+            "name": "ocean_bathy",
+            "sea_level_split_lut": "0..=127 bathymetry (< 0 m), 128..=255 land (>= 0 m)",
+            "description": "High-dynamic-range bathymetry emphasizing trenches, seamounts, and shelves beside restrained coastal topography."
+        }),
+        json!({
+            "name": "etopo_editorial",
+            "sea_level_split_lut": "0..=127 bathymetry (< 0 m), 128..=255 land (>= 0 m)",
+            "description": "Balanced editorial ETOPO-inspired publication cartography palette across ocean basins, plains, and alpine peaks."
+        }),
+    ];
+
+    let example_val = serde_json::to_value(sample_palette_spec()).unwrap_or_else(|_| json!({}));
+
+    json!({
+        "topic": "palettes",
+        "usage": "Every wada_* and editorial_* palette works as both a discrete color cycle and a 256-entry colormap (with _r reversal). Pair split hypsometric colormaps with ColorNorm::SeaLevel { sea_level: 0.0 } for crisp 0 m shoreline transitions.",
+        "counts": {
+            "sanzo_wada": wada.len(),
+            "editorial": editorial.len(),
+            "hypsometric_sea_level": hypsometric.len()
+        },
+        "sanzo_wada": wada,
+        "editorial": editorial,
+        "hypsometric_sea_level": hypsometric,
+        "builtin_themes": BUILTIN_THEME_NAMES,
+        "example_figure_spec": example_val
+    })
+}
+
+fn sample_geo_mesh_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((6.0, 3.4));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    let mut proj = AxesProjection::geo(GeoProjection::Robinson);
+    proj.apply_basemap(BasemapPreset::Physical);
+    if let AxesProjection::Geo {
+        ref mut show_labels,
+        ref mut lon_step,
+        ref mut lat_step,
+        ref mut rotate_labels,
+        ..
+    } = proj
+    {
+        *show_labels = true;
+        *lon_step = Some(60.0);
+        *lat_step = Some(30.0);
+        *rotate_labels = true;
+    }
+    ax.projection = proj;
+    ax.config.title = Some("Spherical GeoMesh with Curved Graticules".to_string());
+    ax.series.push(SeriesSpec::GeoMesh {
+        lons: vec![-20.0, 20.0, 20.0, -20.0, 20.0, 60.0, 60.0, 20.0],
+        lats: vec![10.0, 10.0, 45.0, 45.0, 10.0, 10.0, 45.0, 45.0],
+        cell_offsets: vec![0, 4, 8],
+        values: vec![288.5, 294.2],
+        colormap: "wada_sunset".to_string(),
+        vmin: Some(280.0),
+        vmax: Some(305.0),
+        alpha: 0.85,
+        edgecolor: Some(Color::from_srgb_u8(0x22, 0x28, 0x31)),
+        linewidth: Some(0.5),
+        label: Some("Surface Temperature (K)".to_string()),
+        zorder: 3,
+    });
+    spec
+}
+
+fn sample_geo_barbs_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((5.5, 3.2));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    let mut proj = AxesProjection::geo(GeoProjection::PlateCarree);
+    proj.apply_basemap(BasemapPreset::Ocean);
+    if let AxesProjection::Geo {
+        ref mut lonlim,
+        ref mut latlim,
+        ref mut show_labels,
+        ..
+    } = proj
+    {
+        *lonlim = Some((-80.0, 20.0));
+        *latlim = Some((15.0, 65.0));
+        *show_labels = true;
+    }
+    ax.projection = proj;
+    ax.config.title = Some("North Atlantic WMO Wind Barbs".to_string());
+    ax.series.push(SeriesSpec::Barbs {
+        x: vec![-60.0, -40.0, -20.0, 0.0],
+        y: vec![30.0, 40.0, 45.0, 50.0],
+        u: vec![18.0, 28.0, 35.0, 22.0],
+        v: vec![8.0, 12.0, -6.0, 10.0],
+        color: Color::from_srgb_u8(0x16, 0x4a, 0x86),
+        length_pt: 12.0,
+        linewidth: 0.9,
+        alpha: 0.95,
+        label: Some("Wind (kt)".to_string()),
+        zorder: 4,
+        increments: Some(BarbIncrements::default()),
+        flip_barb: Some(BarbFlip::Auto),
+        c_values: Some(vec![19.7, 30.5, 35.5, 24.2]),
+        colormap: Some("wada_fjord".to_string()),
+        vmin: Some(0.0),
+        vmax: Some(50.0),
+    });
+    spec
+}
+
+fn sample_draped_relief_3d_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((4.8, 3.8));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    ax.projection = AxesProjection::ThreeD(Camera3D::default());
+    ax.config.title = Some("3D Draped Elevation Relief".to_string());
+    ax.config.xlabel = Some("East ($x$)".to_string());
+    ax.config.ylabel = Some("North ($y$)".to_string());
+    ax.series.push(SeriesSpec::Surface3D {
+        x: vec![0.0, 1.0, 0.0, 1.0],
+        y: vec![0.0, 0.0, 1.0, 1.0],
+        z: vec![-400.0, 150.0, 250.0, 1400.0],
+        nrows: 2,
+        ncols: 2,
+        colormap: "topo_hypsometric".to_string(),
+        vmin: Some(-500.0),
+        vmax: Some(1500.0),
+        wireframe: false,
+        alpha: 1.0,
+        label: Some("Elevation (m)".to_string()),
+        vertex_colors: Some(vec![
+            Color::from_srgb_u8(0x1e, 0x60, 0x91),
+            Color::from_srgb_u8(0x7a, 0xa3, 0x56),
+            Color::from_srgb_u8(0xb7, 0xc0, 0x72),
+            Color::from_srgb_u8(0xf0, 0xf2, 0xf5),
+        ]),
+    });
+    spec
+}
+
+fn topic_geo() -> Value {
+    let basemaps: Vec<&str> = BasemapPreset::all()
+        .iter()
+        .map(|b| b.canonical_name())
+        .collect();
+
+    json!({
+        "topic": "geo",
+        "projections": [
+            "PlateCarree", "Mercator", "Robinson", "Mollweide", "Orthographic",
+            "EqualEarth", "Hammer", "Aitoff", "Sinusoidal", "EckertI", "EckertII",
+            "EckertIII", "EckertIV", "KavrayskiyVII", "WinkelTripel",
+            "NorthPolarStereo", "SouthPolarStereo", "NorthPolarAeqd", "SouthPolarAeqd",
+            "NorthPolarLaea", "SouthPolarLaea", "NorthPolarGnomonic", "SouthPolarGnomonic",
+            "LambertConformal", "AlbersEqualArea", "LambertAzimuthalEqualArea",
+            "AzimuthalEquidistant", "Stereographic", "Gnomonic", "TransverseMercator",
+            "Miller", "EquidistantConic", "Geostationary", "RotatedPole",
+            "InterruptedGoodeHomolosine", "UTM", "NearsidePerspective", "Spilhaus"
+        ],
+        "basemap_presets": basemaps,
+        "input_crs": ["Geographic", "WebMercator", "Utm { zone, south }", "PolarStereographic { south, central_meridian, standard_parallel }"],
+        "capabilities": {
+            "cyclic_and_antimeridian": {
+                "summary": "Automatic cyclic [0, 360] longitude wrapping and geodesic antimeridian/pole splitting for lines, polygons, and grids.",
+                "apis": [
+                    "add_cyclic_1d", "add_cyclic_2d", "prepare_geo_grid_1d", "prepare_geo_quadmesh_strips",
+                    "split_polygon_antimeridian", "split_polyline_geodesic", "detect_enclosed_pole"
+                ]
+            },
+            "curved_graticules_and_labels": {
+                "summary": "Curved map boundary graticule intersections with collision-free edge labels and optional tangent rotation.",
+                "axes_projection_geo_fields": [
+                    "show_graticules", "show_minor_graticules", "lon_step", "lat_step",
+                    "lon_lines", "lat_lines", "show_labels", "show_lon_labels", "show_lat_labels",
+                    "lon_label_sides", "lat_label_sides", "rotate_labels", "dms",
+                    "round_boundary", "center_lon", "lonlim", "latlim", "boundinglat"
+                ]
+            },
+            "curvilinear_and_spherical_meshes": {
+                "summary": "Curvilinear 2D quads, unstructured ICON/MPAS/H3 spherical polygon meshes, HEALPix RING/NEST tessellations, and CRS-aware geo_imshow rasters.",
+                "series_variants": ["QuadMesh", "GeoMesh", "GeoRaster"],
+                "geo_mesh_layout": "CSR flat vertex arrays (lons, lats, cell_offsets, values); supports HEALPix RING/NEST, ICON triangles, MPAS Voronoi cells, and H3 hexagons."
+            },
+            "vectors_barbs_and_streamlines": {
+                "summary": "WMO wind barbs (5/10/50 kt flags, hemisphere-aware BarbFlip::Auto, scalar coloring), Jacobian geodesic vector transforms, and pole-safe spherical RK4 streamlines.",
+                "series_variants": ["Barbs", "Quiver", "StreamPlot"],
+                "barbs_fields": ["increments", "flip_barb", "c_values", "colormap", "vmin", "vmax"],
+                "streamplot_fields": ["density", "colormap", "vmin", "vmax", "linewidth_range", "linewidth_field"]
+            },
+            "hillshading_hypsometry_and_3d_relief": {
+                "summary": "Pure-Rust Horn (1981) and Swiss multi-directional terrain hillshading (Hsv/Overlay/Soft/Multiply), split sea-level hypsometry via ColorNorm::SeaLevel, and 3D draped relief via Surface3D vertex_colors.",
+                "blend_modes": ["Hsv", "Overlay", "Soft", "Multiply"],
+                "hypsometric_colormaps": HYPSOMETRIC_COLORMAP_NAMES,
+                "sea_level_norm": {"SeaLevel": {"sea_level": 0.0}}
+            },
+            "bivariate_cartograms_insets_and_formats": {
+                "summary": "Bivariate choropleths (3x3/4x4 with square or 45-deg diamond inset legend), Dorling force-directed circle and Gastner-Newman 2D-DCT contiguous cartograms, regional inset zoom callouts with curved ROI boxes and leader lines, Natural Earth 110m bundled + 50m/10m cached layers, and pure-Rust TopoJSON, GeoTIFF, and WKB loaders.",
+                "bivariate_palettes": ["stevens_blue_pink", "joshua_teal_purple", "brown_teal"],
+                "cartogram_kinds": ["dorling", "contiguous"],
+                "natural_earth_resolutions": ["110m (bundled offline)", "50m (cached)", "10m (cached)"],
+                "geospatial_loaders": ["GeoJSON", "TopoJSON", "GeoTIFF", "WKB"]
+            }
+        },
+        "examples": {
+            "graticule_geo_mesh": serde_json::to_value(sample_geo_mesh_spec()).unwrap_or_else(|_| json!({})),
+            "wind_barbs_map": serde_json::to_value(sample_geo_barbs_spec()).unwrap_or_else(|_| json!({})),
+            "draped_relief_3d": serde_json::to_value(sample_draped_relief_3d_spec()).unwrap_or_else(|_| json!({}))
+        }
+    })
+}
+
+fn sample_grammar_spec_and_data() -> (GrammarSpec, Value) {
+    let grammar = GrammarSpec {
+        aes: Aes::new().x("x").y("y").color("group"),
+        layers: vec![
+            LayerSpec {
+                geom: GeomSpec::Point {
+                    size: Some(26.0),
+                    marker: None,
+                    alpha: Some(0.9),
+                    color: None,
+                    edgecolor: None,
+                },
+                aes: None,
+                label: None,
+            },
+            LayerSpec {
+                geom: GeomSpec::Smooth {
+                    method: SmoothMethod::Ols,
+                    se: true,
+                    linewidth: Some(1.6),
+                    alpha: Some(0.9),
+                    color: None,
+                },
+                aes: None,
+                label: None,
+            },
+        ],
+        facet: FacetSpec::Wrap {
+            by: "panel".to_string(),
+            ncol: Some(2),
+            scales: FacetScales::Fixed,
+            order: None,
+        },
+        scales: Default::default(),
+        labels: LabelsSpec {
+            title: Some("Declarative Grammar Response".to_string()),
+            xlabel: Some("Dose ($x$)".to_string()),
+            ylabel: Some("Response ($y$)".to_string()),
+            color: Some("Group".to_string()),
+            shape: None,
+        },
+        theme: ThemeSpec {
+            name: Some("ultraplot".to_string()),
+            size_in: Some((5.6, 2.8)),
+            dpi: Some(150.0),
+            abc: Some("(a)".to_string()),
+            ..ThemeSpec::default()
+        },
+        data: None,
+    };
+
+    let data = json!({
+        "x": [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0],
+        "y": [1.2, 2.1, 2.9, 4.1, 1.8, 3.1, 4.3, 5.7, 0.9, 1.6, 2.4, 3.2, 1.5, 2.6, 3.9, 5.0],
+        "group": [
+            "Control", "Control", "Control", "Control",
+            "Treated", "Treated", "Treated", "Treated",
+            "Control", "Control", "Control", "Control",
+            "Treated", "Treated", "Treated", "Treated"
+        ],
+        "panel": [
+            "Cohort A", "Cohort A", "Cohort A", "Cohort A",
+            "Cohort A", "Cohort A", "Cohort A", "Cohort A",
+            "Cohort B", "Cohort B", "Cohort B", "Cohort B",
+            "Cohort B", "Cohort B", "Cohort B", "Cohort B"
+        ]
+    });
+
+    (grammar, data)
+}
+
+fn topic_grammar() -> Value {
+    let (grammar, data) = sample_grammar_spec_and_data();
+    let compiled_example = Table::from_json_value(&data)
+        .and_then(|t| compile_grammar(&t, &grammar))
+        .ok()
+        .and_then(|spec| serde_json::to_value(spec).ok())
+        .unwrap_or_else(|| json!({}));
+
+    json!({
+        "topic": "grammar",
+        "tool": "plotato_render_grammar",
+        "description": "Arrow-compatible columnar Grammar of Graphics compiler supporting shared global scales, FacetGrid/FacetWrap panels, statistical smoothers, and direct native Rust rendering.",
+        "aes_channels": ["x", "y", "color (alias hue)", "size", "shape", "group", "ymin", "ymax", "label"],
+        "geoms": [
+            {"geom": "point", "fields": ["size", "marker", "alpha", "color", "edgecolor"]},
+            {"geom": "line", "fields": ["linewidth", "linestyle", "marker", "alpha", "color", "sort_x"]},
+            {"geom": "bar", "fields": ["width", "position (identity|dodge|stack)", "horizontal", "alpha", "color", "edgecolor"]},
+            {"geom": "area", "fields": ["position (identity|dodge|stack)", "alpha", "color", "outline"]},
+            {"geom": "ribbon", "fields": ["alpha", "color", "edgecolor"]},
+            {"geom": "hist", "fields": ["bins", "density", "cumulative", "alpha", "color", "edgecolor"]},
+            {"geom": "box", "fields": ["width", "show_fliers", "show_means", "alpha", "color"]},
+            {"geom": "violin", "fields": ["width", "show_box", "show_median", "alpha", "color"]},
+            {"geom": "smooth", "fields": ["method ({kind: ols|loess|rolling})", "se", "linewidth", "alpha", "color"]},
+            {"geom": "hline", "fields": ["yintercept", "color", "linewidth", "linestyle", "alpha"]},
+            {"geom": "vline", "fields": ["xintercept", "color", "linewidth", "linestyle", "alpha"]}
+        ],
+        "facets": {
+            "none": {"kind": "none"},
+            "grid": {"kind": "grid", "rows": "Option<col>", "cols": "Option<col>", "share_x": true, "share_y": true, "margin_titles": false},
+            "wrap": {"kind": "wrap", "by": "col", "ncol": "Option<usize>", "scales": "fixed | free | free_x | free_y"}
+        },
+        "axis_scales": ["linear", "log", "symlog", "sqrt", "asinh"],
+        "table_formats": {
+            "untyped_columns": "{\"x\": [1.0, 2.0], \"y\": [3.0, 4.0], \"group\": [\"A\", \"B\"]}",
+            "typed_columns": "{\"x\": {\"type\": \"float64\", \"values\": [1.0, 2.0]}, \"group\": {\"type\": \"utf8\", \"values\": [\"A\", \"B\"]}}"
+        },
+        "tool_call_example": {
+            "tool": "plotato_render_grammar",
+            "arguments": {
+                "grammar": serde_json::to_value(&grammar).unwrap_or_else(|_| json!({})),
+                "data": data,
+                "format": "svg",
+                "check": true
+            }
+        },
+        "compiled_figure_spec_example": compiled_example
+    })
+}
+
+fn sample_streaming_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((5.0, 2.6));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    ax.config.title = Some("Telemetry Ring-Buffer Snapshot".to_string());
+    ax.config.xlabel = Some("Time ($t$)".to_string());
+    ax.config.ylabel = Some("Voltage ($V$)".to_string());
+    ax.series.push(SeriesSpec::Line {
+        x: vec![0.0, 0.1, 0.2, 0.3, 0.4, 0.5],
+        y: vec![1.02, 1.18, 1.11, 1.35, 1.29, 1.44],
+        label: Some("Channel 1".to_string()),
+        color: Color::from_srgb_u8(0x16, 0x4a, 0x86),
+        linewidth: 1.4,
+        linestyle: LineStyle::Solid,
+        marker: MarkerShape::None,
+        markersize: 3.0,
+        alpha: 1.0,
+        step: plotato_core::StepMode::None,
+        zorder: 2,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
+        bounds_override: None,
+        exclude_from_bounds: false,
+    });
+    spec
+}
+
+fn topic_streaming() -> Value {
+    json!({
+        "topic": "streaming",
+        "description": "60-120 FPS zero-allocation ring-buffer telemetry core for live scientific plotting.",
+        "primitives": [
+            "RingBuffer<T>: fixed-capacity circular buffer with zero steady-state heap allocations",
+            "StreamSeries / StreamRegistry: generation-tracked dirty flags and multi-channel synchronization",
+            "AutoscaleY: sliding-window auto-ranging with hysteresis to prevent Y-axis jitter",
+            "DownsampleMethod: automatic MinMax and LTTB decimation above max_points",
+            "StreamDeltaBatch: compact incremental frame deltas for native/WASM live viewers"
+        ],
+        "defaults": {
+            "max_points": DEFAULT_STREAM_MAX_POINTS,
+            "y_pad_frac": DEFAULT_Y_PAD_FRAC,
+            "y_hysteresis": DEFAULT_Y_HYSTERESIS
+        },
+        "example_figure_spec": serde_json::to_value(sample_streaming_spec()).unwrap_or_else(|_| json!({}))
+    })
+}
+
+fn sample_wasm_spec() -> FigureSpec {
+    let mut spec = FigureSpec::subplots(1, 1);
+    spec.size_in = Some((4.6, 3.2));
+    spec.dpi = 150.0;
+    let ax = &mut spec.axes[0];
+    ax.config.title = Some("Interactive Embed Scatter".to_string());
+    ax.config.xlabel = Some("Feature ($x$)".to_string());
+    ax.config.ylabel = Some("Score ($y$)".to_string());
+    ax.series.push(SeriesSpec::Scatter {
+        x: vec![0.2, 0.8, 1.5, 2.1, 2.9],
+        y: vec![1.1, 1.9, 2.4, 3.2, 3.8],
+        sizes: vec![28.0; 5],
+        color: Color::from_srgb_u8(0xd6, 0x54, 0x22),
+        c_values: Some(vec![0.1, 0.3, 0.5, 0.7, 0.9]),
+        colormap: Some("wada_fjord".to_string()),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        marker: MarkerShape::Circle,
+        edgecolor: Some(Color::WHITE),
+        edgewidth: 0.6,
+        alpha: 0.92,
+        label: Some("Samples".to_string()),
+        zorder: 2,
+        source_len: None,
+        source_indices: None,
+    });
+    spec
+}
+
+fn topic_wasm() -> Value {
+    json!({
+        "topic": "wasm",
+        "package": "@plotato/wasm",
+        "description": "Zero-dependency standalone interactive HTML5 & WebAssembly rendering engine with adaptive readouts for Cartesian, Geo, Polar, Taylor, and 3D figures.",
+        "mcp_render_formats": {
+            "html": "Full self-contained interactive HTML5 document (<!doctype html>...)",
+            "embed": "Collision-free embeddable HTML fragment (<div class=\"plotato-embed\">...) for Jupyter, Marimo, Quarto, and Astro"
+        },
+        "engine_capabilities": [
+            "PlotatoEngine: client-side SVG/layout engine with RFC 6902 JSON-Patch incremental updates (apply_json_patch)",
+            "ViewportEvent & BrushSelection: interactive pan, wheel zoom, reset, and rectangular brush selection",
+            "HitTestResult: spatial nearest-point hover tooltips across scatter/line series",
+            "Orbit3DEvent: interactive 3D camera azimuth/elevation orbiting",
+            "Adaptive readouts: GeoCoord (lon/lat), PolarReadout (r/theta), and TaylorReadout (std/corr/RMSD)",
+            "Client-side datashading: datashade_scatter_with_options_json for large browser point clouds"
+        ],
+        "example_figure_spec": serde_json::to_value(sample_wasm_spec()).unwrap_or_else(|_| json!({}))
     })
 }
 
@@ -942,7 +1599,8 @@ mod tests {
                         | "capthick" | "scale" | "dash_pattern" | "dash_offset" | "capstyle"
                         | "markerfacecolor" | "markeredgecolor" | "markeredgewidth"
                         | "bounds_override" | "source_crs" | "affine" | "linestyles"
-                        | "vertex_colors",
+                        | "vertex_colors" | "linewidth_range" | "linewidth_field" | "increments"
+                        | "flip_barb",
                     ) => Value::Null,
                     other => panic!("Unhandled field {other:?} in SeriesSpec test"),
                 };
@@ -981,5 +1639,82 @@ mod tests {
         }
         assert!(marker_shapes.iter().any(|m| m["json"] == "HLine"));
         assert!(marker_shapes.iter().any(|m| m["json"] == "VLine"));
+    }
+
+    #[test]
+    fn overview_matches_registered_tools_and_all_examples_parse_and_validate() {
+        let overview = query_schema(Some("overview"), None, 50).unwrap();
+        let overview_str = serde_json::to_string(&overview).unwrap();
+        assert!(
+            !overview_str.contains("4 pure-Rust"),
+            "overview must not contain stale '4 pure-Rust' text"
+        );
+
+        let registered_names: Vec<String> = crate::tools::tool_definitions()
+            .into_iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        let overview_names: Vec<String> = overview["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(overview_names, registered_names);
+        assert_eq!(overview["tool_count"].as_u64().unwrap(), 9);
+        assert_eq!(registered_names.len(), 9);
+
+        let check_spec_val = |label: &str, val: &Value| {
+            let s = serde_json::to_string(val)
+                .unwrap_or_else(|e| panic!("{label}: serialize failed: {e}"));
+            let parsed = FigureSpec::from_json(&s)
+                .unwrap_or_else(|e| panic!("{label}: FigureSpec::from_json failed: {e}"));
+            parsed
+                .validate()
+                .unwrap_or_else(|e| panic!("{label}: FigureSpec::validate failed: {e}"));
+        };
+
+        // Validate all embedded FigureSpec examples across geo, grammar, palettes, streaming, wasm
+        let geo = query_schema(Some("geo"), None, 50).unwrap();
+        for (name, spec_val) in geo["examples"].as_object().unwrap() {
+            check_spec_val(&format!("geo.examples.{name}"), spec_val);
+        }
+
+        let grammar = query_schema(Some("grammar"), None, 50).unwrap();
+        check_spec_val(
+            "grammar.compiled_figure_spec_example",
+            &grammar["compiled_figure_spec_example"],
+        );
+        let tool_args = &grammar["tool_call_example"]["arguments"];
+        let g_spec: GrammarSpec = serde_json::from_value(tool_args["grammar"].clone())
+            .expect("grammar tool_call_example.arguments.grammar must parse");
+        let g_table = Table::from_json_value(&tool_args["data"])
+            .expect("grammar tool_call_example.arguments.data must parse");
+        let compiled =
+            compile_grammar(&g_table, &g_spec).expect("grammar example must compile to FigureSpec");
+        compiled.validate().expect("compiled grammar must validate");
+
+        let palettes = query_schema(Some("palettes"), None, 50).unwrap();
+        assert_eq!(palettes["counts"]["sanzo_wada"].as_u64().unwrap(), 15);
+        assert_eq!(palettes["counts"]["editorial"].as_u64().unwrap(), 6);
+        assert_eq!(
+            palettes["counts"]["hypsometric_sea_level"]
+                .as_u64()
+                .unwrap(),
+            4
+        );
+        check_spec_val(
+            "palettes.example_figure_spec",
+            &palettes["example_figure_spec"],
+        );
+
+        let streaming = query_schema(Some("streaming"), None, 50).unwrap();
+        check_spec_val(
+            "streaming.example_figure_spec",
+            &streaming["example_figure_spec"],
+        );
+
+        let wasm = query_schema(Some("wasm"), None, 50).unwrap();
+        check_spec_val("wasm.example_figure_spec", &wasm["example_figure_spec"]);
     }
 }
