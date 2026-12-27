@@ -839,7 +839,21 @@ def rgba_to_hex(
     rgba: tuple[float, float, float] | tuple[float, float, float, float],
     include_alpha: bool = False,
 ) -> str:
-    """Format an sRGB `[0, 1]` tuple as a `#rrggbb` (or `#rrggbbaa`) hex string."""
+    """Format an sRGB ``[0, 1]`` tuple as a ``#rrggbb`` (or ``#rrggbbaa``) hex string.
+
+    Parameters
+    ----------
+    rgba : tuple[float, float, float] or tuple[float, float, float, float]
+        RGB or RGBA channels in ``[0.0, 1.0]`` (clamped to ``[0, 1]``).
+    include_alpha : bool, default: False
+        If ``True`` and a 4th alpha channel is ``< 1.0``, append the 2-digit
+        hex alpha byte.
+
+    Returns
+    -------
+    str
+        Lowercase hex color string (``"#rrggbb"`` or ``"#rrggbbaa"``).
+    """
     r = int(round(_clamp01(float(rgba[0])) * 255.0))
     g = int(round(_clamp01(float(rgba[1])) * 255.0))
     b = int(round(_clamp01(float(rgba[2])) * 255.0))
@@ -950,7 +964,33 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
 
 
 def parse_color_rgba(color: Any) -> tuple[float, float, float, float]:
-    """Parse a hex string, named/custom color, `('cmap', pos)` pair, cycle shorthand (`C0`), or RGB(A) tuple."""
+    """Parse any Plotato color specification into an sRGB ``(r, g, b, a)`` tuple in ``[0, 1]``.
+
+    Accepts hex strings (``"#rgb"``, ``"#rrggbb"``, ``"#rrggbbaa"``), CSS4/XKCD/
+    Open-Color/custom named colors, ``"none"``/``"transparent"``, cycle indices
+    (``"C0"``..``"C9"``), greyscale float strings (``"0.5"``), 2-tuples
+    ``(cmap_or_cycle, pos)`` or ``(color, alpha)``, and 3- or 4-element RGB(A)
+    sequences.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Color specification in any supported string, tuple, or numeric RGB(A)
+        representation.
+
+    Returns
+    -------
+    tuple[float, float, float, float]
+        Parsed ``(r, g, b, a)`` tuple with channels in ``[0.0, 1.0]``.
+
+    Raises
+    ------
+    TypeError
+        If ``color`` has an unsupported container/scalar type.
+    ValueError
+        If ``color`` cannot be parsed as a valid color, colormap sample, or
+        RGB(A) sequence.
+    """
     if isinstance(color, (tuple, list, np.ndarray)):
         if len(color) == 2:
             return _resolve_color_pair(color[0], color[1])
@@ -1044,7 +1084,25 @@ def to_rgba(
     space: str = "rgb",
     cycle: Any = None,
 ) -> tuple[float, float, float, float]:
-    """Translate any color specification into an `(r, g, b, a)` tuple in `[0, 1]`."""
+    """Translate any color specification into an sRGB ``(r, g, b, a)`` tuple in ``[0, 1]``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Color specification: string name/hex/cycle index, ``(cmap, pos)`` pair,
+        or a 3-/4-element channel tuple interpreted in ``space``.
+    alpha : float, optional
+        Optional opacity override in ``[0.0, 1.0]`` replacing the parsed alpha.
+    space : {"rgb", "hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "rgb"
+        Color space in which numeric 3-/4-element tuples are interpreted.
+    cycle : str, Cycle, or Sequence, optional
+        Custom color cycle used to resolve ``"C0"``, ``"C1"``, ... shorthands.
+
+    Returns
+    -------
+    tuple[float, float, float, float]
+        Converted ``(r, g, b, a)`` tuple in ``[0.0, 1.0]``.
+    """
     sp = _normalize_space(space)
     if (
         sp != "rgb"
@@ -1071,7 +1129,22 @@ def to_rgb(
     space: str = "rgb",
     cycle: Any = None,
 ) -> tuple[float, float, float]:
-    """Translate any color specification into an `(r, g, b)` tuple in `[0, 1]`."""
+    """Translate any color specification into an sRGB ``(r, g, b)`` tuple in ``[0, 1]``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Color specification in any format accepted by ``to_rgba``.
+    space : {"rgb", "hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "rgb"
+        Color space in which numeric 3-/4-element tuples are interpreted.
+    cycle : str, Cycle, or Sequence, optional
+        Custom color cycle used to resolve ``"C0"``, ``"C1"``, ... shorthands.
+
+    Returns
+    -------
+    tuple[float, float, float]
+        Converted ``(r, g, b)`` tuple in ``[0.0, 1.0]``.
+    """
     r, g, b, _ = to_rgba(color, space=space, cycle=cycle)
     return (r, g, b)
 
@@ -1082,7 +1155,25 @@ def to_hex(
     cycle: Any = None,
     keep_alpha: bool = False,
 ) -> str:
-    """Format a color specification as `'#rrggbb'` (or `'#rrggbbaa'` when `keep_alpha=True`)."""
+    """Format a color specification as ``'#rrggbb'`` (or ``'#rrggbbaa'`` when ``keep_alpha=True``).
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Color specification in any format accepted by ``to_rgba``.
+    space : {"rgb", "hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"} or bool, default: "rgb"
+        Color space for numeric tuples (or a positional ``bool`` alias for
+        ``keep_alpha`` for Matplotlib compatibility).
+    cycle : str, Cycle, or Sequence, optional
+        Custom color cycle used to resolve ``"C0"``, ``"C1"``, ... shorthands.
+    keep_alpha : bool, default: False
+        If ``True``, always emit 8-digit ``"#rrggbbaa"`` hex including alpha.
+
+    Returns
+    -------
+    str
+        Lowercase hexadecimal color string.
+    """
     if isinstance(space, bool):
         keep_alpha = space
         space = "rgb"
@@ -1139,7 +1230,20 @@ def to_xyza(
     color: Any,
     space: str = "hcl",
 ) -> tuple[float, float, float, float]:
-    """Convert a color into `(x, y, z, alpha)` channels in `'hcl'`, `'hsl'`/`'hsluv'`, `'hpl'`/`'hpluv'`, `'hls'`, `'hsv'`, or `'rgb'`."""
+    """Convert a color into ``(x, y, z, alpha)`` channels in the requested perceptual or RGB space.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification accepted by ``to_rgba``.
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv", "rgb"}, default: "hcl"
+        Target color space for the first three channels.
+
+    Returns
+    -------
+    tuple[float, float, float, float]
+        4-tuple ``(ch0, ch1, ch2, alpha)`` in ``space``.
+    """
     r, g, b, a = to_rgba(color)
     sp = _normalize_space(space)
     if sp == "rgb":
@@ -1166,7 +1270,20 @@ def to_xyz(
     color: Any,
     space: str = "hcl",
 ) -> tuple[float, float, float]:
-    """Convert a color into `(x, y, z)` channels in `'hcl'`, `'hsl'`/`'hsluv'`, `'hpl'`/`'hpluv'`, `'hls'`, `'hsv'`, or `'rgb'`."""
+    """Convert a color into ``(x, y, z)`` channels in the requested perceptual or RGB space.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification accepted by ``to_rgba``.
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv", "rgb"}, default: "hcl"
+        Target color space.
+
+    Returns
+    -------
+    tuple[float, float, float]
+        3-tuple ``(ch0, ch1, ch2)`` in ``space``.
+    """
     return to_xyza(color, space=space)[:3]
 
 
@@ -1182,7 +1299,25 @@ def _transform_color(
 
 
 def set_alpha(color: Any, alpha: float) -> str:
-    """Return a hex color with opacity replaced by `alpha` in `[0, 1]`."""
+    """Return a hex color with opacity replaced by ``alpha`` in ``[0, 1]``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Base color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    alpha : float
+        Finite target opacity in ``[0.0, 1.0]``.
+
+    Returns
+    -------
+    str
+        Hex color string (``"#rrggbbaa"`` when ``alpha < 1.0``, else ``"#rrggbb"``).
+
+    Raises
+    ------
+    ValueError
+        If ``alpha`` is not finite.
+    """
     a = float(alpha)
     if not math.isfinite(a):
         raise ValueError(f"alpha must be finite, got {alpha!r}")
@@ -1191,25 +1326,85 @@ def set_alpha(color: Any, alpha: float) -> str:
 
 
 def set_hue(color: Any, hue: float, space: str = "hcl") -> str:
-    """Return a hex color with hue replaced by `hue` (degrees `[0, 360)`)."""
+    """Return a hex color with its hue replaced by ``hue`` degrees (modulo 360).
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    hue : float
+        Target hue angle in degrees (wrapped into ``[0, 360)``).
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+        Color space in which hue is modified.
+
+    Returns
+    -------
+    str
+        Modified hexadecimal color string.
+    """
     h = float(hue) % 360.0
     return _transform_color(lambda ch: [h, ch[1], ch[2]], color, space=space)
 
 
 def set_saturation(color: Any, sat: float, space: str = "hcl") -> str:
-    """Return a hex color with saturation/chroma set to `sat`."""
+    """Return a hex color with its saturation or chroma channel set to ``sat``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    sat : float
+        Non-negative target saturation or chroma value (clamped to ``>= 0``).
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+        Color space in which saturation/chroma is modified.
+
+    Returns
+    -------
+    str
+        Modified hexadecimal color string.
+    """
     s = max(0.0, float(sat))
     return _transform_color(lambda ch: [ch[0], s, ch[2]], color, space=space)
 
 
 def set_luminance(color: Any, lum: float, space: str = "hcl") -> str:
-    """Return a hex color with luminance/lightness set to `lum`."""
+    """Return a hex color with its luminance or lightness channel set to ``lum``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    lum : float
+        Non-negative target luminance/lightness value (typically in ``[0, 100]``).
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+        Color space in which luminance/lightness is modified.
+
+    Returns
+    -------
+    str
+        Modified hexadecimal color string.
+    """
     val = max(0.0, float(lum))
     return _transform_color(lambda ch: [ch[0], ch[1], val], color, space=space)
 
 
 def shift_hue(color: Any, shift: float = 0.0, space: str = "hcl") -> str:
-    """Offset the hue channel by `shift` degrees (modulo 360)."""
+    """Offset the hue channel of ``color`` by ``shift`` degrees (modulo 360).
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    shift : float, default: 0.0
+        Hue rotation offset in degrees.
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+        Color space in which the hue rotation is applied.
+
+    Returns
+    -------
+    str
+        Hue-shifted hexadecimal color string.
+    """
     delta = float(shift)
     return _transform_color(
         lambda ch: [(ch[0] + delta) % 360.0, ch[1], ch[2]], color, space=space
@@ -1217,7 +1412,27 @@ def shift_hue(color: Any, shift: float = 0.0, space: str = "hcl") -> str:
 
 
 def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
-    """Scale the saturation/chroma channel by `scale` (>= 0)."""
+    """Scale the saturation or chroma channel of ``color`` by ``scale``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    scale : float, default: 1.0
+        Non-negative finite multiplicative factor applied to saturation/chroma.
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+        Color space in which scaling is performed.
+
+    Returns
+    -------
+    str
+        Modified hexadecimal color string.
+
+    Raises
+    ------
+    ValueError
+        If ``scale`` is negative or non-finite.
+    """
     s = float(scale)
     if s < 0.0 or not math.isfinite(s):
         raise ValueError(f"saturation scale must be finite and >= 0, got {scale!r}")
@@ -1225,7 +1440,18 @@ def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
 
 
 def relative_luminance(color: Any) -> float:
-    """Compute WCAG 2.1 relative luminance in `[0, 1]` for an sRGB color."""
+    """Compute WCAG 2.1 relative luminance in ``[0, 1]`` for an sRGB color.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Color specification accepted by ``parse_color_rgba``.
+
+    Returns
+    -------
+    float
+        Relative luminance ``Y`` between ``0.0`` (black) and ``1.0`` (white).
+    """
     r, g, b, _ = parse_color_rgba(color)
     return (
         0.2126 * _srgb_to_linear(r)
@@ -1235,12 +1461,45 @@ def relative_luminance(color: Any) -> float:
 
 
 def contrasting_text_color(color: Any) -> str:
-    """Return `'#000000'` or `'#ffffff'` for maximum contrast over `color`."""
+    """Return ``'#000000'`` or ``'#ffffff'`` for maximum WCAG contrast over ``color``.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Background color specification (hex string, named color, or RGB/RGBA tuple).
+
+    Returns
+    -------
+    str
+        ``"#000000"`` for light backgrounds or ``"#ffffff"`` for dark backgrounds.
+    """
     return "#000000" if relative_luminance(color) > 0.179 else "#ffffff"
 
 
 def scale_luminance(color: Any, scale: float, space: str | None = None) -> str:
-    """Scale the luminance of `color` by `scale` (>= 0) and return hex."""
+    """Scale the luminance of ``color`` by ``scale`` (``>= 0``) and return hex.
+
+    Parameters
+    ----------
+    color : str, tuple, list, or numpy.ndarray
+        Input color specification (hex string, named color, cycle shorthand, or RGB/RGBA tuple).
+    scale : float
+        Non-negative finite multiplier applied to luminance/lightness (values
+        ``< 1`` darken; values ``> 1`` lighten).
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv", "rgb"}, optional
+        Color space in which scaling is applied. Defaults to HLS lightness when
+        ``None``.
+
+    Returns
+    -------
+    str
+        Luminance-scaled hexadecimal color string.
+
+    Raises
+    ------
+    ValueError
+        If ``scale`` is negative or non-finite.
+    """
     s = float(scale)
     if s < 0.0 or not np.isfinite(s):
         raise ValueError(f"luminance scale must be finite and >= 0, got {scale!r}")
@@ -1474,7 +1733,62 @@ def _scalar_cmap_opt(val: Any, default: Any) -> Any:
 
 
 class Colormap:
-    """UltraPlot-style colormap helper with composition, slicing, cut, shift, alpha, and discretization."""
+    r"""UltraPlot-style colormap helper with composition, slicing, cut, shift, alpha, and discretization.
+
+    Constructs continuous, perceptual, discrete, or concatenated colormaps from
+    built-in names, color sequences, ``Cycle`` objects, or multiple colormaps
+    merged sequentially.
+
+    Parameters
+    ----------
+    *args : str, Colormap, Cycle, or Sequence
+        One or more built-in/registered colormap names, color specifications,
+        ``Colormap``/``Cycle`` instances, or color lists to construct or merge.
+        Also supports legacy positional slicing ``Colormap(name, left, right)``.
+    name : str, optional
+        Explicit name assigned to the resulting colormap.
+    left : float or Sequence[float], default: 0.0
+        Lower fractional truncation bound in ``[0.0, 1.0)`` (or per-input
+        sequence when merging multiple colormaps).
+    right : float or Sequence[float], default: 1.0
+        Upper fractional truncation bound in ``(0.0, 1.0]`` (or per-input
+        sequence when merging multiple colormaps).
+    cut : float or Sequence[float | None], optional
+        Central fraction to punch out (positive) or expand (negative) from a
+        diverging colormap.
+    reverse : bool or Sequence[bool], default: False
+        If ``True``, reverse colormap direction (or per-input booleans when
+        merging).
+    shift : float or Sequence[float], default: 0.0
+        Cyclic phase rotation in degrees (``0`` to ``360``).
+    discrete : int or bool, optional
+        Optional number of discrete color bins (``True`` defaults to ``10``).
+    listmode : {"continuous", "perceptual", "discrete"}, optional
+        Interpolation mode used when constructing from an explicit color list.
+    alpha : float or Sequence[float], optional
+        Uniform opacity or alpha ramp applied across the colormap.
+    gamma : float, default: 1.0
+        Strictly positive finite gamma exponent warping the sampling coordinate
+        ``t ** gamma``.
+    samples : int or Sequence[int | float], optional
+        Number of sampled bins or per-component sample counts.
+    cyclic : bool, default: False
+        Mark this colormap as cyclic (endpoints wrap smoothly).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(-2.5, 2.5, 40)
+    >>> X, Y = np.meshgrid(x, x)
+    >>> Z = np.sin(X) * np.cos(Y) + 0.35 * np.exp(-(X**2 + Y**2))
+    >>> cmap = plt.Colormap("viridis", left=0.1, right=0.92).cut(0.0)
+    >>> fig, ax = plt.subplots(refwidth=3.5)
+    >>> m = ax.pcolormesh(X, Y, Z, cmap=cmap)
+    >>> ax.colorbar(m, label=r"Potential ($\Phi$)")
+    >>> ax.format(xlabel="Coordinate ($x$)", ylabel="Coordinate ($y$)", title="Sliced Colormap Field")
+    >>> svg = fig.to_svg()
+    """
 
     _shifted_180: bool = False
 
@@ -1882,7 +2196,18 @@ class Colormap:
         return u
 
     def sample_rgba(self, t: float) -> tuple[float, float, float, float]:
-        """Sample an `[0, 1]` RGBA tuple at normalized position `t`."""
+        """Sample an ``[0, 1]`` RGBA tuple at normalized position ``t``.
+
+        Parameters
+        ----------
+        t : float
+            Normalized position in ``[0.0, 1.0]`` (clamped; non-finite maps to ``0.0``).
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Sampled ``(r, g, b, a)`` tuple in ``[0.0, 1.0]``.
+        """
         if (
             self.listmode == "discrete"
             and self.discrete is not None
@@ -1901,7 +2226,20 @@ class Colormap:
         return _interpolate_stops(self._stops, self._map_t(t))
 
     def set_under(self, color: Any = "k", alpha: float | None = None) -> Colormap:
-        """Set the color for out-of-range low values."""
+        """Set the color for out-of-range low values below ``vmin``.
+
+        Parameters
+        ----------
+        color : str, tuple, or array-like, default: "k"
+            Color specification used for under-range values.
+        alpha : float, optional
+            Optional opacity override in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        Colormap
+            This colormap instance (mutated in place for chaining).
+        """
         r, g, b, a = parse_color_rgba(color)
         if alpha is not None:
             a = _clamp01(float(alpha))
@@ -1909,7 +2247,20 @@ class Colormap:
         return self
 
     def set_over(self, color: Any = "k", alpha: float | None = None) -> Colormap:
-        """Set the color for out-of-range high values."""
+        """Set the color for out-of-range high values above ``vmax``.
+
+        Parameters
+        ----------
+        color : str, tuple, or array-like, default: "k"
+            Color specification used for over-range values.
+        alpha : float, optional
+            Optional opacity override in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        Colormap
+            This colormap instance (mutated in place for chaining).
+        """
         r, g, b, a = parse_color_rgba(color)
         if alpha is not None:
             a = _clamp01(float(alpha))
@@ -1919,7 +2270,20 @@ class Colormap:
     def set_bad(
         self, color: Any = (0.0, 0.0, 0.0, 0.0), alpha: float | None = None
     ) -> Colormap:
-        """Set the color for masked/NaN values."""
+        """Set the color for masked or ``NaN`` values.
+
+        Parameters
+        ----------
+        color : str, tuple, or array-like, default: (0.0, 0.0, 0.0, 0.0)
+            Color specification used for invalid/missing values.
+        alpha : float, optional
+            Optional opacity override in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        Colormap
+            This colormap instance (mutated in place for chaining).
+        """
         r, g, b, a = parse_color_rgba(color)
         if alpha is not None:
             a = _clamp01(float(alpha))
@@ -1927,23 +2291,68 @@ class Colormap:
         return self
 
     def get_under(self) -> tuple[float, float, float, float]:
-        """Return the RGBA tuple used for under-range values."""
+        """Return the RGBA tuple used for under-range values.
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Configured under-range RGBA tuple, or ``sample_rgba(0.0)`` if unset.
+        """
         return self._under if self._under is not None else self.sample_rgba(0.0)
 
     def get_over(self) -> tuple[float, float, float, float]:
-        """Return the RGBA tuple used for over-range values."""
+        """Return the RGBA tuple used for over-range values.
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Configured over-range RGBA tuple, or ``sample_rgba(1.0)`` if unset.
+        """
         return self._over if self._over is not None else self.sample_rgba(1.0)
 
     def get_bad(self) -> tuple[float, float, float, float]:
-        """Return the RGBA tuple used for masked/NaN values."""
+        """Return the RGBA tuple used for masked or ``NaN`` values.
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Configured bad-value RGBA tuple, or transparent black if unset.
+        """
         return self._bad if self._bad is not None else (0.0, 0.0, 0.0, 0.0)
 
     def sample(self, t: float) -> str:
-        """Sample a `#rrggbb` hex color at normalized position `t` in `[0, 1]`."""
+        """Sample a ``#rrggbb`` hex color at normalized position ``t`` in ``[0, 1]``.
+
+        Parameters
+        ----------
+        t : float
+            Normalized position in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        str
+            Hexadecimal color string.
+        """
         return rgba_to_hex(self.sample_rgba(t))
 
     def colors(self, n: int | None = None) -> list[str]:
-        """Return `n` evenly sampled hex colors from this colormap."""
+        """Return ``n`` evenly sampled hex colors from this colormap.
+
+        Parameters
+        ----------
+        n : int, optional
+            Number of colors to sample (defaults to ``self.discrete`` or ``256``).
+
+        Returns
+        -------
+        list[str]
+            List of ``n`` hexadecimal color strings.
+
+        Raises
+        ------
+        ValueError
+            If the resolved sample count is ``< 1``.
+        """
         count = (
             int(n)
             if n is not None
@@ -1956,7 +2365,20 @@ class Colormap:
         return [self.sample(i / float(count - 1)) for i in range(count)]
 
     def to_discrete_cyclic_lut(self, n_bins: int, n: int = 256) -> list[list[int]]:
-        """Build a crisp non-interpolated stepped RGBA8 LUT cycling `self._stops` over `n_bins` bins."""
+        """Build a crisp non-interpolated stepped RGBA8 LUT cycling ``self._stops`` over ``n_bins`` bins.
+
+        Parameters
+        ----------
+        n_bins : int
+            Number of discrete stepped color intervals (clamped to ``>= 1``).
+        n : int, default: 256
+            Total lookup-table resolution passed to the Rust renderer (clamped to ``>= 2``).
+
+        Returns
+        -------
+        list[list[int]]
+            List of ``n`` ``[r, g, b, a]`` 8-bit integer entries in ``0..255``.
+        """
         nb = max(1, int(n_bins))
         count = max(2, int(n))
         stops = list(reversed(self._stops)) if self.reverse else list(self._stops)
@@ -1978,7 +2400,23 @@ class Colormap:
         return lut
 
     def to_lut(self, n: int = 256) -> list[list[int]]:
-        """Return an `n`-entry RGBA8 `[[r, g, b, a], ...]` lookup table for Rust."""
+        """Return an ``n``-entry RGBA8 ``[[r, g, b, a], ...]`` lookup table for Rust.
+
+        Parameters
+        ----------
+        n : int, default: 256
+            Number of LUT entries to sample (must be ``>= 1``).
+
+        Returns
+        -------
+        list[list[int]]
+            List of ``n`` ``[r, g, b, a]`` integer quads in ``0..255``.
+
+        Raises
+        ------
+        ValueError
+            If ``n < 1``.
+        """
         count = int(n)
         if count < 1:
             raise ValueError(f"LUT size n must be >= 1, got {n!r}")
@@ -2000,7 +2438,15 @@ class Colormap:
         return lut
 
     def is_custom_or_sliced(self) -> bool:
-        """Return True if this colormap requires transferring a custom RGBA LUT to Rust."""
+        """Return ``True`` if this colormap requires transferring a custom RGBA LUT to Rust.
+
+        Returns
+        -------
+        bool
+            ``True`` when the colormap is custom, sliced, cut, alpha-modified,
+            gamma-warped, discrete, or non-180-degree shifted; ``False`` when a
+            built-in Rust name suffices.
+        """
         shift_mod = self.shift % 360.0
         has_custom_shift = shift_mod != 0.0 and not (
             self._shifted_180 and math.isclose(shift_mod, 180.0, abs_tol=1e-9)
@@ -2018,7 +2464,19 @@ class Colormap:
         )
 
     def copy(self, name: str | None = None) -> Colormap:
-        """Return an independent copy of this colormap."""
+        """Return an independent copy of this colormap.
+
+        Parameters
+        ----------
+        name : str, optional
+            Optional replacement name for the copied colormap.
+
+        Returns
+        -------
+        Colormap
+            Deep-copied ``Colormap`` preserving stops, slicing, alpha, and
+            under/over/bad colors.
+        """
         new_base = str(name) if name is not None else self.base_name
         cm = _make_colormap_from_stops(
             self._stops,
@@ -2049,7 +2507,27 @@ class Colormap:
         right: float | None = None,
         name: str | None = None,
     ) -> Colormap:
-        """Return a truncated copy sliced to `[left, right]` in `[0, 1]`."""
+        """Return a truncated copy sliced to ``[left, right]`` in ``[0, 1]``.
+
+        Parameters
+        ----------
+        left : float, optional
+            Lower normalized slice bound in ``[0.0, 1.0)`` (defaults to ``0.0``).
+        right : float, optional
+            Upper normalized slice bound in ``(0.0, 1.0]`` (defaults to ``1.0``).
+        name : str, optional
+            Optional name for the truncated colormap.
+
+        Returns
+        -------
+        Colormap
+            Truncated colormap covering ``[left, right]`` of this colormap.
+
+        Raises
+        ------
+        ValueError
+            If ``left`` and ``right`` do not satisfy ``0.0 <= left < right <= 1.0``.
+        """
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
@@ -2071,7 +2549,31 @@ class Colormap:
         right: float | None = None,
         name: str | None = None,
     ) -> Colormap:
-        """Punch out (or expand when negative) the central `cut` fraction of the colormap."""
+        """Punch out (or expand when negative) the central ``cut`` fraction of the colormap.
+
+        Parameters
+        ----------
+        cut : float, optional
+            Central fraction removed when positive (default ``0.1``) or padded
+            with the midpoint color when negative. ``0.0`` performs truncation
+            only.
+        left : float, optional
+            Optional lower normalized slice bound before cutting.
+        right : float, optional
+            Optional upper normalized slice bound before cutting.
+        name : str, optional
+            Optional name for the resulting colormap.
+
+        Returns
+        -------
+        Colormap
+            New colormap with its central band removed or expanded.
+
+        Raises
+        ------
+        ValueError
+            If ``left``, ``right``, or ``cut`` lie outside valid bounds.
+        """
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
@@ -2128,7 +2630,20 @@ class Colormap:
         return cm
 
     def shifted(self, shift: float = 180.0, name: str | None = None) -> Colormap:
-        """Return a cyclically phase-shifted copy rotated by `shift` degrees."""
+        """Return a cyclically phase-shifted copy rotated by ``shift`` degrees.
+
+        Parameters
+        ----------
+        shift : float, default: 180.0
+            Phase rotation angle in degrees modulo ``360``.
+        name : str, optional
+            Optional name for the shifted colormap.
+
+        Returns
+        -------
+        Colormap
+            Cyclically shifted colormap instance.
+        """
         s_deg = float(shift) % 360.0
         if s_deg == 0.0:
             return self.copy(name=name)
@@ -2155,7 +2670,24 @@ class Colormap:
         return cm
 
     def set_alpha(self, alpha: float | Sequence[float]) -> Colormap:
-        """Set a uniform opacity or `(a0, a1)` opacity gradation across the colormap."""
+        """Set a uniform opacity or multi-stop opacity ramp across the colormap.
+
+        Parameters
+        ----------
+        alpha : float or Sequence[float]
+            Single opacity in ``[0.0, 1.0]`` or a non-empty sequence of opacity
+            stops linearly interpolated across the colormap range.
+
+        Returns
+        -------
+        Colormap
+            This colormap instance (mutated in place for chaining).
+
+        Raises
+        ------
+        ValueError
+            If ``alpha`` is an empty sequence.
+        """
         if isinstance(alpha, Sequence) and not isinstance(alpha, (str, bytes)):
             alphas = [_clamp01(float(a)) for a in alpha]
             if len(alphas) == 0:
@@ -2191,7 +2723,28 @@ class Colormap:
         ratios: Sequence[float] | None = None,
         name: str | None = None,
     ) -> Colormap:
-        """Concatenate this colormap with `others`, optionally weighted by `ratios`."""
+        """Concatenate this colormap with ``others``, optionally weighted by ``ratios``.
+
+        Parameters
+        ----------
+        *others : str, Colormap, or Sequence
+            Additional colormaps (or colormap specifications) appended in order.
+        ratios : Sequence[float], optional
+            Strictly positive relative weights matching ``1 + len(others)``
+            controlling each segment's share of the combined colormap.
+        name : str, optional
+            Optional name for the concatenated colormap.
+
+        Returns
+        -------
+        Colormap
+            Merged colormap spanning all input colormaps sequentially.
+
+        Raises
+        ------
+        ValueError
+            If ``ratios`` length does not match or contains non-positive values.
+        """
         if not others:
             return self.copy(name=name)
         cmaps = [self] + [o if isinstance(o, Colormap) else Colormap(o) for o in others]
@@ -2229,7 +2782,26 @@ class Colormap:
     def to_discrete(
         self, n: int | Sequence[float] = 10, name: str | None = None
     ) -> DiscreteColormap:
-        """Convert this colormap into a `DiscreteColormap` by sampling `n` colors."""
+        """Convert this colormap into a ``DiscreteColormap`` by sampling ``n`` colors.
+
+        Parameters
+        ----------
+        n : int or Sequence[float], default: 10
+            Number of evenly spaced samples (``>= 1``), or an explicit sequence
+            of normalized positions in ``[0.0, 1.0]`` to sample.
+        name : str, optional
+            Optional name for the resulting ``DiscreteColormap``.
+
+        Returns
+        -------
+        DiscreteColormap
+            Discrete stepped colormap containing the sampled colors.
+
+        Raises
+        ------
+        ValueError
+            If an integer ``n < 1`` is provided.
+        """
         if isinstance(n, Sequence) and not isinstance(n, (str, bytes)):
             cols = [
                 rgba_to_hex(self.sample_rgba(float(t)), include_alpha=True) for t in n
@@ -2251,11 +2823,23 @@ class Colormap:
         return DiscreteColormap(cols, name=name or self.base_name)
 
     def reversed(self) -> Colormap:
-        """Return a reversed copy of this colormap."""
+        """Return a reversed copy of this colormap.
+
+        Returns
+        -------
+        Colormap
+            New ``Colormap`` with inverted sampling direction.
+        """
         return Colormap(self, reverse=True)
 
     def to_plotato_name(self) -> str:
-        """Return the canonical Plotato built-in colormap name (with `_r` / `_s` suffixes)."""
+        """Return the canonical Plotato colormap name (with ``_r`` / ``_s`` suffixes).
+
+        Returns
+        -------
+        str
+            Canonical colormap identifier string.
+        """
         if self._is_builtin:
             return _format_cmap_suffixes(
                 self.base_name,
@@ -2334,7 +2918,33 @@ def _normalize_segmentdata(segmentdata: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class ContinuousColormap(Colormap):
-    """Linearly segmented continuous colormap supporting segment dicts or color lists."""
+    """Linearly segmented continuous colormap supporting segment dicts or color lists.
+
+    Parameters
+    ----------
+    segmentdata : Mapping[str, Any] or Sequence[Any]
+        Either a channel mapping with ``red``, ``green``, ``blue`` (and optional
+        ``alpha``) segment tables/callables, a sequence of color specs, or a
+        sequence of ``(position, color)`` pairs.
+    name : str, default: "custom"
+        Colormap name.
+    N : int, default: 256
+        Number of LUT quantization samples (must be ``>= 2``).
+    gamma : float, default: 1.0
+        Gamma exponent warping ``linspace(0, 1, N) ** gamma``.
+    alpha : float, optional
+        Optional uniform opacity override in ``[0.0, 1.0]``.
+    cyclic : bool, default: False
+        Mark colormap as cyclic.
+    left : float, default: 0.0
+        Lower fractional slice bound in ``[0.0, 1.0)``.
+    right : float, default: 1.0
+        Upper fractional slice bound in ``(0.0, 1.0]``.
+    reverse : bool, default: False
+        If ``True``, reverse colormap direction.
+    discrete : int, optional
+        Optional discrete bin count.
+    """
 
     def __init__(
         self,
@@ -2439,7 +3049,28 @@ class ContinuousColormap(Colormap):
         alpha: float | None = None,
         cyclic: bool = False,
     ) -> ContinuousColormap:
-        """Build a `ContinuousColormap` from a sequence of colors or `(position, color)` pairs."""
+        """Build a ``ContinuousColormap`` from a sequence of colors or ``(position, color)`` pairs.
+
+        Parameters
+        ----------
+        name : str or Sequence[Any]
+            Colormap name, or the color sequence itself when ``colors`` is omitted.
+        colors : Sequence[Any], optional
+            Sequence of color specifications or ``(position, color)`` tuples.
+        N : int, default: 256
+            Number of LUT samples.
+        gamma : float, default: 1.0
+            Gamma exponent applied to the normalized ramp.
+        alpha : float, optional
+            Optional uniform opacity override in ``[0.0, 1.0]``.
+        cyclic : bool, default: False
+            Mark colormap as cyclic.
+
+        Returns
+        -------
+        ContinuousColormap
+            Interpolated continuous colormap.
+        """
         if colors is None and not isinstance(name, str):
             colors = name
             name = "custom"
@@ -2448,6 +3079,13 @@ class ContinuousColormap(Colormap):
         return cls(colors, name=str(name), N=N, gamma=gamma, alpha=alpha, cyclic=cyclic)
 
     def reversed(self) -> ContinuousColormap:
+        """Return a reversed copy of this ``ContinuousColormap``.
+
+        Returns
+        -------
+        ContinuousColormap
+            New ``ContinuousColormap`` with flipped sampling direction.
+        """
         cm = object.__new__(ContinuousColormap)
         cm.N = self.N
         cm.gamma = self.gamma
@@ -2471,7 +3109,26 @@ class ContinuousColormap(Colormap):
 
 
 class DiscreteColormap(Colormap):
-    """Listed discrete colormap that maps normalized coordinates to discrete bins."""
+    """Listed discrete colormap that maps normalized coordinates to discrete bins.
+
+    Parameters
+    ----------
+    colors : Sequence[Any] or str
+        Non-empty sequence of color specifications (or a single color string).
+    name : str, default: "custom"
+        Colormap name.
+    N : int, optional
+        Number of discrete entries (cycles or truncates ``colors``; defaults to
+        ``len(colors)``).
+    alpha : float, optional
+        Optional uniform opacity override in ``[0.0, 1.0]``.
+    left : float, default: 0.0
+        Lower normalized slice bound in ``[0.0, 1.0)``.
+    right : float, default: 1.0
+        Upper normalized slice bound in ``(0.0, 1.0]``.
+    reverse : bool, default: False
+        If ``True``, reverse discrete bin order.
+    """
 
     def __init__(
         self,
@@ -2526,6 +3183,18 @@ class DiscreteColormap(Colormap):
         self.monochrome = all(s == stops[0] for s in stops)
 
     def sample_rgba(self, t: float) -> tuple[float, float, float, float]:
+        """Sample the discrete bin RGBA tuple at normalized position ``t``.
+
+        Parameters
+        ----------
+        t : float
+            Normalized coordinate in ``[0.0, 1.0]``.
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Discrete bin ``(r, g, b, a)`` tuple in ``[0.0, 1.0]``.
+        """
         u = 0.0 if not np.isfinite(t) else min(1.0, max(0.0, float(t)))
         if self.reverse:
             u = 1.0 - u
@@ -2534,12 +3203,36 @@ class DiscreteColormap(Colormap):
         return self._stops[idx]
 
     def colors(self, n: int | None = None) -> list[str]:
+        """Return hex colors for all discrete bins (or ``n`` resampled colors).
+
+        Parameters
+        ----------
+        n : int, optional
+            Optional sample count; returns the exact bin list when ``None``.
+
+        Returns
+        -------
+        list[str]
+            Hex color strings representing the discrete bins.
+        """
         if n is None:
             seq = list(reversed(self._stops)) if self.reverse else list(self._stops)
             return [rgba_to_hex(c, include_alpha=(c[3] < 1.0)) for c in seq]
         return super().colors(n)
 
     def copy(self, name: str | None = None) -> DiscreteColormap:
+        """Return an independent copy of this ``DiscreteColormap``.
+
+        Parameters
+        ----------
+        name : str, optional
+            Optional replacement name for the copy.
+
+        Returns
+        -------
+        DiscreteColormap
+            Copied discrete colormap.
+        """
         return DiscreteColormap(
             [rgba_to_hex(c, include_alpha=True) for c in self._stops],
             name=name if name is not None else self.base_name,
@@ -2555,6 +3248,22 @@ class DiscreteColormap(Colormap):
         right: float | None = None,
         name: str | None = None,
     ) -> DiscreteColormap:
+        """Return a sliced ``DiscreteColormap`` retaining bins within ``[left, right]``.
+
+        Parameters
+        ----------
+        left : float, optional
+            Lower normalized slice bound in ``[0.0, 1.0)`` (defaults to ``0.0``).
+        right : float, optional
+            Upper normalized slice bound in ``(0.0, 1.0]`` (defaults to ``1.0``).
+        name : str, optional
+            Optional replacement name.
+
+        Returns
+        -------
+        DiscreteColormap
+            Truncated discrete colormap.
+        """
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
@@ -2578,6 +3287,24 @@ class DiscreteColormap(Colormap):
         right: float | None = None,
         name: str | None = None,
     ) -> DiscreteColormap:
+        """Drop a central ``cut`` fraction of bins from this ``DiscreteColormap``.
+
+        Parameters
+        ----------
+        cut : float, optional
+            Central fraction of bins to remove (defaults to ``0.1``).
+        left : float, optional
+            Optional lower slice bound applied prior to cutting.
+        right : float, optional
+            Optional upper slice bound applied prior to cutting.
+        name : str, optional
+            Optional replacement name.
+
+        Returns
+        -------
+        DiscreteColormap
+            New discrete colormap with central bins excised.
+        """
         truncated = self.truncate(left=left, right=right, name=name)
         c_val = 0.1 if cut is None else float(cut)
         if c_val <= 0.0 or len(truncated._stops) <= 2:
@@ -2598,6 +3325,20 @@ class DiscreteColormap(Colormap):
     def shifted(
         self, shift: float = 180.0, name: str | None = None
     ) -> DiscreteColormap:
+        """Return a cyclically rotated copy of this ``DiscreteColormap``.
+
+        Parameters
+        ----------
+        shift : float, default: 180.0
+            Rotation angle in degrees modulo ``360``.
+        name : str, optional
+            Optional replacement name.
+
+        Returns
+        -------
+        DiscreteColormap
+            Rotated discrete colormap.
+        """
         s_deg = float(shift) % 360.0
         if s_deg == 0.0:
             return self.copy(name=name)
@@ -2615,6 +3356,24 @@ class DiscreteColormap(Colormap):
         ratios: Sequence[float] | None = None,
         name: str | None = None,
     ) -> Colormap:
+        """Concatenate this discrete colormap with ``others``.
+
+        Parameters
+        ----------
+        *others : DiscreteColormap, Colormap, str, or Sequence
+            Additional colormaps appended sequentially.
+        ratios : Sequence[float], optional
+            Optional positive weighting ratios (falls back to continuous merge
+            when specified or when mixing continuous colormaps).
+        name : str, optional
+            Optional name for the merged colormap.
+
+        Returns
+        -------
+        Colormap
+            ``DiscreteColormap`` when concatenating discrete colormaps without
+            custom ratios, otherwise a continuous ``Colormap``.
+        """
         if not others:
             return self.copy(name=name)
         if ratios is None and all(isinstance(o, DiscreteColormap) for o in others):
@@ -2633,6 +3392,20 @@ class DiscreteColormap(Colormap):
     def to_discrete(
         self, n: int | Sequence[float] = 10, name: str | None = None
     ) -> DiscreteColormap:
+        """Resample or resize this discrete colormap to ``n`` entries.
+
+        Parameters
+        ----------
+        n : int or Sequence[float], default: 10
+            Target discrete bin count or sequence of normalized sample positions.
+        name : str, optional
+            Optional name for the resulting ``DiscreteColormap``.
+
+        Returns
+        -------
+        DiscreteColormap
+            Resized discrete colormap.
+        """
         if isinstance(n, Sequence) and not isinstance(n, (str, bytes)):
             return super().to_discrete(n, name=name)
         return DiscreteColormap(
@@ -2645,6 +3418,13 @@ class DiscreteColormap(Colormap):
         )
 
     def reversed(self) -> DiscreteColormap:
+        """Return a reversed copy of this ``DiscreteColormap``.
+
+        Returns
+        -------
+        DiscreteColormap
+            Discrete colormap with reversed bin order.
+        """
         return DiscreteColormap(
             [rgba_to_hex(c, include_alpha=True) for c in self._stops],
             name=self.base_name,
@@ -2686,7 +3466,34 @@ def _interp_perceptual(
 
 
 class PerceptualColormap(Colormap):
-    """Perceptually uniform colormap interpolating stops in HCL (or HSLuv/HPLuv/HLS/HSV) space."""
+    """Perceptually uniform colormap interpolating stops in HCL (or HSLuv/HPLuv/HLS/HSV) space.
+
+    Parameters
+    ----------
+    colors : Sequence[Any] or Mapping[str, Any]
+        Sequence of stop colors (interpolated along shortest hue paths in
+        ``space``) or a channel segmentdata mapping.
+    name : str, default: "custom"
+        Colormap name.
+    N : int, default: 256
+        LUT resolution (must be ``>= 2``).
+    space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv", "rgb"}, default: "hcl"
+        Perceptual color space used for stop interpolation.
+    gamma : float, default: 1.0
+        Gamma exponent applied to the normalized ramp.
+    alpha : float, optional
+        Optional uniform opacity override in ``[0.0, 1.0]``.
+    cyclic : bool, default: False
+        Mark colormap as cyclic.
+    left : float, default: 0.0
+        Lower fractional slice bound in ``[0.0, 1.0)``.
+    right : float, default: 1.0
+        Upper fractional slice bound in ``(0.0, 1.0]``.
+    reverse : bool, default: False
+        If ``True``, reverse colormap direction.
+    discrete : int, optional
+        Optional discrete bin count.
+    """
 
     def __init__(
         self,
@@ -2773,7 +3580,30 @@ class PerceptualColormap(Colormap):
         alpha: float | None = None,
         cyclic: bool = False,
     ) -> PerceptualColormap:
-        """Create a `PerceptualColormap` by interpolating `colors` in `space`."""
+        """Create a ``PerceptualColormap`` by interpolating ``colors`` in ``space``.
+
+        Parameters
+        ----------
+        name : str or Sequence[Any]
+            Colormap name, or the color list directly when ``colors`` is omitted.
+        colors : Sequence[Any], optional
+            Sequence of color specifications to interpolate perceptually.
+        N : int, default: 256
+            Number of LUT samples.
+        space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv", "rgb"}, default: "hcl"
+            Interpolation color space.
+        gamma : float, default: 1.0
+            Gamma exponent applied along the ramp.
+        alpha : float, optional
+            Optional uniform opacity override in ``[0.0, 1.0]``.
+        cyclic : bool, default: False
+            Mark colormap as cyclic.
+
+        Returns
+        -------
+        PerceptualColormap
+            Perceptually interpolated colormap.
+        """
         if colors is None and not isinstance(name, str):
             colors = name
             name = "custom"
@@ -2798,7 +3628,26 @@ class PerceptualColormap(Colormap):
         space: str = "hcl",
         N: int = 256,
     ) -> PerceptualColormap:
-        """Create a monochromatic perceptual colormap fading from `fade` luminance to `color`."""
+        """Create a monochromatic perceptual colormap fading from ``fade`` luminance to ``color``.
+
+        Parameters
+        ----------
+        name : str
+            Colormap name.
+        color : str, tuple, or array-like
+            Target endpoint color specification (hex string, named color, or RGB/RGBA tuple).
+        fade : float, default: 98.0
+            Starting lightness/luminance value (typically near white ``98.0``).
+        space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+            Perceptual color space for the fade ramp.
+        N : int, default: 256
+            Number of LUT samples.
+
+        Returns
+        -------
+        PerceptualColormap
+            Monochromatic perceptual ramp colormap.
+        """
         h, c, lum, a = to_xyza(color, space=space)
         start = to_rgba((h, 0.05 * c, float(fade), a), space=space)
         end = to_rgba((h, c, lum, a), space=space)
@@ -2814,7 +3663,28 @@ class PerceptualColormap(Colormap):
         space: str = "hcl",
         N: int = 256,
     ) -> PerceptualColormap:
-        """Create a perceptual colormap by ramping hue, saturation, and luminance tuples."""
+        """Create a perceptual colormap by ramping hue, saturation, and luminance tuples.
+
+        Parameters
+        ----------
+        name : str
+            Colormap name.
+        hue : float or tuple[float, float], default: 0.0
+            Constant hue angle or ``(start_hue, end_hue)`` ramp in degrees.
+        saturation : float or tuple[float, float], default: 80.0
+            Constant saturation/chroma or ``(start_sat, end_sat)`` ramp.
+        luminance : float or tuple[float, float], default: (95.0, 20.0)
+            Constant luminance or ``(start_lum, end_lum)`` ramp.
+        space : {"hcl", "hsl", "hsluv", "hpl", "hpluv", "hls", "hsv"}, default: "hcl"
+            Perceptual color space for evaluating the channel ramps.
+        N : int, default: 256
+            Number of LUT samples.
+
+        Returns
+        -------
+        PerceptualColormap
+            Constructed perceptual colormap.
+        """
         h0, h1 = (
             (float(hue[0]), float(hue[1]))
             if isinstance(hue, (tuple, list))
@@ -2842,7 +3712,19 @@ class PerceptualColormap(Colormap):
 
 
 def resolve_cmap_name(cmap: str | Colormap | None) -> str | None:
-    """Convert a `Colormap` helper or string into a Plotato colormap name."""
+    """Convert a ``Colormap`` helper, Matplotlib colormap, or string into a canonical Plotato name.
+
+    Parameters
+    ----------
+    cmap : str, Colormap, or None
+        Colormap name (including ``_r``/``_s`` suffixes), ``Colormap`` instance,
+        object exposing ``.name``, or ``None``.
+
+    Returns
+    -------
+    str or None
+        Canonical Plotato colormap name string, or ``None`` if ``cmap`` is ``None``.
+    """
     if cmap is None:
         return None
     if isinstance(cmap, Colormap):
@@ -2921,7 +3803,53 @@ def _normalize_cycle_prop_list(prop_name: str, val: Any) -> list[Any]:
 
 
 class Cycle:
-    """UltraPlot-style multi-property cycle helper supporting colors, linestyles, markers, linewidths, etc."""
+    """UltraPlot-style multi-property cycle helper supporting colors, linestyles, markers, and linewidths.
+
+    Aligns all cycled artist properties to their least-common-multiple length so
+    sequential plotting calls step cleanly through color, linestyle, marker, and
+    width combinations.
+
+    Parameters
+    ----------
+    *args : str, Cycle, Colormap, Cycler, or Sequence
+        One or more palette/cycle/colormap names, ``Cycle``/``Colormap``
+        instances, Matplotlib ``Cycler`` objects, or explicit color lists. An
+        optional trailing integer sets ``samples``.
+    samples : int or Sequence[float], optional
+        Number of colors to sample (or normalized sample positions in ``[0, 1]``).
+    N : int or Sequence[float], optional
+        Alias for ``samples``.
+    name : str, optional
+        Explicit name assigned to the cycle.
+    left : float or Sequence[float], default: 0.0
+        Lower fractional slice bound when sampling from a colormap or cycle.
+    right : float or Sequence[float], default: 1.0
+        Upper fractional slice bound when sampling from a colormap or cycle.
+    reverse : bool or Sequence[bool], default: False
+        If ``True``, reverse color ordering.
+    shift : float or Sequence[float], default: 0.0
+        Cyclic phase rotation in degrees when sampling from a colormap.
+    cut : float or Sequence[float | None], optional
+        Central fraction excised when sampling from a diverging colormap.
+    **kwargs : Any
+        Additional cycled artist properties (for example ``ls``/``linestyle``,
+        ``lw``/``linewidth``, ``m``/``marker``, ``ms``/``markersize``,
+        ``alpha``, ``dashes``, ``mec``, ``mfc``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 5.0, 140)
+    >>> cyc = plt.Cycle("viridis", samples=4, left=0.1, right=0.85, linestyle=["-", "--", "-.", ":"])
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> for idx, rate in enumerate((0.25, 0.5, 0.85, 1.3)):
+    ...     p = cyc.props_at(idx)
+    ...     ax.plot(t, np.exp(-rate * t), color=p["color"], linestyle=p["linestyle"], label=f"k = {rate}")
+    >>> ax.legend(title="Decay rate")
+    >>> ax.format(xlabel="Time ($t$, s)", ylabel="Fraction ($f$)", title="Multi-Property Cycle")
+    >>> svg = fig.to_svg()
+    """
 
     def __init__(
         self,
@@ -3248,30 +4176,77 @@ class Cycle:
         self._next_idx = 0
 
     def by_key(self) -> dict[str, list[Any]]:
-        """Return a dict mapping each cycled property name to its full cycle value list."""
+        """Return a dict mapping each cycled property name to its full aligned value list.
+
+        Returns
+        -------
+        dict[str, list[Any]]
+            Mapping from canonical property name (``"color"``, ``"linestyle"``,
+            etc.) to its full LCM-aligned value list.
+        """
         return {k: list(v) for k, v in self._props.items()}
 
     def props_at(self, index: int) -> dict[str, Any]:
-        """Return the property dictionary at `index` wrapping cyclically."""
+        """Return the property dictionary at ``index`` wrapping cyclically.
+
+        Parameters
+        ----------
+        index : int
+            Zero-based cycle position (wrapped modulo ``len(self)``).
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary of property values for the requested cycle slot.
+        """
         idx = int(index) % len(self.colors)
         return {k: v[idx] for k, v in self._props.items()}
 
     def get_next(self) -> dict[str, Any]:
-        """Advance the cycle and return the next property dictionary."""
+        """Advance the internal cycle cursor and return the next property dictionary.
+
+        Returns
+        -------
+        dict[str, Any]
+            Property dictionary at the current cursor slot before advancing.
+        """
         props = self.props_at(self._next_idx)
         self._next_idx = (self._next_idx + 1) % len(self.colors)
         return props
 
     def color_at(self, index: int) -> str:
-        """Return the color at `index` wrapping cyclically."""
+        """Return the hex color at ``index`` wrapping cyclically.
+
+        Parameters
+        ----------
+        index : int
+            Zero-based cycle index (wrapped modulo ``len(self)``).
+
+        Returns
+        -------
+        str
+            Hexadecimal color string at ``index``.
+        """
         return self.colors[int(index) % len(self.colors)]
 
     def to_list(self) -> list[str]:
-        """Return a list copy of hex colors in this cycle."""
+        """Return a list copy of hex colors in this cycle.
+
+        Returns
+        -------
+        list[str]
+            List of hexadecimal color strings.
+        """
         return list(self.colors)
 
     def to_plotato_cycle(self) -> list[str]:
-        """Return hex colors suitable for `FigureHandle.format_axes(..., cycle=...)`."""
+        """Return hex colors suitable for ``FigureHandle.format_axes(..., cycle=...)``.
+
+        Returns
+        -------
+        list[str]
+            List of hexadecimal color strings for the native Rust engine.
+        """
         return list(self.colors)
 
     def __len__(self) -> int:
@@ -3318,7 +4293,18 @@ def _extract_cycler_colors(cycle: Any) -> list[str] | None:
 
 
 def resolve_cycle_spec(cycle: Any) -> Any:
-    """Convert a `Cycle`, `Colormap`, or Matplotlib `Cycler` into a spec acceptable by Rust `parse_cycle`."""
+    """Convert a ``Cycle``, ``Colormap``, or Matplotlib ``Cycler`` into a spec acceptable by Rust ``parse_cycle``.
+
+    Parameters
+    ----------
+    cycle : Cycle, Colormap, Cycler, str, or Sequence
+        Cycle object, colormap, registered cycle name, or color sequence.
+
+    Returns
+    -------
+    Any
+        List of hex colors or canonical cycle name ready for the Rust engine.
+    """
     if isinstance(cycle, Cycle):
         return cycle.to_plotato_cycle()
     if isinstance(cycle, Colormap):
@@ -3339,7 +4325,30 @@ def get_colors(
     left: float = 0.0,
     right: float = 1.0,
 ) -> list[str]:
-    """Return a list of hex color strings sampled from a colormap, cycle, or color list."""
+    """Return a list of hex color strings sampled from a colormap, cycle, or color list.
+
+    Parameters
+    ----------
+    cmap_or_cycle : str, Colormap, Cycle, or Sequence[Any]
+        Colormap name, cycle name, ``Colormap``/``Cycle`` object, or color sequence.
+    samples : int, optional
+        Number of colors to sample (defaults to the cycle length or ``6`` for
+        continuous colormaps).
+    left : float, default: 0.0
+        Lower fractional truncation bound in ``[0.0, 1.0)``.
+    right : float, default: 1.0
+        Upper fractional truncation bound in ``(0.0, 1.0]``.
+
+    Returns
+    -------
+    list[str]
+        Sampled hexadecimal color strings.
+
+    Raises
+    ------
+    ValueError
+        If ``left`` and ``right`` do not satisfy ``0.0 <= left < right <= 1.0``.
+    """
     left_f = float(left)
     right_f = float(right)
     if not (0.0 <= left_f < right_f <= 1.0):
@@ -3380,7 +4389,20 @@ def get_colors(
 
 
 def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -> None:
-    """Register custom colormaps in the global `_CUSTOM_CMAPS` registry."""
+    """Register custom colormaps in the global ``_CUSTOM_CMAPS`` registry.
+
+    Parameters
+    ----------
+    cmaps_dict_or_list : Mapping[str, Any] or Sequence[Colormap]
+        Mapping of ``{name: Colormap_or_spec}`` or sequence of named
+        ``Colormap`` instances to register globally.
+
+    Raises
+    ------
+    TypeError
+        If ``cmaps_dict_or_list`` is neither a mapping nor a sequence of
+        ``Colormap`` instances.
+    """
     if isinstance(cmaps_dict_or_list, Mapping):
         items = cmaps_dict_or_list.items()
     elif isinstance(cmaps_dict_or_list, Sequence) and not isinstance(
@@ -3403,7 +4425,20 @@ def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -
 
 
 def register_cycles(cycles_dict_or_list: Mapping[str, Any] | Sequence[Cycle]) -> None:
-    """Register custom color cycles in the global `_CUSTOM_CYCLES` registry."""
+    """Register custom color cycles in the global ``_CUSTOM_CYCLES`` registry.
+
+    Parameters
+    ----------
+    cycles_dict_or_list : Mapping[str, Any] or Sequence[Cycle]
+        Mapping of ``{name: Cycle_or_spec}`` or sequence of named ``Cycle``
+        instances to register globally.
+
+    Raises
+    ------
+    TypeError
+        If ``cycles_dict_or_list`` is neither a mapping nor a sequence of
+        ``Cycle`` instances.
+    """
     if isinstance(cycles_dict_or_list, Mapping):
         items = cycles_dict_or_list.items()
     elif isinstance(cycles_dict_or_list, Sequence) and not isinstance(
@@ -3420,7 +4455,19 @@ def register_cycles(cycles_dict_or_list: Mapping[str, Any] | Sequence[Cycle]) ->
 
 
 def register_colors(colors_dict: Mapping[str, Any]) -> None:
-    """Register custom named colors in the global `_CUSTOM_COLORS` registry."""
+    """Register custom named colors in the global ``_CUSTOM_COLORS`` registry.
+
+    Parameters
+    ----------
+    colors_dict : Mapping[str, Any]
+        Mapping from lowercase color name to any color specification accepted
+        by ``to_rgba``.
+
+    Raises
+    ------
+    TypeError
+        If ``colors_dict`` is not a ``Mapping``.
+    """
     if not isinstance(colors_dict, Mapping):
         raise TypeError("register_colors expects a dict mapping names to color specs")
     for name, spec in colors_dict.items():
@@ -3446,7 +4493,19 @@ def _extract_font_name(font_path: Path) -> str:
 def register_fonts(
     path: str | os.PathLike[str] | Sequence[str | os.PathLike[str]] | None = None,
 ) -> list[str]:
-    """Discover `.ttf`/`.otf` font files in `path` (or `~/.ultraplot/fonts/`) and register them."""
+    """Discover ``.ttf``/``.otf`` font files in ``path`` (or ``~/.ultraplot/fonts/``) and register them.
+
+    Parameters
+    ----------
+    path : str, os.PathLike[str], Sequence[str | os.PathLike[str]], or None, optional
+        File path, directory path, or sequence of paths to scan recursively for
+        TrueType/OpenType fonts. Defaults to ``~/.ultraplot/fonts`` when ``None``.
+
+    Returns
+    -------
+    list[str]
+        Ordered list of discovered font family names added to ``_CUSTOM_FONTS``.
+    """
     if path is None:
         roots = [Path.home() / ".ultraplot" / "fonts"]
     elif isinstance(path, (str, os.PathLike)):

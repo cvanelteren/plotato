@@ -50,9 +50,58 @@ def units(
 ) -> Any:
     """Convert numeric values or unit strings between physical and typographic units.
 
-    Supported units: ``'in'``, ``'pt'``, ``'cm'``, ``'mm'``, ``'em'``, ``'en'``,
-    ``'Em'``, ``'En'``, ``'px'``, ``'pp'``, ``'pc'``, ``'%'``, ``'m'``, ``'dm'``,
-    ``'yd'``, ``'ft'``, ``'ax'``, ``'fig'``.
+    Supports physical lengths (``'m'``, ``'dm'``, ``'cm'``, ``'mm'``, ``'yd'``,
+    ``'ft'``, ``'in'``, ``'pc'``, ``'pt'``, ``'ly'``), typographic sizes
+    (``'em'``, ``'en'``, ``'Em'``, ``'En'``), pixel units (``'px'``, ``'pp'``),
+    percentages (``'%'``), and relative figure/axes fractions (``'ax'``, ``'fig'``).
+
+    Parameters
+    ----------
+    value : float, int, str, None, or sequence/ndarray of those
+        Scalar or sequence of numeric magnitudes or unit-suffixed strings such
+        as ``"12cm"``, ``"8.5pt"``, or ``["180mm", "120mm"]``. ``None`` entries
+        pass through unchanged.
+    numeric : str, default: "in"
+        Assumed unit for bare numeric inputs or unitless numeric strings.
+    dest : str, default: "in"
+        Target output unit for all converted values.
+    fontsize : float or str, default: 9.0
+        Reference font size in points (or a unit string such as ``"10pt"``)
+        used to resolve ``'em'`` and ``'en'`` units.
+    width : float, str, bool, or None, optional
+        Reference extent for ``'%'`` conversions (numeric in ``numeric`` units
+        or a unit string), or a boolean selecting width (``True``) vs. height
+        (``False``) when converting ``'ax'`` and ``'fig'`` units.
+    dpi : float, optional
+        Dots-per-inch resolution used for ``'px'`` and ``'pp'`` conversions.
+        Defaults to ``rc['dpi']`` (typically ``150.0``).
+    axes : Axes, optional
+        Reference ``Axes`` instance providing physical dimensions when
+        converting ``'ax'`` units (and fallback ``figure`` when ``figure`` is
+        omitted).
+    figure : Figure, optional
+        Reference ``Figure`` instance providing physical dimensions when
+        converting ``'fig'`` units.
+
+    Returns
+    -------
+    float, list, tuple, numpy.ndarray, or None
+        Converted magnitude(s) in ``dest`` units, preserving scalar, ``list``,
+        ``tuple``, or ``numpy.ndarray`` container type.
+
+    Raises
+    ------
+    ValueError
+        If ``dpi`` is non-positive/non-finite, a unit string cannot be parsed,
+        or an unknown unit identifier is requested.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> col_width_in = plt.units("89mm", dest="in")
+    >>> fig_dims_in = plt.units(["180mm", "110mm"], dest="in")
+    >>> pad_pt = plt.units("1.5em", dest="pt", fontsize=10.0)
+    >>> assert round(col_width_in, 2) == 3.50 and round(pad_pt, 1) == 15.0
     """
     eff_dpi = float(dpi) if dpi is not None else float(rc.get("dpi", 150.0))
     if eff_dpi <= 0.0 or not np.isfinite(eff_dpi):
@@ -158,9 +207,40 @@ def arange(
     max_: int | float | None = None,
     step: int | float = 1,
 ) -> np.ndarray:
-    """Endpoint-inclusive `np.arange` matching UltraPlot's `arange`.
+    """Endpoint-inclusive ``numpy.arange`` matching UltraPlot's ``arange``.
 
-    Supports ``arange(stop)``, ``arange(start, stop)``, and ``arange(start, stop, step)``.
+    Supports one-argument ``arange(stop)``, two-argument ``arange(start, stop)``,
+    and three-argument ``arange(start, stop, step)`` forms while including the
+    stop endpoint whenever it falls on the step lattice.
+
+    Parameters
+    ----------
+    min_ : int or float
+        Start value of the interval when ``max_`` is provided, or the inclusive
+        stop value (starting from ``0``) when ``max_`` is ``None``.
+    max_ : int or float, optional
+        Inclusive stop value of the sequence. When ``None``, ``min_`` acts as
+        the stop value and the sequence begins at ``0``.
+    step : int or float, default: 1
+        Spacing between consecutive values (positive or negative, must be
+        non-zero).
+
+    Returns
+    -------
+    numpy.ndarray
+        1D array of evenly spaced values including ``max_`` when reachable.
+
+    Raises
+    ------
+    ValueError
+        If ``step`` is zero.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> levels = plt.arange(-2.0, 2.0, 0.5)
+    >>> assert float(levels[0]) == -2.0 and float(levels[-1]) == 2.0
+    >>> assert levels.size == 9
     """
     if max_ is None:
         stop: int | float = min_
@@ -188,7 +268,40 @@ def arange(
 
 
 def edges(z: Any, axis: int = -1) -> np.ndarray:
-    """Calculate approximate bin-edge coordinates along `axis` from 1D/N-D center coordinates."""
+    """Calculate approximate bin-edge coordinates along ``axis`` from center coordinates.
+
+    Interior edges are placed at midpoints between adjacent centers, and outer
+    edges are linearly extrapolated by half the first/last cell spacing so an
+    array of length ``N`` along ``axis`` yields length ``N + 1``.
+
+    Parameters
+    ----------
+    z : array-like of float
+        1D or N-D array of cell-center coordinates with shape ``(..., N, ...)``
+        along ``axis`` (converted to ``float64``).
+    axis : int, default: -1
+        Axis along which center coordinates are expanded into bin edges.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``float64`` array with the same shape as ``z`` except ``axis`` has
+        length ``N + 1`` (or ``0`` when ``N == 0``).
+
+    Raises
+    ------
+    ValueError
+        If ``z`` is 0D (scalar).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> centers = np.linspace(400.0, 700.0, 16)
+    >>> bin_edges = plt.edges(centers)
+    >>> assert bin_edges.shape == (17,)
+    >>> assert float(bin_edges[0]) == 390.0 and float(bin_edges[-1]) == 710.0
+    """
     arr = np.asarray(z, dtype=np.float64)
     if arr.ndim == 0:
         raise ValueError("edges() requires at least a 1D array")
@@ -210,7 +323,40 @@ def edges(z: Any, axis: int = -1) -> np.ndarray:
 
 
 def edges2d(z: Any) -> np.ndarray:
-    """Calculate `(ny + 1, nx + 1)` grid edge coordinates from a 2D `(ny, nx)` center array."""
+    """Calculate ``(ny + 1, nx + 1)`` grid edge coordinates from 2D cell centers.
+
+    Interior vertices average the four surrounding cell centers, while boundary
+    and corner vertices are extrapolated linearly for quadrilateral mesh plots
+    such as ``Axes.pcolormesh``.
+
+    Parameters
+    ----------
+    z : array-like of float
+        2D array of shape ``(ny, nx)`` with ``ny >= 2`` and ``nx >= 2``
+        containing cell-center coordinates (converted to ``float64``).
+
+    Returns
+    -------
+    numpy.ndarray
+        2D ``float64`` array of shape ``(ny + 1, nx + 1)`` holding cell-corner
+        coordinates.
+
+    Raises
+    ------
+    ValueError
+        If ``z`` is not 2D or has fewer than 2 elements along either dimension.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(-10.0, 10.0, 12)
+    >>> lat = np.linspace(35.0, 55.0, 10)
+    >>> lon_grid, lat_grid = np.meshgrid(lon, lat)
+    >>> lon_edges = plt.edges2d(lon_grid)
+    >>> lat_edges = plt.edges2d(lat_grid)
+    >>> assert lon_edges.shape == (11, 13) and lat_edges.shape == (11, 13)
+    """
     arr = np.asarray(z, dtype=np.float64)
     if arr.ndim != 2:
         raise ValueError(f"edges2d() expects a 2D array, got {arr.ndim}D")

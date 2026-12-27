@@ -207,9 +207,22 @@ def _is_cftime_scalar(obj: Any) -> bool:
 
 
 def is_datetime_scalar(obj: Any) -> bool:
-    """Return True if `obj` is a datetime scalar (`datetime`, `date`, `np.datetime64`, `pd.Timestamp`).
+    """Return ``True`` if ``obj`` is a standard datetime scalar.
 
-    Excludes `bool` and `cftime` datetime objects.
+    Recognizes Python ``datetime.datetime``, ``datetime.date``,
+    ``numpy.datetime64``, and ``pandas.Timestamp``/``NaTType``, while excluding
+    booleans and ``cftime.datetime`` objects.
+
+    Parameters
+    ----------
+    obj : Any
+        Scalar candidate object (datetime, date, numeric, string, boolean, or
+        ``None``) to inspect.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``obj`` is a standard datetime/date scalar, else ``False``.
     """
     if obj is None or isinstance(obj, bool):
         return False
@@ -225,7 +238,23 @@ def is_datetime_scalar(obj: Any) -> bool:
 
 
 def datetime_scalar_to_unix_seconds(val: Any) -> float:
-    """Convert a datetime scalar (`datetime`, `date`, `np.datetime64`, `pd.Timestamp`) to Unix seconds (float)."""
+    """Convert a datetime scalar to Unix epoch seconds (``float``).
+
+    Parameters
+    ----------
+    val : datetime.datetime, datetime.date, numpy.datetime64, or pandas.Timestamp
+        Scalar temporal value to convert. ``NaT`` values map to ``float("nan")``.
+
+    Returns
+    -------
+    float
+        Seconds elapsed since ``1970-01-01T00:00:00Z`` (or ``NaN`` for ``NaT``).
+
+    Raises
+    ------
+    TypeError
+        If ``val`` is not a recognized datetime scalar.
+    """
     if type(val).__name__ == "NaTType":
         return float("nan")
     if isinstance(val, np.datetime64):
@@ -253,7 +282,19 @@ def datetime_scalar_to_unix_seconds(val: Any) -> float:
 
 
 def coerce_coord_scalar(val: Any) -> float:
-    """Coerce a coordinate scalar (numeric or datetime) to float."""
+    """Coerce a coordinate scalar (numeric or datetime) to ``float``.
+
+    Parameters
+    ----------
+    val : int, float, numpy.number, or datetime scalar
+        Numeric coordinate or datetime scalar (converted to Unix seconds when
+        temporal).
+
+    Returns
+    -------
+    float
+        Floating-point coordinate value suitable for axis bounds and ticks.
+    """
     if is_datetime_scalar(val):
         return datetime_scalar_to_unix_seconds(val)
     return float(val)
@@ -277,10 +318,21 @@ def _first_non_null_object(arr: np.ndarray) -> Any:
 
 
 def is_cftime_array(arr: Any) -> bool:
-    """Return True if `arr` holds `cftime.datetime` objects (including `xarray.CFTimeIndex`).
+    """Return ``True`` if ``arr`` holds ``cftime.datetime`` objects (including ``xarray.CFTimeIndex``).
 
-    Returns False for `pandas.DatetimeIndex`, `numpy.datetime64`, Python `datetime`/`date`,
-    numeric arrays, and string/categorical arrays.
+    Returns ``False`` for ``pandas.DatetimeIndex``, ``numpy.datetime64``, Python
+    ``datetime``/``date``, numeric arrays, and string/categorical arrays.
+
+    Parameters
+    ----------
+    arr : array-like, xarray.DataArray, pandas/Polars Series, or Sequence
+        1D or N-D container whose first non-null element is inspected for
+        CF-calendar datetime semantics.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``arr`` contains ``cftime.datetime`` values, else ``False``.
     """
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
@@ -330,7 +382,22 @@ def is_cftime_array(arr: Any) -> bool:
 
 
 def is_datetime_array(arr: Any) -> bool:
-    """Return True if `arr` holds `datetime64`, `pandas.DatetimeIndex`, Polars temporal Series, or Python `datetime`/`date` values."""
+    """Return ``True`` if ``arr`` holds standard datetime or date values.
+
+    Recognizes ``numpy.datetime64``, ``pandas.DatetimeIndex``, Polars temporal
+    ``Series``, and sequences of Python ``datetime.datetime`` or ``datetime.date``
+    objects (excluding ``cftime`` calendars).
+
+    Parameters
+    ----------
+    arr : array-like, pandas.Index, Polars Series, xarray.DataArray, or Sequence
+        Container to inspect for standard temporal values.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``arr`` contains standard datetime/date values, else ``False``.
+    """
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
     if _is_narwhals_object(arr):
@@ -388,7 +455,20 @@ def is_datetime_array(arr: Any) -> bool:
 
 
 def is_categorical_array(arr: np.ndarray) -> bool:
-    """Return True if the NumPy array holds strings, bytes, or non-numeric objects."""
+    """Return ``True`` if the NumPy array holds strings, bytes, or text objects.
+
+    Parameters
+    ----------
+    arr : numpy.ndarray
+        NumPy array whose dtype and (for ``object`` arrays) elements are checked
+        for string/bytes categorical values.
+
+    Returns
+    -------
+    bool
+        ``True`` for Unicode, byte-string, StringDType, or string-containing
+        object arrays; ``False`` otherwise.
+    """
     if arr.dtype.kind in ("U", "S", "T"):
         return True
     if arr.dtype == object:
@@ -463,9 +543,24 @@ def _cftime_array_to_day_offsets(arr: np.ndarray) -> np.ndarray:
 def to_numeric_or_categorical(
     val: Any,
 ) -> tuple[np.ndarray, list[str] | None, bool]:
-    """Normalize a 1D input into `(numeric_array, category_labels_or_None, is_datetime)`.
+    """Normalize a 1D input into ``(numeric_array, category_labels_or_None, is_datetime)``.
 
-    Preserves zero-copy `float64`, `float32`, `int64`, `int32` NumPy arrays when possible.
+    Preserves zero-copy ``float64``, ``float32``, ``int64``, and ``int32`` NumPy
+    arrays when possible, converts standard datetimes to Unix seconds, converts
+    ``cftime`` arrays to day offsets, and maps strings to integer positions with
+    first-appearance category labels.
+
+    Parameters
+    ----------
+    val : array-like, Series, DataArray, Narwhals object, or Sequence
+        1D numeric, temporal, or categorical input sequence to normalize.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, list[str] | None, bool]
+        Three-tuple ``(numeric_positions, category_labels, is_datetime)`` where
+        ``category_labels`` is non-``None`` only for categorical inputs and
+        ``is_datetime`` is ``True`` for standard datetime inputs.
     """
     if _is_narwhals_object(val):
         native = val.to_native()
@@ -493,7 +588,22 @@ def encode_categories_with_order(
     val: Any,
     ordered_categories: list[str] | None = None,
 ) -> tuple[np.ndarray, list[str]]:
-    """Encode a categorical or discrete 1D array to float positions using a shared category order."""
+    """Encode a categorical or discrete 1D array to float positions using a shared category order.
+
+    Parameters
+    ----------
+    val : array-like, Series, or Sequence
+        1D sequence of categorical or discrete values to encode as strings.
+    ordered_categories : list[str], optional
+        Existing ordered category vocabulary to align indices against; any unseen
+        labels encountered in ``val`` are appended in order of first appearance.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, list[str]]
+        Pair ``(positions, categories)`` containing ``float64`` indices and the
+        complete ordered category label list.
+    """
     arr = _to_numpy_1d(val)
     str_vals = [str(v) for v in arr]
     if ordered_categories is None:
@@ -515,7 +625,24 @@ def extract_xy(
     x: Any = None,
     y: Any = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Extract `(x_array, y_array)` from NumPy arrays, dicts, pandas, polars, or xarray objects."""
+    """Extract ``(x_array, y_array)`` from NumPy arrays, dicts, pandas, Polars, or xarray objects.
+
+    Parameters
+    ----------
+    data : Mapping, DataFrame, Table, Relation, xarray.Dataset, xarray.DataArray, or None, optional
+        Optional tabular or labeled container from which string column/variable
+        keys ``x`` and ``y`` are extracted.
+    x : str or array-like, optional
+        Column name in ``data`` or direct 1D x-coordinate sequence. When omitted
+        and ``y`` is given, defaults to a pandas index or ``0, 1, ..., N - 1``.
+    y : str or array-like, optional
+        Column name in ``data`` or direct 1D y-coordinate sequence.
+
+    Returns
+    -------
+    tuple[numpy.ndarray | None, numpy.ndarray | None]
+        Pair ``(x_array, y_array)`` of 1D NumPy arrays (or ``None`` when omitted).
+    """
     if data is not None:
         if _is_xarray_dataarray(data) and x is None and y is None:
             y_arr = _to_numpy_1d(data.values)
@@ -552,9 +679,42 @@ def extract_grouped_hue(
     include_indices: bool = False,
     values: Any = None,
 ) -> list[tuple[Any, dict[str, np.ndarray | None]]]:
-    """Split `(x, y)` into ordered `(hue_label, group_data)` slices grouped by `hue` or `by`.
+    """Split ``(x, y)`` into ordered ``(hue_label, group_data)`` slices grouped by ``hue`` or ``by``.
 
-    Preserves order of first appearance of each hue level.
+    Preserves order of first appearance of each hue level and collapses all
+    ``NaN`` group keys into a single group. Also supports slicing ``xarray``
+    ``DataArray`` or ``Dataset`` objects along a named dimension.
+
+    Parameters
+    ----------
+    data : Mapping, DataFrame, xarray.Dataset, xarray.DataArray, or None, optional
+        Optional tabular or labeled container used to resolve string column or
+        dimension keys.
+    x : str or array-like, optional
+        X-coordinate column name or direct 1D array.
+    y : str or array-like, optional
+        Y-coordinate column name or direct 1D array.
+    hue : str or array-like, optional
+        Grouping column/dimension name or direct 1D grouping sequence.
+    by : str or array-like, optional
+        Alias for ``hue`` used when ``hue`` is ``None``.
+    include_indices : bool, default: False
+        If ``True``, include an ``"indices"`` integer index array in each
+        returned group dictionary.
+    values : str or array-like, optional
+        Optional auxiliary value variable/array sliced alongside ``x`` and ``y``
+        for xarray dimension grouping.
+
+    Returns
+    -------
+    list[tuple[Any, dict[str, numpy.ndarray | None]]]
+        Ordered list of ``(hue_label, {"x": ..., "y": ...})`` pairs (plus
+        optional ``"indices"`` and ``"values"`` entries).
+
+    Raises
+    ------
+    ValueError
+        If array lengths mismatch or xarray coordinate alignment fails.
     """
     hue_key = hue if hue is not None else by
 
@@ -744,9 +904,22 @@ def compute_dodged_offsets(
     n_groups: int,
     total_width: float = 0.8,
 ) -> tuple[list[float], float]:
-    """Compute center offsets and per-group width for `n_groups` dodged bars/boxes/violins.
+    """Compute center offsets and per-group width for ``n_groups`` dodged bars/boxes/violins.
 
-    Delegates to `plotato_core::compute_dodged_offsets`.
+    Delegates to ``plotato_core::compute_dodged_offsets``.
+
+    Parameters
+    ----------
+    n_groups : int
+        Number of side-by-side groups per category position (clamped to ``>= 1``).
+    total_width : float, default: 0.8
+        Total horizontal span occupied by all dodged items at a single tick.
+
+    Returns
+    -------
+    tuple[list[float], float]
+        Pair ``(offsets, item_width)`` giving each group's center offset around
+        ``0.0`` and the width of an individual dodged bar/box/violin.
     """
     n = max(1, int(n_groups))
     w_tot = float(total_width)
@@ -755,14 +928,39 @@ def compute_dodged_offsets(
 
 
 def extract_1d_values(data: Any = None, key_or_values: Any = None) -> np.ndarray:
-    """Extract a single 1D array from either a column name in `data` or direct array/sequence."""
+    """Extract a single 1D NumPy array from a column key in ``data`` or direct sequence.
+
+    Parameters
+    ----------
+    data : Mapping, DataFrame, Table, xarray object, or None, optional
+        Tabular container used when ``key_or_values`` is a column-name string.
+    key_or_values : str or array-like, optional
+        Column/variable name inside ``data``, or a direct 1D array/Series/sequence.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D NumPy array containing the extracted values.
+    """
     if data is not None and isinstance(key_or_values, str):
         return _to_numpy_1d(_get_column(data, key_or_values))
     return _to_numpy_1d(key_or_values)
 
 
 def finite_runs(mask: np.ndarray) -> list[tuple[int, int]]:
-    """Return contiguous `[start, end)` index slices where `mask` is True."""
+    """Return contiguous ``[start, end)`` index slices where ``mask`` is ``True``.
+
+    Parameters
+    ----------
+    mask : numpy.ndarray
+        1D boolean validity mask (for example ``np.isfinite(x) & np.isfinite(y)``).
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        Ordered list of half-open ``(start, end)`` index ranges of consecutive
+        ``True`` entries.
+    """
     runs: list[tuple[int, int]] = []
     n = int(mask.size)
     i = 0
@@ -786,7 +984,27 @@ def split_negpos_runs(
     list[tuple[np.ndarray, np.ndarray, np.ndarray]],
     list[tuple[np.ndarray, np.ndarray, np.ndarray]],
 ]:
-    """Split a finite run `(t, a, b)` into positive (`a >= b`) and negative (`a < b`) sub-runs with crossing interpolation."""
+    """Split a finite run ``(t, a, b)`` into positive and negative sub-runs with crossing interpolation.
+
+    Where ``a - b`` changes sign between adjacent samples, inserts the exact
+    linearly interpolated crossing point so filled positive (``a >= b``) and
+    negative (``a < b``) polygons meet cleanly without gaps.
+
+    Parameters
+    ----------
+    t_arr : numpy.ndarray
+        1D independent coordinate array (length ``N``).
+    a_arr : numpy.ndarray
+        1D primary curve array (length ``N``).
+    b_arr : numpy.ndarray
+        1D reference/baseline curve array (length ``N``).
+
+    Returns
+    -------
+    tuple[list[tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]], list[tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]]]
+        Pair ``(pos_runs, neg_runs)``, each a list of ``(t, a, b)`` ``float64``
+        arrays for contiguous ``a >= b`` and ``a < b`` intervals.
+    """
     n = int(t_arr.size)
     if n < 2:
         return [], []
@@ -845,7 +1063,19 @@ def split_negpos_runs(
 
 
 def unwrap_data(data: Any) -> Any:
-    """Recursively unwrap Narwhals containers to their native tabular object."""
+    """Recursively unwrap Narwhals containers to their native tabular object.
+
+    Parameters
+    ----------
+    data : Any
+        Narwhals ``DataFrame``/``Series`` wrapper or any native Python/tabular
+        object (returned unchanged when not a Narwhals wrapper).
+
+    Returns
+    -------
+    Any
+        Underlying native container (for example pandas, Polars, or PyArrow).
+    """
     seen: set[int] = set()
     cur = data
     while _is_narwhals_object(cur) and id(cur) not in seen:
@@ -858,7 +1088,20 @@ def unwrap_data(data: Any) -> Any:
 
 
 def unwrap_container(obj: Any, *, unwrap_pint: bool = True) -> Any:
-    """Unwrap Narwhals wrappers and optionally Pint quantities."""
+    """Unwrap Narwhals wrappers and optionally Pint physical quantities.
+
+    Parameters
+    ----------
+    obj : Any
+        Input Narwhals wrapper, Pint ``Quantity``, array, Series, or scalar.
+    unwrap_pint : bool, default: True
+        If ``True``, extract ``.magnitude`` from Pint ``Quantity`` objects.
+
+    Returns
+    -------
+    Any
+        Unwrapped native object or raw numeric magnitude.
+    """
     cur = unwrap_data(obj)
     if unwrap_pint and _is_pint_quantity(cur):
         return cur.magnitude
@@ -866,7 +1109,21 @@ def unwrap_container(obj: Any, *, unwrap_pint: bool = True) -> Any:
 
 
 def is_missing_scalar(val: Any, *, nonfinite_is_missing: bool = False) -> bool:
-    """Return True for ``None``, ``NaN``, masked scalars, ``pd.NA``, or ``NaT``."""
+    """Return ``True`` for ``None``, ``NaN``, masked scalars, ``pd.NA``, or ``NaT``.
+
+    Parameters
+    ----------
+    val : Any
+        Scalar element to test (numeric, complex, temporal, boolean, masked, or
+        ``None``). Booleans always return ``False``.
+    nonfinite_is_missing : bool, default: False
+        If ``True``, also classify ``+inf`` and ``-inf`` floats as missing.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``val`` represents a missing scalar, else ``False``.
+    """
     if val is None or val is np.ma.masked:
         return True
     if isinstance(val, (bool, np.bool_)):
@@ -884,7 +1141,28 @@ def is_missing_scalar(val: Any, *, nonfinite_is_missing: bool = False) -> bool:
 
 
 def unwrap_raw(values: Any, *, data: Any = None, name: str = "values") -> Any:
-    """Resolve optional ``data[values]`` columns and unwrap Narwhals/Pint containers."""
+    """Resolve optional ``data[values]`` columns and unwrap Narwhals/Pint containers.
+
+    Parameters
+    ----------
+    values : str or array-like
+        Column/variable name inside ``data`` when ``data`` is supplied, or a
+        direct array, Series, Quantity, or sequence.
+    data : Mapping, DataFrame, Table, xarray object, or None, optional
+        Optional tabular container from which string ``values`` is extracted.
+    name : str, default: "values"
+        Parameter label included in error messages when validation fails.
+
+    Returns
+    -------
+    Any
+        Unwrapped raw array-like or Series ready for NumPy coercion.
+
+    Raises
+    ------
+    TypeError
+        If ``values`` is a ``str`` or ``bytes`` while ``data`` is ``None``.
+    """
     if data is not None and isinstance(values, str):
         raw = _get_column(unwrap_container(data, unwrap_pint=False), values)
     elif isinstance(values, (str, bytes)):
@@ -897,7 +1175,22 @@ def unwrap_raw(values: Any, *, data: Any = None, name: str = "values") -> Any:
 
 
 def raw_to_numpy_array(raw: Any, *, preserve_complex: bool = False) -> np.ndarray:
-    """Convert Series, DataArray, PyArrow Array, sequence, or iterable to an ndarray."""
+    """Convert a Series, DataArray, PyArrow Array, MaskedArray, or iterable to an ndarray.
+
+    Parameters
+    ----------
+    raw : array-like, Series, DataArray, MaskedArray, or Iterable
+        Input container to materialize as a NumPy ``ndarray``. Masked entries
+        are filled with ``NaN``.
+    preserve_complex : bool, default: False
+        If ``True``, avoid forcing ``dtype=float64`` via ``to_numpy`` so complex
+        dtypes remain detectable by downstream validators.
+
+    Returns
+    -------
+    numpy.ndarray
+        Materialized NumPy array preserving the input dimensionality.
+    """
     if (
         not isinstance(raw, (np.ndarray, Sequence, Mapping))
         and not hasattr(raw, "to_numpy")
@@ -950,7 +1243,56 @@ def coerce_1d(
     unparseable_as_nan: bool = False,
     nonfinite_is_missing: bool = False,
 ) -> npt.NDArray[np.float64]:
-    """Coerce a 1D array-like, Series, or column key into contiguous ``float64``."""
+    """Coerce a 1D array-like, Series, or column key into contiguous ``float64``.
+
+    Parameters
+    ----------
+    values : str, scalar, array-like, Series, DataArray, or None
+        Direct numeric sequence or column name inside ``data`` to coerce.
+    data : Mapping, DataFrame, Table, xarray object, or None, optional
+        Optional tabular container used when ``values`` is a column-name string.
+    name : str, default: "values"
+        Parameter name used in validation error messages.
+    allow_scalar : bool, default: False
+        If ``True``, wrap a 0D numeric scalar into a length-1 ``float64`` array.
+    allow_none_empty : bool, default: False
+        If ``True``, convert ``values=None`` into an empty ``float64`` array
+        instead of raising ``ValueError``.
+    reject_none_or_bool : bool, default: False
+        If ``True``, raise ``TypeError`` when the unwrapped value is ``None`` or
+        a boolean scalar.
+    reject_bool_dtype : bool, default: False
+        If ``True``, raise ``TypeError`` for boolean-dtype arrays.
+    reject_complex : bool, default: False
+        If ``True``, raise ``TypeError`` for complex arrays or complex elements.
+    ravel_nd : bool, default: False
+        If ``True``, flatten arrays with ``ndim > 1`` instead of requiring 1D
+        (or singleton-row/column 2D) shapes.
+    blank_str_as_nan : bool, default: False
+        If ``True``, coerce empty/whitespace-only strings to ``NaN``.
+    missing_str_set : frozenset[str], optional
+        Lowercase sentinel strings (for example ``{"na", "null"}``) mapped to
+        ``NaN``.
+    unparseable_as_nan : bool, default: False
+        If ``True``, coerce non-numeric strings/objects to ``NaN`` rather than
+        raising ``ValueError``.
+    nonfinite_is_missing : bool, default: False
+        If ``True``, convert infinite values in object arrays to ``NaN``.
+
+    Returns
+    -------
+    numpy.ndarray
+        C-contiguous 1D ``float64`` NumPy array.
+
+    Raises
+    ------
+    ValueError
+        If ``values`` is ``None`` (when disallowed), has unsupported dimensions,
+        or contains unparseable elements.
+    TypeError
+        If rejected boolean, complex, or string-without-``data`` inputs are
+        supplied.
+    """
     if values is None:
         if allow_none_empty:
             return np.empty(0, dtype=np.float64)
@@ -1028,7 +1370,20 @@ def coerce_1d(
 
 
 def is_sequence_of_sequences(obj: Any) -> bool:
-    """Check if `obj` is a 2D array or list/tuple of 1D sequences (not a string/bytes)."""
+    """Check if ``obj`` is a 2D array or list/tuple of 1D sequences (excluding strings/bytes).
+
+    Parameters
+    ----------
+    obj : Any
+        Candidate container (2D ``ndarray``, nested lists/tuples, or sequence of
+        1D Series/arrays) to inspect.
+
+    Returns
+    -------
+    bool
+        ``True`` if ``obj`` represents a collection of 1D sequences or a 2D
+        NumPy array, else ``False``.
+    """
     if isinstance(obj, np.ndarray):
         return obj.ndim == 2
     if isinstance(obj, (str, bytes)):
