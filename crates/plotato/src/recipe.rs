@@ -10,6 +10,27 @@ use plotato_style::{Color, Theme};
 use crate::axes::AxesHandle;
 
 /// Read-only axes context passed to [`PlotRecipe::emit`].
+///
+/// Provides the resolved figure theme, active axes ID, series index, and any
+/// explicit user axis limits so recipes can style primitives consistently.
+///
+/// # Examples
+/// ```
+/// use plotato::{DisplayList, DisplayListBuilder, PlotRecipe, RecipeContext, StrokeStyle, subplots};
+///
+/// struct BaselineRecipe { y0: f64 }
+/// impl PlotRecipe for BaselineRecipe {
+///     fn emit(&self, ctx: &RecipeContext<'_>) -> DisplayList {
+///         let mut b = DisplayListBuilder::new();
+///         let style = StrokeStyle::solid(ctx.cycle_color(), 1.2);
+///         b.polyline(vec![[0.0, self.y0], [10.0, self.y0]], style);
+///         b.build()
+///     }
+/// }
+///
+/// let mut fig = subplots(1, 1);
+/// fig.axes(0).add_recipe(&BaselineRecipe { y0: 1.5 });
+/// ```
 #[derive(Debug, Clone)]
 pub struct RecipeContext<'a> {
     /// Resolved active figure theme.
@@ -26,12 +47,51 @@ pub struct RecipeContext<'a> {
 
 impl<'a> RecipeContext<'a> {
     /// Return the default cycle color for the current series slot.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{DisplayList, DisplayListBuilder, PlotRecipe, RecipeContext, StrokeStyle, subplots};
+    ///
+    /// struct SignalRecipe;
+    /// impl PlotRecipe for SignalRecipe {
+    ///     fn emit(&self, ctx: &RecipeContext<'_>) -> DisplayList {
+    ///         let mut b = DisplayListBuilder::new();
+    ///         let stroke = StrokeStyle::solid(ctx.cycle_color(), 1.5);
+    ///         b.polyline(vec![[0.0, 0.4], [5.0, 1.8], [10.0, 0.9]], stroke);
+    ///         b.build()
+    ///     }
+    /// }
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).add_recipe(&SignalRecipe);
+    /// ```
     #[inline]
     pub fn cycle_color(&self) -> Color {
         self.theme.cycle.color_at(self.series_index)
     }
 
     /// Return a cycle color offset from the current series slot.
+    ///
+    /// # Arguments
+    /// - `offset`: Non-negative color cycle step added to `self.series_index`.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{DisplayList, DisplayListBuilder, PlotRecipe, RecipeContext, StrokeStyle, subplots};
+    ///
+    /// struct PairedTraceRecipe;
+    /// impl PlotRecipe for PairedTraceRecipe {
+    ///     fn emit(&self, ctx: &RecipeContext<'_>) -> DisplayList {
+    ///         let mut b = DisplayListBuilder::new();
+    ///         let primary = StrokeStyle::solid(ctx.cycle_color(), 1.4);
+    ///         let secondary = StrokeStyle::solid(ctx.cycle_color_offset(1), 1.4);
+    ///         b.polyline(vec![[0.0, 0.2], [4.0, 1.1]], primary);
+    ///         b.polyline(vec![[0.0, 0.6], [4.0, 1.5]], secondary);
+    ///         b.build()
+    ///     }
+    /// }
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).add_recipe(&PairedTraceRecipe);
+    /// ```
     #[inline]
     pub fn cycle_color_offset(&self, offset: usize) -> Color {
         self.theme.cycle.color_at(self.series_index + offset)
@@ -61,6 +121,27 @@ pub trait PlotRecipe {
 
 impl<'a> AxesHandle<'a> {
     /// Emit a [`PlotRecipe`] into this axes as a backend-agnostic [`DisplayList`] series.
+    ///
+    /// # Arguments
+    /// - `recipe`: Reference to an object implementing [`PlotRecipe`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{Color, DisplayList, DisplayListBuilder, PlotRecipe, RecipeContext, StrokeStyle, subplots};
+    ///
+    /// struct CrosshairRecipe { x0: f64, y0: f64 }
+    /// impl PlotRecipe for CrosshairRecipe {
+    ///     fn emit(&self, ctx: &RecipeContext<'_>) -> DisplayList {
+    ///         let mut b = DisplayListBuilder::new();
+    ///         let style = StrokeStyle::solid(ctx.cycle_color(), 1.2);
+    ///         b.polyline(vec![[self.x0 - 1.0, self.y0], [self.x0 + 1.0, self.y0]], style);
+    ///         b.build()
+    ///     }
+    /// }
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).add_recipe(&CrosshairRecipe { x0: 2.5, y0: 1.4 });
+    /// ```
     pub fn add_recipe(&mut self, recipe: &impl PlotRecipe) -> &mut Self {
         let theme = self.spec.effective_theme();
         let (series_index, x_limits, y_limits) = {
@@ -92,6 +173,20 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Append a pre-built [`DisplayList`] directly to this axes.
+    ///
+    /// # Arguments
+    /// - `display_list`: Validated backend-agnostic paint [`DisplayList`].
+    /// - `label`: Optional legend label for this display list layer.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{Color, DisplayListBuilder, StrokeStyle, subplots};
+    ///
+    /// let mut b = DisplayListBuilder::new();
+    /// b.polyline(vec![[0.0, 0.2], [2.0, 1.4], [4.0, 0.9]], StrokeStyle::solid(Color::BLACK, 1.2));
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).add_display_list(b.build(), Some("Trajectory"));
+    /// ```
     pub fn add_display_list(
         &mut self,
         display_list: DisplayList,

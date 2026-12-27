@@ -1,5 +1,6 @@
 use super::*;
 
+/// Step-function interpolation mode for line series.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepMode {
     None,
@@ -149,9 +150,12 @@ where
     deserializer.deserialize_seq(VecF64TripleNullAsNanVisitor)
 }
 
+/// Sample distribution for a single group inside a [`SeriesSpec::BoxPlot`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoxGroupData {
+    /// Optional categorical label rendered along the group axis.
     pub label: Option<String>,
+    /// Raw numeric observations summarized into quartiles, whiskers, and fliers.
     #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
     pub values: Vec<f64>,
 }
@@ -180,13 +184,17 @@ impl ViolinSide {
     }
 }
 
+/// Sample distribution for a single group inside a [`SeriesSpec::ViolinPlot`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViolinGroupData {
+    /// Optional categorical label rendered along the group axis.
     pub label: Option<String>,
+    /// Raw numeric observations used to estimate the kernel density profile.
     #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
     pub values: Vec<f64>,
 }
 
+/// Resampling filter applied when displaying 2D raster images.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Interpolation {
     Nearest,
@@ -726,6 +734,7 @@ pub enum SeriesSpec {
 }
 
 impl SeriesSpec {
+    /// Return the series legend label, if one was specified.
     pub fn label(&self) -> Option<&str> {
         match self {
             Self::Line { label, .. }
@@ -758,6 +767,7 @@ impl SeriesSpec {
         }
     }
 
+    /// Construct an automatic [`LegendEntry`] representing this series, if labeled.
     pub fn legend_entry(&self) -> Option<LegendEntry> {
         let label = self.label()?.to_string();
         match self {

@@ -3,91 +3,133 @@ use super::*;
 /// Per-figure theme overrides (all optional, applied on top of `FigureSpec::theme`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ThemeOverride {
+    /// Base body font size in points (proportionally scales unset derived text sizes).
     #[serde(default)]
     pub font_size: Option<f64>,
+    /// Axes title font size in points.
     #[serde(default)]
     pub title_size: Option<f64>,
+    /// Axis label (`xlabel` / `ylabel`) font size in points.
     #[serde(default)]
     pub label_size: Option<f64>,
+    /// Axis tick label font size in points.
     #[serde(default)]
     pub tick_label_size: Option<f64>,
+    /// Axes spine stroke width in points.
     #[serde(default)]
     pub axes_linewidth: Option<f64>,
+    /// Axes spine and border stroke color.
     #[serde(default)]
     pub axes_edgecolor: Option<Color>,
+    /// Default background fill color inside each axes plot box.
     #[serde(default)]
     pub axes_facecolor: Option<Color>,
+    /// Outer figure canvas background fill color.
     #[serde(default)]
     pub figure_facecolor: Option<Color>,
+    /// Major and minor gridline stroke color.
     #[serde(default)]
     pub grid_color: Option<Color>,
+    /// Major gridline opacity in `[0.0, 1.0]`.
     #[serde(default)]
     pub grid_alpha: Option<f32>,
+    /// Major gridline stroke width in points.
     #[serde(default)]
     pub grid_linewidth: Option<f64>,
+    /// Minor gridline opacity in `[0.0, 1.0]`.
     #[serde(default)]
     pub grid_minor_alpha: Option<f32>,
+    /// Gridline dash style.
     #[serde(default)]
     pub grid_linestyle: Option<LineStyle>,
+    /// Axes title font weight.
     #[serde(default)]
     pub title_weight: Option<FontWeight>,
+    /// Axes title ink color.
     #[serde(default)]
     pub title_color: Option<Color>,
     /// Axis-label / legend text ink (`Theme::label_color`).
     #[serde(default)]
     pub label_color: Option<Color>,
+    /// Padding in points between tick labels and axis titles.
     #[serde(default)]
     pub label_pad: Option<f64>,
+    /// Figure suptitle font size in points.
     #[serde(default)]
     pub suptitle_size: Option<f64>,
+    /// Figure suptitle font weight.
     #[serde(default)]
     pub suptitle_weight: Option<FontWeight>,
+    /// Padding in points below the figure suptitle.
     #[serde(default)]
     pub suptitle_pad: Option<f64>,
+    /// Figure suptitle ink color.
     #[serde(default)]
     pub suptitle_color: Option<Color>,
+    /// Subplot `abc` panel label font size in points.
     #[serde(default)]
     pub abc_size: Option<f64>,
+    /// Subplot `abc` panel label font weight.
     #[serde(default)]
     pub abc_weight: Option<FontWeight>,
+    /// Subplot `abc` panel label ink color.
     #[serde(default)]
     pub abc_color: Option<Color>,
+    /// Default line series stroke width in points.
     #[serde(default)]
     pub line_width: Option<f64>,
+    /// Major tick mark length in points.
     #[serde(default)]
     pub tick_major_size: Option<f64>,
+    /// Minor tick mark length in points.
     #[serde(default)]
     pub tick_minor_size: Option<f64>,
+    /// Default visibility of minor tick marks.
     #[serde(default)]
     pub tick_minor_visible: Option<bool>,
+    /// Default tick mark direction (`In`, `Out`, or `InOut`).
     #[serde(default)]
     pub tick_direction: Option<TickDirection>,
+    /// Whether legends draw a surrounding frame box by default.
     #[serde(default)]
     pub legend_frameon: Option<bool>,
+    /// Default legend entry font size in points.
     #[serde(default)]
     pub legend_font_size: Option<f64>,
+    /// Default outer colorbar thickness in points.
     #[serde(default)]
     pub colorbar_width_pt: Option<f64>,
+    /// Default gap between an axes and its outer colorbar in `em` units.
     #[serde(default)]
     pub colorbar_pad_em: Option<f64>,
+    /// Comma-separated preferred font family list prepended to theme fallback fonts.
     #[serde(default)]
     pub font_family: Option<String>,
+    /// Default visibility of top axes spines.
     #[serde(default)]
     pub spines_top: Option<bool>,
+    /// Default visibility of right axes spines.
     #[serde(default)]
     pub spines_right: Option<bool>,
+    /// Default visibility of bottom axes spines.
     #[serde(default)]
     pub spines_bottom: Option<bool>,
+    /// Default visibility of left axes spines.
     #[serde(default)]
     pub spines_left: Option<bool>,
+    /// Default visibility of major gridlines on axes.
     #[serde(default)]
     pub axes_grid: Option<bool>,
+    /// Default visibility of minor gridlines on axes.
     #[serde(default)]
     pub axes_grid_minor: Option<bool>,
+    /// Named color cycle or comma-separated hex palette override.
     #[serde(default)]
     pub cycle: Option<String>,
+    /// Default sequential colormap name for scalar plots.
     #[serde(default)]
     pub cmap_sequential: Option<String>,
+    /// Default diverging colormap name for centered scalar plots.
     #[serde(default)]
     pub cmap_diverging: Option<String>,
 }
@@ -159,50 +201,67 @@ where
 /// Top-level serializable figure specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FigureSpec {
-    /// Semantic `FigureSpec` format version string (`"1.0"`). Defaults to `"1.0"` when
-    /// omitted in legacy payloads.
     #[serde(
         default = "default_spec_version",
         serialize_with = "serialize_spec_version",
         deserialize_with = "deserialize_spec_version"
     )]
+    /// Semantic `FigureSpec` format version string (`"1.0"`). Defaults to `"1.0"` when
+    /// omitted in legacy payloads.
     pub spec_version: String,
-    /// Explicit JSON schema version (defaults to `FIGURE_SPEC_SCHEMA_VERSION` when omitted
-    /// in legacy v0.5.0 payloads).
     #[serde(
         default = "default_schema_version",
         serialize_with = "serialize_schema_version",
         deserialize_with = "deserialize_schema_version"
     )]
+    /// Explicit JSON schema version (defaults to `FIGURE_SPEC_SCHEMA_VERSION` when omitted
+    /// in legacy v0.5.0 payloads).
     pub schema_version: u32,
+    /// Base publication theme supplying default typography, colors, ticks, and spacing.
     pub theme: Theme,
     /// Optional explicit figure size `(width_in, height_in)` in inches.
     /// When `None`, computed deterministically from `grid.ref_width_in` and ratios.
     pub size_in: Option<(f64, f64)>,
+    /// Target raster export resolution in dots per inch.
     pub dpi: f64,
+    /// Subplot grid dimensions, aspect ratios, padding, and axis-sharing policy.
     pub grid: GridSpec,
+    /// Top-level axes belonging to this figure.
     pub axes: Vec<AxesSpec>,
+    /// Figure-level and axes-level colorbar and legend guides.
     pub guides: Vec<GuideSpec>,
+    /// Optional top-level figure super-title string.
     pub suptitle: Option<String>,
+    /// Optional explicit color override for `suptitle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suptitle_color: Option<Color>,
+    /// Optional normalized horizontal position `[0.0, 1.0]` for `suptitle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suptitle_x: Option<f64>,
+    /// Optional normalized vertical position `[0.0, 1.0]` for `suptitle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suptitle_y: Option<f64>,
+    /// Optional horizontal text alignment for `suptitle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suptitle_ha: Option<TextAlign>,
+    /// Optional vertical text alignment for `suptitle`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suptitle_va: Option<plotato_style::TextVAlign>,
+    /// Optional automatic subplot panel lettering configuration (e.g. `a`, `(a)`, `A.`).
     pub abc: Option<AbcConfig>,
+    /// Figure-level text annotations anchored in normalized figure coordinates.
     #[serde(default)]
     pub annotations: Vec<AnnotationSpec>,
+    /// User-registered custom colormaps keyed by name, stored as 256-entry RGBA8 lookup tables.
     #[serde(default)]
     pub custom_colormaps: HashMap<String, Vec<[u8; 4]>>,
+    /// Optional per-figure theme overrides layered on top of `theme`.
     #[serde(default)]
     pub theme_override: Option<ThemeOverride>,
+    /// Text markup interpretation mode (`MathText`, `Typst`, or `Plain`).
     #[serde(default, skip_serializing_if = "is_default_text_mode")]
     pub text_mode: TextMode,
+    /// Optional custom Typst preamble emitted during Typst figure export.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typst_preamble: Option<String>,
     /// Optional declarative interactivity layer (sliders, toggles, dropdowns, axis/camera links,
@@ -587,18 +646,22 @@ impl FigureSpec {
         self.resolve_colormap(name).map(|_| ())
     }
 
+    /// Serialize this [`FigureSpec`] to pretty-printed JSON.
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
 
+    /// Deserialize a [`FigureSpec`] from a JSON string.
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }
 
+    /// Recursively look up a mutable reference to the axes with identifier `id`.
     pub fn axes_mut(&mut self, id: usize) -> Option<&mut AxesSpec> {
         find_axes_mut(&mut self.axes, id)
     }
 
+    /// Recursively look up a shared reference to the axes with identifier `id`.
     pub fn axes_ref(&self, id: usize) -> Option<&AxesSpec> {
         self.axes_ref_any(id)
     }
@@ -671,31 +734,37 @@ impl FigureSpec {
         self.all_axes_ids().into_iter().max().map_or(0, |m| m + 1)
     }
 
+    /// Replace the figure's base [`Theme`] and return `self` for chaining.
     pub fn with_theme(mut self, theme: Theme) -> Self {
         self.theme = theme;
         self
     }
 
+    /// Set an explicit figure canvas size `(width_in, height_in)` in inches.
     pub fn with_size_in(mut self, width_in: f64, height_in: f64) -> Self {
         self.size_in = Some((width_in, height_in));
         self
     }
 
+    /// Set the target rasterization resolution in dots per inch.
     pub fn with_dpi(mut self, dpi: f64) -> Self {
         self.dpi = dpi;
         self
     }
 
+    /// Set the figure super-title string and return `self` for chaining.
     pub fn with_suptitle(mut self, suptitle: impl Into<String>) -> Self {
         self.suptitle = Some(suptitle.into());
         self
     }
 
+    /// Configure automatic subplot `abc` panel labels and return `self` for chaining.
     pub fn with_abc(mut self, abc: AbcConfig) -> Self {
         self.abc = Some(abc);
         self
     }
 
+    /// Append a themed 2D line series to the axes identified by `axes_id`.
     pub fn add_line(
         &mut self,
         axes_id: usize,
@@ -710,6 +779,7 @@ impl FigureSpec {
         Ok(self)
     }
 
+    /// Append a themed 2D scatter series to the axes identified by `axes_id`.
     pub fn add_scatter(
         &mut self,
         axes_id: usize,
@@ -724,6 +794,7 @@ impl FigureSpec {
         Ok(self)
     }
 
+    /// Append a themed vertical bar series to the axes identified by `axes_id`.
     pub fn add_bar(
         &mut self,
         axes_id: usize,
@@ -739,6 +810,7 @@ impl FigureSpec {
         Ok(self)
     }
 
+    /// Attach a colorbar guide to `target` along `side` for scalar range `[vmin, vmax]`.
     pub fn add_colorbar(
         &mut self,
         target: GuideTarget,
@@ -783,6 +855,7 @@ impl FigureSpec {
         self
     }
 
+    /// Attach a legend guide to `target` at `loc`, auto-collecting entries when `entries` is `None`.
     pub fn add_legend(
         &mut self,
         target: GuideTarget,
@@ -822,6 +895,7 @@ impl FigureSpec {
         self
     }
 
+    /// Collect automatic [`LegendEntry`] items across all axes covered by `target`.
     pub fn auto_legend_entries(&self, target: &GuideTarget) -> Vec<LegendEntry> {
         let mut out = Vec::new();
         match target {
@@ -886,6 +960,7 @@ impl FigureSpec {
         }
     }
 
+    /// Validate schema version, grid dimensions, unique axes/legend IDs, guides, and interactivity.
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.spec_version != FIGURE_SPEC_VERSION {
             return Err(CoreError::InvalidSpec(format!(
@@ -1084,6 +1159,7 @@ impl FigureSpec {
     }
 }
 
+/// Axis limit and tick-label sharing policy across subplot grid rows and columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShareMode {
     None,
@@ -1094,54 +1170,82 @@ pub enum ShareMode {
     Col,
 }
 
+/// Subplot grid geometry, sizing ratios, padding, outer row/column labels, and axis sharing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GridSpec {
+    /// Number of subplot rows in the grid (must be `>= 1`).
     pub nrows: usize,
+    /// Number of subplot columns in the grid (must be `>= 1`).
     pub ncols: usize,
+    /// Relative column width weights (length must equal `ncols`).
     pub width_ratios: Vec<f64>,
+    /// Relative row height weights (length must equal `nrows`).
     pub height_ratios: Vec<f64>,
+    /// Physical width in inches of a single reference subplot cell.
     pub ref_width_in: f64,
     /// `width / height` aspect ratio for a single reference cell (default `1.0`, matching UltraPlot).
     pub ref_aspect: f64,
+    /// Horizontal (x-axis) sharing policy across subplot columns.
     pub share_x: ShareMode,
+    /// Vertical (y-axis) sharing policy across subplot rows.
     pub share_y: ShareMode,
+    /// Whether identical x-axis labels across a row collapse into a single spanning label.
     pub span_x: bool,
+    /// Whether identical y-axis labels across a column collapse into a single spanning label.
     pub span_y: bool,
+    /// Default spacing in points between adjacent subplot cells.
     pub inner_pad_pt: f64,
+    /// Default outer margin in points around the subplot grid perimeter.
     pub outer_pad_pt: f64,
+    /// Whether to align panel titles horizontally across subplots in the same row.
     #[serde(default)]
     pub align_row_titles: bool,
+    /// Optional explicit horizontal spacing override in points between columns.
     #[serde(default)]
     pub wspace_pt: Option<f64>,
+    /// Optional explicit vertical spacing override in points between rows.
     #[serde(default)]
     pub hspace_pt: Option<f64>,
+    /// Optional explicit left figure margin in points.
     #[serde(default)]
     pub left_pad_pt: Option<f64>,
+    /// Optional explicit right figure margin in points.
     #[serde(default)]
     pub right_pad_pt: Option<f64>,
+    /// Optional explicit top figure margin in points.
     #[serde(default)]
     pub top_pad_pt: Option<f64>,
+    /// Optional explicit bottom figure margin in points.
     #[serde(default)]
     pub bottom_pad_pt: Option<f64>,
+    /// Optional per-row outer labels placed along the left side of the grid.
     #[serde(default)]
     pub left_labels: Vec<String>,
+    /// Optional per-row outer labels placed along the right side of the grid.
     #[serde(default)]
     pub right_labels: Vec<String>,
+    /// Optional per-column outer labels placed along the top of the grid.
     #[serde(default)]
     pub top_labels: Vec<String>,
+    /// Optional per-column outer labels placed along the bottom of the grid.
     #[serde(default)]
     pub bottom_labels: Vec<String>,
+    /// Optional UltraPlot numeric sharing level (`0..=4`) controlling x-axis limit/tick/label sharing.
     #[serde(default)]
     pub share_x_level: Option<u8>,
+    /// Optional UltraPlot numeric sharing level (`0..=4`) controlling y-axis limit/tick/label sharing.
     #[serde(default)]
     pub share_y_level: Option<u8>,
+    /// Whether to align axis labels across rows and columns to a shared baseline.
     #[serde(default)]
     pub align_labels: bool,
+    /// Optional default gap in points between a host axes and its docked marginal panels.
     #[serde(default)]
     pub panel_pad_pt: Option<f64>,
 }
 
 impl GridSpec {
+    /// Construct a uniform `nrows x ncols` [`GridSpec`] sized from `theme` defaults.
     pub fn new(nrows: usize, ncols: usize, theme: &Theme) -> Self {
         Self {
             nrows,
@@ -1175,17 +1279,25 @@ impl GridSpec {
     }
 }
 
+/// Zero-based row/column slot and span occupied by an axes in a [`GridSpec`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GridCell {
+    /// Zero-based starting row index (top = `0`).
     pub row: usize,
+    /// Zero-based starting column index (left = `0`).
     pub col: usize,
+    /// Number of consecutive grid rows spanned by this axes (`>= 1`).
     pub rowspan: usize,
+    /// Number of consecutive grid columns spanned by this axes (`>= 1`).
     pub colspan: usize,
 }
 
+/// Configuration for automatic sequential subplot labels (e.g. `a`, `A`, `(a)`, `a.`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AbcConfig {
+    /// Format template controlling label case and punctuation (e.g. `"a"`, `"A"`, `"(a)"`, `"a."`).
     pub style: String, // e.g. "a", "A", "(a)", "a."
+    /// Placement location of the panel label relative to each axes frame.
     pub loc: AbcLocation,
 }
 
@@ -1198,6 +1310,7 @@ impl Default for AbcConfig {
     }
 }
 
+/// Placement anchor for automatic subplot `abc` panel labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AbcLocation {
     UpperLeftOuter,

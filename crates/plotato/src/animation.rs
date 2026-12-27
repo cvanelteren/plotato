@@ -15,6 +15,18 @@ use rayon::prelude::*;
 use crate::error::PlotatoError;
 
 /// Supported native animation output formats.
+///
+/// Covers lossless animated PNG, palette-quantized GIF89a, and zero-copy
+/// `ffmpeg`-piped H.264 MP4 and VP9 WebM containers.
+///
+/// # Examples
+/// ```
+/// use plotato::AnimationFormat;
+///
+/// let fmt = AnimationFormat::from_path("wave_propagation.apng").unwrap();
+/// assert_eq!(fmt, AnimationFormat::Apng);
+/// assert_eq!(AnimationFormat::from_extension("gif").unwrap(), AnimationFormat::Gif);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnimationFormat {
     /// Animated PNG (lossless RGBA8 via `png` 0.18 `acTL`/`fcTL`/`fdAT`).
@@ -29,6 +41,18 @@ pub enum AnimationFormat {
 
 impl AnimationFormat {
     /// Infer an [`AnimationFormat`] from a file path extension.
+    ///
+    /// # Arguments
+    /// - `path`: Output file path whose extension is inspected (`.apng`, `.gif`, `.mp4`, `.webm`).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::AnimationFormat;
+    ///
+    /// let mp4 = AnimationFormat::from_path("simulation.mp4").unwrap();
+    /// let gif = AnimationFormat::from_path("simulation.gif").unwrap();
+    /// assert_eq!((mp4, gif), (AnimationFormat::Mp4, AnimationFormat::Gif));
+    /// ```
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self, PlotatoError> {
         let ext = path
             .as_ref()
@@ -40,6 +64,18 @@ impl AnimationFormat {
     }
 
     /// Parse an [`AnimationFormat`] from an extension string (with or without leading `.`).
+    ///
+    /// # Arguments
+    /// - `ext`: File extension string such as `"apng"`, `"gif"`, `"mp4"`, or `"webm"`.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::AnimationFormat;
+    ///
+    /// let fmt_a = AnimationFormat::from_extension(".apng").unwrap();
+    /// let fmt_b = AnimationFormat::from_extension("webm").unwrap();
+    /// assert_eq!((fmt_a, fmt_b), (AnimationFormat::Apng, AnimationFormat::Webm));
+    /// ```
     pub fn from_extension(ext: &str) -> Result<Self, PlotatoError> {
         match ext
             .trim()
@@ -59,6 +95,17 @@ impl AnimationFormat {
 }
 
 /// Raster backend used when rendering animation frames.
+///
+/// Defaults to [`AnimationBackend::Cpu`] for deterministic multi-core frame rendering.
+///
+/// # Examples
+/// ```
+/// use plotato::AnimationBackend;
+///
+/// let backend = AnimationBackend::parse("cpu").unwrap();
+/// assert_eq!(backend, AnimationBackend::Cpu);
+/// assert_eq!(AnimationBackend::default(), AnimationBackend::Cpu);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AnimationBackend {
     /// Pure-Rust CPU rasterizer (automatically uses `cpu_direct` fast path + `rayon` parallelism).
@@ -72,6 +119,18 @@ pub enum AnimationBackend {
 
 impl AnimationBackend {
     /// Parse a backend name string (`"cpu"`, `"wgpu"`, `"wgpu-fast"`, `"wgpu-quality"`, `"auto"`).
+    ///
+    /// # Arguments
+    /// - `name`: Case-insensitive raster backend identifier.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::AnimationBackend;
+    ///
+    /// let cpu = AnimationBackend::parse("cpu").unwrap();
+    /// let auto = AnimationBackend::parse("auto").unwrap();
+    /// assert_eq!(cpu, auto);
+    /// ```
     pub fn parse(name: &str) -> Result<Self, PlotatoError> {
         match name.trim().to_ascii_lowercase().as_str() {
             "" | "cpu" | "auto" => Ok(Self::Cpu),
@@ -85,12 +144,27 @@ impl AnimationBackend {
 }
 
 /// Configuration for native animation rendering and encoding.
+///
+/// Controls output resolution (`dpi`), frame rate (`fps`), loop count (`loops`),
+/// and rasterizer selection (`backend`).
+///
+/// # Examples
+/// ```
+/// use plotato::{AnimationBackend, AnimationConfig};
+///
+/// let cfg = AnimationConfig { dpi: 120.0, fps: 24.0, loops: 0, backend: AnimationBackend::Cpu };
+/// assert_eq!(cfg.fps, 24.0);
+/// assert_eq!(cfg.loops, 0);
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimationConfig {
+    /// Rasterization resolution in dots per inch for each animation frame.
     pub dpi: f64,
+    /// Target playback frame rate in frames per second.
     pub fps: f64,
     /// Number of animation loops (`0` = infinite loop).
     pub loops: u32,
+    /// Raster backend used to render each frame ([`AnimationBackend::Cpu`], `WgpuFast`, or `WgpuQuality`).
     pub backend: AnimationBackend,
 }
 
@@ -244,6 +318,25 @@ fn apng_frame_delay(fps: f64) -> Result<(u16, u16), PlotatoError> {
 ///
 /// `loops` specifies total plays: `0` = infinite loop, `1` = play once (no repeat),
 /// `k >= 2` = play `k` times total.
+///
+/// # Arguments
+/// - `frames`: Non-empty slice of identically sized RGBA8 frames.
+/// - `fps`: Target playback speed in frames per second (must be finite and positive).
+/// - `loops`: Total playback loop count (`0` for infinite looping).
+///
+/// # Examples
+/// ```
+/// use plotato::{encode_apng, render_animation_frames, subplots};
+///
+/// let specs: Vec<_> = [0.0_f64, 1.0].iter().map(|&p| {
+///     let mut fig = subplots(1, 1);
+///     fig.axes(0).plot(&[0.0, 1.0, 2.0], &[p, p + 0.5, p + 0.2], None);
+///     fig.into_spec()
+/// }).collect();
+/// let frames = render_animation_frames(&specs, 72.0, "cpu").unwrap();
+/// let bytes = encode_apng(&frames, 12.0, 0).unwrap();
+/// assert!(bytes.starts_with(b"\x89PNG"));
+/// ```
 pub fn encode_apng(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError> {
     let (delay_num, delay_den) = apng_frame_delay(fps)?;
     let (width, height) = validate_frames(frames)?;
@@ -641,6 +734,25 @@ fn build_global_gif_palette(frames: &[RgbaImage]) -> GlobalGifPalette {
 /// - `0`: infinite loop (`NETSCAPE2.0` repeat = infinite)
 /// - `1`: play once / no repeat (no `NETSCAPE2.0` loop extension emitted)
 /// - `k >= 2`: play `k` times total (`NETSCAPE2.0` repeat = `k - 1` additional repeats)
+///
+/// # Arguments
+/// - `frames`: Non-empty slice of identically sized RGBA8 frames.
+/// - `fps`: Target playback speed in frames per second (must be finite and positive).
+/// - `loops`: Total playback loop count (`0` for infinite looping).
+///
+/// # Examples
+/// ```
+/// use plotato::{encode_gif, render_animation_frames, subplots};
+///
+/// let specs: Vec<_> = [0.0_f64, 1.0].iter().map(|&p| {
+///     let mut fig = subplots(1, 1);
+///     fig.axes(0).plot(&[0.0, 1.0, 2.0], &[p, p + 0.4, p + 0.1], None);
+///     fig.into_spec()
+/// }).collect();
+/// let frames = render_animation_frames(&specs, 72.0, "cpu").unwrap();
+/// let bytes = encode_gif(&frames, 10.0, 0).unwrap();
+/// assert!(bytes.starts_with(b"GIF89a"));
+/// ```
 pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError> {
     validate_fps(fps)?;
     let (width, height) = validate_frames(frames)?;
@@ -747,6 +859,22 @@ pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>,
 
 /// Render a slice of [`FigureSpec`] frames natively in Rust using either the multi-core CPU
 /// fast path (`cpu_direct` + `rayon`) or `wgpu`.
+///
+/// # Arguments
+/// - `specs`: Non-empty slice of [`FigureSpec`] snapshots representing sequential frames.
+/// - `dpi`: Output resolution in dots per inch (must be finite and positive).
+/// - `backend`: Backend selector string (`"cpu"`, `"wgpu-fast"`, `"wgpu-quality"`, or `"auto"`).
+///
+/// # Examples
+/// ```
+/// use plotato::{render_animation_frames, subplots};
+///
+/// let mut fig = subplots(1, 1);
+/// fig.axes(0).plot(&[0.0, 1.0, 2.0], &[0.1, 0.8, 0.4], Some("Wave"));
+/// let frames = render_animation_frames(&[fig.into_spec()], 72.0, "cpu").unwrap();
+/// assert_eq!(frames.len(), 1);
+/// assert!(frames[0].width > 0);
+/// ```
 pub fn render_animation_frames(
     specs: &[FigureSpec],
     dpi: f64,
@@ -912,6 +1040,26 @@ fn finish_ffmpeg_child(
 }
 
 /// Stream pre-rendered `RgbaImage` frames directly into `ffmpeg` (zero temporary files on disk).
+///
+/// # Arguments
+/// - `frames`: Non-empty slice of identically sized RGBA8 frames.
+/// - `path`: Output video file path (e.g. `.mp4` or `.webm`).
+/// - `format`: Target container [`AnimationFormat`].
+/// - `fps`: Target video frame rate in frames per second.
+/// - `ffmpeg_bin`: Executable name or path to `ffmpeg`.
+/// - `codec`: Optional video codec override (defaults to `libx264` for MP4, `libvpx-vp9` for WebM).
+/// - `bitrate`: Optional target video bitrate string (e.g. `"4M"`).
+/// - `extra_args`: Additional command-line flags appended before the output path.
+///
+/// # Examples
+/// ```no_run
+/// use plotato::{AnimationFormat, export_rgba_frames_ffmpeg_with_bin, render_animation_frames, subplots};
+///
+/// let mut fig = subplots(1, 1);
+/// fig.axes(0).plot(&[0.0, 1.0, 2.0], &[0.2, 0.9, 0.5], Some("Pulse"));
+/// let frames = render_animation_frames(&[fig.into_spec()], 120.0, "cpu").unwrap();
+/// export_rgba_frames_ffmpeg_with_bin(&frames, "pulse.mp4", AnimationFormat::Mp4, 24.0, "ffmpeg", None, Some("4M"), &[]).unwrap();
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn export_rgba_frames_ffmpeg_with_bin(
     frames: &[RgbaImage],
@@ -962,6 +1110,23 @@ pub fn export_rgba_frames_ffmpeg_with_bin(
 
 /// Render `FigureSpec` frames and stream raw RGBA bytes directly into `ffmpeg` (`pipe:0`)
 /// with zero temporary PNG files on disk.
+///
+/// # Arguments
+/// - `specs`: Non-empty slice of sequential [`FigureSpec`] frames.
+/// - `path`: Destination video file path.
+/// - `format`: Target container [`AnimationFormat`] (`Mp4` or `Webm`).
+/// - `fps`: Target video frame rate in frames per second.
+/// - `dpi`: Rasterization resolution in dots per inch.
+/// - `backend`: Raster backend string (`"cpu"`, `"wgpu-fast"`, or `"wgpu-quality"`).
+///
+/// # Examples
+/// ```no_run
+/// use plotato::{AnimationFormat, export_animation_ffmpeg, subplots};
+///
+/// let mut fig = subplots(1, 1);
+/// fig.axes(0).plot(&[0.0, 1.0, 2.0], &[0.2, 0.9, 0.5], Some("Pulse"));
+/// export_animation_ffmpeg(&[fig.into_spec()], "pulse.mp4", AnimationFormat::Mp4, 30.0, 120.0, "cpu").unwrap();
+/// ```
 pub fn export_animation_ffmpeg(
     specs: &[FigureSpec],
     path: impl AsRef<Path>,
@@ -986,6 +1151,27 @@ pub fn export_animation_ffmpeg(
 
 /// Render `FigureSpec` frames in bounded parallel chunks (on CPU) and stream raw RGBA bytes
 /// directly into `ffmpeg_bin` (`pipe:0`) with zero temporary files on disk.
+///
+/// # Arguments
+/// - `specs`: Non-empty slice of sequential [`FigureSpec`] frames.
+/// - `path`: Destination video file path.
+/// - `format`: Target container [`AnimationFormat`].
+/// - `fps`: Target video frame rate in frames per second.
+/// - `dpi`: Rasterization resolution in dots per inch.
+/// - `backend`: Raster backend string (`"cpu"`, `"wgpu-fast"`, or `"wgpu-quality"`).
+/// - `ffmpeg_bin`: Executable name or path to `ffmpeg`.
+/// - `codec`: Optional video codec override.
+/// - `bitrate`: Optional target video bitrate string (e.g. `"4M"`).
+/// - `extra_args`: Additional CLI arguments passed to `ffmpeg`.
+///
+/// # Examples
+/// ```no_run
+/// use plotato::{AnimationFormat, export_animation_ffmpeg_with_bin, subplots};
+///
+/// let mut fig = subplots(1, 1);
+/// fig.axes(0).plot(&[0.0, 1.0, 2.0], &[0.2, 0.9, 0.5], Some("Pulse"));
+/// export_animation_ffmpeg_with_bin(&[fig.into_spec()], "pulse.webm", AnimationFormat::Webm, 30.0, 120.0, "cpu", "ffmpeg", None, Some("2M"), &[]).unwrap();
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn export_animation_ffmpeg_with_bin(
     specs: &[FigureSpec],
@@ -1160,6 +1346,28 @@ pub fn export_animation_ffmpeg_with_bin(
 
 /// Render `specs` and save an animation to `path`, dispatching by file extension
 /// (`.apng`, `.gif`, `.mp4`, `.webm`).
+///
+/// # Arguments
+/// - `specs`: Non-empty slice of sequential [`FigureSpec`] frames.
+/// - `path`: Output file path whose extension selects the animation format.
+/// - `config`: [`AnimationConfig`] specifying DPI, FPS, loop count, and raster backend.
+///
+/// # Examples
+/// ```no_run
+/// use plotato::{AnimationConfig, FigureSpec, save_animation, subplots};
+///
+/// let frames: Vec<FigureSpec> = (0..12)
+///     .map(|step| {
+///         let phase = step as f64 * 0.25;
+///         let x: Vec<f64> = (0..50).map(|i| i as f64 * 0.1).collect();
+///         let y: Vec<f64> = x.iter().map(|t| (t + phase).sin()).collect();
+///         let mut fig = subplots(1, 1);
+///         fig.axes(0).plot(&x, &y, Some("Wave")).ylim(-1.2, 1.2);
+///         fig.into_spec()
+///     })
+///     .collect();
+/// save_animation(&frames, "wave.gif", &AnimationConfig::default()).unwrap();
+/// ```
 pub fn save_animation(
     specs: &[FigureSpec],
     path: impl AsRef<Path>,

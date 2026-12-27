@@ -41,32 +41,47 @@ typedef struct PlotatoFigure PlotatoFigure;
  * Always release with `plotato_free_buffer()`.
  */
 typedef struct PlotatoBuffer {
+    /** Heap-allocated byte buffer owned by Plotato (release via `plotato_free_buffer()`). */
     uint8_t *ptr;
+    /** Exact payload length in bytes (excluding any trailing NUL terminator for UTF-8 outputs). */
     size_t len;
+    /** Allocated buffer capacity in bytes. */
     size_t cap;
 } PlotatoBuffer;
 
 /** Optional styling overrides for `plotato_add_line_styled()`. All fields are nullable/zero-init safe. */
 typedef struct PlotatoLineOpts {
+    /** Optional NUL-terminated UTF-8 line style (`"solid"`, `"dashed"`, `"dotted"`, `"dashdot"`; `NULL` for solid). */
     const char *linestyle;
+    /** Optional NUL-terminated UTF-8 marker symbol (e.g. `"o"`, `"s"`, `"^"`; `NULL` for no markers). */
     const char *marker;
+    /** Opacity in `(0.0, 1.0]`; `<= 0.0` or `NaN` defaults to `1.0`. */
     double alpha;
+    /** Optional NUL-terminated UTF-8 step mode (`"pre"`, `"mid"`, `"post"`; `NULL` for straight segments). */
     const char *step;
 } PlotatoLineOpts;
 
 /** Optional styling overrides for `plotato_add_scatter_styled()`. All fields are nullable/zero-init safe. */
 typedef struct PlotatoScatterOpts {
+    /** Optional NUL-terminated UTF-8 marker symbol (e.g. `"o"`, `"s"`, `"^"`; `NULL` for circle). */
     const char *marker;
+    /** Opacity in `(0.0, 1.0]`; `<= 0.0` or `NaN` defaults to `1.0`. */
     double alpha;
+    /** Optional borrowed array of `n` scalar values mapped through `cmap` (`NULL` for uniform color). */
     const double *c_values;
+    /** Optional NUL-terminated UTF-8 colormap name used when `c_values` is non-NULL (`NULL` for theme default). */
     const char *cmap;
 } PlotatoScatterOpts;
 
 /** Optional styling overrides for `plotato_add_bar_styled()`. All fields are nullable/zero-init safe. */
 typedef struct PlotatoBarOpts {
+    /** Non-zero for horizontal bars (`barh`); `0` for vertical bars. */
     int32_t horizontal;
+    /** Optional borrowed array of `n` baseline offsets (`NULL` starts every bar at `0.0`). */
     const double *bottoms;
+    /** Optional NUL-terminated UTF-8 hatch pattern (`"/"`, `"\\"`, `"x"`, `"+"`, etc.; `NULL` for none). */
     const char *hatch;
+    /** Optional borrowed array of `n` NUL-terminated UTF-8 category tick labels (`NULL` for numeric ticks). */
     const char *const *category_labels;
 } PlotatoBarOpts;
 
@@ -77,17 +92,26 @@ typedef struct PlotatoBarOpts {
  * Pass `has_extent != 0` to apply `extent = { xmin, xmax, ymin, ymax }`.
  */
 typedef struct PlotatoHeatmapOpts {
+    /** Lower color-scale bound (`NaN` auto-scales from finite data minimum). */
     double vmin;
+    /** Upper color-scale bound (`NaN` auto-scales from finite data maximum). */
     double vmax;
+    /** Non-zero to position the raster over `extent`; `0` uses pixel index coordinates. */
     int32_t has_extent;
+    /** Data-space bounding box `{ xmin, xmax, ymin, ymax }` applied when `has_extent != 0`. */
     double extent[4];
+    /** Non-zero places row `0` at the bottom (`origin="lower"`); `0` places row `0` at the top. */
     int32_t origin_lower;
+    /** Optional NUL-terminated UTF-8 resampling mode (`"nearest"` or `"bilinear"`; `NULL` for nearest). */
     const char *interpolation;
 } PlotatoHeatmapOpts;
 
 /**
  * Return the most recent error message for the calling thread as a borrowed
  * NUL-terminated UTF-8 string, or `NULL` if the previous call succeeded.
+ *
+ * @return Borrowed NUL-terminated UTF-8 error message valid until the next Plotato
+ *   call on the same thread, or `NULL` when no error is recorded. Do not free.
  */
 const char *plotato_last_error(void);
 
@@ -96,6 +120,14 @@ const char *plotato_last_error(void);
  *
  * Pass `width_in <= 0.0` and `height_in <= 0.0` for automatic UltraPlot sizing.
  * Pass `dpi == 0.0` to use the default DPI (`150.0`).
+ *
+ * @param nrows Number of subplot rows (`>= 1`).
+ * @param ncols Number of subplot columns (`>= 1`).
+ * @param width_in Figure width in inches (`<= 0.0` selects automatic width).
+ * @param height_in Figure height in inches (`<= 0.0` selects automatic height).
+ * @param dpi Output raster resolution in dots per inch (`0.0` defaults to `150.0`).
+ * @return Newly allocated opaque `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on error (inspect `plotato_last_error()`).
  */
 PlotatoFigure *plotato_figure_new(
     uint32_t nrows,
@@ -105,26 +137,48 @@ PlotatoFigure *plotato_figure_new(
     double dpi
 );
 
-/** Deserialize a figure from a NUL-terminated UTF-8 `FigureSpec` JSON string. */
+/**
+ * Deserialize a figure from a NUL-terminated UTF-8 `FigureSpec` JSON string.
+ *
+ * @param json_utf8 Borrowed non-NULL NUL-terminated UTF-8 JSON document encoding a `FigureSpec`.
+ * @return Newly allocated `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on parse/validation error.
+ */
 PlotatoFigure *plotato_figure_from_json(const char *json_utf8);
 
-/** Serialize a figure to pretty-printed UTF-8 JSON. */
+/**
+ * Serialize a figure to pretty-printed UTF-8 JSON.
+ *
+ * @param fig Borrowed non-NULL figure handle to serialize.
+ * @return Owned `PlotatoBuffer` containing UTF-8 JSON (NUL-terminated at `ptr[len]`,
+ *   release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
+ */
 PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig);
 
 /**
  * Atomically apply an RFC 6902 JSON Patch string (NUL-terminated UTF-8) to `fig`.
  *
- * Returns `0` on success, or `-1` on error (leaving `fig` completely untouched).
+ * @param fig Non-NULL mutable figure handle to patch in place.
+ * @param patch_json Borrowed non-NULL NUL-terminated UTF-8 RFC 6902 JSON Patch array.
+ * @return `0` on success, or `-1` on error (leaving `fig` completely untouched).
  */
 int32_t plotato_figure_apply_patch(PlotatoFigure *fig, const char *patch_json);
 
-/** Free a figure handle. Passing `NULL` is a safe no-op. */
+/**
+ * Free a figure handle. Passing `NULL` is a safe no-op.
+ *
+ * @param fig Nullable figure handle previously returned by Plotato; invalid after return.
+ */
 void plotato_figure_free(PlotatoFigure *fig);
 
 /**
  * Set the active figure theme by name (`"light"`, `"dark"`, `"paper"`,
  * `"presentation"`, `"ultraplot"`, `"publication"`, `"nature"`,
  * `"nature_minimal"`, etc.).
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param theme_name Borrowed non-NULL NUL-terminated UTF-8 theme preset name.
+ * @return `0` on success, or `-1` if `fig` is `NULL` or `theme_name` is unknown.
  */
 int32_t plotato_set_theme(PlotatoFigure *fig, const char *theme_name);
 
@@ -132,6 +186,10 @@ int32_t plotato_set_theme(PlotatoFigure *fig, const char *theme_name);
  * Set or clear the figure-level super-title.
  *
  * Passing `NULL` or `""` clears the suptitle.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param suptitle Optional borrowed NUL-terminated UTF-8 super-title (`NULL` or `""` clears it).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_figure_set_suptitle(PlotatoFigure *fig, const char *suptitle);
 
@@ -139,6 +197,11 @@ int32_t plotato_figure_set_suptitle(PlotatoFigure *fig, const char *suptitle);
  * Set subplot horizontal (`wspace_pt`) and vertical (`hspace_pt`) spacing in points.
  *
  * Negative or `NaN` values leave the corresponding spacing unchanged.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param wspace_pt Horizontal inter-subplot gap in points (`< 0.0` or `NaN` leaves unchanged).
+ * @param hspace_pt Vertical inter-subplot gap in points (`< 0.0` or `NaN` leaves unchanged).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_figure_set_spacing(
     PlotatoFigure *fig,
@@ -150,6 +213,14 @@ int32_t plotato_figure_set_spacing(
  * Set explicit x and/or y axis data limits on subplot `ax_idx`.
  *
  * Pass `NaN` for any bound to leave it unchanged.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param xmin Lower x-axis limit in data units (`NaN` leaves unchanged).
+ * @param xmax Upper x-axis limit in data units (`NaN` leaves unchanged).
+ * @param ymin Lower y-axis limit in data units (`NaN` leaves unchanged).
+ * @param ymax Upper y-axis limit in data units (`NaN` leaves unchanged).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_limits(
     PlotatoFigure *fig,
@@ -165,6 +236,14 @@ int32_t plotato_set_axes_limits(
  * without altering data limits.
  *
  * Pass `NaN` for any bound to leave it unchanged.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param xlo Lower x-spine clipping coordinate (`NaN` leaves unchanged).
+ * @param xhi Upper x-spine clipping coordinate (`NaN` leaves unchanged).
+ * @param ylo Lower y-spine clipping coordinate (`NaN` leaves unchanged).
+ * @param yhi Upper y-spine clipping coordinate (`NaN` leaves unchanged).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_spine_bounds(
     PlotatoFigure *fig,
@@ -178,6 +257,11 @@ int32_t plotato_set_axes_spine_bounds(
 /**
  * Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds
  * auto-scaling on subplot `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param inbounds Non-zero to enable in-bounds autoscaling; `0` to disable.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_inbounds(
     PlotatoFigure *fig,
@@ -189,8 +273,9 @@ int32_t plotato_set_axes_inbounds(
  * Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all
  * rendering backends.
  *
- * Returns the number of newly registered fonts (`1` if newly registered, `0`
- * if already registered) or `-1` on error.
+ * @param path Borrowed non-NULL NUL-terminated UTF-8 path to a `.ttf`, `.otf`, or `.ttc` font file.
+ * @return Number of newly registered fonts (`1` if newly registered, `0` if already registered),
+ *   or `-1` on error.
  */
 int32_t plotato_register_font_file(const char *path);
 
@@ -198,7 +283,8 @@ int32_t plotato_register_font_file(const char *path);
  * Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font
  * files at runtime for all rendering backends.
  *
- * Returns the number of newly registered font files (`>= 0`) or `-1` on error.
+ * @param dir Borrowed non-NULL NUL-terminated UTF-8 path to a directory containing font files.
+ * @return Number of newly registered font files (`>= 0`), or `-1` on error.
  */
 int32_t plotato_register_font_dir(const char *dir);
 
@@ -207,6 +293,12 @@ int32_t plotato_register_font_dir(const char *dir);
  * `"symlog"`, `"datetime"`, `"logit"`, `"asinh"`, etc.).
  *
  * Passing `NULL` or `""` leaves the corresponding axis scale unchanged.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param xscale Optional borrowed NUL-terminated UTF-8 x-axis scale name (`NULL`/empty leaves unchanged).
+ * @param yscale Optional borrowed NUL-terminated UTF-8 y-axis scale name (`NULL`/empty leaves unchanged).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_scale(
     PlotatoFigure *fig,
@@ -215,7 +307,14 @@ int32_t plotato_set_axes_scale(
     const char *yscale
 );
 
-/** Enable (`visible != 0`) or disable (`visible == 0`) major gridlines on subplot `ax_idx`. */
+/**
+ * Enable (`visible != 0`) or disable (`visible == 0`) major gridlines on subplot `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param visible Non-zero to display major gridlines; `0` to hide them.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_set_axes_grid(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -225,10 +324,12 @@ int32_t plotato_set_axes_grid(
 /**
  * Configure a `DateTime` tick formatter on subplot `ax_idx`.
  *
- * `axis`: `0` for x-axis, `1` for y-axis.
- * `fmt`: optional strftime pattern (e.g. `"%Y-%m-%d"`, `"%b %Y"`); `NULL` or `""`
- * selects adaptive concise formatting.
- * `tz_offset_secs`: UTC offset in seconds (e.g. `0` for UTC, `3600` for UTC+1).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param axis Target axis selector: `0` for x-axis, `1` for y-axis.
+ * @param fmt Optional borrowed NUL-terminated UTF-8 `strftime` pattern (`NULL` or `""` uses adaptive format).
+ * @param tz_offset_secs Fixed UTC timezone offset in seconds (e.g. `0` for UTC, `3600` for UTC+1).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_date_format(
     PlotatoFigure *fig,
@@ -241,8 +342,15 @@ int32_t plotato_set_axes_date_format(
 /**
  * Add a 2D line series to subplot `ax_idx`.
  *
- * `label` and `color` may be `NULL` or empty for defaults.
- * Pass `linewidth <= 0.0` to use the theme default line width.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (`NaN` inserts a pen-up break; non-NULL if `n > 0`).
+ * @param y Borrowed array of `n` vertical values (non-NULL if `n > 0`).
+ * @param n Number of `(x, y)` samples.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 color string (`NULL` or `""` uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_line(
     PlotatoFigure *fig,
@@ -258,7 +366,16 @@ int32_t plotato_add_line(
 /**
  * Add a 2D line series with optional styling (`PlotatoLineOpts`) to subplot `ax_idx`.
  *
- * `opts` may be `NULL` for defaults; inside `opts`, `alpha <= 0.0` or `NaN` defaults to `1.0`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (non-NULL if `n > 0`).
+ * @param y Borrowed array of `n` vertical values (non-NULL if `n > 0`).
+ * @param n Number of `(x, y)` samples.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 color string (`NULL` or `""` uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param opts Optional borrowed pointer to `PlotatoLineOpts` (`NULL` uses defaults).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_line_styled(
     PlotatoFigure *fig,
@@ -275,8 +392,15 @@ int32_t plotato_add_line_styled(
 /**
  * Add a 2D scatter series to subplot `ax_idx`.
  *
- * `size` is marker area in pt^2 (pass `<= 0.0` for theme default).
- * `label` and `color` may be `NULL` or empty for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (non-NULL if `n > 0`).
+ * @param y Borrowed array of `n` vertical coordinates (non-NULL if `n > 0`).
+ * @param n Number of points.
+ * @param size Marker area in square points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 color string (`NULL` or `""` uses theme cycle).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_scatter(
     PlotatoFigure *fig,
@@ -292,7 +416,16 @@ int32_t plotato_add_scatter(
 /**
  * Add a 2D scatter series with optional styling (`PlotatoScatterOpts`) to subplot `ax_idx`.
  *
- * `opts` may be `NULL` for defaults; when `opts->c_values` is non-null it must have `n` elements.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (non-NULL if `n > 0`).
+ * @param y Borrowed array of `n` vertical coordinates (non-NULL if `n > 0`).
+ * @param n Number of points.
+ * @param size Marker area in square points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 color string (`NULL` or `""` uses theme cycle).
+ * @param opts Optional borrowed pointer to `PlotatoScatterOpts` (`NULL` uses defaults; `opts->c_values`, if non-NULL, must have `n` elements).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_scatter_styled(
     PlotatoFigure *fig,
@@ -309,8 +442,15 @@ int32_t plotato_add_scatter_styled(
 /**
  * Add a vertical bar series to subplot `ax_idx`.
  *
- * Pass `width <= 0.0` for default bar width (`0.8`).
- * `label` and `color` may be `NULL` or empty for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` bar center coordinates (non-NULL if `n > 0`).
+ * @param h Borrowed array of `n` bar heights (non-NULL if `n > 0`).
+ * @param n Number of bars.
+ * @param width Bar width in data units (`<= 0.0` defaults to `0.8`).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 fill color (`NULL` or `""` uses theme cycle).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_bar(
     PlotatoFigure *fig,
@@ -326,7 +466,16 @@ int32_t plotato_add_bar(
 /**
  * Add a vertical or horizontal bar series with optional styling (`PlotatoBarOpts`) to subplot `ax_idx`.
  *
- * `opts` may be `NULL` for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` bar center coordinates (non-NULL if `n > 0`).
+ * @param h Borrowed array of `n` bar heights or horizontal lengths (non-NULL if `n > 0`).
+ * @param n Number of bars.
+ * @param width Bar thickness in data units (`<= 0.0` defaults to `0.8`).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 fill color (`NULL` or `""` uses theme cycle).
+ * @param opts Optional borrowed pointer to `PlotatoBarOpts` (`NULL` uses defaults).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_bar_styled(
     PlotatoFigure *fig,
@@ -343,7 +492,13 @@ int32_t plotato_add_bar_styled(
 /**
  * Add a 2D heatmap (`nrows * ncols` row-major values) to subplot `ax_idx`.
  *
- * `cmap` may be `NULL` or empty for the theme's default sequential colormap.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param z Borrowed row-major array of `nrows * ncols` scalar values (non-NULL if non-empty).
+ * @param nrows Number of grid rows.
+ * @param ncols Number of grid columns.
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses theme sequential default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_heatmap(
     PlotatoFigure *fig,
@@ -357,7 +512,14 @@ int32_t plotato_add_heatmap(
 /**
  * Add a 2D heatmap with optional styling (`PlotatoHeatmapOpts`) to subplot `ax_idx`.
  *
- * `opts` may be `NULL` for defaults (`vmin`/`vmax` `NaN` = auto).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param z Borrowed row-major array of `nrows * ncols` scalar values.
+ * @param nrows Number of grid rows.
+ * @param ncols Number of grid columns.
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses theme default).
+ * @param opts Optional borrowed pointer to `PlotatoHeatmapOpts` (`NULL` uses auto bounds and nearest interpolation).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_heatmap_styled(
     PlotatoFigure *fig,
@@ -372,8 +534,15 @@ int32_t plotato_add_heatmap_styled(
 /**
  * Add a 1D histogram series to subplot `ax_idx`.
  *
- * Pass `bins == 0` for automatic bin selection; pass `density != 0` to normalize to a PDF.
- * `label` and `color` may be `NULL` or empty for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param values Borrowed array of `n` numeric observations (non-NULL if `n > 0`).
+ * @param n Number of sample values.
+ * @param bins Number of equal-width bins (`0` selects automatic binning).
+ * @param density Non-zero to normalize bar areas to a probability density; `0` for raw counts.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 fill color (`NULL` or `""` uses theme cycle).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_hist(
     PlotatoFigure *fig,
@@ -389,8 +558,16 @@ int32_t plotato_add_hist(
 /**
  * Add a 2D error-bar series to subplot `ax_idx`.
  *
- * `yerr` may be `NULL` or an array of length `n`.
- * `label` and `color` may be `NULL` or empty; pass `linewidth <= 0.0` for theme default.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (non-NULL if `n > 0`).
+ * @param y Borrowed array of `n` vertical mean/central values (non-NULL if `n > 0`).
+ * @param yerr Optional borrowed array of `n` symmetric vertical error half-widths (`NULL` omits whiskers).
+ * @param n Number of data points.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 stroke color (`NULL` or `""` uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_errorbar(
     PlotatoFigure *fig,
@@ -407,8 +584,16 @@ int32_t plotato_add_errorbar(
 /**
  * Add a shaded fill-between band between `y1` and `y2` along `x` to subplot `ax_idx`.
  *
- * `y2` may be `NULL` to fill against `0.0`.
- * Pass `alpha <= 0.0` for default (`0.35`). `label` and `color` may be `NULL` or empty.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal coordinates (non-NULL if `n > 0`).
+ * @param y1 Borrowed array of `n` upper or primary curve values (non-NULL if `n > 0`).
+ * @param y2 Optional borrowed array of `n` lower curve values (`NULL` fills against `0.0`).
+ * @param n Number of samples.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL` or `""` omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 fill color (`NULL` or `""` uses theme cycle).
+ * @param alpha Fill opacity in `(0.0, 1.0]` (`<= 0.0` defaults to `0.35`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_fill_between(
     PlotatoFigure *fig,
@@ -426,9 +611,20 @@ int32_t plotato_add_fill_between(
  * Add line (`filled == 0`) or filled (`filled != 0`) contours on an `nrows x ncols` grid
  * (`x` length `ncols`, `y` length `nrows`, row-major `z` length `nrows * ncols`) to subplot `ax_idx`.
  *
- * If `levels` is `NULL`, `n_levels` auto-levels are computed (`n_levels == 0` defaults to 8).
- * `extend` accepts `NULL`/`""`/`"neither"`, `"min"`, `"max"`, or `"both"`.
- * `cmap` may be `NULL`/empty for default sequential colormap; `alpha <= 0.0` defaults to `1.0`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `ncols` horizontal grid coordinates.
+ * @param y Borrowed array of `nrows` vertical grid coordinates.
+ * @param z Borrowed row-major array of `nrows * ncols` scalar field values.
+ * @param nrows Number of grid rows.
+ * @param ncols Number of grid columns.
+ * @param levels Optional borrowed array of `n_levels` ascending contour levels (`NULL` auto-computes levels).
+ * @param n_levels Number of explicit levels in `levels`, or requested auto-level count (`0` defaults to `8`).
+ * @param filled Non-zero for filled contour bands (`contourf`); `0` for contour iso-lines (`contour`).
+ * @param extend Optional borrowed NUL-terminated UTF-8 out-of-range extension mode (`"neither"`, `"min"`, `"max"`, `"both"`; `NULL`/empty defaults to `"neither"`).
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses theme sequential default).
+ * @param alpha Contour opacity in `(0.0, 1.0]` (`<= 0.0` defaults to `1.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_contour(
     PlotatoFigure *fig,
@@ -449,7 +645,14 @@ int32_t plotato_add_contour(
 /**
  * Add a text annotation at data coordinates `(x, y)` on subplot `ax_idx`.
  *
- * Pass `fontsize <= 0.0` for theme default font size; `color` may be `NULL` or empty.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param text Borrowed non-NULL NUL-terminated UTF-8 annotation text.
+ * @param x Horizontal anchor coordinate in data space.
+ * @param y Vertical anchor coordinate in data space.
+ * @param fontsize Font size in points (`<= 0.0` uses theme default).
+ * @param color Optional borrowed NUL-terminated UTF-8 text color (`NULL`/empty uses theme foreground).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_annotation(
     PlotatoFigure *fig,
@@ -465,6 +668,13 @@ int32_t plotato_add_annotation(
  * Set optional `title`, `xlabel`, and `ylabel` on subplot `ax_idx`.
  *
  * Passing `NULL` leaves the corresponding field unchanged; passing `""` clears it.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param title Optional borrowed NUL-terminated UTF-8 subplot title (`NULL` unchanged, `""` clears).
+ * @param xlabel Optional borrowed NUL-terminated UTF-8 x-axis label (`NULL` unchanged, `""` clears).
+ * @param ylabel Optional borrowed NUL-terminated UTF-8 y-axis label (`NULL` unchanged, `""` clears).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_format_axes(
     PlotatoFigure *fig,
@@ -477,9 +687,10 @@ int32_t plotato_format_axes(
 /**
  * Add an automatic legend for subplot `ax_idx`.
  *
- * `loc` accepts strings such as `"upper right"`, `"ur"`, `"upper left"`,
- * `"lower left"`, `"lower right"`, `"outer top"`, `"outer bottom"`, etc.
- * Passing `NULL` or empty defaults to `"upper right"`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param loc Optional borrowed NUL-terminated UTF-8 legend location (`"upper right"`, `"ur"`, `"outer top"`, etc.; `NULL`/empty defaults to `"upper right"`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_legend(
     PlotatoFigure *fig,
@@ -490,9 +701,14 @@ int32_t plotato_add_legend(
 /**
  * Add a colorbar attached to subplot `ax_idx`.
  *
- * `side` accepts `"right"`/`"r"`, `"left"`/`"l"`, `"top"`/`"t"`, `"bottom"`/`"b"`
- * (`NULL`/empty defaults to `"right"`).
- * `cmap` and `label` may be `NULL` or empty for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param side Optional borrowed NUL-terminated UTF-8 edge (`"right"`, `"left"`, `"top"`, `"bottom"`; `NULL`/empty defaults to `"right"`).
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses theme default).
+ * @param vmin Lower scalar value mapped to the start of `cmap`.
+ * @param vmax Upper scalar value mapped to the end of `cmap`.
+ * @param label Optional borrowed NUL-terminated UTF-8 colorbar axis label (`NULL`/empty omits label).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_colorbar(
     PlotatoFigure *fig,
@@ -508,9 +724,12 @@ int32_t plotato_add_colorbar(
  * Add a mappable-synced colorbar attached to subplot `ax_idx`, automatically
  * deriving `colormap`, `vmin`, `vmax` (and `extend` for contours) from a plotted series.
  *
- * Pass `series_idx < 0` to select the most recent colormapped series on `ax_idx`,
- * or a 0-based series index on `ax_idx`.
- * `side` and `label` may be `NULL` or empty (`side` defaults to `"right"`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param series_idx Zero-based series index on `ax_idx`, or `< 0` to bind to the most recent colormapped series.
+ * @param side Optional borrowed NUL-terminated UTF-8 edge (`NULL`/empty defaults to `"right"`).
+ * @param label Optional borrowed NUL-terminated UTF-8 colorbar axis label (`NULL`/empty omits label).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_series_colorbar(
     PlotatoFigure *fig,
@@ -523,8 +742,14 @@ int32_t plotato_add_series_colorbar(
 /**
  * Configure subplot `axes_id` as a native ternary simplex diagram.
  *
- * Pass `scale <= 0.0` for default (`1.0`), `nticks == 0` for default (`5`).
- * `tlabel`, `llabel`, and `rlabel` may be `NULL` or empty to omit vertex labels.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param scale Simplex sum scale (e.g. `1.0` or `100.0`; `<= 0.0` defaults to `1.0`).
+ * @param nticks Number of tick intervals per simplex edge (`0` defaults to `5`).
+ * @param tlabel Optional borrowed NUL-terminated UTF-8 top vertex label (`NULL`/empty omits label).
+ * @param llabel Optional borrowed NUL-terminated UTF-8 bottom-left vertex label (`NULL`/empty omits label).
+ * @param rlabel Optional borrowed NUL-terminated UTF-8 bottom-right vertex label (`NULL`/empty omits label).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_ternary(
     PlotatoFigure *fig,
@@ -540,8 +765,15 @@ int32_t plotato_set_ternary(
  * Project barycentric `(t, l, r)` points of length `len` onto the equilateral
  * simplex and add a scatter series to subplot `axes_id`.
  *
- * `color` may be `NULL` or empty for the next cycle color; pass `size <= 0.0`
- * for the theme default marker area in pt^2.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param t Borrowed array of `len` top-vertex barycentric coordinates.
+ * @param l Borrowed array of `len` left-vertex barycentric coordinates.
+ * @param r Borrowed array of `len` right-vertex barycentric coordinates.
+ * @param len Number of ternary points.
+ * @param color Optional borrowed NUL-terminated UTF-8 marker color (`NULL`/empty uses theme cycle).
+ * @param size Marker area in square points (`<= 0.0` uses theme default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_ternary_scatter(
     PlotatoFigure *fig,
@@ -557,7 +789,16 @@ int32_t plotato_add_ternary_scatter(
 /**
  * Add a rounded callout card at `(x, y, w, h)` on subplot `axes_id`.
  *
- * `title`, `body`, and `accent` may be `NULL` or empty.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param x Lower-left x-coordinate of the card in axes/data space.
+ * @param y Lower-left y-coordinate of the card in axes/data space.
+ * @param w Card width.
+ * @param h Card height.
+ * @param title Optional borrowed NUL-terminated UTF-8 card header (`NULL`/empty omits header).
+ * @param body Optional borrowed NUL-terminated UTF-8 card body text (`NULL`/empty omits body).
+ * @param accent Optional borrowed NUL-terminated UTF-8 accent stripe color (`NULL`/empty uses theme accent).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_card(
     PlotatoFigure *fig,
@@ -574,11 +815,16 @@ int32_t plotato_add_card(
 /**
  * Add a deterministic collision-avoiding beeswarm plot to subplot `axes_id`.
  *
- * `group_values` is a flat array concatenating all `n_groups` sample groups,
- * where group `g` contains `group_lens[g]` elements.
- * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
- * Pass `max_width <= 0.0` for default (`0.72`), `marker_size <= 0.0` for default (`22.0`).
- * Pass `horizontal != 0` for horizontal orientation (values on x, categories on y).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param group_values Borrowed flat array concatenating all `n_groups` sample groups (total length `sum(group_lens)`).
+ * @param group_lens Borrowed array of `n_groups` per-group sample counts.
+ * @param group_labels Optional borrowed array of `n_groups` nullable NUL-terminated UTF-8 category names (`NULL` for default labels).
+ * @param n_groups Number of sample groups.
+ * @param max_width Maximum swarm spread width in category units (`<= 0.0` defaults to `0.72`).
+ * @param marker_size Marker area in square points (`<= 0.0` defaults to `22.0`).
+ * @param horizontal Non-zero for horizontal swarms (values on x, categories on y); `0` for vertical.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_beeswarm(
     PlotatoFigure *fig,
@@ -595,11 +841,17 @@ int32_t plotato_add_beeswarm(
 /**
  * Add a dodged grouped boxplot to subplot `axes_id`.
  *
- * `cell_lens` has length `n_hues * n_categories` in hue-major order
- * (`cell_lens[h * n_categories + c]`), and `cell_values` concatenates all
- * samples in that order.
- * `category_labels` and `hue_labels` may be `NULL` or arrays of optional UTF-8 strings.
- * Pass `group_width <= 0.0` for default (`0.78`); `horizontal != 0` for horizontal boxes.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param category_labels Optional borrowed array of `n_categories` nullable UTF-8 category labels (`NULL` for defaults).
+ * @param n_categories Number of primary categories.
+ * @param hue_labels Optional borrowed array of `n_hues` nullable UTF-8 hue subgroup labels (`NULL` for defaults).
+ * @param n_hues Number of hue subgroups per category.
+ * @param cell_values Borrowed flat array concatenating samples in hue-major order (`sum(cell_lens)` elements).
+ * @param cell_lens Borrowed array of `n_hues * n_categories` cell sample counts (`cell_lens[h * n_categories + c]`).
+ * @param group_width Total dodged group width in category units (`<= 0.0` defaults to `0.78`).
+ * @param horizontal Non-zero for horizontal boxes; `0` for vertical boxes.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_grouped_boxplot(
     PlotatoFigure *fig,
@@ -617,11 +869,17 @@ int32_t plotato_add_grouped_boxplot(
 /**
  * Add a dodged grouped violin plot to subplot `axes_id`.
  *
- * `cell_lens` has length `n_hues * n_categories` in hue-major order
- * (`cell_lens[h * n_categories + c]`), and `cell_values` concatenates all
- * samples in that order.
- * `category_labels` and `hue_labels` may be `NULL` or arrays of optional UTF-8 strings.
- * Pass `group_width <= 0.0` for default (`0.80`); `horizontal != 0` for horizontal violins.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param category_labels Optional borrowed array of `n_categories` nullable UTF-8 category labels (`NULL` for defaults).
+ * @param n_categories Number of primary categories.
+ * @param hue_labels Optional borrowed array of `n_hues` nullable UTF-8 hue subgroup labels (`NULL` for defaults).
+ * @param n_hues Number of hue subgroups per category.
+ * @param cell_values Borrowed flat array concatenating samples in hue-major order (`sum(cell_lens)` elements).
+ * @param cell_lens Borrowed array of `n_hues * n_categories` cell sample counts (`cell_lens[h * n_categories + c]`).
+ * @param group_width Total dodged group width in category units (`<= 0.0` defaults to `0.80`).
+ * @param horizontal Non-zero for horizontal violins; `0` for vertical violins.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_grouped_violin(
     PlotatoFigure *fig,
@@ -640,11 +898,18 @@ int32_t plotato_add_grouped_violin(
  * Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box
  * + deterministic beeswarm rain) to subplot `axes_id`.
  *
- * `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
- * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
- * Pass `horizontal != 0` for horizontal orientation (values on x, categories on y).
- * Pass `width <= 0.0` for the default cloud width (`0.38`).
- * Pass non-zero `show_box`, `show_means`, or `show_rain` to enable those layers.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param group_values Borrowed flat array concatenating all `n_groups` sample groups (`sum(group_lens)` elements).
+ * @param group_lens Borrowed array of `n_groups` per-group sample counts.
+ * @param group_labels Optional borrowed array of `n_groups` nullable UTF-8 group names (`NULL` for defaults).
+ * @param n_groups Number of sample groups.
+ * @param horizontal Non-zero for horizontal rainclouds; `0` for vertical.
+ * @param width Half-KDE cloud width in category units (`<= 0.0` defaults to `0.38`).
+ * @param show_box Non-zero to draw the compact quartile box layer.
+ * @param show_means Non-zero to draw mean point markers.
+ * @param show_rain Non-zero to draw the deterministic beeswarm sample points.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_raincloud(
     PlotatoFigure *fig,
@@ -663,12 +928,17 @@ int32_t plotato_add_raincloud(
 /**
  * Add a stacked overlapping KDE ridgeline (joy) plot to subplot `axes_id`.
  *
- * `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
- * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
- * Pass `overlap <= 0.0` for the default vertical overlap ratio (`1.5`).
- * Pass `bandwidth <= 0.0` for automatic Silverman KDE bandwidth selection.
- * Pass non-zero `show_medians` to draw vertical median ticks on each ridge.
- * `cmap` may be `NULL` or empty to use the active theme color cycle.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param group_values Borrowed flat array concatenating all `n_groups` sample groups (`sum(group_lens)` elements).
+ * @param group_lens Borrowed array of `n_groups` per-group sample counts.
+ * @param group_labels Optional borrowed array of `n_groups` nullable UTF-8 group labels (`NULL` for defaults).
+ * @param n_groups Number of distribution ridges.
+ * @param overlap Vertical ridge overlap factor (`<= 0.0` defaults to `1.5`).
+ * @param bandwidth Gaussian KDE bandwidth (`<= 0.0` uses automatic Silverman rule).
+ * @param show_medians Non-zero to draw vertical median ticks on each ridge.
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses active theme cycle).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_ridgeline(
     PlotatoFigure *fig,
@@ -686,10 +956,14 @@ int32_t plotato_add_ridgeline(
 /**
  * Add a squarified treemap with `len` items to subplot `axes_id`.
  *
- * `labels` may be `NULL` to omit text labels, or an array of `len` optional
- * NUL-terminated UTF-8 strings (`NULL` elements are treated as empty).
- * Pass `pad < 0.0` for the default inter-tile gap (`0.015`).
- * Pass non-zero `show_values` to append numeric values beneath labels.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param labels Optional borrowed array of `len` nullable UTF-8 tile labels (`NULL` omits labels).
+ * @param values Borrowed array of `len` strictly positive finite tile weights.
+ * @param len Number of treemap tiles.
+ * @param pad Fractional inter-tile padding (`< 0.0` defaults to `0.015`).
+ * @param show_values Non-zero to append numeric weights beneath tile labels.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_treemap(
     PlotatoFigure *fig,
@@ -704,10 +978,17 @@ int32_t plotato_add_treemap(
 /**
  * Add a layered Sankey flow diagram with `len` directed edges to subplot `axes_id`.
  *
- * `sources`, `targets`, and `values` must each have `len` entries.
- * Pass `node_width <= 0.0`, `node_pad < 0.0`, or `flow_alpha <= 0.0` for defaults
- * (`0.035`, `0.04`, and `0.72` respectively).
- * Pass non-zero `show_values` to append node totals to node labels.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param sources Borrowed array of `len` non-NULL NUL-terminated UTF-8 source node names.
+ * @param targets Borrowed array of `len` non-NULL NUL-terminated UTF-8 target node names.
+ * @param values Borrowed array of `len` positive finite flow magnitudes.
+ * @param len Number of directed edges.
+ * @param node_width Normalized node rectangle width (`<= 0.0` defaults to `0.035`).
+ * @param node_pad Normalized vertical padding between nodes (`< 0.0` defaults to `0.04`).
+ * @param flow_alpha Ribbon fill opacity in `(0.0, 1.0]` (`<= 0.0` defaults to `0.72`).
+ * @param show_values Non-zero to append total flow quantities to node labels.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_sankey(
     PlotatoFigure *fig,
@@ -725,9 +1006,17 @@ int32_t plotato_add_sankey(
 /**
  * Add a curved quiver vector field (RK4 streamline arrows) to subplot `axes_id`.
  *
- * `x` has length `nx`, `y` has length `ny`, and row-major `u` and `v` each have
- * `ny * nx` entries. Pass `density <= 0.0` for the default seed density (`1.2`).
- * `cmap` may be `NULL` or empty to use the next cycle color.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param x Borrowed array of `nx` horizontal grid coordinates.
+ * @param nx Number of x-grid columns.
+ * @param y Borrowed array of `ny` vertical grid coordinates.
+ * @param ny Number of y-grid rows.
+ * @param u Borrowed row-major array of `ny * nx` horizontal vector components.
+ * @param v Borrowed row-major array of `ny * nx` vertical vector components.
+ * @param density Streamline seeding density (`<= 0.0` defaults to `1.2`).
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses theme cycle color).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_curved_quiver(
     PlotatoFigure *fig,
@@ -746,9 +1035,16 @@ int32_t plotato_add_curved_quiver(
  * Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`)
  * to subplot `axes_id`.
  *
- * `labels` may be `NULL` to omit gene/feature callouts, or an array of `len`
- * optional NUL-terminated UTF-8 strings.
- * Pass `fc_thresh < 0.0` for default (`1.0`); pass `p_thresh <= 0.0` for default (`0.05`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param log2fc Borrowed array of `len` log2 fold-change values.
+ * @param pvalues Borrowed array of `len` p-values in `(0, 1]`.
+ * @param labels Optional borrowed array of `len` nullable UTF-8 gene/feature labels (`NULL` omits callouts).
+ * @param len Number of features.
+ * @param fc_thresh Absolute log2 fold-change threshold (`< 0.0` defaults to `1.0`).
+ * @param p_thresh P-value significance threshold (`<= 0.0` defaults to `0.05`).
+ * @param top_n_labels Maximum number of top significant features to annotate (`0` disables auto-labeling).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_volcano(
     PlotatoFigure *fig,
@@ -765,9 +1061,17 @@ int32_t plotato_add_volcano(
 /**
  * Add a meta-analysis / effect-size forest plot with `len` entries to subplot `axes_id`.
  *
- * `labels` may be `NULL` for automatic `"Study 1"`, ... labels.
- * `weights` may be `NULL` for automatic inverse-variance marker scaling.
- * Pass non-zero `show_pooled` to append an automatic fixed-effect pooled summary diamond.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param labels Optional borrowed array of `len` nullable UTF-8 study names (`NULL` generates `"Study 1"`, ...).
+ * @param estimates Borrowed array of `len` point effect estimates.
+ * @param ci_low Borrowed array of `len` lower confidence interval bounds.
+ * @param ci_high Borrowed array of `len` upper confidence interval bounds.
+ * @param weights Optional borrowed array of `len` non-negative study weights (`NULL` computes inverse-variance weights).
+ * @param len Number of studies.
+ * @param null_value Reference vertical line coordinate (e.g. `0.0` for differences, `1.0` for ratios).
+ * @param show_pooled Non-zero to append an automatic fixed-effect pooled summary diamond.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_forest(
     PlotatoFigure *fig,
@@ -785,8 +1089,13 @@ int32_t plotato_add_forest(
 /**
  * Add a Normal Q-Q plot for `len` samples to subplot `axes_id`.
  *
- * Pass non-zero `show_ci` to draw the pointwise normal confidence envelope.
- * Pass `ci_level <= 0.0` for default (`0.95`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param samples Borrowed array of `len` observed sample values.
+ * @param len Number of sample observations.
+ * @param show_ci Non-zero to draw the pointwise normal confidence envelope.
+ * @param ci_level Confidence level in `(0.0, 1.0)` (`<= 0.0` defaults to `0.95`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_qqplot(
     PlotatoFigure *fig,
@@ -801,8 +1110,14 @@ int32_t plotato_add_qqplot(
  * Add a Bland-Altman method-comparison plot for paired arrays `m1` and `m2`
  * of length `len` to subplot `axes_id`.
  *
- * Pass `loa_sd <= 0.0` for default (`1.96`).
- * Pass non-zero `show_band` to shade the region between the limits of agreement.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param m1 Borrowed array of `len` measurements from method 1.
+ * @param m2 Borrowed array of `len` paired measurements from method 2.
+ * @param len Number of paired measurements.
+ * @param loa_sd Limits-of-agreement multiplier in standard deviations (`<= 0.0` defaults to `1.96`).
+ * @param show_band Non-zero to shade the region between the upper and lower limits of agreement.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_bland_altman(
     PlotatoFigure *fig,
@@ -818,9 +1133,14 @@ int32_t plotato_add_bland_altman(
  * Add a native circular chord diagram for a row-major `n * n` flow matrix
  * to subplot `axes_id`.
  *
- * `labels` may be `NULL` (defaults to `"N0"`, `"N1"`, ...), or an array of `n`
- * optional NUL-terminated UTF-8 strings.
- * Pass `gap_deg < 0.0` for default (`1.2`) and `alpha <= 0.0` for default (`0.52`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param matrix Borrowed row-major `n * n` non-negative flow weight matrix.
+ * @param n Number of nodes (matrix dimension).
+ * @param labels Optional borrowed array of `n` nullable UTF-8 node labels (`NULL` defaults to `"N0"`, `"N1"`, ...).
+ * @param gap_deg Angular separation between node arcs in degrees (`< 0.0` defaults to `1.2`).
+ * @param alpha Chord ribbon fill opacity in `(0.0, 1.0]` (`<= 0.0` defaults to `0.52`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_chord(
     PlotatoFigure *fig,
@@ -835,12 +1155,18 @@ int32_t plotato_add_chord(
 /**
  * Add a native parallel coordinates plot to subplot `axes_id`.
  *
- * `columns` is an array of `n_cols` (`>= 2`) UTF-8 column names.
- * `rows_flat` is a row-major `n_rows * n_cols` matrix of observation values.
- * `group_ids` may be `NULL` (all rows in group `0`), or an array of `n_rows` indices.
- * `group_labels` may be `NULL` (no legend labels), or an array of `n_groups` strings.
- * Pass `normalize != 0` for per-column `[0, 1]` normalization, and `curved != 0`
- * for smooth cubic Catmull-Rom curves.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param columns Borrowed array of `n_cols` (`>= 2`) non-NULL UTF-8 axis names.
+ * @param n_cols Number of parallel coordinate axes (`>= 2`).
+ * @param rows_flat Borrowed row-major `n_rows * n_cols` observation matrix.
+ * @param n_rows Number of observation polylines.
+ * @param group_ids Optional borrowed array of `n_rows` zero-based group indices (`NULL` puts all rows in group `0`).
+ * @param group_labels Optional borrowed array of `n_groups` nullable UTF-8 group legend labels (`NULL` omits labels).
+ * @param n_groups Number of distinct groups when `group_labels` is non-NULL.
+ * @param normalize Non-zero to normalize each column independently to `[0, 1]`.
+ * @param curved Non-zero to draw smooth cubic Catmull-Rom curves instead of polylines.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_parallel_coords(
     PlotatoFigure *fig,
@@ -859,12 +1185,17 @@ int32_t plotato_add_parallel_coords(
 /**
  * Add a native radar / spider chart to subplot `axes_id`.
  *
- * `axes_labels` may be `NULL` (defaults to `"V0"`, `"V1"`, ...) or an array of
- * `n_axes` (`>= 3`) UTF-8 labels.
- * `series_labels` may be `NULL` or an array of `n_series` UTF-8 labels.
- * `series_flat` is a row-major `n_series * n_axes` array of values.
- * Pass `n_rings == 0` for default (`4`), `circular != 0` for circular rings,
- * `fill_alpha < 0.0` for default (`0.24`), or `fill_alpha == 0.0` for outline-only.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param axes_labels Optional borrowed array of `n_axes` (`>= 3`) nullable UTF-8 spoke labels (`NULL` defaults to `"V0"`, `"V1"`, ...).
+ * @param n_axes Number of radial spokes (`>= 3`).
+ * @param series_labels Optional borrowed array of `n_series` nullable UTF-8 legend labels (`NULL` omits labels).
+ * @param series_flat Borrowed row-major `n_series * n_axes` array of radial values.
+ * @param n_series Number of plotted radar polygons.
+ * @param n_rings Number of concentric grid rings (`0` defaults to `4`).
+ * @param circular Non-zero for circular grid rings; `0` for polygonal rings.
+ * @param fill_alpha Polygon interior opacity (`< 0.0` defaults to `0.24`; `0.0` draws outline only).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_radar(
     PlotatoFigure *fig,
@@ -882,13 +1213,16 @@ int32_t plotato_add_radar(
 /**
  * Add Strogatz-style equilibrium and bifurcation markers to subplot `ax_idx`.
  *
- * `stability_codes` has length `n` with values:
- *   `1` = Stable (filled circle), `-1` = Unstable (open circle),
- *   `0` = Saddle / half-stable (left half-filled circle),
- *   `2` = Bifurcation (warm-copper diamond).
- * `labels` may be `NULL` or an array of `n` optional NUL-terminated UTF-8 strings.
- * `color` may be `NULL` or empty for the theme's default ink color.
- * Pass `marker_size <= 0.0` for default (`48.0` pt^2).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` equilibrium x-coordinates.
+ * @param y Borrowed array of `n` equilibrium y-coordinates.
+ * @param stability_codes Borrowed array of `n` stability discriminators (`1` stable, `-1` unstable, `0` saddle/half-stable, `2` bifurcation).
+ * @param labels Optional borrowed array of `n` nullable UTF-8 point annotations (`NULL` omits labels).
+ * @param n Number of fixed points.
+ * @param color Optional borrowed NUL-terminated UTF-8 marker color (`NULL`/empty uses theme ink color).
+ * @param marker_size Marker area in square points (`<= 0.0` defaults to `48.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_fixed_points(
     PlotatoFigure *fig,
@@ -906,9 +1240,16 @@ int32_t plotato_add_fixed_points(
  * Add a bifurcation branch `(x, y)` partitioned by `stable_flags` (`!= 0` solid stable,
  * `0` dashed unstable) with zero-gap transition midpoints to subplot `ax_idx`.
  *
- * `color` may be `NULL` or empty for the next theme cycle color.
- * Pass `linewidth <= 0.0` for default (`2.0` pt).
- * Pass non-zero `mark_bifurcations` to mark stability-flip transitions with bifurcation diamonds.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` bifurcation parameter values.
+ * @param y Borrowed array of `n` equilibrium branch values.
+ * @param stable_flags Borrowed array of `n` stability flags (non-zero = stable solid, `0` = unstable dashed).
+ * @param n Number of branch samples.
+ * @param color Optional borrowed NUL-terminated UTF-8 line color (`NULL`/empty uses theme cycle).
+ * @param linewidth Branch stroke width in points (`<= 0.0` defaults to `2.0`).
+ * @param mark_bifurcations Non-zero to highlight stability-flip points with bifurcation diamonds.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_bifurcation(
     PlotatoFigure *fig,
@@ -926,8 +1267,16 @@ int32_t plotato_add_bifurcation(
  * Add a NaN-safe phase-space trajectory `(x, y)` with normalized arc-length
  * directional arrowheads to subplot `ax_idx`.
  *
- * `color` and `label` may be `NULL` or empty for defaults.
- * Pass `linewidth <= 0.0` for default (`1.6` pt).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` trajectory x-coordinates (`NaN` splits disconnected orbits).
+ * @param y Borrowed array of `n` trajectory y-coordinates.
+ * @param n Number of trajectory vertices.
+ * @param color Optional borrowed NUL-terminated UTF-8 stroke color (`NULL`/empty uses theme cycle).
+ * @param linewidth Trajectory stroke width in points (`<= 0.0` defaults to `1.6`).
+ * @param n_arrows Number of directional arrowheads distributed along arc length.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_trajectory(
     PlotatoFigure *fig,
@@ -944,8 +1293,10 @@ int32_t plotato_add_trajectory(
 /**
  * Apply a curated cartographic basemap preset to subplot `ax_idx`.
  *
- * `preset` accepts `"physical"`, `"dark"`, `"minimal"`, `"voyager"`, `"ocean"`,
- * `"blueprint"`, and common aliases (case-insensitive).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param preset Borrowed non-NULL NUL-terminated UTF-8 preset name (`"physical"`, `"dark"`, `"minimal"`, `"voyager"`, `"ocean"`, `"blueprint"`, etc.).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_basemap(
     PlotatoFigure *fig,
@@ -957,10 +1308,16 @@ int32_t plotato_set_basemap(
  * Add a global country-level choropleth over the bundled Natural Earth 110m countries
  * to subplot `ax_idx`.
  *
- * `codes` and `values` each have length `n` (ISO-A3, ISO-A2, canonical names, or aliases).
- * `colormap` may be `NULL` or empty for default (`"Viridis"`).
- * Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite values.
- * `missing_color` may be `NULL` or empty for the theme-aware default missing fill.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param codes Borrowed array of `n` non-NULL UTF-8 country identifiers (ISO-A3, ISO-A2, or canonical names).
+ * @param values Borrowed array of `n` numeric values mapped to country fill colors.
+ * @param n Number of country entries.
+ * @param colormap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty defaults to `"Viridis"`).
+ * @param vmin Lower color-scale bound (`NaN` auto-scales from finite values).
+ * @param vmax Upper color-scale bound (`NaN` auto-scales from finite values).
+ * @param missing_color Optional borrowed NUL-terminated UTF-8 fill color for unmatched countries (`NULL`/empty uses theme default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_country_choropleth(
     PlotatoFigure *fig,
@@ -977,9 +1334,15 @@ int32_t plotato_add_country_choropleth(
 /**
  * Parse a GeoJSON document and add a choropleth keyed by `value_property` to subplot `ax_idx`.
  *
- * `colormap` may be `NULL` or empty for default (`"Viridis"`).
- * Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite feature values.
- * `missing_color` may be `NULL` or empty for the theme-aware default missing fill.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param geojson Borrowed non-NULL NUL-terminated UTF-8 GeoJSON FeatureCollection string.
+ * @param value_property Borrowed non-NULL NUL-terminated UTF-8 property key storing each feature's numeric value.
+ * @param colormap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty defaults to `"Viridis"`).
+ * @param vmin Lower color-scale bound (`NaN` auto-scales from finite feature values).
+ * @param vmax Upper color-scale bound (`NaN` auto-scales from finite feature values).
+ * @param missing_color Optional borrowed NUL-terminated UTF-8 fill color for features missing `value_property` (`NULL`/empty uses theme default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_geojson_choropleth(
     PlotatoFigure *fig,
@@ -996,8 +1359,17 @@ int32_t plotato_add_geojson_choropleth(
  * Add an antimeridian-safe spherical great-circle geodesic between `(lon0, lat0)`
  * and `(lon1, lat1)` to subplot `ax_idx`.
  *
- * `color` and `label` may be `NULL` or empty for defaults.
- * Pass `linewidth <= 0.0` for default (`1.8` pt).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param lon0 Start longitude in degrees.
+ * @param lat0 Start latitude in degrees.
+ * @param lon1 End longitude in degrees.
+ * @param lat1 End latitude in degrees.
+ * @param color Optional borrowed NUL-terminated UTF-8 stroke color (`NULL`/empty uses theme cycle).
+ * @param linewidth Geodesic stroke width in points (`<= 0.0` defaults to `1.8`).
+ * @param n_arrows Number of directional arrowheads along the arc (`0` disables arrowheads).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_great_circle(
     PlotatoFigure *fig,
@@ -1016,8 +1388,15 @@ int32_t plotato_add_great_circle(
  * Add Tissot's indicatrix spherical circles of radius `radius_km` centered at
  * `(lons[i], lats[i])` (`0 <= i < n`) to subplot `ax_idx`.
  *
- * `color` may be `NULL` or empty for the next theme cycle color.
- * Pass `alpha <= 0.0` or `NaN` for default (`0.38`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param lons Borrowed array of `n` center longitudes in degrees.
+ * @param lats Borrowed array of `n` center latitudes in degrees.
+ * @param n Number of indicatrix circles.
+ * @param radius_km Geodesic circle radius in kilometers.
+ * @param color Optional borrowed NUL-terminated UTF-8 fill/stroke color (`NULL`/empty uses theme cycle).
+ * @param alpha Fill opacity in `(0.0, 1.0]` (`<= 0.0` or `NaN` defaults to `0.38`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_tissot(
     PlotatoFigure *fig,
@@ -1034,8 +1413,13 @@ int32_t plotato_add_tissot(
  * Add a crisp two-tone cartographic North arrow overlay at axes-fraction coordinates
  * `(x_frac, y_frac)` with widget size `size_frac` to subplot `ax_idx`.
  *
- * Pass `size_frac == 0.0` for default (`0.11`).
- * `label` may be `NULL` for default (`"N"`), or `""` to omit the cardinal label.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param x_frac Horizontal anchor in axes-fraction coordinates `[0.0, 1.0]`.
+ * @param y_frac Vertical anchor in axes-fraction coordinates `[0.0, 1.0]`.
+ * @param size_frac Arrow height as a fraction of axes height (`0.0` defaults to `0.11`).
+ * @param label Optional borrowed NUL-terminated UTF-8 cardinal label (`NULL` defaults to `"N"`; `""` omits label).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_north_arrow(
     PlotatoFigure *fig,
@@ -1050,8 +1434,13 @@ int32_t plotato_add_north_arrow(
  * Add a latitude-aware alternating cartographic geodesic scalebar overlay anchored
  * at axes-fraction coordinates `(x_frac, y_frac)` on subplot `ax_idx`.
  *
- * Pass `length_km <= 0.0` or `NaN` to auto-select a clean cartographic step.
- * `units` accepts `"km"` / `"kilometers"` or `"mi"` / `"miles"` (`NULL`/empty defaults to `"km"`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param x_frac Horizontal anchor in axes-fraction coordinates `[0.0, 1.0]`.
+ * @param y_frac Vertical anchor in axes-fraction coordinates `[0.0, 1.0]`.
+ * @param length_km Requested total bar distance in kilometers (`<= 0.0` or `NaN` auto-selects a clean step).
+ * @param units Optional borrowed NUL-terminated UTF-8 distance units (`"km"` or `"mi"`; `NULL`/empty defaults to `"km"`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_geo_scalebar(
     PlotatoFigure *fig,
@@ -1066,14 +1455,17 @@ int32_t plotato_add_geo_scalebar(
  * Format an mhchem-like chemical formula or equation string (e.g. `"H2SO4"`,
  * `"Fe^3+"`, `"2 H2 + O2 -> 2 H2O"`) into Unicode typography.
  *
- * Always release the returned buffer with `plotato_free_buffer()`.
+ * @param expr Borrowed non-NULL NUL-terminated UTF-8 chemical formula or reaction string.
+ * @return Owned `PlotatoBuffer` containing the formatted UTF-8 string (release via
+ *   `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_format_chem_formula(const char *expr);
 
 /**
  * Return all 51 canonical built-in geographic projection names separated by `"\n"`.
  *
- * Always release the returned buffer with `plotato_free_buffer()`.
+ * @return Owned `PlotatoBuffer` containing newline-separated UTF-8 projection names
+ *   (release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_geo_projection_names(void);
 
@@ -1081,7 +1473,12 @@ PlotatoBuffer plotato_geo_projection_names(void);
  * Switch subplot `ax_idx` to a built-in geographic projection by name (all 51 projections,
  * including `"spilhaus"`, `"healpix"`, `"natural_earth"`, `"wagner4"`, `"bonne"`, etc.).
  *
- * Pass `NaN` for `center_lon` and/or `center_lat` to use projection defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param projection Borrowed non-NULL NUL-terminated UTF-8 projection name.
+ * @param center_lon Central meridian longitude in degrees (`NaN` uses projection default).
+ * @param center_lat Central parallel latitude in degrees (`NaN` uses projection default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_axes_geo(
     PlotatoFigure *fig,
@@ -1095,8 +1492,24 @@ int32_t plotato_set_axes_geo(
  * Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto subplot `ax_idx`'s
  * map projection (all 51 projections) via inverse-projection scanlines.
  *
- * Pass `NaN` for `vmin`, `vmax`, and/or `nodata` to auto-scale / disable sentinel masking.
- * Pass `0` for `out_rows` or `out_cols` to use the default resolution (`256 x 512`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target geographic subplot index.
+ * @param values Borrowed row-major array of `nrows * ncols` scalar field values.
+ * @param nrows Number of source latitude rows.
+ * @param ncols Number of source longitude columns.
+ * @param lon_min Western longitude edge of the source grid in degrees.
+ * @param lon_max Eastern longitude edge of the source grid in degrees.
+ * @param lat_min Southern latitude edge of the source grid in degrees.
+ * @param lat_max Northern latitude edge of the source grid in degrees.
+ * @param colormap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses default).
+ * @param vmin Lower color-scale bound (`NaN` auto-scales from finite data).
+ * @param vmax Upper color-scale bound (`NaN` auto-scales from finite data).
+ * @param interp Optional borrowed NUL-terminated UTF-8 resampling kernel (`"nearest"` or `"bilinear"`; `NULL`/empty uses bilinear).
+ * @param nodata Sentinel value treated as transparent (`NaN` disables sentinel masking).
+ * @param out_rows Target reprojected pixel height (`0` defaults to `256`).
+ * @param out_cols Target reprojected pixel width (`0` defaults to `512`).
+ * @param alpha Raster opacity in `(0.0, 1.0]` (`<= 0.0` or `NaN` defaults to `1.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_geo_raster(
     PlotatoFigure *fig,
@@ -1121,7 +1534,12 @@ int32_t plotato_add_geo_raster(
 /**
  * Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) stereonet grid on `ax_idx`.
  *
- * Pass `grid_spacing_deg <= 0.0` or `NaN` for default (`10.0`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param kind Optional borrowed NUL-terminated UTF-8 projection kind (`"schmidt"` or `"wulff"`; `NULL`/empty defaults to `"schmidt"`).
+ * @param grid_spacing_deg Angular gridline spacing in degrees (`<= 0.0` or `NaN` defaults to `10.0`).
+ * @param show_cardinals Non-zero to draw N/E/S/W cardinal labels around the primitive circle.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_stereonet_grid(
     PlotatoFigure *fig,
@@ -1131,7 +1549,19 @@ int32_t plotato_add_stereonet_grid(
     int32_t show_cardinals
 );
 
-/** Project geological planes `(strikes_deg, dips_deg)` onto a stereonet on `ax_idx`. */
+/**
+ * Project geological planes `(strikes_deg, dips_deg)` onto a stereonet on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param strikes_deg Borrowed array of `n` plane strike azimuths in degrees (right-hand rule).
+ * @param dips_deg Borrowed array of `n` plane dip angles in degrees `[0, 90]`.
+ * @param n Number of planes.
+ * @param kind Optional borrowed NUL-terminated UTF-8 projection kind (`"schmidt"` or `"wulff"`).
+ * @param color Optional borrowed NUL-terminated UTF-8 great-circle stroke color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses default).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_stereonet_planes(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1143,7 +1573,19 @@ int32_t plotato_add_stereonet_planes(
     double linewidth
 );
 
-/** Project linear poles `(trends_deg, plunges_deg)` onto a stereonet on `ax_idx`. */
+/**
+ * Project linear poles `(trends_deg, plunges_deg)` onto a stereonet on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param trends_deg Borrowed array of `n` pole trend azimuths in degrees.
+ * @param plunges_deg Borrowed array of `n` pole plunge angles in degrees `[0, 90]`.
+ * @param n Number of linear poles.
+ * @param kind Optional borrowed NUL-terminated UTF-8 projection kind (`"schmidt"` or `"wulff"`).
+ * @param color Optional borrowed NUL-terminated UTF-8 marker color (`NULL`/empty uses theme cycle).
+ * @param marker_size Marker area in square points (`<= 0.0` uses default).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_stereonet_poles(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1158,6 +1600,16 @@ int32_t plotato_add_stereonet_poles(
 /**
  * Project a stereonet small circle around `(trend_deg, plunge_deg)` with half-angle
  * `half_angle_deg` onto `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param trend_deg Cone axis trend azimuth in degrees.
+ * @param plunge_deg Cone axis plunge angle in degrees.
+ * @param half_angle_deg Small-circle cone half-angle in degrees.
+ * @param kind Optional borrowed NUL-terminated UTF-8 projection kind (`"schmidt"` or `"wulff"`).
+ * @param color Optional borrowed NUL-terminated UTF-8 stroke color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_stereonet_small_circle(
     PlotatoFigure *fig,
@@ -1173,7 +1625,17 @@ int32_t plotato_add_stereonet_small_circle(
 /**
  * Draw a cubic EBSD Inverse Pole Figure (IPF) standard triangle `[001]-[101]-[111]` on `ax_idx`.
  *
- * `dirs_xyz` is a flat array of length `3 * n` (`[x0, y0, z0, ...]`). `labels` may be `NULL`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param dirs_xyz Borrowed flat array of `3 * n` crystal direction vectors `[x0, y0, z0, ...]`.
+ * @param n Number of crystal orientations.
+ * @param kind Optional borrowed NUL-terminated UTF-8 projection kind (`"schmidt"` or `"wulff"`).
+ * @param show_grid Non-zero to draw angular interior gridlines in the IPF triangle.
+ * @param color_by_ipf Non-zero to shade each orientation using standard IPF RGB symmetry coloring.
+ * @param color Optional borrowed NUL-terminated UTF-8 uniform fallback color when `color_by_ipf == 0`.
+ * @param marker_size Marker area in square points (`<= 0.0` uses default).
+ * @param labels Optional borrowed array of `n` nullable UTF-8 point annotations (`NULL` omits labels).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_ipf_triangle(
     PlotatoFigure *fig,
@@ -1188,7 +1650,15 @@ int32_t plotato_add_ipf_triangle(
     const char *const *labels
 );
 
-/** Configure an RF/microwave Smith Chart grid on `ax_idx`. */
+/**
+ * Configure an RF/microwave Smith Chart grid on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param show_admittance Non-zero to overlay constant-conductance/susceptance admittance circles.
+ * @param show_vswr_circles Non-zero to overlay concentric constant-VSWR circles.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_smith_grid(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1196,7 +1666,20 @@ int32_t plotato_add_smith_grid(
     int32_t show_vswr_circles
 );
 
-/** Plot complex impedance `(z_real, z_imag)` normalized by `z0` onto a Smith Chart on `ax_idx`. */
+/**
+ * Plot complex impedance `(z_real, z_imag)` normalized by `z0` onto a Smith Chart on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param z_real Borrowed array of `n` resistance components in Ohms.
+ * @param z_imag Borrowed array of `n` reactance components in Ohms.
+ * @param n Number of impedance samples.
+ * @param z0 Characteristic reference impedance in Ohms (typically `50.0`).
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Trace stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_smith_impedance(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1212,7 +1695,13 @@ int32_t plotato_add_smith_impedance(
 /**
  * Configure a Skew-T Log-P atmospheric sounding grid on `ax_idx`.
  *
- * Pass `NaN` or `<= 0.0` for `p_top`/`p_bottom` or `NaN` for `tmin`/`tmax` for defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param p_top Upper pressure bound in hPa (`<= 0.0` or `NaN` uses default `100.0`).
+ * @param p_bottom Surface pressure bound in hPa (`<= 0.0` or `NaN` uses default `1050.0`).
+ * @param tmin Minimum surface temperature in degrees Celsius (`NaN` uses default `-40.0`).
+ * @param tmax Maximum surface temperature in degrees Celsius (`NaN` uses default `40.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_skewt_grid(
     PlotatoFigure *fig,
@@ -1226,7 +1715,15 @@ int32_t plotato_add_skewt_grid(
 /**
  * Plot an atmospheric Skew-T Log-P sounding `(pressure_hpa, temp_c, dewpoint_c)` on `ax_idx`.
  *
- * `dewpoint_c` may be `NULL` to omit the dewpoint profile.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param pressure_hpa Borrowed array of `n` atmospheric pressure levels in hPa.
+ * @param temp_c Borrowed array of `n` environmental air temperatures in degrees Celsius.
+ * @param dewpoint_c Optional borrowed array of `n` dewpoint temperatures in degrees Celsius (`NULL` omits dewpoint).
+ * @param n Number of sounding levels.
+ * @param show_parcel Non-zero to trace the lifted surface parcel profile.
+ * @param shade_cape_cin Non-zero to shade positive CAPE and negative CIN buoyancy regions.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_skewt_sounding(
     PlotatoFigure *fig,
@@ -1242,7 +1739,12 @@ int32_t plotato_add_skewt_sounding(
 /**
  * Configure a Poincare hyperbolic disk grid on `ax_idx`.
  *
- * Pass `tiling_p == 0 || tiling_q == 0` to omit hyperbolic `{p, q}` tessellation edges.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param show_rings Non-zero to draw concentric hyperbolic-distance rings.
+ * @param tiling_p Schlafli polygon sides `p` for hyperbolic `{p, q}` tessellation (`0` disables tiling).
+ * @param tiling_q Schlafli vertex degree `q` for hyperbolic `{p, q}` tessellation (`0` disables tiling).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_poincare_grid(
     PlotatoFigure *fig,
@@ -1255,7 +1757,15 @@ int32_t plotato_add_poincare_grid(
 /**
  * Plot hyperbolic geodesic arcs between point pairs in the Poincare unit disk on `ax_idx`.
  *
- * `edges_xy` is a flat array of length `4 * n_edges` (`[x0, y0, x1, y1, ...]`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param edges_xy Borrowed flat array of `4 * n_edges` endpoint coordinates `[x0, y0, x1, y1, ...]` inside the unit disk.
+ * @param n_edges Number of geodesic edges.
+ * @param color Optional borrowed NUL-terminated UTF-8 stroke color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param alpha Edge opacity in `(0.0, 1.0]` (`<= 0.0` defaults to `1.0`).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_poincare_geodesics(
     PlotatoFigure *fig,
@@ -1268,7 +1778,21 @@ int32_t plotato_add_poincare_geodesics(
     const char *label
 );
 
-/** Plot nodes `(x, y)` and optional labels in the Poincare unit disk on `ax_idx`. */
+/**
+ * Plot nodes `(x, y)` and optional labels in the Poincare unit disk on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` x-coordinates inside the unit disk.
+ * @param y Borrowed array of `n` y-coordinates inside the unit disk.
+ * @param n Number of nodes.
+ * @param labels Optional borrowed array of `n` nullable UTF-8 node labels (`NULL` omits labels).
+ * @param color Optional borrowed NUL-terminated UTF-8 marker color (`NULL`/empty uses theme cycle).
+ * @param marker_size Base marker area in square points (`<= 0.0` uses default).
+ * @param scale_by_conformal Non-zero to scale node sizes by the hyperbolic conformal factor `(1 - r^2)`.
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_poincare_nodes(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1282,7 +1806,19 @@ int32_t plotato_add_poincare_nodes(
     const char *label
 );
 
-/** Configure a 3D projected quaternary tetrahedron composition frame on `ax_idx`. */
+/**
+ * Configure a 3D projected quaternary tetrahedron composition frame on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param azim_deg Viewing azimuth angle in degrees (`NaN` uses default).
+ * @param elev_deg Viewing elevation angle in degrees (`NaN` uses default).
+ * @param label_a Optional borrowed NUL-terminated UTF-8 label for vertex A (`NULL`/empty defaults to `"A"`).
+ * @param label_b Optional borrowed NUL-terminated UTF-8 label for vertex B (`NULL`/empty defaults to `"B"`).
+ * @param label_c Optional borrowed NUL-terminated UTF-8 label for vertex C (`NULL`/empty defaults to `"C"`).
+ * @param label_d Optional borrowed NUL-terminated UTF-8 label for vertex D (`NULL`/empty defaults to `"D"`).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_quaternary_frame(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1294,7 +1830,23 @@ int32_t plotato_add_quaternary_frame(
     const char *label_d
 );
 
-/** Add depth-sorted 3D scatter points `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`. */
+/**
+ * Add depth-sorted 3D scatter points `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param a Borrowed array of `n` component-A fractions.
+ * @param b Borrowed array of `n` component-B fractions.
+ * @param c Borrowed array of `n` component-C fractions.
+ * @param d Borrowed array of `n` component-D fractions.
+ * @param n Number of quaternary points.
+ * @param azim_deg Viewing azimuth angle in degrees (`NaN` uses default).
+ * @param elev_deg Viewing elevation angle in degrees (`NaN` uses default).
+ * @param color Optional borrowed NUL-terminated UTF-8 marker color (`NULL`/empty uses theme cycle).
+ * @param marker_size Marker area in square points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_quaternary_scatter(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1310,7 +1862,23 @@ int32_t plotato_add_quaternary_scatter(
     const char *label
 );
 
-/** Plot a projected 3D path `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`. */
+/**
+ * Plot a projected 3D path `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param a Borrowed array of `n` component-A fractions.
+ * @param b Borrowed array of `n` component-B fractions.
+ * @param c Borrowed array of `n` component-C fractions.
+ * @param d Borrowed array of `n` component-D fractions.
+ * @param n Number of trajectory vertices.
+ * @param azim_deg Viewing azimuth angle in degrees (`NaN` uses default).
+ * @param elev_deg Viewing elevation angle in degrees (`NaN` uses default).
+ * @param color Optional borrowed NUL-terminated UTF-8 line color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_quaternary_line(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1329,6 +1897,16 @@ int32_t plotato_add_quaternary_line(
 /**
  * Configure `n` subplots (`axes_ids`) as a broken/split-scale X (`is_y == 0`) or Y (`is_y != 0`)
  * axis over segments `[seg_lo[i], seg_hi[i]]`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_ids Borrowed array of `n` (`>= 2`) zero-based subplot IDs forming the split axis.
+ * @param seg_lo Borrowed array of `n` lower segment bounds.
+ * @param seg_hi Borrowed array of `n` upper segment bounds.
+ * @param n Number of axis segments (`>= 2`).
+ * @param is_y Non-zero for a broken vertical (Y) axis; `0` for a broken horizontal (X) axis.
+ * @param diagonal_slash_size Break-mark diagonal slash size in points (`<= 0.0` uses default).
+ * @param apply_ratios Non-zero to proportionally scale subplot width/height ratios to segment spans.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_configure_broken_axes(
     PlotatoFigure *fig,
@@ -1341,14 +1919,35 @@ int32_t plotato_configure_broken_axes(
     int32_t apply_ratios
 );
 
-/** Plot a reaction coordinate / Jablonski energy-level diagram from a JSON specification on `ax_idx`. */
+/**
+ * Plot a reaction coordinate / Jablonski energy-level diagram from a JSON specification on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding pathways and config.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_energy_diagram(
     PlotatoFigure *fig,
     uint32_t ax_idx,
     const char *spec_json
 );
 
-/** Plot a 1D NMR spectrum `(ppm, intensity)` on `ax_idx`. */
+/**
+ * Plot a 1D NMR spectrum `(ppm, intensity)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param ppm Borrowed array of `n` chemical shift values in ppm.
+ * @param intensity Borrowed array of `n` spectral intensity values.
+ * @param n Number of spectral points.
+ * @param invert_x Non-zero to invert the chemical shift axis (IUPAC convention).
+ * @param auto_pick_peaks Non-zero to detect and annotate major peaks automatically.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_nmr_spectrum(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1362,7 +1961,21 @@ int32_t plotato_add_nmr_spectrum(
     const char *label
 );
 
-/** Plot an infrared spectrum `(wavenumber_cm1, response)` on `ax_idx`. */
+/**
+ * Plot an infrared spectrum `(wavenumber_cm1, response)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param wavenumber_cm1 Borrowed array of `n` wavenumber values in cm^-1.
+ * @param response Borrowed array of `n` transmittance (%) or absorbance values.
+ * @param n Number of spectral points.
+ * @param transmittance Non-zero if `response` is percent transmittance; `0` for absorbance.
+ * @param show_bands Non-zero to shade diagnostic functional-group wavenumber bands.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_ir_spectrum(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1376,7 +1989,24 @@ int32_t plotato_add_ir_spectrum(
     const char *label
 );
 
-/** Plot a head-to-tail mass-spectrometry mirror plot on `ax_idx`. */
+/**
+ * Plot a head-to-tail mass-spectrometry mirror plot on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param query_mz Borrowed array of `n_query` query m/z peak positions.
+ * @param query_int Borrowed array of `n_query` query peak intensities.
+ * @param n_query Number of query spectrum peaks.
+ * @param ref_mz Borrowed array of `n_ref` reference library m/z peak positions.
+ * @param ref_int Borrowed array of `n_ref` reference peak intensities.
+ * @param n_ref Number of reference spectrum peaks.
+ * @param mz_tolerance Mass matching tolerance in Da (`<= 0.0` uses default).
+ * @param show_cosine_badge Non-zero to display the computed cosine similarity score badge.
+ * @param show_peak_labels Non-zero to label prominent matched m/z peaks.
+ * @param query_label Optional borrowed NUL-terminated UTF-8 legend label for the top query spectrum.
+ * @param ref_label Optional borrowed NUL-terminated UTF-8 legend label for the inverted reference spectrum.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_ms_mirror(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1393,7 +2023,21 @@ int32_t plotato_add_ms_mirror(
     const char *ref_label
 );
 
-/** Plot a cyclic voltammogram `(potential, current)` on `ax_idx`. */
+/**
+ * Plot a cyclic voltammogram `(potential, current)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param potential Borrowed array of `n` electrode potential values in V.
+ * @param current Borrowed array of `n` measured current values.
+ * @param n Number of samples.
+ * @param iupac Non-zero for IUPAC sign/axis convention; `0` for US polarographic convention.
+ * @param detect_peaks Non-zero to automatically detect and annotate anodic/cathodic peaks.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_cyclic_voltammetry(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1407,7 +2051,20 @@ int32_t plotato_add_cyclic_voltammetry(
     const char *label
 );
 
-/** Plot an EIS Nyquist impedance curve `(z_real, z_imag)` on `ax_idx`. */
+/**
+ * Plot an EIS Nyquist impedance curve `(z_real, z_imag)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param z_real Borrowed array of `n` real impedance values `Z'` in Ohms.
+ * @param z_imag Borrowed array of `n` imaginary impedance values `Z''` in Ohms.
+ * @param n Number of frequency points.
+ * @param fit_randles Non-zero to overlay a fitted Randles equivalent-circuit semicircle.
+ * @param color Optional borrowed NUL-terminated UTF-8 marker/line color (`NULL`/empty uses theme cycle).
+ * @param marker_size Marker area in square points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_nyquist(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1420,7 +2077,20 @@ int32_t plotato_add_nyquist(
     const char *label
 );
 
-/** Plot EIS Bode magnitude (`|Z|` vs frequency) on `ax_idx`. */
+/**
+ * Plot EIS Bode magnitude (`|Z|` vs frequency) on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param frequencies Borrowed array of `n` strictly positive excitation frequencies in Hz.
+ * @param z_real Borrowed array of `n` real impedance values `Z'` in Ohms.
+ * @param z_imag Borrowed array of `n` imaginary impedance values `Z''` in Ohms.
+ * @param n Number of frequency points.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_bode_magnitude(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1433,7 +2103,22 @@ int32_t plotato_add_bode_magnitude(
     const char *label
 );
 
-/** Plot EIS Bode phase angle (`phase` vs frequency) on `ax_idx`. */
+/**
+ * Plot EIS Bode phase angle (`phase` vs frequency) on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param frequencies Borrowed array of `n` strictly positive excitation frequencies in Hz.
+ * @param z_real Borrowed array of `n` real impedance values `Z'` in Ohms.
+ * @param z_imag Borrowed array of `n` imaginary impedance values `Z''` in Ohms.
+ * @param n Number of frequency points.
+ * @param negate_phase Non-zero to plot `-phase` (positive capacitive phase convention).
+ * @param show_45deg_line Non-zero to draw a 45-degree reference horizontal guide line.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` uses theme default).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_bode_phase(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1448,7 +2133,21 @@ int32_t plotato_add_bode_phase(
     const char *label
 );
 
-/** Plot an Arrhenius kinetics regression `(temperatures_k, rate_constants)` on `ax_idx`. */
+/**
+ * Plot an Arrhenius kinetics regression `(temperatures_k, rate_constants)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param temperatures_k Borrowed array of `n` strictly positive temperatures in Kelvin.
+ * @param rate_constants Borrowed array of `n` strictly positive reaction rate constants `k`.
+ * @param n Number of kinetics observations.
+ * @param log10_mode Non-zero to plot `log10(k)` instead of `ln(k)`.
+ * @param show_confidence_band Non-zero to draw the 95% OLS regression confidence band.
+ * @param show_celsius_top Non-zero to add a secondary top Celsius temperature axis.
+ * @param color Optional borrowed NUL-terminated UTF-8 trace color (`NULL`/empty uses theme cycle).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_arrhenius(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1462,7 +2161,20 @@ int32_t plotato_add_arrhenius(
     const char *label
 );
 
-/** Plot a binary isothermal tie-line with lever-rule phase brackets on `ax_idx`. */
+/**
+ * Plot a binary isothermal tie-line with lever-rule phase brackets on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x_alpha Composition of the alpha phase boundary.
+ * @param x_beta Composition of the beta phase boundary.
+ * @param temperature Isothermal temperature coordinate of the tie-line.
+ * @param x0 Overall alloy composition between `x_alpha` and `x_beta`.
+ * @param alpha_name Optional borrowed NUL-terminated UTF-8 label for the alpha phase (`NULL`/empty uses default).
+ * @param beta_name Optional borrowed NUL-terminated UTF-8 label for the beta phase (`NULL`/empty uses default).
+ * @param show_brackets Non-zero to draw annotated lever-rule fraction brackets.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_tie_line(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1479,7 +2191,14 @@ int32_t plotato_add_tie_line(
  * Render a built-in 2D skeletal chemical structure (`"water"`, `"benzene"`, `"caffeine"`,
  * or `"aspirin"`) onto `ax_idx`.
  *
- * Pass `width <= 0.0` or `NaN` for direct full-axes layout.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param name Borrowed non-NULL NUL-terminated UTF-8 preset molecule name.
+ * @param x Inset anchor x-coordinate (ignored when `width <= 0.0` or `NaN`).
+ * @param y Inset anchor y-coordinate (ignored when `width <= 0.0` or `NaN`).
+ * @param width Inset box width (`<= 0.0` or `NaN` lays out across the full axes).
+ * @param height Inset box height (`<= 0.0` or `NaN` matches `width` or full axes).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_molecule2d_preset(
     PlotatoFigure *fig,
@@ -1491,7 +2210,15 @@ int32_t plotato_add_molecule2d_preset(
     double height
 );
 
-/** Compute two-sample Welch's t-test two-sided p-value (returns `NaN` if invalid/insufficient). */
+/**
+ * Compute two-sample Welch's t-test two-sided p-value.
+ *
+ * @param a Borrowed array of `na` finite sample values for group A.
+ * @param na Number of observations in group A (`>= 2`).
+ * @param b Borrowed array of `nb` finite sample values for group B.
+ * @param nb Number of observations in group B (`>= 2`).
+ * @return Two-sided Welch's t-test p-value in `[0.0, 1.0]`, or `NaN` on invalid/insufficient input.
+ */
 double plotato_welch_ttest_pvalue(
     const double *a,
     size_t na,
@@ -1499,7 +2226,15 @@ double plotato_welch_ttest_pvalue(
     size_t nb
 );
 
-/** Compute two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value (returns `NaN` if invalid/insufficient). */
+/**
+ * Compute two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value.
+ *
+ * @param a Borrowed array of `na` finite sample values for group A.
+ * @param na Number of observations in group A (`>= 1`).
+ * @param b Borrowed array of `nb` finite sample values for group B.
+ * @param nb Number of observations in group B (`>= 1`).
+ * @return Two-sided Mann-Whitney U p-value in `[0.0, 1.0]`, or `NaN` on invalid/insufficient input.
+ */
 double plotato_mann_whitney_u_pvalue(
     const double *a,
     size_t na,
@@ -1510,7 +2245,14 @@ double plotato_mann_whitney_u_pvalue(
 /**
  * Add a statistical significance bracket spanning `[x1, x2]` on `ax_idx`.
  *
- * Pass `NaN` for `y` to auto-stack above plotted data; pass `NaN` for `pvalue` to use `label`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x1 Left x-coordinate of the significance bracket.
+ * @param x2 Right x-coordinate of the significance bracket.
+ * @param y Vertical placement in data coordinates (`NaN` auto-stacks above plotted data).
+ * @param label Optional borrowed NUL-terminated UTF-8 annotation string used when `pvalue` is `NaN`.
+ * @param pvalue Optional p-value formatted as significance stars/text (`NaN` falls back to `label`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_stat_bracket(
     PlotatoFigure *fig,
@@ -1525,6 +2267,14 @@ int32_t plotato_add_stat_bracket(
 /**
  * Compute hierarchical clustering leaf order (0-based indices of length `n_rows`)
  * for a row-major `(n_rows x n_cols)` matrix `data`.
+ *
+ * @param data Borrowed row-major array of `n_rows * n_cols` feature values.
+ * @param n_rows Number of observations (rows) to cluster.
+ * @param n_cols Number of features (columns) per observation.
+ * @param metric Optional borrowed NUL-terminated UTF-8 distance metric (`"euclidean"`, `"manhattan"`, `"cosine"`, `"correlation"`; `NULL`/empty defaults to `"euclidean"`).
+ * @param method Optional borrowed NUL-terminated UTF-8 linkage method (`"average"`, `"single"`, `"complete"`, `"ward"`; `NULL`/empty defaults to `"average"`).
+ * @param leaf_order_out Non-NULL caller-allocated output buffer of length `n_rows` receiving 0-based leaf indices.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_hierarchical_cluster_order(
     const double *data,
@@ -1538,7 +2288,18 @@ int32_t plotato_hierarchical_cluster_order(
 /**
  * Cluster rows of a row-major `(n_rows x n_cols)` matrix and render a dendrogram on `ax_idx`.
  *
- * If `leaf_order_out` is non-NULL, writes the `n_rows` 0-based leaf indices into it.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param data Borrowed row-major array of `n_rows * n_cols` feature values.
+ * @param n_rows Number of observations (rows).
+ * @param n_cols Number of features (columns).
+ * @param metric Optional borrowed NUL-terminated UTF-8 distance metric (`NULL`/empty defaults to `"euclidean"`).
+ * @param method Optional borrowed NUL-terminated UTF-8 linkage method (`NULL`/empty defaults to `"average"`).
+ * @param orientation Optional borrowed NUL-terminated UTF-8 tree direction (`"top"`, `"bottom"`, `"left"`, `"right"`; `NULL`/empty defaults to `"top"`).
+ * @param color Optional borrowed NUL-terminated UTF-8 branch stroke color (`NULL`/empty uses theme foreground).
+ * @param linewidth Branch stroke width in points (`<= 0.0` uses theme default).
+ * @param leaf_order_out Optional caller-allocated output buffer of length `n_rows` receiving 0-based leaf order (`NULL` to omit).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_dendrogram(
     PlotatoFigure *fig,
@@ -1554,7 +2315,22 @@ int32_t plotato_add_dendrogram(
     size_t *leaf_order_out
 );
 
-/** Plot Kaplan-Meier survival curves for `n_groups` concatenated in `(times, events)` on `ax_idx`. */
+/**
+ * Plot Kaplan-Meier survival curves for `n_groups` concatenated in `(times, events)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param times Borrowed flat array of `sum(group_lens)` event/censoring times.
+ * @param events Borrowed flat array of `sum(group_lens)` event indicators (`!= 0` observed event, `0` right-censored).
+ * @param group_lens Borrowed array of `n_groups` cohort sizes.
+ * @param group_labels Optional borrowed array of `n_groups` nullable UTF-8 cohort names (`NULL` uses defaults).
+ * @param n_groups Number of survival cohorts.
+ * @param show_ci Non-zero to shade Greenwood confidence intervals around each survival curve.
+ * @param show_censors Non-zero to draw tick marks at right-censored times.
+ * @param show_median Non-zero to mark median survival time (`S(t) = 0.5`).
+ * @param show_pvalue Non-zero to annotate the log-rank test p-value when `n_groups >= 2`.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_kaplan_meier(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1572,7 +2348,15 @@ int32_t plotato_add_kaplan_meier(
 /**
  * Populate a number-at-risk table aligned to `eval_times` on `ax_idx`.
  *
- * `counts` is a row-major `(n_groups x n_times)` array. `colors` may be `NULL`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param group_names Borrowed array of `n_groups` non-NULL UTF-8 cohort names.
+ * @param n_groups Number of rows (cohorts) in the risk table.
+ * @param eval_times Borrowed array of `n_times` time ticks matching the survival axis.
+ * @param n_times Number of evaluation time columns.
+ * @param counts Borrowed row-major `n_groups * n_times` array of subjects at risk.
+ * @param colors Optional borrowed array of `n_groups` nullable UTF-8 row label colors (`NULL` uses theme cycle).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_risk_table(
     PlotatoFigure *fig,
@@ -1585,7 +2369,20 @@ int32_t plotato_add_risk_table(
     const char *const *colors
 );
 
-/** Fit and plot 4-parameter logistic (4PL) Hill dose-response curves for `n_groups` on `ax_idx`. */
+/**
+ * Fit and plot 4-parameter logistic (4PL) Hill dose-response curves for `n_groups` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param doses Borrowed flat array of `sum(group_lens)` strictly positive concentrations/doses.
+ * @param responses Borrowed flat array of `sum(group_lens)` measured assay responses.
+ * @param group_lens Borrowed array of `n_groups` sample counts per compound/cohort.
+ * @param group_labels Optional borrowed array of `n_groups` nullable UTF-8 legend labels (`NULL` uses defaults).
+ * @param n_groups Number of dose-response groups.
+ * @param show_ic50 Non-zero to draw vertical IC50/EC50 drop lines and annotations.
+ * @param show_replicates Non-zero to plot individual replicate data points alongside fitted curves.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_dose_response(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1601,7 +2398,15 @@ int32_t plotato_add_dose_response(
 /**
  * Plot a GWAS Manhattan plot (`chroms`, `positions`, `pvalues`) on `ax_idx`.
  *
- * Pass `NaN` or `<= 0.0` for thresholds to use defaults (`5e-8`, `1e-5`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param chroms Borrowed array of `n` non-NULL UTF-8 chromosome names (e.g. `"1"`, `"X"`).
+ * @param positions Borrowed array of `n` base-pair genomic positions.
+ * @param pvalues Borrowed array of `n` variant association p-values in `(0, 1]`.
+ * @param n Number of genetic variants.
+ * @param genome_wide_p Genome-wide significance p-value threshold (`<= 0.0` or `NaN` defaults to `5e-8`).
+ * @param suggestive_p Suggestive significance p-value threshold (`<= 0.0` or `NaN` defaults to `1e-5`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_manhattan(
     PlotatoFigure *fig,
@@ -1614,7 +2419,27 @@ int32_t plotato_add_manhattan(
     double suggestive_p
 );
 
-/** Plot a mirrored two-trait GWAS Miami plot on `ax_idx`. */
+/**
+ * Plot a mirrored two-trait GWAS Miami plot on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param chroms_top Borrowed array of `n_top` non-NULL UTF-8 chromosome names for the upper trait.
+ * @param pos_top Borrowed array of `n_top` base-pair positions for the upper trait.
+ * @param p_top Borrowed array of `n_top` p-values for the upper trait.
+ * @param labels_top Optional borrowed array of `n_top` nullable UTF-8 variant callouts (`NULL` omits labels).
+ * @param n_top Number of variants in the upper trait.
+ * @param chroms_bottom Borrowed array of `n_bottom` non-NULL UTF-8 chromosome names for the lower trait.
+ * @param pos_bottom Borrowed array of `n_bottom` base-pair positions for the lower trait.
+ * @param p_bottom Borrowed array of `n_bottom` p-values for the lower trait.
+ * @param labels_bottom Optional borrowed array of `n_bottom` nullable UTF-8 variant callouts (`NULL` omits labels).
+ * @param n_bottom Number of variants in the lower trait.
+ * @param genome_wide_p Genome-wide significance threshold (`<= 0.0` or `NaN` defaults to `5e-8`).
+ * @param suggestive_p Suggestive significance threshold (`<= 0.0` or `NaN` defaults to `1e-5`).
+ * @param top_label Optional borrowed NUL-terminated UTF-8 label for the upper trait panel.
+ * @param bottom_label Optional borrowed NUL-terminated UTF-8 label for the lower trait panel.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_miami(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1637,7 +2462,22 @@ int32_t plotato_add_miami(
 /**
  * Plot an scRNA-seq marker dot plot on `ax_idx`.
  *
- * `pct_expressed` and `mean_expr` are row-major `(n_groups x n_genes)` arrays.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param groups Borrowed array of `n_groups` non-NULL UTF-8 cell-type/cluster names.
+ * @param n_groups Number of cell groups (rows).
+ * @param genes Borrowed array of `n_genes` non-NULL UTF-8 marker gene symbols.
+ * @param n_genes Number of marker genes (columns).
+ * @param pct_expressed Borrowed row-major `n_groups * n_genes` array of expressing cell percentages (`0..100` or `0..1`).
+ * @param mean_expr Borrowed row-major `n_groups * n_genes` array of mean expression values mapped to dot color.
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL`/empty uses default).
+ * @param vmin Lower color-scale bound (`NaN` auto-scales from finite expression values).
+ * @param vmax Upper color-scale bound (`NaN` auto-scales from finite expression values).
+ * @param min_dot_size Minimum marker area in square points (`<= 0.0` or `NaN` uses default).
+ * @param max_dot_size Maximum marker area in square points (`<= 0.0` or `NaN` uses default).
+ * @param show_grid Non-zero to draw subtle cell-by-gene guide gridlines.
+ * @param gene_label_rotation Rotation angle in degrees for x-axis gene labels (`NaN` uses default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_scrna_dotplot(
     PlotatoFigure *fig,
@@ -1657,7 +2497,21 @@ int32_t plotato_add_scrna_dotplot(
     double gene_label_rotation
 );
 
-/** Plot the intersection-size bar panel of an UpSet diagram on `ax_idx`. */
+/**
+ * Plot the intersection-size bar panel of an UpSet diagram on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index for the vertical intersection bar chart.
+ * @param set_names Borrowed array of `n_sets` non-NULL UTF-8 set names (`1..=64`).
+ * @param n_sets Number of sets.
+ * @param masks Borrowed array of `n_items` bitmasks encoding each item's set memberships.
+ * @param n_items Number of items.
+ * @param sort_by Optional borrowed NUL-terminated UTF-8 sort order (`"freq"` or `"degree"`; `NULL`/empty defaults to `"freq"`).
+ * @param min_count Minimum intersection cardinality required for display (`0` includes all non-empty intersections).
+ * @param max_intersections Maximum number of intersection columns to display (`0` shows all).
+ * @param show_counts Non-zero to print numeric intersection counts above bars.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_upset_bars(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1671,7 +2525,21 @@ int32_t plotato_add_upset_bars(
     int32_t show_counts
 );
 
-/** Plot the membership dot-matrix panel of an UpSet diagram on `ax_idx`. */
+/**
+ * Plot the membership dot-matrix panel of an UpSet diagram on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index for the set-membership dot matrix.
+ * @param set_names Borrowed array of `n_sets` non-NULL UTF-8 set names (`1..=64`).
+ * @param n_sets Number of sets.
+ * @param masks Borrowed array of `n_items` bitmasks encoding each item's set memberships.
+ * @param n_items Number of items.
+ * @param sort_by Optional borrowed NUL-terminated UTF-8 sort order (`"freq"` or `"degree"`; `NULL`/empty defaults to `"freq"`).
+ * @param min_count Minimum intersection cardinality required for display.
+ * @param max_intersections Maximum number of intersection columns to display (`0` shows all).
+ * @param show_counts Non-zero to match the count-annotation option of the companion bar panel.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_upset_matrix(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1685,7 +2553,21 @@ int32_t plotato_add_upset_matrix(
     int32_t show_counts
 );
 
-/** Plot the horizontal per-set totals panel of an UpSet diagram on `ax_idx`. */
+/**
+ * Plot the horizontal per-set totals panel of an UpSet diagram on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index for the horizontal set-size bar panel.
+ * @param set_names Borrowed array of `n_sets` non-NULL UTF-8 set names (`1..=64`).
+ * @param n_sets Number of sets.
+ * @param masks Borrowed array of `n_items` bitmasks encoding each item's set memberships.
+ * @param n_items Number of items.
+ * @param sort_by Optional borrowed NUL-terminated UTF-8 sort order (`"freq"` or `"degree"`; `NULL`/empty defaults to `"freq"`).
+ * @param min_count Minimum intersection cardinality filter.
+ * @param max_intersections Maximum number of intersection columns (`0` shows all).
+ * @param show_counts Non-zero to print per-set totals beside each horizontal bar.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_upset_set_sizes(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1699,7 +2581,23 @@ int32_t plotato_add_upset_set_sizes(
     int32_t show_counts
 );
 
-/** Populate all three UpSet panels across `(ax_bars, ax_matrix, ax_set_sizes)` in one call. */
+/**
+ * Populate all three UpSet panels across `(ax_bars, ax_matrix, ax_set_sizes)` in one call.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_bars Zero-based subplot index for the vertical intersection-size bars.
+ * @param ax_matrix Zero-based subplot index for the membership dot matrix.
+ * @param ax_set_sizes Zero-based subplot index for the horizontal per-set totals.
+ * @param set_names Borrowed array of `n_sets` non-NULL UTF-8 set names (`1..=64`).
+ * @param n_sets Number of sets.
+ * @param masks Borrowed array of `n_items` bitmasks encoding each item's set memberships.
+ * @param n_items Number of items.
+ * @param sort_by Optional borrowed NUL-terminated UTF-8 sort order (`"freq"` or `"degree"`; `NULL`/empty defaults to `"freq"`).
+ * @param min_count Minimum intersection cardinality filter.
+ * @param max_intersections Maximum number of intersection columns (`0` shows all).
+ * @param show_counts Non-zero to annotate numeric counts on bars.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_upset(
     PlotatoFigure *fig,
     uint32_t ax_bars,
@@ -1715,7 +2613,14 @@ int32_t plotato_add_upset(
     int32_t show_counts
 );
 
-/** Plot a gene structure / Sashimi exon-intron track from a JSON specification on `ax_idx`. */
+/**
+ * Plot a gene structure / Sashimi exon-intron track from a JSON specification on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding transcripts, exons, and splice junctions.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_gene_track(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1725,6 +2630,14 @@ int32_t plotato_add_gene_track(
 /**
  * Parse a Newick string and render a phylogenetic tree (`"rectangular"`, `"slanted"`,
  * or `"circular"`) onto `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param newick Borrowed non-NULL NUL-terminated UTF-8 Newick phylogeny string.
+ * @param layout Optional borrowed NUL-terminated UTF-8 layout (`"rectangular"`, `"slanted"`, or `"circular"`; `NULL`/empty defaults to `"rectangular"`).
+ * @param use_branch_lengths Non-zero to scale branch lengths from Newick weights; `0` for cladogram mode.
+ * @param show_support Non-zero to annotate internal node bootstrap/support values.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_phylo_tree(
     PlotatoFigure *fig,
@@ -1738,7 +2651,13 @@ int32_t plotato_add_phylo_tree(
 /**
  * Plot a Shannon sequence logo from a row-major `(n_positions x K)` PWM onto `ax_idx`.
  *
- * `alphabet` may be `"dna"`, `"rna"`, or `"protein"` (defaults to `"dna"`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param pwm Borrowed row-major array of `n_positions * K` symbol probabilities (`K = 4` for DNA/RNA, `K = 20` for protein).
+ * @param n_positions Number of motif columns.
+ * @param alphabet Optional borrowed NUL-terminated UTF-8 alphabet (`"dna"`, `"rna"`, or `"protein"`; `NULL`/empty defaults to `"dna"`).
+ * @param sample_size Optional sequence count for small-sample entropy correction (`0` disables correction).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_seqlogo(
     PlotatoFigure *fig,
@@ -1752,7 +2671,18 @@ int32_t plotato_add_seqlogo(
 /**
  * Plot an oncology RECIST waterfall chart of best tumor-size change on `ax_idx`.
  *
- * `responses` may be `NULL` (auto-inferred from `change_pct`) or an array of `n` strings.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param patient_ids Optional borrowed array of `n` nullable UTF-8 patient identifiers (`NULL` omits bar labels).
+ * @param change_pct Borrowed array of `n` best percent changes in target lesion sum.
+ * @param responses Optional borrowed array of `n` nullable UTF-8 RECIST categories (`"CR"`, `"PR"`, `"SD"`, `"PD"`; `NULL` auto-infers from `change_pct`).
+ * @param n Number of patients.
+ * @param sort_descending Non-zero to sort bars from highest growth to deepest shrinkage.
+ * @param pd_threshold Progressive disease percent threshold (`NaN` defaults to `+20.0`).
+ * @param pr_threshold Partial response percent threshold (`NaN` defaults to `-30.0`).
+ * @param show_thresholds Non-zero to draw horizontal dashed RECIST threshold guides.
+ * @param show_legend Non-zero to display the RECIST response category legend.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_waterfall(
     PlotatoFigure *fig,
@@ -1768,21 +2698,49 @@ int32_t plotato_add_waterfall(
     int32_t show_legend
 );
 
-/** Plot a clinical swimmer lane timeline from a JSON specification on `ax_idx`. */
+/**
+ * Plot a clinical swimmer lane timeline from a JSON specification on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding patient lanes, events, and styling.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_swimmer(
     PlotatoFigure *fig,
     uint32_t ax_idx,
     const char *spec_json
 );
 
-/** Plot a genomic OncoPrint alteration matrix from a JSON specification on `ax_idx`. */
+/**
+ * Plot a genomic OncoPrint alteration matrix from a JSON specification on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding genes, samples, and alteration glyphs.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_oncoprint(
     PlotatoFigure *fig,
     uint32_t ax_idx,
     const char *spec_json
 );
 
-/** Plot a protein backbone Ramachandran `(phi, psi)` torsion-angle diagram on `ax_idx`. */
+/**
+ * Plot a protein backbone Ramachandran `(phi, psi)` torsion-angle diagram on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param phi Borrowed array of `n` backbone phi dihedral angles in degrees `[-180, 180]`.
+ * @param psi Borrowed array of `n` backbone psi dihedral angles in degrees `[-180, 180]`.
+ * @param labels Optional borrowed array of `n` nullable UTF-8 residue labels (`NULL` omits labels).
+ * @param n Number of residues.
+ * @param show_crosshairs Non-zero to draw `phi = 0` and `psi = 0` origin crosshairs.
+ * @param show_region_labels Non-zero to label favored secondary-structure regions (`alpha`, `beta`, `L-alpha`).
+ * @param label_outliers Non-zero to annotate residues falling outside favored/allowed contours.
+ * @param show_legend Non-zero to display the contour/outlier classification legend.
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_ramachandran(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1799,6 +2757,11 @@ int32_t plotato_add_ramachandran(
 /**
  * Plot a circular Circos chromosome ideogram with tracks and synteny ribbons
  * from a JSON specification on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding chromosomes, tracks, and ribbons.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_circos_ideogram(
     PlotatoFigure *fig,
@@ -1806,7 +2769,27 @@ int32_t plotato_add_circos_ideogram(
     const char *spec_json
 );
 
-/** Plot flow cytometry events `(x, y)` with a polygon gate `(gate_x, gate_y)` on `ax_idx`. */
+/**
+ * Plot flow cytometry events `(x, y)` with a polygon gate `(gate_x, gate_y)` on `ax_idx`.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` horizontal channel intensities.
+ * @param y Borrowed array of `n` vertical channel intensities.
+ * @param n Number of cytometry events.
+ * @param gate_x Borrowed array of `n_gate` polygon gate vertex x-coordinates.
+ * @param gate_y Borrowed array of `n_gate` polygon gate vertex y-coordinates.
+ * @param n_gate Number of gate polygon vertices (`>= 3`).
+ * @param gate_name Optional borrowed NUL-terminated UTF-8 population gate label (`NULL`/empty uses default).
+ * @param plot_mode Optional borrowed NUL-terminated UTF-8 rendering mode (`"scatter"`, `"density"`, or `"contour"`; `NULL`/empty uses default).
+ * @param x_logicle Non-zero to apply a Logicle biexponential transform to the x-axis.
+ * @param y_logicle Non-zero to apply a Logicle biexponential transform to the y-axis.
+ * @param transform_gate_vertices Non-zero to apply active Logicle transforms to `(gate_x, gate_y)` before testing containment.
+ * @param show_counts Non-zero to annotate gated event count and percentage inside the gate.
+ * @param show_legend Non-zero to display the gate legend.
+ * @param gate_color Optional borrowed NUL-terminated UTF-8 gate outline color (`NULL`/empty uses theme accent).
+ * @return `0` on success, or `-1` on error.
+ */
 int32_t plotato_add_cytometry_gate(
     PlotatoFigure *fig,
     uint32_t ax_idx,
@@ -1832,7 +2815,12 @@ int32_t plotato_add_cytometry_gate(
  *
  * Sets exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height,
  * print DPI (`300.0`), and journal typography/stroke theme.
- * Pass `aspect == 0.0` or `NaN` to use the preset's default aspect scaled to the grid.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param name Borrowed non-NULL NUL-terminated UTF-8 journal preset name.
+ * @param columns Column width multiplier (e.g. `1.0` single-column, `1.5` intermediate, `2.0` full-width).
+ * @param aspect Height-to-width aspect ratio (`0.0` or `NaN` uses the preset's grid-scaled default).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_apply_journal_preset(
     PlotatoFigure *fig,
@@ -1845,9 +2833,27 @@ int32_t plotato_apply_journal_preset(
  * Place non-overlapping point labels `(x, y, labels)` on subplot `ax_idx` using
  * Plotato's deterministic bounding-box collision-avoidance solver.
  *
- * Pass `obstacle_x = NULL, obstacle_y = NULL, n_obstacles = 0` to automatically
- * collect obstacle points from existing series on `ax_idx`.
- * Pass negative or `NaN` numeric options (or `max_iter == 0`) to use defaults.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param x Borrowed array of `n` anchor x-coordinates in data space.
+ * @param y Borrowed array of `n` anchor y-coordinates in data space.
+ * @param labels Borrowed array of `n` non-NULL NUL-terminated UTF-8 label strings.
+ * @param n Number of labels to place.
+ * @param obstacle_x Optional borrowed array of `n_obstacles` additional obstacle x-coordinates (`NULL` collects obstacles from existing series).
+ * @param obstacle_y Optional borrowed array of `n_obstacles` additional obstacle y-coordinates (`NULL` with `n_obstacles == 0`).
+ * @param n_obstacles Number of custom obstacle points (`0` uses existing plotted series).
+ * @param pad_pt Minimum padding between label bounding boxes in points (`< 0.0` or `NaN` uses default).
+ * @param point_pad_pt Minimum clearance from anchor/obstacle points in points (`< 0.0` or `NaN` uses default).
+ * @param max_iter Maximum force-relaxation iterations (`0` uses default).
+ * @param draw_arrows Non-zero to draw leader lines from displaced labels to their anchor points.
+ * @param arrow_color Optional borrowed NUL-terminated UTF-8 leader line color (`NULL`/empty uses theme default).
+ * @param arrow_width Leader line stroke width in points (`<= 0.0` or `NaN` uses default).
+ * @param min_arrow_len_pt Minimum displacement in points before a leader line is drawn (`< 0.0` or `NaN` uses default).
+ * @param font_size Label font size in points (`<= 0.0` or `NaN` uses theme default).
+ * @param text_color Optional borrowed NUL-terminated UTF-8 label text color (`NULL`/empty uses theme ink).
+ * @param bold Non-zero to render labels in bold weight.
+ * @param clamp_to_box Non-zero to clamp displaced labels inside the axes frame.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_adjusted_labels(
     PlotatoFigure *fig,
@@ -1876,8 +2882,12 @@ int32_t plotato_add_adjusted_labels(
  * Compose `n` figures horizontally (`figs[0] | figs[1] | ...`), non-destructively.
  *
  * Any `NULL` entry in `figs` acts as an empty spacer cell.
- * Pass `width_ratios = NULL` for default proportional widths, or `n` finite
- * positive `double`s. Returns `NULL` on error.
+ *
+ * @param figs Borrowed array of `n` nullable pointers to input `PlotatoFigure` handles (not consumed).
+ * @param n Number of horizontal slots (`>= 1`).
+ * @param width_ratios Optional borrowed array of `n` finite positive width ratios (`NULL` uses proportional widths).
+ * @return Newly allocated composed `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on error.
  */
 PlotatoFigure *plotato_compose_h(
     const PlotatoFigure *const *figs,
@@ -1889,8 +2899,12 @@ PlotatoFigure *plotato_compose_h(
  * Compose `n` figures vertically (`figs[0] / figs[1] / ...`), non-destructively.
  *
  * Any `NULL` entry in `figs` acts as an empty spacer cell.
- * Pass `height_ratios = NULL` for default proportional heights, or `n` finite
- * positive `double`s. Returns `NULL` on error.
+ *
+ * @param figs Borrowed array of `n` nullable pointers to input `PlotatoFigure` handles (not consumed).
+ * @param n Number of vertical slots (`>= 1`).
+ * @param height_ratios Optional borrowed array of `n` finite positive height ratios (`NULL` uses proportional heights).
+ * @return Newly allocated composed `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on error.
  */
 PlotatoFigure *plotato_compose_v(
     const PlotatoFigure *const *figs,
@@ -1902,10 +2916,17 @@ PlotatoFigure *plotato_compose_v(
  * Compose an `nrows x ncols` row-major grid of figures non-destructively.
  *
  * Any `NULL` entry in `figs` acts as an empty spacer cell.
- * Pass `NULL` for optional `width_ratios` (`ncols` elements), `height_ratios`
- * (`nrows` elements), `abc_style` (e.g. `"(a)"`), `suptitle`, or
- * `collect_legends_side` (`"top"`, `"bottom"`, `"left"`, `"right"`).
- * Returns `NULL` on error.
+ *
+ * @param figs Borrowed row-major array of `nrows * ncols` nullable pointers to input `PlotatoFigure` handles (not consumed).
+ * @param nrows Number of composition rows (`>= 1`).
+ * @param ncols Number of composition columns (`>= 1`).
+ * @param width_ratios Optional borrowed array of `ncols` finite positive column width ratios (`NULL` for defaults).
+ * @param height_ratios Optional borrowed array of `nrows` finite positive row height ratios (`NULL` for defaults).
+ * @param abc_style Optional borrowed NUL-terminated UTF-8 automatic panel label template (e.g. `"(a)"`; `NULL` disables labels).
+ * @param suptitle Optional borrowed NUL-terminated UTF-8 super-title (`NULL` omits suptitle).
+ * @param collect_legends_side Optional borrowed NUL-terminated UTF-8 edge (`"top"`, `"bottom"`, `"left"`, `"right"`) collecting child legends (`NULL` leaves legends in place).
+ * @return Newly allocated composed `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on error.
  */
 PlotatoFigure *plotato_compose_grid(
     const PlotatoFigure *const *figs,
@@ -1920,7 +2941,12 @@ PlotatoFigure *plotato_compose_grid(
 
 /**
  * Return the 0-based axes ID covering 0-based grid cell `(row, col)` (including
- * spanning cells), or `-1` if `fig` is `NULL`, out of bounds, or an empty spacer.
+ * spanning cells).
+ *
+ * @param fig Borrowed figure handle (may be `NULL`).
+ * @param row Zero-based grid row index.
+ * @param col Zero-based grid column index.
+ * @return Zero-based axes ID covering `(row, col)`, or `-1` if `fig` is `NULL`, out of bounds, or an empty spacer cell.
  */
 int32_t plotato_figure_axes_at_cell(
     const PlotatoFigure *fig,
@@ -1931,8 +2957,21 @@ int32_t plotato_figure_axes_at_cell(
 /**
  * Aggregate and shade a 2D point cloud `(x, y)` (with optional `values`) onto subplot `axes_id`.
  *
- * Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
- * Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param x Borrowed array of `n` point x-coordinates.
+ * @param y Borrowed array of `n` point y-coordinates.
+ * @param values Optional borrowed array of `n` scalar weights aggregated per pixel (`NULL` counts points).
+ * @param n Number of points.
+ * @param nx Horizontal aggregation raster width in pixels (`0` defaults to `600`).
+ * @param ny Vertical aggregation raster height in pixels (`0` defaults to `400`).
+ * @param agg Optional borrowed NUL-terminated UTF-8 reduction (`"count"`, `"sum"`, `"mean"`, `"min"`, `"max"`, `"any"`; `NULL` defaults to `"count"`).
+ * @param how Optional borrowed NUL-terminated UTF-8 transfer function (`"eq_hist"`, `"log"`, `"cbrt"`, `"linear"`; `NULL` defaults to `"eq_hist"`).
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL` defaults to `"viridis"`).
+ * @param spread_px Fixed pixel dilation radius applied to sparse pixels (`0` disables fixed spreading).
+ * @param dynspread If `true`, adaptively dilates isolated pixels based on neighborhood density.
+ * @param alpha Shaded raster opacity in `(0.0, 1.0]` (`<= 0.0` or `NaN` defaults to `1.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_datashade_points(
     PlotatoFigure *fig,
@@ -1954,8 +2993,21 @@ int32_t plotato_add_datashade_points(
 /**
  * Aggregate and shade 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`) onto subplot `axes_id`.
  *
- * Pass `NULL` for `values`, `agg`, `how`, or `cmap` to use defaults (`count`, `eq_hist`, `viridis`).
- * Pass `0` for `nx` or `ny` to use default resolution (`600 x 400`).
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param x Borrowed array of `n` polyline vertex x-coordinates (`NaN`/`Inf` breaks line segments).
+ * @param y Borrowed array of `n` polyline vertex y-coordinates.
+ * @param values Optional borrowed array of `n` per-vertex scalar values (`NULL` counts rasterized hits).
+ * @param n Number of vertices.
+ * @param nx Horizontal aggregation raster width in pixels (`0` defaults to `600`).
+ * @param ny Vertical aggregation raster height in pixels (`0` defaults to `400`).
+ * @param agg Optional borrowed NUL-terminated UTF-8 reduction (`NULL` defaults to `"count"`).
+ * @param how Optional borrowed NUL-terminated UTF-8 transfer function (`NULL` defaults to `"eq_hist"`).
+ * @param cmap Optional borrowed NUL-terminated UTF-8 colormap name (`NULL` defaults to `"viridis"`).
+ * @param spread_px Fixed pixel dilation radius (`0` disables fixed spreading).
+ * @param dynspread If `true`, adaptively dilates sparse rasterized pixels.
+ * @param alpha Shaded raster opacity in `(0.0, 1.0]` (`<= 0.0` or `NaN` defaults to `1.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_datashade_lines(
     PlotatoFigure *fig,
@@ -1978,7 +3030,21 @@ int32_t plotato_add_datashade_lines(
  * Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
  * color strings (`colors[0..n_colors]`, e.g. `"red"`, `"#0082c8"`, `"C0"`) onto subplot `axes_id`.
  *
- * Pass `NULL` for `how` to use default `"eq_hist"`. Pass `0` for `nx` or `ny` to use `600 x 400`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param axes_id Zero-based target subplot index.
+ * @param x Borrowed array of `n` point x-coordinates.
+ * @param y Borrowed array of `n` point y-coordinates.
+ * @param categories Borrowed array of `n` zero-based category indices in `[0, n_colors)`.
+ * @param n Number of points.
+ * @param colors Borrowed array of `n_colors` non-NULL NUL-terminated UTF-8 color strings.
+ * @param n_colors Number of distinct category colors.
+ * @param nx Horizontal aggregation raster width in pixels (`0` defaults to `600`).
+ * @param ny Vertical aggregation raster height in pixels (`0` defaults to `400`).
+ * @param how Optional borrowed NUL-terminated UTF-8 transfer function (`NULL` defaults to `"eq_hist"`).
+ * @param spread_px Fixed pixel dilation radius (`0` disables fixed spreading).
+ * @param dynspread If `true`, adaptively dilates isolated pixels.
+ * @param alpha Shaded raster opacity in `(0.0, 1.0]` (`<= 0.0` or `NaN` defaults to `1.0`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_datashade_categorical(
     PlotatoFigure *fig,
@@ -1997,13 +3063,23 @@ int32_t plotato_add_datashade_categorical(
     double alpha
 );
 
-/** Render `fig` to publication vector SVG (UTF-8). */
+/**
+ * Render `fig` to publication vector SVG (UTF-8).
+ *
+ * @param fig Borrowed non-NULL figure handle.
+ * @return Owned `PlotatoBuffer` containing UTF-8 SVG text (NUL-terminated at `ptr[len]`,
+ *   release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
+ */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 
 /**
- * Render `fig` to RGBA8 PNG bytes at `dpi` via `wgpu`.
+ * Render `fig` to RGBA8 PNG bytes at `dpi` via the hardware GPU rasterizer
+ * (with automatic CPU fallback).
  *
- * Pass `dpi == 0.0` to use the figure's configured DPI.
+ * @param fig Borrowed non-NULL figure handle.
+ * @param dpi Output resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @return Owned `PlotatoBuffer` containing PNG bytes (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_png(const PlotatoFigure *fig, double dpi);
 
@@ -2011,17 +3087,23 @@ PlotatoBuffer plotato_render_png(const PlotatoFigure *fig, double dpi);
  * Render `fig` to RGBA8 PNG bytes at `dpi` via the pure-Rust CPU rasterizer,
  * without initializing a GPU context.
  *
- * Pass `dpi == 0.0` to use the figure's configured DPI.
+ * @param fig Borrowed non-NULL figure handle.
+ * @param dpi Output resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @return Owned `PlotatoBuffer` containing PNG bytes (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_png_cpu(const PlotatoFigure *fig, double dpi);
 
 /**
- * Render `fig` to publication lossless TIFF bytes at `dpi` via `wgpu` with automatic
- * fallback to the pure-Rust CPU rasterizer.
+ * Render `fig` to publication lossless TIFF bytes at `dpi` via the GPU rasterizer
+ * with automatic fallback to the pure-Rust CPU rasterizer.
  *
- * Pass `dpi == 0.0` to use the figure's configured DPI.
- * Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
- * Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+ * @param fig Borrowed non-NULL figure handle.
+ * @param dpi Output resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @param compression Optional borrowed NUL-terminated UTF-8 compression codec (`"lzw"`, `"deflate"`, or `"none"`; `NULL` defaults to `"lzw"`).
+ * @param include_alpha `false` for 3-channel RGB8 journal submission TIFFs; `true` for 4-channel RGBA8.
+ * @return Owned `PlotatoBuffer` containing TIFF bytes (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_tiff(
     const PlotatoFigure *fig,
@@ -2034,9 +3116,12 @@ PlotatoBuffer plotato_render_tiff(
  * Render `fig` to publication lossless TIFF bytes at `dpi` via the pure-Rust CPU
  * rasterizer, without initializing a GPU context.
  *
- * Pass `dpi == 0.0` to use the figure's configured DPI.
- * Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
- * Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+ * @param fig Borrowed non-NULL figure handle.
+ * @param dpi Output resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @param compression Optional borrowed NUL-terminated UTF-8 compression codec (`"lzw"`, `"deflate"`, or `"none"`; `NULL` defaults to `"lzw"`).
+ * @param include_alpha `false` for 3-channel RGB8 journal submission TIFFs; `true` for 4-channel RGBA8.
+ * @return Owned `PlotatoBuffer` containing TIFF bytes (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_tiff_cpu(
     const PlotatoFigure *fig,
@@ -2045,19 +3130,39 @@ PlotatoBuffer plotato_render_tiff_cpu(
     bool include_alpha
 );
 
-/** Render `fig` to publication vector PDF bytes. */
+/**
+ * Render `fig` to publication vector PDF bytes.
+ *
+ * @param fig Borrowed non-NULL figure handle.
+ * @return Owned `PlotatoBuffer` containing PDF bytes (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
+ */
 PlotatoBuffer plotato_render_pdf(const PlotatoFigure *fig);
 
-/** Render `fig` to a standalone interactive HTML5 document (UTF-8). */
+/**
+ * Render `fig` to a standalone interactive HTML5 document (UTF-8).
+ *
+ * @param fig Borrowed non-NULL figure handle.
+ * @return Owned `PlotatoBuffer` containing UTF-8 HTML5 text (NUL-terminated at `ptr[len]`,
+ *   release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
+ */
 PlotatoBuffer plotato_render_html(const PlotatoFigure *fig);
 
 /**
  * Render `fig` to a self-contained, collision-free embeddable HTML fragment
  * (UTF-8, without `<!doctype html>`/`<html>`/`<body>`).
+ *
+ * @param fig Borrowed non-NULL figure handle.
+ * @return Owned `PlotatoBuffer` containing a UTF-8 HTML fragment (NUL-terminated at `ptr[len]`,
+ *   release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_embed_html(const PlotatoFigure *fig);
 
-/** Release a `PlotatoBuffer` returned by Plotato. Safe no-op on empty/null buffers. */
+/**
+ * Release a `PlotatoBuffer` returned by Plotato. Safe no-op on empty/null buffers.
+ *
+ * @param buf Owned `PlotatoBuffer` previously returned by a Plotato function; invalid after return.
+ */
 void plotato_free_buffer(PlotatoBuffer buf);
 
 /** CVD type discriminators for `plotato_figure_to_cvd_png` and `plotato_simulate_cvd_rgb`. */
@@ -2070,9 +3175,12 @@ void plotato_free_buffer(PlotatoBuffer buf);
  * Lint `fig` with Plotato's pure-Rust publication & accessibility linter and return a
  * newly allocated NUL-terminated UTF-8 JSON `CheckReport`, or `NULL` on error.
  *
- * Pass `journal = NULL` for general publication checks.
- * Pass `min_font_pt == 0.0` or `NaN` to use the journal/default minimum font size.
- * Release with `plotato_string_free()`.
+ * @param fig Borrowed non-NULL figure handle to lint.
+ * @param journal Optional borrowed NUL-terminated UTF-8 journal preset name (`NULL` for general checks).
+ * @param check_cvd If `true`, evaluate color-vision-deficiency distinguishability across series.
+ * @param min_font_pt Minimum acceptable font size in points (`0.0` or `NaN` uses journal/default minimum).
+ * @return Newly allocated NUL-terminated UTF-8 JSON string owned by the caller (release via
+ *   `plotato_string_free()`), or `NULL` on error.
  */
 char *plotato_figure_check_json(
     const PlotatoFigure *fig,
@@ -2081,15 +3189,24 @@ char *plotato_figure_check_json(
     double min_font_pt
 );
 
-/** Release a NUL-terminated string returned by `plotato_figure_check_json()`. Safe no-op on `NULL`. */
+/**
+ * Release a NUL-terminated string returned by `plotato_figure_check_json()`. Safe no-op on `NULL`.
+ *
+ * @param s Nullable heap-allocated string previously returned by Plotato; invalid after return.
+ */
 void plotato_string_free(char *s);
 
 /**
  * Render `fig` at `dpi` (`0.0` uses figure DPI) via the CPU rasterizer and apply
  * physiologically accurate CVD simulation (`cvd_type` in `0..=3`, `severity` in `[0.0, 1.0]`).
  *
- * Writes PNG byte length to `*out_len` and returns heap-allocated PNG bytes, or `NULL` on error.
- * Release with `plotato_bytes_free(ptr, out_len)`.
+ * @param fig Borrowed non-NULL figure handle.
+ * @param cvd_type CVD discriminator (`PLOTATO_CVD_PROTANOPIA`..`PLOTATO_CVD_ACHROMATOPSIA`).
+ * @param severity Simulation severity in `[0.0, 1.0]`.
+ * @param dpi Output resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @param out_len Non-NULL output pointer receiving the PNG byte length on success.
+ * @return Newly allocated PNG byte buffer owned by the caller (release via
+ *   `plotato_bytes_free(ptr, *out_len)`), or `NULL` on error.
  */
 uint8_t *plotato_figure_to_cvd_png(
     const PlotatoFigure *fig,
@@ -2099,15 +3216,26 @@ uint8_t *plotato_figure_to_cvd_png(
     size_t *out_len
 );
 
-/** Release a byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on `NULL` or `len == 0`. */
+/**
+ * Release a byte buffer returned by `plotato_figure_to_cvd_png()`. Safe no-op on `NULL` or `len == 0`.
+ *
+ * @param ptr Nullable byte buffer pointer previously returned by Plotato; invalid after return.
+ * @param len Exact byte length previously written to `*out_len`.
+ */
 void plotato_bytes_free(uint8_t *ptr, size_t len);
 
 /**
  * Simulate Color Vision Deficiency on a single sRGB `(r, g, b)` color.
  *
- * `cvd_type`: `0=protanopia`, `1=deuteranopia`, `2=tritanopia`, `3=achromatopsia`.
- * `severity`: finite value in `[0.0, 1.0]`.
- * Returns `0` on success, `-1` on error.
+ * @param r Input sRGB red channel (`0..=255`).
+ * @param g Input sRGB green channel (`0..=255`).
+ * @param b Input sRGB blue channel (`0..=255`).
+ * @param cvd_type CVD discriminator (`0=protanopia`, `1=deuteranopia`, `2=tritanopia`, `3=achromatopsia`).
+ * @param severity Finite simulation severity in `[0.0, 1.0]`.
+ * @param out_r Non-NULL output pointer receiving the simulated red channel.
+ * @param out_g Non-NULL output pointer receiving the simulated green channel.
+ * @param out_b Non-NULL output pointer receiving the simulated blue channel.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_simulate_cvd_rgb(
     uint8_t r,
@@ -2125,11 +3253,16 @@ int32_t plotato_simulate_cvd_rgb(
 /**
  * Register a fixed-capacity single-channel streaming telemetry line on subplot `ax_idx`.
  *
- * Pass `window_width <= 0.0` or `NaN` to disable fixed sliding-window clipping.
- * Pass `label`, `color`, or `downsample` as `NULL` for defaults (`"minmax"`).
- * Pass `linewidth <= 0.0` or `NaN` for theme default line width, and `max_points = 0`
- * for the default downsampling budget (`2048`).
- * Returns a non-zero `stream_id` on success, or `0` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param ax_idx Zero-based target subplot index.
+ * @param capacity Fixed ring-buffer capacity in samples (`>= 1`).
+ * @param window_width Sliding x-axis window width in data units (`<= 0.0` or `NaN` disables window clipping).
+ * @param label Optional borrowed NUL-terminated UTF-8 legend label (`NULL`/empty omits legend entry).
+ * @param color Optional borrowed NUL-terminated UTF-8 line color (`NULL`/empty uses theme cycle).
+ * @param linewidth Stroke width in points (`<= 0.0` or `NaN` uses theme default).
+ * @param downsample Optional borrowed NUL-terminated UTF-8 downsampling method (`"minmax"`, `"lttb"`, `"none"`; `NULL` defaults to `"minmax"`).
+ * @param max_points Per-frame rendered vertex budget (`0` defaults to `2048`).
+ * @return Non-zero `stream_id` handle on success, or `0` on error.
  */
 uint64_t plotato_add_stream_line(
     PlotatoFigure *fig,
@@ -2145,7 +3278,12 @@ uint64_t plotato_add_stream_line(
 
 /**
  * Push a single `(x, y)` sample into `stream_id` with zero heap allocation.
- * Returns `0` on success, `-1` on error.
+ *
+ * @param fig Non-NULL mutable figure handle owning `stream_id`.
+ * @param stream_id Non-zero stream identifier returned by `plotato_add_stream_line()`.
+ * @param x Horizontal sample coordinate.
+ * @param y Vertical sample measurement.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_stream_push(
     PlotatoFigure *fig,
@@ -2156,7 +3294,13 @@ int32_t plotato_stream_push(
 
 /**
  * Push `n` `(xs[i], ys[i])` samples into `stream_id`.
- * Returns `0` on success, `-1` on error.
+ *
+ * @param fig Non-NULL mutable figure handle owning `stream_id`.
+ * @param stream_id Non-zero stream identifier returned by `plotato_add_stream_line()`.
+ * @param xs Borrowed array of `n` horizontal sample coordinates.
+ * @param ys Borrowed array of `n` vertical sample measurements.
+ * @param n Number of samples to push.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_stream_push_batch(
     PlotatoFigure *fig,
@@ -2168,7 +3312,10 @@ int32_t plotato_stream_push_batch(
 
 /**
  * Clear all buffered telemetry samples for `stream_id` while retaining ring-buffer capacity.
- * Returns `0` on success, `-1` on error.
+ *
+ * @param fig Non-NULL mutable figure handle owning `stream_id`.
+ * @param stream_id Non-zero stream identifier returned by `plotato_add_stream_line()`.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_stream_clear(
     PlotatoFigure *fig,
@@ -2178,9 +3325,9 @@ int32_t plotato_stream_clear(
 /**
  * Sync all dirty streams into `fig`'s scene graph in-place.
  *
- * Pass `target_points = 0` to use each stream's configured downsampling budget.
- * Returns `1` if any axes bounds changed (layout dirty), `0` if synced without layout
- * change, or `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param target_points Per-channel downsampling budget (`0` uses each stream's configured budget).
+ * @return `1` if any axes bounds changed (layout dirty), `0` if synced without layout change, or `-1` on error.
  */
 int32_t plotato_stream_sync(
     PlotatoFigure *fig,
@@ -2191,8 +3338,10 @@ int32_t plotato_stream_sync(
  * Sync all dirty streams into `fig` and return a UTF-8 JSON `StreamDeltaBatch` payload
  * for live desktop viewers and browser embed telemetry.
  *
- * Pass `target_points = 0` to use each stream's configured downsampling budget.
- * Release the returned buffer with `plotato_free_buffer`.
+ * @param fig Non-NULL mutable figure handle.
+ * @param target_points Per-channel downsampling budget (`0` uses each stream's configured budget).
+ * @return Owned `PlotatoBuffer` containing UTF-8 JSON (release via `plotato_free_buffer()`),
+ *   or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_stream_frame_delta_json(
     PlotatoFigure *fig,
@@ -2216,13 +3365,21 @@ PlotatoBuffer plotato_stream_frame_delta_json(
  * `valid_mask` is optional (NULL = all valid; 0 byte = missing, nonzero = valid).
  */
 typedef struct PlotatoGrammarColumn {
+    /** Non-NULL borrowed NUL-terminated UTF-8 column name referenced by grammar aesthetics. */
     const char *name;
+    /** Column storage discriminator: `0=f64`, `1=i64`, `2=utf8`, `3=bool`. */
     int32_t kind;
+    /** Number of rows in this column. */
     size_t len;
+    /** Borrowed `float64` buffer of length `len` when `kind == 0`; `NULL` otherwise. */
     const double *f64_data;
+    /** Borrowed `int64` buffer of length `len` when `kind == 1`; `NULL` otherwise. */
     const int64_t *i64_data;
+    /** Borrowed array of `len` nullable UTF-8 strings when `kind == 2`; `NULL` otherwise. */
     const char *const *str_data;
+    /** Borrowed boolean byte buffer (`0=false`, non-zero=`true`) of length `len` when `kind == 3`; `NULL` otherwise. */
     const uint8_t *bool_data;
+    /** Optional borrowed validity bitmap of length `len` (`NULL` = all valid; `0` = missing). */
     const uint8_t *valid_mask;
 } PlotatoGrammarColumn;
 
@@ -2230,8 +3387,11 @@ typedef struct PlotatoGrammarColumn {
  * Compile a declarative grammar JSON specification and optional columnar buffers
  * into a `PlotatoFigure *`.
  *
- * Pass `columns = NULL, n_columns = 0` when `spec_json` embeds an inline `"data"` object.
- * Release the returned handle with `plotato_figure_free()`. Returns `NULL` on error.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON grammar specification.
+ * @param columns Optional borrowed array of `n_columns` typed column descriptors (`NULL` with `n_columns == 0` when `spec_json` embeds inline `"data"`).
+ * @param n_columns Number of entries in `columns`.
+ * @return Newly allocated `PlotatoFigure *` owned by the caller (release via
+ *   `plotato_figure_free()`), or `NULL` on error.
  */
 PlotatoFigure *plotato_grammar_build_figure(
     const char *spec_json,
@@ -2242,10 +3402,15 @@ PlotatoFigure *plotato_grammar_build_figure(
 /**
  * Compile and render a declarative grammar JSON specification and optional columnar
  * buffers directly to `"svg"`, `"pdf"`, `"png"`, `"png_cpu"`, `"html"`, `"embed_html"`,
- * or `"json"` (default `"svg"` when `format == NULL`).
+ * or `"json"`.
  *
- * Pass `dpi == 0.0` to use the figure's configured DPI.
- * Release the returned buffer with `plotato_free_buffer()`.
+ * @param spec_json Borrowed non-NULL NUL-terminated UTF-8 JSON grammar specification.
+ * @param columns Optional borrowed array of `n_columns` typed column descriptors (`NULL` if inline `"data"` is used).
+ * @param n_columns Number of entries in `columns`.
+ * @param format Optional borrowed NUL-terminated UTF-8 output format name (`NULL` defaults to `"svg"`).
+ * @param dpi Output raster resolution in dots per inch (`0.0` uses the figure's configured DPI).
+ * @return Owned `PlotatoBuffer` containing the rendered payload (release via
+ *   `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_render_grammar_spec(
     const char *spec_json,
@@ -2262,9 +3427,16 @@ PlotatoBuffer plotato_render_grammar_spec(
 /**
  * Add a declarative slider control to `fig`'s `InteractiveSpec`.
  *
- * Pass `play_fps <= 0.0` or `NaN` to disable playback transport.
- * Pass `bindings_json = NULL` or `""` for no bindings, or a JSON array of `ControlBinding`.
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Borrowed non-NULL NUL-terminated UTF-8 unique control identifier.
+ * @param label Borrowed non-NULL NUL-terminated UTF-8 human-readable slider label.
+ * @param min Minimum slider value.
+ * @param max Maximum slider value (`max >= min`).
+ * @param step Discrete slider increment (`> 0.0`).
+ * @param value Initial slider value within `[min, max]`.
+ * @param play_fps Playback transport speed in FPS (`<= 0.0` or `NaN` disables playback controls).
+ * @param bindings_json Optional borrowed NUL-terminated UTF-8 JSON array of `ControlBinding` (`NULL` or `""` for no bindings).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_slider(
     PlotatoFigure *fig,
@@ -2281,9 +3453,12 @@ int32_t plotato_add_slider(
 /**
  * Add a declarative boolean toggle control to `fig`'s `InteractiveSpec`.
  *
- * `value` is nonzero for true, `0` for false.
- * Pass `bindings_json = NULL` or `""` for no bindings.
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Borrowed non-NULL NUL-terminated UTF-8 unique control identifier.
+ * @param label Borrowed non-NULL NUL-terminated UTF-8 human-readable toggle label.
+ * @param value Initial boolean state (non-zero for `true`, `0` for `false`).
+ * @param bindings_json Optional borrowed NUL-terminated UTF-8 JSON array of `ControlBinding` (`NULL` or `""` for no bindings).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_toggle(
     PlotatoFigure *fig,
@@ -2296,9 +3471,13 @@ int32_t plotato_add_toggle(
 /**
  * Add a declarative dropdown selector control to `fig`'s `InteractiveSpec`.
  *
- * `options_json` is a JSON array of strings or `{"value", "label"}` objects.
- * Pass `selected = NULL` or `""` to default to the first option.
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Borrowed non-NULL NUL-terminated UTF-8 unique control identifier.
+ * @param label Borrowed non-NULL NUL-terminated UTF-8 human-readable dropdown label.
+ * @param options_json Borrowed non-NULL NUL-terminated UTF-8 JSON array of strings or `{"value", "label"}` objects.
+ * @param selected Optional borrowed NUL-terminated UTF-8 initially selected option value (`NULL` or `""` defaults to first option).
+ * @param bindings_json Optional borrowed NUL-terminated UTF-8 JSON array of `ControlBinding` (`NULL` or `""` for no bindings).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_dropdown(
     PlotatoFigure *fig,
@@ -2311,7 +3490,10 @@ int32_t plotato_add_dropdown(
 
 /**
  * Register a precomputed `KeyframeTrackSpec` from UTF-8 JSON on `fig`.
- * Returns `0` on success, `-1` on error.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param track_json Borrowed non-NULL NUL-terminated UTF-8 JSON object encoding a `KeyframeTrackSpec`.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_add_keyframes(
     PlotatoFigure *fig,
@@ -2321,8 +3503,13 @@ int32_t plotato_add_keyframes(
 /**
  * Link interactive 2D pan/zoom across `axes_ids[0..n_axes]`.
  *
- * Pass `id = NULL` or `""` to auto-generate a unique link group id.
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Optional borrowed NUL-terminated UTF-8 link group ID (`NULL` or `""` auto-generates a unique ID).
+ * @param axes_ids Borrowed array of `n_axes` (`>= 2`) zero-based axes identifiers to link.
+ * @param n_axes Number of linked axes.
+ * @param link_x Non-zero to synchronize horizontal pan and zoom.
+ * @param link_y Non-zero to synchronize vertical pan and zoom.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_link_axes(
     PlotatoFigure *fig,
@@ -2336,8 +3523,13 @@ int32_t plotato_link_axes(
 /**
  * Link interactive 3D / Globe3D camera orbits across `axes_ids[0..n_axes]`.
  *
- * Pass `id = NULL` or `""` to auto-generate a unique camera link group id.
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Optional borrowed NUL-terminated UTF-8 camera link group ID (`NULL` or `""` auto-generates a unique ID).
+ * @param axes_ids Borrowed array of `n_axes` (`>= 2`) zero-based 3D/Globe3D axes identifiers.
+ * @param n_axes Number of linked 3D axes.
+ * @param sync_distance Non-zero to synchronize camera zoom distance in addition to orbit angles.
+ * @param sync_fov Non-zero to synchronize camera field-of-view across linked axes.
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_link_cameras(
     PlotatoFigure *fig,
@@ -2351,10 +3543,14 @@ int32_t plotato_link_cameras(
 /**
  * Attach a declarative box/lasso selection brush to `fig`.
  *
- * Pass `axes_ids = NULL, n_axes = 0` to apply across all 2D/Geo/WCS subplots.
- * `default_mode` accepts `"box"` or `"lasso"` (`NULL`/empty defaults to `"box"`).
- * Pass `unselected_alpha < 0.0` or `NaN` for the default (`0.20`).
- * Returns `0` on success, `-1` on error.
+ * @param fig Non-NULL mutable figure handle.
+ * @param id Optional borrowed NUL-terminated UTF-8 brush identifier (`NULL` or `""` auto-generates an ID).
+ * @param axes_ids Optional borrowed array of `n_axes` zero-based axes IDs (`NULL` with `n_axes == 0` applies to all 2D/Geo/WCS subplots).
+ * @param n_axes Number of axes IDs in `axes_ids`.
+ * @param default_mode Optional borrowed NUL-terminated UTF-8 brush tool (`"box"` or `"lasso"`; `NULL`/empty defaults to `"box"`).
+ * @param linked Non-zero to highlight brushed records across all linked panels.
+ * @param unselected_alpha Opacity applied to unselected points (`< 0.0` or `NaN` defaults to `0.20`).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_enable_brush(
     PlotatoFigure *fig,
@@ -2368,7 +3564,10 @@ int32_t plotato_enable_brush(
 
 /**
  * Set or replace `fig`'s full `InteractiveSpec` from UTF-8 JSON (or clear on `NULL`/`"null"`).
- * Returns `0` on success, `-1` on error.
+ *
+ * @param fig Non-NULL mutable figure handle.
+ * @param interactive_json Optional borrowed NUL-terminated UTF-8 JSON `InteractiveSpec` (`NULL` or `"null"` clears interactivity).
+ * @return `0` on success, or `-1` on error.
  */
 int32_t plotato_set_interactive_json(
     PlotatoFigure *fig,
@@ -2377,7 +3576,10 @@ int32_t plotato_set_interactive_json(
 
 /**
  * Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `"null"` when none is attached).
- * Release the returned buffer with `plotato_free_buffer()`.
+ *
+ * @param fig Borrowed non-NULL figure handle.
+ * @return Owned `PlotatoBuffer` containing UTF-8 JSON (NUL-terminated at `ptr[len]`,
+ *   release via `plotato_free_buffer()`), or `{ NULL, 0, 0 }` on error.
  */
 PlotatoBuffer plotato_get_interactive_json(
     const PlotatoFigure *fig
