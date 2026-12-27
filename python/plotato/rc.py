@@ -1741,6 +1741,50 @@ class _RcContext:
         self._restore()
 
 
+class _StyleContext(str):
+    """Theme-name string returned by ``use_style()`` that also acts as a context manager.
+
+    Calling ``plt.use_style(style)`` applies the requested style immediately and
+    returns a ``str`` subclass equal to the active theme name. When entered with
+    ``with plt.use_style(style):``, exiting the block restores the exact prior
+    ``rc`` values, explicit-override keys, and theme cache.
+    """
+
+    _rc: RcConfigurator
+    _saved_values: dict[str, Any]
+    _saved_explicit: set[str]
+    _restored: bool
+
+    def __new__(
+        cls,
+        theme_name: str,
+        configurator: RcConfigurator,
+        saved_values: dict[str, Any],
+        saved_explicit: set[str],
+    ) -> _StyleContext:
+        obj = super().__new__(cls, theme_name)
+        obj._rc = configurator
+        obj._saved_values = saved_values
+        obj._saved_explicit = saved_explicit
+        obj._restored = False
+        return obj
+
+    def _restore(self) -> None:
+        if self._restored:
+            return
+        self._restored = True
+        dict.clear(self._rc)
+        dict.update(self._rc, self._saved_values)
+        self._rc._explicit = set(self._saved_explicit)
+        object.__setattr__(self._rc, "_theme_override_cache", None)
+
+    def __enter__(self) -> _StyleContext:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self._restore()
+
+
 class _RcSubView(MutableMapping[str, Any]):
     """Live synchronized dict-like sub-view (`rc_ultraplot` / `rc_matplotlib`) over `RcConfigurator`."""
 

@@ -83,6 +83,7 @@ POSTER_RC = {
     "label.size": 7.8,
     "label.pad": 4.5,
     "font.size": 8.0,
+    "coast.linewidth": 0.55,
     "cycle": [AMBER, TEAL, TERRA, SAGE],
 }
 
@@ -261,7 +262,6 @@ def build_poster(out_path: Path, dpi: int = 240) -> None:
             landcolor="#251C16",
             coast=True,
             coastcolor="#8E7866",
-            coastlinewidth=0.55,
             grid=True,
             gridcolor="#1F3A3F",
             lonlines=45,
@@ -269,9 +269,9 @@ def build_poster(out_path: Path, dpi: int = 240) -> None:
             title="(c) Spilhaus unbroken ocean",
         )
         ocean_routes = [
-            (18.4, -33.9, 151.2, -33.9, AMBER, 1),     # Cape Town -> Sydney
-            (151.2, -33.9, -71.6, -33.0, TEAL, 1),     # Sydney -> Valparaiso
-            (-71.6, -33.0, 18.4, -33.9, TERRA, 1),     # Valparaiso -> Cape Town
+            (18.4, -33.9, 151.2, -33.9, AMBER, 1),  # Cape Town -> Sydney
+            (151.2, -33.9, -71.6, -33.0, TEAL, 1),  # Sydney -> Valparaiso
+            (-71.6, -33.0, 18.4, -33.9, TERRA, 1),  # Valparaiso -> Cape Town
             (139.7, 35.7, -122.4, 37.8, AMBER_HI, 1),  # Tokyo -> San Francisco
         ]
         for lon0, lat0, lon1, lat1, col, narr in ocean_routes:
@@ -359,8 +359,8 @@ def build_poster(out_path: Path, dpi: int = 240) -> None:
 
         fig.format(
             suptitle="SYMMETRY, GEOMETRY & CHAOS   |   2.78 million points rendered natively in Plotato",
-            suptitle_size=13.0,
-            suptitle_color=AMBER,
+            suptitlesize=13.0,
+            suptitlecolor=AMBER,
         )
 
         out_path.parent.mkdir(parents=True, exist_ok=True)

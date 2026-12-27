@@ -1287,12 +1287,47 @@ def fill(
     ax: Any,
     *args: Any,
     color: str | None = None,
+    facecolor: str | None = None,
+    fc: str | None = None,
     edgecolor: str | None = None,
+    ec: str | None = None,
     alpha: float = 0.85,
     label: str | None = None,
+    zorder: int | float | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot filled polygon(s) from `(x, y, [color], ...)` positional groups."""
+    """Plot filled polygon(s) from `(x, y, [color], ...)` positional groups.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato `Axes` receiving the filled polygon patches.
+    *args : array-like or str
+        One or more `(x, y)` coordinate groups, each optionally followed by a color string.
+    color : str, optional
+        Default polygon fill color when neither `facecolor` nor `fc` is specified.
+    facecolor : str, optional
+        Explicit polygon fill color overriding `color` and positional color strings.
+    fc : str, optional
+        Shorthand alias for `facecolor` controlling polygon interior fill color.
+    edgecolor : str, optional
+        Polygon outline stroke color (defaults to `"none"` for borderless fills).
+    ec : str, optional
+        Shorthand alias for `edgecolor` controlling polygon outline stroke color.
+    alpha : float, default 0.85
+        Polygon fill and outline opacity in `[0, 1]`.
+    label : str, optional
+        Optional legend entry label attached to the first polygon group.
+    zorder : int or float, optional
+        Drawing layer order forwarded to the polygon patch and legend proxy.
+    **kwargs : Any
+        Optional stroke width (`linewidth`, `lw`, `edgewidth`) and `hatch` pattern.
+
+    Returns
+    -------
+    Axes
+        Target axes for method chaining.
+    """
     if not args:
         raise TypeError("fill() requires at least (x, y) coordinates")
 
@@ -1312,39 +1347,47 @@ def fill(
         groups.append((xa, ya, col_i))
 
     auto_cols = _pick_colors(len(groups))
-    ew = float(
+    eff_ec = edgecolor if edgecolor is not None else (ec if ec is not None else "none")
+    eff_lw = kwargs.get(
+        "linewidth",
         kwargs.get(
-            "linewidth", kwargs.get("edgewidth", 0.6 if edgecolor is not None else 0.0)
-        )
+            "lw",
+            kwargs.get("edgewidth", 0.6 if eff_ec != "none" else 0.0),
+        ),
     )
-    ec = edgecolor if edgecolor is not None else "none"
+    ew = float(eff_lw)
+    eff_fc_override = (
+        facecolor if facecolor is not None else (fc if fc is not None else color)
+    )
 
     for idx, (xa, ya, col_arg) in enumerate(groups):
         if xa.size != ya.size:
             raise ValueError(f"fill() x length ({xa.size}) != y length ({ya.size})")
         if xa.size < 3:
             continue
-        fc = (
-            color
-            if color is not None
+        resolved_fc = (
+            eff_fc_override
+            if eff_fc_override is not None
             else (col_arg if col_arg is not None else auto_cols[idx])
         )
         ax.add_polygon(
             np.column_stack([xa, ya]),
-            facecolor=fc,
-            edgecolor=ec,
+            facecolor=resolved_fc,
+            edgecolor=eff_ec,
             edgewidth=ew,
             alpha=float(alpha),
             hatch=kwargs.get("hatch"),
+            zorder=zorder,
         )
         if label is not None and idx == 0:
             ax.plot(
                 [xa[0], xa[0]],
                 [ya[0], ya[0]],
-                color=fc,
+                color=resolved_fc,
                 linewidth=4.0,
                 alpha=float(alpha),
                 label=str(label),
+                zorder=zorder,
             )
     return ax
 
