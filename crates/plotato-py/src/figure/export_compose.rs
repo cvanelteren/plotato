@@ -2558,6 +2558,17 @@ fn strip_series_meta(ser: &SeriesSpec) -> SeriesSpec {
             label: label.clone(),
             zorder: *zorder,
         },
+        SeriesSpec::DisplayList {
+            label,
+            legend_color,
+            zorder,
+            ..
+        } => SeriesSpec::DisplayList {
+            display_list: plotato_core::DisplayList::default(),
+            label: label.clone(),
+            legend_color: *legend_color,
+            zorder: *zorder,
+        },
     }
 }
 

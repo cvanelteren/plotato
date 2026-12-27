@@ -2,6 +2,7 @@
 
 mod axes;
 pub mod chrome;
+mod display_list;
 mod geo;
 mod guides;
 mod hatch;

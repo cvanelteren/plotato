@@ -13,6 +13,7 @@ pub mod circular;
 pub mod compose;
 pub mod datashade;
 pub mod depth3d;
+pub mod display_list;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;
@@ -74,6 +75,10 @@ pub use datashade::{
     apply_datashade_points_at_protected, prune_unused_datashade_colormaps,
     prune_unused_datashade_colormaps_with_protected, shade_grid, shade_grid_with_options,
     try_shade_grid,
+};
+pub use display_list::{
+    CoordSpace, DisplayList, DisplayListBuilder, DisplayRect, FillStyle, LineJoin, PaintCmd,
+    StrokeStyle, TextStyle,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use dynamical::{

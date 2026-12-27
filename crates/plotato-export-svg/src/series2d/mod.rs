@@ -661,6 +661,16 @@ pub fn render_series_2d(
                 mapper,
             )?;
         }
+        SeriesSpec::DisplayList { display_list, .. } => {
+            crate::display_list::paint_display_list(
+                out,
+                display_list,
+                mapper,
+                theme,
+                ax_hatch,
+                hatches,
+            )?;
+        }
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }

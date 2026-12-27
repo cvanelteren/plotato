@@ -2,6 +2,7 @@
 
 mod axes;
 mod axes_3d;
+mod display_list;
 mod guides;
 mod primitives;
 mod series_1d;

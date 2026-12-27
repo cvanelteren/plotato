@@ -65,6 +65,14 @@ pub(super) fn render_series_2d(
         SeriesSpec::TriColor { .. } | SeriesSpec::TriContour { .. } => {
             triangles::render(surface, &ctx, series)
         }
+        SeriesSpec::DisplayList { display_list, .. } => super::display_list::paint_display_list(
+            surface,
+            display_list,
+            mapper,
+            axes_hatch,
+            theme,
+            fonts,
+        ),
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
