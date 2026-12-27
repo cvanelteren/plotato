@@ -61,11 +61,8 @@ pub(crate) fn color_to_arr(c: Color, extra_alpha: f32) -> [f32; 4] {
     } else {
         0.0
     };
-    let a = if c.a.is_finite() && extra_alpha.is_finite() {
-        (c.a * extra_alpha).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let a =
+        plotato_core::render_math::effective_alpha(f64::from(c.a), f64::from(extra_alpha)) as f32;
     [r, g, b, a]
 }
 
