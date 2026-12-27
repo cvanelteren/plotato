@@ -3,18 +3,29 @@
 Invoked automatically by ``fig.show(window=True, block=False)`` and ``%plotato gpui``
 so Zed REPL / Jupyter / IPython kernels stay responsive and can open multiple
 simultaneous 120 FPS ``gpui 0.3`` desktop windows.
+
+Supports both one-way ``--watch`` temp-file hot-reload and sub-millisecond
+bidirectional ``--stdio-ipc`` newline-delimited JSON event/command streams.
 """
 
 from __future__ import annotations
 
 import argparse
+import inspect
+import json
+import logging
 import os
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _find_native_viewer_binary() -> str | None:
@@ -36,27 +47,161 @@ def _find_native_viewer_binary() -> str | None:
     return found
 
 
+def _invoke_control_callback(
+    callback: Callable[..., Any], value: Any, event: dict[str, Any]
+) -> Any:
+    """Invoke a user `on_change` callback with `(value)` or `(value, event)`."""
+    try:
+        sig = inspect.signature(callback)
+        positional = [
+            p
+            for p in sig.parameters.values()
+            if p.kind
+            in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
+        ]
+        has_varargs = any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+        )
+        if has_varargs or len(positional) >= 2:
+            return callback(value, event)
+    except (TypeError, ValueError):
+        pass
+    return callback(value)
+
+
 class LiveViewerSession:
-    """Handle to a running live-updating GPUI viewer process watching a JSON spec file."""
+    """Handle to a running live-updating GPUI viewer process (`--watch` and optional `--stdio-ipc`)."""
 
     def __init__(
         self,
         proc: subprocess.Popen[bytes],
         spec_path: str | Path,
         title: str | None = None,
+        *,
+        ipc: bool = False,
+        control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
+        selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
+        on_event: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         self.proc: subprocess.Popen[bytes] = proc
         self.spec_path: Path = Path(spec_path)
         self.title: str | None = title
+        self.ipc_enabled: bool = bool(
+            ipc or control_callbacks or selection_callbacks or on_event is not None
+        )
+        self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._control_callbacks: dict[str, list[Callable[..., Any]]] = {
+            str(k): list(v) for k, v in (control_callbacks or {}).items()
+        }
+        self._selection_callbacks: dict[str, list[Callable[..., Any]]] = {
+            str(k): list(v) for k, v in (selection_callbacks or {}).items()
+        }
+        self._event_callbacks: list[Callable[[dict[str, Any]], Any]] = (
+            [on_event] if on_event is not None else []
+        )
+        self._reader_thread: threading.Thread | None = None
+
+        if self.ipc_enabled and getattr(proc, "stdout", None) is not None:
+            self._reader_thread = threading.Thread(
+                target=self._read_ipc_events,
+                name="plotato-ipc-client",
+                daemon=True,
+            )
+            self._reader_thread.start()
+
+    def on_control_change(
+        self, control_id: str, callback: Callable[..., Any]
+    ) -> LiveViewerSession:
+        """Register a callback invoked when `control_id` emits a `control_change` IPC event."""
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        with self._lock:
+            self._control_callbacks.setdefault(str(control_id), []).append(callback)
+        return self
+
+    def on_selection(
+        self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
+    ) -> LiveViewerSession:
+        """Register a callback invoked when `brush_id` emits a `selection` IPC event."""
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        with self._lock:
+            self._selection_callbacks.setdefault(str(brush_id), []).append(callback)
+        return self
+
+    def on_event(self, callback: Callable[[dict[str, Any]], Any]) -> LiveViewerSession:
+        """Register a listener invoked for every incoming `--stdio-ipc` JSON event."""
+        if not callable(callback):
+            raise TypeError("callback must be callable")
+        with self._lock:
+            self._event_callbacks.append(callback)
+        return self
 
     def is_alive(self) -> bool:
         """Return ``True`` while the viewer subprocess is still running."""
         return self.proc.poll() is None
 
+    def send_command(self, command: Mapping[str, Any]) -> bool:
+        """Write a single JSONL command to the viewer's `stdin` when `--stdio-ipc` is active."""
+        if not self.ipc_enabled or not self.is_alive():
+            return False
+        stdin = getattr(self.proc, "stdin", None)
+        if stdin is None:
+            return False
+        try:
+            payload = (json.dumps(dict(command), separators=(",", ":")) + "\n").encode(
+                "utf-8"
+            )
+            with self._write_lock:
+                stdin.write(payload)
+                stdin.flush()
+            return True
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def send_patch(
+        self,
+        ops: Sequence[Mapping[str, Any]],
+        *,
+        layout_invariant: bool = False,
+    ) -> bool:
+        """Push RFC 6902 JSON Patch operations over `--stdio-ipc`."""
+        return self.send_command(
+            {
+                "type": "patch",
+                "ops": [dict(op) for op in ops],
+                "layout_invariant": bool(layout_invariant),
+            }
+        )
+
+    def send_stream_delta(self, batch: Mapping[str, Any]) -> bool:
+        """Push a `StreamDeltaBatch` payload directly over `--stdio-ipc`."""
+        return self.send_command({"type": "stream_delta", "batch": dict(batch)})
+
+    def set_control(self, control_id: str, value: Any) -> bool:
+        """Programmatically set a reactive control value in the live viewer over `--stdio-ipc`."""
+        return self.send_command(
+            {"type": "set_control", "id": str(control_id), "value": value}
+        )
+
     def update(self, spec_json: str) -> bool:
-        """Atomically overwrite the watched JSON spec file if the viewer is still alive."""
+        """Push an updated `FigureSpec` JSON via `--stdio-ipc` or atomic watched-file replace."""
         if not self.is_alive():
             return False
+        if self.ipc_enabled and getattr(self.proc, "stdin", None) is not None:
+            try:
+                parsed = json.loads(spec_json)
+            except ValueError:
+                parsed = None
+            if parsed is not None and self.send_command(
+                {"type": "replace_spec", "spec": parsed}
+            ):
+                return True
         tmp_path = self.spec_path.with_suffix(".json.tmp")
         try:
             tmp_path.write_text(spec_json, encoding="utf-8")
@@ -69,17 +214,87 @@ class LiveViewerSession:
             return False
         return True
 
+    def _dispatch_event(self, event: dict[str, Any]) -> None:
+        with self._lock:
+            generic = list(self._event_callbacks)
+            kind = event.get("type")
+            ctrl_cbs: list[Callable[..., Any]] = []
+            sel_cbs: list[Callable[..., Any]] = []
+            if kind == "control_change":
+                cid = str(event.get("id", ""))
+                ctrl_cbs = list(self._control_callbacks.get(cid, ())) + list(
+                    self._control_callbacks.get("*", ())
+                )
+            elif kind == "selection":
+                bid = str(event.get("brush_id", "brush_0"))
+                sel_cbs = list(self._selection_callbacks.get(bid, ())) + list(
+                    self._selection_callbacks.get("*", ())
+                )
+
+        for cb in generic:
+            try:
+                cb(event)
+            except Exception:
+                _LOGGER.debug("Plotato IPC event callback raised", exc_info=True)
+        if ctrl_cbs:
+            val = event.get("value")
+            for cb in ctrl_cbs:
+                try:
+                    _invoke_control_callback(cb, val, event)
+                except Exception:
+                    _LOGGER.debug("Plotato IPC control callback raised", exc_info=True)
+        if sel_cbs:
+            for cb in sel_cbs:
+                try:
+                    cb(event)
+                except Exception:
+                    _LOGGER.debug(
+                        "Plotato IPC selection callback raised", exc_info=True
+                    )
+
+    def _read_ipc_events(self) -> None:
+        stdout = getattr(self.proc, "stdout", None)
+        if stdout is None:
+            return
+        while not self._stop_event.is_set():
+            try:
+                raw = stdout.readline()
+            except (OSError, ValueError):
+                break
+            if not raw:
+                break
+            text = raw.decode("utf-8", errors="replace").strip()
+            if not text:
+                continue
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                self._dispatch_event(parsed)
+
     def close(self) -> None:
         """Terminate the live viewer subprocess (if running) and remove its temporary spec file."""
+        self._stop_event.set()
+        if self.ipc_enabled and self.is_alive():
+            self.send_command({"type": "close"})
+            stdin = getattr(self.proc, "stdin", None)
+            if stdin is not None:
+                try:
+                    stdin.close()
+                except OSError:
+                    pass
         if self.is_alive():
             try:
                 self.proc.terminate()
                 try:
                     self.proc.wait(timeout=1.0)
-                except Exception:
+                except (subprocess.TimeoutExpired, OSError):
                     self.proc.kill()
             except OSError:
                 pass
+        if self._reader_thread is not None and self._reader_thread.is_alive():
+            self._reader_thread.join(timeout=0.5)
         for path in (self.spec_path, self.spec_path.with_suffix(".json.tmp")):
             try:
                 path.unlink(missing_ok=True)
@@ -118,11 +333,19 @@ def launch_live_window(
     title: str | None = None,
     *,
     detached: bool = True,
+    ipc: bool = False,
+    control_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
+    selection_callbacks: Mapping[str, Sequence[Callable[..., Any]]] | None = None,
+    on_event: Callable[[dict[str, Any]], Any] | None = None,
 ) -> LiveViewerSession:
     """Serialize `spec_json` to a watched temp file and spawn a live-updating GPUI viewer."""
     fd, tmp_path = tempfile.mkstemp(prefix="plotato_live_", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(spec_json)
+
+    use_ipc = bool(
+        ipc or control_callbacks or selection_callbacks or on_event is not None
+    )
 
     native_bin = _find_native_viewer_binary()
     if native_bin is not None:
@@ -136,15 +359,29 @@ def launch_live_window(
             "--watch",
             "--cleanup-on-exit",
         ]
+    if use_ipc:
+        cmd.append("--stdio-ipc")
     if title:
         cmd.extend(["--title", title])
 
-    proc = subprocess.Popen(
-        cmd,
-        start_new_session=detached,
-        close_fds=True,
+    popen_kwargs: dict[str, Any] = {
+        "start_new_session": detached,
+        "close_fds": True,
+    }
+    if use_ipc:
+        popen_kwargs["stdin"] = subprocess.PIPE
+        popen_kwargs["stdout"] = subprocess.PIPE
+
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    return LiveViewerSession(
+        proc=proc,
+        spec_path=Path(tmp_path),
+        title=title,
+        ipc=use_ipc,
+        control_callbacks=control_callbacks,
+        selection_callbacks=selection_callbacks,
+        on_event=on_event,
     )
-    return LiveViewerSession(proc=proc, spec_path=Path(tmp_path), title=title)
 
 
 _ORIG_LAUNCH_DETACHED_WINDOW = launch_detached_window
@@ -171,6 +408,11 @@ def main(argv: list[str] | None = None) -> None:
         "--cleanup-on-exit",
         action="store_true",
         help="Delete spec_path when the viewer exits",
+    )
+    parser.add_argument(
+        "--stdio-ipc",
+        action="store_true",
+        help="Enable bidirectional newline-delimited JSON IPC over stdin/stdout",
     )
     args = parser.parse_args(argv)
 
