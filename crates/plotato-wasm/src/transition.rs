@@ -480,6 +480,10 @@ fn scale_series_alpha(series: &mut SeriesSpec, factor: f32) {
             *alpha = (*alpha * f).clamp(0.0, 1.0);
         }
         SeriesSpec::DisplayList { .. } => {}
+        SeriesSpec::Layer(l) => {
+            let a = l.alpha();
+            l.set_alpha(a * f);
+        }
     }
 }
 

@@ -939,6 +939,10 @@ impl RetainedGpuScene {
                     }
                 }
             }
+            if is_last {
+                crate::scene3d_gpu::draw(spec, &self.base_layout, &mut rpass)?;
+                crate::compute::draw_slices(spec, &self.base_layout, &mut rpass)?;
+            }
         }
 
         encoder.copy_texture_to_buffer(

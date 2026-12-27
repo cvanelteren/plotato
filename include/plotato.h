@@ -2383,6 +2383,31 @@ PlotatoBuffer plotato_get_interactive_json(
     const PlotatoFigure *fig
 );
 
+/**
+ * Attach a 3D or multidimensional LayerSpec decoded from UTF-8 metadata and
+ * named raw little-endian byte buffers onto `axes_id`.
+ *
+ * Large numeric arrays cross as binary buffers and never pass through JSON.
+ *
+ * @param fig Target figure handle created by `plotato_figure_new`.
+ * @param axes_id Zero-based target axes identifier within `fig`.
+ * @param meta_json NUL-terminated UTF-8 JSON object containing layer metadata and `"kind"`.
+ * @param buffer_names Array of `n_buffers` NUL-terminated UTF-8 buffer names.
+ * @param buffer_ptrs Array of `n_buffers` pointers to raw little-endian payload bytes.
+ * @param buffer_lens Array of `n_buffers` byte lengths corresponding to `buffer_ptrs`.
+ * @param n_buffers Number of binary buffers supplied in the parallel arrays.
+ * @return `0` on success, or `-1` on validation/decoding error.
+ */
+int32_t plotato_add_layer(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *meta_json,
+    const char *const *buffer_names,
+    const uint8_t *const *buffer_ptrs,
+    const size_t *buffer_lens,
+    size_t n_buffers
+);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

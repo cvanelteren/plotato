@@ -112,6 +112,7 @@ fn series_colormap_name(s: &SeriesSpec) -> Option<&str> {
         | SeriesSpec::Scatter3D { colormap, .. }
         | SeriesSpec::StreamPlot { colormap, .. }
         | SeriesSpec::Barbs { colormap, .. } => colormap.as_deref(),
+        SeriesSpec::Layer(l) => l.colormap_name(),
         _ => None,
     }
 }

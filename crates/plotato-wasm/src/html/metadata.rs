@@ -1311,7 +1311,8 @@ fn extract_2d_hover_series(
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
         | SeriesSpec::Mesh3D { .. }
-        | SeriesSpec::DisplayList { .. } => None,
+        | SeriesSpec::DisplayList { .. }
+        | SeriesSpec::Layer(_) => None,
     };
     Ok(meta)
 }

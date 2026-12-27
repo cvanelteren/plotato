@@ -548,9 +548,194 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
         SeriesSpec::DisplayList { display_list, .. } => {
             display_list.validate()?;
         }
+        SeriesSpec::Layer(l) => {
+            l.validate()?;
+        }
         SeriesSpec::Histogram { .. }
         | SeriesSpec::BoxPlot { .. }
         | SeriesSpec::ViolinPlot { .. } => {}
+    }
+    Ok(())
+}
+
+/// Validate a [`LayerSpec`] against dimension, length, index-range, extent, and opacity invariants.
+pub(super) fn validate_layer(layer: &LayerSpec) -> Result<(), CoreError> {
+    let alpha = layer.alpha();
+    if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
+        return Err(CoreError::InvalidSpec(format!(
+            "layer '{}': alpha ({alpha}) must be finite and in [0, 1]",
+            layer.kind_name()
+        )));
+    }
+    match layer {
+        LayerSpec::Mesh(m) => validate_mesh_layer(m),
+        LayerSpec::Points(p) => validate_points_layer(p),
+        LayerSpec::Volume(v) => validate_volume_layer(v),
+        LayerSpec::Isosurface(i) => validate_isosurface_layer(i),
+        LayerSpec::Cube(c) => validate_cube_layer(c),
+    }
+}
+
+fn validate_layer_color(
+    color: &LayerColor,
+    expected_len: usize,
+    allow_empty_mapped: bool,
+    ctx: &str,
+) -> Result<(), CoreError> {
+    match color {
+        LayerColor::Solid { .. } => Ok(()),
+        LayerColor::PerVertex { colors } if colors.len() != expected_len => {
+            Err(CoreError::DataLengthMismatch(format!(
+                "{ctx}: per-vertex colors length ({}) != expected ({expected_len})",
+                colors.len()
+            )))
+        }
+        LayerColor::PerVertex { .. } => Ok(()),
+        LayerColor::Mapped { values, map } => {
+            map.validate(ctx)?;
+            if !(allow_empty_mapped && values.is_empty()) && values.len() != expected_len {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "{ctx}: mapped scalar values length ({}) != expected ({expected_len})",
+                    values.len()
+                )));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn validate_mesh_layer(m: &MeshLayer) -> Result<(), CoreError> {
+    let n = m.positions.len();
+    if let Some(norms) = &m.normals
+        && norms.len() != n
+    {
+        return Err(CoreError::DataLengthMismatch(format!(
+            "MeshLayer: normals length ({}) != positions length ({n})",
+            norms.len()
+        )));
+    }
+    for tri in m.indices.iter() {
+        if tri.iter().any(|&idx| idx as usize >= n) {
+            return Err(CoreError::InvalidSpec(format!(
+                "MeshLayer: triangle index {tri:?} out of bounds for {n} vertices"
+            )));
+        }
+    }
+    validate_layer_color(&m.color, n, false, "MeshLayer")?;
+    if let Some(w) = &m.wireframe
+        && (!w.width_pt.is_finite()
+            || w.width_pt <= 0.0
+            || !w.alpha.is_finite()
+            || !(0.0..=1.0).contains(&w.alpha))
+    {
+        return Err(CoreError::InvalidSpec(
+            "MeshLayer: wireframe width_pt must be finite/positive and alpha in [0, 1]".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_points_layer(p: &PointsLayer) -> Result<(), CoreError> {
+    if !p.radius_pt.is_finite() || p.radius_pt <= 0.0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "PointsLayer: radius_pt ({}) must be finite and positive",
+            p.radius_pt
+        )));
+    }
+    if let Some(radii) = &p.radii_pt {
+        if radii.len() != p.positions.len() {
+            return Err(CoreError::DataLengthMismatch(format!(
+                "PointsLayer: radii_pt length ({}) != positions length ({})",
+                radii.len(),
+                p.positions.len()
+            )));
+        }
+        if radii.iter().any(|r| !r.is_finite() || *r <= 0.0) {
+            return Err(CoreError::InvalidSpec(
+                "PointsLayer: all radii_pt entries must be finite and positive".into(),
+            ));
+        }
+    }
+    validate_layer_color(&p.color, p.positions.len(), false, "PointsLayer")
+}
+
+fn validate_volume_layer(v: &VolumeLayer) -> Result<(), CoreError> {
+    v.data.validate("VolumeLayer")?;
+    v.map.validate("VolumeLayer")?;
+    if !v.quality.is_finite() || v.quality <= 0.0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "VolumeLayer: quality ({}) must be finite and positive",
+            v.quality
+        )));
+    }
+    if v.opacity.len() < 2 {
+        return Err(CoreError::InvalidSpec(
+            "VolumeLayer: opacity curve requires at least 2 control points".into(),
+        ));
+    }
+    for pt in &v.opacity {
+        if !pt[0].is_finite()
+            || !pt[1].is_finite()
+            || !(0.0..=1.0).contains(&pt[0])
+            || !(0.0..=1.0).contains(&pt[1])
+        {
+            return Err(CoreError::InvalidSpec(format!(
+                "VolumeLayer: opacity control point {pt:?} must be finite and in [0, 1]"
+            )));
+        }
+    }
+    if let Some(w) = v.opacity.windows(2).find(|w| w[1][0] < w[0][0]) {
+        return Err(CoreError::InvalidSpec(format!(
+            "VolumeLayer: opacity control points must be non-decreasing ({} > {})",
+            w[0][0], w[1][0]
+        )));
+    }
+    Ok(())
+}
+
+fn validate_isosurface_layer(i: &IsosurfaceLayer) -> Result<(), CoreError> {
+    i.data.validate("IsosurfaceLayer")?;
+    if i.levels.is_empty() || i.levels.iter().any(|v| !v.is_finite()) {
+        return Err(CoreError::InvalidSpec(
+            "IsosurfaceLayer: levels must be non-empty and finite".into(),
+        ));
+    }
+    validate_layer_color(&i.color, i.levels.len(), true, "IsosurfaceLayer")
+}
+
+fn validate_cube_layer(c: &ImageCubeLayer) -> Result<(), CoreError> {
+    let [nt, nz, ny, nx] = c.dims;
+    if nt == 0 || nz == 0 || ny == 0 || nx == 0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "ImageCubeLayer: dims {:?} must all be non-zero",
+            c.dims
+        )));
+    }
+    let total = (nt as usize)
+        .checked_mul(nz as usize)
+        .and_then(|n| n.checked_mul(ny as usize))
+        .and_then(|n| n.checked_mul(nx as usize))
+        .ok_or_else(|| {
+            CoreError::InvalidSpec(format!("ImageCubeLayer: dims {:?} overflow usize", c.dims))
+        })?;
+    if c.data.len() != total {
+        return Err(CoreError::DataLengthMismatch(format!(
+            "ImageCubeLayer: data length ({}) != nt*nz*ny*nx ({total})",
+            c.data.len()
+        )));
+    }
+    super::layer::validate_extent(c.extent, "ImageCubeLayer")?;
+    c.map.validate("ImageCubeLayer")?;
+    let axis_dim = match c.view.axis {
+        SliceAxis::X => nx,
+        SliceAxis::Y => ny,
+        SliceAxis::Z => nz,
+    };
+    if c.view.time >= nt || c.view.index >= axis_dim {
+        return Err(CoreError::InvalidSpec(format!(
+            "ImageCubeLayer: view {:?} out of range for dims {:?}",
+            c.view, c.dims
+        )));
     }
     Ok(())
 }

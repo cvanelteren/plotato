@@ -321,6 +321,25 @@ pub(super) fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     y_acc.push_non_bar(yb[1]);
                 }
             }
+            SeriesSpec::Layer(l) => {
+                if l.is_3d() {
+                    has_3d = true;
+                    if let Some((xb, yb, zb)) = l.bounds() {
+                        x_acc.push_non_bar(xb[0]);
+                        x_acc.push_non_bar(xb[1]);
+                        y_acc.push_non_bar(yb[0]);
+                        y_acc.push_non_bar(yb[1]);
+                        z_acc.push_non_bar(zb[0]);
+                        z_acc.push_non_bar(zb[1]);
+                    }
+                } else if let Some((xb, yb)) = l.slice_2d_bounds() {
+                    has_tight_series = true;
+                    x_acc.push_non_bar(xb[0]);
+                    x_acc.push_non_bar(xb[1]);
+                    y_acc.push_non_bar(yb[0]);
+                    y_acc.push_non_bar(yb[1]);
+                }
+            }
         }
     }
 

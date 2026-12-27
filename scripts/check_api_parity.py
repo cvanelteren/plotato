@@ -197,8 +197,16 @@ R_UNSUPPORTED_EXEMPT: frozenset[str] = frozenset(
     {
         "plotato_add_bar",
         "plotato_add_heatmap",
+        "plotato_add_layer",
         "plotato_add_line",
         "plotato_add_scatter",
+    }
+)
+
+# C99 FFI foundation entrypoints whose Julia wrappers land in a follow-up PR.
+JULIA_PENDING_EXEMPT: frozenset[str] = frozenset(
+    {
+        "plotato_add_layer",
     }
 )
 
@@ -752,6 +760,7 @@ def main() -> int:
         for f in ffi_fns
         if f.startswith("plotato_")
         and f not in {"plotato_free_buffer", "plotato_figure_free"}
+        and f not in JULIA_PENDING_EXEMPT
     )
     for c_fn in ffi_checked_fns:
         if not re.search(rf"\b{re.escape(c_fn)}\b", julia_no_comments):

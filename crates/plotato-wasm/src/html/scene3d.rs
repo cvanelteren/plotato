@@ -950,6 +950,11 @@ pub(super) fn extract_globe_3d_scene(
                     out.push(meta);
                 }
             }
+            SeriesSpec::Layer(l) => {
+                return Err(WasmError::Svg(plotato_export_svg::SvgError::Core(
+                    plotato_core::scene3d::unsupported_layer_error(l, "wasm"),
+                )));
+            }
             SeriesSpec::Line {
                 x,
                 y,

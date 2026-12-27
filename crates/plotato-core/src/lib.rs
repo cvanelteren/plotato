@@ -11,6 +11,7 @@ pub mod categorical;
 pub mod chem;
 pub mod circular;
 pub mod compose;
+pub mod cube;
 pub mod datashade;
 pub mod depth3d;
 pub mod display_list;
@@ -21,13 +22,16 @@ pub mod geo_inset;
 pub mod geo_plots;
 pub mod geo_vectors;
 pub mod hillshade;
+pub mod isosurface;
 pub mod label_placement;
 pub mod norm;
 pub mod patch;
+pub mod raster3d;
 pub mod reactive;
 #[doc(hidden)]
 pub mod render_math;
 pub mod scale;
+pub mod scene3d;
 pub mod sci_proj;
 pub mod spec;
 pub mod stat_plots;
@@ -68,8 +72,8 @@ pub use compose::{
 };
 pub use datashade::{
     DatashadeAgg, DatashadeConfig, DatashadeGrid, DatashadeHow, DatashadeResult, DatashadeRgba,
-    MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, aggregate_categorical_points, aggregate_lines,
-    aggregate_points, apply_datashade_categorical, apply_datashade_categorical_at,
+    FixedPointJob, MAX_DATASHADE_DIM, MIN_DATASHADE_DIM, PointBinner, aggregate_categorical_points,
+    aggregate_lines, aggregate_points, apply_datashade_categorical, apply_datashade_categorical_at,
     apply_datashade_categorical_at_protected, apply_datashade_lines, apply_datashade_lines_at,
     apply_datashade_lines_at_protected, apply_datashade_points, apply_datashade_points_at,
     apply_datashade_points_at_protected, prune_unused_datashade_colormaps,
@@ -150,6 +154,10 @@ pub use reactive::{
     resolve_axis_link_peers, resolve_camera_link_peers, series_alpha, set_series_alpha,
 };
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
+pub use scene3d::{
+    Frame3D, SceneContent, SceneLines, SceneMesh, ScenePoints, SceneVolume, TRANSFER_TABLE_LEN,
+    TransferTable,
+};
 pub use spec::*;
 pub use stat_plots::{
     BlandAltmanConfig, ForestConfig, ForestEntry, QqPlotConfig, VolcanoConfig, apply_bland_altman,

@@ -73,6 +73,9 @@ pub(super) fn render_series_2d(
             theme,
             fonts,
         ),
+        SeriesSpec::Layer(l) => Err(PdfError::Generation(
+            plotato_core::scene3d::unsupported_layer_error(l, "pdf").to_string(),
+        )),
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }

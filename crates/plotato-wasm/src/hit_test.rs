@@ -66,6 +66,7 @@ pub fn series_kind_name(series: &SeriesSpec) -> &'static str {
         SeriesSpec::TriColor { .. } => "tricolor",
         SeriesSpec::TriContour { .. } => "tricontour",
         SeriesSpec::DisplayList { .. } => "display_list",
+        SeriesSpec::Layer(l) => l.kind_name(),
     }
 }
 

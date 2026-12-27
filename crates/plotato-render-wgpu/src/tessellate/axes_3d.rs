@@ -139,6 +139,11 @@ pub(super) fn tessellate_axes_3d(
     let solid_start = b3.idx_pos();
     for series in &ax.series {
         match series {
+            SeriesSpec::Layer(l) => {
+                return Err(WgpuError::Device(
+                    plotato_core::scene3d::unsupported_layer_error(l, "wgpu").to_string(),
+                ));
+            }
             SeriesSpec::Surface3D {
                 x,
                 y,
