@@ -2,14 +2,15 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use glam::Vec3;
 use plotato_core::{
     AxesProjection, Camera3D, FigureSpec, RenderOptions, ScaleKind, SeriesSpec, Tick, TickResult,
     compute_ticks_with_spec, scale_forward,
 };
-use plotato_layout::{LayoutResult, Rect};
+use plotato_layout::{AxesLayout, LayoutResult, Rect};
 use plotato_style::pt_to_px;
 use wgpu::util::DeviceExt as _;
 
@@ -21,9 +22,12 @@ use crate::scene::{
     Batch2DKind, SceneCache, SceneItem, copy_readback_rows, rect_to_scissor,
     rect_to_viewport_and_scissor,
 };
+use crate::scene3d_gpu::retained::{PreparedAxes3D, Scene3DLruCache};
 use crate::tessellate::{
-    DataMapper2D, MeshBuilder2D, resolve_spine_x_span, resolve_spine_y_span, resolve_x_spine_y,
-    resolve_y_spine_x, tessellate_cartesian_grid, tessellate_cartesian_ticks,
+    DataMapper2D, MeshBuilder2D, MeshBuilder3D, resolve_spine_x_span, resolve_spine_y_span,
+    resolve_x_spine_y, resolve_y_spine_x, sort_translucent_triangles_3d,
+    tessellate_axes_3d_back_chrome, tessellate_axes_3d_front_chrome,
+    tessellate_axes_3d_ticks_and_labels, tessellate_cartesian_grid, tessellate_cartesian_ticks,
     tessellate_wcs_graticules,
 };
 use crate::text::{self, TextLabel};
@@ -42,6 +46,7 @@ pub struct RetainedGpuScene {
     ibuf_3d: Option<wgpu::Buffer>,
     bg_2d_identity: wgpu::BindGroup,
     image_textures: Vec<Option<Arc<CachedImageTexture>>>,
+    scene3d_cache: Mutex<Scene3DLruCache>,
 }
 
 impl RetainedGpuScene {
@@ -147,6 +152,48 @@ impl RetainedGpuScene {
             }
         }
 
+        let mut scene3d_cache = Scene3DLruCache::new(ctx.device.limits().max_buffer_size);
+        let has_s3d_layers = scene
+            .items
+            .iter()
+            .any(|item| matches!(item, SceneItem::Batch3D(b3) if b3.layer_content.is_some()));
+        if has_s3d_layers {
+            let bundle = ctx.scene3d_pipelines();
+            let build_dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
+                options.dpi
+            } else {
+                spec.dpi.max(72.0)
+            };
+            let width_px = pt_to_px(scene.fig_width_pt, build_dpi).round().max(1.0) as u32;
+            let height_px = pt_to_px(scene.fig_height_pt, build_dpi).round().max(1.0) as u32;
+            scene3d_cache.begin_frame();
+            for item in &scene.items {
+                if let SceneItem::Batch3D(b3) = item
+                    && let Some(lc) = b3.layer_content.as_ref()
+                    && let Some((_, _, vw, vh, _, _, _, _)) =
+                        rect_to_viewport_and_scissor(b3.plot_box, build_dpi, width_px, height_px)
+                {
+                    let (u, vp) = crate::scene3d_gpu::build_scene3d_uniform(
+                        &b3.camera,
+                        vw,
+                        vh,
+                        build_dpi,
+                        &lc.lighting,
+                    );
+                    let _ = scene3d_cache.prepare_axes(
+                        &ctx.device,
+                        &ctx.queue,
+                        bundle,
+                        ctx.float32_filterable,
+                        b3.axes_id,
+                        &lc.content,
+                        &u,
+                        vp,
+                    )?;
+                }
+            }
+        }
+
         Ok(Self {
             scene,
             base_layout: layout.clone(),
@@ -157,7 +204,281 @@ impl RetainedGpuScene {
             ibuf_3d,
             bg_2d_identity,
             image_textures,
+            scene3d_cache: Mutex::new(scene3d_cache),
         })
+    }
+
+    /// Return `(scene_uniform_bytes, layer_data_bytes)` uploaded by the Scene3D GPU engine
+    /// during the most recent `build` or `render_interactive` call.
+    pub fn last_scene3d_upload_bytes(&self) -> (u64, u64) {
+        let Ok(cache) = self.scene3d_cache.lock() else {
+            return (0, 0);
+        };
+        let stats = cache.last_frame_stats();
+        (stats.scene_uniform_bytes, stats.layer_data_bytes())
+    }
+
+    /// Validate all Scene3D WGSL shader modules using `wgpu::naga` without requiring a GPU adapter.
+    pub fn validate_scene3d_wgsl() -> Result<(), String> {
+        crate::scene3d_gpu::pipelines::validate_all_wgsl()
+    }
+
+    /// Verify chunked GPU buffer upload of `total_bytes` split into `chunk_bytes` writes.
+    ///
+    /// Returns the number of chunks written via `queue.write_buffer`.
+    pub fn verify_chunked_upload(
+        total_bytes: usize,
+        chunk_bytes: usize,
+    ) -> Result<usize, WgpuError> {
+        crate::scene3d_gpu::upload::probe_chunked_upload(total_bytes, chunk_bytes)
+    }
+
+    /// Execute only the Scene3D GPU render passes (excluding CPU readback and text compositing)
+    /// and return the elapsed GPU execution time in milliseconds.
+    pub fn benchmark_scene3d_gpu_pass_ms(
+        &self,
+        spec: &FigureSpec,
+        dpi: f64,
+        msaa: bool,
+    ) -> Result<f64, WgpuError> {
+        if !dpi.is_finite() || dpi <= 0.0 {
+            return Err(WgpuError::Device(format!("invalid dpi: {dpi}")));
+        }
+        let ctx = GpuContext::shared()?;
+        let bundle = ctx.scene3d_pipelines();
+        let width_px = pt_to_px(self.scene.fig_width_pt, dpi).round().max(1.0) as u32;
+        let height_px = pt_to_px(self.scene.fig_height_pt, dpi).round().max(1.0) as u32;
+
+        let mut rt_guard = ctx
+            .render_targets
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("render target cache poisoned: {e}")))?;
+        let needs_alloc = match rt_guard.as_ref() {
+            Some(rt) => rt.width_px != width_px || rt.height_px != height_px || rt.msaa != msaa,
+            None => true,
+        };
+        if needs_alloc {
+            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
+        }
+        let rt = rt_guard.as_ref().expect("render targets initialized");
+        let color_view = rt.msaa_view.as_ref().unwrap_or(&rt.output_view);
+        let resolve_target = rt.msaa_view.as_ref().map(|_| &rt.output_view);
+        let depth_view = &rt.depth_view;
+        let depth_gen = rt.depth_gen;
+
+        let mut s3d_guard = self
+            .scene3d_cache
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
+        s3d_guard.begin_frame();
+        let mut prepared_items: Vec<(Rect, PreparedAxes3D)> = Vec::new();
+        for item in &self.scene.items {
+            if let SceneItem::Batch3D(b3) = item
+                && let Some(lc) = b3.layer_content.as_ref()
+                && let Some((_, _, vw, vh, _, _, _, _)) =
+                    rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+            {
+                let cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
+                let (u, vp) =
+                    crate::scene3d_gpu::build_scene3d_uniform(&cam, vw, vh, dpi, &lc.lighting);
+                let prep = s3d_guard.prepare_axes(
+                    &ctx.device,
+                    &ctx.queue,
+                    bundle,
+                    ctx.float32_filterable,
+                    b3.axes_id,
+                    &lc.content,
+                    &u,
+                    vp,
+                )?;
+                prepared_items.push((b3.plot_box, prep));
+            }
+        }
+
+        let clear_a = self.scene.clear_color.a as f64;
+        let clear = wgpu::Color {
+            r: self.scene.clear_color.r as f64 * clear_a,
+            g: self.scene.clear_color.g as f64 * clear_a,
+            b: self.scene.clear_color.b as f64 * clear_a,
+            a: clear_a,
+        };
+
+        let t0 = Instant::now();
+        let mut encoder = ctx
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("plotato-scene3d-bench-encoder"),
+            });
+        for (i, (plot_box, prep)) in prepared_items.iter().enumerate() {
+            let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                rect_to_viewport_and_scissor(*plot_box, dpi, width_px, height_px)
+            else {
+                continue;
+            };
+            let is_first = i == 0;
+            let is_last = i + 1 == prepared_items.len();
+            if prep.has_volumes() {
+                {
+                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("plotato-bench-pass-a"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: color_view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: if is_first {
+                                    wgpu::LoadOp::Clear(clear)
+                                } else {
+                                    wgpu::LoadOp::Load
+                                },
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: depth_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(1.0),
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
+                }
+                {
+                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("plotato-bench-pass-b"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: color_view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    s3d_guard.draw_pass_b_volumes(
+                        &ctx.device,
+                        &mut rpass,
+                        bundle,
+                        prep,
+                        depth_view,
+                        depth_gen,
+                        msaa,
+                    );
+                }
+                {
+                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("plotato-bench-pass-c"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: color_view,
+                            depth_slice: None,
+                            resolve_target: if is_last { resolve_target } else { None },
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: if is_last && resolve_target.is_some() {
+                                    wgpu::StoreOp::Discard
+                                } else {
+                                    wgpu::StoreOp::Store
+                                },
+                            },
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: depth_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: wgpu::StoreOp::Discard,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    s3d_guard.draw_pass_c_overlay(&mut rpass, bundle, prep, msaa);
+                }
+            } else {
+                let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("plotato-bench-pass-combined"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: color_view,
+                        depth_slice: None,
+                        resolve_target: if is_last { resolve_target } else { None },
+                        ops: wgpu::Operations {
+                            load: if is_first {
+                                wgpu::LoadOp::Clear(clear)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: if is_last && resolve_target.is_some() {
+                                wgpu::StoreOp::Discard
+                            } else {
+                                wgpu::StoreOp::Store
+                            },
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                rpass.set_scissor_rect(sx, sy, sw, sh);
+                s3d_guard.draw_pass_a(&mut rpass, bundle, prep, msaa);
+                s3d_guard.draw_pass_c_overlay(&mut rpass, bundle, prep, msaa);
+            }
+        }
+        ctx.queue.submit(std::iter::once(encoder.finish()));
+        ctx.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
+        Ok(t0.elapsed().as_secs_f64() * 1000.0)
+    }
+
+    fn find_axes_layout(layout: &LayoutResult, axes_id: usize) -> Option<&AxesLayout> {
+        fn search(al: &AxesLayout, target: usize) -> Option<&AxesLayout> {
+            if al.axes_id == target {
+                return Some(al);
+            }
+            for p in &al.panels {
+                if let Some(found) = search(&p.axes, target) {
+                    return Some(found);
+                }
+            }
+            for ins in &al.insets {
+                if let Some(found) = search(&ins.axes, target) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        for al in &layout.axes {
+            if let Some(found) = search(al, axes_id) {
+                return Some(found);
+            }
+        }
+        None
     }
 
     /// Render the live `spec` (updated 2D `xlim`/`ylim` and/or 3D/Globe `Camera3D`) using
@@ -407,6 +728,85 @@ impl RetainedGpuScene {
             dyn_ticks_ranges.insert(al.axes_id, ticks_start..ticks_end);
         }
 
+        // Dynamic 3D chrome (back panes, grid, back/front cube edges, ticks/labels) and
+        // live translucent triangle re-sorting for any orbited 3D axes.
+        type ChromeRanges3D = (Range<u32>, Range<u32>, Range<u32>);
+        let mut dyn_b3 = MeshBuilder3D::new();
+        let mut dyn_3d_chrome: HashMap<usize, ChromeRanges3D> = HashMap::new();
+        let mut dyn_translucent_ibufs: HashMap<usize, (wgpu::Buffer, u32)> = HashMap::new();
+        for item in &self.scene.items {
+            let SceneItem::Batch3D(b3) = item else {
+                continue;
+            };
+            let live_cam = live_camera_3d(spec, b3.axes_id, &b3.camera);
+            if live_cam == b3.camera {
+                continue;
+            }
+            if let (Some(ax), Some(al)) = (
+                spec.axes_ref(b3.axes_id),
+                Self::find_axes_layout(&self.base_layout, b3.axes_id),
+            ) {
+                let (bs, bl) =
+                    tessellate_axes_3d_back_chrome(&mut dyn_b3, ax, al, &live_cam, theme);
+                let fl = tessellate_axes_3d_front_chrome(&mut dyn_b3, &live_cam, theme);
+                dyn_3d_chrome.insert(b3.axes_id, (bs, bl, fl));
+
+                moved_2d_axes.insert(b3.axes_id);
+                let ticks_start = dyn_b2.idx_pos();
+                tessellate_axes_3d_ticks_and_labels(
+                    &mut dyn_b2,
+                    &mut dyn_labels,
+                    ax,
+                    al,
+                    &live_cam,
+                    theme,
+                );
+                let ticks_end = dyn_b2.idx_pos();
+                dyn_ticks_ranges.insert(b3.axes_id, ticks_start..ticks_end);
+            }
+            if !b3.translucent_base_indices.is_empty() {
+                let sorted = sort_translucent_triangles_3d(
+                    &self.scene.vertices_3d,
+                    &b3.translucent_base_indices,
+                    &live_cam,
+                    b3.plot_box,
+                );
+                let count = sorted.len() as u32;
+                let buf = ctx
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("plotato-dyn-3d-trans-ibuf"),
+                        contents: bytemuck::cast_slice(&sorted),
+                        usage: wgpu::BufferUsages::INDEX,
+                    });
+                dyn_translucent_ibufs.insert(b3.axes_id, (buf, count));
+            }
+        }
+        let dyn_vbuf_3d = if !dyn_b3.verts.is_empty() && !dyn_b3.indices.is_empty() {
+            Some(
+                ctx.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("plotato-dyn-3d-chrome-vbuf"),
+                        contents: bytemuck::cast_slice(&dyn_b3.verts),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+            )
+        } else {
+            None
+        };
+        let dyn_ibuf_3d = if !dyn_b3.verts.is_empty() && !dyn_b3.indices.is_empty() {
+            Some(
+                ctx.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("plotato-dyn-3d-chrome-ibuf"),
+                        contents: bytemuck::cast_slice(&dyn_b3.indices),
+                        usage: wgpu::BufferUsages::INDEX,
+                    }),
+            )
+        } else {
+            None
+        };
+
         let dyn_vbuf = if !dyn_b2.verts.is_empty() && !dyn_b2.indices.is_empty() {
             Some(
                 ctx.device
@@ -440,6 +840,18 @@ impl RetainedGpuScene {
             Vec::with_capacity(self.scene.items.len());
         let mut bg_globe_list: Vec<Option<wgpu::BindGroup>> =
             Vec::with_capacity(self.scene.items.len());
+        let mut prepared_s3d_list: Vec<Option<PreparedAxes3D>> = vec![None; self.scene.items.len()];
+        let has_s3d_layers = self
+            .scene
+            .items
+            .iter()
+            .any(|item| matches!(item, SceneItem::Batch3D(b3) if b3.layer_content.is_some()));
+        let s3d_bundle = has_s3d_layers.then(|| ctx.scene3d_pipelines());
+        let mut s3d_guard = self
+            .scene3d_cache
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("scene3d cache poisoned: {e}")))?;
+        s3d_guard.begin_frame();
 
         for (idx, item) in self.scene.items.iter().enumerate() {
             match item {
@@ -540,6 +952,29 @@ impl RetainedGpuScene {
                     bg_image_list.push(None);
                     bg_3d_list.push(Some(bg));
                     bg_globe_list.push(None);
+                    if let (Some(lc), Some(bundle)) = (b3.layer_content.as_ref(), s3d_bundle)
+                        && let Some((_, _, vw, vh, _, _, _, _)) =
+                            rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                    {
+                        let (u, vp) = crate::scene3d_gpu::build_scene3d_uniform(
+                            &cam,
+                            vw,
+                            vh,
+                            dpi,
+                            &lc.lighting,
+                        );
+                        let prep = s3d_guard.prepare_axes(
+                            &ctx.device,
+                            &ctx.queue,
+                            bundle,
+                            ctx.float32_filterable,
+                            b3.axes_id,
+                            &lc.content,
+                            &u,
+                            vp,
+                        )?;
+                        prepared_s3d_list[idx] = Some(prep);
+                    }
                 }
                 SceneItem::BatchGlobe(bg_item) => {
                     let cam = live_camera_3d(spec, bg_item.axes_id, &bg_item.camera);
@@ -629,6 +1064,7 @@ impl RetainedGpuScene {
         }
         let rt = rt_guard.as_ref().expect("render targets initialized");
         let padded_bpr = rt.padded_bpr;
+        let depth_gen = rt.depth_gen;
         let msaa_view = rt.msaa_view.as_ref();
         let output_view = &rt.output_view;
         let depth_view = &rt.depth_view;
@@ -655,11 +1091,12 @@ impl RetainedGpuScene {
         }
         pass_ranges.push(pass_start..self.scene.items.len());
 
+        let clear_a = self.scene.clear_color.a as f64;
         let clear = wgpu::Color {
-            r: self.scene.clear_color.r as f64,
-            g: self.scene.clear_color.g as f64,
-            b: self.scene.clear_color.b as f64,
-            a: self.scene.clear_color.a as f64,
+            r: self.scene.clear_color.r as f64 * clear_a,
+            g: self.scene.clear_color.g as f64 * clear_a,
+            b: self.scene.clear_color.b as f64 * clear_a,
+            a: clear_a,
         };
         let last_pass = pass_ranges.len() - 1;
         let mut emitted_dyn_grid: HashSet<usize> = HashSet::new();
@@ -668,282 +1105,516 @@ impl RetainedGpuScene {
         for (pass_idx, range) in pass_ranges.into_iter().enumerate() {
             let is_first = pass_idx == 0;
             let is_last = pass_idx == last_pass;
-            let (color_view, resolve_target, store_op) = if let Some(mv) = msaa_view {
-                (
-                    mv,
-                    if is_last { Some(output_view) } else { None },
-                    if is_last {
-                        wgpu::StoreOp::Discard
-                    } else {
-                        wgpu::StoreOp::Store
-                    },
-                )
-            } else {
-                (output_view, None, wgpu::StoreOp::Store)
-            };
-
-            let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("plotato-retained-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: color_view,
-                    depth_slice: None,
-                    resolve_target,
-                    ops: wgpu::Operations {
-                        load: if is_first {
-                            wgpu::LoadOp::Clear(clear)
-                        } else {
-                            wgpu::LoadOp::Load
-                        },
-                        store: store_op,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
+            let vol_item_idx = range.clone().find(|&idx| {
+                prepared_s3d_list[idx]
+                    .as_ref()
+                    .is_some_and(|p| p.has_volumes())
             });
 
-            for item_idx in range {
-                match &self.scene.items[item_idx] {
-                    SceneItem::Batch2D(b2) => {
-                        match b2.kind {
-                            Batch2DKind::Grid(aid) if moved_2d_axes.contains(&aid) => {
-                                if emitted_dyn_grid.insert(aid)
-                                    && let Some((pb, dr)) = dyn_grid_ranges.get(&aid)
-                                    && dr.start < dr.end
-                                    && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf)
-                                    && let Some((sx, sy, sw, sh)) =
-                                        rect_to_scissor(*pb, dpi, width_px, height_px)
-                                {
-                                    rpass.set_viewport(
-                                        0.0,
-                                        0.0,
-                                        width_px as f32,
-                                        height_px as f32,
-                                        0.0,
-                                        1.0,
-                                    );
-                                    rpass.set_scissor_rect(sx, sy, sw, sh);
-                                    rpass.set_pipeline(&pipelines.pipeline_2d);
-                                    rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
-                                    rpass.set_vertex_buffer(0, dvb.slice(..));
-                                    rpass
-                                        .set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
-                                    rpass.draw_indexed(dr.clone(), 0, 0..1);
-                                }
-                                continue;
+            let mut draw_non_b3 = |rpass: &mut wgpu::RenderPass<'_>, item_idx: usize| match &self
+                .scene
+                .items[item_idx]
+            {
+                SceneItem::Batch2D(b2) => {
+                    match b2.kind {
+                        Batch2DKind::Grid(aid) if moved_2d_axes.contains(&aid) => {
+                            if emitted_dyn_grid.insert(aid)
+                                && let Some((pb, dr)) = dyn_grid_ranges.get(&aid)
+                                && dr.start < dr.end
+                                && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf)
+                                && let Some((sx, sy, sw, sh)) =
+                                    rect_to_scissor(*pb, dpi, width_px, height_px)
+                            {
+                                rpass.set_viewport(
+                                    0.0,
+                                    0.0,
+                                    width_px as f32,
+                                    height_px as f32,
+                                    0.0,
+                                    1.0,
+                                );
+                                rpass.set_scissor_rect(sx, sy, sw, sh);
+                                rpass.set_pipeline(&pipelines.pipeline_2d);
+                                rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
+                                rpass.set_vertex_buffer(0, dvb.slice(..));
+                                rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                                rpass.draw_indexed(dr.clone(), 0, 0..1);
                             }
-                            Batch2DKind::Ticks(aid) if moved_2d_axes.contains(&aid) => {
-                                if emitted_dyn_ticks.insert(aid)
-                                    && let Some(dr) = dyn_ticks_ranges.get(&aid)
-                                    && dr.start < dr.end
-                                    && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf)
-                                {
-                                    rpass.set_viewport(
-                                        0.0,
-                                        0.0,
-                                        width_px as f32,
-                                        height_px as f32,
-                                        0.0,
-                                        1.0,
-                                    );
-                                    rpass.set_scissor_rect(0, 0, width_px, height_px);
-                                    rpass.set_pipeline(&pipelines.pipeline_2d);
-                                    rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
-                                    rpass.set_vertex_buffer(0, dvb.slice(..));
-                                    rpass
-                                        .set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
-                                    rpass.draw_indexed(dr.clone(), 0, 0..1);
-                                }
-                                continue;
+                            return;
+                        }
+                        Batch2DKind::Ticks(aid) if moved_2d_axes.contains(&aid) => {
+                            if emitted_dyn_ticks.insert(aid)
+                                && let Some(dr) = dyn_ticks_ranges.get(&aid)
+                                && dr.start < dr.end
+                                && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf)
+                            {
+                                rpass.set_viewport(
+                                    0.0,
+                                    0.0,
+                                    width_px as f32,
+                                    height_px as f32,
+                                    0.0,
+                                    1.0,
+                                );
+                                rpass.set_scissor_rect(0, 0, width_px, height_px);
+                                rpass.set_pipeline(&pipelines.pipeline_2d);
+                                rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
+                                rpass.set_vertex_buffer(0, dvb.slice(..));
+                                rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                                rpass.draw_indexed(dr.clone(), 0, 0..1);
                             }
-                            _ => {}
+                            return;
                         }
-                        if b2.index_range.start >= b2.index_range.end {
-                            continue;
-                        }
-                        let (Some(vb), Some(ib)) = (&self.vbuf_2d, &self.ibuf_2d) else {
-                            continue;
-                        };
-                        rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
-                        if let Some(scissor_pt) = b2.scissor {
-                            let Some((sx, sy, sw, sh)) =
-                                rect_to_scissor(scissor_pt, dpi, width_px, height_px)
-                            else {
-                                continue;
-                            };
-                            rpass.set_scissor_rect(sx, sy, sw, sh);
-                        } else {
-                            rpass.set_scissor_rect(0, 0, width_px, height_px);
-                        }
-                        let bg = match b2.kind {
-                            Batch2DKind::Data(aid) => {
-                                axes_bg_2d.get(&aid).unwrap_or(&self.bg_2d_identity)
-                            }
-                            _ => &self.bg_2d_identity,
-                        };
-                        rpass.set_pipeline(&pipelines.pipeline_2d);
-                        rpass.set_bind_group(0, bg, &[]);
-                        rpass.set_vertex_buffer(0, vb.slice(..));
-                        rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                        rpass.draw_indexed(b2.index_range.clone(), 0, 0..1);
+                        _ => {}
                     }
-                    SceneItem::BatchMarkers(bm) => {
-                        if bm.instance_range.start >= bm.instance_range.end {
-                            continue;
-                        }
-                        let Some(ibuf) = &self.inst_buf else {
-                            continue;
-                        };
-                        rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
-                        if let Some(scissor_pt) = bm.scissor {
-                            let Some((sx, sy, sw, sh)) =
-                                rect_to_scissor(scissor_pt, dpi, width_px, height_px)
-                            else {
-                                continue;
-                            };
-                            rpass.set_scissor_rect(sx, sy, sw, sh);
-                        } else {
-                            rpass.set_scissor_rect(0, 0, width_px, height_px);
-                        }
-                        let bg = bm
-                            .data_axes_id
-                            .and_then(|aid| axes_bg_2d.get(&aid))
-                            .unwrap_or(&self.bg_2d_identity);
-                        rpass.set_pipeline(&pipelines.pipeline_markers);
-                        rpass.set_bind_group(0, bg, &[]);
-                        rpass.set_vertex_buffer(0, ctx.quad_vbuf.slice(..));
-                        rpass.set_vertex_buffer(1, ibuf.slice(..));
-                        rpass.draw(0..6, bm.instance_range.clone());
+                    if b2.index_range.start >= b2.index_range.end {
+                        return;
                     }
-                    SceneItem::BatchImage(bi) => {
-                        let Some(bg_img) = bg_image_list[item_idx].as_ref() else {
-                            continue;
-                        };
-                        rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
-                        if let Some(scissor_pt) = bi.scissor {
-                            let Some((sx, sy, sw, sh)) =
-                                rect_to_scissor(scissor_pt, dpi, width_px, height_px)
-                            else {
-                                continue;
-                            };
-                            rpass.set_scissor_rect(sx, sy, sw, sh);
-                        } else {
-                            rpass.set_scissor_rect(0, 0, width_px, height_px);
-                        }
-                        rpass.set_pipeline(&pipelines.pipeline_image);
-                        rpass.set_bind_group(0, bg_img, &[]);
-                        rpass.draw(0..6, 0..1);
-                    }
-                    SceneItem::Batch3D(b3) => {
-                        let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d) else {
-                            continue;
-                        };
-                        let Some(bg3) = bg_3d_list[item_idx].as_ref() else {
-                            continue;
-                        };
-                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
-                            rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                    let (Some(vb), Some(ib)) = (&self.vbuf_2d, &self.ibuf_2d) else {
+                        return;
+                    };
+                    rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
+                    if let Some(scissor_pt) = b2.scissor {
+                        let Some((sx, sy, sw, sh)) =
+                            rect_to_scissor(scissor_pt, dpi, width_px, height_px)
                         else {
-                            continue;
+                            return;
                         };
-                        rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
                         rpass.set_scissor_rect(sx, sy, sw, sh);
+                    } else {
+                        rpass.set_scissor_rect(0, 0, width_px, height_px);
+                    }
+                    let bg = match b2.kind {
+                        Batch2DKind::Data(aid) => {
+                            axes_bg_2d.get(&aid).unwrap_or(&self.bg_2d_identity)
+                        }
+                        _ => &self.bg_2d_identity,
+                    };
+                    rpass.set_pipeline(&pipelines.pipeline_2d);
+                    rpass.set_bind_group(0, bg, &[]);
+                    rpass.set_vertex_buffer(0, vb.slice(..));
+                    rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                    rpass.draw_indexed(b2.index_range.clone(), 0, 0..1);
+                }
+                SceneItem::BatchMarkers(bm) => {
+                    if bm.instance_range.start >= bm.instance_range.end {
+                        return;
+                    }
+                    let Some(ibuf) = &self.inst_buf else {
+                        return;
+                    };
+                    rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
+                    if let Some(scissor_pt) = bm.scissor {
+                        let Some((sx, sy, sw, sh)) =
+                            rect_to_scissor(scissor_pt, dpi, width_px, height_px)
+                        else {
+                            return;
+                        };
+                        rpass.set_scissor_rect(sx, sy, sw, sh);
+                    } else {
+                        rpass.set_scissor_rect(0, 0, width_px, height_px);
+                    }
+                    let bg = bm
+                        .data_axes_id
+                        .and_then(|aid| axes_bg_2d.get(&aid))
+                        .unwrap_or(&self.bg_2d_identity);
+                    rpass.set_pipeline(&pipelines.pipeline_markers);
+                    rpass.set_bind_group(0, bg, &[]);
+                    rpass.set_vertex_buffer(0, ctx.quad_vbuf.slice(..));
+                    rpass.set_vertex_buffer(1, ibuf.slice(..));
+                    rpass.draw(0..6, bm.instance_range.clone());
+                }
+                SceneItem::BatchImage(bi) => {
+                    let Some(bg_img) = bg_image_list[item_idx].as_ref() else {
+                        return;
+                    };
+                    rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
+                    if let Some(scissor_pt) = bi.scissor {
+                        let Some((sx, sy, sw, sh)) =
+                            rect_to_scissor(scissor_pt, dpi, width_px, height_px)
+                        else {
+                            return;
+                        };
+                        rpass.set_scissor_rect(sx, sy, sw, sh);
+                    } else {
+                        rpass.set_scissor_rect(0, 0, width_px, height_px);
+                    }
+                    rpass.set_pipeline(&pipelines.pipeline_image);
+                    rpass.set_bind_group(0, bg_img, &[]);
+                    rpass.draw(0..6, 0..1);
+                }
+                SceneItem::BatchGlobe(bg_item) => {
+                    let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d) else {
+                        return;
+                    };
+                    let (Some(bg_globe), Some(bg3)) = (
+                        bg_globe_list[item_idx].as_ref(),
+                        bg_3d_list[item_idx].as_ref(),
+                    ) else {
+                        return;
+                    };
+                    let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                        rect_to_viewport_and_scissor(bg_item.plot_box, dpi, width_px, height_px)
+                    else {
+                        return;
+                    };
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    rpass.set_vertex_buffer(0, vb.slice(..));
+                    rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                    if bg_item.globe_range.start < bg_item.globe_range.end {
+                        rpass.set_pipeline(&pipelines.pipeline_globe);
+                        rpass.set_bind_group(0, bg_globe, &[]);
+                        rpass.draw_indexed(bg_item.globe_range.clone(), 0, 0..1);
+                    }
+                    if bg_item.solid_range.start < bg_item.solid_range.end {
+                        rpass.set_pipeline(&pipelines.pipeline_3d_solid);
                         rpass.set_bind_group(0, bg3, &[]);
-                        rpass.set_vertex_buffer(0, vb.slice(..));
-                        rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                        if b3.back_solid_range.start < b3.back_solid_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_back_solid);
-                            rpass.draw_indexed(b3.back_solid_range.clone(), 0, 0..1);
+                        rpass.draw_indexed(bg_item.solid_range.clone(), 0, 0..1);
+                    }
+                    if bg_item.line_range.start < bg_item.line_range.end {
+                        rpass.set_pipeline(&pipelines.pipeline_3d_line);
+                        rpass.set_bind_group(0, bg3, &[]);
+                        rpass.draw_indexed(bg_item.line_range.clone(), 0, 0..1);
+                    }
+                }
+                SceneItem::Batch3D(_) => {}
+            };
+
+            let draw_b3_opaque =
+                |rpass: &mut wgpu::RenderPass<'_>, item_idx: usize, cache_ref: &Scene3DLruCache| {
+                    let SceneItem::Batch3D(b3) = &self.scene.items[item_idx] else {
+                        return;
+                    };
+                    let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                        rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                    else {
+                        return;
+                    };
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    if let Some(bg3) = bg_3d_list[item_idx].as_ref() {
+                        rpass.set_bind_group(0, bg3, &[]);
+                        if let (Some((bs, bl, _)), Some(dvb), Some(dib)) =
+                            (dyn_3d_chrome.get(&b3.axes_id), &dyn_vbuf_3d, &dyn_ibuf_3d)
+                        {
+                            rpass.set_vertex_buffer(0, dvb.slice(..));
+                            rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                            if bs.start < bs.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_back_solid);
+                                rpass.draw_indexed(bs.clone(), 0, 0..1);
+                            }
+                            if bl.start < bl.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
+                                rpass.draw_indexed(bl.clone(), 0, 0..1);
+                            }
+                        } else if let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d) {
+                            rpass.set_vertex_buffer(0, vb.slice(..));
+                            rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                            if b3.back_solid_range.start < b3.back_solid_range.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_back_solid);
+                                rpass.draw_indexed(b3.back_solid_range.clone(), 0, 0..1);
+                            }
+                            if b3.back_line_range.start < b3.back_line_range.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
+                                rpass.draw_indexed(b3.back_line_range.clone(), 0, 0..1);
+                            }
                         }
-                        if b3.back_line_range.start < b3.back_line_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
-                            rpass.draw_indexed(b3.back_line_range.clone(), 0, 0..1);
+                        if let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d) {
+                            rpass.set_vertex_buffer(0, vb.slice(..));
+                            rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                            if b3.solid_range.start < b3.solid_range.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_solid);
+                                rpass.draw_indexed(b3.solid_range.clone(), 0, 0..1);
+                            }
+                            if b3.line_range.start < b3.line_range.end {
+                                rpass.set_pipeline(&pipelines.pipeline_3d_line);
+                                rpass.draw_indexed(b3.line_range.clone(), 0, 0..1);
+                            }
                         }
-                        if b3.solid_range.start < b3.solid_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_solid);
-                            rpass.draw_indexed(b3.solid_range.clone(), 0, 0..1);
-                        }
-                        if b3.line_range.start < b3.line_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_line);
-                            rpass.draw_indexed(b3.line_range.clone(), 0, 0..1);
-                        }
-                        if b3.translucent_solid_range.start < b3.translucent_solid_range.end {
+                    }
+                    if let (Some(prep), Some(bundle)) =
+                        (prepared_s3d_list[item_idx].as_ref(), s3d_bundle)
+                    {
+                        cache_ref.draw_pass_a(rpass, bundle, prep, msaa);
+                    }
+                };
+
+            let draw_b3_overlay =
+                |rpass: &mut wgpu::RenderPass<'_>, item_idx: usize, cache_ref: &Scene3DLruCache| {
+                    let SceneItem::Batch3D(b3) = &self.scene.items[item_idx] else {
+                        return;
+                    };
+                    let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                        rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                    else {
+                        return;
+                    };
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    if let Some(bg3) = bg_3d_list[item_idx].as_ref() {
+                        if let Some((tib, count)) = dyn_translucent_ibufs.get(&b3.axes_id)
+                            && *count > 0
+                            && let Some(vb) = &self.vbuf_3d
+                        {
+                            rpass.set_bind_group(0, bg3, &[]);
+                            rpass.set_vertex_buffer(0, vb.slice(..));
+                            rpass.set_index_buffer(tib.slice(..), wgpu::IndexFormat::Uint32);
+                            rpass.set_pipeline(&pipelines.pipeline_3d_translucent);
+                            rpass.draw_indexed(0..*count, 0, 0..1);
+                        } else if b3.translucent_solid_range.start < b3.translucent_solid_range.end
+                            && let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d)
+                        {
+                            rpass.set_bind_group(0, bg3, &[]);
+                            rpass.set_vertex_buffer(0, vb.slice(..));
+                            rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                             rpass.set_pipeline(&pipelines.pipeline_3d_translucent);
                             rpass.draw_indexed(b3.translucent_solid_range.clone(), 0, 0..1);
                         }
-                        if b3.front_line_range.start < b3.front_line_range.end {
+                    }
+                    if let (Some(prep), Some(bundle)) =
+                        (prepared_s3d_list[item_idx].as_ref(), s3d_bundle)
+                    {
+                        cache_ref.draw_pass_c_overlay(rpass, bundle, prep, msaa);
+                    }
+                    if let Some(bg3) = bg_3d_list[item_idx].as_ref() {
+                        rpass.set_bind_group(0, bg3, &[]);
+                        if let (Some((_, _, fl)), Some(dvb), Some(dib)) =
+                            (dyn_3d_chrome.get(&b3.axes_id), &dyn_vbuf_3d, &dyn_ibuf_3d)
+                        {
+                            if fl.start < fl.end {
+                                rpass.set_vertex_buffer(0, dvb.slice(..));
+                                rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                                rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
+                                rpass.draw_indexed(fl.clone(), 0, 0..1);
+                            }
+                        } else if b3.front_line_range.start < b3.front_line_range.end
+                            && let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d)
+                        {
+                            rpass.set_vertex_buffer(0, vb.slice(..));
+                            rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                             rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
                             rpass.draw_indexed(b3.front_line_range.clone(), 0, 0..1);
                         }
                     }
-                    SceneItem::BatchGlobe(bg_item) => {
-                        let (Some(vb), Some(ib)) = (&self.vbuf_3d, &self.ibuf_3d) else {
-                            continue;
-                        };
-                        let (Some(bg_globe), Some(bg3)) = (
-                            bg_globe_list[item_idx].as_ref(),
-                            bg_3d_list[item_idx].as_ref(),
-                        ) else {
-                            continue;
-                        };
-                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) = rect_to_viewport_and_scissor(
-                            bg_item.plot_box,
-                            dpi,
-                            width_px,
-                            height_px,
-                        ) else {
-                            continue;
-                        };
-                        rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
-                        rpass.set_scissor_rect(sx, sy, sw, sh);
-                        rpass.set_vertex_buffer(0, vb.slice(..));
-                        rpass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                        if bg_item.globe_range.start < bg_item.globe_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_globe);
-                            rpass.set_bind_group(0, bg_globe, &[]);
-                            rpass.draw_indexed(bg_item.globe_range.clone(), 0, 0..1);
-                        }
-                        if bg_item.solid_range.start < bg_item.solid_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_solid);
-                            rpass.set_bind_group(0, bg3, &[]);
-                            rpass.draw_indexed(bg_item.solid_range.clone(), 0, 0..1);
-                        }
-                        if bg_item.line_range.start < bg_item.line_range.end {
-                            rpass.set_pipeline(&pipelines.pipeline_3d_line);
-                            rpass.set_bind_group(0, bg3, &[]);
-                            rpass.draw_indexed(bg_item.line_range.clone(), 0, 0..1);
-                        }
-                    }
-                }
-            }
+                };
 
-            // Emit any dynamic ticks for moved axes that didn't have a static Ticks batch (e.g. initially empty)
-            if is_last && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf) {
-                for (&aid, dr) in &dyn_ticks_ranges {
-                    if !emitted_dyn_ticks.contains(&aid) && dr.start < dr.end {
-                        rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
-                        rpass.set_scissor_rect(0, 0, width_px, height_px);
-                        rpass.set_pipeline(&pipelines.pipeline_2d);
-                        rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
-                        rpass.set_vertex_buffer(0, dvb.slice(..));
-                        rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
-                        rpass.draw_indexed(dr.clone(), 0, 0..1);
+            if let Some(v_idx) = vol_item_idx {
+                let mid_color_view = msaa_view.unwrap_or(output_view);
+                {
+                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("plotato-retained-pass-a"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: mid_color_view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: if is_first {
+                                    wgpu::LoadOp::Clear(clear)
+                                } else {
+                                    wgpu::LoadOp::Load
+                                },
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: depth_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(1.0),
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    for item_idx in range.start..v_idx {
+                        draw_non_b3(&mut rpass, item_idx);
+                    }
+                    draw_b3_opaque(&mut rpass, v_idx, &s3d_guard);
+                }
+
+                if let (SceneItem::Batch3D(b3), Some(prep), Some(bundle)) = (
+                    &self.scene.items[v_idx],
+                    prepared_s3d_list[v_idx].as_ref(),
+                    s3d_bundle,
+                ) && let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
+                    rect_to_viewport_and_scissor(b3.plot_box, dpi, width_px, height_px)
+                {
+                    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("plotato-retained-pass-b-volume"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: mid_color_view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                    rpass.set_scissor_rect(sx, sy, sw, sh);
+                    s3d_guard.draw_pass_b_volumes(
+                        &ctx.device,
+                        &mut rpass,
+                        bundle,
+                        prep,
+                        depth_view,
+                        depth_gen,
+                        msaa,
+                    );
+                }
+
+                let (color_view, resolve_target, store_op) = if let Some(mv) = msaa_view {
+                    (
+                        mv,
+                        if is_last { Some(output_view) } else { None },
+                        if is_last {
+                            wgpu::StoreOp::Discard
+                        } else {
+                            wgpu::StoreOp::Store
+                        },
+                    )
+                } else {
+                    (output_view, None, wgpu::StoreOp::Store)
+                };
+                let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("plotato-retained-pass-c-overlay"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: color_view,
+                        depth_slice: None,
+                        resolve_target,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: store_op,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                draw_b3_overlay(&mut rpass, v_idx, &s3d_guard);
+                for item_idx in (v_idx + 1)..range.end {
+                    draw_non_b3(&mut rpass, item_idx);
+                }
+                if is_last && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf) {
+                    for (&aid, dr) in &dyn_ticks_ranges {
+                        if !emitted_dyn_ticks.contains(&aid) && dr.start < dr.end {
+                            rpass.set_viewport(
+                                0.0,
+                                0.0,
+                                width_px as f32,
+                                height_px as f32,
+                                0.0,
+                                1.0,
+                            );
+                            rpass.set_scissor_rect(0, 0, width_px, height_px);
+                            rpass.set_pipeline(&pipelines.pipeline_2d);
+                            rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
+                            rpass.set_vertex_buffer(0, dvb.slice(..));
+                            rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                            rpass.draw_indexed(dr.clone(), 0, 0..1);
+                        }
                     }
                 }
-            }
-            if is_last {
-                crate::scene3d_gpu::draw(spec, &self.base_layout, &mut rpass)?;
-                crate::compute::draw_slices(spec, &self.base_layout, &mut rpass)?;
+                if is_last {
+                    crate::scene3d_gpu::draw(spec, &self.base_layout, &mut rpass)?;
+                    crate::compute::draw_slices(spec, &self.base_layout, &mut rpass)?;
+                }
+            } else {
+                let (color_view, resolve_target, store_op) = if let Some(mv) = msaa_view {
+                    (
+                        mv,
+                        if is_last { Some(output_view) } else { None },
+                        if is_last {
+                            wgpu::StoreOp::Discard
+                        } else {
+                            wgpu::StoreOp::Store
+                        },
+                    )
+                } else {
+                    (output_view, None, wgpu::StoreOp::Store)
+                };
+
+                let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("plotato-retained-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: color_view,
+                        depth_slice: None,
+                        resolve_target,
+                        ops: wgpu::Operations {
+                            load: if is_first {
+                                wgpu::LoadOp::Clear(clear)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: store_op,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+
+                for item_idx in range {
+                    if matches!(self.scene.items[item_idx], SceneItem::Batch3D(_)) {
+                        draw_b3_opaque(&mut rpass, item_idx, &s3d_guard);
+                        draw_b3_overlay(&mut rpass, item_idx, &s3d_guard);
+                    } else {
+                        draw_non_b3(&mut rpass, item_idx);
+                    }
+                }
+
+                // Emit any dynamic ticks for moved axes that didn't have a static Ticks batch (e.g. initially empty)
+                if is_last && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf) {
+                    for (&aid, dr) in &dyn_ticks_ranges {
+                        if !emitted_dyn_ticks.contains(&aid) && dr.start < dr.end {
+                            rpass.set_viewport(
+                                0.0,
+                                0.0,
+                                width_px as f32,
+                                height_px as f32,
+                                0.0,
+                                1.0,
+                            );
+                            rpass.set_scissor_rect(0, 0, width_px, height_px);
+                            rpass.set_pipeline(&pipelines.pipeline_2d);
+                            rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
+                            rpass.set_vertex_buffer(0, dvb.slice(..));
+                            rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                            rpass.draw_indexed(dr.clone(), 0, 0..1);
+                        }
+                    }
+                }
+                if is_last {
+                    crate::scene3d_gpu::draw(spec, &self.base_layout, &mut rpass)?;
+                    crate::compute::draw_slices(spec, &self.base_layout, &mut rpass)?;
+                }
             }
         }
+        drop(s3d_guard);
 
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
@@ -995,6 +1666,21 @@ impl RetainedGpuScene {
         }
         drop(unmap_guard);
         drop(rt_guard);
+
+        // Premultiplied framebuffer readback over a transparent clear target must be
+        // unpremultiplied back to straight RGBA/BGRA before text compositing, matching `scene.rs`.
+        if self.scene.clear_color.a < 0.999 {
+            for px in pixels.as_chunks_mut::<4>().0 {
+                let a = px[3];
+                if a > 0 && a < 255 {
+                    let a_u32 = a as u32;
+                    let half = a_u32 / 2;
+                    px[0] = ((px[0] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[1] = ((px[1] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[2] = ((px[2] as u32 * 255 + half) / a_u32).min(255) as u8;
+                }
+            }
+        }
 
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
         let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.scene.text_mode);

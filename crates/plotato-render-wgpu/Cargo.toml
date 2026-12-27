@@ -33,3 +33,7 @@ flate2.workspace = true
 [[example]]
 name = "bench_retained"
 required-features = ["wgpu"]
+
+[[example]]
+name = "bench_scene3d"
+required-features = ["wgpu"]

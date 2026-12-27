@@ -1,14 +1,22 @@
-//! 3D axes framing, grids, ticks, surfaces, wireframes, meshes, and 3D scatter.
+//! 3D axes content tessellation: surfaces, wireframes, meshes, 3D scatter, and `Scene3D` layers.
+
+use std::sync::Arc;
 
 use glam::Vec3;
-use plotato_core::{AxesSpec, Camera3D, ColorNorm, FigureSpec, SeriesSpec};
+use plotato_core::scene3d::{Frame3D, SceneContent, lower_layer};
+use plotato_core::{AxesSpec, Camera3D, ColorNorm, DisplayRect, FigureSpec, SeriesSpec};
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, FontWeight, TextAlign, Theme};
+use plotato_style::{Color, Theme};
 
 use crate::WgpuError;
-use crate::scene::{DrawBatch3D, SceneItem};
-use crate::text::TextLabel;
+use crate::scene::{Batch2DKind, DrawBatch3D, SceneItem};
+use crate::scene3d_gpu::Scene3DBatchContent;
+use crate::scene3d_gpu::retained::MAX_LIVE_SORT_TRIS;
 
+use super::axes_3d_frame::{
+    sort_translucent_triangles_3d, tessellate_axes_3d_back_chrome, tessellate_axes_3d_front_chrome,
+    tessellate_axes_3d_ticks_and_labels,
+};
 use super::{Mapper3D, MeshBuilder3D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
 
 #[allow(clippy::too_many_arguments)]
@@ -47,102 +55,39 @@ pub(super) fn tessellate_axes_3d(
         invert_y: ax.config.invert_y,
     };
 
-    let eye = cam.eye_position();
-    let eye_dir = eye.normalize_or_zero();
-    let bx: f32 = if eye.x >= 0.0 { -0.5 } else { 0.5 };
-    let by: f32 = if eye.y >= 0.0 { -0.5 } else { 0.5 };
-    let bz: f32 = if eye.z >= 0.0 { -0.5 } else { 0.5 };
-    let fx: f32 = -bx;
-    let fy: f32 = -by;
-    let fz: f32 = -bz;
+    let eye_dir = cam.eye_position().normalize_or_zero();
 
-    // 1. Back panes
-    let back_solid_start = b3.idx_pos();
-    let pane_fill = color_to_arr(bg.lerp(theme.axes_edgecolor, 0.035), 1.0);
-    let back_faces = [
-        [
-            Vec3::new(bx, by, bz),
-            Vec3::new(fx, by, bz),
-            Vec3::new(fx, fy, bz),
-            Vec3::new(bx, fy, bz),
-        ],
-        [
-            Vec3::new(bx, by, bz),
-            Vec3::new(fx, by, bz),
-            Vec3::new(fx, by, fz),
-            Vec3::new(bx, by, fz),
-        ],
-        [
-            Vec3::new(bx, by, bz),
-            Vec3::new(bx, fy, bz),
-            Vec3::new(bx, fy, fz),
-            Vec3::new(bx, by, fz),
-        ],
-    ];
-    for face in back_faces {
-        b3.push_quad(face[0], face[1], face[2], face[3], Vec3::ZERO, pane_fill);
-    }
-    let back_solid_end = b3.idx_pos();
+    // 1 & 2. Dynamic back panes, back grid lines, and 9 back cube edges.
+    let (back_solid_range, back_line_range) =
+        tessellate_axes_3d_back_chrome(b3, ax, al, cam, theme);
 
-    // 2. Back grid lines & 9 back cube edges
-    let back_line_start = b3.idx_pos();
-    let grid_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.08));
-    for t in &al.x_ticks.major {
-        if let Some(nx) = mapper.norm_x(t.value)
-            && (-0.501..=0.501).contains(&nx)
-        {
-            b3.push_line(Vec3::new(nx, by, bz), Vec3::new(nx, fy, bz), grid_col);
-            b3.push_line(Vec3::new(nx, by, bz), Vec3::new(nx, by, fz), grid_col);
-        }
-    }
-    for t in &al.y_ticks.major {
-        if let Some(ny) = mapper.norm_y(t.value)
-            && (-0.501..=0.501).contains(&ny)
-        {
-            b3.push_line(Vec3::new(bx, ny, bz), Vec3::new(fx, ny, bz), grid_col);
-            b3.push_line(Vec3::new(bx, ny, bz), Vec3::new(bx, ny, fz), grid_col);
-        }
-    }
-    if let Some(zt) = &al.z_ticks {
-        for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
-                && (-0.501..=0.501).contains(&nz)
-            {
-                b3.push_line(Vec3::new(bx, by, nz), Vec3::new(fx, by, nz), grid_col);
-                b3.push_line(Vec3::new(bx, by, nz), Vec3::new(bx, fy, nz), grid_col);
-            }
-        }
-    }
-
-    let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
-    let back_edges = [
-        (Vec3::new(bx, by, bz), Vec3::new(fx, by, bz)),
-        (Vec3::new(bx, by, bz), Vec3::new(bx, fy, bz)),
-        (Vec3::new(bx, by, bz), Vec3::new(bx, by, fz)),
-        (Vec3::new(fx, by, bz), Vec3::new(fx, fy, bz)),
-        (Vec3::new(fx, by, bz), Vec3::new(fx, by, fz)),
-        (Vec3::new(bx, fy, bz), Vec3::new(fx, fy, bz)),
-        (Vec3::new(bx, fy, bz), Vec3::new(bx, fy, fz)),
-        (Vec3::new(bx, by, fz), Vec3::new(fx, by, fz)),
-        (Vec3::new(bx, by, fz), Vec3::new(bx, fy, fz)),
-    ];
-    for (a, b) in back_edges {
-        b3.push_line(a, b, edge_col);
-    }
-    let back_line_end = b3.idx_pos();
-
-    // 3. Hardware Z-buffered 3D solids (`Surface3D`, `Mesh3D`, `Scatter3D`).
+    // 3. Hardware Z-buffered 3D solids (`Surface3D`, `Mesh3D`, `Scatter3D`) and `Layer` lowering.
     // Opaque geometry is depth-written directly in `solid_range`; translucent geometry
     // (`alpha < 0.999`) is collected, depth-sorted back-to-front, and emitted into
     // `translucent_solid_range` so alpha blending never corrupts the hardware depth buffer.
     let mut translucent_b3 = MeshBuilder3D::new();
+    let mut layer_scene_content = SceneContent::default();
+    let frame3d = Frame3D::from_axes_bounds(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        al.x_bounds,
+        al.y_bounds,
+        z_bounds,
+        [
+            ax.config.xscale.clone(),
+            ax.config.yscale.clone(),
+            ax.config.zscale.clone(),
+        ],
+        ax.config.invert_x,
+        ax.config.invert_y,
+    );
     let solid_start = b3.idx_pos();
     for series in &ax.series {
         match series {
             SeriesSpec::Layer(l) => {
-                return Err(WgpuError::Device(
-                    plotato_core::scene3d::unsupported_layer_error(l, "wgpu").to_string(),
-                ));
+                let lowered =
+                    lower_layer(spec, l, &frame3d).map_err(|e| WgpuError::Device(e.to_string()))?;
+                layer_scene_content.extend(lowered);
             }
             SeriesSpec::Surface3D {
                 x,
@@ -298,231 +243,66 @@ pub(super) fn tessellate_axes_3d(
     // 4b. Depth-sorted translucent 3D solids (hardware depth-tested against opaque pass,
     // depth writes disabled).
     let translucent_solid_start = b3.idx_pos();
+    let mut translucent_base_indices = Vec::new();
     if !translucent_b3.indices.is_empty() {
-        let n_tris = translucent_b3.indices.len() / 3;
-        let mut tri_order: Vec<(f64, usize)> = Vec::with_capacity(n_tris);
-        for t in 0..n_tris {
-            let i0 = translucent_b3.indices[t * 3] as usize;
-            let i1 = translucent_b3.indices[t * 3 + 1] as usize;
-            let i2 = translucent_b3.indices[t * 3 + 2] as usize;
-            let v0 = Vec3::from_array(translucent_b3.verts[i0].pos);
-            let v1 = Vec3::from_array(translucent_b3.verts[i1].pos);
-            let v2 = Vec3::from_array(translucent_b3.verts[i2].pos);
-            let centroid = (v0 + v1 + v2) * (1.0 / 3.0);
-            let depth = mapper.project_norm(centroid)[2];
-            tri_order.push((depth, t));
-        }
-        // Painter's order: farthest (largest NDC z) drawn first, nearest last.
-        tri_order.sort_by(|a, b| b.0.total_cmp(&a.0));
         let base_vert = b3.verts.len() as u32;
         b3.verts.extend_from_slice(&translucent_b3.verts);
-        for (_, t) in tri_order {
-            b3.indices.push(base_vert + translucent_b3.indices[t * 3]);
-            b3.indices
-                .push(base_vert + translucent_b3.indices[t * 3 + 1]);
-            b3.indices
-                .push(base_vert + translucent_b3.indices[t * 3 + 2]);
+        let base_idx: Vec<u32> = translucent_b3
+            .indices
+            .iter()
+            .map(|&i| base_vert + i)
+            .collect();
+        let sorted = sort_translucent_triangles_3d(&b3.verts, &base_idx, cam, pb);
+        b3.indices.extend_from_slice(&sorted);
+        if base_idx.len() / 3 <= MAX_LIVE_SORT_TRIS {
+            translucent_base_indices = base_idx;
         }
     }
     let translucent_solid_end = b3.idx_pos();
 
     // 5. Subtle front bounding cube edges
-    let front_line_start = b3.idx_pos();
-    let front_col = color_to_arr(theme.axes_edgecolor, 0.35);
-    let front_edges = [
-        (Vec3::new(fx, fy, fz), Vec3::new(bx, fy, fz)),
-        (Vec3::new(fx, fy, fz), Vec3::new(fx, by, fz)),
-        (Vec3::new(fx, fy, fz), Vec3::new(fx, fy, bz)),
-    ];
-    for (a, b) in front_edges {
-        b3.push_line(a, b, front_col);
-    }
-    let front_line_end = b3.idx_pos();
+    let front_line_range = tessellate_axes_3d_front_chrome(b3, cam, theme);
+
+    let layer_content = if layer_scene_content.is_empty() {
+        None
+    } else {
+        let lighting = ax
+            .config
+            .scene3d
+            .as_ref()
+            .map(|o| o.lighting)
+            .unwrap_or_default();
+        Some(Arc::new(Scene3DBatchContent {
+            content: layer_scene_content,
+            lighting,
+        }))
+    };
 
     sb.items.push(SceneItem::Batch3D(DrawBatch3D {
         axes_id: ax.id,
         plot_box: pb,
         camera: cam.clone(),
-        back_solid_range: back_solid_start..back_solid_end,
-        back_line_range: back_line_start..back_line_end,
+        back_solid_range,
+        back_line_range,
         solid_range: solid_start..solid_end,
         line_range: line_start..line_end,
         translucent_solid_range: translucent_solid_start..translucent_solid_end,
-        front_line_range: front_line_start..front_line_end,
+        front_line_range,
+        translucent_base_indices,
+        layer_content,
     }));
 
     // 6. Projected 3D tick marks & labels (drawn in 2D after the 3D scene)
-    sb.begin_2d(None);
-    let b2 = &mut sb.b2;
-    let labels = &mut sb.labels;
-    let tick_len = theme.tick_major_size;
-    let tick_lw = theme.tick_major_width;
-    let tick_col = color_to_arr(theme.tick_color, 1.0);
-
-    if al.show_x_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(0.0, by, bz));
-        let p_out = mapper.project_norm(Vec3::new(0.0, fy, bz));
-        let (ox, oy) = unit_dir_2d(p_in, p_out);
-        for t in &al.x_ticks.major {
-            if let Some(nx) = mapper.norm_x(t.value)
-                && (-0.501..=0.501).contains(&nx)
-            {
-                let p = mapper.project_norm(Vec3::new(nx, fy, bz));
-                b2.push_line_segment(
-                    p[0],
-                    p[1],
-                    p[0] + ox * tick_len,
-                    p[1] + oy * tick_len,
-                    tick_lw,
-                    tick_col,
-                );
-                let dist = tick_len + theme.tick_major_pad + 3.0;
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: p[0] + ox * dist,
-                    y_pt: p[1] + oy * dist,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: align_from_dir(ox),
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                    bbox: None,
-                    linespacing: None,
-                    italic: false,
-                });
-            }
-        }
-    }
-
-    if al.show_y_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(bx, 0.0, bz));
-        let p_out = mapper.project_norm(Vec3::new(fx, 0.0, bz));
-        let (ox, oy) = unit_dir_2d(p_in, p_out);
-        for t in &al.y_ticks.major {
-            if let Some(ny) = mapper.norm_y(t.value)
-                && (-0.501..=0.501).contains(&ny)
-            {
-                let p = mapper.project_norm(Vec3::new(fx, ny, bz));
-                b2.push_line_segment(
-                    p[0],
-                    p[1],
-                    p[0] + ox * tick_len,
-                    p[1] + oy * tick_len,
-                    tick_lw,
-                    tick_col,
-                );
-                let dist = tick_len + theme.tick_major_pad + 3.0;
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: p[0] + ox * dist,
-                    y_pt: p[1] + oy * dist,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: align_from_dir(ox),
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                    bbox: None,
-                    linespacing: None,
-                    italic: false,
-                });
-            }
-        }
-    }
-
-    if let Some(zt) = &al.z_ticks {
-        let cand_a = mapper.project_norm(Vec3::new(fx, by, 0.0));
-        let cand_b = mapper.project_norm(Vec3::new(bx, fy, 0.0));
-        let center = mapper.project_norm(Vec3::ZERO);
-        let (zx, zy) = if (cand_a[0] - center[0]).abs() >= (cand_b[0] - center[0]).abs() {
-            (fx, by)
-        } else {
-            (bx, fy)
-        };
-        let edge_pt = mapper.project_norm(Vec3::new(zx, zy, 0.0));
-        let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
-        let align = if ox > 0.0 {
-            TextAlign::Left
-        } else {
-            TextAlign::Right
-        };
-        for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
-                && (-0.501..=0.501).contains(&nz)
-            {
-                let p = mapper.project_norm(Vec3::new(zx, zy, nz));
-                b2.push_line_segment(p[0], p[1], p[0] + ox * tick_len, p[1], tick_lw, tick_col);
-                let dist = tick_len + theme.tick_major_pad + 1.0;
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: p[0] + ox * dist,
-                    y_pt: p[1],
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align,
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                    bbox: None,
-                    linespacing: None,
-                    italic: false,
-                });
-            }
-        }
-        if let Some(zlabel) = ax
-            .config
-            .zlabel
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let p_mid = mapper.project_norm(Vec3::new(zx, zy, 0.0));
-            let label_offset = tick_len + theme.tick_major_pad + 26.0;
-            labels.push(TextLabel {
-                text: zlabel.to_string(),
-                x_pt: p_mid[0] + ox * label_offset,
-                y_pt: p_mid[1],
-                font_size_pt: theme.label_size,
-                weight: FontWeight::Normal,
-                color: theme.label_color,
-                align: TextAlign::Center,
-                rotation_deg: -90.0,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-                italic: false,
-            });
-        }
+    sb.begin_2d_kind(None, Batch2DKind::Ticks(ax.id));
+    let lbl_start = sb.labels.len();
+    tessellate_axes_3d_ticks_and_labels(&mut sb.b2, &mut sb.labels, ax, al, cam, theme);
+    let lbl_end = sb.labels.len();
+    if lbl_end > lbl_start {
+        sb.tick_label_ranges.push((ax.id, lbl_start..lbl_end));
     }
     sb.flush_2d();
 
     Ok(())
-}
-
-fn unit_dir_2d(from: [f64; 3], to: [f64; 3]) -> (f64, f64) {
-    let dx = to[0] - from[0];
-    let dy = to[1] - from[1];
-    let len = dx.hypot(dy);
-    if len < 1e-6 {
-        (0.0, 1.0)
-    } else {
-        (dx / len, dy / len)
-    }
-}
-
-fn align_from_dir(ox: f64) -> TextAlign {
-    if ox > 0.25 {
-        TextAlign::Left
-    } else if ox < -0.25 {
-        TextAlign::Right
-    } else {
-        TextAlign::Center
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
