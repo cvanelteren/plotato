@@ -1,0 +1,521 @@
+"""Artist handle, list, sticky-edge, and spine proxy helpers for Plotato Axes."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+import numpy as np
+from .colors import Cycle, parse_color_rgba
+from .rc import rc
+
+if TYPE_CHECKING:
+    from .axes import Axes
+from ._axes_helpers_bbox import _Bbox
+from ._axes_helpers_coercion import _coerce_single_color, _normalize_spine_loc_for_rust
+
+
+class _StickyEdges:
+    """Matplotlib-compatible `artist.sticky_edges` container."""
+
+    def __init__(self) -> None:
+        self.x: list[float] = []
+        self.y: list[float] = []
+
+
+class _ArtistBase:
+    """Base class providing a no-op `draw()` so Seaborn's `super(...).draw(renderer)` succeeds."""
+
+    def draw(self, renderer: Any = None) -> None:
+        return None
+
+
+class _ArtistHandle(_ArtistBase):
+    """Lightweight Matplotlib-compatible artist handle for lines, bars, violins, boxes, and patches."""
+
+    def __init__(
+        self,
+        ax: Axes,
+        *,
+        kind: str = "line",
+        label: str | None = None,
+        color: Any = None,
+        edgecolor: Any = None,
+        linewidth: float | None = None,
+        linestyle: str | None = None,
+        marker: str | None = None,
+        markersize: float | None = None,
+        markerfacecolor: Any = None,
+        markeredgecolor: Any = None,
+        markeredgewidth: float | None = None,
+        drawstyle: str | None = None,
+        alpha: float | None = None,
+        hatch: str | None = None,
+        sizes: Any = None,
+        edgecolors: Any = None,
+        patches: list[Any] | None = None,
+        series_idx: int | None = None,
+        offsets: Any = None,
+    ) -> None:
+        self._ax = ax
+        self.axes = ax
+        self.figure = getattr(ax, "_figure", None) if ax is not None else None
+        self._series_idx: int | None = series_idx
+        self._in_draw_hook: bool = False
+        self.kind = kind
+        self.label = label
+        self.color = color
+        self.edgecolor = edgecolor
+        self.linewidth = linewidth
+        self.linestyle = linestyle
+        self.marker = marker
+        self.markersize = markersize
+        self.markerfacecolor = markerfacecolor
+        self.markeredgecolor = markeredgecolor
+        self.markeredgewidth = markeredgewidth
+        self.drawstyle = drawstyle
+        self.alpha = alpha
+        self.hatch = hatch
+        self._sizes = sizes
+        self._edgecolors = edgecolors
+        self._offsets: np.ndarray = (
+            np.asarray(offsets, dtype=np.float64).reshape(-1, 2)
+            if offsets is not None
+            else np.empty((0, 2), dtype=np.float64)
+        )
+        self._path_effects: list[Any] = []
+        self._paths: list[Any] = [np.zeros((2, 2), dtype=np.float64)]
+        self.patches: list[Any] = list(patches) if patches is not None else []
+        self.sticky_edges = _StickyEdges()
+        if (
+            ax is not None
+            and isinstance(label, str)
+            and label
+            and not label.startswith("_")
+            and hasattr(ax, "_labeled_handles")
+        ):
+            ax._labeled_handles.append(self)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        object.__setattr__(self, name, value)
+        # Seaborn's swarmplot attaches a custom `points.draw` bound method (Beeswarm)
+        # expecting `fig.canvas.draw()` to run it. Invoke it immediately once attached.
+        if (
+            name == "draw"
+            and callable(value)
+            and not getattr(self, "_in_draw_hook", False)
+            and getattr(self, "_ax", None) is not None
+        ):
+            object.__setattr__(self, "_in_draw_hook", True)
+            try:
+                fig = getattr(self._ax, "_figure", None)
+                renderer = (
+                    fig.canvas.get_renderer()
+                    if (fig is not None and hasattr(fig, "canvas"))
+                    else None
+                )
+                value(renderer)
+            except Exception:
+                pass
+            finally:
+                object.__setattr__(self, "_in_draw_hook", False)
+
+    def get_label(self) -> str:
+        return "" if self.label is None else str(self.label)
+
+    def set_label(self, s: Any) -> None:
+        self.label = None if s is None else str(s)
+
+    def get_color(self) -> Any:
+        if self.color is not None:
+            return self.color
+        return Cycle(rc["cycle"]).color_at(0)
+
+    def get_facecolor(self) -> Any:
+        if self.color is not None:
+            return self.color
+        return Cycle(rc["cycle"]).color_at(0)
+
+    def get_facecolors(self) -> np.ndarray:
+        c = self.color
+        if c is None:
+            return np.empty((0, 4), dtype=np.float64)
+        try:
+            arr = np.asarray(c, dtype=np.float64)
+            if arr.ndim == 2 and arr.shape[1] in (3, 4):
+                return arr
+        except Exception:
+            pass
+        return np.empty((0, 4), dtype=np.float64)
+
+    def get_sizes(self) -> np.ndarray:
+        if self._sizes is None:
+            return np.array([36.0], dtype=np.float64)
+        arr = np.asarray(self._sizes, dtype=np.float64).ravel()
+        return arr if arr.size > 0 else np.array([36.0], dtype=np.float64)
+
+    def get_datalim(self, transData: Any = None) -> _Bbox:
+        offs = self._offsets
+        if offs.size == 0:
+            return _Bbox.null()
+        finite = np.isfinite(offs[:, 0]) & np.isfinite(offs[:, 1])
+        if not np.any(finite):
+            return _Bbox.null()
+        pts = offs[finite]
+        return _Bbox.from_extents(
+            float(np.min(pts[:, 0])),
+            float(np.min(pts[:, 1])),
+            float(np.max(pts[:, 0])),
+            float(np.max(pts[:, 1])),
+        )
+
+    def remove(self) -> None:
+        return None
+
+    def set_color(self, c: Any) -> None:
+        self.color = c
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._sync_artist_color(self, c)
+
+    def set_facecolor(self, c: Any) -> None:
+        self.color = c
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._sync_artist_color(self, c)
+
+    def set_facecolors(self, c: Any) -> None:
+        self.color = c
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._sync_artist_facecolors(self, c)
+
+    def set_edgecolor(self, c: Any) -> None:
+        self.edgecolor = c
+
+    def set_edgecolors(self, c: Any) -> None:
+        self._edgecolors = c
+
+    def set_alpha(self, a: Any) -> None:
+        self.alpha = None if a is None else float(a)
+
+    def set_linewidth(self, lw: Any) -> None:
+        self.linewidth = None if lw is None else float(lw)
+
+    def set_linewidths(self, lw: Any) -> None:
+        self.linewidth = lw
+
+    def set_linestyle(self, ls: Any) -> None:
+        self.linestyle = None if ls is None else str(ls)
+
+    def get_markerfacecolor(self) -> Any:
+        return self.markerfacecolor
+
+    def set_markerfacecolor(self, c: Any) -> None:
+        self.markerfacecolor = c
+
+    get_mfc = get_markerfacecolor
+    set_mfc = set_markerfacecolor
+
+    def get_markeredgecolor(self) -> Any:
+        return self.markeredgecolor
+
+    def set_markeredgecolor(self, c: Any) -> None:
+        self.markeredgecolor = c
+
+    get_mec = get_markeredgecolor
+    set_mec = set_markeredgecolor
+
+    def get_markeredgewidth(self) -> float | None:
+        return self.markeredgewidth
+
+    def set_markeredgewidth(self, ew: float | None) -> None:
+        self.markeredgewidth = None if ew is None else float(ew)
+
+    get_mew = get_markeredgewidth
+    set_mew = set_markeredgewidth
+
+    def get_drawstyle(self) -> str | None:
+        return self.drawstyle
+
+    def set_drawstyle(self, drawstyle: str | None) -> None:
+        self.drawstyle = drawstyle
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._handle.set_series_step(
+                self._ax._id,
+                int(self._series_idx),
+                None if drawstyle is None else str(drawstyle),
+            )
+
+    get_ds = get_drawstyle
+    set_ds = set_drawstyle
+
+    def set_sizes(self, s: Any) -> None:
+        self._sizes = s
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._sync_artist_sizes(self, s)
+
+    def set_zorder(self, z: Any) -> None:
+        pass
+
+    def set_visible(self, b: bool) -> None:
+        pass
+
+    def get_visible(self) -> bool:
+        return True
+
+    def get_offsets(self) -> np.ndarray:
+        return self._offsets.copy()
+
+    def set_offsets(self, offsets: Any) -> None:
+        arr = np.asarray(offsets, dtype=np.float64)
+        if arr.ndim == 2 and arr.shape[1] >= 2:
+            self._offsets = arr[:, :2].copy()
+            if self._ax is not None and self._series_idx is not None:
+                self._ax._sync_artist_offsets(self, self._offsets)
+
+    def get_zorder(self) -> float:
+        return 1.0
+
+    def get_solid_capstyle(self) -> str:
+        return "projecting"
+
+    def get_solid_joinstyle(self) -> str:
+        return "round"
+
+    def get_dash_capstyle(self) -> str:
+        return "butt"
+
+    def get_dash_joinstyle(self) -> str:
+        return "round"
+
+    def get_markerfacecolor(self) -> Any:
+        return self.get_color()
+
+    def get_markeredgecolor(self) -> Any:
+        return self.edgecolor if self.edgecolor is not None else self.get_color()
+
+    def get_markeredgewidth(self) -> float:
+        return 1.0
+
+    def get_drawstyle(self) -> str:
+        return "default"
+
+    def get_xdata(self, orig: bool = True) -> np.ndarray:
+        return np.empty(0, dtype=np.float64)
+
+    def get_ydata(self, orig: bool = True) -> np.ndarray:
+        return np.empty(0, dtype=np.float64)
+
+    def get_data(self, orig: bool = True) -> tuple[np.ndarray, np.ndarray]:
+        return (self.get_xdata(orig), self.get_ydata(orig))
+
+    def is_dashed(self) -> bool:
+        return self.linestyle in ("--", ":", "-.", "dashed", "dotted", "dashdot")
+
+    def get_children(self) -> list[Any]:
+        return list(self.patches)
+
+    def get_edgecolor(self) -> Any:
+        return self.edgecolor
+
+    def get_edgecolors(self) -> np.ndarray:
+        if self._edgecolors is not None:
+            return np.asarray(self._edgecolors)
+        if self.edgecolor is None or str(self.edgecolor).strip().lower() == "none":
+            return np.empty((0, 4), dtype=np.float64)
+        try:
+            rgba = parse_color_rgba(str(self.edgecolor))
+            return np.asarray([rgba], dtype=np.float64)
+        except Exception:
+            return np.empty((0, 4), dtype=np.float64)
+
+    def get_sizes(self) -> np.ndarray:
+        if self._sizes is None:
+            return np.asarray([36.0], dtype=np.float64)
+        arr = np.asarray(self._sizes, dtype=np.float64).ravel()
+        return arr if arr.size > 0 else np.asarray([36.0], dtype=np.float64)
+
+    def get_linewidth(self) -> Any:
+        val = float(self.linewidth) if self.linewidth is not None else 0.8
+        if self.kind == "marker":
+            return np.array([val], dtype=np.float64)
+        return val
+
+    def get_linewidths(self) -> np.ndarray:
+        val = float(self.linewidth) if self.linewidth is not None else 0.8
+        return np.array([val], dtype=np.float64)
+
+    def get_linestyle(self) -> str | None:
+        return self.linestyle
+
+    def get_marker(self) -> str | None:
+        return self.marker
+
+    def get_markersize(self) -> float | None:
+        return self.markersize
+
+    def get_alpha(self) -> float | None:
+        return self.alpha
+
+    def get_hatch(self) -> str | None:
+        return self.hatch
+
+    def get_paths(self) -> list[Any]:
+        return list(self._paths)
+
+    def set_path_effects(self, path_effects: Any) -> _ArtistHandle:
+        self._path_effects = list(path_effects) if path_effects is not None else []
+        return self
+
+    def get_path_effects(self) -> list[Any]:
+        return list(self._path_effects)
+
+    def format(self, **kwargs: Any) -> Axes:
+        return self._ax.format(**kwargs)
+
+
+class _ArtistList(list):
+    """List of `_ArtistHandle` objects that supports unpacking, indexing, len(), and `.format(...)` chaining."""
+
+    def __init__(self, ax: Axes, items: Sequence[_ArtistHandle] = ()) -> None:
+        super().__init__(items)
+        self._ax = ax
+
+    def format(self, **kwargs: Any) -> Axes:
+        return self._ax.format(**kwargs)
+
+    def set_path_effects(self, path_effects: Any) -> _ArtistList:
+        for item in self:
+            if hasattr(item, "set_path_effects"):
+                item.set_path_effects(path_effects)
+        return self
+
+
+class _SpineProxy:
+    """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
+
+    def __init__(self, ax: Axes, side: str, *, visible: bool = True) -> None:
+        self._ax = ax
+        self._side = side
+        self._visible = bool(visible)
+        self._color: str | None = None
+        self._linewidth: float | None = None
+        self._position: Any = None
+        self._bounds: tuple[float, float] | None = None
+        self._alpha: float | None = None
+        self._linestyle: str | None = None
+        self._zorder: float | None = None
+
+    def set_visible(self, b: bool) -> None:
+        self._visible = bool(b)
+        self._ax._sync_spines_from_proxies()
+
+    def get_visible(self) -> bool:
+        return self._visible
+
+    def set_color(self, c: Any) -> None:
+        self._color = None if c is None else (_coerce_single_color(c) or str(c))
+        if self._color is not None:
+            side_kw_map = {
+                "bottom": "spine_color_bottom",
+                "top": "spine_color_top",
+                "left": "spine_color_left",
+                "right": "spine_color_right",
+            }
+            kw_name = side_kw_map.get(self._side)
+            if kw_name is not None:
+                self._ax._format_meta[kw_name] = self._color
+                self._ax._handle.format_axes(self._ax._id, **{kw_name: self._color})
+
+    set_edgecolor = set_color
+
+    def get_color(self) -> str | None:
+        return self._color
+
+    get_edgecolor = get_color
+
+    def set_linewidth(self, w: Any) -> None:
+        self._linewidth = None if w is None else float(w)
+        if self._linewidth is not None:
+            side_kw_map = {
+                "bottom": "spine_lw_bottom",
+                "top": "spine_lw_top",
+                "left": "spine_lw_left",
+                "right": "spine_lw_right",
+            }
+            kw_name = side_kw_map.get(self._side)
+            if kw_name is not None:
+                self._ax._format_meta[kw_name] = self._linewidth
+                self._ax._handle.format_axes(self._ax._id, **{kw_name: self._linewidth})
+            else:
+                self._ax._format_meta["spine_linewidth"] = self._linewidth
+                self._ax._handle.format_axes(
+                    self._ax._id, spine_linewidth=self._linewidth
+                )
+
+    set_lw = set_linewidth
+
+    def get_linewidth(self) -> float | None:
+        return self._linewidth
+
+    def set_position(self, position: Any) -> None:
+        self._position = position
+        self._ax._spine_offsets[self._side] = position
+        if isinstance(position, (tuple, list)) and len(position) == 2:
+            kind = str(position[0]).strip().lower()
+            try:
+                val = float(position[1])
+            except (TypeError, ValueError):
+                val = None
+            if val is not None:
+                if kind == "axes":
+                    self._ax._handle.set_spine_offset(
+                        self._ax._id,
+                        self._side,
+                        axes_frac=val,
+                        outward_pt=None,
+                    )
+                    return
+                if kind == "outward":
+                    self._ax._handle.set_spine_offset(
+                        self._ax._id,
+                        self._side,
+                        axes_frac=None,
+                        outward_pt=val,
+                    )
+                    return
+        if self._side in ("bottom", "top"):
+            loc_str = _normalize_spine_loc_for_rust(position)
+            if loc_str is not None:
+                self._ax._handle.format_axes(self._ax._id, x_spine_loc=loc_str)
+        else:
+            loc_str = _normalize_spine_loc_for_rust(position)
+            if loc_str is not None:
+                self._ax._handle.format_axes(self._ax._id, y_spine_loc=loc_str)
+
+    def set_bounds(self, low: Any = None, high: Any = None) -> None:
+        if low is None:
+            self._bounds = None
+            return
+        if (
+            high is None
+            and isinstance(low, (tuple, list, np.ndarray))
+            and len(low) == 2
+        ):
+            lo, hi = float(low[0]), float(low[1])
+        else:
+            lo, hi = float(low), float(high)
+        self._bounds = (lo, hi)
+        if self._side in ("bottom", "top"):
+            self._ax._handle.format_axes(self._ax._id, x_bounds=(lo, hi))
+        else:
+            self._ax._handle.format_axes(self._ax._id, y_bounds=(lo, hi))
+
+    def get_bounds(self) -> tuple[float, float] | None:
+        return self._bounds
+
+    def set_alpha(self, alpha: Any) -> None:
+        self._alpha = None if alpha is None else float(alpha)
+
+    def set_linestyle(self, ls: Any) -> None:
+        self._linestyle = None if ls is None else str(ls)
+
+    def set_zorder(self, z: Any) -> None:
+        self._zorder = None if z is None else float(z)

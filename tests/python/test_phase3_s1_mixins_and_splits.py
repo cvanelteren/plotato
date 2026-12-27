@@ -30,8 +30,7 @@ from plotato.figure import AxesGrid, Figure, Proj
 
 def test_axes_and_figure_use_normal_class_inheritance_mro() -> None:
     """Axes and Figure inherit directly from their mixins without re-binding."""
-    assert Axes.__mro__ == (
-        Axes,
+    expected_axes_mixins = (
         _Axes1DMixin,
         _AxesBarsMixin,
         _Axes2DMixin,
@@ -40,15 +39,39 @@ def test_axes_and_figure_use_normal_class_inheritance_mro() -> None:
         _AxesGeoBioMixin,
         _AxesFormatMixin,
         _AxesGuidesMixin,
-        object,
     )
-    assert Figure.__mro__ == (
-        Figure,
+    assert Axes.__mro__[0] is Axes
+    assert Axes.__mro__[1] is _Axes1DMixin
+    assert Axes.__mro__[-1] is object
+    assert Axes.__bases__ == (
+        _Axes1DMixin,
+        _AxesBarsMixin,
+        _Axes2DMixin,
+        _AxesStatsMixin,
+        _AxesGeoBioMixin,
+        _AxesFormatMixin,
+        _AxesGuidesMixin,
+    )
+    axes_positions = [Axes.__mro__.index(cls) for cls in expected_axes_mixins]
+    assert axes_positions == sorted(axes_positions)
+    for base in Axes.__mro__[1:-1]:
+        assert base.__name__.startswith("_Axes"), f"Unexpected Axes MRO class: {base}"
+        assert base.__module__.startswith("plotato.")
+
+    expected_figure_mixins = (
         _FigureGuidesMixin,
         _FigureExportMixin,
         _FigureInteractiveMixin,
-        object,
     )
+    assert Figure.__mro__[0] is Figure
+    assert Figure.__mro__[-1] is object
+    figure_positions = [Figure.__mro__.index(cls) for cls in expected_figure_mixins]
+    assert figure_positions == sorted(figure_positions)
+    for base in Figure.__mro__[1:-1]:
+        assert base.__name__.startswith("_Figure"), (
+            f"Unexpected Figure MRO class: {base}"
+        )
+        assert base.__module__.startswith("plotato.")
     assert Axes.__module__ == "plotato.axes"
     assert Figure.__module__ == "plotato.figure"
     assert Mappable.__module__ == "plotato.axes"

@@ -1,0 +1,309 @@
+"""Figure-level text placement method (`Figure.text`) for Plotato Figure."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+import numpy as np
+from . import axes as _axes_mod
+
+if TYPE_CHECKING:
+    pass
+
+
+class _FigureExportTextMixin:
+    """Figure-level text placement method (`Figure.text`) for Plotato Figure."""
+
+    def text(
+        self,
+        x: float,
+        y: float,
+        s: str,
+        *,
+        color: Any = None,
+        c: Any = None,
+        fontsize: float | str | None = None,
+        font_size: float | str | None = None,
+        size: float | str | None = None,
+        ha: str | None = None,
+        horizontalalignment: str | None = None,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        weight: str | None = None,
+        fontweight: str | None = None,
+        fontstyle: str | None = None,
+        style: str | None = None,
+        linespacing: float | None = None,
+        align: str | None = None,
+        rotation: float | str | None = None,
+        rotation_deg: float | None = None,
+        alpha: float | None = None,
+        border: bool | None = None,
+        bordercolor: str | None = None,
+        borderwidth: float | None = None,
+        bbox: bool | dict[str, Any] | None = None,
+        bboxcolor: str | None = None,
+        bboxalpha: float | None = None,
+        bboxpad: float | None = None,
+        transform: Any = None,
+        zorder: float | None = None,
+        **extra_kwargs: Any,
+    ) -> Any:
+        """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``.
+
+        Parameters
+        ----------
+        x : float
+            Horizontal text anchor position in figure-fraction coordinates (or in the
+            coordinate space of ``transform`` when supplied).
+        y : float
+            Vertical text anchor position in figure-fraction coordinates (or in the
+            coordinate space of ``transform`` when supplied).
+        s : str
+            Text string to render (supports Plotato mathtext and Typst markup).
+        color : str or RGBA tuple, optional
+            Text fill color as a CSS/hex string, named color, or RGBA tuple.
+        c : str or RGBA tuple, optional
+            Shorthand alias for ``color`` accepting a CSS/hex string, named color,
+            or RGBA tuple.
+        fontsize : float or str, optional
+            Font size in points or named size (``"small"``, ``"medium"``, ``"large"``).
+        font_size : float or str, optional
+            Snake-case alias for ``fontsize``.
+        size : float or str, optional
+            Matplotlib-compatible alias for ``fontsize``.
+        ha : {'left', 'center', 'right'}, optional
+            Horizontal text alignment relative to ``x``.
+        horizontalalignment : {'left', 'center', 'right'}, optional
+            Matplotlib-compatible alias for ``ha``.
+        va : {'bottom', 'center', 'top', 'baseline'}, optional
+            Vertical text alignment relative to ``y``.
+        verticalalignment : {'bottom', 'center', 'top', 'baseline'}, optional
+            Matplotlib-compatible alias for ``va``.
+        weight : str, optional
+            Font weight such as ``"normal"`` or ``"bold"``.
+        fontweight : str, optional
+            Matplotlib-compatible alias for ``weight``.
+        fontstyle : {'normal', 'italic', 'oblique'}, optional
+            Font slant style.
+        style : {'normal', 'italic', 'oblique'}, optional
+            Alias for ``fontstyle``.
+        linespacing : float, optional
+            Line-height multiplier for multi-line text blocks.
+        align : {'left', 'center', 'right'}, optional
+            Explicit horizontal alignment override taking precedence over ``ha``.
+        rotation : float or str, optional
+            Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
+        rotation_deg : float, optional
+            Explicit counter-clockwise rotation angle in degrees.
+        alpha : float, optional
+            Opacity multiplier in ``[0, 1]`` applied to the text color.
+        border : bool, optional
+            When ``True``, draw a contrasting halo/outline around text glyphs.
+        bordercolor : str, optional
+            Color of the text border halo when ``border=True``.
+        borderwidth : float, optional
+            Stroke width in points of the text border halo.
+        bbox : bool or dict, optional
+            When ``True`` or a Matplotlib-style dict (``facecolor``, ``edgecolor``,
+            ``alpha``, ``pad``, ``boxstyle``), draw a background box behind the text.
+        bboxcolor : str, optional
+            Fill color for the text background box.
+        bboxalpha : float, optional
+            Opacity in ``[0, 1]`` for the text background box.
+        bboxpad : float, optional
+            Padding in points around the text inside the background box.
+        transform : Transform, optional
+            Coordinate transform (``fig.transFigure``, ``ax.transAxes``, ``ax.transData``,
+            or blended transform) interpreting ``(x, y)``; defaults to figure fraction.
+        zorder : float, optional
+            Drawing order hint (accepted for Matplotlib compatibility).
+        **extra_kwargs : Any
+            Additional Matplotlib-compatible font metadata such as ``fontfamily``,
+            ``family``, ``fontname``, or ``name``.
+
+        Returns
+        -------
+        _TextProxy
+            Lightweight proxy holding the added text string, coordinates, and styling.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.3 * x), color="#2563eb")
+        >>> txt = fig.text(0.5, 0.96, "Decay Profile ($\\tau = 3.3$ s)", ha="center", weight="bold")
+        >>> assert txt.get_text().startswith("Decay")
+        """
+        eff_col = _axes_mod._coerce_single_color(color if color is not None else c)
+        if eff_col is not None and alpha is not None and float(alpha) < 0.999:
+            from .colors import rgba_to_hex, to_rgba
+
+            r, g, b, base_a = to_rgba(eff_col)
+            eff_col = rgba_to_hex(
+                (r, g, b, max(0.0, min(1.0, base_a * float(alpha)))),
+                include_alpha=True,
+            )
+        eff_fs_raw = (
+            font_size
+            if font_size is not None
+            else (fontsize if fontsize is not None else size)
+        )
+        eff_fs = _axes_mod._coerce_fontsize_pt(eff_fs_raw)
+        eff_align = (
+            align
+            if align is not None
+            else (ha if ha is not None else horizontalalignment)
+        )
+        eff_valign = va if va is not None else verticalalignment
+        eff_weight = fontweight if fontweight is not None else weight
+        style_kw = _axes_mod._resolve_text_style(
+            rotation=rotation,
+            rotation_deg=rotation_deg,
+            fontstyle=fontstyle,
+            style=style,
+            border=border,
+            bordercolor=bordercolor,
+            borderwidth=borderwidth,
+            bbox=bbox,
+            bboxcolor=bboxcolor,
+            bboxalpha=bboxalpha,
+            bboxpad=bboxpad,
+            fontsize=eff_fs,
+        )
+        fig_style_kw = {
+            k: v
+            for k, v in style_kw.items()
+            if k not in ("bbox_radius_pt", "bbox_linewidth")
+        }
+        _axes_mod._validate_transform_object(transform, target_fig=self)
+        tf_kind, tf_owner = (
+            ("figure", self)
+            if transform is None
+            else _axes_mod._classify_transform(transform, target_fig=self)
+        )
+        if tf_kind is not None:
+            _axes_mod._validate_transform_owner(tf_kind, tf_owner, target_fig=self)
+
+        pos_x, pos_y = float(x), float(y)
+        if tf_kind == "axes":
+            target_ax = (
+                tf_owner
+                if tf_owner is not None
+                else (self._axes[0] if self._axes else None)
+            )
+            if target_ax is not None:
+                self._handle.add_annotation(
+                    target_ax._id,
+                    str(s),
+                    pos_x,
+                    pos_y,
+                    color=eff_col,
+                    font_size=eff_fs,
+                    align=eff_align,
+                    valign=eff_valign,
+                    font_weight=str(eff_weight) if eff_weight is not None else None,
+                    linespacing=float(linespacing) if linespacing is not None else None,
+                    in_axes_fraction=True,
+                    **style_kw,
+                )
+            else:
+                self._handle.add_figure_annotation(
+                    str(s),
+                    pos_x,
+                    pos_y,
+                    color=eff_col,
+                    font_size=eff_fs,
+                    align=eff_align,
+                    valign=eff_valign,
+                    font_weight=str(eff_weight) if eff_weight is not None else None,
+                    linespacing=float(linespacing) if linespacing is not None else None,
+                    **fig_style_kw,
+                )
+        elif tf_kind in ("data", "xaxis", "yaxis") and tf_owner is not None:
+            tf_owner.text(
+                x,
+                y,
+                s,
+                color=eff_col,
+                fontsize=eff_fs,
+                ha=eff_align,
+                va=eff_valign,
+                weight=eff_weight,
+                fontstyle=fontstyle,
+                style=style,
+                linespacing=linespacing,
+                rotation=rotation,
+                rotation_deg=rotation_deg,
+                border=border,
+                bordercolor=bordercolor,
+                borderwidth=borderwidth,
+                bbox=bbox,
+                bboxcolor=bboxcolor,
+                bboxalpha=bboxalpha,
+                bboxpad=bboxpad,
+                transform=transform,
+                **extra_kwargs,
+            )
+        elif (
+            tf_kind is None
+            and transform is not None
+            and callable(getattr(transform, "transform", None))
+        ):
+            px_pt = np.asarray(
+                transform.transform((pos_x, pos_y)), dtype=np.float64
+            ).ravel()
+            fig_pt = np.asarray(
+                self.transFigure.inverted().transform(px_pt[:2]), dtype=np.float64
+            ).ravel()
+            pos_x, pos_y = float(fig_pt[0]), float(fig_pt[1])
+            self._handle.add_figure_annotation(
+                str(s),
+                pos_x,
+                pos_y,
+                color=eff_col,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **fig_style_kw,
+            )
+        else:
+            self._handle.add_figure_annotation(
+                str(s),
+                pos_x,
+                pos_y,
+                color=eff_col,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **fig_style_kw,
+            )
+        txt_proxy = _axes_mod._TextProxy(
+            str(s),
+            position=(pos_x, pos_y),
+            fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
+            fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+        )
+        if eff_col is not None:
+            txt_proxy.set_color(eff_col)
+        if eff_fs is not None:
+            txt_proxy.set_fontsize(eff_fs)
+        if eff_align is not None:
+            txt_proxy.set_ha(eff_align)
+        if eff_valign is not None:
+            txt_proxy.set_va(eff_valign)
+        if eff_weight is not None:
+            txt_proxy.set_fontweight(eff_weight)
+        if rotation is not None or rotation_deg is not None:
+            txt_proxy.set_rotation(
+                rotation_deg if rotation_deg is not None else rotation
+            )
+        if not hasattr(self, "texts"):
+            self.texts: list[Any] = []
+        self.texts.append(txt_proxy)
+        return txt_proxy
