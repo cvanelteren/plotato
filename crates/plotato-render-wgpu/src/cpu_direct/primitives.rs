@@ -13,7 +13,11 @@ use crate::text::TextLabel;
 
 #[inline]
 pub(super) fn to_skia_color(c: Color, alpha_mult: f32) -> SkiaColor {
-    let a = (c.a * alpha_mult).clamp(0.0, 1.0);
+    if !c.a.is_finite() || !alpha_mult.is_finite() {
+        return SkiaColor::TRANSPARENT;
+    }
+    let a =
+        plotato_core::render_math::effective_alpha(f64::from(c.a), f64::from(alpha_mult)) as f32;
     SkiaColor::from_rgba(
         c.r.clamp(0.0, 1.0),
         c.g.clamp(0.0, 1.0),
@@ -35,6 +39,7 @@ pub(super) fn solid_paint(c: Color, alpha_mult: f32, anti_alias: bool) -> Paint<
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn make_stroke_custom(
     width_px: f32,
     cap: LineCap,
@@ -45,8 +50,8 @@ pub(super) fn make_stroke_custom(
     dash_offset: Option<f64>,
     scale: f32,
 ) -> Stroke {
-    let custom = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
-    let dashes = custom.unwrap_or_else(|| linestyle.dash_array(linewidth_pt));
+    let (dashes, _) =
+        plotato_core::render_math::resolve_dashes_pt(linestyle, linewidth_pt, dash_pattern);
     let dash = if dashes.is_empty() {
         None
     } else {
@@ -139,6 +144,7 @@ pub(super) struct DirectMapper<'a> {
 }
 
 impl<'a> DirectMapper<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         plot_box: Rect,
         x_bounds: (f64, f64),
@@ -364,6 +370,7 @@ pub(super) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stroke_segment(
     pixmap: &mut Pixmap,
     x0: f32,
@@ -445,6 +452,7 @@ pub(super) fn build_ellipse_path(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<P
     pb.finish()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_and_stroke_rect_px(
     pixmap: &mut Pixmap,
     x: f32,
@@ -574,11 +582,16 @@ pub(super) fn draw_marker_px(
         }
         MarkerShape::Diamond => {
             let r_d = r * 1.12;
+            let verts = plotato_core::render_math::diamond_vertices(
+                f64::from(cx),
+                f64::from(cy),
+                f64::from(r_d),
+            );
             let mut pb = PathBuilder::new();
-            pb.move_to(cx, cy - r_d);
-            pb.line_to(cx + r_d, cy);
-            pb.line_to(cx, cy + r_d);
-            pb.line_to(cx - r_d, cy);
+            pb.move_to(verts[0][0] as f32, verts[0][1] as f32);
+            pb.line_to(verts[1][0] as f32, verts[1][1] as f32);
+            pb.line_to(verts[2][0] as f32, verts[2][1] as f32);
+            pb.line_to(verts[3][0] as f32, verts[3][1] as f32);
             pb.close();
             if let Some(path) = pb.finish() {
                 fill_and_stroke(pixmap, &path);
@@ -965,7 +978,12 @@ impl MarkerStamp {
             let src_row = &src_data[sy * sw * 4..(sy + 1) * sw * 4];
             let dst_off = ((dy0 + sy) * dw + dx0) * 4;
             let dst_row = &mut dst_data[dst_off..dst_off + sw * 4];
-            for (sp, dp) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+            for (sp, dp) in src_row
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(dst_row.as_chunks_mut::<4>().0.iter_mut())
+            {
                 let sa = sp[3] as u32;
                 if sa == 0 {
                     continue;
