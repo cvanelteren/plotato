@@ -168,6 +168,7 @@ jobs:
             plotato-style
             plotato-geo
             plotato-core
+            plotato-grammar
             plotato-layout
             plotato-export-svg
             plotato-export-pdf
