@@ -122,6 +122,8 @@ jobs:
           merge-multiple: true
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   # ---------------------------------------------------------------------------
   # 2. Rust crates -> crates.io (in strict L0 -> L4 DAG order)
@@ -168,12 +170,12 @@ jobs:
             plotato-style
             plotato-geo
             plotato-core
-            plotato-grammar
             plotato-layout
             plotato-export-svg
             plotato-export-pdf
             plotato-export-typst
             plotato-render-wgpu
+            plotato-grammar
             plotato-wasm
             plotato-window
             plotato-ffi
