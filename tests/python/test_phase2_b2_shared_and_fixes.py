@@ -151,3 +151,146 @@ def test_use_style_discovers_json_files_env_dir_and_xdg_dir(
     # 7. Missing explicit Path raises FileNotFoundError
     with pytest.raises(FileNotFoundError, match="Style file not found"):
         plt.use_style(tmp_path / "missing_style.json")
+
+
+def test_contour_default_discrete_preserves_existing_boundary_norm() -> None:
+    """ax.contour(..., discrete=None) must not overwrite an earlier contourf/imshow BoundaryNorm."""
+    yy, xx = np.mgrid[0:16, 0:16]
+    z = np.sin(xx / 4.0) * np.cos(yy / 4.0)
+    full_levels = np.linspace(-1.0, 1.0, 11).tolist()
+
+    # Case 1: contourf followed by contour with subset of levels and discrete=None
+    fig, ax = plt.subplots()
+    ax.contourf(xx, yy, z, levels=full_levels, cmap="RdBu")
+    spec_before = json.loads(fig._handle.spec_meta_json())
+    norm_before = spec_before["axes"][0]["config"]["color_norm"]
+    assert norm_before is not None
+
+    ax.contour(xx, yy, z, levels=[-0.2, 0.2], color="#111111")
+    spec_after = json.loads(fig._handle.spec_meta_json())
+    assert spec_after["axes"][0]["config"]["color_norm"] == norm_before
+
+    # Case 2: imshow with explicit BoundaryNorm followed by contour with subset of levels
+    fig2, ax2 = plt.subplots()
+    boundaries = [-1.0, -0.5, 0.0, 0.5, 1.0]
+    ax2.imshow(z, cmap="viridis", norm=plt.BoundaryNorm(boundaries, ncolors=4))
+    norm2_before = json.loads(fig2._handle.spec_meta_json())["axes"][0]["config"][
+        "color_norm"
+    ]
+    assert norm2_before is not None
+
+    ax2.contour(z, levels=[-0.25, 0.25], color="#ffffff")
+    norm2_after = json.loads(fig2._handle.spec_meta_json())["axes"][0]["config"][
+        "color_norm"
+    ]
+    assert norm2_after == norm2_before
+
+    # Case 3: explicit discrete=True on contour intentionally replaces the axes color_norm
+    ax2.contour(z, levels=[-0.25, 0.25], color="#ffffff", discrete=True)
+    norm2_explicit = json.loads(fig2._handle.spec_meta_json())["axes"][0]["config"][
+        "color_norm"
+    ]
+    assert norm2_explicit != norm2_before
+
+
+def test_format_extra_kwargs_have_effect_and_unknown_kwargs_warn() -> None:
+    """Every declared AxesExtraFormatKwargs key has a real effect; unknown kwargs emit PlotatoDeprecationWarning."""
+    import warnings
+
+    from plotato import PlotatoDeprecationWarning, _typing
+
+    fig, ax = plt.subplots()
+    ax.plot([0.0, 1.0, 2.0], [0.0, 1.0, 0.5])
+
+    # All real extra format kwargs should work cleanly with zero warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", PlotatoDeprecationWarning)
+        ax.format(
+            ctitle="Center Heading",
+            titlesize=13,
+            titleweight="bold",
+            titlecolor="#1e3a8a",
+            gridwhich="both",
+            gridalpha=0.35,
+            gridcolor="#94a3b8",
+            gridlinestyle="--",
+            gridlinewidth=0.75,
+            abc=True,
+            abcstyle="(a)",
+            abcsize=11,
+            abcweight="bold",
+            abccolor="#0f172a",
+            labelpad=6,
+            xlabelpad=7,
+            ylabelpad=8,
+            xlabel_rotation=0,
+            ylabel_rotation=90,
+            tickcolor="#dc2626",
+            xtickcolor="#b91c1c",
+            ytickcolor="#15803d",
+            ticklabelcolor="#334155",
+            xticklabelcolor="#1d4ed8",
+            yticklabelcolor="#7e22ce",
+            tickwidthratio=1.2,
+            xtickwidthratio=1.1,
+            ytickwidthratio=1.1,
+            fc="#f8fafc",
+            edgecolor="#475569",
+            axeslinewidth=1.2,
+            lw=1.2,
+            suptitle="Figure Suptitle",
+            suptitlesize=14,
+            suptitleweight="bold",
+            suptitlepad=8,
+            text_mode="mathtext",
+            typst_preamble=None,
+        )
+    assert caught == []
+
+    spec = json.loads(fig._handle.spec_meta_json())
+    cfg = spec["axes"][0]["config"]
+    assert cfg["title"] == "Center Heading"
+    assert cfg["abc_override"] == "(a)"
+    assert cfg["grid_x"] is True and cfg["grid_minor_x"] is True
+    assert cfg["tick_color_x"] is not None
+    assert cfg["tick_color_y"] is not None
+    assert cfg["tick_label_color_x"] is not None
+    assert cfg["tick_label_color_y"] is not None
+    assert cfg["spine_color_bottom"] is not None
+    svg = fig.to_svg()
+    assert "Center Heading" in svg
+    assert "(a)" in svg
+    assert "#b91c1c" in svg.lower()
+    assert "#15803d" in svg.lower()
+    assert "#1d4ed8" in svg.lower()
+    assert "#7e22ce" in svg.lower()
+    assert "#475569" in svg.lower()
+
+    # Geo lonmin/lonmax/latmin/latmax also work without warning
+    fig_geo, ax_geo = plt.subplots(proj="platecarree")
+    with warnings.catch_warnings(record=True) as geo_caught:
+        warnings.simplefilter("always", PlotatoDeprecationWarning)
+        ax_geo.format(coast=True, lonmin=-20.0, lonmax=40.0, latmin=10.0, latmax=60.0)
+    assert geo_caught == []
+
+    # Pure dead keys are no longer advertised in AxesExtraFormatKwargs
+    declared = set(_typing.AxesExtraFormatKwargs.__annotations__)
+    for dead_key in (
+        "xticklabelpad",
+        "yticklabelpad",
+        "tickpad",
+        "xtickpad",
+        "ytickpad",
+        "xlabelweight",
+        "ylabelweight",
+        "alpha",
+        "reso",
+        "resolution",
+    ):
+        assert dead_key not in declared
+
+    # Unknown kwargs emit PlotatoDeprecationWarning for one release instead of silent ignore
+    with pytest.warns(PlotatoDeprecationWarning, match="xtikcs"):
+        ax.format(xtikcs=[0, 1, 2])
+    with pytest.warns(PlotatoDeprecationWarning, match="unknown_format_flag"):
+        fig.format(unknown_format_flag=True)

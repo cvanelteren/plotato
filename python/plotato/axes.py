@@ -353,6 +353,7 @@ class Axes(_AxesMixinBase):
         self._yaxis_transform_proxy: _AxesTransformProxy | None = None
         self._insets: list[Axes] = []
         self._twins: list[Axes] = []
+        self._color_norm_kind: str | None = None
         self._is_inset: bool = False
         self._call_cycle_state: tuple[Any, int] | None = None
         self._wcs_frame: str | None = None
@@ -1647,6 +1648,18 @@ class Axes(_AxesMixinBase):
         self._last_mappable = mappable
         return mappable
 
+    def _record_color_norm_kind(self, norm_spec: Any) -> None:
+        if isinstance(norm_spec, Mapping):
+            raw_kind = norm_spec.get("kind")
+            if isinstance(raw_kind, str) and raw_kind:
+                self._color_norm_kind = raw_kind.strip().lower()
+                return
+        raw_attr = getattr(norm_spec, "kind", None)
+        if isinstance(raw_attr, str) and raw_attr:
+            self._color_norm_kind = raw_attr.strip().lower()
+        elif isinstance(norm_spec, str) and norm_spec.strip():
+            self._color_norm_kind = norm_spec.strip().lower()
+
     def _apply_norm_and_bounds(
         self,
         norm: Any,
@@ -1656,6 +1669,7 @@ class Axes(_AxesMixinBase):
         if norm is not None:
             resolved_norm = _unwrap_plotato_spec(norm)
             self._handle.format_axes(self._id, color_norm=resolved_norm)
+            self._record_color_norm_kind(resolved_norm)
             if vmin is None:
                 norm_vmin = getattr(norm, "vmin", None)
                 if norm_vmin is not None:

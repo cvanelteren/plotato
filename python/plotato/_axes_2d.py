@@ -69,6 +69,7 @@ class _Axes2DMixin:
         nozero: bool = False,
         extend: str | None = None,
         default_discrete: bool = False,
+        preserve_existing_boundary_norm: bool = False,
     ) -> Mappable:
         """Unified 2D colormap, bounds, norm, and discrete-levels pipeline."""
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
@@ -259,9 +260,14 @@ class _Axes2DMixin:
                     eff_norm = DiscreteNorm(resolved_levels, norm=eff_norm)
 
         if eff_norm is not None:
-            self._handle.format_axes(
-                self._id, color_norm=_unwrap_plotato_spec(eff_norm)
-            )
+            norm_spec = _unwrap_plotato_spec(eff_norm)
+            existing_kind = getattr(self, "_color_norm_kind", None)
+            if not (
+                preserve_existing_boundary_norm
+                and existing_kind in ("boundary", "discrete")
+            ):
+                self._handle.format_axes(self._id, color_norm=norm_spec)
+                self._record_color_norm_kind(norm_spec)
 
         mappable = Mappable(
             resolved_cmap,
@@ -1436,6 +1442,9 @@ class _Axes2DMixin:
             nozero=nozero,
             extend=extend,
             default_discrete=filled,
+            preserve_existing_boundary_norm=(
+                not filled and discrete is not True and norm is None
+            ),
         )
         if cbar_label is not None:
             mappable.cbar_label = cbar_label
