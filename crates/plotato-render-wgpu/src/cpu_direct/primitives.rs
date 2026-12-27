@@ -39,6 +39,7 @@ pub(super) fn solid_paint(c: Color, alpha_mult: f32, anti_alias: bool) -> Paint<
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn make_stroke_custom(
     width_px: f32,
     cap: LineCap,
@@ -143,6 +144,7 @@ pub(super) struct DirectMapper<'a> {
 }
 
 impl<'a> DirectMapper<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         plot_box: Rect,
         x_bounds: (f64, f64),
@@ -368,6 +370,7 @@ pub(super) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stroke_segment(
     pixmap: &mut Pixmap,
     x0: f32,
@@ -449,6 +452,7 @@ pub(super) fn build_ellipse_path(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<P
     pb.finish()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_and_stroke_rect_px(
     pixmap: &mut Pixmap,
     x: f32,
@@ -974,7 +978,12 @@ impl MarkerStamp {
             let src_row = &src_data[sy * sw * 4..(sy + 1) * sw * 4];
             let dst_off = ((dy0 + sy) * dw + dx0) * 4;
             let dst_row = &mut dst_data[dst_off..dst_off + sw * 4];
-            for (sp, dp) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+            for (sp, dp) in src_row
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(dst_row.as_chunks_mut::<4>().0.iter_mut())
+            {
                 let sa = sp[3] as u32;
                 if sa == 0 {
                     continue;

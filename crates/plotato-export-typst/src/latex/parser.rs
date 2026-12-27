@@ -424,7 +424,7 @@ impl<'a> MathParser<'a> {
                 if let Some(delim) = delim_opt {
                     let body = self.consume_environment_body(env);
                     let mut row_strs: Vec<String> = Vec::new();
-                    for raw_row in split_top_level_rows(&body) {
+                    for raw_row in split_top_level_rows(body) {
                         if raw_row.trim().is_empty() {
                             continue;
                         }

@@ -299,7 +299,7 @@ fn push_clipped_poly_lines(
             continue;
         }
         crossings.sort_by(|a, b| a.total_cmp(b));
-        for pair in crossings.chunks_exact(2) {
+        for pair in crossings.as_chunks::<2>().0 {
             let mut s0 = pair[0];
             let mut s1 = pair[1];
             if s1 - s0 <= 0.5 {

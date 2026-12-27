@@ -101,10 +101,8 @@ impl TaylorMapper {
                     return false;
                 }
             }
-            3 => {
-                if x > eps && y < -eps {
-                    return false;
-                }
+            3 if x > eps && y < -eps => {
+                return false;
             }
             _ => {}
         }
@@ -196,13 +194,15 @@ fn clip_segment_to_convex_taylor(
     ))
 }
 
+type TaylorSegment = ((f64, f64), (f64, f64));
+
 /// Clip a data-space segment `(p0, p1)` strictly to the Taylor domain for `quadrant` 1..=4.
 fn clip_segment_to_taylor_multi(
     p0: (f64, f64),
     p1: (f64, f64),
     smax: f64,
     quadrant: u8,
-) -> ([Option<((f64, f64), (f64, f64))>; 2], usize) {
+) -> ([Option<TaylorSegment>; 2], usize) {
     let eps = smax * 1e-9;
     match quadrant {
         1 => (
@@ -256,6 +256,7 @@ fn clip_segment_to_taylor(
     clip_segment_to_taylor_multi(p0, p1, smax, quadrant).0[0]
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_taylor_arc(
     b2: &mut MeshBuilder2D,
     cx: f64,
@@ -281,6 +282,7 @@ fn push_taylor_arc(
     b2.push_polyline(&pts, lw, linestyle, col);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_taylor_marker(
     sb: &mut SceneBuilder<'_>,
     plot_box: Rect,

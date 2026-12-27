@@ -160,6 +160,7 @@ pub(super) fn fill_stroke_rect(
     surface.draw_path(&path);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stroke_line(
     surface: &mut Surface<'_>,
     x0: f64,
@@ -821,7 +822,7 @@ pub(super) fn rasterize_dense_scatter_to_pdf<I>(
     }
 
     // Un-premultiply to straight RGBA8 for krilla::image::Image::from_rgba8
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         let a = px[3] as u32;
         if a > 0 && a < 255 {
             let half = a / 2;
