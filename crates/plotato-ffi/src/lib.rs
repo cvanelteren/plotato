@@ -427,13 +427,7 @@ pub(crate) unsafe fn copy_f64_slice(
 }
 
 pub(crate) fn parse_side(s: &str) -> Result<Side, String> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "right" | "r" => Ok(Side::Right),
-        "left" | "l" => Ok(Side::Left),
-        "top" | "t" => Ok(Side::Top),
-        "bottom" | "b" => Ok(Side::Bottom),
-        _ => Err(format!("unknown colorbar side: {s}")),
-    }
+    Side::from_name(s).ok_or_else(|| format!("unknown colorbar side: {s}"))
 }
 
 pub(crate) fn parse_theme_name(name: &str) -> Result<Theme, String> {
@@ -462,57 +456,15 @@ pub(crate) fn parse_theme_name(name: &str) -> Result<Theme, String> {
 }
 
 pub(crate) fn parse_scale_name(name: &str) -> Result<ScaleKind, String> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "linear" => Ok(ScaleKind::Linear),
-        "log" | "log10" => Ok(ScaleKind::Log { base: 10.0 }),
-        "log2" => Ok(ScaleKind::Log { base: 2.0 }),
-        "ln" | "loge" => Ok(ScaleKind::Log {
-            base: std::f64::consts::E,
-        }),
-        "symlog" => Ok(ScaleKind::Symlog {
-            linthresh: 1.0,
-            linscale: 1.0,
-            base: 10.0,
-        }),
-        "datetime" | "date" => Ok(ScaleKind::DateTime),
-        "logit" => Ok(ScaleKind::Logit),
-        "power" => Ok(ScaleKind::Power {
-            gamma: 1.0,
-            inverse: false,
-        }),
-        "inverse" => Ok(ScaleKind::Inverse),
-        "sine" | "sinelat" | "sine_lat" | "sin" => Ok(ScaleKind::SineLat),
-        "mercator" | "merclat" | "mercator_lat" | "merc" => {
-            Ok(ScaleKind::MercatorLat { thresh: 85.0 })
-        }
-        "exp" => Ok(ScaleKind::Exp {
-            a: std::f64::consts::E,
-            b: 1.0,
-            c: 1.0,
-            inverse: false,
-        }),
-        "asinh" => Ok(ScaleKind::Asinh { linear_width: 1.0 }),
-        "logicle" | "biexp" | "biexponential" => Ok(ScaleKind::logicle_default()),
-        _ => Err(format!("unknown scale kind: {name}")),
-    }
+    ScaleKind::from_name(name).ok_or_else(|| format!("unknown scale kind: {name}"))
 }
 
 pub(crate) fn parse_step_mode(s: &str) -> Result<StepMode, String> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "" | "none" | "false" => Ok(StepMode::None),
-        "pre" | "steps-pre" => Ok(StepMode::Pre),
-        "mid" | "steps-mid" => Ok(StepMode::Mid),
-        "post" | "steps" | "steps-post" => Ok(StepMode::Post),
-        _ => Err(format!("unknown step mode: {s}")),
-    }
+    StepMode::from_name(s).ok_or_else(|| format!("unknown step mode: {s}"))
 }
 
 pub(crate) fn parse_interpolation(s: &str) -> Result<Interpolation, String> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "nearest" | "none" => Ok(Interpolation::Nearest),
-        "bilinear" | "linear" => Ok(Interpolation::Bilinear),
-        _ => Err(format!("unknown interpolation: {s}")),
-    }
+    Interpolation::from_name(s).ok_or_else(|| format!("unknown interpolation: {s}"))
 }
 
 pub(crate) fn parse_contour_extend(s: &str) -> Result<ColorbarExtend, String> {
@@ -879,28 +831,7 @@ pub(crate) fn extract_series_mappable(
 }
 
 pub(crate) fn parse_legend_location(s: &str) -> Result<LegendLocation, String> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "ur" | "upper right" | "upper_right" | "upper-right" | "best" => {
-            Ok(LegendLocation::UpperRight)
-        }
-        "ul" | "upper left" | "upper_left" | "upper-left" => Ok(LegendLocation::UpperLeft),
-        "ll" | "lower left" | "lower_left" | "lower-left" => Ok(LegendLocation::LowerLeft),
-        "lr" | "lower right" | "lower_right" | "lower-right" => Ok(LegendLocation::LowerRight),
-        "uc" | "upper center" | "upper_center" | "upper-center" => Ok(LegendLocation::UpperCenter),
-        "lc" | "lower center" | "lower_center" | "lower-center" => Ok(LegendLocation::LowerCenter),
-        "cl" | "center left" | "center_left" | "center-left" => Ok(LegendLocation::CenterLeft),
-        "cr" | "center right" | "center_right" | "center-right" => Ok(LegendLocation::CenterRight),
-        "c" | "center" => Ok(LegendLocation::Center),
-        "t" | "top" | "outer top" | "outer_top" | "outer-top" => Ok(LegendLocation::OuterTop),
-        "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
-            Ok(LegendLocation::OuterBottom)
-        }
-        "l" | "left" | "outer left" | "outer_left" | "outer-left" => Ok(LegendLocation::OuterLeft),
-        "r" | "right" | "outer right" | "outer_right" | "outer-right" => {
-            Ok(LegendLocation::OuterRight)
-        }
-        _ => Err(format!("unknown legend location: {s}")),
-    }
+    LegendLocation::from_name(s).ok_or_else(|| format!("unknown legend location: {s}"))
 }
 
 /// Borrow a non-null [`PlotatoFigure`] pointer immutably, returning an error if null.

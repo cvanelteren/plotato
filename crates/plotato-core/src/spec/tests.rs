@@ -2094,3 +2094,168 @@ fn figure_spec_1_0_schema_export_and_roundtrip_validation() {
     assert!(!mismatch_rep.valid);
     assert!(!mismatch_rep.errors.is_empty());
 }
+
+#[test]
+fn core_enum_from_name_and_from_str_parsers() {
+    // Side
+    assert_eq!(Side::from_name("right"), Some(Side::Right));
+    assert_eq!(Side::from_name(" R "), Some(Side::Right));
+    assert_eq!(Side::from_name("left"), Some(Side::Left));
+    assert_eq!(Side::from_name("l"), Some(Side::Left));
+    assert_eq!(Side::from_name("top"), Some(Side::Top));
+    assert_eq!(Side::from_name("T"), Some(Side::Top));
+    assert_eq!(Side::from_name("bottom"), Some(Side::Bottom));
+    assert_eq!(Side::from_name("b"), Some(Side::Bottom));
+    assert_eq!(Side::from_name("diagonal"), None);
+    assert_eq!("left".parse::<Side>().unwrap(), Side::Left);
+    assert!("diagonal".parse::<Side>().is_err());
+
+    // LegendLocation
+    assert_eq!(
+        LegendLocation::from_name("best"),
+        Some(LegendLocation::UpperRight)
+    );
+    assert_eq!(
+        LegendLocation::from_name("upper-right"),
+        Some(LegendLocation::UpperRight)
+    );
+    assert_eq!(
+        LegendLocation::from_name("UL"),
+        Some(LegendLocation::UpperLeft)
+    );
+    assert_eq!(
+        LegendLocation::from_name("lower_left"),
+        Some(LegendLocation::LowerLeft)
+    );
+    assert_eq!(
+        LegendLocation::from_name("lower right"),
+        Some(LegendLocation::LowerRight)
+    );
+    assert_eq!(
+        LegendLocation::from_name("uc"),
+        Some(LegendLocation::UpperCenter)
+    );
+    assert_eq!(
+        LegendLocation::from_name("lc"),
+        Some(LegendLocation::LowerCenter)
+    );
+    assert_eq!(
+        LegendLocation::from_name("cl"),
+        Some(LegendLocation::CenterLeft)
+    );
+    assert_eq!(
+        LegendLocation::from_name("cr"),
+        Some(LegendLocation::CenterRight)
+    );
+    assert_eq!(LegendLocation::from_name("c"), Some(LegendLocation::Center));
+    assert_eq!(
+        LegendLocation::from_name("outer-top"),
+        Some(LegendLocation::OuterTop)
+    );
+    assert_eq!(
+        LegendLocation::from_name("b"),
+        Some(LegendLocation::OuterBottom)
+    );
+    assert_eq!(
+        LegendLocation::from_name("outer left"),
+        Some(LegendLocation::OuterLeft)
+    );
+    assert_eq!(
+        LegendLocation::from_name("r"),
+        Some(LegendLocation::OuterRight)
+    );
+    assert_eq!(LegendLocation::from_name("nowhere"), None);
+    assert_eq!(
+        "outer_top".parse::<LegendLocation>().unwrap(),
+        LegendLocation::OuterTop
+    );
+    assert!("nowhere".parse::<LegendLocation>().is_err());
+
+    // StepMode
+    for raw in ["", "none", "FALSE", "default"] {
+        assert_eq!(StepMode::from_name(raw), Some(StepMode::None));
+    }
+    assert_eq!(StepMode::from_name("pre"), Some(StepMode::Pre));
+    assert_eq!(StepMode::from_name("steps-pre"), Some(StepMode::Pre));
+    assert_eq!(StepMode::from_name("mid"), Some(StepMode::Mid));
+    assert_eq!(StepMode::from_name("steps-mid"), Some(StepMode::Mid));
+    assert_eq!(StepMode::from_name("post"), Some(StepMode::Post));
+    assert_eq!(StepMode::from_name("steps"), Some(StepMode::Post));
+    assert_eq!(StepMode::from_name("steps-post"), Some(StepMode::Post));
+    assert_eq!(StepMode::from_name("bogus"), None);
+    assert_eq!("steps-post".parse::<StepMode>().unwrap(), StepMode::Post);
+    assert!("bogus".parse::<StepMode>().is_err());
+
+    // Interpolation
+    assert_eq!(
+        Interpolation::from_name("nearest"),
+        Some(Interpolation::Nearest)
+    );
+    assert_eq!(
+        Interpolation::from_name("NONE"),
+        Some(Interpolation::Nearest)
+    );
+    assert_eq!(
+        Interpolation::from_name("bilinear"),
+        Some(Interpolation::Bilinear)
+    );
+    assert_eq!(
+        Interpolation::from_name("linear"),
+        Some(Interpolation::Bilinear)
+    );
+    assert_eq!(Interpolation::from_name("bicubic"), None);
+    assert_eq!(
+        "bilinear".parse::<Interpolation>().unwrap(),
+        Interpolation::Bilinear
+    );
+    assert!("bicubic".parse::<Interpolation>().is_err());
+
+    // ScaleKind (union of PyO3 and FFI aliases)
+    assert_eq!(ScaleKind::from_name("linear"), Some(ScaleKind::Linear));
+    assert_eq!(
+        ScaleKind::from_name("log"),
+        Some(ScaleKind::Log { base: 10.0 })
+    );
+    assert_eq!(
+        ScaleKind::from_name("log10"),
+        Some(ScaleKind::Log { base: 10.0 })
+    );
+    assert_eq!(
+        ScaleKind::from_name("LOG2"),
+        Some(ScaleKind::Log { base: 2.0 })
+    );
+    assert_eq!(
+        ScaleKind::from_name("ln"),
+        Some(ScaleKind::Log {
+            base: std::f64::consts::E
+        })
+    );
+    assert_eq!(
+        ScaleKind::from_name("loge"),
+        Some(ScaleKind::Log {
+            base: std::f64::consts::E
+        })
+    );
+    assert_eq!(ScaleKind::from_name("date"), Some(ScaleKind::DateTime));
+    assert_eq!(ScaleKind::from_name("logit"), Some(ScaleKind::Logit));
+    assert_eq!(ScaleKind::from_name("inverse"), Some(ScaleKind::Inverse));
+    assert_eq!(ScaleKind::from_name("sin"), Some(ScaleKind::SineLat));
+    assert_eq!(
+        ScaleKind::from_name("merc"),
+        Some(ScaleKind::MercatorLat { thresh: 85.0 })
+    );
+    assert_eq!(
+        ScaleKind::from_name("asinh"),
+        Some(ScaleKind::Asinh { linear_width: 1.0 })
+    );
+    assert_eq!(
+        ScaleKind::from_name("biexp"),
+        Some(ScaleKind::logicle_default())
+    );
+    assert_eq!(ScaleKind::from_name("unknown_scale"), None);
+    assert_eq!(
+        "log2".parse::<ScaleKind>().unwrap(),
+        ScaleKind::Log { base: 2.0 }
+    );
+    assert!("unknown_scale".parse::<ScaleKind>().is_err());
+}

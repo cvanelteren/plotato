@@ -6,7 +6,242 @@ use super::helpers::*;
 
 impl FigureHandle {
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_treemap(
+    fn build_bivariate_config(
+        &self,
+        axes_id: usize,
+        n_bins: usize,
+        palette: &str,
+        custom_colors: Option<Vec<Vec<String>>>,
+        binning: &str,
+        x_breaks: Option<Vec<f64>>,
+        y_breaks: Option<Vec<f64>>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        missing_color: Option<&str>,
+        missing_alpha: Option<f64>,
+        show_legend: bool,
+        legend_shape: &str,
+        legend_bounds: Option<[f64; 4]>,
+        legend_loc: &str,
+        legend_size: f64,
+        x_label: &str,
+        y_label: &str,
+        legend_fontsize: Option<f64>,
+        legend_bg_color: Option<&str>,
+        zorder: Option<i32>,
+    ) -> PyResult<BivariateChoroplethConfig> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+
+        let parsed_palette = if let Some(matrix) = custom_colors {
+            let mut rows = Vec::with_capacity(matrix.len());
+            for row in matrix {
+                let mut r = Vec::with_capacity(row.len());
+                for c in row {
+                    r.push(parse_color_spec(&c, Some(&cycle))?);
+                }
+                rows.push(r);
+            }
+            BivariatePalette::Custom(rows)
+        } else {
+            BivariatePalette::from_name(palette)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?
+        };
+
+        let parsed_binning = match binning.trim().to_ascii_lowercase().as_str() {
+            "quantile" | "quantiles" => BivariateBinning::Quantile,
+            "equal" | "linear" | "uniform" => BivariateBinning::Equal,
+            "manual" | "custom" => {
+                let xb = x_breaks.ok_or_else(|| {
+                    PyValueError::new_err("manual bivariate binning requires x_breaks")
+                })?;
+                let yb = y_breaks.ok_or_else(|| {
+                    PyValueError::new_err("manual bivariate binning requires y_breaks")
+                })?;
+                BivariateBinning::Manual {
+                    x_breaks: xb,
+                    y_breaks: yb,
+                }
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "invalid bivariate binning {other:?}; expected 'quantile', 'equal', or 'manual'"
+                )));
+            }
+        };
+
+        let parsed_shape = BivariateLegendShape::from_name(legend_shape)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+        let ec = match edgecolor {
+            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
+                Some(parse_color_spec(c, Some(&cycle))?)
+            }
+            _ => None,
+        };
+        let mc = match missing_color {
+            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
+                Some(parse_color_spec(c, Some(&cycle))?)
+            }
+            _ => None,
+        };
+        let bg = match legend_bg_color {
+            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
+                Some(parse_color_spec(c, Some(&cycle))?)
+            }
+            _ => None,
+        };
+
+        Ok(BivariateChoroplethConfig {
+            n_bins,
+            palette: parsed_palette,
+            binning: parsed_binning,
+            edgecolor: ec,
+            edgewidth: edgewidth.unwrap_or(0.45),
+            alpha: alpha.unwrap_or(0.95).clamp(0.0, 1.0) as f32,
+            missing_color: mc,
+            missing_alpha: missing_alpha.unwrap_or(1.0).clamp(0.0, 1.0) as f32,
+            show_legend,
+            legend_shape: parsed_shape,
+            legend_bounds,
+            legend_loc: legend_loc.to_string(),
+            legend_size,
+            x_label: x_label.to_string(),
+            y_label: y_label.to_string(),
+            legend_fontsize,
+            legend_bg_color: bg,
+            zorder: zorder.unwrap_or(2),
+        })
+    }
+
+    fn bivariate_result_to_py(
+        py: Python<'_>,
+        res: plotato_core::BivariateChoroplethResult,
+    ) -> PyResult<Py<PyAny>> {
+        let d = PyDict::new(py);
+        d.set_item("n_bins", res.n_bins)?;
+        d.set_item("x_edges", res.x_edges)?;
+        d.set_item("y_edges", res.y_edges)?;
+        d.set_item("bins", res.bins)?;
+        d.set_item("palette", res.palette_hex)?;
+        Ok(d.into_any().unbind())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_cartogram_config(
+        &self,
+        axes_id: usize,
+        kind: &str,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        max_iter: usize,
+        padding: f64,
+        area_scale: f64,
+        show_background: bool,
+        show_labels: bool,
+        label_fontsize: f64,
+        grid_size: usize,
+        diffusion_passes: usize,
+        zorder: Option<i32>,
+    ) -> PyResult<CartogramConfig> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_kind =
+            CartogramKind::from_name(kind).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let ec = match edgecolor {
+            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
+                Some(parse_color_spec(c, Some(&cycle))?)
+            }
+            _ => None,
+        };
+        Ok(CartogramConfig {
+            kind: parsed_kind,
+            colormap: colormap.unwrap_or("Viridis").to_string(),
+            vmin,
+            vmax,
+            edgecolor: ec,
+            edgewidth: edgewidth.unwrap_or(0.65),
+            alpha: alpha.unwrap_or(0.90).clamp(0.0, 1.0) as f32,
+            max_iter,
+            padding,
+            area_scale,
+            show_background,
+            show_labels,
+            label_fontsize,
+            grid_size,
+            diffusion_passes,
+            zorder: zorder.unwrap_or(3),
+        })
+    }
+
+    fn cartogram_result_to_py(
+        py: Python<'_>,
+        res: plotato_core::CartogramResult,
+    ) -> PyResult<Py<PyAny>> {
+        let d = PyDict::new(py);
+        d.set_item(
+            "kind",
+            match res.kind {
+                CartogramKind::Dorling => "dorling",
+                CartogramKind::Contiguous => "contiguous",
+            },
+        )?;
+        d.set_item("vmin", res.vmin)?;
+        d.set_item("vmax", res.vmax)?;
+        d.set_item("max_overlap", res.max_overlap)?;
+        d.set_item("initial_area_error", res.initial_area_error)?;
+        d.set_item("final_area_error", res.final_area_error)?;
+        d.set_item("deformed_areas", res.deformed_areas)?;
+        d.set_item("target_areas", res.target_areas)?;
+        let circles_list = PyList::empty(py);
+        for c in res.circles {
+            let cd = PyDict::new(py);
+            cd.set_item("x", c.x)?;
+            cd.set_item("y", c.y)?;
+            cd.set_item("radius", c.radius)?;
+            cd.set_item("orig_x", c.orig_x)?;
+            cd.set_item("orig_y", c.orig_y)?;
+            cd.set_item("value", c.value)?;
+            cd.set_item("color_value", c.color_value)?;
+            cd.set_item("label", c.label)?;
+            cd.set_item("color", c.color_hex)?;
+            circles_list.append(cd)?;
+        }
+        d.set_item("circles", circles_list)?;
+        Ok(d.into_any().unbind())
+    }
+}
+#[pymethods]
+impl FigureHandle {
+    #[pyo3(signature = (
+        axes_id,
+        labels,
+        values,
+        pad = 0.015,
+        alpha = 0.9,
+        edgecolor = Some("#ffffff"),
+        edgewidth = 1.2,
+        fontsize = 8.0,
+        show_values = false,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_treemap(
         &mut self,
         axes_id: usize,
         labels: Vec<String>,
@@ -56,8 +291,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        sources,
+        targets,
+        values,
+        node_width = 0.035,
+        node_pad = 0.04,
+        margin = 0.06,
+        align = "center",
+        flow_alpha = 0.72,
+        flow_curvature = 0.5,
+        smooth_steps = 32,
+        show_node_labels = true,
+        show_flow_labels = false,
+        show_values = false,
+        fontsize = 8.0
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_sankey(
+    pub fn add_sankey(
         &mut self,
         axes_id: usize,
         sources: Vec<String>,
@@ -110,8 +362,28 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        xg,
+        yg,
+        u,
+        v,
+        density = 1.2,
+        grains = None,
+        scale = 1.0,
+        uniform_length = false,
+        n_steps = 16,
+        integrator = "rk4",
+        arrow_at_end = true,
+        arrow_size = 6.5,
+        linewidth = 1.6,
+        alpha = 1.0,
+        color = None,
+        cmap = None,
+        label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_curved_quiver(
+    pub fn add_curved_quiver(
         &mut self,
         axes_id: usize,
         xg: &Bound<'_, PyAny>,
@@ -175,8 +447,29 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        log2fc,
+        pvalues,
+        labels = None,
+        fc_thresh = 1.0,
+        p_thresh = 0.05,
+        top_n_labels = 10,
+        up_color = None,
+        down_color = None,
+        ns_color = None,
+        marker_size = 22.0,
+        ns_marker_size = 14.0,
+        alpha = 0.88,
+        ns_alpha = 0.50,
+        show_thresholds = true,
+        label_fontsize = 7.5,
+        up_label = "Up",
+        down_label = "Down",
+        ns_label = "NS"
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_volcano(
+    pub fn add_volcano(
         &mut self,
         axes_id: usize,
         log2fc: &Bound<'_, PyAny>,
@@ -239,8 +532,32 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        labels,
+        estimates,
+        ci_low,
+        ci_high,
+        weights = None,
+        is_summary = None,
+        null_value = 0.0,
+        show_null_line = true,
+        show_ci_text = true,
+        decimals = 2,
+        show_pooled = false,
+        pooled_label = "Overall",
+        pooled_override = None,
+        color = None,
+        summary_color = None,
+        min_marker_size = 24.0,
+        max_marker_size = 120.0,
+        whisker_linewidth = 1.3,
+        capsize = 3.0,
+        fontsize = 8.0,
+        xlabel = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_forest(
+    pub fn add_forest(
         &mut self,
         axes_id: usize,
         labels: Vec<String>,
@@ -348,8 +665,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        samples,
+        quartile_line = true,
+        show_ci = true,
+        ci_level = 0.95,
+        point_color = None,
+        line_color = None,
+        band_color = None,
+        marker_size = 20.0,
+        linewidth = 1.4,
+        alpha = 0.82,
+        band_alpha = 0.18
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_qqplot(
+    pub fn add_qqplot(
         &mut self,
         axes_id: usize,
         samples: &Bound<'_, PyAny>,
@@ -395,8 +726,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        m1,
+        m2,
+        loa_sd = 1.96,
+        show_band = true,
+        show_annotations = true,
+        decimals = 2,
+        point_color = None,
+        mean_color = None,
+        loa_color = None,
+        band_color = None,
+        marker_size = 24.0,
+        alpha = 0.80,
+        band_alpha = 0.10,
+        fontsize = 7.8
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_bland_altman(
+    pub fn add_bland_altman(
         &mut self,
         axes_id: usize,
         m1: &Bound<'_, PyAny>,
@@ -451,8 +799,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        matrix,
+        labels = None,
+        colors = None,
+        gap_deg = 1.2,
+        alpha = 0.52,
+        radius = 1.0,
+        inner_radius = 0.94,
+        fontsize = 8.2,
+        show_labels = true,
+        rotate_labels = false,
+        start_angle_deg = 90.0
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_chord(
+    pub fn add_chord(
         &mut self,
         axes_id: usize,
         matrix: &Bound<'_, PyAny>,
@@ -508,8 +870,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        columns,
+        rows,
+        group_ids = None,
+        group_labels = None,
+        normalize = true,
+        curved = false,
+        curve_steps = 16,
+        linewidth = 1.25,
+        alpha = 0.65,
+        show_bounds = true,
+        colors = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_parallel_coords(
+    pub fn add_parallel_coords(
         &mut self,
         axes_id: usize,
         columns: Vec<String>,
@@ -569,8 +945,28 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        axes_labels,
+        series_values,
+        series_labels = None,
+        n_rings = 4,
+        circular = false,
+        r_lim = None,
+        fill = true,
+        fill_alpha = 0.24,
+        linewidth = 1.8,
+        marker = "o",
+        markersize = 3.8,
+        start_angle_deg = 90.0,
+        show_labels = true,
+        show_ring_labels = true,
+        fontsize = 8.2,
+        bg_color = None,
+        colors = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_radar(
+    pub fn add_radar(
         &mut self,
         axes_id: usize,
         axes_labels: Vec<String>,
@@ -643,8 +1039,26 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        stability,
+        labels = None,
+        color = None,
+        bifurcation_color = None,
+        marker_size = 48.0,
+        edge_width = 1.6,
+        label_fontsize = 8.5,
+        show_legend = false,
+        stable_label = "Stable",
+        unstable_label = "Unstable",
+        saddle_label = "Saddle / half-stable",
+        bifurcation_label = "Bifurcation",
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_fixed_points(
+    pub fn add_fixed_points(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -785,8 +1199,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        stable,
+        color = None,
+        unstable_color = None,
+        linewidth = 2.0,
+        unstable_linestyle = "--",
+        mark_bifurcations = true,
+        bifurcation_color = None,
+        bifurcation_size = 48.0,
+        stable_label = Some("Stable".to_string()),
+        unstable_label = Some("Unstable".to_string()),
+        alpha = 1.0,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_bifurcation(
+    pub fn add_bifurcation(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -844,8 +1275,24 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        color = None,
+        linewidth = 1.6,
+        linestyle = "-",
+        alpha = 0.9,
+        n_arrows = 3,
+        arrow_positions = None,
+        arrow_size = 7.0,
+        start_marker = false,
+        end_marker = false,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_trajectory(
+    pub fn add_trajectory(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -897,7 +1344,7 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_basemap(&mut self, axes_id: usize, preset: &str) -> PyResult<()> {
+    pub fn set_basemap(&mut self, axes_id: usize, preset: &str) -> PyResult<()> {
         let parsed =
             BasemapPreset::from_name(preset).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let ax = self.axes_mut(axes_id)?;
@@ -905,8 +1352,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        codes,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_country_choropleth(
+    pub fn add_country_choropleth(
         &mut self,
         axes_id: usize,
         codes: Vec<String>,
@@ -957,8 +1418,22 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        geojson,
+        value_property,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geojson_choropleth(
+    pub fn add_geojson_choropleth(
         &mut self,
         axes_id: usize,
         geojson: &str,
@@ -997,8 +1472,28 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        data,
+        lon_min = -180.0,
+        lon_max = 180.0,
+        lat_min = -90.0,
+        lat_max = 90.0,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        interp = "bilinear",
+        nodata = None,
+        out_rows = 256,
+        out_cols = 512,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        source_crs = None,
+        affine = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_raster(
+    pub fn add_geo_raster(
         &mut self,
         axes_id: usize,
         data: &Bound<'_, PyAny>,
@@ -1059,8 +1554,26 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        rgba,
+        nrows,
+        ncols,
+        lon_min = -180.0,
+        lon_max = 180.0,
+        lat_min = -90.0,
+        lat_max = 90.0,
+        interp = "bilinear",
+        out_rows = 256,
+        out_cols = 512,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        source_crs = None,
+        affine = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_rgba_raster(
+    pub fn add_geo_rgba_raster(
         &mut self,
         axes_id: usize,
         rgba: &[u8],
@@ -1111,8 +1624,40 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        elevation,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        color_norm = None,
+        azdeg = 315.0,
+        altdeg = 45.0,
+        multidirectional = true,
+        lights = None,
+        blend_mode = "soft",
+        vert_exag = 1.0,
+        dx = 1.0,
+        dy = 1.0,
+        fraction = 1.0,
+        extent = None,
+        origin_lower = false,
+        interp = "bilinear",
+        nodata = None,
+        out_rows = 256,
+        out_cols = 512,
+        alpha = 1.0,
+        label = None,
+        zorder = None,
+        source_crs = None,
+        affine = None,
+        hsv_min_val = 0.0,
+        hsv_max_val = 1.0,
+        hsv_min_sat = 1.0,
+        hsv_max_sat = 0.0
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_hillshade(
+    pub fn add_hillshade(
         &mut self,
         axes_id: usize,
         elevation: &Bound<'_, PyAny>,
@@ -1221,8 +1766,34 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        z,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        color_norm = None,
+        azdeg = 315.0,
+        altdeg = 45.0,
+        multidirectional = true,
+        lights = None,
+        blend_mode = "soft",
+        vert_exag = 1.0,
+        dx = None,
+        dy = None,
+        fraction = 1.0,
+        wireframe = false,
+        alpha = 1.0,
+        label = None,
+        hsv_min_val = 0.0,
+        hsv_max_val = 1.0,
+        hsv_min_sat = 1.0,
+        hsv_max_sat = 0.0
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_drape_terrain(
+    pub fn add_drape_terrain(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1310,8 +1881,32 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        values = None,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        vmin = None,
+        vmax = None,
+        agg = "count",
+        how = "eq_hist",
+        cmap = "viridis",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_datashade_points(
+    pub fn add_datashade_points(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1393,8 +1988,32 @@ impl FigureHandle {
         ))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        values = None,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        vmin = None,
+        vmax = None,
+        agg = "count",
+        how = "eq_hist",
+        cmap = "viridis",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_datashade_lines(
+    pub fn add_datashade_lines(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1476,8 +2095,29 @@ impl FigureHandle {
         ))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        categories,
+        colors,
+        nx = 600,
+        ny = 400,
+        x_range = None,
+        y_range = None,
+        how = "eq_hist",
+        spread_px = 0,
+        dynspread = false,
+        max_spread_px = 3,
+        alpha = 1.0,
+        min_alpha = 0.15,
+        zorder = None,
+        label = None,
+        replace_idx = None,
+        protected_colormaps = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_datashade_categorical(
+    pub fn add_datashade_categorical(
         &mut self,
         axes_id: usize,
         x: &Bound<'_, PyAny>,
@@ -1547,8 +2187,26 @@ impl FigureHandle {
         ))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        lon0,
+        lat0,
+        lon1,
+        lat1,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = None,
+        n_points = None,
+        n_arrows = None,
+        arrow_size = None,
+        endpoint_markers = None,
+        marker_size = None,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_great_circle(
+    pub fn add_great_circle(
         &mut self,
         axes_id: usize,
         lon0: f64,
@@ -1617,8 +2275,20 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        lons,
+        lats,
+        radius_km,
+        color = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        n_points = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_tissot(
+    pub fn add_tissot(
         &mut self,
         axes_id: usize,
         lons: Vec<f64>,
@@ -1664,8 +2334,17 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x_frac = None,
+        y_frac = None,
+        size_frac = None,
+        label = None,
+        color = None,
+        accent_color = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_north_arrow(
+    pub fn add_north_arrow(
         &mut self,
         axes_id: usize,
         x_frac: Option<f64>,
@@ -1705,8 +2384,18 @@ impl FigureHandle {
         apply_north_arrow(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        x_frac = None,
+        y_frac = None,
+        length = None,
+        units = None,
+        color = None,
+        bg_color = None,
+        segments = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_scalebar(
+    pub fn add_geo_scalebar(
         &mut self,
         axes_id: usize,
         x_frac: Option<f64>,
@@ -1749,8 +2438,23 @@ impl FigureHandle {
         apply_geo_scalebar(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        lons,
+        lats,
+        cell_offsets,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_mesh(
+    pub fn add_geo_mesh(
         &mut self,
         axes_id: usize,
         lons: &Bound<'_, PyAny>,
@@ -1800,8 +2504,23 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        lons,
+        lats,
+        triangles,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_trimesh(
+    pub fn add_geo_trimesh(
         &mut self,
         axes_id: usize,
         lons: &Bound<'_, PyAny>,
@@ -1852,8 +2571,26 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        values,
+        nest = false,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        rasterize = true,
+        out_rows = 256,
+        out_cols = 512,
+        boundary_step = 2,
+        nodata = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_healpix(
+    pub fn add_healpix(
         &mut self,
         axes_id: usize,
         values: &Bound<'_, PyAny>,
@@ -1914,136 +2651,37 @@ impl FigureHandle {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        codes,
+        x_values,
+        y_values,
+        n_bins = 3,
+        palette = "stevens_blue_pink",
+        custom_colors = None,
+        binning = "quantile",
+        x_breaks = None,
+        y_breaks = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        show_legend = true,
+        legend_shape = "diamond",
+        legend_bounds = None,
+        legend_loc = "lower left",
+        legend_size = 0.26,
+        x_label = "X",
+        y_label = "Y",
+        legend_fontsize = None,
+        legend_bg_color = None,
+        zorder = None,
+        resolution = "110m",
+        cache_dir = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    fn build_bivariate_config(
-        &self,
-        axes_id: usize,
-        n_bins: usize,
-        palette: &str,
-        custom_colors: Option<Vec<Vec<String>>>,
-        binning: &str,
-        x_breaks: Option<Vec<f64>>,
-        y_breaks: Option<Vec<f64>>,
-        edgecolor: Option<&str>,
-        edgewidth: Option<f64>,
-        alpha: Option<f64>,
-        missing_color: Option<&str>,
-        missing_alpha: Option<f64>,
-        show_legend: bool,
-        legend_shape: &str,
-        legend_bounds: Option<[f64; 4]>,
-        legend_loc: &str,
-        legend_size: f64,
-        x_label: &str,
-        y_label: &str,
-        legend_fontsize: Option<f64>,
-        legend_bg_color: Option<&str>,
-        zorder: Option<i32>,
-    ) -> PyResult<BivariateChoroplethConfig> {
-        let theme = self.spec.effective_theme();
-        let cycle = self
-            .axes_ref(axes_id)?
-            .config
-            .cycle
-            .clone()
-            .unwrap_or_else(|| theme.cycle.clone());
-
-        let parsed_palette = if let Some(matrix) = custom_colors {
-            let mut rows = Vec::with_capacity(matrix.len());
-            for row in matrix {
-                let mut r = Vec::with_capacity(row.len());
-                for c in row {
-                    r.push(parse_color_spec(&c, Some(&cycle))?);
-                }
-                rows.push(r);
-            }
-            BivariatePalette::Custom(rows)
-        } else {
-            BivariatePalette::from_name(palette)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?
-        };
-
-        let parsed_binning = match binning.trim().to_ascii_lowercase().as_str() {
-            "quantile" | "quantiles" => BivariateBinning::Quantile,
-            "equal" | "linear" | "uniform" => BivariateBinning::Equal,
-            "manual" | "custom" => {
-                let xb = x_breaks.ok_or_else(|| {
-                    PyValueError::new_err("manual bivariate binning requires x_breaks")
-                })?;
-                let yb = y_breaks.ok_or_else(|| {
-                    PyValueError::new_err("manual bivariate binning requires y_breaks")
-                })?;
-                BivariateBinning::Manual {
-                    x_breaks: xb,
-                    y_breaks: yb,
-                }
-            }
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "invalid bivariate binning {other:?}; expected 'quantile', 'equal', or 'manual'"
-                )));
-            }
-        };
-
-        let parsed_shape = BivariateLegendShape::from_name(legend_shape)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
-
-        let ec = match edgecolor {
-            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
-                Some(parse_color_spec(c, Some(&cycle))?)
-            }
-            _ => None,
-        };
-        let mc = match missing_color {
-            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
-                Some(parse_color_spec(c, Some(&cycle))?)
-            }
-            _ => None,
-        };
-        let bg = match legend_bg_color {
-            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
-                Some(parse_color_spec(c, Some(&cycle))?)
-            }
-            _ => None,
-        };
-
-        Ok(BivariateChoroplethConfig {
-            n_bins,
-            palette: parsed_palette,
-            binning: parsed_binning,
-            edgecolor: ec,
-            edgewidth: edgewidth.unwrap_or(0.45),
-            alpha: alpha.unwrap_or(0.95).clamp(0.0, 1.0) as f32,
-            missing_color: mc,
-            missing_alpha: missing_alpha.unwrap_or(1.0).clamp(0.0, 1.0) as f32,
-            show_legend,
-            legend_shape: parsed_shape,
-            legend_bounds,
-            legend_loc: legend_loc.to_string(),
-            legend_size,
-            x_label: x_label.to_string(),
-            y_label: y_label.to_string(),
-            legend_fontsize,
-            legend_bg_color: bg,
-            zorder: zorder.unwrap_or(2),
-        })
-    }
-
-    fn bivariate_result_to_py(
-        py: Python<'_>,
-        res: plotato_core::BivariateChoroplethResult,
-    ) -> PyResult<Py<PyAny>> {
-        let d = PyDict::new(py);
-        d.set_item("n_bins", res.n_bins)?;
-        d.set_item("x_edges", res.x_edges)?;
-        d.set_item("y_edges", res.y_edges)?;
-        d.set_item("bins", res.bins)?;
-        d.set_item("palette", res.palette_hex)?;
-        Ok(d.into_any().unbind())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_country_bivariate_choropleth(
+    pub fn add_country_bivariate_choropleth(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2128,8 +2766,35 @@ impl FigureHandle {
         Self::bivariate_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        geojson,
+        x_property,
+        y_property,
+        n_bins = 3,
+        palette = "stevens_blue_pink",
+        custom_colors = None,
+        binning = "quantile",
+        x_breaks = None,
+        y_breaks = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        show_legend = true,
+        legend_shape = "diamond",
+        legend_bounds = None,
+        legend_loc = "lower left",
+        legend_size = 0.26,
+        x_label = "X",
+        y_label = "Y",
+        legend_fontsize = None,
+        legend_bg_color = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geojson_bivariate_choropleth(
+    pub fn add_geojson_bivariate_choropleth(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2190,8 +2855,35 @@ impl FigureHandle {
         Self::bivariate_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        rings_per_feature,
+        x_values,
+        y_values,
+        n_bins = 3,
+        palette = "stevens_blue_pink",
+        custom_colors = None,
+        binning = "quantile",
+        x_breaks = None,
+        y_breaks = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        show_legend = true,
+        legend_shape = "diamond",
+        legend_bounds = None,
+        legend_loc = "lower left",
+        legend_size = 0.26,
+        x_label = "X",
+        y_label = "Y",
+        legend_fontsize = None,
+        legend_bg_color = None,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_rings_bivariate_choropleth(
+    pub fn add_rings_bivariate_choropleth(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2252,101 +2944,33 @@ impl FigureHandle {
         Self::bivariate_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        codes,
+        values,
+        color_codes = None,
+        color_values = None,
+        kind = "dorling",
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        max_iter = 450,
+        padding = 0.0,
+        area_scale = 0.24,
+        show_background = true,
+        show_labels = false,
+        label_fontsize = 7.0,
+        grid_size = 48,
+        diffusion_passes = 3,
+        zorder = None,
+        resolution = "110m",
+        cache_dir = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    fn build_cartogram_config(
-        &self,
-        axes_id: usize,
-        kind: &str,
-        colormap: Option<&str>,
-        vmin: Option<f64>,
-        vmax: Option<f64>,
-        edgecolor: Option<&str>,
-        edgewidth: Option<f64>,
-        alpha: Option<f64>,
-        max_iter: usize,
-        padding: f64,
-        area_scale: f64,
-        show_background: bool,
-        show_labels: bool,
-        label_fontsize: f64,
-        grid_size: usize,
-        diffusion_passes: usize,
-        zorder: Option<i32>,
-    ) -> PyResult<CartogramConfig> {
-        let theme = self.spec.effective_theme();
-        let cycle = self
-            .axes_ref(axes_id)?
-            .config
-            .cycle
-            .clone()
-            .unwrap_or_else(|| theme.cycle.clone());
-        let parsed_kind =
-            CartogramKind::from_name(kind).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        let ec = match edgecolor {
-            Some(c) if !c.trim().eq_ignore_ascii_case("none") => {
-                Some(parse_color_spec(c, Some(&cycle))?)
-            }
-            _ => None,
-        };
-        Ok(CartogramConfig {
-            kind: parsed_kind,
-            colormap: colormap.unwrap_or("Viridis").to_string(),
-            vmin,
-            vmax,
-            edgecolor: ec,
-            edgewidth: edgewidth.unwrap_or(0.65),
-            alpha: alpha.unwrap_or(0.90).clamp(0.0, 1.0) as f32,
-            max_iter,
-            padding,
-            area_scale,
-            show_background,
-            show_labels,
-            label_fontsize,
-            grid_size,
-            diffusion_passes,
-            zorder: zorder.unwrap_or(3),
-        })
-    }
-
-    fn cartogram_result_to_py(
-        py: Python<'_>,
-        res: plotato_core::CartogramResult,
-    ) -> PyResult<Py<PyAny>> {
-        let d = PyDict::new(py);
-        d.set_item(
-            "kind",
-            match res.kind {
-                CartogramKind::Dorling => "dorling",
-                CartogramKind::Contiguous => "contiguous",
-            },
-        )?;
-        d.set_item("vmin", res.vmin)?;
-        d.set_item("vmax", res.vmax)?;
-        d.set_item("max_overlap", res.max_overlap)?;
-        d.set_item("initial_area_error", res.initial_area_error)?;
-        d.set_item("final_area_error", res.final_area_error)?;
-        d.set_item("deformed_areas", res.deformed_areas)?;
-        d.set_item("target_areas", res.target_areas)?;
-        let circles_list = PyList::empty(py);
-        for c in res.circles {
-            let cd = PyDict::new(py);
-            cd.set_item("x", c.x)?;
-            cd.set_item("y", c.y)?;
-            cd.set_item("radius", c.radius)?;
-            cd.set_item("orig_x", c.orig_x)?;
-            cd.set_item("orig_y", c.orig_y)?;
-            cd.set_item("value", c.value)?;
-            cd.set_item("color_value", c.color_value)?;
-            cd.set_item("label", c.label)?;
-            cd.set_item("color", c.color_hex)?;
-            circles_list.append(cd)?;
-        }
-        d.set_item("circles", circles_list)?;
-        Ok(d.into_any().unbind())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_country_cartogram(
+    pub fn add_country_cartogram(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2437,8 +3061,31 @@ impl FigureHandle {
         Self::cartogram_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        geojson,
+        value_property,
+        color_property = None,
+        label_property = None,
+        kind = "dorling",
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        max_iter = 450,
+        padding = 0.0,
+        area_scale = 0.24,
+        show_background = true,
+        show_labels = false,
+        label_fontsize = 7.0,
+        grid_size = 48,
+        diffusion_passes = 3,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geojson_cartogram(
+    pub fn add_geojson_cartogram(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2497,8 +3144,31 @@ impl FigureHandle {
         Self::cartogram_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        rings_per_feature,
+        values,
+        color_values = None,
+        labels = None,
+        kind = "dorling",
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        max_iter = 450,
+        padding = 0.0,
+        area_scale = 0.24,
+        show_background = true,
+        show_labels = false,
+        label_fontsize = 7.0,
+        grid_size = 48,
+        diffusion_passes = 3,
+        zorder = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_rings_cartogram(
+    pub fn add_rings_cartogram(
         &mut self,
         py: Python<'_>,
         axes_id: usize,
@@ -2557,8 +3227,26 @@ impl FigureHandle {
         Self::cartogram_result_to_py(py, res)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        extent,
+        bounds,
+        inset_projection = None,
+        edgecolor = None,
+        facecolor = None,
+        fill_alpha = 0.14,
+        linewidth = 1.2,
+        dashed = false,
+        show_connectors = true,
+        title = None,
+        copy_parent_layers = true,
+        show_coastlines = None,
+        show_borders = None,
+        show_graticules = None,
+        show_labels = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_geo_inset_zoom(
+    pub fn add_geo_inset_zoom(
         &mut self,
         axes_id: usize,
         extent: [f64; 4],
@@ -2633,5 +3321,65 @@ impl FigureHandle {
         let ax = self.axes_mut(axes_id)?;
         apply_geo_inset_zoom(ax, new_id, &cfg, &theme)
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Transform zonal/meridional vectors `(u, v)` at `(lon, lat)` into the projected map
+    /// tangent frame of Geo axes `axes_id`.
+    pub fn transform_vectors_axes(
+        &self,
+        axes_id: usize,
+        lon: &Bound<'_, PyAny>,
+        lat: &Bound<'_, PyAny>,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<(Vec<f64>, Vec<f64>)> {
+        let ax = self.axes_ref(axes_id)?;
+        let (projection, center_lon) = match ax.projection {
+            plotato_core::AxesProjection::Geo {
+                projection,
+                center_lon,
+                ..
+            } => (projection, center_lon),
+            _ => (plotato_geo::GeoProjection::PlateCarree, 0.0),
+        };
+        let lon_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(lon)?;
+        let lat_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(lat)?;
+        let u_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(u)?;
+        let v_v = crate::numpy_extract::extract_1d_or_2d_flat_f64(v)?;
+        if lon_v.len() != lat_v.len() || lon_v.len() != u_v.len() || lon_v.len() != v_v.len() {
+            return Err(PyValueError::new_err(format!(
+                "transform_vectors: lon ({}), lat ({}), u ({}), v ({}) must have equal lengths",
+                lon_v.len(),
+                lat_v.len(),
+                u_v.len(),
+                v_v.len()
+            )));
+        }
+        Ok(plotato_geo::transform_vectors(
+            &lon_v, &lat_v, &u_v, &v_v, projection, center_lon,
+        ))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (t, l, r, scale = None))]
+    pub fn barycentric_to_cartesian(
+        py: Python<'_>,
+        t: &Bound<'_, PyAny>,
+        l: &Bound<'_, PyAny>,
+        r: &Bound<'_, PyAny>,
+        scale: Option<f64>,
+    ) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+        py_barycentric_to_cartesian(py, t, l, r, scale)
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (x, y, scale = 1.0))]
+    pub fn cartesian_to_barycentric(
+        py: Python<'_>,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        scale: f64,
+    ) -> PyResult<(Py<PyAny>, Py<PyAny>, Py<PyAny>)> {
+        py_cartesian_to_barycentric(py, x, y, scale)
     }
 }

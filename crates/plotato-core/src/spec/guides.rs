@@ -29,6 +29,39 @@ pub enum LegendLocation {
     OuterRight,
 }
 
+impl LegendLocation {
+    /// Parse a legend location name (e.g. `"ur"`, `"upper right"`, `"best"`, `"outer top"`, `"r"`).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "ur" | "upper right" | "upper_right" | "upper-right" | "best" => Some(Self::UpperRight),
+            "ul" | "upper left" | "upper_left" | "upper-left" => Some(Self::UpperLeft),
+            "ll" | "lower left" | "lower_left" | "lower-left" => Some(Self::LowerLeft),
+            "lr" | "lower right" | "lower_right" | "lower-right" => Some(Self::LowerRight),
+            "uc" | "upper center" | "upper_center" | "upper-center" => Some(Self::UpperCenter),
+            "lc" | "lower center" | "lower_center" | "lower-center" => Some(Self::LowerCenter),
+            "cl" | "center left" | "center_left" | "center-left" => Some(Self::CenterLeft),
+            "cr" | "center right" | "center_right" | "center-right" => Some(Self::CenterRight),
+            "c" | "center" => Some(Self::Center),
+            "t" | "top" | "outer top" | "outer_top" | "outer-top" => Some(Self::OuterTop),
+            "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
+                Some(Self::OuterBottom)
+            }
+            "l" | "left" | "outer left" | "outer_left" | "outer-left" => Some(Self::OuterLeft),
+            "r" | "right" | "outer right" | "outer_right" | "outer-right" => Some(Self::OuterRight),
+            _ => None,
+        }
+    }
+}
+
+impl std::str::FromStr for LegendLocation {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::from_name(s)
+            .ok_or_else(|| CoreError::InvalidSpec(format!("unknown legend location: {s}")))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LegendSwatchKind {
     Line {

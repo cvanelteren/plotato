@@ -4,9 +4,31 @@ use super::FigureHandle;
 use super::helpers::prelude::*;
 use super::helpers::*;
 
+#[pymethods]
 impl FigureHandle {
+    #[new]
+    #[pyo3(signature = (
+        nrows = 1,
+        ncols = 1,
+        width_ratios = None,
+        height_ratios = None,
+        ref_width_in = None,
+        ref_aspect = None,
+        share_x = None,
+        share_y = None,
+        span_x = true,
+        span_y = true,
+        size_in = None,
+        dpi = 150.0,
+        theme_name = None,
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_new(
+    pub fn new(
         nrows: usize,
         ncols: usize,
         width_ratios: Option<Vec<f64>>,
@@ -48,8 +70,29 @@ impl FigureHandle {
         )
     }
 
+    #[staticmethod]
+    #[pyo3(signature = (
+        nrows = 1,
+        ncols = 1,
+        width_ratios = None,
+        height_ratios = None,
+        ref_width_in = None,
+        ref_aspect = None,
+        share_x = None,
+        share_y = None,
+        span_x = true,
+        span_y = true,
+        size_in = None,
+        dpi = 150.0,
+        theme_name = None,
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_subplots(
+    pub fn subplots(
         nrows: usize,
         ncols: usize,
         width_ratios: Option<Vec<f64>>,
@@ -94,8 +137,30 @@ impl FigureHandle {
         Ok(Self::from_spec(spec))
     }
 
+    #[staticmethod]
+    #[pyo3(signature = (
+        nrows,
+        ncols,
+        cells,
+        width_ratios = None,
+        height_ratios = None,
+        ref_width_in = None,
+        ref_aspect = None,
+        share_x = None,
+        share_y = None,
+        span_x = true,
+        span_y = true,
+        size_in = None,
+        dpi = 150.0,
+        theme_name = None,
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_from_mosaic(
+    pub fn from_mosaic(
         nrows: usize,
         ncols: usize,
         cells: Vec<(usize, usize, usize, usize)>,
@@ -190,7 +255,7 @@ impl FigureHandle {
         Ok(Self::from_spec(spec))
     }
 
-    pub(super) fn impl_set_theme_override(&mut self, overrides: &Bound<'_, PyAny>) -> PyResult<()> {
+    pub fn set_theme_override(&mut self, overrides: &Bound<'_, PyAny>) -> PyResult<()> {
         let ov = parse_theme_override(overrides)?;
         if let Some(existing) = &mut self.spec.theme_override {
             if let Some(v) = ov.font_size {
@@ -328,8 +393,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        wspace_pt = None,
+        hspace_pt = None,
+        left_pad_pt = None,
+        right_pad_pt = None,
+        top_pad_pt = None,
+        bottom_pad_pt = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None,
+        align_labels = None,
+        clear_wspace = false,
+        clear_hspace = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_grid_spacing(
+    pub fn set_grid_spacing(
         &mut self,
         wspace_pt: Option<f64>,
         hspace_pt: Option<f64>,
@@ -392,7 +471,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_grid_super_labels(
+    #[pyo3(signature = (left = None, right = None, top = None, bottom = None))]
+    pub fn set_grid_super_labels(
         &mut self,
         left: Option<Vec<String>>,
         right: Option<Vec<String>>,
@@ -413,11 +493,8 @@ impl FigureHandle {
         }
     }
 
-    pub(super) fn impl_set_abc(
-        &mut self,
-        style: Option<String>,
-        loc: Option<&str>,
-    ) -> PyResult<()> {
+    #[pyo3(signature = (style = Some("a".to_string()), loc = None))]
+    pub fn set_abc(&mut self, style: Option<String>, loc: Option<&str>) -> PyResult<()> {
         match style {
             None => self.spec.abc = None,
             Some(s) if s.is_empty() => self.spec.abc = None,
@@ -440,7 +517,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_axes_projection_3d(
+    #[pyo3(signature = (axes_id, elev = None, azim = None, distance = None, fov = None, orthographic = None))]
+    pub fn set_axes_projection_3d(
         &mut self,
         axes_id: usize,
         elev: Option<f64>,
@@ -470,7 +548,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_camera3d(
+    #[pyo3(signature = (axes_id, elev = None, azim = None, distance = None, fov = None, orthographic = None))]
+    pub fn set_camera3d(
         &mut self,
         axes_id: usize,
         elev: Option<f64>,
@@ -515,14 +594,27 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_axes_projection_polar(&mut self, axes_id: usize) -> PyResult<()> {
+    pub fn set_axes_projection_polar(&mut self, axes_id: usize) -> PyResult<()> {
         let ax = self.axes_mut(axes_id)?;
         ax.projection = AxesProjection::Polar;
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        theta0_deg = None,
+        theta_dir = None,
+        thetalim = None,
+        r0 = None,
+        r_label_pos_deg = None,
+        show_r_border = None,
+        r_scale_log = None,
+        theta_step_deg = None,
+        theta_label = None,
+        r_label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_configure_polar(
+    pub fn configure_polar(
         &mut self,
         axes_id: usize,
         theta0_deg: Option<f64>,
@@ -602,8 +694,56 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        projection = "robinson",
+        center_lon = None,
+        center_lat = None,
+        show_coastlines = None,
+        show_graticules = None,
+        ocean_color = None,
+        land_color = None,
+        show_borders = None,
+        show_rivers = None,
+        std_parallels = None,
+        satellite_height = None,
+        lonlim = None,
+        latlim = None,
+        boundinglat = None,
+        lon_step = None,
+        lat_step = None,
+        show_labels = None,
+        show_lon_labels = None,
+        show_lat_labels = None,
+        dms = None,
+        show_lakes = None,
+        round_boundary = None,
+        show_minor_graticules = None,
+        coast_color = None,
+        border_color = None,
+        river_color = None,
+        lake_color = None,
+        show_innerborders = None,
+        innerborders_color = None,
+        pole_lon = None,
+        pole_lat = None,
+        central_rotated_lon = None,
+        zone = None,
+        southern = None,
+        std_parallel = None,
+        azimuth_deg = None,
+        lon1 = None,
+        lat1 = None,
+        lon2 = None,
+        lat2 = None,
+        lon_label_sides = None,
+        lat_label_sides = None,
+        rotate_labels = None,
+        lon_lines = None,
+        lat_lines = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_axes_projection_geo(
+    pub fn set_axes_projection_geo(
         &mut self,
         axes_id: usize,
         projection: &str,
@@ -782,8 +922,43 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        center_lon = None,
+        show_coastlines = None,
+        show_graticules = None,
+        ocean_color = None,
+        land_color = None,
+        show_borders = None,
+        show_rivers = None,
+        lonlim = None,
+        latlim = None,
+        boundinglat = None,
+        lon_step = None,
+        lat_step = None,
+        show_labels = None,
+        show_lon_labels = None,
+        show_lat_labels = None,
+        dms = None,
+        show_lakes = None,
+        round_boundary = None,
+        show_minor_graticules = None,
+        coast_color = None,
+        border_color = None,
+        river_color = None,
+        lake_color = None,
+        innerborders = None,
+        show_innerborders = None,
+        innerborders_color = None,
+        basemap = None,
+        lon_label_sides = None,
+        lat_label_sides = None,
+        rotate_labels = None,
+        lon_lines = None,
+        lat_lines = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_configure_geo(
+    pub fn configure_geo(
         &mut self,
         axes_id: usize,
         center_lon: Option<f64>,
@@ -1053,8 +1228,20 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        elev = None,
+        azim = None,
+        distance = None,
+        show_coastlines = None,
+        show_graticules = None,
+        ocean_color = None,
+        land_color = None,
+        show_borders = None,
+        show_rivers = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_axes_projection_globe(
+    pub fn set_axes_projection_globe(
         &mut self,
         axes_id: usize,
         elev: Option<f64>,
@@ -1100,8 +1287,18 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        quadrant = 1,
+        std_max = None,
+        ref_std = None,
+        show_rmsd = true,
+        corr_ticks = None,
+        theta_unit = None,
+        corr_label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_axes_projection_taylor(
+    pub fn set_axes_projection_taylor(
         &mut self,
         axes_id: usize,
         quadrant: u8,
@@ -1145,8 +1342,18 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        quadrant = None,
+        ref_std = None,
+        show_rmsd = None,
+        std_max = None,
+        corr_ticks = None,
+        theta_unit = None,
+        corr_label = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_configure_taylor(
+    pub fn configure_taylor(
         &mut self,
         axes_id: usize,
         quadrant: Option<u8>,
@@ -1218,8 +1425,29 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        projection = "TAN",
+        crpix = (128.0, 128.0),
+        crval = (180.0, 30.0),
+        cd = ((-0.01, 0.0), (0.0, 0.01)),
+        frame = "ICRS",
+        show_grid = true,
+        grid_color = None,
+        grid_alpha = 0.45,
+        sip_a = None,
+        sip_b = None,
+        sip_ap = None,
+        sip_bp = None,
+        grid_linestyle = None,
+        grid_linewidth = None,
+        spacing_lon_deg = None,
+        spacing_lat_deg = None,
+        formatter_lon = None,
+        formatter_lat = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_wcs_projection(
+    pub fn set_wcs_projection(
         &mut self,
         axes_id: usize,
         projection: &str,
@@ -1298,8 +1526,26 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        show_grid = None,
+        grid_color = None,
+        grid_alpha = None,
+        grid_linestyle = None,
+        grid_linewidth = None,
+        spacing_lon_deg = None,
+        spacing_lat_deg = None,
+        formatter_lon = None,
+        formatter_lat = None,
+        ticklabel_visible_lon = None,
+        ticklabel_visible_lat = None,
+        tick_values_lon_deg = None,
+        tick_values_lat_deg = None,
+        ticklabel_position_lon = None,
+        ticklabel_position_lat = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_configure_wcs(
+    pub fn configure_wcs(
         &mut self,
         axes_id: usize,
         show_grid: Option<bool>,
@@ -1410,8 +1656,25 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        frame,
+        show_grid = true,
+        grid_color = None,
+        grid_alpha = 0.65,
+        grid_linestyle = ":",
+        grid_linewidth = 0.6,
+        spacing_lon_deg = None,
+        spacing_lat_deg = None,
+        formatter_lon = None,
+        formatter_lat = None,
+        show_top_ticks = true,
+        show_right_ticks = true,
+        label_lon = None,
+        label_lat = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_add_wcs_overlay(
+    pub fn add_wcs_overlay(
         &mut self,
         axes_id: usize,
         frame: &str,
@@ -1465,8 +1728,26 @@ impl FigureHandle {
         Ok(idx)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        overlay_idx,
+        frame = None,
+        show_grid = None,
+        grid_color = None,
+        grid_alpha = None,
+        grid_linestyle = None,
+        grid_linewidth = None,
+        spacing_lon_deg = None,
+        spacing_lat_deg = None,
+        formatter_lon = None,
+        formatter_lat = None,
+        show_top_ticks = None,
+        show_right_ticks = None,
+        label_lon = None,
+        label_lat = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_configure_wcs_overlay(
+    pub fn configure_wcs_overlay(
         &mut self,
         axes_id: usize,
         overlay_idx: usize,
@@ -1549,8 +1830,19 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        major_deg,
+        minor_deg,
+        pa_deg = 0.0,
+        corner = "bottom left",
+        facecolor = None,
+        edgecolor = None,
+        frame = true,
+        pad_frac = 0.05
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_wcs_beam(
+    pub fn set_wcs_beam(
         &mut self,
         axes_id: usize,
         major_deg: f64,
@@ -1584,8 +1876,18 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        length_deg,
+        label = None,
+        corner = "bottom right",
+        color = None,
+        linewidth = 1.8,
+        frame = true,
+        pad_frac = 0.05
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_wcs_scalebar(
+    pub fn set_wcs_scalebar(
         &mut self,
         axes_id: usize,
         length_deg: f64,
@@ -1613,7 +1915,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_wcs_pixel_to_world(
+    /// Convert pixel `(px, py)` to sky `(ra_deg, dec_deg)` using the axes' native Rust WCS.
+    pub fn wcs_pixel_to_world(
         &self,
         axes_id: usize,
         px: f64,
@@ -1626,7 +1929,8 @@ impl FigureHandle {
         }
     }
 
-    pub(super) fn impl_wcs_world_to_pixel(
+    /// Convert sky `(ra_deg, dec_deg)` to pixel `(px, py)` using the axes' native Rust WCS.
+    pub fn wcs_world_to_pixel(
         &self,
         axes_id: usize,
         ra: f64,
@@ -1639,7 +1943,10 @@ impl FigureHandle {
         }
     }
 
-    pub(super) fn impl_wcs_world_to_pixel_batch<'py>(
+    /// Vectorized WCS transform from sky `(lon_deg, lat_deg)` arrays to `(px, py)` NumPy arrays.
+    /// Out-of-domain coordinates produce `NaN`.
+    #[pyo3(signature = (axes_id, lon, lat, frame = None))]
+    pub fn wcs_world_to_pixel_batch<'py>(
         &self,
         py: Python<'py>,
         axes_id: usize,
@@ -1682,7 +1989,10 @@ impl FigureHandle {
         ))
     }
 
-    pub(super) fn impl_wcs_pixel_to_world_batch<'py>(
+    /// Vectorized WCS transform from pixel `(px, py)` arrays to `(lon_deg, lat_deg)` NumPy arrays.
+    /// Out-of-domain coordinates produce `NaN`.
+    #[pyo3(signature = (axes_id, px, py, frame = None))]
+    pub fn wcs_pixel_to_world_batch<'py>(
         &self,
         py_ctx: Python<'py>,
         axes_id: usize,
@@ -1725,7 +2035,8 @@ impl FigureHandle {
         ))
     }
 
-    pub(super) fn impl_create_twin_x(
+    #[pyo3(signature = (axes_id, allow_multiple = None))]
+    pub fn create_twin_x(
         &mut self,
         axes_id: usize,
         allow_multiple: Option<bool>,
@@ -1747,7 +2058,8 @@ impl FigureHandle {
         Ok(new_id)
     }
 
-    pub(super) fn impl_create_twin_y(
+    #[pyo3(signature = (axes_id, allow_multiple = None))]
+    pub fn create_twin_y(
         &mut self,
         axes_id: usize,
         allow_multiple: Option<bool>,
@@ -1769,7 +2081,8 @@ impl FigureHandle {
         Ok(new_id)
     }
 
-    pub(super) fn impl_set_spine_offset(
+    #[pyo3(signature = (axes_id, side, axes_frac = None, outward_pt = None))]
+    pub fn set_spine_offset(
         &mut self,
         axes_id: usize,
         side: &str,
@@ -1799,7 +2112,8 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_create_panel(
+    #[pyo3(signature = (axes_id, side = "r", width_in = None, pad_pt = None, share = None))]
+    pub fn create_panel(
         &mut self,
         axes_id: usize,
         side: &str,
@@ -1845,8 +2159,20 @@ impl FigureHandle {
         Ok(new_id)
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        bounds,
+        indicate_zoom = true,
+        indicator_color = None,
+        indicator_linewidth = None,
+        indicator_facecolor = None,
+        indicator_dashed = false,
+        bounds_in_figure = false,
+        is_figure_artist_overlay = false,
+        is_positioned_axes = false
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_create_inset(
+    pub fn create_inset(
         &mut self,
         axes_id: usize,
         bounds: [f64; 4],
@@ -1895,7 +2221,7 @@ impl FigureHandle {
         Ok(new_id)
     }
 
-    pub(super) fn impl_reparent_figure_insets(
+    pub fn reparent_figure_insets(
         &mut self,
         from_axes_id: usize,
         to_axes_id: usize,
@@ -1960,7 +2286,7 @@ impl FigureHandle {
         Ok(moved_ids)
     }
 
-    pub(super) fn impl_create_hidden_backing_host(&mut self) -> usize {
+    pub fn create_hidden_backing_host(&mut self) -> usize {
         let new_id = self.next_axes_id();
         let mut ax = AxesSpec::new(
             new_id,
@@ -1991,7 +2317,8 @@ impl FigureHandle {
         new_id
     }
 
-    pub(super) fn impl_add_secondary_axis(
+    #[pyo3(signature = (axes_id, side, tick_values, tick_labels = Vec::new(), label = None))]
+    pub fn add_secondary_axis(
         &mut self,
         axes_id: usize,
         side: &str,
@@ -2022,7 +2349,7 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_inset_descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
+    pub fn inset_descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
         fn collect_subtree_ids(ax: &AxesSpec, out: &mut Vec<usize>) {
             out.push(ax.id);
             if let Some(tx) = &ax.twin_x {
@@ -2049,7 +2376,7 @@ impl FigureHandle {
         Ok(out)
     }
 
-    pub(super) fn impl_descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
+    pub fn descendant_ids(&self, axes_id: usize) -> PyResult<Vec<usize>> {
         fn collect_descendant_ids(ax: &AxesSpec, out: &mut Vec<usize>) {
             if let Some(tx) = &ax.twin_x {
                 out.push(tx.id);
@@ -2078,7 +2405,8 @@ impl FigureHandle {
         Ok(out)
     }
 
-    pub(super) fn impl_clear_axes(
+    #[pyo3(signature = (axes_id, keep_colormaps = None, clear_figure_insets = false))]
+    pub fn clear_axes(
         &mut self,
         axes_id: usize,
         keep_colormaps: Option<Vec<String>>,
@@ -2151,8 +2479,22 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        scale = 1.0,
+        nticks = 5,
+        grid = true,
+        show_ticks = true,
+        gridcolor = None,
+        gridalpha = 0.32,
+        edgecolor = None,
+        tlabel = None,
+        llabel = None,
+        rlabel = None,
+        facecolor = None
+    ))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn impl_set_axes_projection_ternary(
+    pub fn set_axes_projection_ternary(
         &mut self,
         axes_id: usize,
         scale: f64,
@@ -2210,7 +2552,7 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub(super) fn impl_set_inset_bounds(
+    pub fn set_inset_bounds(
         &mut self,
         host_axes_id: usize,
         inset_axes_id: usize,
@@ -2231,7 +2573,7 @@ impl FigureHandle {
         Ok(false)
     }
 
-    pub(super) fn impl_inherit_geo_projection(
+    pub fn inherit_geo_projection(
         &mut self,
         host_axes_id: usize,
         target_axes_id: usize,
@@ -2259,7 +2601,7 @@ impl FigureHandle {
         Ok(true)
     }
 
-    pub(super) fn impl_remove_axes(&mut self, axes_id: usize) -> bool {
+    pub fn remove_axes(&mut self, axes_id: usize) -> bool {
         fn collect_subtree_ids(ax: &AxesSpec, out: &mut std::collections::HashSet<usize>) {
             out.insert(ax.id);
             if let Some(tw) = &ax.twin_x {
@@ -2304,7 +2646,7 @@ impl FigureHandle {
         removed
     }
 
-    pub(super) fn impl_set_axes_cell(
+    pub fn set_axes_cell(
         &mut self,
         axes_id: usize,
         row: usize,
@@ -2330,8 +2672,4 @@ impl FigureHandle {
         };
         Ok(true)
     }
-
-    // ------------------------------------------------------------------------
-    // Scientific Projections, Chemistry & Biosciences (delegated to sci_bindings)
-    // ------------------------------------------------------------------------
 }

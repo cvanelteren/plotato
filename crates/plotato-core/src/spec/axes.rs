@@ -992,6 +992,59 @@ impl TickLoc {
     }
 }
 
+impl ScaleKind {
+    /// Parse an axis scale name using its default parameters.
+    ///
+    /// Supports `"linear"`, `"log"` / `"log10"`, `"log2"`, `"ln"` / `"loge"`, `"symlog"`,
+    /// `"datetime"` / `"date"`, `"logit"`, `"power"`, `"inverse"`,
+    /// `"sine"` / `"sinelat"` / `"sine_lat"` / `"sin"`,
+    /// `"mercator"` / `"merclat"` / `"mercator_lat"` / `"merc"`,
+    /// `"exp"`, `"asinh"`, and `"logicle"` / `"biexponential"` / `"biexp"`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "linear" => Some(Self::Linear),
+            "log" | "log10" => Some(Self::Log { base: 10.0 }),
+            "log2" => Some(Self::Log { base: 2.0 }),
+            "ln" | "loge" => Some(Self::Log {
+                base: std::f64::consts::E,
+            }),
+            "symlog" => Some(Self::Symlog {
+                linthresh: 1.0,
+                linscale: 1.0,
+                base: 10.0,
+            }),
+            "datetime" | "date" => Some(Self::DateTime),
+            "logit" => Some(Self::Logit),
+            "power" => Some(Self::Power {
+                gamma: 1.0,
+                inverse: false,
+            }),
+            "inverse" => Some(Self::Inverse),
+            "sine" | "sinelat" | "sine_lat" | "sin" => Some(Self::SineLat),
+            "mercator" | "merclat" | "mercator_lat" | "merc" => {
+                Some(Self::MercatorLat { thresh: 85.0 })
+            }
+            "exp" => Some(Self::Exp {
+                a: std::f64::consts::E,
+                b: 1.0,
+                c: 1.0,
+                inverse: false,
+            }),
+            "asinh" => Some(Self::Asinh { linear_width: 1.0 }),
+            "logicle" | "biexponential" | "biexp" => Some(Self::logicle_default()),
+            _ => None,
+        }
+    }
+}
+
+impl std::str::FromStr for ScaleKind {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::from_name(s).ok_or_else(|| CoreError::InvalidSpec(format!("unknown scale kind: {s}")))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesConfig {
     pub title: Option<String>,
