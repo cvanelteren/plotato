@@ -138,7 +138,77 @@ def bar3d(
     vmax: float | None = None,
     label: str | None = None,
 ) -> Mappable | Any:
-    """Render 3D rectangular bars (12 triangles per watertight prism) via `ax.plot_trisurf`."""
+    """Render 3D rectangular bars (12 triangles per watertight prism) via ``ax.plot_trisurf``.
+
+    Constructs axis-aligned 3D prisms from anchor corners ``(x, y, z)`` and
+    extents ``(dx, dy, dz)``, applies directional Lambertian face shading when
+    ``shade=True``, and submits a single batched triangle mesh to Plotato's
+    native 3D engine.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (automatically promoted to 3D
+        mode if not already configured with ``projection='3d'``).
+    x : float or array-like
+        Anchor x-coordinate(s) of the bar bases. Broadcastable with ``y``,
+        ``z``, ``dx``, ``dy``, and ``dz`` (scalar, 1D, or 2D grid).
+    y : float or array-like
+        Anchor y-coordinate(s) of the bar bases. Broadcastable with ``x``,
+        ``z``, ``dx``, ``dy``, and ``dz``.
+    z : float or array-like
+        Anchor z-coordinate(s) of the bar bases (commonly ``0.0``).
+        Broadcastable with ``x``, ``y``, ``dx``, ``dy``, and ``dz``.
+    dx : float or array-like
+        Bar width(s) along the x-axis (scalar or array broadcastable with
+        ``x``). Negative extents are flipped automatically.
+    dy : float or array-like
+        Bar depth(s) along the y-axis (scalar or array broadcastable with
+        ``y``). Negative extents are flipped automatically.
+    dz : float or array-like
+        Bar height(s) along the z-axis (scalar or array broadcastable with
+        ``z``). Also serves as the default scalar field when ``cmap`` is set.
+    color : str, tuple, sequence, or array-like, optional
+        Single CSS/hex/RGB/RGBA color for all bars, an ``(N, 3)``/``(N, 4)``
+        array or sequence of per-bar colors, or a 1D numeric scalar array of
+        length ``N`` mapped through ``cmap`` (or the default colormap).
+    shade : bool, default True
+        Whether to apply directional diffuse Lambertian shading per box face
+        for clear 3D depth perception.
+    alpha : float, default 1.0
+        Opacity in ``[0, 1]`` for all bar faces.
+    cmap : str, Colormap, or None, optional
+        Colormap name or :class:`Colormap` instance used to color bars by
+        ``dz`` (or numeric ``color`` values) and return a :class:`Mappable`
+        compatible with ``ax.colorbar()``.
+    vmin : float or None, optional
+        Lower normalization bound for colormapping. Defaults to the minimum
+        finite colormapped value.
+    vmax : float or None, optional
+        Upper normalization bound for colormapping. Defaults to the maximum
+        finite colormapped value.
+    label : str or None, optional
+        Optional legend label for the 3D bar collection.
+
+    Returns
+    -------
+    Mappable or Axes
+        A :class:`Mappable` when colormapping is active (for ``colorbar``),
+        otherwise the target :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.plot3d import bar3d
+    >>> rng = np.random.default_rng(42)
+    >>> gx, gy = np.meshgrid(np.arange(5, dtype=float), np.arange(4, dtype=float))
+    >>> heights = 1.5 + 3.0 * np.exp(-0.25 * ((gx - 2.0) ** 2 + (gy - 1.5) ** 2)) + rng.uniform(0.0, 0.5, gx.shape)
+    >>> fig, ax = plt.subplots(refwidth=4.2, projection="3d")
+    >>> m = bar3d(ax, gx, gy, 0.0, 0.72, 0.72, heights, cmap="viridis", shade=True)
+    >>> ax.format(xlabel="Channel ($x$)", ylabel="Band ($y$)", zlabel="Power ($P$, dB)")
+    >>> fig.save("plot3d_bar3d.svg")
+    """
     ax._is_3d = True
     xb, yb, zb, dxb, dyb, dzb = np.broadcast_arrays(
         np.asarray(x, dtype=np.float64),
@@ -274,7 +344,69 @@ def quiver3d(
     alpha: float = 1.0,
     label: str | None = None,
 ) -> Any:
-    """Draw 3D vector shafts and symmetric arrowhead barbs via `ax.plot3d`."""
+    """Draw 3D vector shafts and symmetric arrowhead barbs via ``ax.plot3d``.
+
+    Broadcasts tail positions ``(X, Y, Z)`` and vector components ``(U, V, W)``,
+    omits zero-length or non-finite vectors, and renders shafts with symmetric
+    24-degree 3D arrowhead barbs.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (automatically promoted to 3D
+        mode if not already configured with ``projection='3d'``).
+    X : float or array-like
+        x-coordinates of vector arrow tails; broadcastable with ``Y``, ``Z``,
+        ``U``, ``V``, and ``W``.
+    Y : float or array-like
+        y-coordinates of vector arrow tails; broadcastable with ``X``, ``Z``,
+        ``U``, ``V``, and ``W``.
+    Z : float or array-like
+        z-coordinates of vector arrow tails; broadcastable with ``X``, ``Y``,
+        ``U``, ``V``, and ``W``.
+    U : float or array-like
+        x-components of the 3D vector field at ``(X, Y, Z)``.
+    V : float or array-like
+        y-components of the 3D vector field at ``(X, Y, Z)``.
+    W : float or array-like
+        z-components of the 3D vector field at ``(X, Y, Z)``.
+    length : float, default 1.0
+        Multiplicative arrow length scale in data units (exact arrow length
+        when ``normalize=True``).
+    normalize : bool, default False
+        When ``True``, normalize every non-zero vector to unit direction before
+        scaling by ``length`` so all arrows share equal length.
+    arrow_length_ratio : float, default 0.3
+        Length of each arrowhead barb as a fraction of the rendered shaft
+        length. Set to ``0.0`` to draw plain vector sticks without heads.
+    color : str, tuple, sequence of colors, or None, optional
+        Uniform CSS/hex/RGB/RGBA color for all vectors, or a sequence of
+        per-vector colors cycled across arrows. Defaults to the active palette.
+    linewidth : float, default 1.2
+        Arrow shaft and barb stroke width in points.
+    alpha : float, default 1.0
+        Stroke opacity in ``[0, 1]``.
+    label : str or None, optional
+        Optional legend label for the 3D vector field.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance with the 3D vector field added.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.plot3d import quiver3d
+    >>> grid = np.linspace(-1.2, 1.2, 4)
+    >>> X, Y, Z = np.meshgrid(grid, grid, grid)
+    >>> U, V, W = -Y, X, 0.35 * np.ones_like(Z)
+    >>> fig, ax = plt.subplots(refwidth=4.2, projection="3d")
+    >>> quiver3d(ax, X, Y, Z, U, V, W, length=0.45, normalize=True, color="#0284c7")
+    >>> ax.format(xlabel="Position ($x$)", ylabel="Position ($y$)", zlabel="Height ($z$)")
+    >>> fig.save("plot3d_quiver3d.svg")
+    """
     ax._is_3d = True
     xb, yb, zb, ub, vb, wb = np.broadcast_arrays(
         np.asarray(X, dtype=np.float64),
@@ -567,7 +699,76 @@ def contour3d(
     zdir: str = "z",
     offset: float | None = None,
 ) -> Mappable:
-    """Compute 2D marching-squares contour polylines and render them in 3D via `ax.plot3d`."""
+    """Compute 2D marching-squares contour polylines and render them in 3D via ``ax.plot3d``.
+
+    Extracts stitched iso-contour curves from a 2D scalar surface ``Z(X, Y)``
+    and places each contour level either at its own elevation or projected onto
+    a constant plane perpendicular to ``zdir`` at ``offset``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (automatically promoted to 3D
+        mode if not already configured with ``projection='3d'``).
+    X : array-like
+        1D x-axis coordinates of length ``nx`` or 2D meshgrid array matching
+        ``Z`` shape ``(ny, nx)``.
+    Y : array-like
+        1D y-axis coordinates of length ``ny`` or 2D meshgrid array matching
+        ``Z`` shape ``(ny, nx)``.
+    Z : array-like
+        2D scalar height/field array of shape ``(ny, nx)`` with ``ny >= 2`` and
+        ``nx >= 2``. Non-finite cells are skipped gracefully.
+    levels : int or sequence of float, default 10
+        Number of evenly spaced interior contour levels (when an ``int``) or
+        explicit sorted/unsorted sequence of scalar contour values.
+    cmap : str, Colormap, or None, optional
+        Colormap name or :class:`Colormap` used to color each contour level by
+        its scalar value. Defaults to ``rc['cmap']``.
+    vmin : float or None, optional
+        Lower normalization bound for colormapping contour levels.
+    vmax : float or None, optional
+        Upper normalization bound for colormapping contour levels.
+    linewidth : float, default 1.2
+        Contour polyline stroke width in points.
+    alpha : float, default 1.0
+        Contour stroke opacity in ``[0, 1]``.
+    zdir : {'x', 'y', 'z'}, default 'z'
+        Axis perpendicular to the contour planes: ``'z'`` places contours in
+        horizontal xy-planes; ``'x'`` or ``'y'`` projects them onto side walls.
+    offset : float or None, optional
+        Constant coordinate along ``zdir`` onto which all contour levels are
+        projected (useful for floor/wall shadow contours below a 3D surface).
+        When ``None``, each level is drawn at its own value along ``zdir``.
+
+    Returns
+    -------
+    Mappable
+        :class:`Mappable` encoding the contour colormap, normalization bounds,
+        and extracted level list for ``ax.colorbar()``.
+
+    Raises
+    ------
+    ValueError
+        If ``Z`` is not a 2D array of shape ``>= (2, 2)``, if ``X``/``Y``
+        shapes do not match ``Z``, or if ``zdir`` is not ``'x'``, ``'y'``, or
+        ``'z'``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.plot3d import contour3d
+    >>> xs = np.linspace(-3.0, 3.0, 50)
+    >>> ys = np.linspace(-3.0, 3.0, 50)
+    >>> X, Y = np.meshgrid(xs, ys)
+    >>> R = np.sqrt(X**2 + Y**2)
+    >>> Z = np.cos(1.6 * R) * np.exp(-0.22 * R**2)
+    >>> fig, ax = plt.subplots(refwidth=4.2, projection="3d")
+    >>> m = contour3d(ax, X, Y, Z, levels=12, cmap="plasma", linewidth=1.3)
+    >>> ax.format(xlabel="Coordinate ($x$)", ylabel="Coordinate ($y$)", zlabel="Potential ($V$)")
+    >>> fig.save("plot3d_contour3d.svg")
+    """
     ax._is_3d = True
     z_arr = np.asarray(Z, dtype=np.float64)
     if z_arr.ndim != 2 or z_arr.shape[0] < 2 or z_arr.shape[1] < 2:
@@ -675,7 +876,63 @@ def voxels(
     vmin: float | None = None,
     vmax: float | None = None,
 ) -> Mappable | Any:
-    """Render exposed exterior faces of a 3D boolean voxel grid via `ax.plot_trisurf`."""
+    """Render exposed exterior faces of a 3D boolean voxel grid via ``ax.plot_trisurf``.
+
+    Culls shared interior faces between adjacent occupied cells so only the
+    visible outer surface is triangulated, with directional face shading and
+    optional per-voxel colormapping.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (automatically promoted to 3D
+        mode if not already configured with ``projection='3d'``).
+    filled : array-like of bool
+        3D boolean occupancy grid of shape ``(nx, ny, nz)`` where ``True``
+        indicates an occupied unit cube spanning ``[i, i+1] x [j, j+1] x [k, k+1]``.
+    facecolors : str, tuple, or ndarray, optional
+        Voxel coloring specification: a single CSS/hex/RGB/RGBA color, an
+        ``(nx, ny, nz, 3)`` or ``(nx, ny, nz, 4)`` float RGB/RGBA array in
+        ``[0, 1]``, an ``(nx, ny, nz)`` object/string array of color names, or
+        an ``(nx, ny, nz)`` numeric scalar field mapped via ``cmap``.
+    color : str, tuple of float, or None, optional
+        Fallback uniform color when both ``facecolors`` and ``cmap`` are
+        ``None``. Defaults to the first color of the active palette cycle.
+    alpha : float, default 0.9
+        Global face opacity multiplier in ``[0, 1]``.
+    cmap : str, Colormap, or None, optional
+        Colormap name or :class:`Colormap` applied to numeric 3D ``facecolors``
+        (or to voxel z-index ``k`` when ``facecolors`` is ``None``).
+    vmin : float or None, optional
+        Lower normalization bound for colormapping.
+    vmax : float or None, optional
+        Upper normalization bound for colormapping.
+
+    Returns
+    -------
+    Mappable or Axes
+        A :class:`Mappable` when colormapping is used, otherwise the target
+        :class:`Axes` instance.
+
+    Raises
+    ------
+    ValueError
+        If ``filled`` is not a 3D array or if ``facecolors`` has an
+        incompatible shape.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.plot3d import voxels
+    >>> i, j, k = np.indices((7, 7, 7))
+    >>> sphere = ((i - 3) ** 2 + (j - 3) ** 2 + (k - 3) ** 2) <= 9
+    >>> cutaway = sphere & ~((i >= 4) & (j >= 4) & (k >= 4))
+    >>> fig, ax = plt.subplots(refwidth=4.2, projection="3d")
+    >>> m = voxels(ax, cutaway, cmap="viridis", alpha=0.92)
+    >>> ax.format(xlabel="Lattice ($i$)", ylabel="Lattice ($j$)", zlabel="Layer ($k$)")
+    >>> fig.save("plot3d_voxels.svg")
+    """
     ax._is_3d = True
     filled_arr = np.asarray(filled, dtype=bool)
     if filled_arr.ndim != 3:

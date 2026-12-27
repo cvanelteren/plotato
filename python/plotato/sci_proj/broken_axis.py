@@ -151,7 +151,19 @@ _CMAP_OPT_KEYS = (
 
 @dataclass(frozen=True, slots=True)
 class AxisSegment:
-    """One contiguous numeric interval of a broken or split-scale axis."""
+    """One contiguous numeric interval of a broken or split-scale axis.
+
+    Attributes
+    ----------
+    lo : float
+        Start bound of the axis segment (finite). May exceed ``hi`` to
+        represent an inverted/descending segment.
+    hi : float
+        End bound of the axis segment (finite).
+    weight : float or None, default None
+        Optional positive relative width/height weight overriding automatic
+        data-span proportional sizing.
+    """
 
     lo: float
     hi: float
@@ -177,27 +189,72 @@ class AxisSegment:
 
     @property
     def is_descending(self) -> bool:
+        """Whether the segment runs in descending order (``lo > hi``)."""
         return self.lo > self.hi
 
     @property
     def bounds(self) -> tuple[float, float]:
+        """Ordered ``(min(lo, hi), max(lo, hi))`` numeric interval bounds."""
         return (min(self.lo, self.hi), max(self.lo, self.hi))
 
     @property
     def midpoint(self) -> float:
+        """Arithmetic midpoint ``0.5 * (lo + hi)`` of the segment."""
         return 0.5 * (self.lo + self.hi)
 
     @property
     def span(self) -> float:
+        """Non-negative data span ``abs(hi - lo)`` of the segment."""
         return abs(self.hi - self.lo)
 
     def contains(self, value: float) -> bool:
+        """Test whether a finite coordinate ``value`` lies within ``[min(lo, hi), max(lo, hi)]``.
+
+        Parameters
+        ----------
+        value : float
+            Numeric coordinate to test against the closed segment interval.
+
+        Returns
+        -------
+        bool
+            ``True`` if ``value`` is finite and lies inside ``self.bounds``,
+            else ``False``.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import AxisSegment, broken_axes
+        >>> seg = AxisSegment(0.0, 12.0, weight=2.0)
+        >>> inside = seg.contains(6.5)
+        >>> bax = broken_axes(xlims=[seg, (88.0, 100.0)])
+        >>> bax.format(xlabel="Retention time ($t$, min)", ylabel="Signal ($S$)")
+        >>> bax.save("axis_segment_contains.svg")
+        """
         if not math.isfinite(value):
             return False
         a, b = self.bounds
         return a <= value <= b
 
     def to_rust_tuple(self) -> tuple[float, float] | tuple[float, float, float]:
+        r"""Serialize this segment to a ``(lo, hi)`` or ``(lo, hi, weight)`` tuple for Rust layout.
+
+        Returns
+        -------
+        tuple of (float, float) or tuple of (float, float, float)
+            2-tuple ``(lo, hi)`` when ``weight is None``, or 3-tuple
+            ``(lo, hi, weight)`` when an explicit relative weight is set.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import AxisSegment, broken_axes
+        >>> seg_a = AxisSegment(0.0, 20.0, weight=1.5)
+        >>> seg_b = AxisSegment(80.0, 100.0, weight=1.0)
+        >>> bax = broken_axes(xlims=[seg_a.to_rust_tuple(), seg_b.to_rust_tuple()])
+        >>> bax.format(xlabel=r"Wavelength ($\lambda$, nm)", ylabel="Flux ($F$)")
+        >>> bax.save("axis_segment_tuple.svg")
+        """
         return (
             (self.lo, self.hi, self.weight)
             if self.weight is not None
@@ -882,10 +939,12 @@ class BrokenAxes:
 
     @property
     def host_ax(self) -> Axes | None:
+        """Parent host :class:`Axes` when embedded via :func:`broken_axes_in_axes`, else ``None``."""
         return self._host_ax
 
     @property
     def shape(self) -> tuple[int, int]:
+        """Grid dimensions ``(nrows, ncols)`` of the underlying broken-axis sub-axes."""
         return (self._nrows, self._ncols)
 
     def _record_unbroken_values(
@@ -1143,7 +1202,79 @@ class BrokenAxes:
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> _BrokenArtistList:
-        """Plot 2D lines and/or markers automatically split across broken segments."""
+        """Plot 2D lines and/or markers automatically split across broken segments.
+
+        Clips and broadcasts each curve across every matching sub-axes cell,
+        maintaining consistent series colors, deduplicated legend handles, and
+        synchronized limits along any unbroken axis.
+
+        Parameters
+        ----------
+        *args : Any
+            Matplotlib-style positional series arguments: ``(y,)``, ``(x, y)``,
+            ``(x, y, fmt)``, multiple ``(x, y[, fmt])`` groups, or a single
+            tabular DataFrame/mapping when ``data`` is omitted.
+        data : DataFrame, Mapping, or None, optional
+            Optional tabular dataset (pandas/Polars DataFrame, PyArrow Table,
+            or column dict) used to resolve column-name strings in ``x``, ``y``,
+            ``hue``, or ``by``.
+        x : array-like, str, or None, optional
+            1D x-axis coordinates (numeric or datetime) or a column name in
+            ``data``.
+        y : array-like, str, or None, optional
+            1D or 2D y-axis series values matching ``x`` or a column name in
+            ``data``.
+        hue : array-like, str, or None, optional
+            Optional categorical grouping variable (array or column name in
+            ``data``) splitting the data into color-cycled traces.
+        by : array-like, str, or None, optional
+            Alias for ``hue`` grouping rows into separate labeled curves.
+        label : str, sequence of str, or None, optional
+            Legend label (or sequence of labels for multi-column ``y``).
+        color : str, tuple, sequence of colors, or None, optional
+            Stroke color(s) overriding the broken-axes color cycle.
+        linewidth : float or None, optional
+            Line stroke width in points.
+        linestyle : str or None, optional
+            Dash pattern (e.g. ``'-'``, ``'--'``, ``':'``, ``'-.'``).
+        marker : str or None, optional
+            Marker glyph placed at data vertices (e.g. ``'o'``, ``'s'``).
+        markersize : float or None, optional
+            Marker size in points.
+        alpha : float, default 1.0
+            Line and marker opacity in ``[0, 1]``.
+        step : {'pre', 'post', 'mid'} or None, optional
+            Optional step-function interpolation mode.
+        zorder : int or None, optional
+            Drawing order for the line series.
+        legend : bool, str, or None, optional
+            When truthy, add a unified deduplicated legend across the broken
+            panels.
+        legend_kw : dict or None, optional
+            Additional keyword arguments forwarded to :meth:`legend`.
+        **kwargs : Any
+            Additional styling and Plotato line keyword arguments forwarded to
+            each underlying ``ax.plot()`` call (such as ``lw``, ``ls``, ``ms``,
+            ``cycle``, ``means``, ``medians``, or ``shadedata``).
+
+        Returns
+        -------
+        _BrokenArtistList
+            Collection of created artist handles whose ``.format(...)`` chains
+            back to this :class:`BrokenAxes`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> t = np.concatenate([np.linspace(0.0, 10.0, 60), np.linspace(90.0, 100.0, 60)])
+        >>> signal = np.where(t < 20.0, 1.8 * np.exp(-0.25 * t), 0.15 + 0.6 * np.exp(-0.3 * (t - 90.0)))
+        >>> bax = broken_axes(xlims=[(0.0, 10.0), (90.0, 100.0)], refwidth=4.6)
+        >>> bax.plot(t, signal, color="#1d4ed8", linewidth=1.8, label="Transient response")
+        >>> bax.format(xlabel="Time ($t$, s)", ylabel="Voltage ($V$, mV)", legend="ur")
+        >>> bax.save("broken_axes_plot.svg")
+        """
         kw = dict(kwargs)
         eff_label = first_not_none(kw.pop("labels", None), label)
 
@@ -1482,7 +1613,86 @@ class BrokenAxes:
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Mappable | _ArtistHandle:
-        """Draw a 2D scatter plot filtered cleanly across broken segments."""
+        """Draw a 2D scatter plot filtered cleanly across broken segments.
+
+        Filters points into each matching broken-axis panel while preserving a
+        single shared colormap normalization ``[vmin, vmax]`` and marker-size
+        scale across all segments.
+
+        Parameters
+        ----------
+        *args : Any
+            Up to 4 positional arguments ``(x, y[, s[, c]])``, or a single
+            tabular DataFrame/mapping when ``data`` is omitted.
+        x : array-like, str, or None, optional
+            1D x-axis coordinates (or column name in ``data``).
+        y : array-like, str, or None, optional
+            1D y-axis coordinates matching ``x`` (or column name in ``data``).
+        s : float, array-like, str, or None, optional
+            Scalar marker area or per-point marker areas in points^2 (or column
+            name in ``data``).
+        c : str, sequence, array-like, or None, optional
+            Single color, per-point color sequence, or 1D scalar numeric array
+            (or column name in ``data``) mapped through ``cmap`` across all
+            broken segments.
+        data : DataFrame, Mapping, or None, optional
+            Optional tabular container (pandas/Polars DataFrame, PyArrow Table,
+            or column dict) used to resolve string column names.
+        hue : array-like, str, or None, optional
+            Optional categorical grouping variable coloring distinct groups.
+        by : array-like, str, or None, optional
+            Alias for ``hue`` accepting a 1D categorical array or a column name
+            in ``data`` to split scatter points into color-cycled groups.
+        color : str, tuple, or None, optional
+            Explicit marker face color overriding ``c`` when ``c`` is omitted.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`Colormap` for scalar ``c`` values.
+        vmin : float or None, optional
+            Shared lower normalization bound for ``c`` across all panels.
+        vmax : float or None, optional
+            Shared upper normalization bound for ``c`` across all panels.
+        marker : str or None, optional
+            Marker glyph (e.g. ``'o'``, ``'^'``, ``'s'``, ``'D'``).
+        alpha : float or array-like, default 1.0
+            Marker opacity (scalar or per-point array in ``[0, 1]``).
+        label : str or None, optional
+            Deduplicated legend label string (or sequence of labels for grouped
+            series) identifying the scatter dataset across all broken panels.
+        zorder : int or None, optional
+            Drawing order for the scatter markers.
+        colorbar : bool, str, or None, optional
+            When truthy (or a location string like ``'r'``), attach a shared
+            colorbar via :meth:`colorbar`.
+        colorbar_kw : dict or None, optional
+            Additional keyword arguments forwarded to :meth:`colorbar`.
+        legend : bool, str, or None, optional
+            When truthy, attach a unified legend via :meth:`legend`.
+        legend_kw : dict or None, optional
+            Additional keyword arguments forwarded to :meth:`legend`.
+        **kwargs : Any
+            Additional keyword arguments forwarded to each underlying
+            ``ax.scatter()`` call (e.g. ``edgecolor``, ``edgewidth``,
+            ``norm``).
+
+        Returns
+        -------
+        Mappable or _ArtistHandle
+            Returns a shared :class:`Mappable` when numeric colormapping is
+            active, otherwise an artist handle for legend integration.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> rng = np.random.default_rng(4)
+        >>> x = np.concatenate([rng.uniform(0.5, 4.5, 35), rng.uniform(45.0, 50.0, 20)])
+        >>> y = np.concatenate([rng.normal(2.2, 0.35, 35), rng.normal(28.0, 1.4, 20)])
+        >>> bax = broken_axes(ylims=[(0.0, 5.0), (22.0, 34.0)], refwidth=4.2)
+        >>> m = bax.scatter(x, y, c=y, cmap="plasma", s=40, colorbar="r")
+        >>> bax.format(xlabel="Dose ($D$, mg)", ylabel="Response ($R$, a.u.)")
+        >>> bax.save("broken_axes_scatter.svg")
+        """
         kw = dict(kwargs)
         if len(args) == 1 and data is None and _is_tabular_data_obj(args[0]):
             data = args[0]
@@ -1842,7 +2052,67 @@ class BrokenAxes:
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:
-        """Fill shaded bands between ``(x, y1)`` and ``(x, y2)`` across broken segments."""
+        """Fill shaded bands between ``(x, y1)`` and ``(x, y2)`` across broken segments.
+
+        Parameters
+        ----------
+        x : array-like, str, DataFrame, or None, optional
+            1D x-axis coordinates (or a column name in ``data``, or a tabular
+            DataFrame when ``data`` is omitted).
+        y1 : array-like, str, or None, optional
+            1D first y-boundary curve (or column name in ``data``).
+        y2 : float, array-like, or str, default 0.0
+            Scalar baseline or 1D second y-boundary curve matching ``x`` (or
+            column name in ``data``).
+        where : array-like of bool, str, or None, optional
+            Optional boolean mask restricting filled intervals to where
+            ``where`` is ``True``.
+        data : DataFrame, Mapping, or None, optional
+            Optional tabular dataset used to resolve string column names.
+        hue : array-like, str, or None, optional
+            Optional categorical grouping variable splitting bands by group.
+        by : array-like, str, or None, optional
+            Alias for ``hue`` accepting a 1D categorical array or column name
+            in ``data`` to split shaded bands into distinct colored groups.
+        color : str, tuple, or None, optional
+            Fill color overriding the broken-axes color cycle.
+        alpha : float or None, default 0.35
+            Fill opacity in ``[0, 1]``.
+        step : {'pre', 'post', 'mid'} or None, optional
+            Optional step-function interpolation mode for band boundaries.
+        label : str or None, optional
+            Deduplicated legend label string (or sequence of labels for grouped
+            bands) identifying the shaded region across all broken panels.
+        zorder : int or None, optional
+            Drawing order for the filled polygon(s).
+        legend : bool, str, or None, optional
+            When truthy, attach a unified legend via :meth:`legend`.
+        legend_kw : dict or None, optional
+            Additional keyword arguments forwarded to :meth:`legend`.
+        **kwargs : Any
+            Additional Plotato fill styling arguments (such as ``edgecolor``,
+            ``edgewidth``, ``hatch``, ``negpos``, ``negcolor``, ``poscolor``,
+            or ``stack``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 50), np.linspace(25.0, 30.0, 50)])
+        >>> mu = np.where(x < 10.0, 1.2 + 0.4 * np.sin(x), 0.6 + 0.25 * np.cos(x - 25.0))
+        >>> sigma = 0.18 * np.ones_like(x)
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (25.0, 30.0)], refwidth=4.6)
+        >>> bax.fill_between(x, mu - sigma, mu + sigma, color="#0284c7", alpha=0.25, label="95% CI")
+        >>> bax.plot(x, mu, color="#0284c7", linewidth=1.8, label="Mean")
+        >>> bax.format(xlabel="Day ($t$, d)", ylabel="Concentration ($c$, mg/L)", legend="ur")
+        >>> bax.save("broken_axes_fill_between.svg")
+        """
         kw = dict(kwargs)
         if data is None and x is not None and _is_tabular_data_obj(x):
             data, x = x, None
@@ -2240,7 +2510,41 @@ class BrokenAxes:
         label: str | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:
-        """Add a horizontal reference line across matching Y segments and all X segments."""
+        """Add a horizontal reference line across matching Y segments and all X segments.
+
+        Parameters
+        ----------
+        y : float or sequence of float, default 0.0
+            Y-coordinate(s) in data units where horizontal guide line(s) are
+            drawn (emitted only in rows whose Y segment contains ``y``).
+        xmin : float, default 0.0
+            Starting horizontal fraction in ``[0, 1]`` within each matched panel.
+        xmax : float, default 1.0
+            Ending horizontal fraction in ``[0, 1]`` within each matched panel.
+        label : str or None, optional
+            Deduplicated legend label for the reference line.
+        **kwargs : Any
+            Additional line styling arguments forwarded to ``ax.axhline()``
+            (such as ``color``, ``linestyle``, ``linewidth``, ``alpha``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.linspace(0.0, 10.0, 80)
+        >>> y = np.where(x < 6.0, 1.5 + 0.3 * np.sin(x), 42.0 + 1.8 * np.cos(x))
+        >>> bax = broken_axes(ylims=[(0.0, 4.0), (38.0, 46.0)], refwidth=4.2)
+        >>> bax.plot(x, y, color="#1d4ed8")
+        >>> bax.axhline(42.0, color="#dc2626", linestyle="--", label="Alert threshold")
+        >>> bax.format(xlabel="Sample ($n$)", ylabel="Intensity ($I$)", legend="ur")
+        >>> bax.save("broken_axes_axhline.svg")
+        """
         return self._emit_ref(
             "axhline", y, span_min=xmin, span_max=xmax, label=label, kwargs=kwargs
         )
@@ -2254,7 +2558,41 @@ class BrokenAxes:
         label: str | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:
-        """Add a vertical reference line across matching X segments and all Y segments."""
+        """Add a vertical reference line across matching X segments and all Y segments.
+
+        Parameters
+        ----------
+        x : float or sequence of float, default 0.0
+            X-coordinate(s) in data units where vertical guide line(s) are
+            drawn (emitted only in columns whose X segment contains ``x``).
+        ymin : float, default 0.0
+            Starting vertical fraction in ``[0, 1]`` within each matched panel.
+        ymax : float, default 1.0
+            Ending vertical fraction in ``[0, 1]`` within each matched panel.
+        label : str or None, optional
+            Deduplicated legend label for the reference line.
+        **kwargs : Any
+            Additional line styling arguments forwarded to ``ax.axvline()``
+            (such as ``color``, ``linestyle``, ``linewidth``, ``alpha``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> t = np.concatenate([np.linspace(0.0, 8.0, 50), np.linspace(50.0, 60.0, 50)])
+        >>> y = np.exp(-0.15 * t) + 0.1 * np.sin(t)
+        >>> bax = broken_axes(xlims=[(0.0, 8.0), (50.0, 60.0)], refwidth=4.6)
+        >>> bax.plot(t, y, color="#0f766e")
+        >>> bax.axvline(4.0, color="#b45309", linestyle="--", label="Stimulus onset")
+        >>> bax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($A$)", legend="ur")
+        >>> bax.save("broken_axes_axvline.svg")
+        """
         return self._emit_ref(
             "axvline", x, span_min=ymin, span_max=ymax, label=label, kwargs=kwargs
         )
@@ -2269,7 +2607,42 @@ class BrokenAxes:
         label: str | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:
-        """Add a horizontal shaded span across matching Y segments and all X segments."""
+        """Add a horizontal shaded span across matching Y segments and all X segments.
+
+        Parameters
+        ----------
+        ymin : float or sequence of float
+            Lower y-bound(s) of the horizontal shaded band(s) in data units.
+        ymax : float or sequence of float
+            Upper y-bound(s) of the horizontal shaded band(s) in data units.
+        xmin : float, default 0.0
+            Starting horizontal fraction in ``[0, 1]`` within each panel.
+        xmax : float, default 1.0
+            Ending horizontal fraction in ``[0, 1]`` within each panel.
+        label : str or None, optional
+            Deduplicated legend label for the shaded span.
+        **kwargs : Any
+            Additional patch styling arguments forwarded to ``ax.axhspan()``
+            (such as ``color``, ``facecolor``, ``alpha``, ``edgecolor``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.linspace(0.0, 12.0, 60)
+        >>> y = np.where(x < 6.0, 2.0 + 0.4 * np.cos(x), 48.0 + 1.5 * np.sin(x))
+        >>> bax = broken_axes(ylims=[(0.0, 5.0), (44.0, 52.0)], refwidth=4.2)
+        >>> bax.axhspan(46.0, 50.0, color="#f59e0b", alpha=0.22, label="Target band")
+        >>> bax.plot(x, y, color="#1d4ed8")
+        >>> bax.format(xlabel="Run index ($k$)", ylabel="Yield ($Y$, %)", legend="ur")
+        >>> bax.save("broken_axes_axhspan.svg")
+        """
         return self._emit_ref(
             "axhspan",
             ymin,
@@ -2290,7 +2663,42 @@ class BrokenAxes:
         label: str | None = None,
         **kwargs: Any,
     ) -> BrokenAxes:
-        """Add a vertical shaded span across matching X segments and all Y segments."""
+        """Add a vertical shaded span across matching X segments and all Y segments.
+
+        Parameters
+        ----------
+        xmin : float or sequence of float
+            Lower x-bound(s) of the vertical shaded band(s) in data units.
+        xmax : float or sequence of float
+            Upper x-bound(s) of the vertical shaded band(s) in data units.
+        ymin : float, default 0.0
+            Starting vertical fraction in ``[0, 1]`` within each panel.
+        ymax : float, default 1.0
+            Ending vertical fraction in ``[0, 1]`` within each panel.
+        label : str or None, optional
+            Deduplicated legend label for the shaded span.
+        **kwargs : Any
+            Additional patch styling arguments forwarded to ``ax.axvspan()``
+            (such as ``color``, ``facecolor``, ``alpha``, ``edgecolor``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> t = np.concatenate([np.linspace(0.0, 10.0, 50), np.linspace(40.0, 50.0, 50)])
+        >>> y = 1.2 + 0.5 * np.sin(0.8 * t)
+        >>> bax = broken_axes(xlims=[(0.0, 10.0), (40.0, 50.0)], refwidth=4.6)
+        >>> bax.axvspan(2.0, 5.0, color="#10b981", alpha=0.20, label="Pulse window")
+        >>> bax.plot(t, y, color="#1d4ed8")
+        >>> bax.format(xlabel="Time ($t$, ms)", ylabel="Current ($I$, nA)", legend="ur")
+        >>> bax.save("broken_axes_axvspan.svg")
+        """
         return self._emit_ref(
             "axvspan",
             xmin,
@@ -2420,7 +2828,51 @@ class BrokenAxes:
         }
 
     def format(self, **kwargs: Unpack[FigureFormatKwargs]) -> BrokenAxes:
-        """Format the broken-axis figure and broadcast options cleanly across panels."""
+        """Format the broken-axis figure and broadcast options cleanly across panels.
+
+        Routes figure-level titles/labels (``xlabel``, ``ylabel``, ``title``,
+        ``suptitle``) cleanly across outer edges while protecting inner broken
+        spines, diagonal break slashes, and segment limits from accidental
+        overwrites.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Plotato ``Figure.format`` and ``Axes.format`` keyword options such
+            as ``xlabel``, ``ylabel``, ``title``, ``suptitle``, ``grid``,
+            ``xscale``, ``yscale``, ``xlim``/``ylim`` (for unbroken axes or
+            per-panel dicts), ``xticks``/``yticks``, ``spines``, ``legend``,
+            and ``legend_kw``.
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Raises
+        ------
+        ValueError
+            If figure-global layout options are passed on an embedded
+            :class:`BrokenAxes` or if a single scalar ``xlim``/``ylim`` is
+            passed for an already broken axis.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 6.0, 40), np.linspace(40.0, 50.0, 40)])
+        >>> y = np.sin(x) + 1.5
+        >>> bax = broken_axes(xlims=[(0.0, 6.0), (40.0, 50.0)], refwidth=4.6)
+        >>> bax.plot(x, y, color="#2563eb")
+        >>> bax.format(
+        ...     xlabel="Elapsed time ($t$, s)",
+        ...     ylabel="Fluorescence ($F$, a.u.)",
+        ...     title="Formatted Broken-Axis Time Series",
+        ...     grid=True,
+        ... )
+        >>> bax.save("broken_axes_format.svg")
+        """
         kw: dict[str, Any] = dict(kwargs)
         legend_arg = kw.pop("legend", None)
         legend_kw = kw.pop("legend_kw", None)
@@ -2597,12 +3049,56 @@ class BrokenAxes:
         return self
 
     def set_xlabel(self, xlabel: str, **kwargs: Any) -> BrokenAxes:
+        """Set the shared outer x-axis label across the bottom panels.
+
+        Parameters
+        ----------
+        xlabel : str
+            Shared x-axis label string (supports inline math such as
+            ``"Time ($t$, s)"``).
+        **kwargs : Any
+            Additional formatting keywords forwarded to :meth:`format`.
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+        """
         return self.format(xlabel=xlabel, **kwargs)
 
     def set_ylabel(self, ylabel: str, **kwargs: Any) -> BrokenAxes:
+        """Set the shared outer y-axis label across the left panels.
+
+        Parameters
+        ----------
+        ylabel : str
+            Shared y-axis label string (supports inline math such as
+            ``"Amplitude ($A$, mV)"``).
+        **kwargs : Any
+            Additional formatting keywords forwarded to :meth:`format`.
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+        """
         return self.format(ylabel=ylabel, **kwargs)
 
     def set_title(self, label: str, **kwargs: Any) -> BrokenAxes:
+        """Set the title above the broken-axis layout.
+
+        Parameters
+        ----------
+        label : str
+            Title text displayed above the broken-axis panels.
+        **kwargs : Any
+            Additional formatting keywords forwarded to :meth:`format`.
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+        """
         return self.format(title=label, **kwargs)
 
     def legend(
@@ -2613,7 +3109,44 @@ class BrokenAxes:
         labels: Sequence[Any] | None = None,
         **kwargs: Any,
     ) -> Figure:
-        """Add a unified legend collecting deduplicated entries across all broken panels."""
+        """Add a unified legend collecting deduplicated entries across all broken panels.
+
+        Parameters
+        ----------
+        *args : Any
+            Optional Matplotlib-style positional arguments: ``(loc,)``,
+            ``(handles,)``, ``(labels,)``, or ``(handles, labels)``.
+        loc : LegendLoc, str, or None, optional
+            Legend location (default ``'ur'``). Outer locations such as
+            ``'t'``/``'top'``, ``'b'``/``'bottom'``, ``'l'``/``'left'``,
+            ``'r'``/``'right'`` place a figure/slot-level legend; inner
+            locations anchor to the matching corner sub-axes.
+        handles : sequence of artist handles or None, optional
+            Explicit handles to display instead of auto-collecting across all
+            broken panels.
+        labels : sequence of str or None, optional
+            Explicit legend labels matching ``handles``.
+        **kwargs : Any
+            Additional legend styling keyword arguments forwarded to
+            ``Figure.legend()`` (such as ``ncols``, ``frame``, ``title``).
+
+        Returns
+        -------
+        Figure
+            Parent :class:`Figure` instance with the unified legend attached.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 40), np.linspace(30.0, 35.0, 40)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (30.0, 35.0)], refwidth=4.6)
+        >>> bax.plot(x, np.exp(-0.2 * x), color="#1d4ed8", label="Control")
+        >>> bax.plot(x, 0.7 * np.exp(-0.12 * x), color="#dc2626", label="Treated")
+        >>> bax.legend(loc="ur", frame=True)
+        >>> bax.save("broken_axes_legend.svg")
+        """
         if len(args) == 1:
             a0 = args[0]
             if isinstance(a0, str):
@@ -2691,6 +3224,38 @@ class BrokenAxes:
     def colorbar(
         self, mappable: Any = None, *, loc: LegendLoc | str = "r", **kwargs: Any
     ) -> Any:
+        """Attach a shared colorbar to the broken-axis layout.
+
+        Parameters
+        ----------
+        mappable : Mappable or None, optional
+            Scalar :class:`Mappable` returned by :meth:`scatter`. Defaults to
+            the most recent mappable created on this :class:`BrokenAxes`.
+        loc : LegendLoc or str, default 'r'
+            Outer side where the colorbar is placed (e.g. ``'r'``, ``'b'``,
+            ``'t'``, ``'l'``).
+        **kwargs : Any
+            Additional keyword arguments forwarded to ``Figure.colorbar()``
+            (such as ``label``, ``ticks``, ``width``).
+
+        Returns
+        -------
+        Any
+            Result returned by ``Figure.colorbar()``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> rng = np.random.default_rng(8)
+        >>> x = np.concatenate([rng.uniform(0.0, 4.0, 25), rng.uniform(20.0, 24.0, 25)])
+        >>> y = rng.normal(10.0, 2.0, 50)
+        >>> bax = broken_axes(xlims=[(0.0, 4.0), (20.0, 24.0)], refwidth=4.6)
+        >>> m = bax.scatter(x, y, c=y, cmap="viridis", s=38)
+        >>> bax.colorbar(m, loc="r", label="Temperature ($T$, °C)")
+        >>> bax.save("broken_axes_colorbar.svg")
+        """
         if self._host_ax is not None and "ax" not in kwargs:
             kwargs = {**kwargs, "ax": self._host_ax}
         return self.fig.colorbar(
@@ -2698,28 +3263,180 @@ class BrokenAxes:
         )
 
     def save(self, path: Any, **kwargs: Any) -> BrokenAxes:
+        """Save the parent broken-axis figure to disk (SVG, PNG, PDF, TIFF, HTML, or Typst).
+
+        Parameters
+        ----------
+        path : str or pathlib.Path
+            Destination file path whose extension selects the output format.
+        **kwargs : Any
+            Additional export options forwarded to ``Figure.save()`` (such as
+            ``dpi`` or ``backend``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 4.0, 30), np.linspace(16.0, 20.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 4.0), (16.0, 20.0)], refwidth=4.4)
+        >>> bax.plot(x, np.cos(0.5 * x) + 1.0, color="#0f766e")
+        >>> bax.save("broken_axes_saved.svg")
+        """
         self.fig.save(path, **kwargs)
         return self
 
     savefig = save
 
     def show(self, **kwargs: Any) -> BrokenAxes:
+        """Display the parent broken-axis figure inline or in the native viewer.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Display options forwarded to ``Figure.show()`` (such as ``title``,
+            ``window``, and ``block``).
+
+        Returns
+        -------
+        BrokenAxes
+            This :class:`BrokenAxes` instance for fluent chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 4.0, 30), np.linspace(16.0, 20.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 4.0), (16.0, 20.0)], refwidth=4.4)
+        >>> bax.plot(x, np.sin(x) + 2.0, color="#1d4ed8")
+        >>> bax.show(window=False)
+        """
         self.fig.show(**kwargs)
         return self
 
     def to_svg(self, backend: str | None = None) -> str:
+        """Render the parent broken-axis figure to an SVG string.
+
+        Parameters
+        ----------
+        backend : str or None, optional
+            Optional Plotato rendering backend name (e.g. ``'cpu'`` or
+            ``'auto'``).
+
+        Returns
+        -------
+        str
+            Complete UTF-8 SVG document text.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 30), np.linspace(20.0, 25.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (20.0, 25.0)], refwidth=4.4)
+        >>> bax.plot(x, np.exp(-0.1 * x), color="#2563eb")
+        >>> svg_str = bax.to_svg(backend="cpu")
+        """
         return self.fig._handle.to_svg_with_backend(backend)
 
     def to_png(self, dpi: float | None = None, backend: str | None = None) -> bytes:
+        """Render the parent broken-axis figure to PNG bytes.
+
+        Parameters
+        ----------
+        dpi : float or None, optional
+            Output raster resolution in dots per inch. Defaults to the figure's
+            configured DPI.
+        backend : str or None, optional
+            Optional Plotato rendering backend name (e.g. ``'cpu'``).
+
+        Returns
+        -------
+        bytes
+            Encoded PNG image bytes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 30), np.linspace(20.0, 25.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (20.0, 25.0)], refwidth=4.4)
+        >>> bax.plot(x, np.exp(-0.1 * x), color="#0f766e")
+        >>> png_bytes = bax.to_png(dpi=150.0, backend="cpu")
+        """
         return self.fig._handle.to_png_with_backend(dpi=dpi, backend=backend)
 
     def to_pdf(self, backend: str | None = None) -> bytes:
+        """Render the parent broken-axis figure to vector PDF bytes.
+
+        Parameters
+        ----------
+        backend : str or None, optional
+            Optional Plotato rendering backend name (e.g. ``'cpu'``).
+
+        Returns
+        -------
+        bytes
+            Encoded vector PDF document bytes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 30), np.linspace(20.0, 25.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (20.0, 25.0)], refwidth=4.4)
+        >>> bax.plot(x, np.exp(-0.1 * x), color="#7c3aed")
+        >>> pdf_bytes = bax.to_pdf(backend="cpu")
+        """
         return self.fig._handle.to_pdf_with_backend(backend)
 
     def to_html(self) -> str:
+        """Render the parent broken-axis figure as a standalone HTML snippet.
+
+        Returns
+        -------
+        str
+            Self-contained HTML markup embedding the rendered figure.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 30), np.linspace(20.0, 25.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (20.0, 25.0)], refwidth=4.4)
+        >>> bax.plot(x, np.exp(-0.1 * x), color="#dc2626")
+        >>> html_doc = bax.to_html()
+        """
         return self.fig._handle.to_html()
 
     def to_typst(self) -> str:
+        """Render the parent broken-axis figure to native Typst drawing markup.
+
+        Returns
+        -------
+        str
+            Typst source code representing the vector figure.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> from plotato.sci_proj import broken_axes
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 30), np.linspace(20.0, 25.0, 30)])
+        >>> bax = broken_axes(xlims=[(0.0, 5.0), (20.0, 25.0)], refwidth=4.4)
+        >>> bax.plot(x, np.exp(-0.1 * x), color="#b45309")
+        >>> typst_src = bax.to_typst()
+        """
         return self.fig._handle.to_typst()
 
 
@@ -2786,7 +3503,122 @@ def broken_axes(
     apply_ratios: bool = True,
     **subplot_kw: Any,
 ) -> BrokenAxes:
-    """Create a broken or split-scale axes grid with automatic break markers."""
+    """Create a broken or split-scale axes grid with automatic break markers.
+
+    Constructs a synchronized grid of Plotato sub-axes for discontinuous X
+    intervals, Y intervals, or both, hides interior spines/ticks, draws
+    diagonal break slashes across each gap, and returns a :class:`BrokenAxes`
+    wrapper supporting ``plot``, ``scatter``, ``fill_between``, ``format``,
+    ``legend``, and ``colorbar``.
+
+    Parameters
+    ----------
+    xlims : sequence of segment specs, ndarray, or None, optional
+        Ordered horizontal axis intervals (left to right). Each segment may be
+        an :class:`AxisSegment`, a ``(lo, hi)`` or ``(lo, hi, weight)`` tuple
+        (numeric or datetime), or a dict with keys ``'lo'``/``'hi'`` and
+        optional ``'weight'``. At least one of ``xlims`` or ``ylims`` must be
+        supplied.
+    ylims : sequence of segment specs, ndarray, or None, optional
+        Vertical axis intervals (ascending or descending; automatically ordered
+        top-to-bottom on the figure). Accepts the same segment formats as
+        ``xlims``.
+    wspace : float or str, default 0.05
+        Horizontal gap between adjacent broken X panels (numeric inches or
+        Plotato unit string such as ``'0.08in'``).
+    hspace : float or str, default 0.05
+        Vertical gap between adjacent broken Y panels.
+    d : float or None, default 0.015
+        Normalized size of diagonal break-slash marks drawn across split
+        spines. Set to ``0`` or ``None`` to suppress diagonal slashes.
+    diag_size : float or None, optional
+        Explicit alias overriding ``d`` when provided.
+    tilt : float or None, optional
+        Diagonal break-slash angle in degrees (default uses Plotato's crisp
+        45-degree slant).
+    width_ratios : sequence of float or None, optional
+        Explicit relative column widths matching ``len(xlims)``. Overrides
+        data-span proportional ratios when supplied.
+    height_ratios : sequence of float or None, optional
+        Explicit relative row heights matching ``len(ylims)`` (top to bottom).
+    despine : bool or None, optional
+        Whether to hide top and right outer spines (``True``) or keep a full
+        outer box frame (``False``). Defaults to the active Plotato theme.
+    figsize : tuple of (float or str, float or str) or None, optional
+        Explicit figure ``(width, height)`` in inches or unit strings.
+    size_in : tuple of (float or str, float or str) or None, optional
+        Alias for ``figsize`` in inches.
+    refwidth : float, str, or None, optional
+        Target reference width of the subplot grid (e.g. ``4.6`` inches).
+    refheight : float, str, or None, optional
+        Target reference height of the subplot grid.
+    refaspect : float or None, optional
+        Reference aspect ratio ``width / height`` for the overall grid.
+    journal : str or None, optional
+        Optional journal column preset (e.g. ``'nature'``, ``'science'``,
+        ``'ieee'``) sizing the figure automatically.
+    dpi : float or None, optional
+        Figure raster resolution in dots per inch.
+    theme : str or None, optional
+        Optional Plotato theme name applied to the created figure.
+    backend : BackendName, str, or None, optional
+        Rendering backend override (e.g. ``'cpu'``, ``'auto'``).
+    fig : Figure or None, optional
+        Optional existing Plotato :class:`Figure` in which to create the broken
+        axes grid.
+    xlabel : str or None, optional
+        Shared bottom x-axis label.
+    ylabel : str or None, optional
+        Shared left y-axis label.
+    title : str or None, optional
+        Figure title placed above the broken-axis grid.
+    suptitle : str or None, optional
+        Explicit super-title placed above the figure (takes precedence over
+        ``title``).
+    grid : bool or None, optional
+        Whether to enable major gridlines across all panels.
+    xscale : str, dict, or None, optional
+        Axis scale applied to X panels (e.g. ``'linear'``, ``'log'``).
+    yscale : str, dict, or None, optional
+        Axis scale applied to Y panels (e.g. ``'linear'``, ``'log'``).
+    apply_ratios : bool, default True
+        When ``True``, size broken panels proportionally to each segment's
+        span (or explicit segment ``weight``). Set ``False`` for equal-sized
+        panels.
+    **subplot_kw : Any
+        Additional keyword arguments forwarded to ``plt.subplots()`` when
+        constructing the underlying figure grid.
+
+    Returns
+    -------
+    BrokenAxes
+        Configured :class:`BrokenAxes` container managing the figure and
+        sub-axes grid.
+
+    Raises
+    ------
+    ValueError
+        If both ``xlims`` and ``ylims`` are ``None`` or if segment bounds are
+        invalid.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import broken_axes
+    >>> t = np.concatenate([np.linspace(0.0, 12.0, 60), np.linspace(120.0, 140.0, 60)])
+    >>> conc = np.where(t < 20.0, 10.0 * np.exp(-0.22 * t), 0.35 + 0.4 * np.exp(-0.15 * (t - 120.0)))
+    >>> bax = broken_axes(
+    ...     xlims=[(0.0, 12.0), (120.0, 140.0)],
+    ...     refwidth=4.8,
+    ...     xlabel="Time ($t$, min)",
+    ...     ylabel="Concentration ($C$, mM)",
+    ...     title="Biphasic Drug Clearance with Gap Break",
+    ... )
+    >>> bax.plot(t, conc, color="#0f766e", linewidth=1.8, label="Plasma level")
+    >>> bax.legend(loc="ur")
+    >>> bax.save("broken_axes_clearance.svg")
+    """
     x_segs, x_dt = _parse_segments(xlims, name="xlims")
     raw_y_segs, y_dt = _parse_segments(ylims, name="ylims")
     y_segs = _normalize_y_segments_top_to_bottom(raw_y_segs)
@@ -3105,12 +3937,90 @@ def broken_axes_in_axes(
     apply_ratios: bool = True,
     **format_kw: Any,
 ) -> BrokenAxes:
-    """Embed a slot-local :class:`BrokenAxes` inside an empty ``host_ax``.
+    r"""Embed a slot-local :class:`BrokenAxes` inside an empty ``host_ax``.
 
     Creates isolated child sub-axes strictly inside ``host_ax``'s ``[0..1, 0..1]``
     local rectangle using :meth:`Axes.inset_axes`, leaving the parent figure
     handle, sibling subplots, parent grid ``width_ratios``/``height_ratios``,
     and existing guide queues completely untouched.
+
+    Parameters
+    ----------
+    host_ax : Axes
+        Empty Plotato :class:`Axes` slot within a multi-panel figure into which
+        the broken-axis sub-grid is embedded.
+    xlims : sequence of segment specs, ndarray, or None, optional
+        Ordered horizontal axis intervals (left to right), accepting
+        :class:`AxisSegment` instances, ``(lo, hi[, weight])`` tuples, or
+        segment dicts. At least one of ``xlims`` or ``ylims`` must be given.
+    ylims : sequence of segment specs, ndarray, or None, optional
+        Vertical axis intervals (ordered top-to-bottom automatically).
+    wspace : float or str, default 0.05
+        Fractional horizontal gap between broken X sub-panels inside ``host_ax``.
+    hspace : float or str, default 0.05
+        Fractional vertical gap between broken Y sub-panels inside ``host_ax``.
+    d : float or None, default 0.015
+        Normalized diagonal break-slash size across split spines (``0`` or
+        ``None`` disables slashes).
+    diag_size : float or None, optional
+        Explicit alias overriding ``d`` when provided.
+    tilt : float or None, optional
+        Diagonal break-slash angle in degrees.
+    width_ratios : sequence of float or None, optional
+        Explicit relative column widths matching ``len(xlims)``.
+    height_ratios : sequence of float or None, optional
+        Explicit relative row heights matching ``len(ylims)``.
+    despine : bool or None, optional
+        Whether to hide outer top and right spines inside the host slot.
+    xlabel : str or None, optional
+        Shared bottom x-axis label centered across the embedded sub-panels.
+    ylabel : str or None, optional
+        Shared left y-axis label centered across the embedded sub-panels.
+    title : str or None, optional
+        Panel title attached to ``host_ax``.
+    grid : bool or None, optional
+        Whether to display major gridlines across the embedded sub-panels.
+    xscale : str, dict, or None, optional
+        Axis scale applied to embedded X panels (e.g. ``'linear'``, ``'log'``).
+    yscale : str, dict, or None, optional
+        Axis scale applied to embedded Y panels (e.g. ``'linear'``, ``'log'``).
+    apply_ratios : bool, default True
+        Whether to size embedded sub-panels proportionally to segment spans or
+        weights.
+    **format_kw : Any
+        Additional formatting keyword arguments forwarded to
+        :meth:`BrokenAxes.format` after constructing the embedded panels.
+
+    Returns
+    -------
+    BrokenAxes
+        Slot-local :class:`BrokenAxes` instance with ``host_ax`` set.
+
+    Raises
+    ------
+    ValueError
+        If ``host_ax`` already contains data, if both ``xlims`` and ``ylims``
+        are ``None``, or if segment bounds are invalid.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj.broken_axis import broken_axes_in_axes
+    >>> fig, axs = plt.subplots(1, 2, refwidth=3.2)
+    >>> x_std = np.linspace(0.0, 10.0, 60)
+    >>> axs[0].plot(x_std, np.sin(x_std), color="#1d4ed8")
+    >>> axs[0].format(xlabel=r"Phase ($\phi$, rad)", ylabel="Signal ($S$)", title="Continuous")
+    >>> x_gap = np.concatenate([np.linspace(0.0, 4.0, 40), np.linspace(20.0, 24.0, 40)])
+    >>> bax = broken_axes_in_axes(
+    ...     axs[1],
+    ...     xlims=[(0.0, 4.0), (20.0, 24.0)],
+    ...     xlabel="Time ($t$, s)",
+    ...     ylabel="Response ($R$)",
+    ...     title="Embedded Broken Panel",
+    ... )
+    >>> bax.plot(x_gap, np.exp(-0.12 * x_gap), color="#dc2626")
+    >>> fig.save("broken_axes_in_axes.svg")
     """
     spec_snapshot_json = _validate_embedded_host(host_ax)
 

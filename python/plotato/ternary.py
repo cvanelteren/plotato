@@ -30,19 +30,46 @@ def barycentric_to_cartesian(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Convert barycentric ``(t, l, r)`` coordinates to 2D equilateral triangle ``(x, y)``.
 
+    Maps 3-component compositional coordinates onto the standard unit-edge
+    equilateral triangle with top vertex ``T = (0.5, sqrt(3)/2)``, bottom-left
+    vertex ``L = (0.0, 0.0)``, and bottom-right vertex ``R = (1.0, 0.0)``.
+
     Parameters
     ----------
-    t, l, r : array-like or float
-        Top, bottom-left, and bottom-right simplex components. Automatically normalized
-        by ``t + l + r`` (or by ``scale`` if provided and positive).
-    scale : float, optional
-        Optional fixed simplex sum (e.g. ``1.0`` or ``100.0``). When ``None``, each point
-        is normalized by its own ``t + l + r`` sum.
+    t : float or array-like
+        Top simplex component (e.g. mass or mole fraction of component A).
+        Accepts a scalar float or any NumPy-compatible array broadcastable with
+        ``l`` and ``r``.
+    l : float or array-like
+        Bottom-left simplex component (component B). Accepts a scalar float or
+        any NumPy-compatible array broadcastable with ``t`` and ``r``.
+    r : float or array-like
+        Bottom-right simplex component (component C). Accepts a scalar float or
+        any NumPy-compatible array broadcastable with ``t`` and ``l``.
+    scale : float or None, optional
+        Optional fixed simplex sum (such as ``1.0`` for fractions or ``100.0``
+        for weight percentages). When ``None``, each point is normalized by its
+        own ``t + l + r`` sum.
 
     Returns
     -------
-    (x, y) : tuple of numpy.ndarray
-        Cartesian coordinates inside ``x in [0, 1]``, ``y in [0, sqrt(3)/2]``.
+    tuple of (numpy.ndarray, numpy.ndarray)
+        Cartesian ``(x, y)`` arrays inside ``x in [0, 1]`` and
+        ``y in [0, sqrt(3)/2]`` with the broadcast shape of ``(t, l, r)``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.ternary import barycentric_to_cartesian
+    >>> quartz = np.array([75.0, 45.0, 20.0, 60.0])
+    >>> feldspar = np.array([15.0, 35.0, 50.0, 25.0])
+    >>> lithics = 100.0 - quartz - feldspar
+    >>> x, y = barycentric_to_cartesian(quartz, feldspar, lithics, scale=100.0)
+    >>> fig, ax = plt.subplots(refwidth=3.2)
+    >>> ax.scatter(x, y, s=45, color="#0f766e")
+    >>> ax.format(xlabel="Triangle x ($x$)", ylabel="Triangle y ($y$)", aspect="equal")
+    >>> fig.save("ternary_barycentric_to_cartesian.svg")
     """
     ta = np.asarray(t, dtype=np.float64)
     la = np.asarray(l, dtype=np.float64)
@@ -89,7 +116,45 @@ def cartesian_to_barycentric(
     *,
     scale: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Convert 2D equilateral triangle ``(x, y)`` back to barycentric ``(t, l, r)``."""
+    """Convert 2D equilateral triangle ``(x, y)`` back to barycentric ``(t, l, r)``.
+
+    Exact inverse of :func:`barycentric_to_cartesian` on the unit-edge
+    equilateral simplex triangle, scaling the recovered components so
+    ``t + l + r == scale``.
+
+    Parameters
+    ----------
+    x : float or array-like
+        Horizontal Cartesian coordinate(s) in the equilateral triangle frame
+        (typically in ``[0, 1]``). Accepts a scalar float or any NumPy-compatible
+        array broadcastable with ``y``.
+    y : float or array-like
+        Vertical Cartesian coordinate(s) in the equilateral triangle frame
+        (typically in ``[0, sqrt(3)/2]``). Accepts a scalar float or any
+        NumPy-compatible array broadcastable with ``x``.
+    scale : float, default 1.0
+        Target simplex sum for the returned components (e.g. ``1.0`` for mole
+        fractions or ``100.0`` for percentages).
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, numpy.ndarray, numpy.ndarray)
+        Recovered barycentric component arrays ``(t, l, r)`` summing to
+        ``scale`` at every point.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.ternary import barycentric_to_cartesian, cartesian_to_barycentric
+    >>> x_pts = np.array([0.50, 0.25, 0.72, 0.45])
+    >>> y_pts = np.array([0.45, 0.22, 0.18, 0.62])
+    >>> t, l, r = cartesian_to_barycentric(x_pts, y_pts, scale=100.0)
+    >>> fig, ax = plt.subplots(refwidth=3.6, projection="ternary", scale=100.0)
+    >>> ax.scatter(t, l, r, s=45, color="#b45309")
+    >>> ax.format(tlabel="Sand (%)", llabel="Silt (%)", rlabel="Clay (%)")
+    >>> fig.save("ternary_cartesian_to_barycentric.svg")
+    """
     xa = np.asarray(x, dtype=np.float64)
     ya = np.asarray(y, dtype=np.float64)
     xa, ya = np.broadcast_arrays(xa, ya)
@@ -152,7 +217,70 @@ def init_ternary_axes(
     rlabel: str | None = None,
     facecolor: str | None = None,
 ) -> Any:
-    """Configure an ``Axes`` as a ternary simplex diagram and draw its triangle frame."""
+    """Configure an ``Axes`` as a ternary simplex diagram and draw its triangle frame.
+
+    Marks ``ax`` as a ternary projection, draws the equilateral triangle
+    boundary, optional internal iso-composition gridlines, edge tick marks, and
+    corner vertex labels. Called automatically by
+    ``plt.subplots(..., projection='ternary')``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance to convert into a ternary
+        simplex frame.
+    scale : float, default 1.0
+        Simplex normalization sum displayed on tick labels (e.g. ``1.0`` for
+        mole fractions or ``100.0`` for weight percentages).
+    nticks : int, default 5
+        Number of grid/tick intervals along each triangle edge (clamped to
+        ``>= 2``; e.g. ``5`` draws ticks at 20%, 40%, 60%, 80% when
+        ``scale=100.0``).
+    grid : bool, default True
+        Whether to draw dashed internal gridlines of constant ``t``, ``l``,
+        and ``r``.
+    show_ticks : bool, default True
+        Whether to draw outward edge tick marks and numeric tick labels.
+    gridcolor : str or None, optional
+        CSS/hex color for internal ternary gridlines. Defaults to a
+        theme-aware neutral gray.
+    gridalpha : float, default 0.32
+        Opacity in ``[0, 1]`` for internal ternary gridlines.
+    edgecolor : str or None, optional
+        CSS/hex color for the outer equilateral triangle border and tick marks.
+    tlabel : str or None, optional
+        Label placed above the top vertex (``t = scale``).
+    llabel : str or None, optional
+        Label placed beside the bottom-left vertex (``l = scale``).
+    rlabel : str or None, optional
+        Label placed beside the bottom-right vertex (``r = scale``).
+    facecolor : str or None, optional
+        Optional background fill color for the ternary axes canvas.
+
+    Returns
+    -------
+    Axes
+        The configured ternary :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.ternary import init_ternary_axes
+    >>> rng = np.random.default_rng(11)
+    >>> comps = rng.dirichlet([2.5, 3.0, 2.0], size=45) * 100.0
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> init_ternary_axes(
+    ...     ax,
+    ...     scale=100.0,
+    ...     nticks=5,
+    ...     tlabel="Fe (wt%)",
+    ...     llabel="Cr (wt%)",
+    ...     rlabel="Ni (wt%)",
+    ... )
+    >>> ax.scatter(comps[:, 0], comps[:, 1], comps[:, 2], s=32, color="#2563eb")
+    >>> fig.save("ternary_alloy_init.svg")
+    """
     dark = _is_dark_axes(ax)
     edge_col = edgecolor or ("#c8b8aa" if dark else "#22252a")
     grid_col = gridcolor or ("#8f7b70" if dark else "#9aa0a6")
@@ -346,7 +474,49 @@ def init_ternary_axes(
 def set_ternary_label(
     ax: Any, side: str, text: str, *, color: str | None = None, fontsize: float = 9.5
 ) -> Any:
-    """Draw a vertex label for the top ('t'), bottom-left ('l'), or bottom-right ('r') ternary corner."""
+    """Draw a vertex label for the top ('t'), bottom-left ('l'), or bottom-right ('r') ternary corner.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target ternary Plotato :class:`Axes` instance initialized via
+        :func:`init_ternary_axes` or ``projection='ternary'``.
+    side : {'t', 'top', 'a', 'l', 'left', 'b', 'r', 'right', 'c'}
+        Vertex selector (case-insensitive): ``'t'``/``'top'``/``'a'`` for top,
+        ``'l'``/``'left'``/``'b'`` for bottom-left, or
+        ``'r'``/``'right'``/``'c'`` for bottom-right.
+    text : str
+        Label text (may include inline math such as ``r"SiO$_2$ (wt%)"``).
+    color : str or None, optional
+        CSS/hex text color. Defaults to the ternary axes' configured label
+        color.
+    fontsize : float, default 9.5
+        Vertex label font size in points.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance for fluent chaining.
+
+    Raises
+    ------
+    ValueError
+        If ``side`` is not a recognized vertex selector.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.ternary import set_ternary_label
+    >>> rng = np.random.default_rng(19)
+    >>> samples = rng.dirichlet([4.0, 2.0, 2.5], size=35) * 100.0
+    >>> fig, ax = plt.subplots(refwidth=3.6, projection="ternary", scale=100.0)
+    >>> ax.scatter(samples[:, 0], samples[:, 1], samples[:, 2], s=30, color="#7c3aed")
+    >>> set_ternary_label(ax, "t", "Quartz ($Q$, %)")
+    >>> set_ternary_label(ax, "l", "Feldspar ($F$, %)")
+    >>> set_ternary_label(ax, "r", "Lithics ($L$, %)")
+    >>> fig.save("ternary_qfl_labels.svg")
+    """
     cfg = getattr(ax, "_ternary_cfg", {})
     col = (
         color

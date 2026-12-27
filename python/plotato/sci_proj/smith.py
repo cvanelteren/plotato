@@ -445,7 +445,49 @@ def _validate_z0(z0: float) -> float:
 
 
 def z_to_gamma(z: Any, z0: float = 1.0) -> np.ndarray:
-    """Convert impedance ``z`` normalized by ``z0`` to reflection coefficient ``Gamma``."""
+    """Convert impedance ``z`` normalized by ``z0`` to reflection coefficient ``Gamma``.
+
+    Evaluates the Mobius transform ``Gamma = (z / z0 - 1) / (z / z0 + 1)``
+    with overflow-safe scaling for large impedances and exact handling of
+    open-circuit infinity (mapping ``inf`` to ``1 + 0j``).
+
+    Parameters
+    ----------
+    z : complex, float, array-like, tuple, Mapping, or DataFrame
+        Complex impedance(s) in ohms (or already normalized when ``z0=1.0``).
+        Accepts a scalar, 1D complex array/sequence, ``(z_real, z_imag)``
+        tuple, ``(N, 2)`` real array, dict, or pandas/Polars DataFrame with
+        columns such as ``('z_real', 'z_imag')``, ``('r', 'x')``, or ``'z'``.
+    z0 : float, default 1.0
+        Positive finite characteristic system impedance in ohms (e.g. ``50.0``
+        or ``75.0`` Ohm for RF systems; ``1.0`` for already-normalized
+        impedances).
+
+    Returns
+    -------
+    numpy.ndarray
+        1D ``complex128`` array of complex reflection coefficients ``Gamma``
+        inside the closed unit disk ``|Gamma| <= 1`` for passive loads.
+
+    Raises
+    ------
+    ValueError
+        If ``z0`` is non-positive or non-finite, or if ``z`` cannot be parsed
+        into real/imaginary impedance pairs.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import smith_grid, z_to_gamma
+    >>> freqs = np.linspace(1.0e9, 4.0e9, 80)
+    >>> z_load = 35.0 + 1j * (2.0 * np.pi * freqs * 4.5e-9 - 1.0 / (2.0 * np.pi * freqs * 1.2e-12))
+    >>> gamma = z_to_gamma(z_load, z0=50.0)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> smith_grid(ax, vswr=[1.5, 2.0])
+    >>> ax.plot(gamma.real, gamma.imag, color="#1d4ed8", linewidth=1.8)
+    >>> fig.save("smith_z_to_gamma.svg")
+    """
     z0_f = _validate_z0(z0)
     zr, zi = _extract_impedance_pair(z)
     rn, xn = zr / z0_f, zi / z0_f
@@ -471,7 +513,45 @@ def z_to_gamma(z: Any, z0: float = 1.0) -> np.ndarray:
 
 
 def gamma_to_z(gamma: Any, z0: float = 1.0) -> np.ndarray:
-    """Convert reflection coefficient ``Gamma`` back to impedance ``z``."""
+    r"""Convert reflection coefficient ``Gamma`` back to impedance ``z``.
+
+    Evaluates the inverse Mobius transform
+    ``z = z0 * (1 + Gamma) / (1 - Gamma)`` for each complex reflection
+    coefficient sample.
+
+    Parameters
+    ----------
+    gamma : complex, float, array-like, tuple, Mapping, or DataFrame
+        Complex reflection coefficient(s) ``Gamma`` (e.g. measured VNA
+        ``S11``). Accepts a scalar, 1D complex array/sequence, ``(re, im)``
+        tuple, ``(N, 2)`` real array, dict, or pandas/Polars DataFrame.
+    z0 : float, default 1.0
+        Positive finite characteristic impedance in ohms (e.g. ``50.0`` Ohm).
+
+    Returns
+    -------
+    numpy.ndarray
+        1D ``complex128`` array of impedances ``z = R + j X`` in ohms (with
+        ``nan + nanj`` at the ``Gamma = 1`` open-circuit pole).
+
+    Raises
+    ------
+    ValueError
+        If ``z0`` is non-positive or non-finite.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import gamma_to_z
+    >>> phi = np.linspace(-np.pi, np.pi, 100)
+    >>> s11 = 0.35 * np.exp(1j * phi)
+    >>> z_in = gamma_to_z(s11, z0=50.0)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> ax.plot(z_in.real, z_in.imag, color="#0f766e")
+    >>> ax.format(xlabel=r"Resistance ($R$, $\Omega$)", ylabel=r"Reactance ($X$, $\Omega$)")
+    >>> fig.save("smith_gamma_to_z.svg")
+    """
     z0_f = _validate_z0(z0)
     gr, gi = _extract_impedance_pair(gamma)
     out = np.full(gr.shape, complex(np.nan, np.nan), dtype=np.complex128)
@@ -490,12 +570,71 @@ def gamma_to_z(gamma: Any, z0: float = 1.0) -> np.ndarray:
 
 
 def y_to_gamma(y: Any, y0: float = 1.0) -> np.ndarray:
-    """Convert admittance ``y`` normalized by ``y0`` to reflection coefficient ``Gamma``."""
+    """Convert admittance ``y`` normalized by ``y0`` to reflection coefficient ``Gamma``.
+
+    Evaluates ``Gamma = -(y / y0 - 1) / (y / y0 + 1) = (y0 - y) / (y0 + y)``
+    corresponding to a 180-degree rotation of the impedance Smith chart.
+
+    Parameters
+    ----------
+    y : complex, float, array-like, tuple, Mapping, or DataFrame
+        Complex admittance(s) ``Y = G + j B`` in siemens (S), or normalized
+        admittance when ``y0=1.0``. Accepts a scalar, 1D complex array,
+        ``(G, B)`` tuple, ``(N, 2)`` array, dict, or DataFrame.
+    y0 : float, default 1.0
+        Positive finite characteristic admittance in siemens (e.g. ``0.02`` S
+        for a 50 Ohm line; ``1.0`` for normalized admittances).
+
+    Returns
+    -------
+    numpy.ndarray
+        1D ``complex128`` array of reflection coefficients ``Gamma``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import smith_grid, y_to_gamma
+    >>> b_sus = np.linspace(-0.04, 0.04, 80)
+    >>> y_stub = 0.02 + 1j * b_sus
+    >>> gamma = y_to_gamma(y_stub, y0=0.02)
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> smith_grid(ax, admittance=True)
+    >>> ax.plot(gamma.real, gamma.imag, color="#dc2626", linewidth=1.8)
+    >>> fig.save("smith_y_to_gamma.svg")
+    """
     return -z_to_gamma(y, z0=y0)
 
 
 def vswr_from_gamma(gamma: Any) -> np.ndarray:
-    """Compute voltage standing wave ratio ``(1 + |Gamma|) / (1 - |Gamma|)``."""
+    r"""Compute voltage standing wave ratio ``(1 + |Gamma|) / (1 - |Gamma|)``.
+
+    Parameters
+    ----------
+    gamma : complex, float, array-like, tuple, Mapping, or DataFrame
+        Complex reflection coefficient(s) ``Gamma`` (such as VNA ``S11``).
+        Accepts a scalar, 1D complex array/sequence, ``(re, im)`` tuple,
+        ``(N, 2)`` array, dict, or pandas/Polars DataFrame.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D ``float64`` array of dimensionless VSWR values in ``[1.0, inf]``
+        (``inf`` when ``|Gamma| >= 1``, ``nan`` for non-finite inputs).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import vswr_from_gamma, z_to_gamma
+    >>> freqs_ghz = np.linspace(1.8, 3.2, 120)
+    >>> z_ant = 50.0 + 1j * 32.0 * (freqs_ghz - 2.45) / 0.35
+    >>> vswr = vswr_from_gamma(z_to_gamma(z_ant, z0=50.0))
+    >>> fig, ax = plt.subplots(refwidth=3.8)
+    >>> ax.plot(freqs_ghz, vswr, color="#7c3aed")
+    >>> ax.format(xlabel="Frequency ($f$, GHz)", ylabel=r"Standing wave ratio ($\mathrm{VSWR}$)")
+    >>> fig.save("smith_vswr_curve.svg")
+    """
     gr, gi = _extract_impedance_pair(gamma)
     out = np.full(gr.shape, np.nan, dtype=np.float64)
     for i in range(gr.size):
@@ -633,7 +772,90 @@ def smith_grid(
     admittance_grid: bool | None = None,
     vswr_circles: float | Sequence[float] | np.ndarray | Any | None = None,
 ) -> Any:
-    """Configure ``ax`` as a Smith chart and render its impedance/admittance grid."""
+    """Configure ``ax`` as a Smith chart and render its impedance/admittance grid.
+
+    Draws the unit reflection-coefficient circle, constant normalized
+    resistance circles ``r = R / Z0``, constant normalized reactance arcs
+    ``x = X / Z0``, optional rotated admittance overlay (immittance chart),
+    optional concentric constant-VSWR circles, and clean haloed axis labels.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance to configure as a Smith chart.
+    admittance : bool, default False
+        When ``True``, overlay the rotated constant-conductance/susceptance
+        admittance grid (immittance Smith chart).
+    vswr : float, sequence of float, ndarray, or None, optional
+        One or more constant-VSWR circle levels (> 1.0, e.g. ``[1.5, 2.0, 3.0]``)
+        drawn concentrically around the matched center ``Gamma = 0``.
+    resistance_circles : sequence of float, ndarray, or None, optional
+        Normalized resistance circle values ``r = R / Z0`` to render. Defaults
+        to ``(0.2, 0.5, 1.0, 2.0, 5.0)``.
+    reactance_arcs : sequence of float, ndarray, or None, optional
+        Normalized reactance arc values ``x = X / Z0`` (positive = inductive
+        upper half, negative = capacitive lower half). Defaults to
+        ``(-5, -2, -1, -0.5, -0.2, 0.2, 0.5, 1, 2, 5)``.
+    show_labels : bool, default True
+        Whether to draw normalized resistance, reactance (``+j``/``-j``),
+        short/open (``0``/``infinity``), and VSWR labels.
+    show_vswr_labels : bool, default True
+        Whether to label each concentric constant-VSWR circle when
+        ``show_labels=True``.
+    border_color : str, tuple of float, or None, optional
+        Stroke color for the outer ``|Gamma| = 1`` unit circle.
+    border_linewidth : float, default 1.25
+        Stroke width in points for the outer unit circle.
+    grid_color : str, tuple of float, or None, optional
+        Stroke color for constant-resistance circles and reactance arcs.
+    grid_linewidth : float, default 0.65
+        Stroke width in points for impedance grid curves.
+    grid_alpha : float, default 0.65
+        Opacity in ``[0, 1]`` for impedance grid curves.
+    admittance_color : str, tuple of float, or None, optional
+        Stroke color for the optional admittance grid overlay.
+    admittance_linewidth : float, default 0.55
+        Stroke width in points for the admittance grid overlay.
+    admittance_linestyle : str, default '--'
+        Dash pattern for the admittance grid overlay.
+    admittance_alpha : float, default 0.38
+        Opacity in ``[0, 1]`` for the admittance grid overlay.
+    vswr_color : str, tuple of float, or None, optional
+        Stroke and label color for concentric constant-VSWR circles.
+    vswr_linewidth : float, default 0.85
+        Stroke width in points for constant-VSWR circles.
+    vswr_linestyle : str, default '--'
+        Dash pattern for constant-VSWR circles.
+    vswr_alpha : float, default 0.78
+        Opacity in ``[0, 1]`` for constant-VSWR circles.
+    label_color : str, tuple of float, or None, optional
+        Text color for resistance and reactance labels.
+    label_fontsize : float, default 7.8
+        Font size in points for Smith chart grid labels.
+    curve_samples : int, default 160
+        Number of polyline vertices per circle or arc (clamped to ``>= 24``).
+    admittance_grid : bool or None, optional
+        Explicit alias overriding ``admittance`` when not ``None``.
+    vswr_circles : float, sequence of float, ndarray, or None, optional
+        Explicit alias overriding ``vswr`` when not ``None``.
+
+    Returns
+    -------
+    Axes
+        The configured Smith chart :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import smith_grid, smith_impedance
+    >>> freqs = np.linspace(1.0e9, 6.0e9, 100)
+    >>> z_patch = 50.0 * (0.9 + 0.35 * np.cos(freqs / 1.2e9) + 1j * 0.7 * np.sin(freqs / 1.1e9))
+    >>> fig, ax = plt.subplots(refwidth=4.0)
+    >>> smith_grid(ax, admittance=True, vswr=[1.5, 2.0])
+    >>> smith_impedance(ax, z_patch, z0=50.0, freqs=freqs, label="Patch antenna")
+    >>> fig.save("smith_chart_grid.svg")
+    """
     handle, axes_id = _require_axes(ax)
     eff_admittance = bool(admittance if admittance_grid is None else admittance_grid)
     r_arr = _coerce_optional_float_seq(resistance_circles, name="resistance_circles")
@@ -719,7 +941,105 @@ def smith_impedance(
     lw: float | None = None,
     ls: str | None = None,
 ) -> np.ndarray:
-    """Plot a complex impedance sweep ``z`` normalized by ``z0`` onto a Smith chart."""
+    """Plot a complex impedance sweep ``z`` normalized by ``z0`` onto a Smith chart.
+
+    Transforms complex impedances ``Z(f)`` into reflection coefficients
+    ``Gamma = (Z - Z0) / (Z + Z0)``, draws the locus trace, highlights start
+    and end frequency points, and annotates interior frequency markers.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Smith chart :class:`Axes` instance (typically configured with
+        :func:`smith_grid`).
+    z : complex, array-like, tuple, Mapping, or DataFrame
+        Impedance locus in ohms (or normalized when ``z0=1.0``). Accepts a 1D
+        complex array/sequence, a ``(z_real, z_imag)`` tuple of 1D arrays, an
+        ``(N, 2)`` real array, a dict, or a pandas/Polars DataFrame containing
+        columns such as ``('z_real', 'z_imag')``, ``('r', 'x')``, or ``'z'``.
+    z0 : float, default 50.0
+        Characteristic reference impedance in ohms (e.g. ``50.0`` or ``75.0``
+        Ohm).
+    freqs : array-like, str, Mapping, or None, optional
+        1D excitation frequencies (in Hz by default, or in ``freq_unit``)
+        matching the length of ``z``, a column name resolved against a tabular
+        ``z``, or a sparse ``{index: label}`` mapping / list of
+        ``(index, label)`` pairs for explicit callouts.
+    color : str, tuple of float, or None, optional
+        Trace and marker color (hex string, named color, or RGB/RGBA tuple).
+    linewidth : float, default 1.8
+        Impedance locus stroke width in points.
+    linestyle : str, default '-'
+        Impedance locus dash pattern (e.g. ``'-'``, ``'--'``, ``':'``).
+    alpha : float, default 0.95
+        Trace and marker opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label for this impedance locus.
+    marker : str or None, default 'none'
+        Optional marker glyph drawn at every frequency sample along the trace.
+    markersize : float, default 4.0
+        Per-sample marker size in points when ``marker`` is not ``'none'``.
+    freq_markers : sequence of (int, str), sequence of int, Mapping, or None, optional
+        Explicit frequency callout markers specified as ``(index, label)``
+        tuples, a dict ``{index: label}``, or integer sample indices formatted
+        from ``freqs``.
+    freq_unit : str or None, optional
+        Fixed unit string appended to formatted frequency values (e.g.
+        ``'GHz'``). When ``None``, SI prefixes (Hz, kHz, MHz, GHz, THz) are
+        chosen automatically from Hz values.
+    max_freq_markers : int, default 4
+        Maximum number of interior frequency callouts selected automatically
+        when ``freqs`` is provided without explicit ``freq_markers``.
+    freq_marker_size : float, default 36.0
+        Marker area in points^2 for interior frequency callout markers.
+    freq_marker_shape : str, default 'o'
+        Marker glyph for interior frequency callouts.
+    freq_label_fontsize : float, default 7.8
+        Font size in points for frequency callout text annotations.
+    show_start_marker : bool, default True
+        Whether to highlight the first valid frequency point along the sweep.
+    show_end_marker : bool, default True
+        Whether to highlight the last valid frequency point along the sweep.
+    endpoint_marker_size : float, default 48.0
+        Marker area in points^2 for the start and end sweep markers.
+    start_label : str or None, optional
+        Custom text label for the sweep start point (auto-formatted from
+        ``freqs[0]`` when ``None``).
+    end_label : str or None, optional
+        Custom text label for the sweep end point (auto-formatted from
+        ``freqs[-1]`` when ``None``).
+    zorder : int or None, optional
+        Drawing order for the impedance locus and frequency markers.
+    lw : float or None, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    ls : str or None, optional
+        Short alias for ``linestyle``; takes precedence when provided.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D ``complex128`` array of plotted reflection coefficients ``Gamma``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.sci_proj import smith_grid, smith_impedance
+    >>> freqs = np.linspace(0.5e9, 4.5e9, 90)
+    >>> omega = 2.0 * np.pi * freqs
+    >>> z_rlc = 42.0 + 1j * (omega * 3.2e-9 - 1.0 / (omega * 1.8e-12))
+    >>> fig, ax = plt.subplots(refwidth=4.0)
+    >>> smith_grid(ax, vswr=[1.5, 2.5])
+    >>> gamma = smith_impedance(
+    ...     ax,
+    ...     z_rlc,
+    ...     z0=50.0,
+    ...     freqs=freqs,
+    ...     color="#0f766e",
+    ...     label="Series RLC load",
+    ... )
+    >>> fig.save("smith_impedance_rlc.svg")
+    """
     handle, axes_id = _require_axes(ax)
     z0_f = float(z0)
     zr, zi = _extract_impedance_pair(z)
