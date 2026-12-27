@@ -38,5 +38,8 @@
     "test": "node --test tests/plotato-wasm.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:wasm": "wasm-pack build ../../crates/plotato-wasm --target web --out-dir ../../packages/plotato-wasm/pkg"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
   }
 }
