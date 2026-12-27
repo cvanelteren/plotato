@@ -18,6 +18,7 @@ pub mod mesh;
 pub mod natural_earth;
 pub mod projections;
 pub mod raster;
+pub mod shapefile;
 pub mod tiff_encode;
 pub mod topojson;
 pub mod vectors;
@@ -83,6 +84,7 @@ pub use raster::{
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
 };
+pub use shapefile::{parse_shapefile_features, read_shapefile_bytes, read_shapefile_file};
 pub use tiff_encode::{
     TiffCompression, TiffEncodeOptions, encode_rgb_tiff_bytes, encode_rgba_tiff_bytes,
 };
