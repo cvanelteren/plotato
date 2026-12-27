@@ -1015,36 +1015,30 @@ impl RetainedGpuScene {
                 )?;
             }
         } else {
-            let skip_ranges: Vec<&Range<usize>> = self
-                .scene
-                .tick_label_ranges
-                .iter()
-                .filter(|(aid, _)| moved_2d_axes.contains(aid))
-                .map(|(_, r)| r)
-                .collect();
-            let mut active_labels: Vec<TextLabel> =
-                Vec::with_capacity(self.scene.labels.len() + dyn_labels.len());
-            for (idx, lbl) in self.scene.labels.iter().enumerate() {
-                if !skip_ranges.iter().any(|r| r.contains(&idx)) {
-                    active_labels.push(lbl.clone());
-                }
-            }
-            active_labels.extend(dyn_labels);
+            let merged_skips = merge_skip_ranges(
+                self.scene
+                    .tick_label_ranges
+                    .iter()
+                    .filter(|(aid, _)| moved_2d_axes.contains(aid))
+                    .map(|(_, r)| r.clone()),
+            );
+            let chained =
+                filter_unskipped_labels(&self.scene.labels, &merged_skips).chain(dyn_labels.iter());
             if bgra {
-                text::composite_labels_bgra_with_family(
+                text::composite_labels_bgra_iter_with_family(
                     &mut pixels,
                     width_px,
                     height_px,
-                    &active_labels,
+                    chained,
                     dpi,
                     &self.scene.font_family,
                 )?;
             } else {
-                text::composite_labels_with_family(
+                text::composite_labels_iter_with_family(
                     &mut pixels,
                     width_px,
                     height_px,
-                    &active_labels,
+                    chained,
                     dpi,
                     &self.scene.font_family,
                 )?;
@@ -1121,11 +1115,139 @@ fn live_camera_3d(spec: &FigureSpec, axes_id: usize, fallback: &Camera3D) -> Cam
     fallback.clone()
 }
 
+/// Sort and coalesce half-open index ranges in `O(R log R)` so label filtering runs in `O(L)`.
+fn merge_skip_ranges(ranges: impl Iterator<Item = Range<usize>>) -> Vec<Range<usize>> {
+    let mut valid: Vec<Range<usize>> = ranges.filter(|r| r.start < r.end).collect();
+    if valid.len() <= 1 {
+        return valid;
+    }
+    valid.sort_unstable_by_key(|r| (r.start, r.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(valid.len());
+    for r in valid {
+        if let Some(last) = merged.last_mut()
+            && r.start <= last.end
+        {
+            if r.end > last.end {
+                last.end = r.end;
+            }
+            continue;
+        }
+        merged.push(r);
+    }
+    merged
+}
+
+/// Zero-clone `O(L)` cursor iterator yielding static labels whose indices fall outside
+/// pre-merged sorted `merged_skips` ranges.
+fn filter_unskipped_labels<'a>(
+    labels: &'a [TextLabel],
+    merged_skips: &'a [Range<usize>],
+) -> impl Iterator<Item = &'a TextLabel> {
+    let mut skip_pos = 0usize;
+    labels.iter().enumerate().filter_map(move |(idx, lbl)| {
+        while skip_pos < merged_skips.len() && merged_skips[skip_pos].end <= idx {
+            skip_pos += 1;
+        }
+        if skip_pos < merged_skips.len() && idx >= merged_skips[skip_pos].start {
+            None
+        } else {
+            Some(lbl)
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use plotato_layout::solve_layout;
-    use plotato_style::Color;
+    use plotato_style::{Color, FontWeight, TextAlign};
+
+    #[test]
+    fn merge_skip_ranges_handles_empty_unsorted_overlapping_and_adjacent() {
+        assert!(merge_skip_ranges(std::iter::empty()).is_empty());
+        assert!(merge_skip_ranges([3..3, Range { start: 5, end: 2 }].into_iter()).is_empty());
+        assert_eq!(merge_skip_ranges(std::iter::once(4..7)), vec![4..7]);
+
+        let merged = merge_skip_ranges(
+            [
+                10..15,
+                2..5,
+                4..8,
+                8..10,
+                20..25,
+                21..22,
+                0..0,
+                Range { start: 12, end: 11 },
+            ]
+            .into_iter(),
+        );
+        assert_eq!(merged, vec![2..15, 20..25]);
+    }
+
+    #[test]
+    fn filter_unskipped_labels_matches_legacy_linear_scan_and_pixel_parity() {
+        let make_label = |idx: usize, x: f64, y: f64| TextLabel {
+            text: format!("L{idx}"),
+            x_pt: x,
+            y_pt: y,
+            font_size_pt: 10.0,
+            weight: FontWeight::Normal,
+            italic: false,
+            color: Color::from_hex("#1E293B").unwrap(),
+            align: TextAlign::Left,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width_pt: 0.0,
+            bbox: None,
+            linespacing: None,
+        };
+
+        let static_labels: Vec<TextLabel> = (0..18)
+            .map(|i| make_label(i, 6.0 + (i % 6) as f64 * 22.0, 14.0 + (i / 6) as f64 * 20.0))
+            .collect();
+        let dyn_labels = [make_label(100, 12.0, 82.0), make_label(101, 64.0, 82.0)];
+        let raw_ranges = [12..15, 2..5, 4..7, 7..9, 14..16, 1..1];
+        let merged = merge_skip_ranges(raw_ranges.iter().cloned());
+
+        // Legacy O(L * R) clone path
+        let mut legacy: Vec<TextLabel> = Vec::new();
+        for (idx, lbl) in static_labels.iter().enumerate() {
+            if !raw_ranges.iter().any(|r| r.contains(&idx)) {
+                legacy.push(lbl.clone());
+            }
+        }
+        legacy.extend(dyn_labels.iter().cloned());
+
+        // New O(R log R + L) zero-clone cursor path
+        let cursor_texts: Vec<&str> = filter_unskipped_labels(&static_labels, &merged)
+            .chain(dyn_labels.iter())
+            .map(|l| l.text.as_str())
+            .collect();
+        let legacy_texts: Vec<&str> = legacy.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(cursor_texts, legacy_texts);
+
+        // Pixel-exact RGBA and BGRA compositing parity
+        let (w, h, dpi) = (160u32, 100u32, 96.0);
+        for bgra in [false, true] {
+            let mut px_legacy = vec![255u8; (w * h * 4) as usize];
+            let mut px_cursor = vec![255u8; (w * h * 4) as usize];
+            let iter = filter_unskipped_labels(&static_labels, &merged).chain(dyn_labels.iter());
+            if bgra {
+                text::composite_labels_bgra_with_family(&mut px_legacy, w, h, &legacy, dpi, "")
+                    .unwrap();
+                text::composite_labels_bgra_iter_with_family(&mut px_cursor, w, h, iter, dpi, "")
+                    .unwrap();
+            } else {
+                text::composite_labels_with_family(&mut px_legacy, w, h, &legacy, dpi, "").unwrap();
+                text::composite_labels_iter_with_family(&mut px_cursor, w, h, iter, dpi, "")
+                    .unwrap();
+            }
+            assert_eq!(
+                px_cursor, px_legacy,
+                "zero-clone cursor compositing must match legacy slice path pixel-for-pixel (bgra={bgra})"
+            );
+        }
+    }
 
     #[test]
     fn globe3d_interactive_distance_does_not_snap_in_2_5_to_2_7_range() {

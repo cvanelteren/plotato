@@ -1114,6 +1114,62 @@ pub fn composite_labels_bgra_with_family(
     )
 }
 
+/// Composite positioned TrueType labels from an iterator onto an RGBA8 pixel buffer using `font_family`.
+#[cfg(feature = "wgpu")]
+pub(crate) fn composite_labels_iter_with_family<'a, I>(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: I,
+    dpi: f64,
+    font_family: &str,
+) -> Result<(), WgpuError>
+where
+    I: IntoIterator<Item = &'a TextLabel>,
+{
+    composite_labels_with_order_iter(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        false,
+        font_family,
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
+}
+
+/// Composite positioned TrueType labels from an iterator onto a BGRA8 pixel buffer using `font_family`.
+#[cfg(feature = "wgpu")]
+pub(crate) fn composite_labels_bgra_iter_with_family<'a, I>(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: I,
+    dpi: f64,
+    font_family: &str,
+) -> Result<(), WgpuError>
+where
+    I: IntoIterator<Item = &'a TextLabel>,
+{
+    composite_labels_with_order_iter(
+        pixels,
+        width,
+        height,
+        labels,
+        dpi,
+        true,
+        font_family,
+        BlendTarget {
+            premul: false,
+            clip_mask: None,
+        },
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn composite_labels_with_order(
     pixels: &mut [u8],
@@ -1125,7 +1181,34 @@ fn composite_labels_with_order(
     font_family: &str,
     target: BlendTarget<'_>,
 ) -> Result<(), WgpuError> {
-    if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
+    composite_labels_with_order_iter(
+        pixels,
+        width,
+        height,
+        labels.iter(),
+        dpi,
+        bgra,
+        font_family,
+        target,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn composite_labels_with_order_iter<'a, I>(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: I,
+    dpi: f64,
+    bgra: bool,
+    font_family: &str,
+    target: BlendTarget<'_>,
+) -> Result<(), WgpuError>
+where
+    I: IntoIterator<Item = &'a TextLabel>,
+{
+    let mut labels = labels.into_iter().peekable();
+    if labels.peek().is_none() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
         return Ok(());
     }
     let font_gen = plotato_style::font_registry_generation();

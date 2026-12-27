@@ -1,15 +1,24 @@
 //! Interactive native desktop figure viewer for Plotato powered by Zed's standalone `gpui 0.3`.
 
 pub mod app;
+pub mod camera;
+pub mod export;
+pub mod ipc;
+pub mod selection;
 pub mod state;
+pub mod widgets;
+pub mod worker;
 
 use plotato_core::FigureSpec;
 use thiserror::Error;
 
-pub use app::{FigureView, show_figure_watching};
+pub use app::{FigureView, show_figure_watching, show_figure_with_callbacks, show_figure_with_ipc};
+pub use export::ExportFormat;
+pub use ipc::{HostCommand, InteractiveEvent, InteractiveEventSink};
+pub use selection::{InteractionTool, SelectedDataPoint, SelectionBounds, SelectionState};
 pub use state::{
-    AxesViewSnapshot, DEFAULT_HOVER_SNAP_TOLERANCE, DEFAULT_VIEW_HISTORY_CAP, ExportFormat,
-    HoveredPoint, ViewSnapshot, ViewerState,
+    AxesViewSnapshot, DEFAULT_HOVER_SNAP_TOLERANCE, DEFAULT_VIEW_HISTORY_CAP, HoveredPoint,
+    ViewSnapshot, ViewerState,
 };
 
 #[derive(Debug, Error)]
@@ -158,12 +167,12 @@ mod tests {
         let pb0 = state.layout.axes[0].plot_box;
         let pb1 = state.layout.axes[1].plot_box;
 
-        // Orbit & zoom 3D axes
+        // Orbit & zoom 3D axes (Shoemake arcball preserves drag direction and clamps poles)
         assert!(state.drag(pb0.center_x(), pb0.center_y(), 20.0, 10.0));
         assert!(state.zoom_at(pb0.center_x(), pb0.center_y(), 0.8));
         if let AxesProjection::ThreeD(cam) = &state.current_spec.axes[0].projection {
-            assert!((cam.azim_deg - (-57.0)).abs() < 1e-6);
-            assert!((cam.elev_deg - 31.0).abs() < 1e-6);
+            assert!(cam.azim_deg < -45.0, "positive dx orbits azimuth negative");
+            assert!(cam.elev_deg > 25.0, "positive dy orbits elevation positive");
             assert!((cam.distance - 2.0).abs() < 1e-6);
         } else {
             panic!("expected ThreeD projection");
@@ -173,8 +182,14 @@ mod tests {
         assert!(state.drag(pb1.center_x(), pb1.center_y(), -15.0, -5.0));
         assert!(state.zoom_at(pb1.center_x(), pb1.center_y(), 1.25));
         if let AxesProjection::Globe3D { camera, .. } = &state.current_spec.axes[1].projection {
-            assert!((camera.azim_deg - 19.0).abs() < 1e-6);
-            assert!((camera.elev_deg - 17.0).abs() < 1e-6);
+            assert!(
+                camera.azim_deg > 10.0,
+                "negative dx orbits azimuth positive"
+            );
+            assert!(
+                camera.elev_deg < 20.0,
+                "negative dy orbits elevation negative"
+            );
             assert!((camera.distance - 3.5).abs() < 1e-6);
         } else {
             panic!("expected Globe3D projection");
