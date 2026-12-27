@@ -1,20 +1,40 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { SHOWCASE_ITEMS } from "../data/showcase";
+import { FEATURED_SHOWCASE, SHOWCASE_ITEMS } from "../data/showcase";
 import { withBase } from "../lib/url";
 ---
 
 <BaseLayout
   title="Showcase"
   seoTitle="Showcase | Plotato"
-  description="Twelve publication-grade scientific figures rendered natively at 240 DPI by Plotato across complexity science, climate, astrophysics, geology, cartography, biosciences, chemistry, dynamics, RF engineering, networks, statistics, and datashader density."
-  ogImage="/images/showcase/complexity-science.png"
-  ogImageAlt="Scientific figure showcase rendered natively in Rust by Plotato"
+  description="Publication-grade scientific figures rendered natively at 240 DPI by Plotato, featuring the Symmetry, Geometry & Chaos 2.78M-point poster alongside twelve field plates across complexity science, climate, astrophysics, geology, cartography, biosciences, chemistry, dynamics, RF engineering, networks, statistics, and datashader density."
+  ogImage={FEATURED_SHOWCASE.image}
+  ogImageAlt={FEATURED_SHOWCASE.alt}
   keywords="plotato showcase, scientific plotting gallery, rust plotting examples, matplotlib alternative gallery, ultraplot showcase"
   tone="start"
 >
   <main class="plt-showcase-page">
     <h1 class="plt-showcase-heading">Showcase</h1>
+
+    <a
+      href={withBase(`/showcase/${FEATURED_SHOWCASE.slug}`)}
+      class="plt-showcase-feature"
+      aria-label={`${FEATURED_SHOWCASE.title} - view Python code`}
+    >
+      <img
+        src={withBase(FEATURED_SHOWCASE.image)}
+        alt={FEATURED_SHOWCASE.alt}
+        width={FEATURED_SHOWCASE.dimensions[0]}
+        height={FEATURED_SHOWCASE.dimensions[1]}
+        loading="eager"
+        decoding="async"
+        class="plt-showcase-feature-img"
+      />
+      <span class="plt-showcase-feature-caption">
+        <span class="plt-showcase-feature-title">{FEATURED_SHOWCASE.title}</span>
+        <span class="plt-showcase-feature-cta">Code &rarr;</span>
+      </span>
+    </a>
 
     <section class="plt-showcase-wall" aria-label="Plotato scientific figure gallery">
       {
@@ -62,6 +82,66 @@ import { withBase } from "../lib/url";
     letter-spacing: -0.02em;
     line-height: 1.1;
     color: var(--ink);
+  }
+
+  .plt-showcase-feature {
+    display: block;
+    margin-bottom: 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    overflow: hidden;
+    text-decoration: none;
+    transition:
+      transform 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .plt-showcase-feature:hover,
+  .plt-showcase-feature:focus-visible {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .plt-showcase-feature:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .plt-showcase-feature-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--bg);
+  }
+
+  .plt-showcase-feature-caption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg);
+  }
+
+  .plt-showcase-feature-title {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    min-width: 0;
+  }
+
+  .plt-showcase-feature-cta {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--accent);
+    flex-shrink: 0;
   }
 
   .plt-showcase-wall {
@@ -183,11 +263,14 @@ import { withBase } from "../lib/url";
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .plt-showcase-feature,
     .plt-wall-tile,
     .plt-wall-whisper {
       transition: none;
     }
 
+    .plt-showcase-feature:hover,
+    .plt-showcase-feature:focus-visible,
     .plt-wall-tile:hover,
     .plt-wall-tile:focus-visible {
       transform: none;

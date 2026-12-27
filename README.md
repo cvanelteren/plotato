@@ -15,8 +15,8 @@
 </div>
 
 <p align="center">
-  <a href="https://plotato.readthedocs.io/en/latest/plot-types">
-    <img src="website/assets/readme_showcase.svg" width="900" alt="Plotato native vector showcase: WCS sky map, curved quiver, network graph, Robinson projection, filled contours, and ternary simplex" />
+  <a href="https://plotato.readthedocs.io/en/latest/showcase/symmetry-geometry-chaos">
+    <img src="website/public/images/showcase/symmetry-geometry-chaos.png" width="900" alt="Symmetry, Geometry and Chaos: five-panel scientific poster with 2.78 million points rendered natively in Plotato" />
   </a>
 </p>
 
