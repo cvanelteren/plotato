@@ -28,6 +28,41 @@ function parseJsonResult(raw) {
   return raw;
 }
 
+const SUPPORTED_EVENTS = new Set([
+  "click",
+  "hover",
+  "hoverOut",
+  "dragStart",
+  "drag",
+  "dragEnd",
+  "brush",
+]);
+
+function isJsonPatchInput(input) {
+  if (Array.isArray(input)) return true;
+  if (typeof input === "string") {
+    return input.trimStart().startsWith("[");
+  }
+  return false;
+}
+
+function sameMark(a, b) {
+  return !!(
+    a &&
+    b &&
+    a.axes_id === b.axes_id &&
+    a.series_index === b.series_index &&
+    a.point_index === b.point_index
+  );
+}
+
+function nowMs() {
+  if (typeof globalThis.performance !== "undefined" && typeof globalThis.performance.now === "function") {
+    return globalThis.performance.now();
+  }
+  return Date.now();
+}
+
 /**
  * Convert an RGBA8 buffer from `datashade_scatter` into an `ImageData` (in browsers)
  * or an `ImageData`-compatible object (in headless Node environments).
@@ -75,6 +110,9 @@ export class PlotatoCanvas {
     this._interactiveDom = options.interactiveDom !== false;
     this._dragMode = options.dragMode === "pan" ? "pan" : "brush";
     this._callbacks = { ...callbacks };
+    this._listeners = new Map();
+    this._hoveredMark = null;
+    this._activeTransition = null;
     this._disposers = [];
     this._disposed = false;
     this._lastSvg = "";
@@ -167,6 +205,76 @@ export class PlotatoCanvas {
     };
   }
 
+  _hasListeners(eventName) {
+    const set = this._listeners.get(eventName);
+    return !!(set && set.size > 0);
+  }
+
+  _hasDragListeners() {
+    return (
+      this._hasListeners("dragStart") ||
+      this._hasListeners("drag") ||
+      this._hasListeners("dragEnd")
+    );
+  }
+
+  _emitEvent(eventName, payload) {
+    const set = this._listeners.get(eventName);
+    if (!set || set.size === 0) return;
+    for (const handler of Array.from(set)) {
+      handler(payload);
+    }
+  }
+
+  _formatMarkEvent(markHit, rawEvent = null) {
+    return {
+      hit: markHit,
+      axesId: markHit.axes_id,
+      seriesIndex: markHit.series_index,
+      seriesLabel: markHit.series_label ?? null,
+      seriesKind: markHit.series_kind,
+      pointIndex: markHit.point_index,
+      x: markHit.data_x,
+      y: markHit.data_y,
+      screenX: markHit.screen_x,
+      screenY: markHit.screen_y,
+      distancePx: markHit.distance_px,
+      value: markHit.value ?? null,
+      rawEvent,
+    };
+  }
+
+  _formatHoverOutEvent(prevHit, rawEvent = null) {
+    return {
+      previousHit: prevHit,
+      hit: null,
+      axesId: prevHit.axes_id,
+      seriesIndex: prevHit.series_index,
+      seriesLabel: prevHit.series_label ?? null,
+      seriesKind: prevHit.series_kind,
+      pointIndex: prevHit.point_index,
+      x: prevHit.data_x,
+      y: prevHit.data_y,
+      screenX: prevHit.screen_x,
+      screenY: prevHit.screen_y,
+      rawEvent,
+    };
+  }
+
+  _emitBrushEvent(selection, rawEvent = null) {
+    if (!selection || selection.mode !== "box" || !selection.data_bounds) return;
+    const b = selection.data_bounds;
+    this._emitEvent("brush", {
+      axesId: selection.axes_id,
+      x0: b.xmin,
+      x1: b.xmax,
+      y0: b.ymin,
+      y1: b.ymax,
+      selection,
+      rawEvent,
+    });
+  }
+
   _attachDomListeners() {
     if (
       typeof this.container.addEventListener !== "function" ||
@@ -176,11 +284,47 @@ export class PlotatoCanvas {
     }
 
     let dragStart = null;
+    let markDrag = null;
 
     const onPointerDown = (ev) => {
       if (this._disposed) return;
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
       const pt = this._clientToSvgPt(ev.clientX, ev.clientY);
+      if (this._hasDragListeners() && !ev.shiftKey) {
+        const markHit = this.hitTestMark(pt.x, pt.y);
+        if (markHit) {
+          const dataCoords = this.screenToData(markHit.axes_id, pt.x, pt.y) ?? [
+            markHit.data_x,
+            markHit.data_y,
+          ];
+          markDrag = {
+            hit: markHit,
+            axesId: markHit.axes_id,
+            startX: dataCoords[0],
+            startY: dataCoords[1],
+            lastX: dataCoords[0],
+            lastY: dataCoords[1],
+          };
+          this._emitEvent("dragStart", {
+            hit: markHit,
+            axesId: markHit.axes_id,
+            seriesIndex: markHit.series_index,
+            seriesLabel: markHit.series_label ?? null,
+            seriesKind: markHit.series_kind,
+            pointIndex: markHit.point_index,
+            startX: markDrag.startX,
+            startY: markDrag.startY,
+            x: markDrag.startX,
+            y: markDrag.startY,
+            dx: 0,
+            dy: 0,
+            screenX: pt.x,
+            screenY: pt.y,
+            rawEvent: ev,
+          });
+          return;
+        }
+      }
       const hit = this.hitTest(pt.x, pt.y);
       dragStart = {
         x: pt.x,
@@ -194,6 +338,31 @@ export class PlotatoCanvas {
     const onPointerMove = (ev) => {
       if (this._disposed) return;
       const pt = this._clientToSvgPt(ev.clientX, ev.clientY);
+      if (markDrag) {
+        const coords = this.screenToData(markDrag.axesId, pt.x, pt.y);
+        const curX = coords ? coords[0] : markDrag.lastX;
+        const curY = coords ? coords[1] : markDrag.lastY;
+        markDrag.lastX = curX;
+        markDrag.lastY = curY;
+        this._emitEvent("drag", {
+          hit: markDrag.hit,
+          axesId: markDrag.axesId,
+          seriesIndex: markDrag.hit.series_index,
+          seriesLabel: markDrag.hit.series_label ?? null,
+          seriesKind: markDrag.hit.series_kind,
+          pointIndex: markDrag.hit.point_index,
+          startX: markDrag.startX,
+          startY: markDrag.startY,
+          x: curX,
+          y: curY,
+          dx: curX - markDrag.startX,
+          dy: curY - markDrag.startY,
+          screenX: pt.x,
+          screenY: pt.y,
+          rawEvent: ev,
+        });
+        return;
+      }
       if (dragStart) {
         if (Math.hypot(pt.x - dragStart.x, pt.y - dragStart.y) >= 3) {
           dragStart.moved = true;
@@ -201,22 +370,78 @@ export class PlotatoCanvas {
         return;
       }
       this.hover(pt.x, pt.y);
+      if (this._hasListeners("hover") || this._hasListeners("hoverOut")) {
+        const markHit = this.hitTestMark(pt.x, pt.y);
+        if (markHit) {
+          if (this._hoveredMark && !sameMark(this._hoveredMark, markHit)) {
+            this._emitEvent("hoverOut", this._formatHoverOutEvent(this._hoveredMark, ev));
+          }
+          this._hoveredMark = markHit;
+          this._emitEvent("hover", this._formatMarkEvent(markHit, ev));
+        } else if (this._hoveredMark) {
+          const prev = this._hoveredMark;
+          this._hoveredMark = null;
+          this._emitEvent("hoverOut", this._formatHoverOutEvent(prev, ev));
+        }
+      }
     };
 
     const onPointerUp = (ev) => {
-      if (this._disposed || !dragStart) return;
+      if (this._disposed) return;
+      const pt = this._clientToSvgPt(ev.clientX, ev.clientY);
+      if (markDrag) {
+        const active = markDrag;
+        markDrag = null;
+        const coords = this.screenToData(active.axesId, pt.x, pt.y);
+        const curX = coords ? coords[0] : active.lastX;
+        const curY = coords ? coords[1] : active.lastY;
+        this._emitEvent("dragEnd", {
+          hit: active.hit,
+          axesId: active.axesId,
+          seriesIndex: active.hit.series_index,
+          seriesLabel: active.hit.series_label ?? null,
+          seriesKind: active.hit.series_kind,
+          pointIndex: active.hit.point_index,
+          startX: active.startX,
+          startY: active.startY,
+          x: curX,
+          y: curY,
+          dx: curX - active.startX,
+          dy: curY - active.startY,
+          screenX: pt.x,
+          screenY: pt.y,
+          rawEvent: ev,
+        });
+        return;
+      }
+      if (!dragStart) return;
       const start = dragStart;
       dragStart = null;
-      const pt = this._clientToSvgPt(ev.clientX, ev.clientY);
       if (!start.moved) {
         this.click(pt.x, pt.y);
+        if (this._hasListeners("click")) {
+          const markHit = this.hitTestMark(pt.x, pt.y);
+          if (markHit) {
+            this._emitEvent("click", this._formatMarkEvent(markHit, ev));
+          }
+        }
         return;
       }
       const useBrush = this._dragMode === "brush" || start.shiftKey;
       if (useBrush) {
-        this.selectBox(start.x, start.y, pt.x, pt.y);
+        const sel = this._selectBoxInternal(start.x, start.y, pt.x, pt.y, ev);
+        void sel;
       } else {
         this.pan(start.axesId, pt.x - start.x, pt.y - start.y);
+      }
+    };
+
+    const onPointerLeave = (ev) => {
+      if (this._disposed) return;
+      if (this._hoveredMark) {
+        const prev = this._hoveredMark;
+        this._hoveredMark = null;
+        this._emitEvent("hoverOut", this._formatHoverOutEvent(prev, ev));
       }
     };
 
@@ -240,6 +465,7 @@ export class PlotatoCanvas {
       ["pointerdown", onPointerDown, false],
       ["pointermove", onPointerMove, false],
       ["pointerup", onPointerUp, false],
+      ["pointerleave", onPointerLeave, false],
       ["wheel", onWheel, { passive: false }],
       ["dblclick", onDblClick, false],
     ];
@@ -266,6 +492,7 @@ export class PlotatoCanvas {
   /** Apply an RFC 6902 JSON Patch document incrementally and update the rendered container. */
   applyPatch(patch) {
     this._assertAlive();
+    this.cancelTransition();
     const patchJson = normalizePatchJson(patch);
     let update;
     if (typeof this.figure.apply_patch_detailed === "function") {
@@ -292,6 +519,281 @@ export class PlotatoCanvas {
       this._writeMarkup(update.svg);
     }
     return update;
+  }
+
+  /** Ergonomic alias for `applyPatch(patch)`. */
+  patch(patch) {
+    return this.applyPatch(patch);
+  }
+
+  /**
+   * Smoothly transition the figure to a target `FigureSpec` or RFC 6902 JSON Patch.
+   *
+   * Returns a cancellable `TransitionHandle` with `{ cancel(), step(elapsedMs), isActive(), finished }`.
+   */
+  transitionTo(
+    targetSpecOrPatch,
+    { durationMs = 450, easing = "cubicInOut", onFrame, onComplete, manual = false } = {}
+  ) {
+    this._assertAlive();
+    if (this._activeTransition) {
+      this._activeTransition.cancel();
+    }
+
+    if (isJsonPatchInput(targetSpecOrPatch)) {
+      const patchJson = normalizePatchJson(targetSpecOrPatch);
+      this.figure.begin_transition_patch(patchJson, durationMs, easing);
+    } else {
+      const specJson = normalizeSpecJson(targetSpecOrPatch);
+      this.figure.begin_transition_spec(specJson, durationMs, easing);
+    }
+
+    let settled = false;
+    let cancelled = false;
+    let rafId = null;
+    let timerId = null;
+    let lastFrame = null;
+    let resolveFinished;
+
+    const finished = new Promise((resolve) => {
+      resolveFinished = resolve;
+    });
+
+    const clearScheduled = () => {
+      if (rafId !== null && typeof globalThis.cancelAnimationFrame === "function") {
+        globalThis.cancelAnimationFrame(rafId);
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+      rafId = null;
+      timerId = null;
+    };
+
+    const runStep = (elapsedMs, fromAutoLoop = false) => {
+      if (settled || this._disposed) {
+        return lastFrame;
+      }
+      if (!fromAutoLoop) {
+        clearScheduled();
+      }
+      const frame = parseJsonResult(this.figure.step_transition(elapsedMs));
+      lastFrame = frame;
+      if (frame && typeof frame.svg === "string") {
+        this._lastSvg = frame.svg;
+        if (frame.figure_width_pt > 0 && frame.figure_height_pt > 0) {
+          this._figureSizePt = {
+            width: frame.figure_width_pt,
+            height: frame.figure_height_pt,
+          };
+        }
+        this._writeMarkup(
+          this._renderMode === "embed" ? this.figure.render_embed_html() : frame.svg
+        );
+      }
+      if (typeof onFrame === "function") {
+        onFrame(frame);
+      }
+      if (frame && frame.done) {
+        clearScheduled();
+        settled = true;
+        if (this._activeTransition === handle) {
+          this._activeTransition = null;
+        }
+        if (typeof onComplete === "function") {
+          onComplete(frame);
+        }
+        resolveFinished(frame);
+      }
+      return frame;
+    };
+
+    const cancel = () => {
+      if (settled) return;
+      clearScheduled();
+      settled = true;
+      cancelled = true;
+      if (!this._disposed && typeof this.figure.cancel_transition === "function") {
+        this.figure.cancel_transition();
+      }
+      if (this._activeTransition === handle) {
+        this._activeTransition = null;
+      }
+      const cancelFrame = {
+        svg: lastFrame?.svg ?? this._lastSvg,
+        progress: lastFrame?.progress ?? 0,
+        eased_progress: lastFrame?.eased_progress ?? 0,
+        done: false,
+        cancelled: true,
+        state: "cancelled",
+        figure_width_pt: this._figureSizePt.width,
+        figure_height_pt: this._figureSizePt.height,
+      };
+      resolveFinished(cancelFrame);
+    };
+
+    const handle = {
+      cancel,
+      step: (elapsedMs) => runStep(elapsedMs, false),
+      isActive: () => !settled && !cancelled,
+      finished,
+    };
+
+    this._activeTransition = handle;
+
+    if (durationMs <= 0) {
+      runStep(0, true);
+      return handle;
+    }
+
+    if (!manual) {
+      const startTime = nowMs();
+      const scheduleNext = () => {
+        if (settled || this._disposed) return;
+        if (typeof globalThis.requestAnimationFrame === "function") {
+          rafId = globalThis.requestAnimationFrame((ts) => {
+            rafId = null;
+            const elapsed = Math.max(0, (typeof ts === "number" ? ts : nowMs()) - startTime);
+            const frame = runStep(elapsed, true);
+            if (!settled && frame && !frame.done) {
+              scheduleNext();
+            }
+          });
+        } else {
+          timerId = setTimeout(() => {
+            timerId = null;
+            const elapsed = Math.max(0, nowMs() - startTime);
+            const frame = runStep(elapsed, true);
+            if (!settled && frame && !frame.done) {
+              scheduleNext();
+            }
+          }, 16);
+          if (timerId && typeof timerId.unref === "function") {
+            timerId.unref();
+          }
+        }
+      };
+      scheduleNext();
+    }
+
+    return handle;
+  }
+
+  /**
+   * Deterministically step the active transition to `elapsedMs` (useful in Node/headless tests).
+   */
+  stepTransition(elapsedMs) {
+    this._assertAlive();
+    if (this._activeTransition) {
+      return this._activeTransition.step(elapsedMs);
+    }
+    const frame = parseJsonResult(this.figure.step_transition(elapsedMs));
+    if (frame && typeof frame.svg === "string") {
+      this._lastSvg = frame.svg;
+      this._writeMarkup(
+        this._renderMode === "embed" ? this.figure.render_embed_html() : frame.svg
+      );
+    }
+    return frame;
+  }
+
+  /** Cancel any active transition. */
+  cancelTransition() {
+    if (this._activeTransition) {
+      this._activeTransition.cancel();
+    } else if (!this._disposed && typeof this.figure.cancel_transition === "function") {
+      this.figure.cancel_transition();
+    }
+  }
+
+  /** Return `true` while a keyframe transition is running. */
+  isTransitioning() {
+    this._assertAlive();
+    if (this._activeTransition && this._activeTransition.isActive()) {
+      return true;
+    }
+    if (typeof this.figure.is_transitioning === "function") {
+      return !!this.figure.is_transitioning();
+    }
+    return false;
+  }
+
+  /**
+   * Subscribe to a D3-style mark interaction event (`"click"`, `"hover"`, `"hoverOut"`,
+   * `"dragStart"`, `"drag"`, `"dragEnd"`, `"brush"`). Returns an unsubscribe function.
+   */
+  on(eventName, handler) {
+    this._assertAlive();
+    if (!SUPPORTED_EVENTS.has(eventName)) {
+      throw new TypeError(
+        `Unsupported Plotato event "${eventName}"; expected one of ${Array.from(SUPPORTED_EVENTS).join(", ")}`
+      );
+    }
+    if (typeof handler !== "function") {
+      throw new TypeError("Event handler must be a function");
+    }
+    let set = this._listeners.get(eventName);
+    if (!set) {
+      set = new Set();
+      this._listeners.set(eventName, set);
+    }
+    set.add(handler);
+    return () => this.off(eventName, handler);
+  }
+
+  /** Unsubscribe a handler from a mark interaction event (or all handlers for `eventName`). */
+  off(eventName, handler) {
+    const set = this._listeners.get(eventName);
+    if (!set) return;
+    if (typeof handler === "function") {
+      set.delete(handler);
+    } else {
+      set.clear();
+    }
+  }
+
+  /** Map SVG screen coordinates `(px, py)` on `axesId` into data space `[x, y] | null`. */
+  screenToData(axesId, px, py) {
+    this._assertAlive();
+    if (typeof this.figure.screen_to_data === "function") {
+      return parseJsonResult(this.figure.screen_to_data(axesId, px, py));
+    }
+    const hit = this.hitTest(px, py);
+    return hit ? [hit.data_x, hit.data_y] : null;
+  }
+
+  /** Map data coordinates `(x, y)` on `axesId` into SVG screen coordinates `[px, py] | null`. */
+  dataToScreen(axesId, x, y) {
+    this._assertAlive();
+    if (typeof this.figure.data_to_screen === "function") {
+      return parseJsonResult(this.figure.data_to_screen(axesId, x, y));
+    }
+    return null;
+  }
+
+  /** Nearest-mark geometric hit-test at SVG coordinates `(px, py)` within `radiusPx`. */
+  hitTestMark(px, py, radiusPx) {
+    this._assertAlive();
+    if (typeof this.figure.hit_test_mark === "function") {
+      return parseJsonResult(
+        this.figure.hit_test_mark(px, py, typeof radiusPx === "number" ? radiusPx : null)
+      );
+    }
+    const hit = this.hitTest(px, py, radiusPx);
+    if (!hit || !hit.snapped) return null;
+    return {
+      axes_id: hit.axes_id,
+      series_index: hit.series_idx ?? 0,
+      series_label: hit.label ?? undefined,
+      series_kind: "scatter",
+      point_index: hit.point_idx ?? 0,
+      data_x: hit.data_x,
+      data_y: hit.data_y,
+      screen_x: hit.svg_x,
+      screen_y: hit.svg_y,
+      distance_px: hit.distance_pt ?? 0,
+      value: hit.data_y,
+    };
   }
 
   /** Run client-side Datashader 2D density binning into an RGBA8 buffer. */
@@ -360,16 +862,24 @@ export class PlotatoCanvas {
     return parseJsonResult(this.figure.click(x, y));
   }
 
-  /** Perform rectangular brush selection in SVG point coordinates and notify `onBrush`. */
-  selectBox(x0, y0, x1, y1) {
-    this._assertAlive();
-    return parseJsonResult(this.figure.select_box(x0, y0, x1, y1));
+  _selectBoxInternal(x0, y0, x1, y1, rawEvent = null) {
+    const sel = parseJsonResult(this.figure.select_box(x0, y0, x1, y1));
+    this._emitBrushEvent(sel, rawEvent);
+    return sel;
   }
 
-  /** Perform rectangular brush selection in data coordinates on `axesId` and notify `onBrush`. */
+  /** Perform rectangular brush selection in SVG point coordinates and notify `onBrush` / `"brush"`. */
+  selectBox(x0, y0, x1, y1) {
+    this._assertAlive();
+    return this._selectBoxInternal(x0, y0, x1, y1, null);
+  }
+
+  /** Perform rectangular brush selection in data coordinates on `axesId` and notify `onBrush` / `"brush"`. */
   selectBoxData(axesId, xmin, xmax, ymin, ymax) {
     this._assertAlive();
-    return parseJsonResult(this.figure.select_box_data(axesId, xmin, xmax, ymin, ymax));
+    const sel = parseJsonResult(this.figure.select_box_data(axesId, xmin, xmax, ymin, ymax));
+    this._emitBrushEvent(sel, null);
+    return sel;
   }
 
   /** Clear active brush selection and notify `onBrush`. */
@@ -499,7 +1009,10 @@ export class PlotatoCanvas {
   /** Release DOM listeners and free the underlying WebAssembly figure handle. */
   dispose() {
     if (this._disposed) return;
+    this.cancelTransition();
     this._disposed = true;
+    this._hoveredMark = null;
+    this._listeners.clear();
     for (const fn of this._disposers) {
       try {
         fn();

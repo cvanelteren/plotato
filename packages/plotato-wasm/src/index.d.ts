@@ -137,6 +137,119 @@ export interface DatashadeResult {
   toImageData(): ImageData | ImageDataLike;
 }
 
+export type EasingName = "linear" | "quadOut" | "cubicInOut" | "expOut" | "spring" | string;
+
+export interface TransitionFrame {
+  svg: string;
+  progress: number;
+  eased_progress: number;
+  done: boolean;
+  cancelled?: boolean;
+  state: "running" | "completed" | "idle" | "cancelled" | string;
+  figure_width_pt: number;
+  figure_height_pt: number;
+}
+
+export interface TransitionOptions {
+  durationMs?: number;
+  easing?: EasingName;
+  onFrame?: (frame: TransitionFrame) => void;
+  onComplete?: (frame: TransitionFrame) => void;
+  manual?: boolean;
+}
+
+export interface TransitionHandle {
+  cancel(): void;
+  step(elapsedMs: number): TransitionFrame;
+  isActive(): boolean;
+  readonly finished: Promise<TransitionFrame>;
+}
+
+export interface MarkHit {
+  axes_id: number;
+  series_index: number;
+  series_label?: string;
+  series_kind: string;
+  point_index: number;
+  data_x: number;
+  data_y: number;
+  screen_x: number;
+  screen_y: number;
+  distance_px: number;
+  value?: number;
+}
+
+export interface MarkEventPayload {
+  hit: MarkHit;
+  axesId: number;
+  seriesIndex: number;
+  seriesLabel: string | null;
+  seriesKind: string;
+  pointIndex: number;
+  x: number;
+  y: number;
+  screenX: number;
+  screenY: number;
+  distancePx: number;
+  value: number | null;
+  rawEvent: unknown;
+}
+
+export interface HoverOutEventPayload {
+  previousHit: MarkHit;
+  hit: null;
+  axesId: number;
+  seriesIndex: number;
+  seriesLabel: string | null;
+  seriesKind: string;
+  pointIndex: number;
+  x: number;
+  y: number;
+  screenX: number;
+  screenY: number;
+  rawEvent: unknown;
+}
+
+export interface MarkDragEventPayload {
+  hit: MarkHit;
+  axesId: number;
+  seriesIndex: number;
+  seriesLabel: string | null;
+  seriesKind: string;
+  pointIndex: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  screenX: number;
+  screenY: number;
+  rawEvent: unknown;
+}
+
+export interface BrushRectEventPayload {
+  axesId: number | null;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  selection: BrushSelection;
+  rawEvent: unknown;
+}
+
+export interface PlotatoEventMap {
+  click: MarkEventPayload;
+  hover: MarkEventPayload;
+  hoverOut: HoverOutEventPayload;
+  dragStart: MarkDragEventPayload;
+  drag: MarkDragEventPayload;
+  dragEnd: MarkDragEventPayload;
+  brush: BrushRectEventPayload;
+}
+
+export type PlotatoEventName = keyof PlotatoEventMap;
+
 export interface PlotatoCallbacks {
   onBrush?: (selection: BrushSelection) => void;
   onHover?: (hit: HitTestResult | null) => void;
@@ -152,6 +265,14 @@ export interface WasmFigureInstance {
   render_interactive_html(): string;
   apply_patch(patch_json: string): string;
   apply_patch_detailed(patch_json: string): string;
+  begin_transition_spec?(target_spec_json: string, duration_ms: number, easing: string): void;
+  begin_transition_patch?(patch_json: string, duration_ms: number, easing: string): void;
+  step_transition?(elapsed_ms: number): string;
+  cancel_transition?(): void;
+  is_transitioning?(): boolean;
+  screen_to_data?(axes_id: number, px: number, py: number): string;
+  data_to_screen?(axes_id: number, x: number, y: number): string;
+  hit_test_mark?(px: number, py: number, radius_px?: number | null): string;
   hit_test(x: number, y: number): string;
   hit_test_with_radius(x: number, y: number, max_dist_pt: number): string;
   hover(x: number, y: number): string;
@@ -246,6 +367,25 @@ export class PlotatoCanvas {
 
   render(): string;
   applyPatch(patch: JsonPatchOperation[] | string): PatchUpdate;
+  patch(patch: JsonPatchOperation[] | string): PatchUpdate;
+  transitionTo(
+    targetSpecOrPatch: FigureSpecInput | JsonPatchOperation[],
+    options?: TransitionOptions
+  ): TransitionHandle;
+  stepTransition(elapsedMs: number): TransitionFrame;
+  cancelTransition(): void;
+  isTransitioning(): boolean;
+  on<K extends PlotatoEventName>(
+    eventName: K,
+    handler: (event: PlotatoEventMap[K]) => void
+  ): () => void;
+  off<K extends PlotatoEventName>(
+    eventName: K,
+    handler?: (event: PlotatoEventMap[K]) => void
+  ): void;
+  screenToData(axesId: number, px: number, py: number): [number, number] | null;
+  dataToScreen(axesId: number, x: number, y: number): [number, number] | null;
+  hitTestMark(px: number, py: number, radiusPx?: number): MarkHit | null;
   datashadeScatter(
     xs: Float64Array | readonly number[],
     ys: Float64Array | readonly number[],
