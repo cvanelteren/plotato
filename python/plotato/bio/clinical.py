@@ -57,7 +57,34 @@ RamachandranClass = Literal["favored", "allowed", "outlier"]
 
 
 class WaterfallResult(TypedDict):
-    """Layout and response-rate summary returned by :func:`waterfall`."""
+    """Layout and response-rate summary dictionary returned by :func:`waterfall`.
+
+    Attributes
+    ----------
+    sorted_indices : list of int
+        Original patient indices ordered as displayed from left to right.
+    cr_count : int
+        Number of patients classified as Complete Response (CR).
+    pr_count : int
+        Number of patients classified as Partial Response (PR).
+    sd_count : int
+        Number of patients classified as Stable Disease (SD).
+    pd_count : int
+        Number of patients classified as Progressive Disease (PD).
+    orr_pct : float
+        Objective response rate percentage ``100 * (CR + PR) / N``.
+    dcr_pct : float
+        Disease control rate percentage ``100 * (CR + PR + SD) / N``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> changes = np.array([45.0, 24.0, 8.0, -12.0, -35.0, -62.0, -100.0])
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.waterfall(ax, changes)
+    >>> assert res["orr_pct"] > 0.0 and len(res["sorted_indices"]) == 7
+    """
 
     sorted_indices: list[int]
     cr_count: int
@@ -69,7 +96,26 @@ class WaterfallResult(TypedDict):
 
 
 class SwimmerEventDict(TypedDict, total=False):
-    """Dictionary representation of a clinical milestone on a swimmer lane."""
+    """Dictionary representation of a clinical milestone on a swimmer lane.
+
+    Attributes
+    ----------
+    time : float
+        Elapsed time along the patient's lane at which the milestone occurred.
+    kind : str
+        Event category determining marker shape/color (for example ``'CR'``,
+        ``'PR'``, ``'PD'``, ``'response'``, or ``'ae'``).
+    label : str or None
+        Optional short text label rendered beside the milestone marker.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> events = {"P1": [{"time": 3.5, "kind": "PR", "label": "PR"}], "P2": [{"time": 6.0, "kind": "CR"}]}
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.swimmer(ax, [14.0, 18.5], patient_ids=["P1", "P2"], events=events)
+    >>> assert res["max_end_time"] >= 18.5
+    """
 
     time: float
     kind: str
@@ -77,7 +123,39 @@ class SwimmerEventDict(TypedDict, total=False):
 
 
 class SwimmerPatientDict(TypedDict, total=False):
-    """Dictionary representation of a single patient timeline in :func:`swimmer`."""
+    """Dictionary representation of a single patient timeline in :func:`swimmer`.
+
+    Attributes
+    ----------
+    patient_id : str
+        Patient display identifier shown on the y-axis.
+    id : str
+        Fallback alias for ``patient_id``.
+    duration : float
+        Non-negative total treatment or follow-up duration for the lane bar.
+    start_time : float
+        Optional timeline start offset (defaults to ``0.0``).
+    cohort : str
+        Treatment arm or cohort label controlling lane fill color.
+    category : str
+        Fallback alias for ``cohort``.
+    ongoing : bool
+        If ``True``, draws a right-pointing arrow indicating ongoing treatment.
+    events : sequence of SwimmerEventDict or tuple
+        Clinical milestones along this patient's lane as dicts or
+        ``(time, kind[, label])`` tuples.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> records = [
+    ...     {"patient_id": "PT-01", "duration": 16.0, "cohort": "Arm A", "ongoing": True, "events": [(4.0, "PR")]},
+    ...     {"patient_id": "PT-02", "duration": 11.5, "cohort": "Arm B", "ongoing": False, "events": [(8.0, "PD")]},
+    ... ]
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.swimmer(ax, records)
+    >>> assert res["ongoing_count"] == 1
+    """
 
     patient_id: str
     id: str
@@ -92,7 +170,31 @@ class SwimmerPatientDict(TypedDict, total=False):
 
 
 class SwimmerResult(TypedDict):
-    """Layout summary returned by :func:`swimmer`."""
+    """Layout summary dictionary returned by :func:`swimmer`.
+
+    Attributes
+    ----------
+    sorted_indices : list of int
+        Original patient indices ordered from bottom lane to top lane.
+    cohorts : list of str
+        Distinct cohort names in legend display order.
+    ongoing_count : int
+        Count of patients flagged as still on treatment (``ongoing=True``).
+    max_end_time : float
+        Maximum ``start_time + duration`` across all valid patient lanes.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.swimmer(
+    ...     ax,
+    ...     [14.2, 9.5, 19.0, 6.8],
+    ...     patient_ids=["P1", "P2", "P3", "P4"],
+    ...     ongoing=[True, False, True, False],
+    ... )
+    >>> assert res["ongoing_count"] == 2 and len(res["sorted_indices"]) == 4
+    """
 
     sorted_indices: list[int]
     cohorts: list[str]
@@ -101,7 +203,31 @@ class SwimmerResult(TypedDict):
 
 
 class OncoPrintResult(TypedDict):
-    """Ordering and alteration frequency summary returned by :func:`oncoprint`."""
+    """Ordering and alteration frequency summary returned by :func:`oncoprint`.
+
+    Attributes
+    ----------
+    gene_order : list of int
+        Original gene row indices in top-to-bottom display order.
+    sample_order : list of int
+        Original sample column indices in left-to-right memo-sorted order.
+    gene_frequencies : list of float
+        Fraction of altered samples in ``[0, 1]`` for each gene in display order.
+    altered_sample_fraction : float
+        Fraction of samples harboring at least one alteration across all genes.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> mat = {
+    ...     "TP53": ["missense", "truncating", None, "missense", None],
+    ...     "KRAS": ["missense", None, "amp", None, "missense"],
+    ...     "CDKN2A": ["homdel", "homdel", None, None, None],
+    ... }
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.oncoprint(ax, mat)
+    >>> assert len(res["gene_order"]) == 3 and 0.0 <= res["altered_sample_fraction"] <= 1.0
+    """
 
     gene_order: list[int]
     sample_order: list[int]
@@ -110,7 +236,38 @@ class OncoPrintResult(TypedDict):
 
 
 class RamachandranResult(TypedDict):
-    """Region-classification summary returned by :func:`ramachandran`."""
+    """Region-classification summary returned by :func:`ramachandran`.
+
+    Attributes
+    ----------
+    favored_count : int
+        Number of finite residues falling inside favored conformational basins.
+    allowed_count : int
+        Number of finite residues falling inside additionally allowed regions.
+    outlier_count : int
+        Number of finite residues falling outside allowed conformational regions.
+    total_valid : int
+        Total count of finite ``(phi, psi)`` residue angle pairs evaluated.
+    favored_pct : float
+        Percentage of valid residues in favored regions.
+    allowed_pct : float
+        Percentage of valid residues in allowed regions.
+    outlier_pct : float
+        Percentage of valid residues classified as conformational outliers.
+    classifications : list of ('favored', 'allowed', 'outlier', or None)
+        Per-residue classification aligned with input ``phi``/``psi`` order
+        (``None`` for non-finite entries).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> phi = np.array([-62.0, -64.0, -125.0, -132.0, 58.0, 120.0])
+    >>> psi = np.array([-42.0, -40.0, 132.0, 138.0, 42.0, -140.0])
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.ramachandran(ax, phi, psi)
+    >>> assert res["total_valid"] == 6 and res["favored_count"] >= 4
+    """
 
     favored_count: int
     allowed_count: int
@@ -292,7 +449,120 @@ def waterfall(
     legend: Any = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> WaterfallResult:
-    """Plot a clinical RECIST 1.1 tumor-change waterfall chart onto ``ax``."""
+    r"""Plot a clinical RECIST 1.1 tumor-change waterfall chart onto ``ax``.
+
+    Sorts patients by best percentage change in target lesion diameter, colors
+    bars by RECIST 1.1 response category (CR, PR, SD, PD), draws standard
+    ``+20%`` progression and ``-30%`` partial-response reference lines, and
+    returns objective response rate (ORR) and disease control rate (DCR).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the waterfall bars and guidelines are drawn.
+    changes : array-like of float, Mapping, DataFrame, or str
+        Best percentage change in target lesion sum of diameters per patient:
+        a 1D numeric sequence/ndarray, a ``{patient_id: change_pct}`` mapping,
+        a pandas/Polars DataFrame containing a tumor-change column (for example
+        ``'change_pct'`` or ``'best_change'``), or a column name in ``data``.
+    patient_ids : sequence of str, str, or None, optional
+        Patient identifiers aligned with ``changes`` or a column name in ``data``.
+        Inferred from mapping keys, DataFrame ID columns/index, or generated as
+        ``P1``, ``P2``, ... when omitted.
+    categories : sequence of str, str, or None, optional
+        Optional explicit RECIST category labels (``'CR'``, ``'PR'``, ``'SD'``,
+        ``'PD'``) or column name in ``data``. When omitted, categories are
+        classified automatically from ``changes`` and the RECIST thresholds.
+    responses : sequence of str, str, or None, optional
+        Alias for ``categories`` used when ``categories`` is ``None``.
+    data : pandas.DataFrame, polars.DataFrame, Mapping, or None, optional
+        Optional tabular container from which string column names passed to
+        ``changes``, ``patient_ids``, and ``categories``/``responses`` are resolved.
+    recist_lines : bool, default True
+        Whether to draw horizontal dashed RECIST threshold lines at
+        ``pd_threshold`` and ``pr_threshold``.
+    sort_descending : bool, default True
+        Whether to order patients from largest tumor increase on the left to
+        deepest tumor shrinkage on the right.
+    bar_width : float, default 0.78
+        Relative bar width in ``(0, 1]`` for each patient column.
+    alpha : float, default 0.92
+        Bar fill opacity in ``[0, 1]``.
+    edgecolor : color-like or None, optional
+        Bar outline color (hex string, named CSS color, or RGB/RGBA tuple).
+    edgewidth : float, default 0.45
+        Bar outline stroke width in points.
+    pd_threshold : float, default 20.0
+        RECIST Progressive Disease (PD) percentage threshold line (``+20%``).
+    pr_threshold : float, default -30.0
+        RECIST Partial Response (PR) percentage threshold line (``-30%``).
+    show_zero_line : bool, default True
+        Whether to draw a solid horizontal baseline at ``0%`` change.
+    show_threshold_labels : bool, default True
+        Whether to annotate the ``+20%`` and ``-30%`` threshold lines.
+    show_patient_labels : bool or None, optional
+        Whether to display patient ID tick labels along the x-axis. ``None``
+        auto-decides based on cohort size.
+    show_legend : bool, default True
+        Whether to include the RECIST response category legend.
+    clamp_pct : tuple of (float, float), optional
+        Optional ``(min_pct, max_pct)`` visual clamping bounds for extreme
+        outlier tumor growth values (for example ``(-100.0, 100.0)``).
+    cr_color : color-like or None, optional
+        Bar color override for Complete Response (CR) (hex, named color, or RGB/RGBA).
+    pr_color : color-like or None, optional
+        Bar color override for Partial Response (PR) (hex, named color, or RGB/RGBA).
+    sd_color : color-like or None, optional
+        Bar color override for Stable Disease (SD) (hex, named color, or RGB/RGBA).
+    pd_color : color-like or None, optional
+        Bar color override for Progressive Disease (PD) (hex, named color, or RGB/RGBA).
+    colors : Mapping of str to color-like, optional
+        Dictionary mapping response keys (``'CR'``, ``'PR'``, ``'SD'``, ``'PD'``
+        or full names) to colors; overridden by explicit ``*_color`` kwargs.
+    zorder : int, optional
+        Drawing layer order for the waterfall bars.
+    xlabel : str, optional
+        X-axis label override.
+    ylabel : str, optional
+        Y-axis label override.
+    title : str, optional
+        Axes title applied after plotting.
+    legend : bool, str, or None, optional
+        Optional post-plot legend placement override forwarded to ``ax.legend``.
+    legend_kw : dict of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.legend``.
+
+    Returns
+    -------
+    WaterfallResult
+        TypedDict containing ``sorted_indices``, ``cr_count``, ``pr_count``,
+        ``sd_count``, ``pd_count``, ``orr_pct``, and ``dcr_pct``.
+
+    Raises
+    ------
+    ValueError
+        If ``patient_ids`` or ``categories`` lengths disagree with ``changes``,
+        or if ``clamp_pct`` is non-finite or inverted.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(10)
+    >>> best_change = np.sort(rng.normal(-18.0, 42.0, size=24))[::-1]
+    >>> best_change = np.clip(best_change, -100.0, 95.0)
+    >>> pids = [f"PT-{i + 1:02d}" for i in range(24)]
+    >>> fig, ax = plt.subplots(figsize=(7.0, 3.6))
+    >>> res = plt.bio.waterfall(
+    ...     ax,
+    ...     best_change,
+    ...     patient_ids=pids,
+    ...     title="Phase II Target Lesion Best Response",
+    ...     xlabel="Patients (sorted by response)",
+    ...     ylabel=r"Best tumor change ($\Delta D$, %)",
+    ... )
+    >>> fig.save("recist_waterfall.svg")
+    """
     handle, axes_id = unwrap_axes(ax, required_method="add_waterfall")
 
     change_arr, resolved_ids, resolved_cats, _, _ = _extract_clinical_cohort(
@@ -545,7 +815,120 @@ def swimmer(
     legend: Any = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> SwimmerResult:
-    """Plot a horizontal clinical swimmer timeline with milestones and ongoing arrows."""
+    """Plot a horizontal clinical swimmer timeline with milestones and ongoing arrows.
+
+    Displays each patient's time on treatment as a horizontal bar colored by
+    cohort or arm, overlaid with milestone event markers (such as CR, PR, PD,
+    or adverse events) and right-pointing continuation arrows for patients still
+    on therapy.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the swimmer lanes and milestones are drawn.
+    durations : array-like, sequence of SwimmerPatientDict, Mapping, DataFrame, or str
+        Patient treatment durations in any of these formats:
+
+        - 1D numeric sequence/ndarray of non-negative durations.
+        - Sequence of :class:`SwimmerPatientDict` mappings (each containing
+          ``duration`` and optional ``patient_id``, ``start_time``, ``cohort``,
+          ``ongoing``, and ``events``).
+        - Mapping ``{patient_id: duration}``.
+        - pandas/Polars DataFrame with a duration column (or column name when
+          ``data`` is passed).
+    patient_ids : sequence of str, str, or None, optional
+        Patient identifiers aligned with ``durations`` or a column name in ``data``.
+    events : sequence, Mapping, DataFrame, or None, optional
+        Clinical milestones along patient lanes in any of these formats:
+        ``{patient_id: [(time, kind[, label]), ...]}``, a per-patient nested
+        sequence aligned with ``durations``, a list of event dicts containing
+        ``patient_id``/``time``/``kind``, or a long-form pandas/Polars DataFrame
+        with ``patient_id``, ``time``, and ``kind`` columns.
+    ongoing : sequence of bool, str, or None, optional
+        Boolean flag per patient (or column name in ``data``) indicating active
+        ongoing treatment to render with a right-pointing arrow.
+    categories : sequence of str, str, or None, optional
+        Cohort or treatment-arm label per patient (or column name in ``data``)
+        used to color horizontal lanes.
+    start_times : array-like of float, str, or None, optional
+        Optional per-patient start offset (defaults to ``0.0``) or column name
+        in ``data``.
+    data : pandas.DataFrame, polars.DataFrame, Mapping, or None, optional
+        Optional tabular container used to resolve string column names passed
+        to ``durations``, ``patient_ids``, ``ongoing``, ``categories``, and
+        ``start_times``.
+    sort_by_duration : bool, default True
+        Whether to sort patient lanes by duration from shortest to longest.
+    bar_height : float, default 0.68
+        Vertical thickness of each horizontal lane bar in row units ``(0, 1]``.
+    alpha : float, default 0.86
+        Fill opacity in ``[0, 1]`` for horizontal lane bars.
+    edgewidth : float, default 0.45
+        Outline stroke width in points around lane bars.
+    marker_size : float, default 46.0
+        Marker area in square points for clinical milestone symbols.
+    arrow_length_frac : float, default 0.055
+        Length of ongoing-treatment continuation arrows as a fraction of the
+        maximum timeline span.
+    arrow_head_length : float, default 6.8
+        Arrowhead length in points for ongoing-treatment indicators.
+    arrow_head_width : float, default 5.2
+        Arrowhead width in points for ongoing-treatment indicators.
+    colors : sequence of color-like or Mapping of str to color-like, optional
+        Cohort lane color overrides either as a positional palette or a
+        ``{cohort_name: color}`` dictionary.
+    show_patient_labels : bool, default True
+        Whether to display patient IDs along the y-axis.
+    show_legend : bool, default True
+        Whether to include cohort and milestone legend entries.
+    time_unit : str, default 'months'
+        Time unit displayed in the default x-axis label (for example ``'months'``
+        or ``'weeks'``).
+    zorder : int, optional
+        Drawing layer order for the swimmer plot elements.
+    xlabel : str, optional
+        X-axis label override.
+    ylabel : str, optional
+        Y-axis label override.
+    title : str, optional
+        Axes title applied after plotting.
+    legend : bool, str, or None, optional
+        Optional post-plot legend placement override forwarded to ``ax.legend``.
+    legend_kw : dict of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.legend``.
+
+    Returns
+    -------
+    SwimmerResult
+        TypedDict containing ``sorted_indices``, ``cohorts``, ``ongoing_count``,
+        and ``max_end_time``.
+
+    Raises
+    ------
+    ValueError
+        If auxiliary column lengths mismatch ``durations`` or required dict/table
+        columns are missing.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> patients = [
+    ...     {"patient_id": "PT-01", "duration": 21.5, "cohort": "Combo", "ongoing": True, "events": [(3.2, "PR"), (9.0, "CR")]},
+    ...     {"patient_id": "PT-02", "duration": 16.0, "cohort": "Combo", "ongoing": True, "events": [(4.5, "PR")]},
+    ...     {"patient_id": "PT-03", "duration": 12.8, "cohort": "Mono", "ongoing": False, "events": [(3.0, "PR"), (11.2, "PD")]},
+    ...     {"patient_id": "PT-04", "duration": 9.4, "cohort": "Mono", "ongoing": False, "events": [(7.5, "PD")]},
+    ...     {"patient_id": "PT-05", "duration": 18.2, "cohort": "Combo", "ongoing": True, "events": [(5.0, "PR")]},
+    ... ]
+    >>> fig, ax = plt.subplots(figsize=(6.8, 3.6))
+    >>> res = plt.bio.swimmer(
+    ...     ax,
+    ...     patients,
+    ...     time_unit="months",
+    ...     title="Durable Clinical Responses on Study",
+    ...     xlabel="Time on treatment ($t$, months)",
+    ... )
+    >>> fig.save("clinical_swimmer.svg")
+    """
     handle, axes_id = unwrap_axes(ax, required_method="add_swimmer")
 
     unwrapped = unwrap_container(durations, unwrap_pint=False)
@@ -765,7 +1148,105 @@ def oncoprint(
     legend: Any = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> OncoPrintResult:
-    """Plot a cBioPortal-style OncoPrint / comutation genomic alteration matrix."""
+    """Plot a cBioPortal-style OncoPrint / comutation genomic alteration matrix.
+
+    Renders a multi-layer gene-by-sample alteration grid supporting co-occurring
+    copy-number alterations (amplification, deep deletion) and layered mutation
+    glyphs (missense, truncating, splice, inframe, fusion), with automatic
+    frequency sorting and memo-sort sample ordering.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the OncoPrint grid is drawn.
+    alterations : 2D sequence, 2D ndarray, Mapping, or DataFrame
+        Gene-by-sample alteration matrix in any of these formats:
+
+        - 2D sequence or 2D NumPy array of shape ``(n_genes, n_samples)`` where
+          each cell is ``None``/empty, a single alteration string (for example
+          ``'missense'``, ``'truncating'``, ``'amp'``, ``'homdel'``), a
+          semicolon-delimited string, or a list of co-occurring alteration strings.
+        - Mapping ``{gene: [sample_cells...]}`` or nested
+          ``{gene: {sample_id: cell}}``.
+        - pandas or Polars DataFrame with sample columns and either a gene name
+          column (``'gene'``, ``'hugo_symbol'``, ``'symbol'``) or pandas index.
+    genes : sequence of str, optional
+        Explicit gene labels along the y-axis (length ``n_genes``). Inferred
+        from mapping keys, DataFrame gene column/index, or generated as
+        ``Gene1``, ``Gene2``, ... when omitted.
+    samples : sequence of str, optional
+        Explicit sample identifiers along the x-axis (length ``n_samples``).
+        Inferred from nested mapping keys or DataFrame columns when omitted.
+    sort_genes_by_freq : bool, default True
+        Whether to sort gene rows from highest to lowest alteration frequency.
+    sort_samples_memo : bool, default True
+        Whether to apply mutual-exclusivity (memo) sorting across sample columns.
+    col_gap : float, default 0.14
+        Horizontal gap between adjacent sample columns in cell-width units.
+    row_gap : float, default 0.18
+        Vertical gap between adjacent gene rows in cell-height units.
+    mutation_height_frac : float, default 0.42
+        Vertical height of central point-mutation glyphs relative to full-height
+        copy-number alteration bars.
+    background_color : color-like or None, optional
+        Fill color for unaltered background tiles (hex string, named CSS color,
+        or RGB/RGBA tuple).
+    show_frequency_labels : bool, default True
+        Whether to print each gene's percent-altered frequency beside the grid.
+    frequency_fontsize : float, default 8.2
+        Font size in points for per-gene alteration frequency percentages.
+    show_sample_labels : bool, default False
+        Whether to display individual sample labels along the x-axis.
+    show_legend : bool, default True
+        Whether to add the alteration-type legend automatically.
+    colors : Mapping of str to color-like, optional
+        Custom color mapping keyed by alteration type name (for example
+        ``{"missense": "#009E73", "amp": "#D55E00"}``).
+    xlabel : str, optional
+        X-axis label override.
+    ylabel : str, optional
+        Y-axis label override.
+    title : str, optional
+        Axes title applied after plotting.
+    legend : bool, str, or None, optional
+        Optional post-plot legend placement override forwarded to ``ax.legend``.
+    legend_kw : dict of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.legend``.
+
+    Returns
+    -------
+    OncoPrintResult
+        TypedDict containing ``gene_order``, ``sample_order``,
+        ``gene_frequencies``, and ``altered_sample_fraction``.
+
+    Raises
+    ------
+    ValueError
+        If rows have ragged column counts or ``genes``/``samples`` lengths do
+        not match ``alterations``.
+    TypeError
+        If ``alterations`` is not a 2D sequence, ndarray, Mapping, or DataFrame.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> cohort = {
+    ...     "TP53": ["missense", "truncating", ["missense", "homdel"], "missense", None, "truncating", None, "missense"],
+    ...     "KRAS": ["missense", "missense", None, ["amp", "missense"], "missense", None, None, None],
+    ...     "PIK3CA": [None, "amp", "missense", None, "amp", None, "missense", None],
+    ...     "CDKN2A": ["homdel", None, "homdel", None, None, "truncating", None, None],
+    ... }
+    >>> samples = [f"TCGA-{i + 1:02d}" for i in range(8)]
+    >>> fig, ax = plt.subplots(figsize=(7.2, 3.2))
+    >>> res = plt.bio.oncoprint(
+    ...     ax,
+    ...     cohort,
+    ...     samples=samples,
+    ...     show_sample_labels=True,
+    ...     title="Driver Alteration Landscape (OncoPrint)",
+    ... )
+    >>> fig.save("oncoprint_drivers.svg")
+    """
     handle, axes_id = unwrap_axes(ax, required_method="add_oncoprint")
     unwrapped = unwrap_container(alterations, unwrap_pint=False)
 
@@ -990,7 +1471,125 @@ def ramachandran(
     legend: Any = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> RamachandranResult:
-    """Plot protein backbone torsion angles ``($\\phi$, $\\psi$)`` onto ``ax``."""
+    r"""Plot protein backbone torsion angles ``($\phi$, $\psi$)`` onto ``ax``.
+
+    Overlays residue ``(phi, psi)`` coordinates in degrees on ``[-180, 180]``
+    against canonical favored and additionally allowed conformational regions
+    (beta-sheet, right-handed alpha-helix, and left-handed alpha-helix),
+    classifying and optionally labeling conformational outliers.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the Ramachandran regions and residues are drawn.
+    phi : array-like of float, 2D ndarray, DataFrame, or str
+        Backbone torsion angles :math:`\phi` in degrees (length ``N``), a 2D
+        array of shape ``(N, 2)`` containing ``(phi, psi)`` pairs when ``psi``
+        is ``None``, a pandas/Polars DataFrame with ``phi`` and ``psi`` columns,
+        or a column name in ``data``.
+    psi : array-like of float, str, or None, optional
+        Backbone torsion angles :math:`\psi` in degrees aligned with ``phi``
+        (or column name in ``data``). Required unless ``phi`` is a DataFrame or
+        ``(N, 2)`` array.
+    labels : sequence of str, str, or None, optional
+        Optional residue identifiers (for example ``'Gly42'``, ``'Ala108'``) or
+        column name in ``data`` used when annotating conformational outliers.
+    data : pandas.DataFrame, polars.DataFrame, Mapping, or None, optional
+        Optional tabular container from which string column names passed to
+        ``phi``, ``psi``, and ``labels`` are extracted.
+    show_regions : bool, default True
+        Whether to draw shaded favored and allowed conformational density basins.
+    highlight_outliers : bool, default True
+        Whether to visually enlarge, recolor, and label residues falling outside
+        allowed conformational regions.
+    favored_region_color : color-like or None, optional
+        Fill color for favored conformational basins (hex, named color, or RGB/RGBA).
+    favored_region_alpha : float, default 0.36
+        Fill opacity in ``[0, 1]`` for favored basins when ``show_regions=True``.
+    allowed_region_color : color-like or None, optional
+        Fill color for additionally allowed conformational basins (hex, named
+        color, or RGB/RGBA).
+    allowed_region_alpha : float, default 0.20
+        Fill opacity in ``[0, 1]`` for allowed basins when ``show_regions=True``.
+    favored_point_color : color-like or None, optional
+        Scatter color for residues inside favored regions (hex, named, or RGB/RGBA).
+    allowed_point_color : color-like or None, optional
+        Scatter color for residues inside allowed regions (hex, named, or RGB/RGBA).
+    outlier_point_color : color-like or None, optional
+        Scatter color for conformational outliers (hex, named, or RGB/RGBA).
+    marker_size : float, default 18.0
+        Marker area in square points for favored and allowed residues.
+    outlier_marker_size : float, optional
+        Marker area in square points for outlier residues (defaults to ``32.0``
+        when ``highlight_outliers=True``, else ``marker_size``).
+    point_alpha : float, default 0.82
+        Scatter marker opacity in ``[0, 1]``.
+    show_crosshairs : bool, default True
+        Whether to draw subtle dashed reference axes at ``phi = 0`` and ``psi = 0``.
+    show_region_labels : bool or None, optional
+        Whether to annotate the ``beta``, ``alpha_R``, and ``alpha_L`` basins.
+        Defaults to ``show_regions``.
+    label_outliers : bool or None, optional
+        Whether to annotate outlier points using ``labels``. Defaults to
+        ``highlight_outliers``.
+    show_legend : bool, default True
+        Whether to show a legend distinguishing favored, allowed, and outlier residues.
+    zorder : int, optional
+        Drawing layer order for the Ramachandran layers.
+    xlabel : str, optional
+        X-axis label override.
+    ylabel : str, optional
+        Y-axis label override.
+    title : str, optional
+        Axes title applied after plotting.
+    legend : bool, str, or None, optional
+        Optional post-plot legend placement override forwarded to ``ax.legend``.
+    legend_kw : dict of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.legend``.
+
+    Returns
+    -------
+    RamachandranResult
+        TypedDict containing ``favored_count``, ``allowed_count``, ``outlier_count``,
+        ``total_valid``, ``favored_pct``, ``allowed_pct``, ``outlier_pct``, and
+        per-residue ``classifications``.
+
+    Raises
+    ------
+    ValueError
+        If ``psi`` is omitted for 1D ``phi``, array lengths mismatch, or a 2D
+        ``phi`` array does not have shape ``(N, 2)``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(8)
+    >>> phi = np.concatenate([
+    ...     rng.normal(-63.0, 10.0, 45),
+    ...     rng.normal(-122.0, 16.0, 35),
+    ...     rng.normal(58.0, 9.0, 8),
+    ...     np.array([115.0, -25.0]),
+    ... ])
+    >>> psi = np.concatenate([
+    ...     rng.normal(-42.0, 10.0, 45),
+    ...     rng.normal(135.0, 16.0, 35),
+    ...     rng.normal(40.0, 9.0, 8),
+    ...     np.array([-135.0, 155.0]),
+    ... ])
+    >>> res_labels = [f"Res{i + 1}" for i in range(phi.size)]
+    >>> fig, ax = plt.subplots(figsize=(4.8, 4.8))
+    >>> res = plt.bio.ramachandran(
+    ...     ax,
+    ...     phi,
+    ...     psi,
+    ...     labels=res_labels,
+    ...     title="Kinase Domain Backbone Geometry",
+    ...     xlabel=r"Torsion angle ($\phi$, deg)",
+    ...     ylabel=r"Torsion angle ($\psi$, deg)",
+    ... )
+    >>> fig.save("ramachandran_kinase.svg")
+    """
     handle, axes_id = unwrap_axes(ax, required_method="add_ramachandran")
 
     unwrapped_phi = unwrap_container(phi, unwrap_pint=False)

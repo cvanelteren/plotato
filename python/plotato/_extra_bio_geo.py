@@ -102,7 +102,69 @@ def circos(
     colors: Any = None,
     fontsize: float = 8.0,
 ) -> Any:
-    """Draw a circular multi-sector genomic Circos plot with ideogram, tracks, and Bezier links."""
+    """Draw a circular multi-sector genomic Circos plot with ideogram, tracks, and Bezier links.
+
+    Renders an outer colored chromosome/sector ideogram ring, stacks optional
+    concentric inward tracks (``'line'``, ``'scatter'``, ``'bar'``,
+    ``'heatmap'``, or ``'bed'``), and connects genomic positions or intervals
+    with inner quadratic-Bezier curves or filled ribbons.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the circular Circos diagram is rendered.
+    sectors : Mapping, sequence of (name, length), or sequence of dict
+        Chromosome or genomic sector definitions in any of these formats:
+
+        - ``Mapping[str, float]`` mapping sector name to non-negative length
+          (for example ``{"chr1": 249.0, "chr2": 243.0}``).
+        - Sequence of ``(name, length)`` pairs.
+        - Sequence of dicts with ``'name'`` and ``'length'`` (or ``'size'``/``'end'``).
+    tracks : sequence of Mapping, optional
+        Concentric inward data tracks. Each dict supports ``type`` in
+        ``{'line', 'scatter', 'bar', 'heatmap', 'bed'}``, ``data`` (either
+        ``{sector: values}``, ``{sector: (positions, values)}``, or BED records
+        for ``type='bed'``), optional radial bounds ``r_inner``/``r_outer`` or
+        ``height``, value limits ``vmin``/``vmax``, and styling keys
+        (``color``, ``cmap``, ``alpha``, ``s``, ``lw``/``linewidth``).
+    links : sequence of tuple or Mapping, optional
+        Inner quadratic-Bezier links connecting positions or intervals across
+        sectors. Accepts 4-to-6-tuples ``(s1, p1, s2, p2[, color[, alpha]])``
+        for curves, 6-to-8-tuples ``(s1, p1_lo, p1_hi, s2, p2_lo, p2_hi[, color[, alpha]])``
+        for ribbons, or dicts with ``source``/``chrom1``, ``target``/``chrom2``,
+        ``start1``/``pos1``, ``end1``, ``start2``/``pos2``, ``end2``, ``color``,
+        and ``alpha``.
+    gap_deg : float, default 3.0
+        Angular gap in degrees separating adjacent chromosome ideogram arcs.
+    colors : sequence of color-like or str, optional
+        Custom color palette assigned to sectors (hex strings, named colors,
+        or RGB/RGBA tuples). Defaults to the active Plotato color cycle.
+    fontsize : float, default 8.0
+        Font size in points for outer sector name labels.
+
+    Returns
+    -------
+    Axes
+        The target axes formatted with equal aspect and hidden Cartesian spines.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(13)
+    >>> sectors = {"chr1": 249.0, "chr2": 243.0, "chr3": 198.0, "chr4": 190.0}
+    >>> tracks = [
+    ...     {"type": "bar", "data": {k: rng.uniform(0.2, 1.0, 20) for k in sectors}},
+    ...     {"type": "heatmap", "cmap": "Viridis", "data": {k: rng.normal(0.0, 1.0, 20) for k in sectors}},
+    ... ]
+    >>> links = [
+    ...     ("chr1", 30.0, 70.0, "chr3", 45.0, 85.0, "#E15759", 0.55),
+    ...     ("chr2", 120.0, 155.0, "chr4", 55.0, 95.0, "#4E79A7", 0.55),
+    ... ]
+    >>> fig, ax = plt.subplots(figsize=(5.6, 5.6))
+    >>> ax.circos(sectors, tracks=tracks, links=links, gap_deg=4.0)
+    >>> fig.save("extra_circos.svg")
+    """
     sec_list = _normalize_sectors(sectors)
     n = len(sec_list)
     if n == 0:
@@ -413,7 +475,49 @@ def circos_bed(
     links: Sequence[Any] | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Convenience Circos wrapper rendering one or more BED interval tracks."""
+    """Convenience Circos wrapper rendering one or more BED interval tracks.
+
+    Wraps :func:`circos` by converting either a single sequence of BED interval
+    records or a ``{track_name: records}`` mapping into concentric ``type='bed'``
+    tracks alongside optional synteny/translocation ``links``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the Circos BED diagram is rendered.
+    sectors : Mapping, sequence of (name, length), or sequence of dict
+        Chromosome or sector definitions forwarded directly to :func:`circos`
+        (for example ``{"chr1": 249.0, "chr2": 243.0}``).
+    bed_records : sequence of BED records or Mapping of str to sequence of BED records
+        Genomic interval records for one track (list/sequence) or multiple
+        named concentric tracks (dict). Each record is a tuple
+        ``(chrom, start, end[, name[, score[, color]]])`` or a dict with
+        ``chrom``/``sector``/``chr``, ``start``, ``end``, and optional
+        ``name``, ``score``, and ``color``.
+    links : sequence of tuple or Mapping, optional
+        Optional inner quadratic-Bezier links or ribbons forwarded to :func:`circos`.
+    **kwargs : Any
+        Additional keyword arguments forwarded to :func:`circos` (such as
+        ``gap_deg``, ``colors``, and ``fontsize``).
+
+    Returns
+    -------
+    Axes
+        The target axes with the Circos ideogram, BED tracks, and links rendered.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> sectors = {"chr1": 250.0, "chr2": 220.0, "chr3": 195.0}
+    >>> bed_tracks = {
+    ...     "Enhancers": [("chr1", 20.0, 55.0, "E1"), ("chr2", 80.0, 125.0, "E2"), ("chr3", 40.0, 75.0, "E3")],
+    ...     "Promoters": [("chr1", 130.0, 165.0, "P1"), ("chr2", 35.0, 65.0, "P2"), ("chr3", 120.0, 150.0, "P3")],
+    ... }
+    >>> links = [("chr1", 30.0, 50.0, "chr3", 125.0, 145.0, "#D55E00", 0.5)]
+    >>> fig, ax = plt.subplots(figsize=(5.4, 5.4))
+    >>> ax.circos_bed(sectors, bed_tracks, links=links, gap_deg=4.0)
+    >>> fig.save("circos_bed_tracks.svg")
+    """
     if isinstance(bed_records, Mapping):
         tracks = [
             {"type": "bed", "name": str(k), "data": v} for k, v in bed_records.items()
@@ -435,7 +539,59 @@ def bed(
     fontsize: float = 7.5,
     show_labels: bool = True,
 ) -> Any:
-    """Plot linear genomic BED interval tracks grouped by chromosome."""
+    """Plot linear genomic BED interval tracks grouped by chromosome.
+
+    Groups BED intervals onto horizontal chromosome rows in first-seen order,
+    draws filled feature rectangles, and optionally annotates each interval
+    with its feature name.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the linear BED tracks are rendered.
+    bed_records : sequence of tuple or Mapping
+        Genomic interval records formatted either as tuples
+        ``(chrom, start, end[, name[, score[, color]]])`` or dicts with keys
+        ``chrom`` (or ``sector``/``chr``), ``start``, ``end``, and optional
+        ``name``, ``score``, and ``color``.
+    color : str, optional
+        Uniform fill color applied to all chromosome rows when ``colors`` is
+        omitted and individual records do not specify a per-feature color.
+    colors : sequence of color-like or str, optional
+        Per-chromosome color palette overriding ``color`` (hex strings, named
+        CSS colors, or RGB/RGBA tuples).
+    row_height : float, default 0.6
+        Vertical height of each interval rectangle in chromosome-row units
+        (clamped to at least ``0.1``).
+    alpha : float, default 0.88
+        Rectangle fill opacity in ``[0, 1]``.
+    edgecolor : str, default '#22252A'
+        Border stroke color around each BED interval rectangle.
+    fontsize : float, default 7.5
+        Font size in points for feature name labels when ``show_labels=True``.
+    show_labels : bool, default True
+        Whether to print each record's ``name`` centered above its rectangle.
+
+    Returns
+    -------
+    Axes
+        The target axes formatted with chromosome y-ticks and interval tracks.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> peaks = [
+    ...     ("chr1", 12.0, 28.0, "MYC_enh", 92.0, "#0072B2"),
+    ...     ("chr1", 46.0, 64.0, "MYC_prom", 98.0, "#0072B2"),
+    ...     ("chr2", 18.0, 39.0, "SOX2_enh", 85.0, "#009E73"),
+    ...     ("chr2", 58.0, 74.0, "SOX2_tss", 94.0, "#009E73"),
+    ...     ("chr3", 22.0, 50.0, "TP53_reg", 89.0, "#D55E00"),
+    ... ]
+    >>> fig, ax = plt.subplots(figsize=(6.4, 3.0))
+    >>> ax.bed(peaks, row_height=0.55)
+    >>> ax.format(title="ATAC-seq Chromatin Peak Intervals", xlabel="Genomic position (kb)")
+    >>> fig.save("linear_bed_peaks.svg")
+    """
     parsed = [_parse_bed_record(rec) for rec in bed_records]
     if not parsed:
         return ax
@@ -553,12 +709,92 @@ def choropleth(
     zorder: int | None = None,
     linewidth: float | None = None,
 ) -> Mappable:
-    """Plot a choropleth map from country codes, GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, GeoDataFrame, or polygon rings.
+    """Plot a choropleth map from country codes, vector files, GeoDataFrames, or polygon rings.
 
-    When ``country=True`` or when ``geometries`` is a GeoJSON/Shapefile/GeoPackage/
-    GeoParquet/TopoJSON string or path with a property name in ``values``, rendering
-    executes directly in Plotato's pure-Rust cartographic engine (zero Cartopy/Shapely
-    dependency).
+    When ``country=True`` or when ``geometries`` is a GeoJSON, Shapefile,
+    GeoPackage, GeoParquet, or TopoJSON string/path with a property name in
+    ``values``, rendering executes directly in Plotato's pure-Rust cartographic
+    engine with zero Cartopy or Shapely dependency.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Cartesian or geographic Plotato axes onto which the polygons are drawn.
+    geometries : Mapping, sequence, str, Path, or GeoDataFrame
+        Spatial geometries to fill:
+
+        - With ``country=True``: a ``{iso_or_name: value}`` mapping or sequence
+          of ISO country codes / country names paired with ``values``.
+        - File path or inline string for GeoJSON, TopoJSON, Shapefile (``.shp``),
+          GeoPackage (``.gpkg``), or GeoParquet (``.parquet``/``.geoparquet``).
+        - GeoJSON ``FeatureCollection`` dict, GeoDataFrame with a ``.geometry``
+          column, or sequence of GeoJSON/``__geo_interface__``/``(N, 2)`` rings.
+    values : array-like of float, str, or None, optional
+        Numeric value per geometry controlling fill color, or a feature property
+        column name when ``geometries`` is a GeoJSON/vector file, FeatureCollection,
+        or GeoDataFrame. Ignored when ``country=True`` and ``geometries`` is a mapping.
+    cmap : str or Colormap, default 'Viridis'
+        Colormap name or Plotato :class:`Colormap` mapping numeric values to colors.
+    vmin : float, optional
+        Lower bound of the color normalization scale; defaults to finite minimum.
+    vmax : float, optional
+        Upper bound of the color normalization scale; defaults to finite maximum.
+    edgecolor : str, optional
+        Polygon boundary stroke color (defaults to ``'#22252A'`` in Python fallback).
+    edgewidth : float, optional
+        Polygon boundary stroke width in points (overrides ``linewidth``).
+    alpha : float, optional
+        Polygon fill opacity in ``[0, 1]``.
+    colorbar : bool or str, default True
+        Whether to attach a colorbar automatically, or a placement string
+        (``'r'``, ``'l'``, ``'t'``, ``'b'``) forwarded as ``loc``.
+    label : str, optional
+        Colorbar title label applied when ``colorbar`` is enabled.
+    country : bool, default False
+        If ``True``, resolve ``geometries`` against Plotato's built-in Natural Earth
+        country boundaries in pure Rust.
+    layer : str, optional
+        Optional layer name when reading multi-layer GeoPackage (``.gpkg``) files.
+    crs : str or Any, optional
+        Optional source coordinate reference system override forwarded to the
+        vector loader for reprojection to WGS84 lon/lat.
+    missing_kw : Mapping of str to Any, optional
+        Styling overrides for geometries with ``NaN``/missing values (keys
+        ``facecolor``/``color``, ``edgecolor``, ``edgewidth``/``linewidth``,
+        ``alpha``, and ``hatch``).
+    colorbar_kw : Mapping of str to Any, optional
+        Additional keyword arguments forwarded to ``ax.colorbar``.
+    zorder : int, optional
+        Drawing layer order for the rendered choropleth polygons.
+    linewidth : float, optional
+        Alias for ``edgewidth`` used when ``edgewidth`` is ``None``.
+
+    Returns
+    -------
+    Mappable
+        Color-mapped handle referencing the choropleth scale for colorbar reuse.
+
+    Raises
+    ------
+    ValueError
+        If the number of geometries does not match the length of ``values``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(33)
+    >>> polys = [
+    ...     np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+    ...     np.array([[1.0, 0.0], [2.2, 0.0], [2.2, 1.0], [1.0, 1.0]]),
+    ...     np.array([[0.0, 1.0], [1.1, 1.0], [1.1, 2.0], [0.0, 2.0]]),
+    ...     np.array([[1.1, 1.0], [2.2, 1.0], [2.2, 2.0], [1.1, 2.0]]),
+    ... ]
+    >>> scores = rng.uniform(12.0, 48.0, size=len(polys))
+    >>> fig, ax = plt.subplots(figsize=(5.2, 4.2))
+    >>> ax.choropleth(polys, scores, cmap="YlGnBu", label="Incidence per 100k")
+    >>> ax.format(title="Regional Disease Incidence Choropleth")
+    >>> fig.save("regional_choropleth.svg")
     """
     cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
     cmap_name = cm.to_plotato_name()
@@ -770,7 +1006,73 @@ def hawkeye(
     indicator_kw: Mapping[str, Any] | None = None,
     overview_extent: Sequence[float] | None = None,
 ) -> Any:
-    """Add an inset geographic overview map highlighting a region `(lon0, lon1, lat0, lat1)` or point `(lon, lat)`."""
+    """Add an inset geographic overview map highlighting a region or target point.
+
+    Creates a cartographic inset axes inside ``ax`` showing global or regional
+    context with coastlines and graticules, highlighting either a bounding box
+    ``(lon0, lon1, lat0, lat1)`` or a single study coordinate ``(lon, lat)``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Host Plotato axes onto which the geographic overview inset is placed.
+    extent : sequence of float
+        Either a 4-element bounding box ``(lon0, lon1, lat0, lat1)`` in degrees
+        or a 2-element target coordinate ``(lon, lat)`` in degrees.
+    bounds : sequence of float, optional
+        Explicit inset position ``[x0, y0, width, height]`` in axes-fraction
+        coordinates ``[0, 1]``. Overrides ``anchor`` and ``size`` when provided.
+    proj : str, default 'pcarree'
+        Geographic projection name or alias for the overview inset (for example
+        ``'pcarree'``, ``'robinson'``, ``'orthographic'``, ``'mollweide'``,
+        ``'equal_earth'``, ``'mercator'``, ``'npstere'``, ``'spstere'``).
+    box_color : str, default '#d62728'
+        Highlight color for the region indicator box/circle and optional connector.
+    box_lw : float, default 1.5
+        Stroke width in points for the region indicator outline.
+    size : float or sequence of (float, float), default 0.25
+        Inset width and height in axes-fraction units when ``bounds`` is ``None``
+        and ``extent`` is a 2-tuple point.
+    anchor : str or sequence of (float, float), default 'ur'
+        Corner anchor string (``'ur'``, ``'ul'``, ``'ll'``, ``'lr'``, ``'uc'``,
+        ``'lc'``) or ``(x0, y0)`` axes-fraction origin when ``bounds`` is ``None``.
+    connector : bool, default True
+        When ``extent`` is a 2-tuple ``(lon, lat)``, draw a dashed leader line
+        from the host point to the overview inset.
+    shape : {'box', 'circle'}, default 'box'
+        Outer frame guide style for point-mode overview insets.
+    target : {'box', 'circle'}, default 'box'
+        Indicator marker geometry drawn inside the overview map to mark ``extent``.
+    indicator_kw : Mapping of str to Any, optional
+        Style overrides for the indicator geometry (keys ``color``/``edgecolor``
+        and ``linewidth``/``lw``).
+    overview_extent : sequence of float, optional
+        Optional ``(lon0, lon1, lat0, lat1)`` framing limits for the overview
+        map when ``extent`` is a 2-tuple point (defaults to global view).
+
+    Returns
+    -------
+    Axes
+        The newly created inset geographic :class:`Axes`.
+
+    Raises
+    ------
+    ValueError
+        If ``extent`` does not have length 2 or 4, or ``proj`` is unknown.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(41)
+    >>> lon = rng.uniform(-12.0, 28.0, size=35)
+    >>> lat = rng.uniform(36.0, 58.0, size=35)
+    >>> fig, ax = plt.subplots(figsize=(6.0, 4.2))
+    >>> ax.scatter(lon, lat, s=28.0, color="#0072B2")
+    >>> ax.hawkeye((-12.0, 28.0, 36.0, 58.0), proj="robin", box_color="#D55E00")
+    >>> ax.format(title="European Field Sampling Sites", xlabel="Longitude (deg)", ylabel="Latitude (deg)")
+    >>> fig.save("hawkeye_overview.svg")
+    """
     arg_vals = [float(v) for v in extent]
     if len(arg_vals) not in (2, 4):
         raise ValueError(
@@ -1012,7 +1314,66 @@ def curvedtext(
     borderwidth: float = 1.5,
     **kwargs: Any,
 ) -> Any:
-    """Place tangent-rotated characters spaced by arc length along polyline `(x, y)`."""
+    """Place tangent-rotated characters spaced by arc length along polyline ``(x, y)``.
+
+    Computes cumulative arc length along the finite vertices of ``(x, y)``,
+    centers the text string along the curve, rotates each glyph to match the
+    display-space curve tangent, and optionally offsets glyphs along the curve
+    normal with a contrast halo border.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the curved text glyphs are placed.
+    x : array-like of float
+        1D sequence or ndarray of x-coordinates defining the guide polyline
+        (at least two finite points required).
+    y : array-like of float
+        1D sequence or ndarray of y-coordinates aligned with ``x``.
+    text : str
+        Label text rendered character-by-character along the polyline.
+    fontsize : float, default 8.5
+        Character font size in points.
+    color : str, default '#22252A'
+        Text fill color (hex string or named CSS color).
+    offset : float, default 0.0
+        Normal perpendicular offset in data units shifting text off the curve.
+    upright : bool, default True
+        When ``True``, flip angles outside ``[-90, 90]`` degrees by 180 degrees
+        so characters remain right-side up.
+    border : bool, default False
+        Whether to stroke a contrast halo behind each rotated character.
+    bordercolor : str, default '#FFFFFF'
+        Halo outline color used when ``border=True``.
+    borderwidth : float, default 1.5
+        Halo stroke width in points used when ``border=True``.
+    **kwargs : Any
+        Optional extra keyword arguments; supports ``spacing`` (float) to set
+        explicit inter-character arc-length spacing in data units.
+
+    Returns
+    -------
+    Axes
+        The target axes with the rotated character annotations added.
+
+    Raises
+    ------
+    ValueError
+        If ``x`` and ``y`` lengths disagree or fewer than 2 finite points exist.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> theta = np.linspace(0.15 * np.pi, 0.85 * np.pi, 80)
+    >>> x = np.cos(theta) * 1.4
+    >>> y = np.sin(theta) * 1.4
+    >>> fig, ax = plt.subplots(figsize=(5.0, 3.6))
+    >>> ax.plot(x, y, color="#0072B2", linewidth=1.6)
+    >>> ax.curvedtext(x, y, "Isobaric Ridge (1024 hPa)", fontsize=9.0, offset=0.08, border=True)
+    >>> ax.format(title="Curved Contour Labeling", xlabel=r"Position ($x$)", ylabel=r"Position ($y$)")
+    >>> fig.save("curved_text_ridge.svg")
+    """
     s_text = str(text)
     if not s_text:
         return ax
@@ -1119,7 +1480,66 @@ def align_text(
     fontsize: float = 8.0,
     color: str = "#22252A",
 ) -> Any:
-    """Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points."""
+    r"""Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points.
+
+    Runs a deterministic box-repulsion and anchor-tether relaxation loop in
+    normalized axes coordinates to separate crowded labels, then renders the
+    repositioned text and optional thin leader segments back to each data anchor.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which non-overlapping labels are placed.
+    texts_or_points : sequence of tuple or Mapping, optional
+        Label anchor specifications as ``(x, y, text)`` 3-tuples, dicts with
+        ``'x'``, ``'y'``, and ``'text'``/``'label'`` keys, or ``(x, y)`` pairs
+        when ``labels`` is also supplied. Omit to pass ``x``, ``y``, and ``labels``.
+    x : sequence of float or ndarray, optional
+        1D anchor x-coordinates used together with ``y`` and ``labels`` when
+        ``texts_or_points`` is ``None``.
+    y : sequence of float or ndarray, optional
+        1D anchor y-coordinates aligned with ``x``.
+    labels : sequence of str, optional
+        Text strings aligned with ``(x, y)`` coordinates or 2-tuple entries in
+        ``texts_or_points``.
+    max_iter : int, default 60
+        Maximum number of pairwise label-repulsion iterations to run.
+    pad : float, default 0.03
+        Extra collision padding around each estimated label bounding box in
+        normalized axes-fraction units.
+    arrow : bool, default True
+        Whether to draw thin leader lines connecting displaced labels back to
+        their original anchor coordinates.
+    fontsize : float, default 8.0
+        Font size in points for placed labels (also scales bounding-box widths).
+    color : str, default '#22252A'
+        Text color (hex string or named CSS color).
+
+    Returns
+    -------
+    Axes
+        The target axes with repelled text labels and optional leader lines added.
+
+    Raises
+    ------
+    ValueError
+        If ``x``/``y``/``labels`` lengths mismatch or ``labels`` is omitted when
+        required.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(19)
+    >>> log2fc = np.array([-2.4, -2.25, -2.1, 1.9, 2.05, 2.2]) + rng.normal(0.0, 0.02, 6)
+    >>> neglogp = np.array([6.2, 6.4, 6.0, 5.8, 6.05, 5.9])
+    >>> genes = ["BRCA1", "TP53", "RB1", "MYC", "EGFR", "CDK4"]
+    >>> fig, ax = plt.subplots(figsize=(5.4, 3.8))
+    >>> ax.scatter(log2fc, neglogp, s=36.0, color="#0072B2")
+    >>> plt.align_text(ax, x=log2fc, y=neglogp, labels=genes, fontsize=8.5, pad=0.04)
+    >>> ax.format(title="Repelled Hit Labels", xlabel=r"Fold change ($\log_2 \mathrm{FC}$)", ylabel=r"Significance ($-\log_{10} p$)")
+    >>> fig.save("aligned_labels.svg")
+    """
     anchors: list[tuple[float, float]] = []
     texts: list[str] = []
 

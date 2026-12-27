@@ -56,7 +56,32 @@ PhyloLayout: TypeAlias = Literal[
 
 
 class PhyloNodeDict(TypedDict):
-    """Structured representation of a single node in a parsed Newick tree."""
+    """Structured representation of a single node in a parsed Newick tree.
+
+    Attributes
+    ----------
+    id : int
+        Zero-based arena node index in :attr:`PhyloTreeDict.nodes`.
+    name : str or None
+        Taxon or internal clade name, or ``None`` if unnamed.
+    branch_length : float or None
+        Edge length connecting this node to its parent, or ``None`` if omitted.
+    support : float or None
+        Bootstrap or posterior clade support value on internal nodes, or ``None``.
+    children : list of int
+        Arena indices of direct child nodes (empty for leaf tips).
+    parent : int or None
+        Arena index of the parent node, or ``None`` for the root node.
+    is_leaf : bool
+        ``True`` if this node is a terminal tip with no children.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> tree = plt.bio.parse_newick("((Human:0.12,Chimp:0.10)98:0.25,Gorilla:0.35);")
+    >>> leaves = [n["name"] for n in tree["nodes"] if n["is_leaf"]]
+    >>> assert leaves == ["Human", "Chimp", "Gorilla"]
+    """
 
     id: int
     name: str | None
@@ -68,7 +93,27 @@ class PhyloNodeDict(TypedDict):
 
 
 class PhyloTreeDict(TypedDict):
-    """Structured arena tree returned by :func:`parse_newick`."""
+    """Structured arena tree dictionary returned by :func:`parse_newick`.
+
+    Attributes
+    ----------
+    root : int
+        Arena index of the root node inside ``nodes``.
+    leaf_ids : list of int
+        Arena indices of all terminal leaf tips in traversal order.
+    leaf_count : int
+        Total number of terminal leaf tips in the tree.
+    nodes : list of PhyloNodeDict
+        Flat arena list of all internal and leaf node dictionaries.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> nwk = "((Human:0.12,Chimp:0.10)98:0.25,(Mouse:0.42,Rat:0.38)95:0.18);"
+    >>> tree = plt.bio.parse_newick(nwk)
+    >>> leaf_names = [tree["nodes"][idx]["name"] for idx in tree["leaf_ids"]]
+    >>> assert tree["leaf_count"] == 4 and leaf_names == ["Human", "Chimp", "Mouse", "Rat"]
+    """
 
     root: int
     leaf_ids: list[int]
@@ -77,7 +122,30 @@ class PhyloTreeDict(TypedDict):
 
 
 class CladeHighlightDict(TypedDict, total=False):
-    """Dictionary specification for a highlighted clade region."""
+    """Dictionary specification for a highlighted clade region in :func:`phylo_tree`.
+
+    Attributes
+    ----------
+    node_name_or_tips : str or sequence of str
+        Internal clade label or list of descendant tip names whose lowest common
+        ancestor defines the shaded clade.
+    tips : str or sequence of str
+        Alias for ``node_name_or_tips``.
+    color : color-like
+        Highlight fill color (hex string, named CSS color, or RGB/RGBA tuple).
+    label : str or None
+        Optional text annotation placed alongside the highlighted clade.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> nwk = "(((Human:0.10,Chimp:0.11)99:0.15,Gorilla:0.24)95:0.22,(Mouse:0.35,Rat:0.31)92:0.25);"
+    >>> fig, ax = plt.subplots()
+    >>> coords = plt.bio.phylo_tree(
+    ...     ax, nwk, highlights=[{"tips": ["Human", "Chimp", "Gorilla"], "color": "#0072B2", "label": "Hominidae"}]
+    ... )
+    >>> assert len(coords) == 5
+    """
 
     node_name_or_tips: str | Sequence[str]
     tips: str | Sequence[str]
@@ -329,7 +397,38 @@ def _resolve_row_tips(
 
 
 def parse_newick(newick: str | os.PathLike[str]) -> PhyloTreeDict:
-    """Parse a Newick phylogenetic tree string or file into a structured dictionary."""
+    """Parse a Newick phylogenetic tree string or file into a structured dictionary.
+
+    Uses Plotato's pure-Rust Newick parser to extract topology, branch lengths,
+    and internal node support values into an arena-indexed dictionary.
+
+    Parameters
+    ----------
+    newick : str or os.PathLike
+        Newick-formatted tree string (ending with ``;``) or filesystem path to
+        a UTF-8 Newick file.
+
+    Returns
+    -------
+    PhyloTreeDict
+        TypedDict containing ``root``, ``leaf_ids``, ``leaf_count``, and the
+        flat ``nodes`` arena list of :class:`PhyloNodeDict` entries.
+
+    Raises
+    ------
+    TypeError
+        If ``newick`` is neither a string nor an ``os.PathLike``.
+    ValueError
+        If ``newick`` is empty or syntactically invalid.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> nwk = "(((Human:0.09,Chimp:0.10)99:0.14,Gorilla:0.22)96:0.25,(Mouse:0.38,Rat:0.33)94:0.20);"
+    >>> parsed = plt.bio.parse_newick(nwk)
+    >>> tip_names = [parsed["nodes"][idx]["name"] for idx in parsed["leaf_ids"]]
+    >>> assert parsed["leaf_count"] == 5 and "Human" in tip_names
+    """
     return _native.parse_newick_py(_read_newick_source(newick))  # type: ignore[no-any-return]
 
 
@@ -358,7 +457,103 @@ def phylo_tree(
     circular_inner_radius: float = 0.06,
     zorder: int = 4,
 ) -> dict[str, tuple[float, float]]:
-    """Render a phylogenetic tree onto ``ax`` and return ``{tip: (x, y)}`` coordinates."""
+    """Render a phylogenetic tree onto ``ax`` and return ``{tip: (x, y)}`` coordinates.
+
+    Supports rectangular phylograms, equal-depth cladograms, and circular/fan
+    radial layouts with optional bootstrap support annotations, clade shading,
+    and evolutionary distance scale bars.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes onto which the phylogenetic tree is rendered.
+    newick : str or os.PathLike
+        Newick-formatted tree string or path to a UTF-8 Newick file.
+    layout : {'rectangular', 'cladogram', 'circular'}, default 'rectangular'
+        Tree geometry layout. Accepted aliases include ``'rect'``,
+        ``'phylogram'``, ``'phylo'``, ``'clado'``, ``'radial'``, ``'fan'``,
+        and ``'polar'``.
+    ladderize : bool, default True
+        Whether to sort sister subtrees by clade size for cleaner visual balance.
+    use_branch_lengths : bool, default True
+        Whether to scale edge lengths by Newick branch lengths (set ``False`` for
+        unit-step cladogram topology).
+    branch_color : color-like or None, optional
+        Stroke color for tree branches (hex string, named CSS color, or RGB/RGBA).
+    branch_width : float, default 1.25
+        Stroke width in points for tree branches (must be finite and positive).
+    tip_labels : bool, default True
+        Whether to draw leaf taxon names beside each tip.
+    tip_fontsize : float, default 8.5
+        Font size in points for tip labels.
+    tip_color : color-like or None, optional
+        Text color for tip labels (hex string, named CSS color, or RGB/RGBA).
+    show_support : bool, default True
+        Whether to display numeric bootstrap/posterior support values on internal nodes.
+    min_support : float or None, default 50.0
+        Minimum support threshold required to label an internal node (``None``
+        displays all non-negative support values).
+    support_fontsize : float, default 6.8
+        Font size in points for internal node support labels.
+    support_color : color-like or None, optional
+        Text color for internal node support labels (hex, named color, or RGB/RGBA).
+    highlights : sequence, Mapping, DataFrame, or None, optional
+        Clade highlight specifications in any of these formats: a list of
+        :class:`CladeHighlightDict` dicts (keys ``node_name_or_tips``/``tips``,
+        ``color``, optional ``label``), a list of ``(tips, color[, label])``
+        tuples, a mapping ``{clade_or_tip: color_or_(color, label)}``, or a
+        pandas/Polars DataFrame with tip, ``color``, and optional ``label`` columns.
+    highlight_alpha : float, default 0.18
+        Fill opacity in ``[0, 1]`` for shaded clade highlight wedges/rectangles.
+    align_tip_labels : bool, default False
+        Whether to align all tip labels at the outer maximum depth with dashed
+        leader lines.
+    show_scale_bar : bool, default True
+        Whether to draw an evolutionary substitutions-per-site scale bar when
+        branch lengths are used.
+    circular_start_deg : float, default 90.0
+        Starting polar angle in degrees for circular/fan layouts.
+    circular_span_deg : float, default 345.0
+        Total angular sweep in degrees for circular/fan layouts (leaving a gap
+        for radial axis/scale annotations when ``< 360``).
+    circular_inner_radius : float, default 0.06
+        Central hollow radius fraction for circular/fan layouts.
+    zorder : int, default 4
+        Drawing layer order for tree branches and annotations.
+
+    Returns
+    -------
+    dict of str to tuple of (float, float)
+        Mapping from each non-empty tip name to its ``(x, y)`` data coordinates
+        on ``ax``, suitable for pairing with :func:`align_tip_values` or
+        :func:`align_tip_matrix`.
+
+    Raises
+    ------
+    ValueError
+        If ``newick`` is empty, ``layout`` is blank, or ``branch_width <= 0``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> nwk = (
+    ...     "(((Human:0.09,Chimp:0.10)99:0.14,Gorilla:0.22)96:0.20,"
+    ...     "((Mouse:0.31,Rat:0.28)95:0.18,Rabbit:0.41)88:0.15);"
+    ... )
+    >>> highlights = [
+    ...     {"tips": ["Human", "Chimp", "Gorilla"], "color": "#0072B2", "label": "Primates"},
+    ...     {"tips": ["Mouse", "Rat"], "color": "#D55E00", "label": "Muridae"},
+    ... ]
+    >>> fig, ax = plt.subplots(figsize=(6.4, 3.8))
+    >>> coords = plt.bio.phylo_tree(
+    ...     ax,
+    ...     nwk,
+    ...     layout="rectangular",
+    ...     highlights=highlights,
+    ...     align_tip_labels=True,
+    ... )
+    >>> fig.save("mammalian_phylo.svg")
+    """
     handle, axes_id = unwrap_axes(ax, required_method="add_phylo_tree")
     text = _read_newick_source(newick)
     if not isinstance(layout, str) or not layout.strip():
@@ -407,7 +602,57 @@ def align_tip_values(
     value_col: str | None = None,
     fill_value: Any = float("nan"),
 ) -> tuple[list[str], NDArray[np.float64], NDArray[np.float64], NDArray[Any]]:
-    """Align a 1D NumPy/Pandas/Polars metadata vector to ``phylo_tree`` tip coordinates."""
+    """Align a 1D NumPy/Pandas/Polars metadata vector to ``phylo_tree`` tip coordinates.
+
+    Reorders trait values, genome sizes, or categorical metadata to match the
+    exact tip order and ``(x, y)`` coordinates returned by :func:`phylo_tree`,
+    filling missing tips with ``fill_value``.
+
+    Parameters
+    ----------
+    tip_coords : Mapping of str to tuple of (float, float)
+        Tip coordinate dictionary returned by :func:`phylo_tree`.
+    values : Mapping, pandas.Series, DataFrame, or 1D array-like
+        Per-tip metadata supplied as ``{tip: value}``, a pandas Series indexed
+        by tip names, a pandas/Polars DataFrame (single value column or selected
+        via ``value_col``), or a 1D array aligned with ``tips`` or ``tip_coords``.
+    tips : sequence of str or ndarray, optional
+        Explicit tip names corresponding to entries in a 1D ``values`` array or
+        unindexed DataFrame.
+    tip_col : str, optional
+        Column name containing tip names when ``values`` is a DataFrame; auto-
+        detected from common names (``'tip'``, ``'taxon'``, ``'species'``, etc.)
+        when omitted.
+    value_col : str, optional
+        Value column to extract when ``values`` is a multi-column DataFrame.
+    fill_value : Any, default nan
+        Fallback value inserted for tree tips absent from ``values`` (for
+        example ``float('nan')``, ``0.0``, or ``'Unknown'``).
+
+    Returns
+    -------
+    tuple of (list of str, ndarray, ndarray, ndarray)
+        ``(ordered_tips, xs, ys, aligned_values)`` ready for aligned scatter,
+        bar, or bubble overlays beside the tree.
+
+    Raises
+    ------
+    ValueError
+        If ``value_col`` is omitted for a multi-column DataFrame or ``tips``
+        length disagrees with ``values``.
+    KeyError
+        If ``tip_col`` or ``value_col`` is not found in a tabular ``values`` input.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> nwk = "((Human:0.10,Chimp:0.11)99:0.20,(Mouse:0.35,Rat:0.30)95:0.22);"
+    >>> fig, ax = plt.subplots()
+    >>> coords = plt.bio.phylo_tree(ax, nwk)
+    >>> genome_gb = {"Human": 3.1, "Chimp": 3.0, "Mouse": 2.7, "Rat": 2.8}
+    >>> tips, xs, ys, vals = plt.bio.align_tip_values(coords, genome_gb)
+    >>> assert len(tips) == 4 and vals.shape == (4,)
+    """
     ordered_tips, xs, ys = _unpack_tip_coords(tip_coords)
     if not ordered_tips:
         return [], xs, ys, np.empty(0, dtype=np.float64)
@@ -466,7 +711,56 @@ def align_tip_matrix(
     NDArray[np.float64],
     list[str],
 ]:
-    """Align a 2D NumPy/Pandas/Polars feature matrix to ``phylo_tree`` tip coordinates."""
+    """Align a 2D NumPy/Pandas/Polars feature matrix to ``phylo_tree`` tip coordinates.
+
+    Reorders rows of a numeric feature matrix (such as gene presence/absence or
+    expression profiles) to match the exact tip order returned by
+    :func:`phylo_tree` so heatmaps or stacked strips align row-for-row with tree tips.
+
+    Parameters
+    ----------
+    tip_coords : Mapping of str to tuple of (float, float)
+        Tip coordinate dictionary returned by :func:`phylo_tree`.
+    matrix : 2D ndarray, pandas.DataFrame, or polars.DataFrame
+        Numeric feature table of shape ``(n_rows, n_features)`` indexed by tip
+        names (via pandas index, ``tip_col``, or ``tips``).
+    tips : sequence of str or ndarray, optional
+        Explicit row tip names aligned with the rows of ``matrix`` when passing
+        a plain NumPy array or unindexed DataFrame.
+    tip_col : str, optional
+        Column name containing tip names in a DataFrame; auto-detected when omitted.
+    value_cols : sequence of str, optional
+        Subset and display order of numeric columns to extract from a DataFrame,
+        or custom column names when ``matrix`` is a 2D NumPy array.
+    fill_value : float, default nan
+        Numeric value inserted for tree tips absent from ``matrix``.
+
+    Returns
+    -------
+    tuple of (list of str, ndarray, ndarray, ndarray, list of str)
+        ``(ordered_tips, xs, ys, aligned_matrix, col_names)`` where
+        ``aligned_matrix`` has shape ``(len(ordered_tips), len(col_names))``.
+
+    Raises
+    ------
+    ValueError
+        If a non-tabular ``matrix`` is not 2D or row tip alignment cannot be inferred.
+    KeyError
+        If ``tip_col`` or any name in ``value_cols`` is missing from a DataFrame.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> nwk = "((Human:0.10,Chimp:0.11)99:0.20,(Mouse:0.35,Rat:0.30)95:0.22);"
+    >>> fig, ax = plt.subplots()
+    >>> coords = plt.bio.phylo_tree(ax, nwk)
+    >>> expr = np.array([[2.1, 0.4], [1.9, 0.5], [0.6, 2.4], [0.7, 2.2]])
+    >>> tips, xs, ys, aligned, cols = plt.bio.align_tip_matrix(
+    ...     coords, expr, tips=["Human", "Chimp", "Mouse", "Rat"], value_cols=["GeneA", "GeneB"]
+    ... )
+    >>> assert aligned.shape == (4, 2) and cols == ["GeneA", "GeneB"]
+    """
     ordered_tips, xs, ys = _unpack_tip_coords(tip_coords)
     if not ordered_tips:
         return [], xs, ys, np.empty((0, 0), dtype=np.float64), []
