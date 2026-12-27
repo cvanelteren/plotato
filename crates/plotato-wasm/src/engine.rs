@@ -5,11 +5,16 @@
 
 use crate::WasmError;
 use crate::datashade::{DatashadeBufferOutput, datashade_scatter_with_options_json};
+use crate::hit_test::{
+    MarkHit, data_to_screen as hit_data_to_screen, hit_test as hit_test_marks,
+    screen_to_data as hit_screen_to_data,
+};
 use crate::html::{
     EmbedHtmlOptions, render_embed_html_with_options_and_layout_impl,
     render_interactive_html_with_layout_impl,
 };
 use crate::patch::{JsonPatchOp, apply_json_patch};
+use crate::transition::{Easing, interpolate_specs};
 use plotato_core::{
     AxesProjection, AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec, scale_forward,
     scale_inverse, scale_normalize,
@@ -181,6 +186,26 @@ pub struct Orbit3DEvent {
     pub svg: String,
 }
 
+/// Frame payload returned by [`PlotatoEngine::step_transition`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TransitionFrame {
+    pub svg: String,
+    pub progress: f64,
+    pub eased_progress: f64,
+    pub done: bool,
+    pub state: String,
+    pub figure_width_pt: f64,
+    pub figure_height_pt: f64,
+}
+
+#[derive(Debug, Clone)]
+struct ActiveTransition {
+    from_spec: FigureSpec,
+    to_spec: FigureSpec,
+    duration_ms: f64,
+    easing: Easing,
+}
+
 #[derive(Debug, Clone)]
 struct InitialAxisLimits {
     xlim: Option<(f64, f64)>,
@@ -201,6 +226,7 @@ pub struct PlotatoEngine {
     initial_limits: HashMap<usize, InitialAxisLimits>,
     linked_brush: bool,
     selection: Option<BrushSelection>,
+    active_transition: Option<ActiveTransition>,
 }
 
 impl PlotatoEngine {
@@ -225,6 +251,7 @@ impl PlotatoEngine {
             initial_limits,
             linked_brush: false,
             selection: None,
+            active_transition: None,
         })
     }
 
@@ -309,6 +336,7 @@ impl PlotatoEngine {
         self.spec = next_spec;
         self.spec_value = next_value;
         self.layout = next_layout;
+        self.active_transition = None;
 
         Ok(PatchUpdate {
             svg,
@@ -316,6 +344,145 @@ impl PlotatoEngine {
             figure_width_pt,
             figure_height_pt,
         })
+    }
+
+    /// Start a smooth keyframe transition from the current figure state to `target_spec_json`.
+    pub fn begin_transition_spec(
+        &mut self,
+        target_spec_json: &str,
+        duration_ms: f64,
+        easing: &str,
+    ) -> Result<(), WasmError> {
+        if !duration_ms.is_finite() || duration_ms < 0.0 {
+            return Err(WasmError::InvalidTransition(format!(
+                "duration_ms must be finite and >= 0, got {duration_ms}"
+            )));
+        }
+        let parsed_easing = Easing::from_name(easing)
+            .ok_or_else(|| WasmError::InvalidTransition(format!("unknown easing {easing:?}")))?;
+        let target_spec = FigureSpec::from_json(target_spec_json)?;
+        target_spec.validate()?;
+        self.active_transition = Some(ActiveTransition {
+            from_spec: self.spec.clone(),
+            to_spec: target_spec,
+            duration_ms,
+            easing: parsed_easing,
+        });
+        Ok(())
+    }
+
+    /// Start a smooth keyframe transition to the target spec obtained by applying an RFC 6902
+    /// JSON Patch document to a clone of the current figure spec.
+    pub fn begin_transition_patch(
+        &mut self,
+        patch_json: &str,
+        duration_ms: f64,
+        easing: &str,
+    ) -> Result<(), WasmError> {
+        if !duration_ms.is_finite() || duration_ms < 0.0 {
+            return Err(WasmError::InvalidTransition(format!(
+                "duration_ms must be finite and >= 0, got {duration_ms}"
+            )));
+        }
+        let parsed_easing = Easing::from_name(easing)
+            .ok_or_else(|| WasmError::InvalidTransition(format!("unknown easing {easing:?}")))?;
+        let ops: Vec<JsonPatchOp> = serde_json::from_str(patch_json)?;
+        let next_value = apply_json_patch(&self.spec_value, &ops)?;
+        let target_spec: FigureSpec = serde_json::from_value(next_value)?;
+        target_spec.validate()?;
+        self.active_transition = Some(ActiveTransition {
+            from_spec: self.spec.clone(),
+            to_spec: target_spec,
+            duration_ms,
+            easing: parsed_easing,
+        });
+        Ok(())
+    }
+
+    /// Advance the active keyframe transition to `elapsed_ms`, rendering the interpolated frame.
+    ///
+    /// When `progress >= 1.0`, the active figure spec is committed cleanly to the target spec,
+    /// any exiting series are dropped, and `done` is `true`.
+    pub fn step_transition(&mut self, elapsed_ms: f64) -> Result<TransitionFrame, WasmError> {
+        let Some(tr) = self.active_transition.clone() else {
+            let svg = self.render_svg()?;
+            return Ok(TransitionFrame {
+                svg,
+                progress: 1.0,
+                eased_progress: 1.0,
+                done: true,
+                state: "idle".to_string(),
+                figure_width_pt: self.layout.figure_width_pt,
+                figure_height_pt: self.layout.figure_height_pt,
+            });
+        };
+
+        let progress = if tr.duration_ms <= 0.0 {
+            1.0
+        } else if !elapsed_ms.is_finite() || elapsed_ms <= 0.0 {
+            0.0
+        } else {
+            (elapsed_ms / tr.duration_ms).clamp(0.0, 1.0)
+        };
+        let done = progress >= 1.0;
+        let eased_progress = tr.easing.eval(progress);
+
+        let frame_spec = if done {
+            tr.to_spec.clone()
+        } else {
+            interpolate_specs(&tr.from_spec, &tr.to_spec, progress, tr.easing)
+        };
+        let frame_layout = solve_layout(&frame_spec)?;
+        let svg = render_svg_with_layout(&frame_spec, &frame_layout)?;
+        let frame_value = serde_json::to_value(&frame_spec)?;
+        let figure_width_pt = frame_layout.figure_width_pt;
+        let figure_height_pt = frame_layout.figure_height_pt;
+
+        if done {
+            capture_missing_initial_limits(&frame_spec, &mut self.initial_limits);
+            self.active_transition = None;
+        }
+        self.spec = frame_spec;
+        self.spec_value = frame_value;
+        self.layout = frame_layout;
+
+        Ok(TransitionFrame {
+            svg,
+            progress,
+            eased_progress,
+            done,
+            state: if done { "completed" } else { "running" }.to_string(),
+            figure_width_pt,
+            figure_height_pt,
+        })
+    }
+
+    /// Cancel any active transition, keeping the figure at its currently rendered state.
+    pub fn cancel_transition(&mut self) {
+        self.active_transition = None;
+    }
+
+    /// Return `true` while a keyframe transition is currently active.
+    pub fn is_transitioning(&self) -> bool {
+        self.active_transition.is_some()
+    }
+
+    /// Map SVG screen coordinates `(px, py)` on `axes_id` back into data space `(x, y)`.
+    pub fn screen_to_data(&self, axes_id: usize, px: f64, py: f64) -> Option<(f64, f64)> {
+        hit_screen_to_data(&self.spec, &self.layout, axes_id, px, py)
+    }
+
+    /// Map data coordinates `(x, y)` on `axes_id` into SVG screen coordinates `(px, py)`.
+    pub fn data_to_screen(&self, axes_id: usize, x: f64, y: f64) -> Option<(f64, f64)> {
+        hit_data_to_screen(&self.spec, &self.layout, axes_id, x, y)
+    }
+
+    /// Perform nearest-mark geometric hit-testing at SVG coordinates `(px, py)` within `radius_px`.
+    pub fn hit_test_mark(&self, px: f64, py: f64, radius_px: Option<f64>) -> Option<MarkHit> {
+        let radius = radius_px
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(DEFAULT_HIT_RADIUS_PT);
+        hit_test_marks(&self.spec, &self.layout, px, py, radius)
     }
 
     /// Hit-test a point `(x_pt, y_pt)` in figure SVG coordinates against all axes and series.
@@ -368,6 +535,7 @@ impl PlotatoEngine {
         }
 
         let (cursor_x, cursor_y) = svg_to_data(ax, al, x_pt, y_pt);
+        #[allow(clippy::type_complexity)]
         let mut best: Option<(
             f64,
             usize,
@@ -742,6 +910,7 @@ impl PlotatoEngine {
         self.spec = next_spec;
         self.spec_value = next_value;
         self.layout = next_layout;
+        self.active_transition = None;
 
         Ok(ViewportEvent {
             axes_id,
@@ -774,27 +943,25 @@ impl PlotatoEngine {
             .ok_or(WasmError::InvalidAxes(axes_id))?;
         let al = find_layout_axes(&self.layout, axes_id).ok_or(WasmError::InvalidAxes(axes_id))?;
 
-        match &ax.projection {
-            AxesProjection::Geo {
-                projection,
-                center_lon,
-                lonlim,
-                latlim,
-                ..
-            } => {
-                let (lon0, lon1) = lonlim.unwrap_or((-180.0, 180.0));
-                let (lat0, lat1) = latlim.unwrap_or((-90.0, 90.0));
-                let (dx, dy) = svg_to_data(ax, al, center_x_pt, center_y_pt);
-                let (clon, clat) = inverse_project_lonlat_shifted(dx, dy, *projection, *center_lon)
-                    .unwrap_or((0.5 * (lon0 + lon1), 0.5 * (lat0 + lat1)));
-                let inv = 1.0 / factor;
-                let new_lon0 = (clon - (clon - lon0) * inv).clamp(-180.0, 180.0);
-                let new_lon1 = (clon + (lon1 - clon) * inv).clamp(-180.0, 180.0);
-                let new_lat0 = (clat - (clat - lat0) * inv).clamp(-90.0, 90.0);
-                let new_lat1 = (clat + (lat1 - clat) * inv).clamp(-90.0, 90.0);
-                return self.set_viewport(axes_id, new_lon0, new_lon1, new_lat0, new_lat1);
-            }
-            _ => {}
+        if let AxesProjection::Geo {
+            projection,
+            center_lon,
+            lonlim,
+            latlim,
+            ..
+        } = &ax.projection
+        {
+            let (lon0, lon1) = lonlim.unwrap_or((-180.0, 180.0));
+            let (lat0, lat1) = latlim.unwrap_or((-90.0, 90.0));
+            let (dx, dy) = svg_to_data(ax, al, center_x_pt, center_y_pt);
+            let (clon, clat) = inverse_project_lonlat_shifted(dx, dy, *projection, *center_lon)
+                .unwrap_or((0.5 * (lon0 + lon1), 0.5 * (lat0 + lat1)));
+            let inv = 1.0 / factor;
+            let new_lon0 = (clon - (clon - lon0) * inv).clamp(-180.0, 180.0);
+            let new_lon1 = (clon + (lon1 - clon) * inv).clamp(-180.0, 180.0);
+            let new_lat0 = (clat - (clat - lat0) * inv).clamp(-90.0, 90.0);
+            let new_lat1 = (clat + (lat1 - clat) * inv).clamp(-90.0, 90.0);
+            return self.set_viewport(axes_id, new_lon0, new_lon1, new_lat0, new_lat1);
         }
 
         let (cx_data, cy_data) = svg_to_data(ax, al, center_x_pt, center_y_pt);
@@ -917,6 +1084,7 @@ impl PlotatoEngine {
         self.spec = next_spec;
         self.spec_value = next_value;
         self.layout = next_layout;
+        self.active_transition = None;
 
         let mut events = Vec::with_capacity(target_ids.len());
         for &id in &target_ids {
@@ -987,6 +1155,7 @@ impl PlotatoEngine {
         self.spec = next_spec;
         self.spec_value = next_value;
         self.layout = next_layout;
+        self.active_transition = None;
 
         Ok(Orbit3DEvent {
             axes_id,
@@ -1051,6 +1220,7 @@ impl PlotatoEngine {
 
     /// Aggregate a point cloud into an RGBA8 Datashader pixel buffer using the axes' current
     /// viewport bounds unless explicit `x_range` / `y_range` are supplied in `options_json`.
+    #[allow(clippy::too_many_arguments)]
     pub fn datashade_on_axes(
         &self,
         axes_id: usize,
@@ -1175,8 +1345,8 @@ fn collect_layout_axes_order<'a>(al: &'a AxesLayout, out: &mut Vec<&'a AxesLayou
     }
 }
 
-fn find_layout_axes<'a>(layout: &'a LayoutResult, axes_id: usize) -> Option<&'a AxesLayout> {
-    fn rec<'a>(al: &'a AxesLayout, axes_id: usize) -> Option<&'a AxesLayout> {
+fn find_layout_axes(layout: &LayoutResult, axes_id: usize) -> Option<&AxesLayout> {
+    fn rec(al: &AxesLayout, axes_id: usize) -> Option<&AxesLayout> {
         if al.axes_id == axes_id {
             return Some(al);
         }

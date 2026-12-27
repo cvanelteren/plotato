@@ -204,11 +204,20 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     axes2dById.set(ax.axes_id, ax);
   }
 
-  function dispatchPlotatoEvent(name, detail) {
-    if (typeof CustomEvent !== "function" || !root || !root.dispatchEvent) return;
+  function dispatchPlotatoEvent(name, detail, cancelable) {
+    if (typeof CustomEvent !== "function" || !root || !root.dispatchEvent) return null;
     try {
-      root.dispatchEvent(new CustomEvent(name, { detail: detail, bubbles: true, composed: true }));
-    } catch (_) {}
+      const ev = new CustomEvent(name, {
+        detail: detail,
+        bubbles: true,
+        composed: true,
+        cancelable: !!cancelable
+      });
+      root.dispatchEvent(ev);
+      return ev;
+    } catch (_) {
+      return null;
+    }
   }
 
   function current2dDataBounds(ax) {
@@ -463,7 +472,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
             sx: ax.xscale,
             sy: ax.yscale,
             spx: spx,
-            spy: spy
+            spy: spy,
+            dist: d
           };
         }
       }
@@ -488,10 +498,16 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       y: outY,
       data_x: dataPt.x,
       data_y: dataPt.y,
+      screen_x: best ? best.spx : p.x,
+      screen_y: best ? best.spy : p.y,
+      distance_px: best && Number.isFinite(best.dist) ? best.dist : null,
       snapped: !!best,
       series_idx: best ? best.series.series_idx : null,
+      series_index: best ? best.series.series_idx : null,
       point_idx: best ? best.pointIdx : null,
-      label: best ? (best.series.label || null) : null
+      point_index: best ? best.pointIdx : null,
+      label: best ? (best.series.label || null) : null,
+      series_label: best ? (best.series.label || null) : null
     };
     if (ax.projection === "geo" && ax.geo) {
       const ll = (best && best.lonlat) ? { lon: best.lonlat[0], lat: best.lonlat[1] } : geoUnproject(ax.geo, dataPt.x, dataPt.y);
@@ -2004,10 +2020,16 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       y: best ? best.y : dataPt.y,
       data_x: dataPt.x,
       data_y: dataPt.y,
+      screen_x: best ? best.spx : p.x,
+      screen_y: best ? best.spy : p.y,
+      distance_px: best && Number.isFinite(best.dist) ? best.dist : null,
       snapped: !!best,
       series_idx: best ? best.series.series_idx : null,
+      series_index: best ? best.series.series_idx : null,
       point_idx: best ? (best.pointIdx != null ? best.pointIdx : null) : null,
-      label: best ? (best.series.label || null) : null
+      point_index: best ? (best.pointIdx != null ? best.pointIdx : null) : null,
+      label: best ? (best.series.label || null) : null,
+      series_label: best ? (best.series.label || null) : null
     };
     if (geoBest || geoCursor) {
       const g = geoBest || geoCursor;
@@ -2128,6 +2150,31 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       return;
     }
     const v = view2d.get(ax.axes_id);
+    const dragHit = findNearest2dPoint(ax, p.x, p.y, 18);
+    const startData = svg0ToData(ax, (p.x - v.tx) / v.zx, (p.y - v.ty) / v.zy);
+    let dragCaptured = false;
+    if (dragHit) {
+      const startEv = dispatchPlotatoEvent("plotato:drag", {
+        container_id: meta.container_id,
+        phase: "start",
+        axes_id: ax.axes_id,
+        series_idx: dragHit.series.series_idx,
+        series_index: dragHit.series.series_idx,
+        series_label: dragHit.series.label || null,
+        point_idx: dragHit.pointIdx,
+        point_index: dragHit.pointIdx,
+        start_x: startData.x,
+        start_y: startData.y,
+        x: startData.x,
+        y: startData.y,
+        dx: 0,
+        dy: 0,
+        screen_x: p.x,
+        screen_y: p.y,
+        snapped: true
+      }, true);
+      dragCaptured = !!(startEv && startEv.defaultPrevented);
+    }
     panState = {
       axesId: ax.axes_id,
       pointerId: e.pointerId,
@@ -2136,6 +2183,9 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       startY: p.y,
       startClientX: e.clientX,
       startClientY: e.clientY,
+      startData: startData,
+      dragHit: dragHit,
+      dragCaptured: dragCaptured,
       origTx: v.tx,
       origTy: v.ty,
       ax: ax,
@@ -2224,6 +2274,35 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         panState.moved = true;
       }
       const v = view2d.get(panState.axesId);
+      if (panState.dragHit) {
+        const curData = svg0ToData(panState.ax, (p.x - v.tx) / v.zx, (p.y - v.ty) / v.zy);
+        const moveEv = dispatchPlotatoEvent("plotato:drag", {
+          container_id: meta.container_id,
+          phase: "move",
+          axes_id: panState.axesId,
+          series_idx: panState.dragHit.series.series_idx,
+          series_index: panState.dragHit.series.series_idx,
+          series_label: panState.dragHit.series.label || null,
+          point_idx: panState.dragHit.pointIdx,
+          point_index: panState.dragHit.pointIdx,
+          start_x: panState.startData.x,
+          start_y: panState.startData.y,
+          x: curData.x,
+          y: curData.y,
+          dx: curData.x - panState.startData.x,
+          dy: curData.y - panState.startData.y,
+          screen_x: p.x,
+          screen_y: p.y,
+          snapped: true
+        }, true);
+        if (moveEv && moveEv.defaultPrevented) {
+          panState.dragCaptured = true;
+        }
+      }
+      if (panState.dragCaptured) {
+        hideHover();
+        return;
+      }
       v.tx = panState.origTx + (p.x - panState.startX);
       v.ty = panState.origTy + (p.y - panState.startY);
       apply2dTransform(panState.axesId);
@@ -2298,9 +2377,34 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     const endedPan = (panState && panState.pointerId === e.pointerId) ? panState : null;
     if (endedPan) panState = null;
 
-    if (endedPan && endedPan.maxMovePx >= 6) {
+    if (endedPan && endedPan.dragHit && (endedPan.maxMovePx >= 3 || endedPan.dragCaptured)) {
+      const pEnd = clientToSvg(e.clientX, e.clientY);
+      const vEnd = view2d.get(endedPan.axesId) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+      const endData = svg0ToData(endedPan.ax, (pEnd.x - vEnd.tx) / vEnd.zx, (pEnd.y - vEnd.ty) / vEnd.zy);
+      dispatchPlotatoEvent("plotato:drag", {
+        container_id: meta.container_id,
+        phase: "end",
+        axes_id: endedPan.axesId,
+        series_idx: endedPan.dragHit.series.series_idx,
+        series_index: endedPan.dragHit.series.series_idx,
+        series_label: endedPan.dragHit.series.label || null,
+        point_idx: endedPan.dragHit.pointIdx,
+        point_index: endedPan.dragHit.pointIdx,
+        start_x: endedPan.startData.x,
+        start_y: endedPan.startData.y,
+        x: endData.x,
+        y: endData.y,
+        dx: endData.x - endedPan.startData.x,
+        dy: endData.y - endedPan.startData.y,
+        screen_x: pEnd.x,
+        screen_y: pEnd.y,
+        snapped: true
+      });
+    }
+
+    if (endedPan && !endedPan.dragCaptured && endedPan.maxMovePx >= 6) {
       emit2dZoom(endedPan.ax, false);
-    } else if (endedPan && e.pointerType !== "touch" && endedPan.maxMovePx < 6) {
+    } else if (endedPan && !endedPan.dragCaptured && e.pointerType !== "touch" && endedPan.maxMovePx < 6) {
       emit2dClick(endedPan.ax, e.clientX, e.clientY);
     }
 

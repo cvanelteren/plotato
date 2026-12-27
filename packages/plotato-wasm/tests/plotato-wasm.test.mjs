@@ -34,6 +34,7 @@ function createMockBindings() {
       this.spec = JSON.parse(specJson);
       this.linked = false;
       this.callbacks = { brush: null, hover: null, click: null, viewport: null };
+      this.transition = null;
       this.freed = false;
     }
 
@@ -71,6 +72,10 @@ function createMockBindings() {
       for (const op of ops) {
         if (op.op === "replace" && op.path === "/suptitle") {
           this.spec.suptitle = op.value;
+        } else if (op.op === "replace" && op.path === "/points/0/x") {
+          this.spec.points[0].x = op.value;
+        } else if (op.op === "replace" && op.path === "/points/0/y") {
+          this.spec.points[0].y = op.value;
         }
       }
       return JSON.stringify({
@@ -79,6 +84,108 @@ function createMockBindings() {
         figure_width_pt: 400,
         figure_height_pt: 300,
       });
+    }
+
+    begin_transition_spec(targetSpecJson, durationMs, easing) {
+      this.transition = {
+        from: structuredClone(this.spec),
+        to: JSON.parse(targetSpecJson),
+        durationMs,
+        easing,
+      };
+    }
+
+    begin_transition_patch(patchJson, durationMs, easing) {
+      const ops = JSON.parse(patchJson);
+      const target = structuredClone(this.spec);
+      for (const op of ops) {
+        if (op.op === "replace" && op.path === "/suptitle") {
+          target.suptitle = op.value;
+        }
+      }
+      this.transition = {
+        from: structuredClone(this.spec),
+        to: target,
+        durationMs,
+        easing,
+      };
+    }
+
+    step_transition(elapsedMs) {
+      if (!this.transition) {
+        return JSON.stringify({
+          svg: this.render_svg(),
+          progress: 1,
+          eased_progress: 1,
+          done: true,
+          state: "idle",
+          figure_width_pt: 400,
+          figure_height_pt: 300,
+        });
+      }
+      const tr = this.transition;
+      const progress =
+        tr.durationMs <= 0 ? 1 : Math.min(1, Math.max(0, elapsedMs / tr.durationMs));
+      const done = progress >= 1;
+      this.spec = progress < 0.5 ? structuredClone(tr.from) : structuredClone(tr.to);
+      if (done) {
+        this.spec = structuredClone(tr.to);
+        this.transition = null;
+      }
+      return JSON.stringify({
+        svg: this.render_svg(),
+        progress,
+        eased_progress: progress,
+        done,
+        state: done ? "completed" : "running",
+        figure_width_pt: 400,
+        figure_height_pt: 300,
+      });
+    }
+
+    cancel_transition() {
+      this.transition = null;
+    }
+
+    is_transitioning() {
+      return this.transition !== null;
+    }
+
+    screen_to_data(axesId, px, py) {
+      if (axesId !== 0) return JSON.stringify(null);
+      return JSON.stringify([(px - 40) / 320, 1 - (py - 20) / 240]);
+    }
+
+    data_to_screen(axesId, x, y) {
+      if (axesId !== 0) return JSON.stringify(null);
+      return JSON.stringify([40 + x * 320, 20 + (1 - y) * 240]);
+    }
+
+    hit_test_mark(px, py, radiusPx) {
+      const r = radiusPx ?? 26;
+      const pts = this.spec.points ?? [{ x: 0.5, y: 0.5, label: "Signal" }];
+      let best = null;
+      for (let i = 0; i < pts.length; i++) {
+        const sx = 40 + pts[i].x * 320;
+        const sy = 20 + (1 - pts[i].y) * 240;
+        const dist = Math.hypot(px - sx, py - sy);
+        if (dist <= r && (!best || dist < best.distance_px)) {
+          best = {
+            axes_id: 0,
+            series_index: 0,
+            series_label: pts[i].label ?? "Signal",
+            series_kind: "scatter",
+            point_index: i,
+            data_x: pts[i].x,
+            data_y: pts[i].y,
+            screen_x: sx,
+            screen_y: sy,
+            distance_px: dist,
+            value: pts[i].y,
+          };
+        }
+      }
+      return JSON.stringify(best);
     }
 
     hit_test(x, y) {
@@ -383,6 +490,171 @@ test("Geo, Taylor, and 3D adaptive controls work through PlotatoCanvas", async (
   assert.equal(orbit.camera.distance, 3.1);
   assert.match(container.innerHTML, /data-elev="42"/);
   assert.equal(vpEvents.length, 1);
+
+  canvas.dispose();
+});
+
+test("transitionTo and stepTransition tween spec and JSON patch with cancel support", async () => {
+  const container = createMockContainer();
+  const canvas = await mountPlotato(
+    container,
+    { suptitle: "Keyframe 0" },
+    {},
+    { wasm: createMockBindings(), interactiveDom: false }
+  );
+
+  const frames = [];
+  let completed = null;
+  const handle = canvas.transitionTo(
+    { suptitle: "Keyframe 1" },
+    {
+      durationMs: 400,
+      easing: "cubicInOut",
+      manual: true,
+      onFrame: (f) => frames.push(f),
+      onComplete: (f) => {
+        completed = f;
+      },
+    }
+  );
+  assert.equal(canvas.isTransitioning(), true);
+  assert.equal(handle.isActive(), true);
+
+  const f1 = canvas.stepTransition(100);
+  assert.equal(f1.done, false);
+  assert.equal(f1.progress, 0.25);
+  assert.match(container.innerHTML, /Keyframe 0/);
+
+  const f2 = canvas.stepTransition(400);
+  assert.equal(f2.done, true);
+  assert.equal(f2.state, "completed");
+  assert.match(container.innerHTML, /Keyframe 1/);
+  assert.equal(canvas.isTransitioning(), false);
+  assert.equal(frames.length, 2);
+  assert.ok(completed && completed.done);
+  const resolved = await handle.finished;
+  assert.equal(resolved.done, true);
+
+  // RFC 6902 patch transition + cancellation
+  const patchHandle = canvas.transitionTo(
+    [{ op: "replace", path: "/suptitle", value: "Keyframe 2" }],
+    { durationMs: 500, easing: "spring", manual: true }
+  );
+  assert.equal(canvas.isTransitioning(), true);
+  canvas.stepTransition(100);
+  patchHandle.cancel();
+  assert.equal(canvas.isTransitioning(), false);
+  const cancelled = await patchHandle.finished;
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.state, "cancelled");
+
+  canvas.dispose();
+});
+
+test("D3-style on/off event subscriptions for click, hover, hoverOut, drag, and brush", async () => {
+  const container = createMockContainer();
+  const canvas = await mountPlotato(
+    container,
+    {
+      suptitle: "Draggable Marks",
+      points: [
+        { x: 0.25, y: 0.5, label: "Handle A" },
+        { x: 0.75, y: 0.5, label: "Handle B" },
+      ],
+    },
+    {},
+    { wasm: createMockBindings() }
+  );
+
+  // Coordinate helpers
+  assert.deepEqual(canvas.dataToScreen(0, 0.25, 0.5), [120, 140]);
+  assert.deepEqual(canvas.screenToData(0, 120, 140), [0.25, 0.5]);
+
+  const clicks = [];
+  const hovers = [];
+  const hoverOuts = [];
+  const brushes = [];
+
+  const offClick = canvas.on("click", (ev) => clicks.push(ev));
+  canvas.on("hover", (ev) => hovers.push(ev));
+  canvas.on("hoverOut", (ev) => hoverOuts.push(ev));
+  canvas.on("brush", (ev) => brushes.push(ev));
+
+  // Hover point 0 -> move to point 1 (triggers hoverOut for 0, hover for 1) -> move to empty space (hoverOut)
+  container.emit("pointermove", { clientX: 120, clientY: 140, pointerType: "mouse" });
+  assert.equal(hovers.length, 1);
+  assert.equal(hovers[0].pointIndex, 0);
+  assert.equal(hovers[0].seriesLabel, "Handle A");
+  assert.equal(hoverOuts.length, 0);
+
+  container.emit("pointermove", { clientX: 280, clientY: 140, pointerType: "mouse" });
+  assert.equal(hoverOuts.length, 1);
+  assert.equal(hoverOuts[0].pointIndex, 0);
+  assert.equal(hovers.length, 2);
+  assert.equal(hovers[1].pointIndex, 1);
+
+  container.emit("pointermove", { clientX: 10, clientY: 10, pointerType: "mouse" });
+  assert.equal(hoverOuts.length, 2);
+  assert.equal(hoverOuts[1].pointIndex, 1);
+
+  // Click point 0
+  container.emit("pointerdown", { clientX: 120, clientY: 140, pointerType: "mouse", button: 0 });
+  container.emit("pointerup", { clientX: 120, clientY: 140, pointerType: "mouse", button: 0 });
+  assert.equal(clicks.length, 1);
+  assert.equal(clicks[0].axesId, 0);
+  assert.equal(clicks[0].pointIndex, 0);
+  assert.equal(clicks[0].x, 0.25);
+
+  // Unsubscribe click
+  offClick();
+  container.emit("pointerdown", { clientX: 120, clientY: 140, pointerType: "mouse", button: 0 });
+  container.emit("pointerup", { clientX: 120, clientY: 140, pointerType: "mouse", button: 0 });
+  assert.equal(clicks.length, 1);
+
+  // Brush emits structured data rectangle
+  container.emit("pointerdown", { clientX: 80, clientY: 60, pointerType: "mouse", button: 0 });
+  container.emit("pointermove", { clientX: 260, clientY: 200, pointerType: "mouse" });
+  container.emit("pointerup", { clientX: 260, clientY: 200, pointerType: "mouse", button: 0 });
+  assert.equal(brushes.length, 1);
+  assert.equal(brushes[0].axesId, 0);
+  assert.equal(brushes[0].x0, 80);
+  assert.equal(brushes[0].x1, 260);
+
+  // Interactive mark drag with data-space patch() callback
+  const dragLog = [];
+  const offStart = canvas.on("dragStart", (ev) => dragLog.push({ type: "start", ...ev }));
+  const offDrag = canvas.on("drag", (ev) => {
+    dragLog.push({ type: "drag", ...ev });
+    canvas.patch([
+      { op: "replace", path: "/points/0/x", value: ev.x },
+      { op: "replace", path: "/points/0/y", value: ev.y },
+    ]);
+  });
+  const offEnd = canvas.on("dragEnd", (ev) => dragLog.push({ type: "end", ...ev }));
+
+  container.emit("pointerdown", { clientX: 120, clientY: 140, pointerType: "mouse", button: 0 });
+  container.emit("pointermove", { clientX: 200, clientY: 80, pointerType: "mouse" });
+  container.emit("pointerup", { clientX: 200, clientY: 80, pointerType: "mouse", button: 0 });
+
+  assert.equal(dragLog.length, 3);
+  assert.equal(dragLog[0].type, "start");
+  assert.equal(dragLog[0].pointIndex, 0);
+  assert.equal(dragLog[0].startX, 0.25);
+  assert.equal(dragLog[1].type, "drag");
+  assert.equal(dragLog[1].x, 0.5);
+  assert.equal(dragLog[1].y, 0.75);
+  assert.equal(dragLog[1].dx, 0.25);
+  assert.equal(dragLog[1].dy, 0.25);
+  assert.equal(dragLog[2].type, "end");
+  assert.equal(canvas.getSpec().points[0].x, 0.5);
+  assert.equal(canvas.getSpec().points[0].y, 0.75);
+
+  offStart();
+  offDrag();
+  offEnd();
+  canvas.off("hover");
+  canvas.off("hoverOut");
+  canvas.off("brush");
 
   canvas.dispose();
 });
