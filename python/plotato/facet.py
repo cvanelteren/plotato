@@ -3169,7 +3169,8 @@ def facet(
     ...     ylabel="Concentration ($C$)",
     ...     abc="a.",
     ... )
-    >>> assert len(g.to_svg()) > 0
+    >>> svg = g.to_svg()
+    >>> assert "<svg" in svg
     """
     if not isinstance(kind, str) or kind.strip().lower() not in _KIND_ALIASES:
         supported_str = ", ".join(repr(k) for k in SUPPORTED_KINDS)
