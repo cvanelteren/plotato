@@ -3,14 +3,14 @@
     "python_top": 455,
     "python_figure": 84,
     "python_axes": 315,
-    "python_classes": 169,
+    "python_classes": 171,
     "projections": 10,
-    "python_total": 1033,
+    "python_total": 1035,
     "rust": 451,
     "julia": 182,
     "r": 171,
     "c_abi": 157,
-    "all": 1994
+    "all": 1996
   },
   "python": {
     "top_level": [
@@ -71092,6 +71092,48 @@
         "icon": ""
       },
       {
+        "slug": "cls-plotatowidget-on_control_change",
+        "symbol": "PlotatoWidget.on_control_change",
+        "name": "on_control_change",
+        "lang": "python",
+        "section": "Python classes",
+        "group": "PlotatoWidget",
+        "kind": "method",
+        "signature": "PlotatoWidget.on_control_change(control_id, callback, remove=False)",
+        "full_signature": "PlotatoWidget.on_control_change(control_id, callback, remove=False)",
+        "desc": "Register or unregister a callback invoked when declarative control `control_id` changes.",
+        "full_desc": "Register or unregister a callback invoked when declarative control `control_id` changes.\n\nPass `control_id=\"*\"` to receive the full `control_event` dict for all controls; for a specific `control_id`, the callback receives the updated control value. Exceptions raised by an individual callback are logged and warned without preventing subsequent registered callbacks from running.",
+        "params": [
+          {
+            "name": "control_id",
+            "type": "str",
+            "default": "",
+            "desc": "Identifier of the declarative control to observe (matching the control `id` declared on the figure), or `\"*\"` to receive the full `control_event` dictionary whenever any control changes."
+          },
+          {
+            "name": "callback",
+            "type": "Callable[..., Any]",
+            "default": "",
+            "desc": "Handler invoked when the control updates. Receives the new control value for a specific `control_id`, or the full `control_event` mapping when `control_id=\"*\"`."
+          },
+          {
+            "name": "remove",
+            "type": "bool",
+            "default": "False",
+            "desc": "If `True`, remove `callback` from the listener list for `control_id` instead of registering it."
+          }
+        ],
+        "returns": "callable The registered (or unregistered) `callback` object.",
+        "example": "import plotato as plt\nfrom plotato.widget import HeadlessPlotatoWidget\nfig, ax = plt.subplots()\nax.plot([0.0, 2.5, 5.0, 7.5, 10.0], [1.2, 2.8, 2.1, 4.4, 3.9], label=\"Signal\")\nfig.add_slider(\"gain\", 0.5, 5.0, step=0.5, value=1.5)\nwidget = HeadlessPlotatoWidget(fig)\nupdates = []\n_ = widget.on_control_change(\"gain\", lambda val: updates.append(val))\nwidget.dispatch_event(\"plotato:control\", {\"control_id\": \"gain\", \"value\": 3.0})\nassert updates == [3.0]",
+        "icon": "",
+        "raises": [
+          {
+            "type": "TypeError",
+            "desc": "If `callback` is not callable."
+          }
+        ]
+      },
+      {
         "slug": "cls-plotatowidget-on_select",
         "symbol": "PlotatoWidget.on_select",
         "name": "on_select",
@@ -71203,6 +71245,36 @@
         ],
         "returns": "Any",
         "example": "import plotato as plt\n\n# Call on an instance of PlotatoWidget\nresult = obj.patch_spec(patch)",
+        "icon": ""
+      },
+      {
+        "slug": "cls-plotatowidget-set_control",
+        "symbol": "PlotatoWidget.set_control",
+        "name": "set_control",
+        "lang": "python",
+        "section": "Python classes",
+        "group": "PlotatoWidget",
+        "kind": "method",
+        "signature": "PlotatoWidget.set_control(control_id, value)",
+        "full_signature": "PlotatoWidget.set_control(control_id, value)",
+        "desc": "Push a new value for `control_id` to the frontend widget without recreating the DOM.",
+        "full_desc": "Push a new value for `control_id` to the frontend widget without recreating the DOM.",
+        "params": [
+          {
+            "name": "control_id",
+            "type": "str",
+            "default": "",
+            "desc": "Identifier of the declarative control to update in `control_values` and synchronize to the frontend embed."
+          },
+          {
+            "name": "value",
+            "type": "float, int, bool, str, or sequence",
+            "default": "",
+            "desc": "New JSON-serializable control value matching the target control's type (such as a numeric slider position, boolean toggle state, or dropdown option string)."
+          }
+        ],
+        "returns": "PlotatoWidget or HeadlessPlotatoWidget This widget instance for fluent method chaining.",
+        "example": "import plotato as plt\nfrom plotato.widget import HeadlessPlotatoWidget\nfig, ax = plt.subplots()\nax.plot([0.0, 2.5, 5.0, 7.5, 10.0], [1.2, 2.8, 2.1, 4.4, 3.9], label=\"Signal\")\nfig.add_toggle(\"show_signal\", \"Show Signal\", value=True, bind_series=(ax, 0))\nwidget = HeadlessPlotatoWidget(fig)\n_ = widget.set_control(\"show_signal\", False)\nassert widget.control_values[\"show_signal\"] is False",
         "icon": ""
       },
       {
