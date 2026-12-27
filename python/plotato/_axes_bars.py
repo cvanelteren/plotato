@@ -812,30 +812,139 @@ class _AxesBarsMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Draw vertical bars with optional dodging, stacking, error bars, and value labels.
+        r"""Draw vertical bars with optional dodging, stacking, error bars, and value labels.
+
+        Supports 1D arrays, multi-series 2D arrays, mappings, and DataFrames
+        with automatic grouped dodging or cumulative stacking, positive/negative
+        sign coloring, summary statistics (``mean``/``median``), and inline
+        value annotations.
 
         Parameters
         ----------
-        x : array-like, optional
-            Bar x positions or category labels.
-        height : array-like, optional
-            Bar heights (or 2D array for grouped/stacked bars).
-        width : float, default 0.8
-            Bar width in data units (or relative width when grouped).
-        yerr : array-like, optional
-            Symmetric or asymmetric vertical error bars.
-        stacked, negpos : bool, default False
-            Stack multiple series or color positive/negative bars distinctly.
+        x : array-like, str, or None, optional
+            Bar center positions or category labels along the x-axis (or column
+            name when ``data`` is supplied). Defaults to ``0, 1, ..., N - 1``.
+        height : array-like, 2D array, str, or None, optional
+            Bar heights (1D for a single series, 2D for grouped/stacked bars,
+            or column name when ``data`` is provided).
+        width : float or array-like, default 0.8
+            Bar width in data units (or total cluster width when dodging
+            multiple series).
+        bottom : float or array-like or None, optional
+            Baseline y-coordinate(s) from which vertical bars start (defaults
+            to ``0.0``).
+        y : array-like or str or None, optional
+            Alias for ``height`` (or DataFrame y-column name).
+        yerr : float or array-like or None, optional
+            Symmetric ``(N,)`` or asymmetric ``(2, N)`` vertical error bar
+            extents drawn atop each bar.
+        ecolor : str, default '#22252A'
+            Stroke color for error bar whiskers and caps.
+        elinewidth : float, default 1.25
+            Stroke width in points for error bars.
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container from which ``x``, ``height``/``y``, ``hue``, and
+            ``by`` column names are resolved.
+        hue : str or array-like or None, optional
+            Grouping variable (column name or 1D sequence) splitting bars into
+            dodged or stacked color-coded series.
+        by : str or array-like or None, optional
+            Alias for ``hue`` specifying the categorical grouping variable.
+        color : str, sequence of str, or Cycle, optional
+            Fill color or per-bar/per-series color palette (takes precedence
+            over default cycle).
+        fc : str, sequence of str, or None, optional
+            Short alias for ``facecolor`` specifying bar fill color(s).
+        facecolor : str, sequence of str, or None, optional
+            Explicit bar fill color(s) overriding ``color`` when set.
+        edgecolor : str, sequence of str, or None, optional
+            Bar border stroke color (overridden by ``ec`` when provided).
+        ec : str, sequence of str, or None, optional
+            Short alias for ``edgecolor`` specifying bar border stroke color(s).
+        edgewidth : float or None, optional
+            Bar border stroke width in points.
+        linewidth : float or None, optional
+            Alias for ``edgewidth`` specifying bar outline width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        alpha : float or sequence of float, default 1.0
+            Fill opacity in ``[0, 1]`` (scalar or per-series values).
+        label : str or sequence of str or None, optional
+            Legend label for a single series (or sequence for multi-series).
+        labels : sequence of str or None, optional
+            Explicit per-series legend labels overriding ``label``.
+        tick_label : list of str or None, optional
+            Explicit x-axis category tick labels replacing numeric positions.
+        zorder : int or None, optional
+            Drawing order controlling layering relative to other artists.
+        hatch : str or sequence of str or None, optional
+            Hatching pattern (e.g. ``'///'``, ``'xx'``) applied to bar fills.
+        hatches : sequence of str or None, optional
+            Per-series hatching pattern sequence overriding ``hatch``.
+        stacked : bool, default False
+            If ``True``, stack multi-series bars cumulatively instead of
+            dodging side by side.
+        stack : bool, default False
+            Alias enabling cumulative bar stacking (equivalent to ``stacked``).
+        negpos : bool, default False
+            If ``True``, color bars with height ``>= 0`` using ``poscolor`` and
+            bars with height ``< 0`` using ``negcolor``.
+        negcolor : str or None, optional
+            Fill color for negative bars when ``negpos=True``.
+        poscolor : str or None, optional
+            Fill color for non-negative bars when ``negpos=True``.
+        absolute_width : bool or None, optional
+            If ``True``, interpret ``width`` in exact data units rather than
+            scaling relative to category spacing.
+        bar_labels : bool, str, sequence, or callable, optional
+            Automatically annotate bar heights (``True``, a format string like
+            ``'{:.1f}'``, explicit label list, or formatter callable).
+        bar_labels_kw : mapping of str to Any, optional
+            Extra keyword arguments forwarded to bar label rendering (such as
+            ``fontsize``, ``padding``, ``color``).
+        autoformat : bool, default True
+            Automatically apply DataFrame/Series axis labels and category ticks
+            when tabular data is supplied.
+        mean : bool, default False
+            Aggregate 2D/grouped observations by column mean with optional
+            dispersion bars.
+        median : bool, default False
+            Aggregate 2D/grouped observations by column median.
+        means : bool, default False
+            Alias for ``mean`` enabling column-wise mean aggregation.
+        medians : bool, default False
+            Alias for ``median`` enabling column-wise median aggregation.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom property/color cycle applied to multi-series bars.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing ``cycle``.
+        colorbar : bool, str, or None, optional
+            Optional colorbar placement directive (e.g. ``'r'``, ``'b'``).
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional UltraPlot/Matplotlib bar styling keyword arguments.
 
         Returns
         -------
         _ArtistList
-            Handle list for the drawn bar series.
+            List-like handle container for the drawn bar series.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.bar(["A", "B", "C"], [3.2, 4.8, 2.5], yerr=[0.3, 0.4, 0.2])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> catalysts = ["Pt/C", "Pd/C", "IrO2", "RuO2", "NiFe"]
+        >>> activity = np.array([3.2, 4.8, 5.4, 4.1, 6.2])
+        >>> sem = np.array([0.28, 0.35, 0.42, 0.31, 0.38])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.8)
+        >>> ax.bar(catalysts, activity, yerr=sem, color="#0f766e", bar_labels="{:.1f}")
+        >>> ax.format(ylabel="Specific activity ($j_s$, mA/cm$^2$)", title="OER Catalyst Benchmark")
+        >>> fig.save("bar_catalyst_benchmark.svg")
         """
         val_arg = height if height is not None else y
         ew = (
@@ -1056,34 +1165,133 @@ class _AxesBarsMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Draw horizontal bars with optional dodging, stacking, error bars, and value labels.
+        r"""Draw horizontal bars with optional dodging, stacking, error bars, and value labels.
+
+        Horizontal counterpart to :meth:`bar`, accepting either Matplotlib
+        ``(y, width[, height[, left]])`` positional arguments or UltraPlot
+        ``(y, values, width=thickness)`` syntax.
 
         Parameters
         ----------
-        *args : array-like or float
+        *args : Any
             Positional ``(y, width[, height[, left]])`` (Matplotlib style) or
-            ``(y, vals)`` combined with scalar ``width=`` for bar thickness (UltraPlot style).
-        y : array-like, optional
-            Bar y positions or category labels.
-        width : array-like or float, optional
-            Bar lengths along the x-axis, or scalar bar thickness when ``(y, vals)``
-            are passed positionally (UltraPlot compatibility).
-        height : float, default 0.8
-            Bar thickness along the y-axis.
-        xerr : array-like, optional
-            Horizontal error bar extents.
-        stacked, negpos : bool, default False
-            Stack multiple series or color positive/negative bars distinctly.
+            ``(y, values)`` paired with scalar ``width=`` for bar thickness
+            (UltraPlot style).
+        y : array-like, str, or None, optional
+            Bar center coordinates or category labels along the y-axis (or
+            column name when ``data`` is supplied).
+        width : array-like, float, str, or None, optional
+            Bar lengths along the x-axis (1D or 2D), or scalar bar thickness
+            when ``(y, values)`` are passed positionally.
+        height : float or array-like or None, optional
+            Bar thickness along the y-axis (defaults to ``0.8``).
+        left : float or array-like or None, optional
+            Baseline x-coordinate(s) from which horizontal bars extend
+            (defaults to ``0.0``).
+        x : array-like or str or None, optional
+            Alias for horizontal bar lengths (or DataFrame x-column name).
+        xerr : float or array-like or None, optional
+            Symmetric ``(N,)`` or asymmetric ``(2, N)`` horizontal error bar
+            extents drawn at each bar tip.
+        ecolor : str, default '#22252A'
+            Stroke color for horizontal error bars.
+        elinewidth : float, default 1.25
+            Stroke width in points for horizontal error bars.
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container from which column-name arguments are resolved.
+        hue : str or array-like or None, optional
+            Grouping variable splitting bars into dodged or stacked series.
+        by : str or array-like or None, optional
+            Alias for ``hue`` specifying the categorical grouping variable.
+        color : str, sequence of str, or Cycle, optional
+            Fill color or per-bar/per-series color palette.
+        fc : str, sequence of str, or None, optional
+            Short alias for ``facecolor`` specifying bar fill color(s).
+        facecolor : str, sequence of str, or None, optional
+            Explicit bar fill color(s) overriding ``color`` when set.
+        edgecolor : str, sequence of str, or None, optional
+            Bar outline stroke color (overridden by ``ec``).
+        ec : str, sequence of str, or None, optional
+            Short alias for ``edgecolor`` specifying bar outline color(s).
+        edgewidth : float or None, optional
+            Bar outline stroke width in points.
+        linewidth : float or None, optional
+            Alias for ``edgewidth`` in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        alpha : float or sequence of float, default 1.0
+            Fill opacity in ``[0, 1]`` (scalar or per-series values).
+        label : str or sequence of str or None, optional
+            Legend label(s) for single or multi-series horizontal bars.
+        labels : sequence of str or None, optional
+            Explicit per-series legend labels overriding ``label``.
+        tick_label : list of str or None, optional
+            Explicit y-axis category tick labels.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        hatch : str or sequence of str or None, optional
+            Hatching pattern (e.g. ``'///'``, ``'xx'``) applied to bar fills.
+        hatches : sequence of str or None, optional
+            Per-series hatching pattern sequence overriding ``hatch``.
+        stacked : bool, default False
+            If ``True``, stack multi-series horizontal bars cumulatively.
+        stack : bool, default False
+            Alias enabling cumulative horizontal stacking.
+        negpos : bool, default False
+            If ``True``, color non-negative bars with ``poscolor`` and negative
+            bars with ``negcolor``.
+        negcolor : str or None, optional
+            Fill color for negative bars when ``negpos=True``.
+        poscolor : str or None, optional
+            Fill color for non-negative bars when ``negpos=True``.
+        absolute_width : bool or None, optional
+            If ``True``, interpret bar thickness strictly in data units.
+        bar_labels : bool, str, sequence, or callable, optional
+            Annotate bar values beyond each bar tip (``True``, format string,
+            sequence, or callable).
+        bar_labels_kw : mapping of str to Any, optional
+            Extra keyword arguments forwarded to bar label annotations.
+        autoformat : bool, default True
+            Automatically apply DataFrame/Series axis labels and category ticks.
+        mean : bool, default False
+            Aggregate 2D/grouped observations by group mean.
+        median : bool, default False
+            Aggregate 2D/grouped observations by group median.
+        means : bool, default False
+            Alias for ``mean`` enabling group mean aggregation.
+        medians : bool, default False
+            Alias for ``median`` enabling group median aggregation.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom color cycle applied to multi-series horizontal bars.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing ``cycle``.
+        colorbar : bool, str, or None, optional
+            Optional colorbar placement directive (e.g. ``'r'``, ``'b'``).
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'lr'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional UltraPlot/Matplotlib horizontal bar styling arguments.
 
         Returns
         -------
         _ArtistList
-            Handle list for the drawn bar series.
+            List-like handle container for the drawn horizontal bar series.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.barh(["Ctrl", "Treat"], [1.4, 2.9], xerr=[0.2, 0.3])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> solvers = ["CG", "GMRES", "BiCGSTAB", "AMG", "Direct LU"]
+        >>> speedup = np.array([2.4, 3.8, 3.1, 7.6, 5.2])
+        >>> err = np.array([0.2, 0.3, 0.25, 0.45, 0.35])
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.8)
+        >>> ax.barh(solvers, speedup, xerr=err, color="#1d4ed8", bar_labels="{:.1f}x")
+        >>> ax.format(xlabel="Relative speedup ($S$)", title="Linear Solver Scaling")
+        >>> fig.save("barh_solver_speedup.svg")
         """
         pos_arg = y
         val_arg = x
@@ -1243,30 +1451,105 @@ class _AxesBarsMixin:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Fill the shaded area between two curves ``(x, y1)`` and ``(x, y2)``.
+        r"""Fill the shaded vertical region between curves ``(x, y1)`` and ``(x, y2)``.
+
+        Supports NaN-aware segmentation, boolean ``where`` masks with optional
+        exact crossing ``interpolate``, two-color ``negpos`` sign splitting,
+        stepped fills, and 2D/grouped stacked ribbons.
 
         Parameters
         ----------
-        x : array-like
-            Shared x coordinates.
-        y1, y2 : array-like or float
-            Upper and lower y bounds (``y2`` defaults to ``0.0``).
-        where : array-like of bool, optional
-            Boolean mask restricting which intervals are shaded.
-        negpos, stack : bool, default False
-            Color regions by sign (``y1 >= y2`` vs ``y1 < y2``) or stack 2D columns.
-        alpha : float, default 0.35
-            Fill opacity.
+        x : array-like, str, or None, optional
+            Shared 1D x-coordinates (or column name when ``data`` is given;
+            defaults to ``0, 1, ..., N - 1`` when only ``y1`` is passed).
+        y1 : array-like, 2D array, str, or None, optional
+            First boundary curve(s) along y (1D array, 2D array for multi-layer
+            fills, or DataFrame column name).
+        y2 : float or array-like, default 0.0
+            Second boundary curve along y (scalar baseline or 1D array
+            broadcastable to ``x``).
+        where : array-like of bool or None, optional
+            Boolean mask broadcastable to ``x`` selecting intervals to shade.
+        interpolate : bool, default False
+            If ``True``, linearly interpolate exact crossover points where
+            ``y1 == y2`` when ``where`` changes between True and False.
+        negpos : bool, default False
+            If ``True``, fill ``y1 >= y2`` with ``poscolor`` and ``y1 < y2``
+            with ``negcolor``.
+        negcolor : str or None, optional
+            Fill color where ``y1 < y2`` when ``negpos=True``.
+        poscolor : str or None, optional
+            Fill color where ``y1 >= y2`` when ``negpos=True``.
+        stack : bool, default False
+            If ``True``, stack multi-series 2D columns cumulatively.
+        stacked : bool, default False
+            Alias for ``stack`` enabling cumulative multi-series stacking.
+        data : DataFrame or mapping of str to array-like, optional
+            Optional tabular data source for column-name arguments.
+        hue : str or array-like or None, optional
+            Grouping variable splitting data into multiple color-coded bands.
+        by : str or array-like or None, optional
+            Alias for ``hue`` specifying the grouping variable.
+        color : str, sequence of str, or Cycle, optional
+            Fill color string or per-series color palette for shaded regions.
+        colors : sequence of str or Cycle, optional
+            Explicit per-series color palette overriding ``color``.
+        facecolor : str, sequence of str, or None, optional
+            Explicit polygon fill color(s) overriding ``color``.
+        fc : str, sequence of str, or None, optional
+            Short alias for ``facecolor`` specifying fill color(s).
+        alpha : float or None, default 0.35
+            Polygon fill opacity in ``[0, 1]``.
+        edgecolor : str or None, optional
+            Outline stroke color around the filled region(s).
+        edgewidth : float or None, optional
+            Outline stroke width in points.
+        linewidth : float or None, optional
+            Alias for ``edgewidth`` in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        step : {'pre', 'post', 'mid'} or None, optional
+            Optional staircase step mode applied to the shaded boundaries.
+        label : str or sequence of str or None, optional
+            Legend label(s) for single or multi-series filled bands.
+        labels : sequence of str or None, optional
+            Explicit per-series legend labels overriding ``label``.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom color cycle for multi-series fills.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building ``cycle``.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        hatch : str or None, optional
+            Hatching pattern string applied to the shaded polygon(s).
+        colorbar : bool, str, or None, optional
+            Optional colorbar directive forwarded to the guide helper.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
 
         Returns
         -------
-        Axes
-            This axes for chaining.
+        Axes or _ArtistList
+            The filled band handle (or ``_ArtistList`` for multi-series fills),
+            retaining axes chaining semantics.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.fill_between(x, y - err, y + err, alpha=0.25, label="95% CI")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 120)
+        >>> mean = np.sin(0.7 * x) * np.exp(-0.12 * x)
+        >>> ci = 0.14 + 0.08 * np.exp(-0.15 * x)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.fill_between(x, mean - ci, mean + ci, color="#0f766e", alpha=0.28, label="95% CI")
+        >>> ax.plot(x, mean, color="#0f766e", linewidth=1.8, label="Mean")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("fill_between_ci_band.svg")
         """
         # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
         if (
@@ -1749,7 +2032,70 @@ class _AxesBarsMixin:
         alpha: float = 1.0,
         zorder: int | None = None,
     ) -> Axes:
-        """Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`)."""
+        r"""Draw a pie chart from wedge magnitudes with optional explode and percentage labels.
+
+        Automatically extracts slice labels from ``pandas.Series.index`` or
+        dict keys when ``labels`` is omitted, and renders crisp circular wedges
+        with optional exploded offsets and inline percentage annotations.
+
+        Parameters
+        ----------
+        x : 1D array-like, Series, or mapping of str to float
+            Non-negative wedge magnitudes (normalized internally to sum to
+            ``1.0``). When a ``pandas.Series`` or mapping is passed, its
+            index/keys populate default ``labels``.
+        explode : sequence of float or None, optional
+            Radial outward fraction for each wedge (e.g. ``[0.0, 0.08, 0.0]``
+            to emphasize the second slice).
+        labels : sequence of str or None, optional
+            Outer labels for each wedge matching the length of ``x``.
+        colors : sequence of str or None, optional
+            Explicit per-wedge fill colors; defaults to ``cycle`` or the active
+            property cycle.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom color cycle used when ``colors`` is ``None``.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing ``cycle``.
+        edgecolor : str or None, optional
+            Wedge border stroke color (overridden by ``ec``).
+        ec : str or None, optional
+            Short alias overriding ``edgecolor``.
+        edgefix : float, bool, or None, optional
+            Optional anti-aliasing/edge seam adjustment parameter for wedge
+            borders.
+        autopct : str, bool, or None, optional
+            Enable percentage annotations inside each wedge (``True`` or a
+            format string such as ``'%1.1f%%'``).
+        startangle : float, default 0.0
+            Counter-clockwise starting angle in degrees from the positive
+            x-axis for the first wedge.
+        start_angle_deg : float or None, optional
+            Alias overriding ``startangle`` in degrees when provided.
+        show_pct : bool or None, optional
+            Explicit toggle enabling or disabling percentage text on wedges.
+        alpha : float, default 1.0
+            Wedge fill opacity in ``[0, 1]``.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> sources = ["Nuclear", "Hydro", "Wind", "Solar", "Thermal"]
+        >>> share = [24.0, 19.0, 22.0, 17.0, 18.0]
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+        >>> ax.pie(
+        ...     share, labels=sources, explode=[0.0, 0.0, 0.06, 0.0, 0.0],
+        ...     autopct="%1.1f%%", startangle=90.0, edgecolor="#FFFFFF",
+        ... )
+        >>> ax.format(title="Annual Electricity Generation Share")
+        >>> fig.save("pie_energy_share.svg")
+        """
         eff_labels = labels
         if (
             eff_labels is None
@@ -1813,7 +2159,63 @@ class _AxesBarsMixin:
         font_size: float | None = None,
         **text_kw: Any,
     ) -> Axes:
-        """Annotate pie wedges at their mid-angles using `values`, `labels`, or `fmt`/`autopct`."""
+        r"""Annotate pie wedges at their mid-angles using explicit labels or formatted values.
+
+        Reads stored wedge geometry from the most recent :meth:`pie` call on
+        this axes (or uses explicit ``values``) and places centered annotations
+        at radial fraction ``distance``.
+
+        Parameters
+        ----------
+        labels : sequence of str, str, callable, or None, optional
+            Explicit per-wedge label strings, a format string, or a callable
+            ``(val) -> str``.
+        values : 1D array-like or None, optional
+            Explicit wedge magnitudes overriding those recorded from the last
+            :meth:`pie` call.
+        fmt : str, callable, or None, optional
+            Format specification (e.g. ``'{:.1f}%'`` or ``'%.1f%%'``) or
+            callable formatting each wedge value.
+        autopct : str, callable, or None, optional
+            Matplotlib-style percentage format string or callable (e.g.
+            ``'%1.1f%%'``) applied to wedge percentages.
+        distance : float, default 0.62
+            Radial placement fraction from pie center (``0.0``) to outer rim
+            (``1.0``).
+        labeldistance : float or None, optional
+            Alias overriding ``distance`` when provided.
+        startangle : float or None, optional
+            Override starting angle in degrees if computing wedge geometry
+            independently from :meth:`pie`.
+        explode : sequence of float or None, optional
+            Per-wedge radial explode offsets matching the pie chart so labels
+            shift together with exploded slices.
+        color : str or None, optional
+            Text color string (defaults to contrasting dark/light ink).
+        fontsize : float or None, optional
+            Font size in points for wedge annotations.
+        font_size : float or None, optional
+            Alias for ``fontsize`` in points.
+        **text_kw : Any
+            Additional text styling keyword arguments forwarded to
+            ``self.text()``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> shares = [38.0, 27.0, 21.0, 14.0]
+        >>> names = ["Compute", "Memory", "Network", "Storage"]
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+        >>> ax.pie(shares, labels=names, startangle=90.0, edgecolor="#FFFFFF")
+        >>> ax.pie_label(autopct="%1.0f%%", distance=0.62, color="#FFFFFF", fontsize=8.5)
+        >>> ax.format(title="Cluster Power Breakdown")
+        >>> fig.save("pie_label_cluster_power.svg")
+        """
         pie_meta = self._last_pie_data
         if pie_meta is None:
             try:
@@ -1950,7 +2352,55 @@ class _AxesBarsMixin:
         edgewidth: float | None = None,
         zorder: int | None = None,
     ) -> Axes:
-        """Draw a stacked area plot via cumulative `fill_between` layers."""
+        r"""Draw a stacked area chart via cumulative ``fill_between`` layers.
+
+        Stacks multiple non-negative series vertically above a selectable
+        baseline (``'zero'``, ``'sym'``, ``'wiggle'``, or ``'weighted_wiggle'``
+        streamgraph layout).
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Shared x-coordinates of length ``N`` along the horizontal axis.
+        *args : Any
+            Either a single 2D array of shape ``(M, N)`` or ``M`` separate 1D
+            arrays of length ``N`` giving each stacked layer's thickness.
+        labels : sequence of str or None, optional
+            Legend labels for each of the ``M`` stacked layers.
+        colors : sequence of str or None, optional
+            Per-layer fill colors; defaults to the active property cycle.
+        baseline : {'zero', 'sym', 'wiggle', 'weighted_wiggle'}, default 'zero'
+            Baseline alignment method (``'zero'`` stacks from ``y = 0``;
+            ``'sym'`` centers symmetrically around zero; ``'wiggle'`` and
+            ``'weighted_wiggle'`` minimize slope for streamgraphs).
+        alpha : float, default 0.85
+            Fill opacity of stacked polygons in ``[0, 1]``.
+        edgecolor : str or None, optional
+            Outline stroke color separating adjacent stacked layers.
+        edgewidth : float or None, optional
+            Outline stroke width in points.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> hours = np.linspace(0.0, 24.0, 49)
+        >>> base = 40.0 + 4.0 * np.sin(hours / 24.0 * 2.0 * np.pi)
+        >>> solar = np.maximum(0.0, 35.0 * np.sin((hours - 6.0) / 12.0 * np.pi))
+        >>> wind = 18.0 + 6.0 * np.cos(hours / 12.0 * np.pi)
+        >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.8)
+        >>> ax.stackplot(hours, base, wind, solar, labels=["Baseload", "Wind", "Solar"], alpha=0.85)
+        >>> ax.format(xlabel="Local time ($t$, h)", ylabel="Generation ($P$, GW)")
+        >>> ax.legend(loc="ul")
+        >>> fig.save("stackplot_diurnal_load.svg")
+        """
         if len(args) == 0:
             raise ValueError("stackplot() requires at least one y array")
         if len(args) == 1:
@@ -2029,7 +2479,66 @@ class _AxesBarsMixin:
         clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add a horizontal shaded rectangle across the axes."""
+        r"""Add a horizontal shaded reference band across ``[ymin, ymax]``.
+
+        Draws a semi-transparent horizontal span covering data y-values from
+        ``ymin`` to ``ymax`` and normalized axes x-fraction ``[xmin, xmax]``.
+
+        Parameters
+        ----------
+        ymin : float or datetime-like
+            Lower vertical boundary of the shaded band in data coordinates.
+        ymax : float or datetime-like
+            Upper vertical boundary of the shaded band in data coordinates.
+        xmin : float, default 0.0
+            Left extent in normalized axes coordinates ``[0, 1]``.
+        xmax : float, default 1.0
+            Right extent in normalized axes coordinates ``[0, 1]``.
+        color : str or None, optional
+            Fill color string (used when ``facecolor`` and ``fc`` are ``None``).
+        facecolor : str or None, optional
+            Explicit fill color overriding ``color``.
+        fc : str or None, optional
+            Short alias for ``facecolor``.
+        alpha : float, default 0.25
+            Fill opacity in ``[0, 1]``.
+        edgecolor : str or None, optional
+            Border outline color (overridden by ``ec``).
+        ec : str or None, optional
+            Short alias for ``edgecolor``.
+        linewidth : float or None, optional
+            Border outline width in points (overridden by ``lw``).
+        lw : float or None, optional
+            Short alias for ``linewidth``.
+        label : str or None, optional
+            Legend label for the shaded reference band.
+        hatch : str or None, optional
+            Hatching pattern string applied to the span interior.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        clip_on : bool or None, optional
+            Optional clipping flag for Matplotlib API compatibility.
+        **extra_kwargs : Any
+            Additional styling keyword arguments forwarded to span rendering.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 24.0, 100)
+        >>> temp = 21.5 + 2.8 * np.sin(0.4 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.axhspan(20.0, 23.0, color="#10b981", alpha=0.22, label="Target band")
+        >>> ax.plot(t, temp, color="#0f172a", linewidth=1.8, label="Sensor")
+        >>> ax.format(xlabel="Time ($t$, h)", ylabel="Temperature ($T$, C)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("axhspan_target_band.svg")
+        """
         if _mp_data.is_datetime_scalar(ymin) or _mp_data.is_datetime_scalar(ymax):
             self._is_datetime_y = True
         eff_col = (
@@ -2076,7 +2585,66 @@ class _AxesBarsMixin:
         clip_on: bool | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add a vertical shaded rectangle across the axes."""
+        r"""Add a vertical shaded reference band across ``[xmin, xmax]``.
+
+        Draws a semi-transparent vertical span covering data x-values from
+        ``xmin`` to ``xmax`` and normalized axes y-fraction ``[ymin, ymax]``.
+
+        Parameters
+        ----------
+        xmin : float or datetime-like
+            Left horizontal boundary of the shaded band in data coordinates.
+        xmax : float or datetime-like
+            Right horizontal boundary of the shaded band in data coordinates.
+        ymin : float, default 0.0
+            Bottom extent in normalized axes coordinates ``[0, 1]``.
+        ymax : float, default 1.0
+            Top extent in normalized axes coordinates ``[0, 1]``.
+        color : str or None, optional
+            Fill color string (used when ``facecolor`` and ``fc`` are ``None``).
+        facecolor : str or None, optional
+            Explicit fill color overriding ``color``.
+        fc : str or None, optional
+            Short alias for ``facecolor``.
+        alpha : float, default 0.25
+            Fill opacity in ``[0, 1]``.
+        edgecolor : str or None, optional
+            Border outline color (overridden by ``ec``).
+        ec : str or None, optional
+            Short alias for ``edgecolor``.
+        linewidth : float or None, optional
+            Border outline width in points (overridden by ``lw``).
+        lw : float or None, optional
+            Short alias for ``linewidth``.
+        label : str or None, optional
+            Legend label for the shaded time/domain window.
+        hatch : str or None, optional
+            Hatching pattern string applied to the span interior.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        clip_on : bool or None, optional
+            Optional clipping flag for Matplotlib API compatibility.
+        **extra_kwargs : Any
+            Additional styling keyword arguments forwarded to span rendering.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 12.0, 120)
+        >>> signal = 1.0 + 1.8 * np.exp(-0.5 * ((t - 5.5) / 1.1) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.axvspan(4.0, 7.0, color="#f59e0b", alpha=0.22, label="Stimulus window")
+        >>> ax.plot(t, signal, color="#1e3a8a", linewidth=1.8, label="Response")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Fluorescence ($\\Delta F/F$)")
+        >>> ax.legend(loc="ur")
+        >>> fig.save("axvspan_stimulus_window.svg")
+        """
         if _mp_data.is_datetime_scalar(xmin) or _mp_data.is_datetime_scalar(xmax):
             self._is_datetime_x = True
         eff_col = (
@@ -2103,7 +2671,43 @@ class _AxesBarsMixin:
         return self
 
     def area(self, x: Any, y: Any = None, y2: Any = 0.0, **kwargs: Any) -> Any:
-        """Draw a vertical filled area plot."""
+        r"""Draw a vertical filled area plot between ``(x, y)`` and baseline ``y2``.
+
+        Delegates to :func:`plotato.plot_types.area` with support for single
+        1D series, multi-series 2D arrays/DataFrames, cumulative stacking,
+        ``where`` masks, and ``negpos`` sign coloring.
+
+        Parameters
+        ----------
+        x : array-like or 2D array or DataFrame
+            1D x-coordinates (or y-values directly when ``y`` is ``None``).
+        y : array-like, 2D array, mapping, or DataFrame, optional
+            Upper curve values (1D, 2D, mapping, or DataFrame); when ``None``,
+            ``x`` is used as ``y`` against integer indices.
+        y2 : float or array-like, default 0.0
+            Lower baseline scalar or 1D array broadcastable to ``x``.
+        **kwargs : Any
+            Additional options forwarded to :func:`plotato.plot_types.area`,
+            such as ``color``, ``colors``, ``alpha``, ``stacked``, ``negpos``,
+            ``poscolor``, ``negcolor``, ``where``, ``line``, ``legend``.
+
+        Returns
+        -------
+        Axes or list of LegendEntry
+            Returns ``self`` for single-series calls or legend handles for
+            multi-series fills.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 6.0, 100)
+        >>> flux = np.exp(-0.35 * t) * np.cos(1.8 * t)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+        >>> ax.area(t, flux, y2=0.0, negpos=True, poscolor="#dc2626", negcolor="#2563eb", alpha=0.4)
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Heat flux ($q$, W/m$^2$)")
+        >>> fig.save("ax_area_flux.svg")
+        """
         if "stack" in kwargs and "stacked" not in kwargs:
             kwargs["stacked"] = kwargs.pop("stack")
         kwargs.pop("lw", None)
@@ -2130,7 +2734,42 @@ class _AxesBarsMixin:
         return res
 
     def areax(self, y: Any, x: Any = None, x2: Any = 0.0, **kwargs: Any) -> Any:
-        """Draw a horizontal filled area plot."""
+        r"""Draw a horizontal filled area plot between ``(x, y)`` and baseline ``x2``.
+
+        Delegates to :func:`plotato.plot_types.areax` to fill horizontal bands
+        along ``y``, supporting multi-series stacking, ``where`` masks, and
+        ``negpos`` sign splitting.
+
+        Parameters
+        ----------
+        y : array-like or 2D array or DataFrame
+            1D y-coordinates (or x-values directly when ``x`` is ``None``).
+        x : array-like, 2D array, mapping, or DataFrame, optional
+            Horizontal curve values (1D, 2D, mapping, or DataFrame).
+        x2 : float or array-like, default 0.0
+            Horizontal reference baseline scalar or 1D array broadcastable to ``y``.
+        **kwargs : Any
+            Additional options forwarded to :func:`plotato.plot_types.areax`,
+            such as ``color``, ``colors``, ``alpha``, ``stacked``, ``negpos``,
+            ``poscolor``, ``negcolor``, ``where``, ``line``, ``legend``.
+
+        Returns
+        -------
+        Axes or list of LegendEntry
+            Returns ``self`` for single-series calls or legend handles for
+            multi-series fills.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> depth = np.linspace(0.0, 100.0, 90)
+        >>> current = 0.8 * np.cos(depth / 32.0) * np.exp(-depth / 75.0)
+        >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+        >>> ax.areax(depth, current, x2=0.0, negpos=True, poscolor="#0f766e", negcolor="#b45309")
+        >>> ax.format(xlabel="Velocity ($u$, m/s)", ylabel="Depth ($z$, m)", yreverse=True)
+        >>> fig.save("ax_areax_current.svg")
+        """
         if "stack" in kwargs and "stacked" not in kwargs:
             kwargs["stacked"] = kwargs.pop("stack")
         kwargs.pop("lw", None)
@@ -2172,7 +2811,62 @@ class _AxesBarsMixin:
         legend_kw: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> Axes:
-        """Fill the horizontal area between curves `(x1, y)` and `(x2, y)`, supporting 2D `stack=True` and guide kwargs."""
+        r"""Fill the horizontal region between curves ``(x1, y)`` and ``(x2, y)``.
+
+        Supports 1D curves, 2D stacked horizontal layers (``stack=True``),
+        boolean ``where`` masks, ``negpos`` crossover coloring, and automatic
+        legend/colorbar attachment.
+
+        Parameters
+        ----------
+        y : 1D array-like
+            Vertical y-coordinate array of length ``N`` along which the fill
+            spans (or x1 values when ``x1`` is ``None``).
+        x1 : array-like, 2D array, or None, optional
+            First horizontal boundary curve(s) (1D or 2D array for stacking).
+        x2 : float or array-like, default 0.0
+            Second horizontal boundary curve (scalar or 1D array broadcastable
+            to ``y``).
+        stack : bool, default False
+            If ``True``, cumulatively stack 2D ``x1`` series horizontally.
+        stacked : bool, default False
+            Alias for ``stack`` enabling cumulative horizontal stacking.
+        cycle : str, sequence of str, or Cycle, optional
+            Custom color cycle applied to multi-series horizontal fills.
+        cycle_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building ``cycle``.
+        colorbar : bool, str, or None, optional
+            Optional colorbar directive forwarded to the axes guide helper.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'lr'``), attach a legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **kwargs : Any
+            Additional styling options forwarded to
+            :func:`plotato.extra_plots.fill_betweenx` (such as ``where``,
+            ``negpos``, ``poscolor``, ``negcolor``, ``color``, ``alpha``,
+            ``edgecolor``, ``hatch``, ``label``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> z = np.linspace(0.0, 15.0, 80)
+        >>> mean_rh = 65.0 - 2.6 * z
+        >>> std_rh = 8.0 + 0.3 * z
+        >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+        >>> ax.fill_betweenx(z, mean_rh - std_rh, mean_rh + std_rh, color="#2563eb", alpha=0.28)
+        >>> ax.plot(mean_rh, z, color="#1e3a8a", linewidth=1.8)
+        >>> ax.format(xlabel="Relative humidity ($\\mathrm{RH}$, %)", ylabel="Altitude ($z$, km)")
+        >>> fig.save("ax_fill_betweenx_rh.svg")
+        """
         from . import extra_plots as _extra_plots
 
         eff_fc = kwargs.pop("facecolor", kwargs.pop("fc", None))
@@ -2291,19 +2985,113 @@ class _AxesBarsMixin:
         return self
 
     def bar_label(self, xs: Any, heights: Any, **kwargs: Any) -> Axes:
-        """Annotate bar heights/values above or beside bars."""
+        r"""Annotate formatted numeric heights/values just outside vertical or horizontal bars.
+
+        Convenience method delegating to :func:`plotato.extra_plots.bar_label`.
+
+        Parameters
+        ----------
+        xs : 1D array-like
+            Bar center positions along the category axis (x for vertical bars,
+            y for horizontal bars).
+        heights : 1D array-like
+            Bar lengths/heights corresponding to each coordinate in ``xs``.
+        **kwargs : Any
+            Additional options forwarded to
+            :func:`plotato.extra_plots.bar_label`, including ``fmt``,
+            ``padding``, ``fontsize``, ``color``, and ``horizontal``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> pos = np.arange(4, dtype=float)
+        >>> vals = np.array([18.4, 24.9, 31.2, 27.6])
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=2.6)
+        >>> ax.bar(pos, vals, color="#0f766e")
+        >>> ax.bar_label(pos, vals, fmt="{:.1f}%", fontsize=8.0)
+        >>> ax.format(xticks=pos, xticklabels=["Q1", "Q2", "Q3", "Q4"], ylabel="Yield ($Y$, %)")
+        >>> fig.save("ax_bar_label_yield.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.bar_label(self, xs, heights, **kwargs)
 
     def broken_barh(self, xranges: Any, yrange: Any, **kwargs: Any) -> Axes:
-        """Draw a horizontal sequence of disjoint rectangular bars."""
+        r"""Draw a horizontal sequence of disjoint rectangular interval bars.
+
+        Convenience method delegating to :func:`plotato.extra_plots.broken_barh`.
+
+        Parameters
+        ----------
+        xranges : sequence of tuple of (float, float)
+            Sequence of ``(x_start, x_width)`` pairs specifying each horizontal
+            bar's start coordinate and positive extent.
+        yrange : tuple of (float, float)
+            Two-tuple ``(y_bottom, y_height)`` shared by all intervals in the
+            row.
+        **kwargs : Any
+            Additional options forwarded to
+            :func:`plotato.extra_plots.broken_barh`, such as ``facecolors``,
+            ``color``, ``edgecolor``, ``alpha``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.4)
+        >>> ax.broken_barh([(0.0, 4.0), (6.5, 3.5)], (0.5, 0.7), facecolors="#0f766e", label="Run")
+        >>> ax.broken_barh([(4.0, 2.5), (10.0, 2.0)], (0.5, 0.7), facecolors="#d97706", label="Idle")
+        >>> ax.format(xlabel="Wall time ($t$, min)", yticks=[0.85], yticklabels=["GPU-0"])
+        >>> ax.legend(loc="ur")
+        >>> fig.save("ax_broken_barh_gpu.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.broken_barh(self, xranges, yrange, **kwargs)
 
     def fill(self, *args: Any, **kwargs: Any) -> Axes:
-        """Plot filled polygons from `(x, y, ...)` (or `(t, l, r, ...)` on ternary axes) coordinate sequences."""
+        r"""Plot one or more filled polygons from positional vertex sequences.
+
+        Accepts Matplotlib-style ``(x, y[, color], ...)`` groups (or ternary
+        ``(t, l, r[, color])`` coordinates when drawn on ternary axes) and
+        delegates rendering to :func:`plotato.extra_plots.fill`.
+
+        Parameters
+        ----------
+        *args : Any
+            Repeating positional vertex groups ``(x, y)`` or ``(x, y, color)``
+            (or ``(t, l, r)`` on ternary axes) specifying polygon vertices as
+            1D arrays of equal length (>= 3).
+        **kwargs : Any
+            Polygon styling keyword arguments forwarded to
+            :func:`plotato.extra_plots.fill`, such as ``color``, ``edgecolor``,
+            ``linewidth``, ``alpha``, ``hatch``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> theta = np.linspace(0.0, 2.0 * np.pi, 6, endpoint=False)
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+        >>> ax.fill(np.cos(theta), np.sin(theta), "#0f766e", alpha=0.5, edgecolor="#0f172a")
+        >>> ax.format(xlabel="Position ($x$)", ylabel="Position ($y$)", aspect="equal")
+        >>> fig.save("ax_fill_hexagon.svg")
+        """
         from . import extra_plots as _extra_plots
 
         if self._is_ternary and len(args) >= 3 and not isinstance(args[2], str):

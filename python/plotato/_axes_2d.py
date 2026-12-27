@@ -572,30 +572,129 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Display a 2D raster image (or sliced ND array) with colormap normalization.
+        r"""Display a 2D raster image (or sliced ND array) with colormap normalization.
+
+        Renders scalar ``(M, N)`` matrices via colormap normalization or direct
+        RGB/RGBA ``(M, N, 3|4)`` images, with support for UltraPlot smart
+        diverging/symmetric/robust limits, xarray coordinate autoformatting,
+        cell-value labels, and attached colorbars.
 
         Parameters
         ----------
-        X : 2D/3D array-like
-            Scalar image ``(M, N)`` or RGB/RGBA array ``(M, N, 3|4)``.
-        cmap, vmin, vmax, norm : Any, optional
-            Colormap name/object and scalar normalization bounds.
-        extent : sequence of 4 floats, optional
+        X : 2D/3D array-like, DataArray, or None, optional
+            Scalar image array of shape ``(M, N)``, RGB/RGBA image of shape
+            ``(M, N, 3)`` or ``(M, N, 4)``, or xarray DataArray (or column/var
+            name when ``data`` is passed).
+        z : 2D array-like, str, or None, optional
+            Alias for ``X`` supplying the 2D scalar field or variable name in
+            ``data``.
+        data : Dataset, DataFrame, or mapping of str to array-like, optional
+            Container resolving string keys for ``X``/``z``.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance for
+            scalar fields.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        colors : sequence of str or None, optional
+            Explicit list of colors constructing a discrete colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force diverging colormap selection (auto-enabled when data spans
+            zero unless overridden).
+        qualitative : bool, default False
+            Force qualitative/categorical colormap auto-selection.
+        vmin : float or None, optional
+            Lower data bound for scalar color normalization.
+        vmax : float or None, optional
+            Upper data bound for scalar color normalization.
+        vcenter : float or None, optional
+            Diverging midpoint value for two-slope normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``,
+            ``TwoSlopeNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete level count or explicit monotonic level boundaries.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to quantize colors into discrete bands.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Derive color limits from robust percentiles (2nd-98th when ``True``)
+            to resist outliers.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain auto-computed color limits to non-negative values.
+        negative : bool, default False
+            Constrain auto-computed color limits to non-positive values.
+        nozero : bool, default False
+            Exclude ``0`` from auto-generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        extent : sequence of 4 float or None, optional
             Bounding box ``(xmin, xmax, ymin, ymax)`` in data coordinates.
-        origin : {"upper", "lower"}, default "upper"
-            Place row 0 at the top or bottom of the axes.
-        interpolation : str, default "nearest"
-            Resampling filter (``"nearest"`` or ``"bilinear"``).
+        origin : {'upper', 'lower'}, default 'upper'
+            Place row index ``0`` at the top (``'upper'``) or bottom
+            (``'lower'``) edge of the image.
+        origin_lower : bool or None, optional
+            Boolean shortcut overriding ``origin`` (``True`` sets ``'lower'``).
+        interpolation : {'nearest', 'bilinear'}, default 'nearest'
+            Resampling filter applied when scaling raster pixels.
+        slices : sequence of (str or int) or None, optional
+            Optional slice selectors reducing higher-dimensional arrays to 2D.
+        transform : Transform or str or None, optional
+            Coordinate transform (e.g. geo CRS) applied to image bounds.
+        inbounds : bool or None, optional
+            Restrict color auto-scaling to pixels inside explicit axes limits.
+        autoformat : bool, default True
+            Automatically apply xarray/DataFrame axis labels and tick metadata.
+        alpha : float, default 1.0
+            Image opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional series label.
+        labels : bool, str, or None, optional
+            Draw numeric cell value text overlays (``True`` or format string).
+        labels_kw : mapping of str to Any or None, optional
+            Extra styling arguments for cell text labels (e.g. ``fontsize``).
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional image rendering keyword arguments.
 
         Returns
         -------
         Mappable
-            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+            Color-mapped handle usable with ``ax.colorbar(m)`` or
+            ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.imshow(img, cmap="magma", origin="lower"); ax.colorbar(m)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-3.0, 3.0, 64)
+        >>> y = np.linspace(-3.0, 3.0, 64)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> img = np.exp(-0.4 * (X ** 2 + Y ** 2)) * np.cos(2.0 * X)
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> m = ax.imshow(img, cmap="magma", origin="lower", extent=(-3.0, 3.0, -3.0, 3.0), colorbar="r",
+        ...               colorbar_kw={"label": "Intensity ($I$)"})
+        >>> ax.format(xlabel="Position ($x$, mm)", ylabel="Position ($y$, mm)")
+        >>> fig.save("imshow_interference.svg")
         """
         src_obj = X if X is not None else z
         if data is not None and isinstance(src_obj, str):
@@ -898,34 +997,136 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.
+        r"""Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear coordinates.
 
-        Supports both 1D rectilinear edges/centers and 2D curvilinear coordinate arrays
-        ``(lon2d, lat2d)`` such as rotated-pole CORDEX or tripolar ocean grids, with
-        automatic dateline-jump culling and degenerate-cell filtering on geographic axes.
+        Supports both 1D rectilinear edges/centers and 2D curvilinear coordinate
+        arrays ``(lon2d, lat2d)`` such as rotated-pole CORDEX or tripolar ocean
+        grids, with automatic dateline-jump culling and degenerate-cell
+        filtering on geographic axes.
 
         Parameters
         ----------
-        *args : array-like
-            ``(Z,)`` or ``(X, Y, Z)`` coordinates and 2D scalar field. ``X`` and ``Y``
-            may be 1D vectors or 2D curvilinear arrays matching ``Z.shape`` (cell centers)
-            or ``(nrows + 1, ncols + 1)`` (cell corners).
-        cmap, vmin, vmax, levels, norm : Any, optional
-            Colormap, bounds, discrete level boundaries, or ``Norm``.
-        diverging, symmetric, robust : bool or float, optional
-            UltraPlot smart normalization controls.
-        extend : {"neither", "min", "max", "both"}, optional
+        *args : Any
+            Positional ``(Z,)`` or ``(X, Y, Z)`` coordinates and 2D scalar
+            field. ``X`` and ``Y`` may be 1D vectors or 2D curvilinear arrays
+            matching ``Z.shape`` (centers) or ``(nrows + 1, ncols + 1)``
+            (corners).
+        x : 1D or 2D array-like, str, or None, optional
+            Horizontal coordinate grid or key name in ``data``.
+        y : 1D or 2D array-like, str, or None, optional
+            Vertical coordinate grid or key name in ``data``.
+        z : 2D array-like, str, or None, optional
+            2D scalar field array or variable name in ``data``.
+        data : Dataset, DataFrame, or mapping of str to array-like, optional
+            Container resolving string keys for ``x``, ``y``, and ``z``.
+        transpose : bool, default False
+            If ``True``, transpose ``Z`` before rendering.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        colors : sequence of str or None, optional
+            Explicit color sequence defining discrete quad colors.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        sequential : bool, default False
+            Force sequential colormap selection.
+        cyclic : bool, default False
+            Force cyclic colormap selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap selection.
+        qualitative : bool, default False
+            Force qualitative colormap selection.
+        vmin : float or None, optional
+            Lower normalization bound for scalar values.
+        vmax : float or None, optional
+            Upper normalization bound for scalar values.
+        vcenter : float or None, optional
+            Diverging center value for two-slope color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when constructing a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete level count or explicit monotonic bin edges.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to use discrete binned colormap lookup.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles instead of raw min/max.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain auto-computed color limits to non-negative values.
+        negative : bool, default False
+            Constrain auto-computed color limits to non-positive values.
+        nozero : bool, default False
+            Exclude zero from automatically generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
             Out-of-range colorbar extension arrows.
+        globe : bool, default False
+            Ensure cyclic longitudinal wrap-around on global geographic grids.
+        slices : sequence of (str or int) or None, optional
+            Optional slice selectors reducing ND arrays to 2D.
+        transform : Transform or str or None, optional
+            Source coordinate reference system or transform for ``(X, Y)``.
+        inbounds : bool or None, optional
+            Restrict color auto-scaling to cells inside explicit axes bounds.
+        autoformat : bool, default True
+            Automatically apply xarray/DataFrame labels and units.
+        alpha : float or None, default 1.0
+            Quad fill opacity in ``[0, 1]``.
+        edgecolor : str or None, optional
+            Optional grid cell outline color (overridden by ``edgecolors``/``ec``).
+        edgecolors : str or None, optional
+            Matplotlib plural alias for ``edgecolor`` specifying quad outlines.
+        ec : str or None, optional
+            Short alias for ``edgecolor`` specifying quad border color.
+        linewidth : float or None, optional
+            Cell outline stroke width in points.
+        linewidths : float or None, optional
+            Matplotlib plural alias for ``linewidth`` in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        label : str or None, optional
+            Optional series label.
+        labels : bool, str, or None, optional
+            Overlay formatted numeric values inside mesh cells.
+        labels_kw : mapping of str to Any or None, optional
+            Styling keyword arguments for cell labels.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional quad mesh styling keyword arguments.
 
         Returns
         -------
         Mappable
-            Color-mapped handle usable with ``colorbar(...)``.
+            Color-mapped handle usable with ``ax.colorbar(m)`` or
+            ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.pcolormesh(x, y, z, cmap="RdBu_r", symmetric=True); ax.colorbar(m)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.5, 2.5, 45)
+        >>> y = np.linspace(-2.0, 2.0, 38)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.sin(X) * np.cos(1.2 * Y)
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=3.2)
+        >>> m = ax.pcolormesh(X, Y, Z, cmap="RdBu_r", symmetric=True, colorbar="r",
+        ...                   colorbar_kw={"label": "Anomaly ($\\psi$)"})
+        >>> ax.format(xlabel="Zonal ($x$, km)", ylabel="Meridional ($y$, km)")
+        >>> fig.save("pcolormesh_anomaly.svg")
         """
         _mode_count = sum(bool(f) for f in (sequential, cyclic, diverging, qualitative))
         if _mode_count > 1:
@@ -1557,28 +1758,127 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw isoline contours for a 2D scalar field.
+        r"""Draw isoline contour lines for a 2D scalar field ``Z(X, Y)``.
+
+        Computes marching-squares isolines at automatically chosen or explicit
+        ``levels``, supporting single-color or colormapped lines, negative-dash
+        styles, inline ``labels=True`` annotations, and colorbar attachment.
 
         Parameters
         ----------
-        *args : array-like
-            ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D values.
-        levels : int or sequence of float, optional
-            Number of auto-chosen levels or explicit contour thresholds.
-        cmap, color, linewidths, linestyles : Any, optional
-            Line coloring, stroke widths, and dash styles.
+        *args : Any
+            Positional ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D scalar
+            values (1D or 2D ``X``/``Y`` matching ``Z.shape``).
+        z : 2D array-like, str, or None, optional
+            2D scalar field array or variable name when ``data`` is passed.
+        data : Dataset, DataFrame, or mapping of str to array-like, optional
+            Container resolving string keys for ``z`` and coordinates.
+        levels : int, sequence of float, or None, optional
+            Number of automatically selected contour levels or explicit
+            monotonically increasing threshold sequence.
+        values : sequence of float or None, optional
+            UltraPlot alias for explicit contour threshold levels.
+        discrete : bool or None, optional
+            Whether to bind discrete color bands to the returned mappable.
+        cmap : str, Colormap, or None, optional
+            Colormap mapping contour level values to stroke colors.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        color : str or None, optional
+            Uniform stroke color for all isolines (overrides ``cmap``).
+        colors : str, sequence of str, or None, optional
+            Single color or cycling per-level stroke colors.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap auto-selection.
+        qualitative : bool, default False
+            Force qualitative colormap auto-selection.
+        linestyles : str, sequence of str, or None, optional
+            Line dash style (e.g. ``'solid'``, ``'dashed'``) or per-level
+            sequence of dash patterns.
+        vmin : float or None, optional
+            Lower normalization bound for contour coloring.
+        vmax : float or None, optional
+            Upper normalization bound for contour coloring.
+        vcenter : float or None, optional
+            Diverging center value for two-slope color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute auto-level bounds from robust percentiles.
+        symmetric : bool, default False
+            Center auto-computed contour levels symmetrically around zero.
+        positive : bool, default False
+            Constrain auto-computed levels to positive values.
+        negative : bool, default False
+            Constrain auto-computed levels to negative values.
+        nozero : bool, default False
+            Omit the zero contour level when auto-generating levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Colorbar extension arrow specification.
+        linewidths : float, default 1.3
+            Contour line stroke width in points.
+        linewidth : float or None, optional
+            Singular alias overriding ``linewidths`` in points.
+        lw : float or None, optional
+            Short alias overriding ``linewidths`` in points.
         labels : bool, default False
-            Draw inline numeric contour labels along isolines.
+            If ``True``, automatically draw inline numeric contour labels via
+            :meth:`clabel`.
+        labels_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to :meth:`clabel` when
+            ``labels=True`` (e.g. ``fmt``, ``fontsize``, ``color``).
+        inbounds : bool or None, optional
+            Restrict level auto-ranging to grid points inside explicit axes
+            bounds.
+        autoformat : bool, default True
+            Automatically apply xarray/DataFrame axis labels and units.
+        slices : sequence of (str or int) or None, optional
+            Optional slice selectors reducing ND arrays to 2D.
+        transform : Transform or str or None, optional
+            Source coordinate transform or geographic CRS.
+        alpha : float, default 1.0
+            Isoline stroke opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the contour set.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional contour styling keyword arguments.
 
         Returns
         -------
         Mappable
-            Color-mapped contour handle usable with ``colorbar(...)``.
+            Color-mapped contour handle usable with ``clabel(...)`` and
+            ``colorbar(...)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.contour(X, Y, Z, levels=8, color="#222222", labels=True)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-3.0, 3.0, 56)
+        >>> y = np.linspace(-3.0, 3.0, 56)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.exp(-0.35 * ((X - 0.8) ** 2 + Y ** 2)) - 0.7 * np.exp(-0.5 * ((X + 1.0) ** 2 + (Y - 0.6) ** 2))
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> ax.contour(X, Y, Z, levels=9, cmap="coolwarm", linewidths=1.4, labels=True)
+        >>> ax.format(xlabel="Coordinate ($x$, m)", ylabel="Coordinate ($y$, m)")
+        >>> fig.save("contour_dipole.svg")
         """
         eff_args = list(args)
         if not eff_args and z is not None:
@@ -1765,28 +2065,125 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw filled contour bands for a 2D scalar field.
+        r"""Draw filled contour bands for a 2D scalar field ``Z(X, Y)``.
+
+        Computes filled marching-squares polygon bands between consecutive
+        ``levels``, returning a discrete :class:`~plotato.axes.Mappable` that
+        pairs seamlessly with colorbars and optional inline contour labels.
 
         Parameters
         ----------
-        *args : array-like
-            ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D values.
-        levels : int or sequence of float, optional
-            Number of contour intervals or explicit monotonically increasing thresholds.
-        cmap, vmin, vmax, norm : Any, optional
-            Colormap and normalization (automatically uses discrete colorbar bands).
-        extend : {"neither", "min", "max", "both"}, optional
-            Shade values below/above the outermost contour levels.
+        *args : Any
+            Positional ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D scalar
+            values (1D or 2D ``X``/``Y`` matching ``Z.shape``).
+        z : 2D array-like, str, or None, optional
+            2D scalar field array or variable name when ``data`` is passed.
+        data : Dataset, DataFrame, or mapping of str to array-like, optional
+            Container resolving string keys for ``z`` and coordinates.
+        levels : int, sequence of float, or None, optional
+            Number of contour intervals or explicit monotonically increasing
+            threshold sequence.
+        values : sequence of float or None, optional
+            UltraPlot alias for explicit contour threshold levels.
+        discrete : bool or None, optional
+            Whether to enforce discrete color bands on the mappable/colorbar.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        colors : sequence of str or None, optional
+            Explicit per-band fill colors overriding ``cmap``.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap auto-selection.
+        qualitative : bool, default False
+            Force qualitative colormap auto-selection.
+        vmin : float or None, optional
+            Lower normalization bound for contour levels.
+        vmax : float or None, optional
+            Upper normalization bound for contour levels.
+        vcenter : float or None, optional
+            Diverging center value for two-slope color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute auto-level bounds from robust percentiles.
+        symmetric : bool, default False
+            Center auto-computed contour levels symmetrically around zero.
+        positive : bool, default False
+            Constrain auto-computed levels to positive values.
+        negative : bool, default False
+            Constrain auto-computed levels to negative values.
+        nozero : bool, default False
+            Omit zero from auto-generated contour levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Shade out-of-range regions below the lowest and/or above the
+            highest contour level and add matching colorbar arrow caps.
+        globe : bool, default False
+            Ensure cyclic longitudinal wrap-around on global geographic grids.
+        edgecolor : str or None, optional
+            Optional stroke color outlining contour band boundaries.
+        ec : str or None, optional
+            Short alias for ``edgecolor``.
+        linewidth : float or None, optional
+            Stroke width in points for optional contour band outlines.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        labels : bool, default False
+            If ``True``, overlay inline contour level labels via :meth:`clabel`.
+        labels_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to :meth:`clabel`.
+        inbounds : bool or None, optional
+            Restrict level auto-ranging to points within explicit axes bounds.
+        autoformat : bool, default True
+            Automatically apply xarray/DataFrame axis labels and units.
+        slices : sequence of (str or int) or None, optional
+            Optional slice selectors reducing ND arrays to 2D.
+        transform : Transform or str or None, optional
+            Source coordinate transform or geographic CRS.
+        alpha : float, default 1.0
+            Fill opacity of contour bands in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the filled contour layer.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional filled-contour keyword arguments.
 
         Returns
         -------
         Mappable
-            Discrete contour handle usable with ``colorbar(...)``.
+            Discrete contour handle usable with ``colorbar(...)`` and
+            ``clabel(...)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.contourf(X, Y, Z, levels=12, cmap="viridis"); fig.colorbar(m)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-3.0, 3.0, 60)
+        >>> y = np.linspace(-3.0, 3.0, 60)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.sin(0.9 * X) * np.cos(0.9 * Y) + 0.3 * np.exp(-0.4 * (X ** 2 + Y ** 2))
+        >>> fig, ax = plt.subplots(refwidth=4.2, refheight=3.4)
+        >>> m = ax.contourf(X, Y, Z, levels=11, cmap="viridis", extend="both", colorbar="r",
+        ...                 colorbar_kw={"label": "Potential ($\\Phi$, V)"})
+        >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)")
+        >>> fig.save("contourf_potential.svg")
         """
         raw_args = list(args)
         if not raw_args and z is not None:
@@ -1982,26 +2379,121 @@ class _Axes2DMixin:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
-        """Plot a 2D vector field of arrows with optional magnitude/scalar color mapping.
+        r"""Plot a 2D vector field of straight arrows with optional scalar color mapping.
+
+        Draws tangent arrows at regular or scattered ``(X, Y)`` positions with
+        components ``(U, V)``, optionally colored by vector magnitude or an
+        explicit scalar field ``C`` through ``cmap`` and ``norm``.
 
         Parameters
         ----------
-        *args : array-like
-            ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or ``(X, Y, U, V, C)``.
-        color, c, cmap : Any, optional
-            Uniform arrow color or scalar array mapped via ``cmap``.
-        scale, width, head_length, head_width : float, optional
-            Arrow scaling and geometry controls.
+        *args : Any
+            Positional ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or
+            ``(X, Y, U, V, C)`` coordinate, vector, and optional scalar arrays.
+        color : str or None, optional
+            Uniform arrow stroke and head color (ignored when color-mapping).
+        c : array-like of float or str or None, optional
+            Scalar array matching ``U`` mapped through ``cmap``, or uniform
+            color string.
+        cmap : str, Colormap, or None, optional
+            Colormap used to color arrows by ``c`` (or speed when ``c`` is
+            omitted and ``cmap`` is set).
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name applied to arrow scalars.
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete color level count or explicit monotonic level edges.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to quantize arrow colors into discrete bands.
+        vmin : float or None, optional
+            Lower normalization bound for scalar arrow colors.
+        vmax : float or None, optional
+            Upper normalization bound for scalar arrow colors.
+        vcenter : float or None, optional
+            Diverging center value for two-slope color normalization.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain color limits to non-negative values.
+        negative : bool, default False
+            Constrain color limits to non-positive values.
+        nozero : bool, default False
+            Exclude zero from auto-generated discrete color levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        scale : float or None, optional
+            Arrow length scaling divisor (larger values draw shorter arrows;
+            auto-scaled when ``None``).
+        units : str or None, optional
+            Arrow dimension coordinate units (e.g. ``'width'``, ``'xy'``).
+        scale_units : str or None, optional
+            Units interpreting ``scale`` (e.g. ``'xy'``, ``'inches'``).
+        angles : {'uv', 'xy'} or None, optional
+            Convention determining arrow orientation (``'uv'`` in display space
+            or ``'xy'`` in data coordinates).
+        pivot : {'tail', 'mid', 'middle', 'tip'} or None, optional
+            Anchor point of each arrow relative to ``(X, Y)``.
+        width : float or None, optional
+            Shaft width scaling parameter.
+        linewidth : float or None, optional
+            Arrow shaft stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        head_length : float, default 4.0
+            Arrowhead length in points (overridden by ``headlength`` when set).
+        headlength : float or None, optional
+            Matplotlib-style alias overriding ``head_length``.
+        head_width : float, default 3.0
+            Arrowhead base width in points (overridden by ``headwidth`` when
+            set).
+        headwidth : float or None, optional
+            Matplotlib-style alias overriding ``head_width``.
+        alpha : float, default 1.0
+            Opacity of arrow shafts and heads in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the quiver field.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar when
+            arrows are color-mapped.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
 
         Returns
         -------
         Mappable or Axes
-            ``Mappable`` when color-mapped, otherwise this ``Axes``.
+            :class:`~plotato.axes.Mappable` when color-mapped, otherwise this
+            :class:`~plotato.axes.Axes`.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.quiver(X, Y, U, V, cmap="plasma")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.0, 2.0, 12)
+        >>> y = np.linspace(-2.0, 2.0, 12)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> U = -Y
+        >>> V = X
+        >>> speed = np.hypot(U, V)
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> m = ax.quiver(X, Y, U, V, speed, cmap="plasma", colorbar="r",
+        ...               colorbar_kw={"label": "Speed ($|\\mathbf{u}|$, m/s)"})
+        >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)", aspect="equal")
+        >>> fig.save("quiver_rotation_field.svg")
         """
         _ = (units, scale_units, angles, pivot)
         c_arr: Any = None
@@ -2329,81 +2821,104 @@ class _Axes2DMixin:
         zorder: int | None = None,
         label: str | None = None,
     ) -> Mappable:
-        """Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.
+        r"""Aggregate and shade millions of 2D points, polylines, or categories in pure Rust.
 
-        Bins ``(x, y)`` onto an ``nx × ny`` raster grid in a single zero-copy Rust pass,
-        applies a perceptual transfer function (``eq_hist``, ``log``, ``cbrt``, ``linear``,
-        or ``power``), optionally dilates sparse pixels (``spread`` / ``dynspread``), and
-        attaches a transparent-background RGBA raster layer compatible with SVG, PDF, CPU
-        PNG, WGPU, Typst, and HTML backends.
+        Bins ``(x, y)`` onto an ``nx x ny`` raster grid in a single zero-copy
+        Rust pass, applies a perceptual transfer function (``eq_hist``, ``log``,
+        ``cbrt``, ``linear``, or ``power``), optionally dilates sparse pixels
+        (``spread`` / ``dynspread``), and attaches a transparent-background RGBA
+        raster layer compatible with SVG, PDF, CPU PNG, WGPU, Typst, and HTML
+        backends.
 
         Parameters
         ----------
-        x, y : 1D array-like
-            Coordinates of points or polyline vertices (``NaN``/``Inf`` breaks polylines
-            and is skipped for points). Contiguous ``float64`` NumPy arrays are borrowed
-            zero-copy by Rust.
-        values : 1D array-like, optional
-            Per-point scalar values required when ``agg`` is ``"sum"``, ``"mean"``,
-            ``"min"``, ``"max"``, or ``"std"``.
-        categories : 1D array-like, optional
-            Per-point integer or label categories for categorical color compositing.
-        color_key : dict or sequence of colors, optional
-            Mapping ``{category_label: color}`` or palette sequence used with ``categories``.
-        kind : {"points", "lines"}, default "points"
-            Rasterize discrete points (``"points"``) or connected polylines (``"lines"``).
-        agg : {"count", "sum", "mean", "min", "max", "std", "any"}, default "count"
+        x : 1D array-like
+            X-coordinates of points or polyline vertices (``NaN``/``Inf`` breaks
+            polylines and is skipped for points); contiguous ``float64`` arrays
+            are borrowed zero-copy by Rust.
+        y : 1D array-like
+            Y-coordinates matching the length of ``x`` (contiguous ``float64``
+            arrays are borrowed zero-copy by Rust).
+        values : 1D array-like or None, optional
+            Per-point scalar values required when ``agg`` is ``'sum'``,
+            ``'mean'``, ``'min'``, ``'max'``, or ``'std'``.
+        categories : 1D array-like or None, optional
+            Per-point integer or label categories for categorical color
+            compositing.
+        color_key : dict or sequence of colors or None, optional
+            Mapping ``{category_label: color}`` or palette sequence used with
+            ``categories``.
+        kind : {'points', 'lines'}, default 'points'
+            Rasterize discrete points (``'points'``) or connected polylines
+            (``'lines'``).
+        agg : {'count', 'sum', 'mean', 'min', 'max', 'std', 'any'}, default 'count'
             Per-pixel aggregation operator.
-        how : {"eq_hist", "log", "cbrt", "linear", "sqrt", "power(<gamma>)"}, optional
-            Transfer function applied prior to colormapping (defaults to ``"eq_hist"``,
-            or inferred from ``norm`` when ``norm`` is supplied).
-        cmap : str or Colormap, default "viridis"
-            Colormap applied to aggregated intensities.
-        nx, ny : int, optional
-            Raster width and height in pixels (defaults to ``600 × 400``).
-        bins, resolution : int or tuple of (int, int), optional
-            Convenience aliases for ``(nx, ny)``.
-        xlim, ylim : tuple of (float, float), optional
-            Explicit binning bounds. When omitted, honors axes limits (including changes
-            applied after plotting) or auto-computes bounds from finite data.
-        vmin, vmax : float, optional
-            Explicit color-scale lower and upper bounds.
-        norm : str or Norm, optional
-            Color normalization (e.g. ``"log"``, ``"linear"``, ``LogNorm``, ``PowerNorm``).
+        how : {'eq_hist', 'log', 'cbrt', 'linear', 'sqrt', 'power(<gamma>)'} or None, optional
+            Transfer function applied prior to colormapping (defaults to
+            ``'eq_hist'``, or inferred from ``norm`` when ``norm`` is supplied).
+        cmap : str or Colormap, default 'viridis'
+            Colormap applied to aggregated pixel intensities.
+        nx : int or None, optional
+            Raster width in pixels (defaults to ``600``).
+        ny : int or None, optional
+            Raster height in pixels (defaults to ``400``).
+        bins : int or tuple of (int, int) or None, optional
+            Convenience alias setting ``(nx, ny)`` bin dimensions.
+        resolution : int or tuple of (int, int) or None, optional
+            Convenience alias setting ``(nx, ny)`` raster resolution.
+        xlim : tuple of (float, float) or None, optional
+            Explicit horizontal binning bounds ``(xmin, xmax)``; inferred from
+            axes limits or finite data when omitted.
+        ylim : tuple of (float, float) or None, optional
+            Explicit vertical binning bounds ``(ymin, ymax)``; inferred from
+            axes limits or finite data when omitted.
+        vmin : float or None, optional
+            Explicit lower bound for color scaling.
+        vmax : float or None, optional
+            Explicit upper bound for color scaling.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``'linear'``,
+            ``LogNorm``, ``PowerNorm``).
         spread : int, default 0
-            Fixed circular dilation radius in pixels.
+            Fixed circular pixel dilation radius for sparse point clouds.
         dynspread : bool, default False
-            Automatically choose a small spread radius when pixels are sparse.
+            Automatically choose a small dilation radius when pixels are sparse.
         alpha : float, default 1.0
-            Global opacity in ``[0, 1]``. Empty cells are always 100% transparent.
+            Global raster opacity in ``[0, 1]`` (empty pixels stay transparent).
         min_alpha : float, default 0.15
             Minimum opacity for non-empty pixels in ``[0, 1]``.
-        colorbar : bool or str, optional
-            Attach a colorbar (e.g. ``True``, ``"r"``, ``"b"``).
-        colorbar_kw : dict, optional
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``, ``'b'``), attach a
+            colorbar.
+        colorbar_kw : dict of str to Any or None, optional
             Extra keyword arguments forwarded to :meth:`colorbar`.
-        legend : bool or str, optional
-            Attach an axes legend when ``label`` is provided.
-        legend_kw : dict, optional
+        legend : bool, str, or None, optional
+            Attach an axes legend when ``label`` or ``categories`` is provided.
+        legend_kw : dict of str to Any or None, optional
             Extra keyword arguments forwarded to :meth:`legend`.
-        zorder : int, optional
+        zorder : int or None, optional
             Drawing layer order (default ``1``).
-        label : str, optional
+        label : str or None, optional
             Optional series label.
 
         Returns
         -------
         Mappable
             Color-mapped handle carrying ``vmin``, ``vmax``, ``colormap``, and
-            ``total_binned``, directly usable with ``fig.colorbar(m)`` or ``ax.colorbar(m)``.
+            ``total_binned``, directly usable with ``fig.colorbar(m)`` or
+            ``ax.colorbar(m)``.
 
-        Example
-        -------
+        Examples
+        --------
         >>> import numpy as np
         >>> import plotato as plt
         >>> rng = np.random.default_rng(42)
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.datashade(rng.standard_normal(50_000), rng.standard_normal(50_000), cmap="fire", colorbar="r")
+        >>> x = rng.standard_normal(50_000)
+        >>> y = 0.65 * x + 0.75 * rng.standard_normal(50_000)
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> m = ax.datashade(x, y, cmap="fire", colorbar="r", colorbar_kw={"label": "Density ($N$)"})
+        >>> ax.format(xlabel="Feature ($x_1$)", ylabel="Feature ($x_2$)")
+        >>> fig.save("datashade_cloud.svg")
         """
 
         def _prep_1d(arr: Any) -> Any:
@@ -2840,7 +3355,95 @@ class _Axes2DMixin:
         locator_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw a 2D hexagonal binning density plot and return a `Mappable`."""
+        r"""Draw a 2D hexagonal binning density plot and return a ``Mappable``.
+
+        Aggregates scattered ``(x, y)`` observations into a regular hexagonal
+        tiling of resolution ``gridsize`` and renders each non-empty hexagon
+        colored by its point count through ``cmap`` and ``norm``.
+
+        Parameters
+        ----------
+        x : 1D array-like, str, or None, optional
+            Sample x-coordinates (or column name when ``data`` is supplied).
+        y : 1D array-like, str, or None, optional
+            Sample y-coordinates matching ``x`` (or column name in ``data``).
+        data : DataFrame or mapping of str to array-like, optional
+            Tabular container resolving column names for ``x`` and ``y``.
+        gridsize : int, default 20
+            Number of hexagons across the horizontal data span.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        vmin : float or None, optional
+            Lower normalization bound for hexagonal bin counts.
+        vmax : float or None, optional
+            Upper normalization bound for hexagonal bin counts.
+        vcenter : float or None, optional
+            Diverging center value for two-slope normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete color level count or explicit monotonic level boundaries.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to quantize bin colors into discrete bands.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain auto-computed color limits to non-negative values.
+        negative : bool, default False
+            Constrain auto-computed color limits to non-positive values.
+        nozero : bool, default False
+            Omit zero from auto-generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        alpha : float or None, default 1.0
+            Hexagon fill opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the hexbin layer.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        locator : Locator or str or None, optional
+            Optional tick/level locator controlling discrete colorbar ticks.
+        locator_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building ``locator``.
+        **extra_kwargs : Any
+            Additional hexagonal binning styling keyword arguments.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``colorbar(...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(5)
+        >>> x = rng.normal(0.0, 1.1, size=3000)
+        >>> y = 0.5 * x + rng.normal(0.0, 0.9, size=3000)
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> m = ax.hexbin(x, y, gridsize=22, cmap="inferno", colorbar="r",
+        ...               colorbar_kw={"label": "Bin count ($N$)"})
+        >>> ax.format(xlabel="Coordinate ($x$)", ylabel="Coordinate ($y$)")
+        >>> fig.save("hexbin_density.svg")
+        """
         _is_explicit_seq_levels = levels is not None and not isinstance(
             levels, (int, float, np.number, bool)
         )
@@ -2951,33 +3554,117 @@ class _Axes2DMixin:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
-        """Draw continuous streamlines of a 2D vector field ``(u, v)``.
+        r"""Draw continuous streamlines of a 2D vector field ``(u, v)``.
 
-        On geographic axes, integrates pole-safely via 4th-order Runge-Kutta (RK4) on
-        the unit sphere with projected-space density spacing and antimeridian/pole continuity.
+        Integrates streamlines across a regular 2D grid with automatic density
+        spacing and tangent arrowheads. On geographic axes, integrates
+        pole-safely via 4th-order Runge-Kutta (RK4) on the unit sphere with
+        antimeridian and pole continuity.
 
         Parameters
         ----------
-        *args : array-like
-            ``(u, v)`` or ``(x, y, u, v)`` regular grid coordinates and velocity components.
+        *args : Any
+            Positional ``(u, v)`` or ``(x, y, u, v)`` regular grid coordinate
+            and velocity component arrays.
+        x : 1D or 2D array-like or None, optional
+            Grid x-coordinates (1D of length ``Nx`` or 2D meshgrid).
+        y : 1D or 2D array-like or None, optional
+            Grid y-coordinates (1D of length ``Ny`` or 2D meshgrid).
+        u : 2D array-like or None, optional
+            Horizontal velocity component ``u(y, x)``.
+        v : 2D array-like or None, optional
+            Vertical velocity component ``v(y, x)`` matching ``u.shape``.
         density : float, default 1.0
-            Streamline seeding density multiplier.
-        linewidth : float, (min_lw, max_lw), or 2D array, optional
-            Uniform width, speed-proportional width range, or 2D per-cell linewidth field.
+            Streamline seeding density multiplier controlling curve spacing.
+        linewidth : float, tuple of (float, float), or 2D array-like, optional
+            Uniform stroke width in points, ``(min_lw, max_lw)`` range scaled
+            by speed, or 2D array matching ``u.shape``.
+        lw : float, tuple of (float, float), or 2D array-like, optional
+            Short alias for ``linewidth`` specifying streamline thickness.
         vary_linewidth : bool, default False
-            Scale streamline width smoothly by local flow speed.
-        color, cmap, arrow_size : Any, optional
-            Uniform color or speed-mapped colormap and arrowhead size.
+            If ``True``, modulate streamline stroke width smoothly by local
+            flow speed.
+        linewidth_range : tuple of (float, float) or None, optional
+            Explicit ``(min_lw, max_lw)`` point range used when
+            ``vary_linewidth=True``.
+        color : str or None, optional
+            Uniform streamline stroke color (ignored when ``cmap`` is used).
+        c : str or None, optional
+            Short alias for ``color``.
+        cmap : str, Colormap, or None, optional
+            Colormap coloring streamlines by local flow speed.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        vmin : float or None, optional
+            Lower speed normalization bound when color-mapping.
+        vmax : float or None, optional
+            Upper speed normalization bound when color-mapping.
+        vcenter : float or None, optional
+            Diverging midpoint for two-slope speed normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name applied to flow speeds.
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete color level count or explicit monotonic thresholds.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to quantize streamline speed colors into discrete bands.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Derive speed color limits from robust percentiles.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain color limits to non-negative speeds.
+        negative : bool, default False
+            Constrain color limits to non-positive values.
+        nozero : bool, default False
+            Omit zero from auto-generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        arrowsize : float or None, optional
+            Matplotlib-style alias overriding ``arrow_size``.
+        arrow_size : float, default 4.0
+            Direction arrowhead size in points along streamlines.
+        alpha : float, default 1.0
+            Streamline opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the streamline layer.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar when
+            streamlines are color-mapped.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
 
         Returns
         -------
         Mappable or Axes
-            ``Mappable`` when colored by ``cmap``, otherwise this ``Axes``.
+            :class:`~plotato.axes.Mappable` when colored by ``cmap``, otherwise
+            this :class:`~plotato.axes.Axes`.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.streamplot(x, y, u, v, density=1.2, cmap="viridis")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.5, 2.5, 32)
+        >>> y = np.linspace(-2.5, 2.5, 32)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> U = -1.0 - X ** 2 + Y
+        >>> V = 1.0 + X - Y ** 2
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> ax.streamplot(X, Y, U, V, density=1.1, cmap="viridis", vary_linewidth=True, colorbar="r",
+        ...               colorbar_kw={"label": "Flow speed ($|\\mathbf{u}|$)"})
+        >>> ax.format(xlabel="Position ($x$)", ylabel="Position ($y$)")
+        >>> fig.save("streamplot_phase_portrait.svg")
         """
         if len(args) == 2:
             u, v = args[0], args[1]
@@ -3112,25 +3799,39 @@ class _Axes2DMixin:
     stream = streamplot
 
     def heatmap(self, data: Any, **kwargs: Any) -> Mappable:
-        """Draw a 2D matrix heatmap with optional cell value annotations and tick labels.
+        r"""Draw a 2D matrix heatmap with optional cell annotations and tick labels.
+
+        Convenience method delegating to :func:`plotato.plot_types.heatmap`
+        with automatic WCAG-contrasting cell text and optional colorbar.
 
         Parameters
         ----------
         data : 2D array-like or DataFrame
-            Matrix of numeric values to color-map.
+            Numeric matrix of shape ``(nrows, ncols)`` to color-map (DataFrame
+            index and columns supply default tick labels).
         **kwargs : Any
-            Optional ``cmap``, ``vmin``, ``vmax``, ``annot``, ``fmt``, ``xticklabels``,
-            ``yticklabels``, ``cbar``, and ``linewidths``.
+            Additional options forwarded to :func:`plotato.plot_types.heatmap`,
+            including ``xlabels``, ``ylabels``, ``cmap``, ``vmin``, ``vmax``,
+            ``annot``, ``fmt``, ``cbar``, ``colorbar``, ``origin``, ``norm``,
+            and ``colorbar_kw``.
 
         Returns
         -------
         Mappable
             Color-mapped heatmap handle usable with ``colorbar(...)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> m = ax.heatmap(corr_matrix, cmap="RdBu_r", annot=True)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(2)
+        >>> mat = rng.normal(0.0, 1.0, size=(5, 5))
+        >>> corr = np.corrcoef(mat)
+        >>> names = ["S1", "S2", "S3", "S4", "S5"]
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> ax.heatmap(corr, xlabels=names, ylabels=names, cmap="RdBu_r", vmin=-1.0, vmax=1.0, annot=True, cbar=True)
+        >>> ax.format(title="Sample Correlation Matrix")
+        >>> fig.save("ax_heatmap_corr.svg")
         """
         labels_kw = kwargs.pop("labels_kw", None)
         labels_arg = kwargs.get("labels", None)
@@ -3169,45 +3870,158 @@ class _Axes2DMixin:
         return mappable
 
     def curved_quiver(self, x: Any, y: Any, u: Any, v: Any, **kwargs: Any) -> Any:
-        """Draw curved streamline-following vector arrows for a 2D flow field.
+        r"""Draw curved streamline-following vector arrows for a 2D flow field.
+
+        Convenience method delegating to :func:`plotato.extra_plots.curved_quiver`
+        using 4th-order Runge-Kutta streamline integration.
 
         Parameters
         ----------
-        x, y : 1D or 2D array-like
-            Grid coordinates of the vector field.
-        u, v : 2D array-like
-            Horizontal and vertical vector components.
+        x : 1D or 2D array-like
+            Grid x-coordinates (1D vector or 2D meshgrid) or 1D scattered x
+            positions.
+        y : 1D or 2D array-like
+            Grid y-coordinates (1D vector or 2D meshgrid) or 1D scattered y
+            positions.
+        u : 1D or 2D array-like
+            Horizontal vector component ``u(x, y)``.
+        v : 1D or 2D array-like
+            Vertical vector component ``v(x, y)`` matching ``u``.
         **kwargs : Any
-            Optional ``color``, ``cmap``, ``linewidth``, ``density``, and ``arrowsize``.
+            Additional options forwarded to
+            :func:`plotato.extra_plots.curved_quiver`, including ``density``,
+            ``color``, ``C``, ``cmap``, ``linewidth``, ``arrow_size``,
+            ``scale``, ``grains``, and ``colorbar``.
 
         Returns
         -------
         Mappable or Axes
-            Color-mapped handle or this axes for chaining.
+            Color-mapped handle when arrows are colormapped, otherwise this
+            :class:`~plotato.axes.Axes`.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
-        >>> ax.curved_quiver(x, y, u, v, cmap="viridis")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.0, 2.0, 22)
+        >>> y = np.linspace(-2.0, 2.0, 22)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> U = -Y * np.exp(-0.2 * (X ** 2 + Y ** 2))
+        >>> V = X * np.exp(-0.2 * (X ** 2 + Y ** 2))
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> ax.curved_quiver(X, Y, U, V, C=np.hypot(U, V), cmap="viridis", density=1.1, colorbar=True)
+        >>> ax.format(xlabel="East ($x$, m)", ylabel="North ($y$, m)", aspect="equal")
+        >>> fig.save("ax_curved_quiver_eddy.svg")
         """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.curved_quiver(self, x, y, u, v, **kwargs)
 
     def spy(self, Z: Any, **kwargs: Any) -> Axes:
-        """Plot the sparsity pattern of a 2D matrix."""
+        r"""Plot the sparsity pattern of a 2D dense array or SciPy-like sparse matrix.
+
+        Convenience method delegating to :func:`plotato.extra_plots.spy`.
+
+        Parameters
+        ----------
+        Z : 2D array-like or SciPy-like sparse matrix
+            Matrix whose entries with ``abs(val) > precision`` are marked on a
+            matrix-indexed grid.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.spy`, including
+            ``precision``, ``markersize``, ``color``, and ``aspect``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> n = 20
+        >>> M = np.eye(n) + np.diag(np.ones(n - 1), 1) + np.diag(np.ones(n - 1), -1)
+        >>> fig, ax = plt.subplots(refwidth=3.4, refheight=3.4)
+        >>> ax.spy(M, markersize=5.0, color="#0f766e")
+        >>> ax.format(xlabel="Column ($j$)", ylabel="Row ($i$)", title="Tridiagonal Matrix")
+        >>> fig.save("ax_spy_tridiagonal.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.spy(self, Z, **kwargs)
 
     def matshow(self, Z: Any, **kwargs: Any) -> Mappable:
-        """Display a 2D matrix as a raster with top-down origin and equal aspect."""
+        r"""Display a 2D matrix as a raster with top-left origin and equal aspect.
+
+        Convenience method delegating to :func:`plotato.extra_plots.matshow`.
+
+        Parameters
+        ----------
+        Z : 2D array-like
+            Numeric 2D matrix of shape ``(nrows, ncols)`` displayed with row
+            ``0`` at the top edge.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.matshow`, including
+            ``cmap``, ``vmin``, ``vmax``, ``aspect``, and ``colorbar``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle returned by :meth:`imshow`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> i = np.arange(12, dtype=float)
+        >>> K = np.exp(-0.15 * (i[:, None] - i[None, :]) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+        >>> ax.matshow(K, cmap="viridis", colorbar=True)
+        >>> ax.format(xlabel="Column ($j$)", ylabel="Row ($i$)", title="Gaussian Kernel Matrix")
+        >>> fig.save("ax_matshow_kernel.svg")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.matshow(self, Z, **kwargs)
 
     def triplot(self, *args: Any, data: Any = None, **kwargs: Any) -> Axes:
-        """Draw an unstructured triangular mesh wireframe (`triplot(x, y, [triangles], [fmt])` or `triplot(triangulation, [fmt])`)."""
+        r"""Draw an unstructured 2D triangular mesh wireframe.
+
+        Accepts ``(x, y[, triangles[, fmt]])`` or a triangulation object
+        exposing ``.x``, ``.y``, and ``.triangles``, automatically computing a
+        Delaunay triangulation when ``triangles`` is omitted.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional ``(x, y[, triangles[, fmt]])`` vertex arrays and
+            optional connectivity/format string, or ``(triangulation[, fmt])``.
+        data : DataFrame or mapping of str to array-like, optional
+            Optional container resolving string keys for ``x`` and ``y``.
+        **kwargs : Any
+            Wireframe styling options forwarded to
+            :func:`plotato.extra_plots.triplot`, including ``color``,
+            ``linewidth``, ``alpha``, ``linestyle``, and ``label``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(7)
+        >>> theta = np.linspace(0.0, 2.0 * np.pi, 14, endpoint=False)
+        >>> x = np.concatenate([np.cos(theta), rng.uniform(-0.6, 0.6, 14)])
+        >>> y = np.concatenate([np.sin(theta), rng.uniform(-0.6, 0.6, 14)])
+        >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.6)
+        >>> ax.triplot(x, y, color="#1d4ed8", linewidth=0.8)
+        >>> ax.format(xlabel="Coordinate ($x$)", ylabel="Coordinate ($y$)", aspect="equal")
+        >>> fig.save("ax_triplot_mesh.svg")
+        """
         from . import extra_plots as _extra_plots
 
         eff_args = list(args)
@@ -3260,7 +4074,42 @@ class _Axes2DMixin:
         return _extra_plots.triplot(self, x, y, triangles, **kwargs)
 
     def clabel(self, cs: Any = None, **kwargs: Any) -> Axes:
-        """Place inline contour labels along contour isolines (Cartesian or triangular)."""
+        r"""Place inline numeric labels along computed contour isolines.
+
+        Works with both Cartesian contours (:meth:`contour` / :meth:`contourf`)
+        and unstructured triangular contours (:meth:`tricontour` /
+        :meth:`tricontourf`), delegating to :func:`plotato.extra_plots.clabel`.
+
+        Parameters
+        ----------
+        cs : Mappable, tuple of (X, Y, Z), or None, optional
+            Contour mappable returned by ``contour`` / ``tricontour``, an
+            explicit ``(X, Y, Z)`` tuple, or ``None`` to label the most recent
+            contour layer on this axes.
+        **kwargs : Any
+            Labeling options forwarded to :func:`plotato.extra_plots.clabel`,
+            including ``levels``, ``fmt``, ``fontsize``, ``colors``, ``color``,
+            ``inline_spacing``, and ``border``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.5, 2.5, 48)
+        >>> y = np.linspace(-2.5, 2.5, 48)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.exp(-0.4 * (X ** 2 + Y ** 2))
+        >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+        >>> cs = ax.contour(X, Y, Z, levels=6, cmap="viridis")
+        >>> ax.clabel(cs, fmt="{:.2f}", fontsize=7.5)
+        >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)")
+        >>> fig.save("ax_clabel_gaussian.svg")
+        """
         from . import extra_plots as _extra_plots
 
         target = (
@@ -3284,7 +4133,42 @@ class _Axes2DMixin:
         return _extra_plots.clabel(self, target, **kw)
 
     def quiverkey(self, *args: Any, **kwargs: Any) -> Axes:
-        """Draw a reference quiver arrow and label key on the axes."""
+        r"""Draw a calibrated reference quiver arrow and magnitude label key on the axes.
+
+        Supports both ``ax.quiverkey(X, Y, U, label, ...)`` and Matplotlib's
+        5-argument form ``ax.quiverkey(Q, X, Y, U, label, ...)``.
+
+        Parameters
+        ----------
+        *args : Any
+            Either ``(X, Y, U, label)`` or ``(Q, X, Y, U, label)`` specifying
+            the anchor position ``(X, Y)``, reference vector speed ``U``, and
+            descriptive text ``label``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.extra_plots.quiverkey`,
+            including ``coordinates``, ``color``, ``angle``, ``labelpos``,
+            ``fontproperties``, and ``scale``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 9)
+        >>> y = np.linspace(0.0, 4.0, 7)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> U = 6.0 + np.cos(X)
+        >>> V = 1.5 * np.sin(Y)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+        >>> q = ax.quiver(X, Y, U, V, color="#0f172a")
+        >>> ax.quiverkey(q, 0.80, 0.92, 6.0, "6 m/s", labelpos="E")
+        >>> ax.format(xlabel="East ($x$, km)", ylabel="North ($y$, km)")
+        >>> fig.save("ax_quiverkey_wind.svg")
+        """
         from . import extra_plots as _extra_plots
 
         if len(args) == 5:
@@ -3329,24 +4213,110 @@ class _Axes2DMixin:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
-        """Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.
+        r"""Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.
+
+        Draws standard meteorological staff-and-feather wind barbs encoding
+        half-barbs, full-barbs, and pennants (default WMO 5 / 10 / 50 knots).
+        On geographic axes, feather orientation flips automatically for
+        Southern Hemisphere latitudes unless explicitly overridden.
 
         Parameters
         ----------
-        *args : array-like
-            ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or ``(X, Y, U, V, C)``.
-        barb_increments : dict or 3-tuple, optional
-            Custom ``(half, full, flag)`` speed increments (default WMO ``5 / 10 / 50``).
-        flip_barb : bool or array-like of bool, optional
-            Feather orientation override. When omitted on geographic axes, feathers
-            automatically flip for Southern Hemisphere latitudes (``lat < 0``).
-        cmap, color, c, vmin, vmax : Any, optional
-            Uniform barb color or scalar/speed color-mapping via ``cmap``.
+        *args : Any
+            Positional ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or
+            ``(X, Y, U, V, C)`` grid coordinates, wind components, and optional
+            scalar color field.
+        color : str or None, optional
+            Uniform barb stroke color (ignored when color-mapping).
+        c : array-like of float or str or None, optional
+            Scalar array mapped via ``cmap``, or uniform color string.
+        cmap : str, Colormap, or None, optional
+            Colormap mapping ``c`` (or wind speed) to barb colors.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name applied to barb scalars.
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete color level count or explicit monotonic level boundaries.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete color level centers.
+        discrete : bool or None, optional
+            Whether to quantize barb colors into discrete bands.
+        vmin : float or None, optional
+            Lower normalization bound for barb scalars.
+        vmax : float or None, optional
+            Upper normalization bound for barb scalars.
+        vcenter : float or None, optional
+            Diverging center value for two-slope normalization.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain auto-computed color limits to non-negative values.
+        negative : bool, default False
+            Constrain auto-computed color limits to non-positive values.
+        nozero : bool, default False
+            Exclude zero from auto-generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        length : float, default 14.0
+            Total wind barb staff length in points.
+        length_pt : float or None, optional
+            Explicit staff length in points overriding ``length``.
+        linewidth : float or None, optional
+            Barb stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        barb_increments : mapping of str to float or tuple of (float, float, float), optional
+            Custom ``{'half': 5, 'full': 10, 'flag': 50}`` mapping or
+            ``(half, full, flag)`` tuple defining speed increments.
+        increments : mapping of str to float or tuple of (float, float, float), optional
+            Short alias for ``barb_increments``.
+        flip_barb : bool or array-like of bool or None, optional
+            Override feather side per barb (auto-flipped for ``lat < 0`` on
+            geographic axes when ``None``).
+        alpha : float, default 1.0
+            Opacity of wind barbs in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the wind barb layer.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar when
+            color-mapped.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
 
         Returns
         -------
         Mappable or Axes
-            ``Mappable`` when color-mapped, otherwise this ``Axes``.
+            :class:`~plotato.axes.Mappable` when color-mapped, otherwise this
+            :class:`~plotato.axes.Axes`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 8)
+        >>> y = np.linspace(0.0, 8.0, 6)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> U = 15.0 + 10.0 * np.sin(0.5 * Y)
+        >>> V = 8.0 * np.cos(0.4 * X)
+        >>> speed = np.hypot(U, V)
+        >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+        >>> ax.barbs(X, Y, U, V, speed, cmap="viridis", colorbar="r",
+        ...          colorbar_kw={"label": "Wind speed ($V$, kt)"})
+        >>> ax.format(xlabel="East ($x$, km)", ylabel="North ($y$, km)")
+        >>> fig.save("barbs_wind_field.svg")
         """
         c_arr: Any = None
         if len(args) in (2, 3):
@@ -3589,7 +4559,126 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a pseudocolor plot of an unstructured triangular grid `(x, y, z, triangles=None)` or `(triangulation, z)`."""
+        r"""Plot a pseudocolor shading of an unstructured 2D triangular mesh.
+
+        Shades each triangle of an explicit ``(x, y, z, triangles=...)`` or
+        auto-Delaunay unstructured mesh by per-vertex or per-triangle scalar
+        values ``z`` (or ``facecolors``), returning a :class:`~plotato.axes.Mappable`.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional ``(x, y, z)``, ``(x, y, triangles, z)``, or
+            ``(triangulation, z)`` vertex coordinates, optional connectivity,
+            and scalar field values.
+        z : 1D array-like, str, or None, optional
+            Scalar values at vertices (length ``N``) or triangle faces (length
+            ``T``), or column name in ``data``.
+        triangles : 2D array-like of int of shape ``(T, 3)`` or None, optional
+            Zero-based triangle vertex indices; auto-triangulated via Delaunay
+            when ``None``.
+        data : DataFrame or mapping of str to array-like, optional
+            Container resolving string keys for ``x``, ``y``, and ``z``.
+        facecolors : 1D array-like of float or None, optional
+            Explicit per-triangle scalar values (length ``T``) overriding
+            vertex averaging.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        colors : sequence of str or None, optional
+            Explicit color list constructing a discrete colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap auto-selection.
+        qualitative : bool, default False
+            Force qualitative colormap auto-selection.
+        vmin : float or None, optional
+            Lower normalization bound for scalar values.
+        vmax : float or None, optional
+            Upper normalization bound for scalar values.
+        vcenter : float or None, optional
+            Diverging midpoint for two-slope color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        levels : int, sequence of float, or None, optional
+            Discrete level count or explicit monotonic level boundaries.
+        values : sequence of float or None, optional
+            UltraPlot alias for discrete level centers.
+        discrete : bool or None, optional
+            Whether to quantize colors into discrete bands.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute color limits from robust percentiles.
+        symmetric : bool, default False
+            Center color limits symmetrically around zero or ``vcenter``.
+        positive : bool, default False
+            Constrain auto-computed color limits to non-negative values.
+        negative : bool, default False
+            Constrain auto-computed color limits to non-positive values.
+        nozero : bool, default False
+            Omit zero from auto-generated discrete levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        edgecolor : str or None, optional
+            Triangle edge outline color (overridden by ``edgecolors``).
+        edgecolors : str or None, optional
+            Matplotlib plural alias for ``edgecolor``.
+        edgewidth : float or None, optional
+            Triangle outline stroke width in points.
+        linewidths : float or None, optional
+            Matplotlib plural alias for ``edgewidth`` in points.
+        inbounds : bool or None, optional
+            Restrict color auto-scaling to triangles inside explicit axes
+            bounds.
+        autoformat : bool, default True
+            Automatically apply DataFrame/xarray axis labels.
+        transform : Transform or str or None, optional
+            Source coordinate transform or geographic CRS.
+        alpha : float, default 1.0
+            Triangle fill opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the mesh layer.
+        labels : bool, str, or None, optional
+            Optional numeric cell label directive (``True`` or format string).
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional unstructured mesh styling keyword arguments.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``colorbar(...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(12)
+        >>> x = rng.uniform(-2.0, 2.0, size=90)
+        >>> y = rng.uniform(-2.0, 2.0, size=90)
+        >>> z = np.exp(-0.5 * (x ** 2 + y ** 2)) * np.cos(x)
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> ax.tripcolor(x, y, z, cmap="viridis", edgecolor="#ffffff", edgewidth=0.3, colorbar="r",
+        ...              colorbar_kw={"label": "Field ($u$)"})
+        >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)")
+        >>> fig.save("tripcolor_fem_field.svg")
+        """
         x_arr, y_arr, z_arr, tri_val, _ = self._parse_tri_args(
             args,
             z=z,
@@ -3696,7 +4785,126 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw contour lines on an unstructured triangular grid."""
+        r"""Draw isoline contours on an unstructured 2D triangular mesh.
+
+        Traces linear isolines across triangles of an explicit or auto-Delaunay
+        mesh ``(x, y, z)``, supporting colormapped or uniform strokes, custom
+        linestyles, and inline contour labels.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional ``(x, y, z[, levels])``, ``(x, y, triangles, z[, levels])``,
+            or ``(triangulation, z[, levels])`` arguments.
+        z : 1D array-like, str, or None, optional
+            Scalar nodal values of length ``N`` (or column name in ``data``).
+        levels : int, sequence of float, or None, optional
+            Number of automatically chosen levels or explicit monotonic contour
+            thresholds.
+        triangles : 2D array-like of int of shape ``(T, 3)`` or None, optional
+            Zero-based vertex indices per triangle; auto-triangulated via
+            Delaunay when ``None``.
+        data : DataFrame or mapping of str to array-like, optional
+            Container resolving string keys for ``x``, ``y``, and ``z``.
+        cmap : str, Colormap, or None, optional
+            Colormap mapping contour level values to stroke colors.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        color : str or None, optional
+            Uniform stroke color for all triangular isolines.
+        colors : str, sequence of str, or None, optional
+            Single color or cycling per-level stroke colors.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap auto-selection.
+        qualitative : bool, default False
+            Force qualitative colormap auto-selection.
+        linestyles : str, sequence of str, or None, optional
+            Line dash style or per-level sequence of dash styles.
+        vmin : float or None, optional
+            Lower normalization bound for contour levels.
+        vmax : float or None, optional
+            Upper normalization bound for contour levels.
+        vcenter : float or None, optional
+            Diverging center value for two-slope normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        values : sequence of float or None, optional
+            UltraPlot alias for explicit contour threshold levels.
+        discrete : bool or None, optional
+            Whether to attach discrete bands to the returned mappable.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute auto-level bounds from robust percentiles.
+        symmetric : bool, default False
+            Center auto-computed contour levels symmetrically around zero.
+        positive : bool, default False
+            Constrain auto-computed levels to positive values.
+        negative : bool, default False
+            Constrain auto-computed levels to negative values.
+        nozero : bool, default False
+            Omit zero from auto-generated contour levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Out-of-range colorbar extension arrows.
+        linewidths : float, default 1.3
+            Isoline stroke width in points.
+        linewidth : float or None, optional
+            Singular alias overriding ``linewidths`` in points.
+        lw : float or None, optional
+            Short alias overriding ``linewidths`` in points.
+        labels : bool, default False
+            If ``True``, overlay inline numeric contour labels via
+            :meth:`clabel`.
+        labels_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to :meth:`clabel`.
+        inbounds : bool or None, optional
+            Restrict level auto-ranging to vertices inside explicit axes bounds.
+        autoformat : bool, default True
+            Automatically apply DataFrame/xarray axis labels.
+        transform : Transform or str or None, optional
+            Source coordinate transform or geographic CRS.
+        alpha : float, default 1.0
+            Isoline opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the contour set.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional triangular contour keyword arguments.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped contour handle usable with ``clabel(...)`` and
+            ``colorbar(...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(14)
+        >>> x = rng.uniform(-2.0, 2.0, size=120)
+        >>> y = rng.uniform(-2.0, 2.0, size=120)
+        >>> z = np.exp(-0.4 * (x ** 2 + y ** 2))
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> ax.tricontour(x, y, z, levels=8, cmap="plasma", linewidths=1.4, colorbar="r")
+        >>> ax.format(xlabel="East ($x$, m)", ylabel="North ($y$, m)")
+        >>> fig.save("tricontour_field.svg")
+        """
         x_arr, y_arr, z_arr, tri_val, pos_levels = self._parse_tri_args(
             args, z=z, triangles=triangles, data=data, allow_levels_pos=True
         )
@@ -3818,7 +5026,115 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw filled contours on an unstructured triangular grid."""
+        r"""Draw filled contour bands on an unstructured 2D triangular mesh.
+
+        Computes filled contour polygons between consecutive ``levels`` over an
+        explicit or auto-Delaunay triangular grid ``(x, y, z)``, returning a
+        discrete :class:`~plotato.axes.Mappable`.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional ``(x, y, z[, levels])``, ``(x, y, triangles, z[, levels])``,
+            or ``(triangulation, z[, levels])`` arguments.
+        z : 1D array-like, str, or None, optional
+            Scalar nodal values of length ``N`` (or column name in ``data``).
+        levels : int, sequence of float, or None, optional
+            Number of contour intervals or explicit monotonic threshold values.
+        triangles : 2D array-like of int of shape ``(T, 3)`` or None, optional
+            Zero-based triangle vertex indices; auto-triangulated via Delaunay
+            when ``None``.
+        data : DataFrame or mapping of str to array-like, optional
+            Container resolving string keys for ``x``, ``y``, and ``z``.
+        cmap : str, Colormap, or None, optional
+            Colormap name or :class:`~plotato.colors.Colormap` instance.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        colors : sequence of str or None, optional
+            Explicit per-band fill colors overriding ``cmap``.
+        cmap_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to :class:`~plotato.colors.Colormap`.
+        sequential : bool, default False
+            Force sequential colormap auto-selection.
+        cyclic : bool, default False
+            Force cyclic colormap auto-selection.
+        diverging : bool or None, optional
+            Force or disable diverging colormap auto-selection.
+        qualitative : bool, default False
+            Force qualitative colormap auto-selection.
+        vmin : float or None, optional
+            Lower normalization bound for contour levels.
+        vmax : float or None, optional
+            Upper normalization bound for contour levels.
+        vcenter : float or None, optional
+            Diverging center value for two-slope normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name (e.g. ``'log'``, ``LogNorm``).
+        norm_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded when building a named ``norm``.
+        values : sequence of float or None, optional
+            UltraPlot alias for explicit contour threshold levels.
+        discrete : bool or None, optional
+            Whether to quantize colorbar ticks/bands discretely.
+        robust : bool, float, or tuple of (float, float) or None, optional
+            Compute auto-level bounds from robust percentiles.
+        symmetric : bool, default False
+            Center auto-computed contour levels symmetrically around zero.
+        positive : bool, default False
+            Constrain auto-computed levels to positive values.
+        negative : bool, default False
+            Constrain auto-computed levels to negative values.
+        nozero : bool, default False
+            Omit zero from auto-generated contour levels.
+        extend : {'neither', 'min', 'max', 'both'} or None, optional
+            Shade out-of-range regions and add matching colorbar extension caps.
+        labels : bool, default False
+            If ``True``, overlay inline numeric contour labels via
+            :meth:`clabel`.
+        labels_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to :meth:`clabel`.
+        inbounds : bool or None, optional
+            Restrict level auto-ranging to vertices inside explicit axes bounds.
+        autoformat : bool, default True
+            Automatically apply DataFrame/xarray axis labels.
+        transform : Transform or str or None, optional
+            Source coordinate transform or geographic CRS.
+        alpha : float, default 1.0
+            Fill opacity of contour bands in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the filled contour layer.
+        zorder : int or None, optional
+            Drawing order relative to other artists.
+        colorbar : bool, str, or None, optional
+            If truthy (or location string like ``'r'``), attach a colorbar.
+        colorbar_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.colorbar()``.
+        legend : bool, str, or None, optional
+            If truthy (or location string like ``'ur'``), attach an axes legend.
+        legend_kw : dict of str to Any or None, optional
+            Keyword arguments forwarded to ``self.legend()``.
+        **extra_kwargs : Any
+            Additional filled triangular contour keyword arguments.
+
+        Returns
+        -------
+        Mappable
+            Discrete contour handle usable with ``colorbar(...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(18)
+        >>> x = rng.uniform(-2.0, 2.0, size=140)
+        >>> y = rng.uniform(-2.0, 2.0, size=140)
+        >>> z = np.sin(x) * np.cos(y) + 0.4 * np.exp(-0.5 * (x ** 2 + y ** 2))
+        >>> fig, ax = plt.subplots(refwidth=4.0, refheight=3.4)
+        >>> ax.tricontourf(x, y, z, levels=10, cmap="viridis", colorbar="r",
+        ...                colorbar_kw={"label": "Temperature ($T$, K)"})
+        >>> ax.format(xlabel="East ($x$, m)", ylabel="North ($y$, m)")
+        >>> fig.save("tricontourf_temp.svg")
+        """
         x_arr, y_arr, z_arr, tri_val, pos_levels = self._parse_tri_args(
             args, z=z, triangles=triangles, data=data, allow_levels_pos=True
         )
@@ -3902,7 +5218,86 @@ class _Axes2DMixin:
         colorbar: Any = False,
         colorbar_kw: dict[str, Any] | None = None,
     ) -> Mappable:
-        """Plot a 3D surface on ``(X, Y, Z)`` with optional shaded relief or ``facecolors`` draping."""
+        r"""Plot a 3D surface mesh on ``(X, Y, Z)`` with optional hillshading or ``facecolors``.
+
+        Renders a 3D gridded elevation/scalar surface through Plotato's native
+        3D mesh Z-buffer. Supports smooth colormap shading, custom per-vertex
+        ``facecolors``, or full hillshaded relief draping when ``shade=True``
+        or ``lightsource`` is provided.
+
+        Parameters
+        ----------
+        X : 1D or 2D array-like
+            Horizontal x-coordinates matching ``Z.shape`` (or 1D vector of
+            length ``ncols``).
+        Y : 1D or 2D array-like
+            Horizontal y-coordinates matching ``Z.shape`` (or 1D vector of
+            length ``nrows``).
+        Z : 2D array-like
+            Surface height values of shape ``(nrows, ncols)``.
+        cmap : str, Colormap, or None, optional
+            Colormap mapping surface height ``Z`` to vertex colors.
+        colormap : str, Colormap, or None, optional
+            Long alias for ``cmap`` specifying the colormap.
+        vmin : float or None, optional
+            Lower height bound for color normalization.
+        vmax : float or None, optional
+            Upper height bound for color normalization.
+        norm : Normalize, str, or None, optional
+            Color normalizer instance or name applied to ``Z``.
+        wireframe : bool, default False
+            If ``True``, overlay subtle 3D mesh wireframe grid lines.
+        alpha : float, default 1.0
+            Surface opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the 3D surface.
+        facecolors : 3D array-like of shape ``(nrows, ncols, 3|4)`` or None, optional
+            Explicit per-cell/vertex RGB or RGBA color array draped directly
+            onto the surface mesh.
+        shade : bool, str, or None, optional
+            Enable relief hillshading on the surface (``True``, ``'swiss'``, or
+            ``'horn'`` delegates to :meth:`drape_terrain`).
+        lightsource : LightSource or None, optional
+            Preconfigured :class:`~plotato.terrain.LightSource` instance
+            controlling hillshade illumination.
+        azdeg : float, default 315.0
+            Primary illumination azimuth in degrees clockwise from north when
+            shading is active.
+        altdeg : float, default 45.0
+            Primary illumination altitude angle above the horizon in degrees.
+        multidirectional : bool, default True
+            Use Swiss multi-directional shading when ``shade`` is active.
+        vert_exag : float, default 1.0
+            Vertical exaggeration factor for hillshade gradient computation.
+        blend_mode : {'hsv', 'overlay', 'soft', 'multiply'}, default 'soft'
+            Blending mode combining hillshade illumination with surface colors.
+        fraction : float, default 1.0
+            Shading contrast intensity multiplier.
+        colorbar : bool, str, or None, default False
+            If truthy (or location string like ``'r'``), attach a colorbar for
+            the surface height colormap.
+        colorbar_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to ``self.colorbar()``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped surface handle usable with ``colorbar(...)``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-3.0, 3.0, 36)
+        >>> y = np.linspace(-3.0, 3.0, 36)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.sin(np.hypot(X, Y)) / np.maximum(0.4, np.hypot(X, Y))
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.2, refheight=3.6)
+        >>> ax.plot_surface(X, Y, Z, cmap="viridis", wireframe=False, colorbar="r",
+        ...                 colorbar_kw={"label": "Amplitude ($z$)"})
+        >>> ax.view_init(elev=28.0, azim=-45.0)
+        >>> fig.save("plot_surface_sinc.svg")
+        """
         self._is_3d = True
         z_arr = np.asarray(Z, dtype=np.float64)
         raw_cmap = cmap if cmap is not None else colormap
@@ -4046,62 +5441,87 @@ class _Axes2DMixin:
         colorbar_kw: dict[str, Any] | None = None,
         label: str | None = None,
     ) -> Mappable:
-        """Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.
+        r"""Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.
 
-        Combines Horn (1981) or Swiss multi-directional shaded relief with split land/ocean
-        hypsometric coloring anchored at sea level (``0 m``), draped cleanly onto Plotato's
-        3D surface mesh across SVG, PDF, CPU PNG, and WGPU outputs.
+        Combines Horn (1981) or Swiss multi-directional shaded relief with
+        split land/ocean hypsometric coloring anchored at sea level (``0 m``),
+        draped cleanly onto Plotato's 3D surface mesh across SVG, PDF, CPU PNG,
+        and WGPU outputs.
 
         Parameters
         ----------
-        X, Y : 1D or 2D array-like
-            Grid coordinates matching ``Z`` shape ``(nrows, ncols)``.
+        X : 1D or 2D array-like
+            Horizontal x-coordinates matching ``Z.shape`` (or 1D vector of
+            length ``ncols``).
+        Y : 1D or 2D array-like
+            Horizontal y-coordinates matching ``Z.shape`` (or 1D vector of
+            length ``nrows``).
         Z : 2D array-like
-            Elevation / bathymetry array ``(nrows, ncols)``.
-        cmap : str, Colormap, or None, default "topo_hypsometric"
-            Colormap draped onto the terrain surface (``None`` for monochrome relief).
-        azdeg, altdeg : float, default 315.0, 45.0
-            Primary illumination azimuth (clockwise from North) and altitude above horizon.
+            Elevation or bathymetry array of shape ``(nrows, ncols)`` in meters.
+        cmap : str, Colormap, or None, default 'topo_hypsometric'
+            Colormap draped onto the terrain surface (pass ``None`` for
+            monochrome shaded relief).
+        azdeg : float, default 315.0
+            Primary illumination azimuth angle in degrees clockwise from north.
+        altdeg : float, default 45.0
+            Primary illumination altitude angle above the horizon in degrees.
         multidirectional : bool, default True
-            Use Swiss-style multi-directional shaded relief (``False`` for single-source Horn).
-        lights : sequence of (azdeg, altdeg, weight), optional
-            Explicit weighted directional lights.
-        lightsource : LightSource, optional
-            Preconfigured ``plotato.LightSource`` instance.
+            Use Swiss-style multi-directional shaded relief (``False`` uses
+            single-source Horn shading).
+        lights : sequence of sequence of float or None, optional
+            Explicit weighted directional lights ``[(azdeg, altdeg, weight), ...]``.
+        lightsource : LightSource or None, optional
+            Preconfigured :class:`~plotato.terrain.LightSource` instance.
         vert_exag : float, default 1.0
-            Vertical exaggeration multiplier for terrain gradient calculation.
-        dx, dy : float, optional
-            Optional explicit grid spacing overrides (auto-inferred from ``X``, ``Y`` if omitted).
-        blend_mode : {"hsv", "overlay", "soft", "multiply"}, default "soft"
+            Vertical exaggeration multiplier for terrain slope computation.
+        dx : float or None, optional
+            Explicit horizontal grid spacing override along x (auto-inferred
+            from ``X`` when ``None``).
+        dy : float or None, optional
+            Explicit horizontal grid spacing override along y (auto-inferred
+            from ``Y`` when ``None``).
+        blend_mode : {'hsv', 'overlay', 'soft', 'multiply'}, default 'soft'
             Blend mode combining hillshade illumination with hypsometric colors.
         fraction : float, default 1.0
             Shading contrast intensity in ``[0, inf)``.
-        vmin, vmax : float, optional
-            Explicit elevation normalization limits.
-        norm : Norm, str, or dict, optional
-            Explicit color normalization (defaults to ``SeaLevelNorm(0.0)`` for split hypsometric
-            colormaps spanning ``0 m``).
+        vmin : float or None, optional
+            Explicit lower elevation limit for color normalization.
+        vmax : float or None, optional
+            Explicit upper elevation limit for color normalization.
+        norm : Normalize, str, dict, or None, optional
+            Explicit color normalizer (defaults to ``SeaLevelNorm(0.0)`` for
+            split hypsometric colormaps spanning sea level ``0 m``).
         wireframe : bool, default False
-            Overlay subtle 3D wireframe mesh lines.
+            Overlay subtle 3D wireframe mesh lines on top of the draped relief.
         alpha : float, default 1.0
             Surface opacity in ``[0, 1]``.
-        colorbar : bool or str, default False
-            If truthy, attach a colorbar synced with the terrain colormap and sea-level norm.
-        colorbar_kw : dict, optional
-            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
-        label : str, optional
+        colorbar : bool, str, or None, default False
+            If truthy (or location string like ``'r'``), attach a colorbar
+            synced with the terrain colormap and sea-level norm.
+        colorbar_kw : dict of str to Any or None, optional
+            Extra keyword arguments forwarded to ``self.colorbar()``.
+        label : str or None, optional
             Optional series label.
 
         Returns
         -------
         Mappable
-            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+            Color-mapped handle usable with ``ax.colorbar(m)`` or
+            ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="3d")
-        >>> m = ax.drape_terrain(X, Y, Z, cmap="swiss_relief", vert_exag=2.0)
-        >>> ax.colorbar(m, label="Elevation (m)")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-4.0, 4.0, 40)
+        >>> y = np.linspace(-4.0, 4.0, 40)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = 1800.0 * np.exp(-0.22 * ((X - 0.6) ** 2 + (Y + 0.4) ** 2)) - 400.0
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.2, refheight=3.6)
+        >>> m = ax.drape_terrain(X, Y, Z, cmap="topo_hypsometric", vert_exag=1.5, colorbar="r",
+        ...                      colorbar_kw={"label": "Elevation ($z$, m)"})
+        >>> ax.view_init(elev=30.0, azim=-50.0)
+        >>> fig.save("drape_terrain_peak.svg")
         """
         from .norms import SeaLevelNorm
         from .terrain import _coerce_lights
@@ -4214,7 +5634,59 @@ class _Axes2DMixin:
         alpha: float = 1.0,
         label: str | None = None,
     ) -> Mappable | Axes:
-        """Plot 3D scatter markers."""
+        r"""Plot 3D scatter markers in Cartesian ``(x, y, z)`` space.
+
+        Projects and depth-sorts 3D points with optional per-point marker sizes
+        ``s`` and scalar colormap encoding ``c`` through ``cmap``.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            X-coordinates of the 3D points (length ``N``).
+        y : 1D array-like
+            Y-coordinates of the 3D points matching ``x``.
+        z : 1D array-like
+            Z-coordinates of the 3D points matching ``x``.
+        s : float, 1D array-like, or None, optional
+            Marker area(s) in points squared (scalar or per-point array).
+        c : 1D array-like of float, str, or None, optional
+            Per-point scalar values mapped through ``cmap``, or uniform color
+            string.
+        color : str or None, optional
+            Uniform marker color when ``c`` is not color-mapped.
+        cmap : str or None, optional
+            Colormap name mapping numeric ``c`` values to marker colors.
+        colormap : str or None, optional
+            Long alias for ``cmap``.
+        vmin : float or None, optional
+            Lower normalization bound for numeric ``c``.
+        vmax : float or None, optional
+            Upper normalization bound for numeric ``c``.
+        alpha : float, default 1.0
+            Marker opacity in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the 3D scatter series.
+
+        Returns
+        -------
+        Mappable or Axes
+            :class:`~plotato.axes.Mappable` when color-mapped via numeric ``c``,
+            otherwise this :class:`~plotato.axes.Axes`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(7)
+        >>> t = np.linspace(0.0, 4.0 * np.pi, 80)
+        >>> x = np.cos(t) + 0.08 * rng.normal(size=t.size)
+        >>> y = np.sin(t) + 0.08 * rng.normal(size=t.size)
+        >>> z = 0.25 * t
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.0, refheight=3.6)
+        >>> ax.scatter3d(x, y, z, s=30.0, c=z, cmap="viridis")
+        >>> ax.view_init(elev=24.0, azim=-40.0)
+        >>> fig.save("scatter3d_helix.svg")
+        """
         self._is_3d = True
         c_values = None
         resolved_color = color
@@ -4264,7 +5736,50 @@ class _Axes2DMixin:
         alpha: float = 1.0,
         label: str | None = None,
     ) -> Axes:
-        """Plot a 3D polyline."""
+        r"""Plot a 3D continuous polyline through ``(x, y, z)`` coordinates.
+
+        Marks the axes as 3D and renders a projected curve in the 3D camera
+        frame with configurable color, width, and opacity.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            X-coordinates along the 3D curve (length ``N``).
+        y : 1D array-like
+            Y-coordinates along the 3D curve matching ``x``.
+        z : 1D array-like
+            Z-coordinates along the 3D curve matching ``x``.
+        color : str or None, optional
+            Line stroke color string.
+        c : str or None, optional
+            Short alias for ``color``.
+        linewidth : float or None, optional
+            Line stroke width in points.
+        lw : float or None, optional
+            Short alias for ``linewidth`` in points.
+        alpha : float, default 1.0
+            Line opacity in ``[0, 1]``.
+        label : str or None, optional
+            Legend label for the 3D curve.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 6.0 * np.pi, 240)
+        >>> x = np.cos(t) * (1.0 + 0.25 * np.cos(5.0 * t))
+        >>> y = np.sin(t) * (1.0 + 0.25 * np.cos(5.0 * t))
+        >>> z = 0.25 * np.sin(5.0 * t)
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.0, refheight=3.6)
+        >>> ax.plot3d(x, y, z, color="#0f766e", linewidth=2.0, label="Torus knot")
+        >>> ax.view_init(elev=26.0, azim=-35.0)
+        >>> fig.save("plot3d_torus_knot.svg")
+        """
         self._is_3d = True
         self._handle.add_line3d(
             self._id,
@@ -4293,7 +5808,55 @@ class _Axes2DMixin:
         alpha: float = 1.0,
         label: str | None = None,
     ) -> Axes:
-        """Plot a 3D triangle mesh (`plot_trisurf(vertices, indices)` or `(x, y, z=z, triangles=tris)`)."""
+        r"""Plot a 3D triangle mesh surface from vertices and triangle indices.
+
+        Supports either ``plot_trisurf(vertices, indices)`` where ``vertices``
+        has shape ``(N, 3)`` and ``indices`` has shape ``(T, 3)``, or
+        ``plot_trisurf(x, y, z=z, triangles=tris)`` with separate 1D coordinate
+        arrays.
+
+        Parameters
+        ----------
+        vertices : 2D array-like of shape ``(N, 3)`` or 1D x-array
+            Either an ``(N, 3)`` array of ``(x, y, z)`` vertex coordinates, or
+            a 1D array of x-coordinates when ``z`` is supplied.
+        indices : 2D array-like of int of shape ``(T, 3)`` or 1D y-array, optional
+            Triangle vertex index triplets when ``vertices`` is ``(N, 3)``, or
+            a 1D array of y-coordinates when ``z`` is provided.
+        z : 1D array-like or None, optional
+            1D z-coordinates pairing with 1D ``vertices`` (x) and ``indices`` (y).
+        triangles : 2D array-like of int of shape ``(T, 3)`` or None, optional
+            Explicit triangle vertex index triplets when passing ``x, y, z``.
+        vertex_colors : 2D array-like of shape ``(N, 3|4)`` or None, optional
+            Optional per-vertex RGB/RGBA float colors in ``[0, 1]``.
+        color : str or None, optional
+            Uniform face color string when ``vertex_colors`` is not provided.
+        face_color : str or None, optional
+            Alias for ``color`` specifying the uniform mesh face color.
+        alpha : float, default 1.0
+            Surface opacity in ``[0, 1]``.
+        label : str or None, optional
+            Optional legend label for the 3D triangle mesh.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> verts = np.array([
+        ...     [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0],
+        ...     [0.0, -1.0, 0.0], [0.0, 0.0, 1.2],
+        ... ])
+        >>> tris = np.array([[4, 0, 1], [4, 1, 2], [4, 2, 3], [4, 3, 0]])
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=3.8, refheight=3.4)
+        >>> ax.plot_trisurf(verts, tris, color="#0f766e", alpha=0.88)
+        >>> ax.view_init(elev=25.0, azim=-40.0)
+        >>> fig.save("plot_trisurf_pyramid.svg")
+        """
         self._is_3d = True
         if z is not None and triangles is not None:
             x_arr = np.asarray(vertices, dtype=np.float64)
@@ -4330,7 +5893,46 @@ class _Axes2DMixin:
         dz: Any,
         **kwargs: Any,
     ) -> Any:
-        """Render 3D rectangular prism bars using the native 3D mesh Z-buffer."""
+        r"""Render 3D rectangular prism bars using the native 3D mesh Z-buffer.
+
+        Convenience method delegating to :func:`plotato.plot3d.bar3d`.
+
+        Parameters
+        ----------
+        x : 1D array-like
+            Base corner x-coordinates for each 3D bar.
+        y : 1D array-like
+            Base corner y-coordinates matching ``x``.
+        z : float or 1D array-like
+            Base z-elevation(s) from which each 3D bar rises.
+        dx : float or 1D array-like
+            Scalar or per-bar width(s) along the x-axis matching ``x`` and ``y``.
+        dy : float or 1D array-like
+            Scalar or per-bar depth(s) along the y-axis matching ``x`` and ``y``.
+        dz : 1D array-like
+            Bar height(s) along the z-axis matching ``x`` and ``y``.
+        **kwargs : Any
+            Additional styling options forwarded to
+            :func:`plotato.plot3d.bar3d`, including ``color``, ``cmap``,
+            ``shade``, ``alpha``, and ``label``.
+
+        Returns
+        -------
+        Axes or Mappable
+            Handle returned by :func:`plotato.plot3d.bar3d`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> gx, gy = np.meshgrid(np.arange(4, dtype=float), np.arange(4, dtype=float))
+        >>> x, y = gx.ravel(), gy.ravel()
+        >>> dz = 1.0 + 0.6 * x + 0.4 * y
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.0, refheight=3.6)
+        >>> ax.bar3d(x, y, np.zeros_like(dz), 0.7, 0.7, dz, cmap="viridis")
+        >>> ax.view_init(elev=28.0, azim=-45.0)
+        >>> fig.save("ax_bar3d_grid.svg")
+        """
         from . import plot3d as _plot3d
 
         return _plot3d.bar3d(self, x, y, z, dx, dy, dz, **kwargs)
@@ -4345,7 +5947,46 @@ class _Axes2DMixin:
         W: Any,
         **kwargs: Any,
     ) -> Any:
-        """Render 3D vector arrows with shafts and arrowheads."""
+        r"""Render 3D vector arrows with shafts and arrowheads in ``(X, Y, Z)`` space.
+
+        Convenience method delegating to :func:`plotato.plot3d.quiver3d`.
+
+        Parameters
+        ----------
+        X : array-like
+            Arrow tail x-coordinates (1D or 3D grid).
+        Y : array-like
+            Arrow tail y-coordinates matching ``X``.
+        Z : array-like
+            Arrow tail z-coordinates matching ``X``.
+        U : array-like
+            X-component of each 3D vector matching ``X``.
+        V : array-like
+            Y-component of each 3D vector matching ``X``.
+        W : array-like
+            Z-component of each 3D vector matching ``X``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.plot3d.quiver3d`, including
+            ``length``, ``normalize``, ``arrow_length_ratio``, ``color``,
+            ``cmap``, ``linewidth``, and ``alpha``.
+
+        Returns
+        -------
+        Axes or Mappable
+            Handle returned by :func:`plotato.plot3d.quiver3d`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> g = np.linspace(-1.0, 1.0, 3)
+        >>> X, Y, Z = np.meshgrid(g, g, g)
+        >>> U, V, W = -Y, X, 0.4 * np.ones_like(Z)
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.0, refheight=3.6)
+        >>> ax.quiver3d(X, Y, Z, U, V, W, length=0.45, normalize=True, color="#1d4ed8")
+        >>> ax.view_init(elev=24.0, azim=-40.0)
+        >>> fig.save("ax_quiver3d_curl.svg")
+        """
         from . import plot3d as _plot3d
 
         return _plot3d.quiver3d(self, X, Y, Z, U, V, W, **kwargs)
@@ -4357,7 +5998,41 @@ class _Axes2DMixin:
         Z: Any,
         **kwargs: Any,
     ) -> Any:
-        """Render 3D contour isolines (with optional wall projection via `zdir`/`offset`)."""
+        r"""Render 3D contour isolines with optional wall projection via ``zdir``/``offset``.
+
+        Convenience method delegating to :func:`plotato.plot3d.contour3d`.
+
+        Parameters
+        ----------
+        X : 1D or 2D array-like
+            Horizontal grid x-coordinates matching ``Z.shape``.
+        Y : 1D or 2D array-like
+            Horizontal grid y-coordinates matching ``Z.shape``.
+        Z : 2D array-like
+            2D scalar height/field matrix of shape ``(nrows, ncols)``.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.plot3d.contour3d`, including
+            ``levels``, ``zdir``, ``offset``, ``cmap``, ``color``,
+            ``linewidth``, and ``alpha``.
+
+        Returns
+        -------
+        Mappable or Axes
+            Handle returned by :func:`plotato.plot3d.contour3d`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.5, 2.5, 32)
+        >>> y = np.linspace(-2.5, 2.5, 32)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.exp(-0.35 * (X ** 2 + Y ** 2))
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=4.0, refheight=3.6)
+        >>> ax.contour3d(X, Y, Z, levels=8, cmap="viridis")
+        >>> ax.view_init(elev=28.0, azim=-45.0)
+        >>> fig.save("ax_contour3d_hill.svg")
+        """
         from . import plot3d as _plot3d
 
         return _plot3d.contour3d(self, X, Y, Z, **kwargs)
@@ -4367,7 +6042,35 @@ class _Axes2DMixin:
         filled: Any,
         **kwargs: Any,
     ) -> Any:
-        """Render exposed exterior faces of a 3D boolean voxel grid."""
+        r"""Render exposed exterior faces of a 3D boolean voxel occupancy grid.
+
+        Convenience method delegating to :func:`plotato.plot3d.voxels`.
+
+        Parameters
+        ----------
+        filled : 3D array-like of bool
+            Boolean occupancy array of shape ``(nx, ny, nz)`` where ``True``
+            marks occupied voxel cells.
+        **kwargs : Any
+            Options forwarded to :func:`plotato.plot3d.voxels`, including
+            ``facecolors``, ``edgecolor``, ``alpha``, and ``shade``.
+
+        Returns
+        -------
+        Axes
+            Handle returned by :func:`plotato.plot3d.voxels`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> ix, iy, iz = np.indices((5, 5, 5))
+        >>> filled = ((ix - 2) ** 2 + (iy - 2) ** 2 + (iz - 2) ** 2) <= 4
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=3.8, refheight=3.6)
+        >>> ax.voxels(filled, facecolors="#0f766e", alpha=0.88)
+        >>> ax.view_init(elev=25.0, azim=-40.0)
+        >>> fig.save("ax_voxels_sphere.svg")
+        """
         from . import plot3d as _plot3d
 
         return _plot3d.voxels(self, filled, **kwargs)
@@ -4381,7 +6084,40 @@ class _Axes2DMixin:
         fov: float | None = None,
         orthographic: bool | None = None,
     ) -> Axes:
-        """Configure the 3D camera elevation, azimuth, distance, FOV, and projection."""
+        r"""Configure the 3D camera elevation, azimuth, distance, FOV, and projection mode.
+
+        Updates the active 3D perspective or orthographic camera parameters for
+        this axes.
+
+        Parameters
+        ----------
+        elev : float or None, optional
+            Camera elevation angle above the x-y plane in degrees (e.g. ``25.0``).
+        azim : float or None, optional
+            Camera azimuth angle around the z-axis in degrees (e.g. ``-45.0``).
+        distance : float or None, optional
+            Camera distance from the scene center in normalized scene units.
+        fov : float or None, optional
+            Vertical field of view in degrees for perspective projection.
+        orthographic : bool or None, optional
+            If ``True``, switch to orthographic projection; if ``False``, use
+            perspective projection.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 4.0 * np.pi, 120)
+        >>> fig, ax = plt.subplots(proj="3d", refwidth=3.8, refheight=3.4)
+        >>> ax.plot3d(np.cos(t), np.sin(t), 0.2 * t, color="#1d4ed8", linewidth=2.0)
+        >>> ax.view_init(elev=32.0, azim=-60.0, fov=35.0, orthographic=False)
+        >>> fig.save("ax_view_init_camera.svg")
+        """
         self._is_3d = True
         self._handle.set_camera3d(
             self._id,

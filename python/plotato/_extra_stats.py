@@ -39,7 +39,44 @@ def step(
     where: str = "pre",
     **kwargs: Any,
 ) -> Any:
-    """Plot a step line with exact `'pre'`, `'mid'`, or `'post'` vertices."""
+    r"""Plot a piecewise-constant step line with exact ``'pre'``, ``'mid'``, or ``'post'`` vertices.
+
+    Expands ``(x, y)`` into exact step-corner vertices and renders the resulting
+    staircase polyline via ``ax.plot()``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the step curve.
+    x : 1D array-like
+        Abscissa coordinates of length ``N``, or y-values when ``y`` is ``None``
+        (in which case ``x`` defaults to ``0, 1, ..., N - 1``).
+    y : 1D array-like or None, optional
+        Ordinate step values matching the length of ``x`` (optional 1D array).
+    where : {'pre', 'mid', 'post'}, default 'pre'
+        Placement of vertical step transitions: ``'pre'`` holds ``y[i]`` on
+        ``[x[i-1], x[i]]``, ``'post'`` holds ``y[i]`` on ``[x[i], x[i+1]]``,
+        and ``'mid'`` transitions halfway between consecutive ``x`` points.
+    **kwargs : Any
+        Line styling keyword arguments forwarded to ``ax.plot()`` (such as
+        ``color``, ``linewidth``, ``linestyle``, ``alpha``, or ``label``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered step line.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> hours = np.arange(0, 12, dtype=float)
+    >>> setpoint = np.array([20.0, 20.0, 22.5, 22.5, 25.0, 25.0, 24.0, 24.0, 21.0, 21.0, 19.5, 19.5])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.step(ax, hours, setpoint, where="post", color="#0f766e", linewidth=2.0)
+    >>> ax.format(xlabel="Elapsed time ($t$, h)", ylabel="Chamber temp. ($T$, C)")
+    >>> fig.save("step_thermal_profile.svg")
+    """
     if y is None:
         y_arr = np.asarray(x, dtype=np.float64).ravel()
         x_arr = np.arange(y_arr.size, dtype=np.float64)
@@ -70,7 +107,43 @@ def stepx(
     where: str = "pre",
     **kwargs: Any,
 ) -> Any:
-    """Plot an axis-swapped step line with steps along `y` (`'pre'`, `'mid'`, `'post'`)."""
+    r"""Plot an axis-swapped step line with piecewise-constant steps along ``y``.
+
+    Horizontal counterpart to :func:`step` where ``y`` is the independent
+    coordinate and horizontal jumps occur at ``'pre'``, ``'mid'``, or ``'post'``
+    positions.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the horizontal step curve.
+    y : 1D array-like
+        Vertical coordinates of length ``N``, or x-values when ``x`` is ``None``
+        (in which case ``y`` defaults to ``0, 1, ..., N - 1``).
+    x : 1D array-like or None, optional
+        Horizontal step values matching the length of ``y`` (optional 1D array).
+    where : {'pre', 'mid', 'post'}, default 'pre'
+        Location of horizontal step transitions relative to ``y`` coordinates.
+    **kwargs : Any
+        Line styling keyword arguments forwarded to ``ax.plot()`` (such as
+        ``color``, ``linewidth``, ``linestyle``, or ``label``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered step curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> depth_m = np.linspace(0.0, 50.0, 11)
+    >>> salinity = np.array([33.1, 33.2, 33.6, 34.4, 34.9, 35.1, 35.2, 35.2, 35.3, 35.3, 35.4])
+    >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+    >>> plt.extra_plots.stepx(ax, depth_m, salinity, where="mid", color="#1d4ed8", linewidth=1.8)
+    >>> ax.format(xlabel="Salinity ($S$, PSU)", ylabel="Depth ($z$, m)", yreverse=True)
+    >>> fig.save("stepx_salinity_profile.svg")
+    """
     if x is None:
         x_arr = np.asarray(y, dtype=np.float64).ravel()
         y_arr = np.arange(x_arr.size, dtype=np.float64)
@@ -105,7 +178,55 @@ def fill_betweenx(
     poscolor: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Fill the horizontal area between curves `(x1, y)` and `(x2, y)`, skipping NaNs."""
+    r"""Fill the horizontal region between curves ``(x1, y)`` and ``(x2, y)``, skipping NaNs.
+
+    Splits around non-finite gaps and optional boolean ``where`` masks, with
+    optional exact crossover splitting into ``poscolor`` (``x1 >= x2``) and
+    ``negcolor`` (``x1 < x2``) polygons.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to render the shaded horizontal band.
+    y : 1D array-like
+        Vertical coordinate array of length ``N`` along which the fill spans.
+    x1 : float or 1D array-like
+        First horizontal boundary curve (scalar or array broadcastable to ``y``).
+    x2 : float or 1D array-like, default 0.0
+        Second horizontal boundary curve (scalar or array broadcastable to ``y``).
+    where : array-like of bool or None, optional
+        Boolean mask broadcastable to ``y`` selecting intervals to fill.
+    negpos : bool, default False
+        If ``True``, split polygons where ``x1`` crosses ``x2`` and color
+        positive/negative regions with ``poscolor`` and ``negcolor``.
+    negcolor : str or None, optional
+        Fill color where ``x1 < x2`` when ``negpos=True``.
+    poscolor : str or None, optional
+        Fill color where ``x1 >= x2`` when ``negpos=True``.
+    **kwargs : Any
+        Polygon styling keyword arguments such as ``color``, ``facecolor``,
+        ``edgecolor``, ``edgewidth``, ``alpha``, ``hatch``, or ``label``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the filled horizontal band(s).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> alt = np.linspace(0.0, 20.0, 80)
+    >>> mean_t = 15.0 - 5.5 * alt + 0.14 * alt ** 2
+    >>> spread = 1.8 + 0.15 * alt
+    >>> fig, ax = plt.subplots(refwidth=3.2, refheight=3.6)
+    >>> plt.extra_plots.fill_betweenx(
+    ...     ax, alt, mean_t - spread, mean_t + spread, color="#0f766e", alpha=0.3
+    ... )
+    >>> ax.plot(mean_t, alt, color="#0f766e", linewidth=1.8)
+    >>> ax.format(xlabel="Temperature ($T$, C)", ylabel="Altitude ($z$, km)")
+    >>> fig.save("fill_betweenx_sounding.svg")
+    """
     y_raw = np.asarray(y, dtype=np.float64).ravel()
     if y_raw.size == 0:
         return ax
@@ -269,7 +390,75 @@ def hlines(
     clip_on: bool | None = None,
     **extra_kwargs: Any,
 ) -> Any:
-    """Plot horizontal line segments at each `y` from `xmin` to `xmax`."""
+    r"""Plot horizontal line segments at each ``y`` from ``xmin`` to ``xmax``.
+
+    Draws one horizontal segment per broadcasted ``(y, xmin, xmax)`` entry,
+    optionally filtering by ``where`` or coloring segments by sign via
+    ``negpos``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the horizontal segments.
+    y : float or 1D array-like
+        Vertical y-coordinate(s) for each horizontal segment.
+    xmin : float or 1D array-like
+        Left endpoint x-coordinate(s) broadcastable with ``y``.
+    xmax : float or 1D array-like
+        Right endpoint x-coordinate(s) broadcastable with ``y``.
+    colors : str or sequence of str or None, optional
+        Single color or per-segment color sequence (takes precedence over
+        ``color``).
+    color : str or sequence of str or None, optional
+        Fallback color or sequence when ``colors`` is ``None``.
+    linestyles : str or sequence of str, default 'solid'
+        Line style or per-segment sequence of line styles.
+    lw : float, default 1.2
+        Line stroke width in points (overridden by ``linewidth`` when set).
+    alpha : float, default 1.0
+        Stroke opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the first plotted segment.
+    where : array-like of bool or None, optional
+        Boolean mask selecting which segments to draw.
+    negpos : bool, default False
+        If ``True``, color segments with ``xmax >= xmin`` using ``poscolor``
+        and ``xmax < xmin`` using ``negcolor``.
+    negcolor : str or None, optional
+        Color for negative-direction segments when ``negpos=True``.
+    poscolor : str or None, optional
+        Color for positive-direction segments when ``negpos=True``.
+    linewidth : float or None, optional
+        Explicit stroke width in points overriding ``lw``.
+    linestyle : str or sequence of str or None, optional
+        Alias overriding ``linestyles`` when provided.
+    ls : str or sequence of str or None, optional
+        Short alias overriding ``linestyles`` when provided.
+    zorder : float or None, optional
+        Drawing order relative to other artists.
+    clip_on : bool or None, optional
+        Reserved clipping flag for Matplotlib API compatibility.
+    **extra_kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered horizontal segments.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> y = np.arange(5, dtype=float)
+    >>> lo = np.array([1.2, 2.4, 0.8, 3.1, 2.0])
+    >>> hi = np.array([4.5, 5.1, 3.6, 6.2, 4.9])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.hlines(ax, y, lo, hi, colors="#1d4ed8", linewidth=2.2, label="95% CI")
+    >>> ax.scatter(0.5 * (lo + hi), y, s=36.0, color="#0f172a")
+    >>> ax.format(xlabel="Effect estimate ($\\beta$)", ylabel="Cohort ($k$)")
+    >>> fig.save("hlines_confidence_intervals.svg")
+    """
     yb, x0b, x1b = np.broadcast_arrays(
         np.asarray(y, dtype=np.float64),
         np.asarray(xmin, dtype=np.float64),
@@ -362,7 +551,72 @@ def vlines(
     clip_on: bool | None = None,
     **extra_kwargs: Any,
 ) -> Any:
-    """Plot vertical line segments at each `x` from `ymin` to `ymax`."""
+    r"""Plot vertical line segments at each ``x`` from ``ymin`` to ``ymax``.
+
+    Draws one vertical segment per broadcasted ``(x, ymin, ymax)`` entry, with
+    optional ``where`` filtering and ``negpos`` sign-based coloring.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the vertical segments.
+    x : float or 1D array-like
+        Horizontal x-coordinate(s) for each vertical segment.
+    ymin : float or 1D array-like
+        Bottom endpoint y-coordinate(s) broadcastable with ``x``.
+    ymax : float or 1D array-like
+        Top endpoint y-coordinate(s) broadcastable with ``x``.
+    colors : str or sequence of str or None, optional
+        Single color or per-segment color sequence (takes precedence over
+        ``color``).
+    color : str or sequence of str or None, optional
+        Fallback color or sequence when ``colors`` is ``None``.
+    linestyles : str or sequence of str, default 'solid'
+        Line style or per-segment sequence of line styles.
+    lw : float, default 1.2
+        Line stroke width in points (overridden by ``linewidth`` when set).
+    alpha : float, default 1.0
+        Stroke opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the first plotted segment.
+    where : array-like of bool or None, optional
+        Boolean mask selecting which segments to draw.
+    negpos : bool, default False
+        If ``True``, color segments with ``ymax >= ymin`` using ``poscolor``
+        and ``ymax < ymin`` using ``negcolor``.
+    negcolor : str or None, optional
+        Color for negative-direction segments when ``negpos=True``.
+    poscolor : str or None, optional
+        Color for positive-direction segments when ``negpos=True``.
+    linewidth : float or None, optional
+        Explicit stroke width in points overriding ``lw``.
+    linestyle : str or sequence of str or None, optional
+        Alias overriding ``linestyles`` when provided.
+    ls : str or sequence of str or None, optional
+        Short alias overriding ``linestyles`` when provided.
+    zorder : float or None, optional
+        Drawing order relative to other artists.
+    clip_on : bool or None, optional
+        Reserved clipping flag for Matplotlib API compatibility.
+    **extra_kwargs : Any
+        Additional keyword arguments forwarded to ``ax.plot()``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered vertical segments.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> mz = np.array([112.0, 148.0, 195.0, 241.0, 289.0, 332.0])
+    >>> intensity = np.array([28.0, 64.0, 100.0, 42.0, 79.0, 35.0])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.vlines(ax, mz, 0.0, intensity, colors="#0f766e", linewidth=2.0)
+    >>> ax.format(xlabel="Mass-to-charge ($m/z$)", ylabel="Rel. intensity ($I$, %)")
+    >>> fig.save("vlines_mass_peaks.svg")
+    """
     xb, y0b, y1b = np.broadcast_arrays(
         np.asarray(x, dtype=np.float64),
         np.asarray(ymin, dtype=np.float64),
@@ -454,7 +708,71 @@ def lollipop(
     ls: str | None = None,
     width: float = 0.72,
 ) -> Any:
-    """Plot a lollipop chart (crisp stems from `baseline` + head markers), supporting 1D, 2D, and DataFrames."""
+    r"""Plot a vertical or horizontal lollipop chart with stems from ``baseline`` and head markers.
+
+    Supports single 1D series, grouped multi-series 2D arrays, mappings, and
+    DataFrames (automatically offsetting grouped stems within ``width``).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the lollipop chart.
+    x : array-like, 2D array, mapping, or DataFrame
+        Category positions (or string labels), or the values themselves when
+        ``y`` is ``None`` (in which case positions default to ``0, 1, ...``).
+    y : array-like, 2D array, mapping, or DataFrame, optional
+        Heights/values for each stem (single 1D series or multi-series 2D
+        table matching ``x``).
+    baseline : float, default 0.0
+        Reference coordinate from which every lollipop stem originates.
+    color : str, sequence of str, or Cycle, optional
+        Marker fill color (or per-series color palette for multi-series data).
+    linecolor : str or None, default '#22252A'
+        Stem line color when ``stemcolor`` is not set.
+    marker : str, default 'o'
+        Marker glyph drawn at each lollipop head.
+    markersize : float, default 5.6
+        Marker diameter in points for lollipop heads.
+    linewidth : float, default 0.95
+        Stem stroke width in points (overridden by ``stemwidth`` when set).
+    label : str or sequence of str or None, optional
+        Legend label(s) for single or multi-series lollipops.
+    horizontal : bool, default False
+        If ``True``, orient stems horizontally along x against categories on y.
+    stemcolor : str or None, optional
+        Explicit stem color overriding ``linecolor``.
+    stemwidth : float or None, optional
+        Explicit stem width in points overriding ``linewidth``.
+    edgecolor : str or None, optional
+        Marker outline color (overridden by ``ec`` when set).
+    ec : str or None, optional
+        Short alias overriding ``edgecolor`` for marker outlines when set.
+    edgewidth : float or None, optional
+        Marker outline stroke width in points.
+    linestyle : str, default 'solid'
+        Stem dash pattern (overridden by ``ls`` when set).
+    ls : str or None, optional
+        Short alias overriding ``linestyle``.
+    width : float, default 0.72
+        Total horizontal/vertical cluster width allocated to grouped
+        multi-series stems.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered lollipop chart.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> features = ["Temp", "Wind", "Humidity", "Pressure", "Solar"]
+    >>> importance = np.array([0.34, 0.24, 0.19, 0.14, 0.09])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.lollipop(ax, features, importance, color="#0f766e", markersize=7.0)
+    >>> ax.format(ylabel="Permutation importance ($\\Delta R^2$)", title="Forecast Feature Importance")
+    >>> fig.save("lollipop_feature_importance.svg")
+    """
     eff_lw = float(stemwidth) if stemwidth is not None else float(linewidth)
     eff_ls = str(ls) if ls is not None else str(linestyle)
     eff_ec = edgecolor if edgecolor is not None else ec
@@ -686,7 +1004,54 @@ def lollipoph(
     label: Any = None,
     **kwargs: Any,
 ) -> Any:
-    """Plot a horizontal lollipop chart (`lollipop(..., horizontal=True)`)."""
+    r"""Plot a horizontal lollipop chart (convenience wrapper for ``lollipop(..., horizontal=True)``).
+
+    Draws horizontal stems originating from ``baseline`` along the x-axis to
+    marker heads positioned at category coordinates ``y``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the horizontal lollipop chart.
+    y : array-like, 2D array, mapping, or DataFrame
+        Vertical category positions/labels, or horizontal values when ``x`` is
+        ``None``.
+    x : array-like, 2D array, mapping, or DataFrame, optional
+        Horizontal stem lengths/values corresponding to ``y``.
+    baseline : float, default 0.0
+        Reference x-coordinate from which stems start.
+    color : str, sequence of str, or Cycle, optional
+        Head marker color or per-series palette.
+    linecolor : str or None, default '#22252A'
+        Stem stroke color.
+    marker : str, default 'o'
+        Marker symbol placed at each stem tip.
+    markersize : float, default 5.6
+        Marker diameter in points.
+    linewidth : float, default 1.0
+        Stem line width in points.
+    label : str or sequence of str or None, optional
+        Legend label(s) for single or multi-series data.
+    **kwargs : Any
+        Additional keyword options forwarded to :func:`lollipop` (such as
+        ``stemcolor``, ``stemwidth``, ``edgecolor``, ``linestyle``, ``width``).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered horizontal lollipop chart.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> genes = ["TP53", "KRAS", "PIK3CA", "EGFR", "BRCA1"]
+    >>> log2fc = np.array([2.4, 1.8, -1.5, 2.9, -2.1])
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.6)
+    >>> plt.extra_plots.lollipoph(ax, genes, log2fc, baseline=0.0, color="#1d4ed8", markersize=7.0)
+    >>> ax.format(xlabel="Log2 fold change ($\\log_2 \\mathrm{FC}$)", title="Differential Expression")
+    >>> fig.save("lollipoph_fold_change.svg")
+    """
     kwargs.pop("horizontal", None)
     return lollipop(
         ax,
@@ -765,7 +1130,113 @@ def beeswarm(
     fc: Any = None,
     color: Any = None,
 ) -> Any:
-    """Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm."""
+    r"""Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm.
+
+    Places every observation point without overlap along the perpendicular
+    swarmed axis using a deterministic packing algorithm. When
+    ``feature_values`` (or ``cmap`` with 2D input) is supplied, switches into
+    SHAP-style continuous feature-value coloring and returns a
+    :class:`~plotato.axes.Mappable`.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the beeswarm plot.
+    dataset : 1D/2D array-like, sequence of 1D arrays, mapping, or DataFrame
+        Sample distributions to swarm. Accepts a 1D vector, a sequence of 1D
+        arrays, a 2D array ``(n_samples, n_groups)``, a dict ``{label: vals}``,
+        or a DataFrame.
+    positions : 1D array-like, 2D levels array, or None, optional
+        Explicit group center coordinates (or a 2D array of per-sample grouping
+        levels matching ``dataset``).
+    labels : sequence of str or None, optional
+        Category tick labels (inferred from dict keys or DataFrame columns when
+        omitted).
+    orientation : {'vertical', 'horizontal', 'v', 'h'} or None, optional
+        Swarm axis orientation. Defaults to horizontal in SHAP mode and
+        vertical otherwise.
+    colors : str, sequence of str, or Cycle, optional
+        Per-group color palette (used when not in continuous SHAP colormap mode).
+    s : float, default 22.0
+        Marker area in points squared (overridden by ``ss`` when set).
+    width : float, default 0.72
+        Maximum swarm band width in category-axis units.
+    alpha : float, default 0.85
+        Marker opacity in ``[0, 1]``.
+    seed : int, default 0
+        Deterministic tie-breaking seed for symmetric swarm placement.
+    levels : array-like or None, optional
+        Explicit grouping level values aligned with ``dataset`` entries.
+    orient : str or None, optional
+        Seaborn-style alias for ``orientation``.
+    vertical : bool or None, optional
+        Explicit boolean orientation flag (``True`` for vertical, ``False`` for
+        horizontal).
+    ss : float or None, optional
+        Alias overriding ``s`` (marker area in points squared).
+    feature_values : 1D/2D array-like, sequence, mapping, or DataFrame, optional
+        Secondary numeric feature values matching ``dataset`` shape used to
+        color markers continuously via ``cmap`` (SHAP summary beeswarm mode).
+    cmap : str or Colormap or None, optional
+        Colormap used to map ``feature_values`` (or values in 2D SHAP mode).
+    norm : Normalize, str, or None, optional
+        Color normalizer applied to ``feature_values``.
+    vmin : float or None, optional
+        Lower color-mapping bound for ``feature_values``.
+    vmax : float or None, optional
+        Upper color-mapping bound for ``feature_values``.
+    colorbar : bool, str, or None, optional
+        Whether to attach a colorbar in SHAP/colormapped mode (or a location
+        string like ``'r'``).
+    colorbar_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.colorbar()``.
+    sort : bool or None, optional
+        If ``True``, sort features by descending mean absolute value (default
+        ``True`` in SHAP mode).
+    max_display : int or None, optional
+        Maximum number of top groups/features to display after sorting.
+    zero_line : bool, default False
+        If ``True``, draw a dashed reference line at value ``0.0``.
+    edgecolor : str or None, optional
+        Marker outline color (overridden by ``ec`` when provided).
+    ec : str or None, optional
+        Short alias overriding ``edgecolor`` for marker outlines when set.
+    linewidth : float or None, optional
+        Marker outline stroke width in points (used when ``edgewidth`` is
+        ``None``).
+    lw : float or None, optional
+        Short alias for ``linewidth``.
+    edgewidth : float or None, optional
+        Explicit marker outline stroke width in points.
+    facecolor : str or sequence of str or None, optional
+        Alias for ``colors`` used when ``colors`` is ``None``.
+    fc : str or sequence of str or None, optional
+        Short alias for ``facecolor`` specifying fill color(s) when set.
+    color : str or sequence of str or None, optional
+        Fallback fill color or sequence when ``colors`` and ``facecolor`` are
+        omitted.
+
+    Returns
+    -------
+    Axes or Mappable
+        Returns a :class:`~plotato.axes.Mappable` when feature-colormapped
+        (SHAP mode), otherwise returns ``ax``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(10)
+    >>> assays = {
+    ...     "Control": rng.normal(12.0, 1.8, size=45),
+    ...     "Dose 10 uM": rng.normal(16.5, 2.2, size=45),
+    ...     "Dose 50 uM": rng.normal(21.0, 2.5, size=45),
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=2.8)
+    >>> plt.extra_plots.beeswarm(ax, assays, s=24.0, alpha=0.88)
+    >>> ax.format(ylabel="Activity ($A$, U/mL)", title="Enzyme Activity Beeswarm")
+    >>> fig.save("beeswarm_enzyme_activity.svg")
+    """
     eff_s = float(ss) if ss is not None else float(s)
     eff_colors = (
         colors
@@ -1134,7 +1605,111 @@ def ridgeline(
     colorbar: Any = None,
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> list[Any]:
-    """Plot smooth KDE or histogram ridges with categorical or continuous positioning."""
+    r"""Plot stacked overlapping KDE or histogram ridgeline ("joy") distributions.
+
+    Draws multiple 1D distributions offset vertically (or horizontally when
+    ``horizontal=True``) with controllable ``overlap``, optional continuous
+    ``positions``/``height`` scaling, and optional colormap encoding across
+    ridges.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to render the ridgeline plot.
+    dataset : sequence of 1D arrays, 2D array, mapping, or DataFrame
+        Group distributions to plot. Accepts a list of 1D arrays, a 2D array
+        ``(n_samples, n_groups)``, a dict ``{label: values}``, or a DataFrame.
+    labels : sequence of str or None, optional
+        Labels for each ridge (inferred from dict keys or DataFrame columns
+        when omitted).
+    overlap : float, default 0.65
+        Fractional overlap in ``[0, 0.95]`` between consecutive ridges when
+        ``positions`` is ``None``.
+    colors : str, sequence of str, or Cycle, optional
+        Fill colors assigned across ridges when ``cmap`` is ``None``.
+    alpha : float, default 0.78
+        Fill opacity of ridge polygons in ``[0, 1]``.
+    edgecolor : str or sequence of str, default '#22252A'
+        Outline stroke color along each ridge crest (overridden by ``ec``).
+    linewidth : float, default 0.9
+        Outline stroke width in points (overridden by ``lw``).
+    horizontal : bool, default False
+        If ``True``, orient ridges horizontally with baselines along x instead
+        of stacked along y.
+    bw : float or None, optional
+        Explicit Gaussian KDE bandwidth in data units.
+    cmap : str or Colormap or None, optional
+        Colormap mapping ridge index or continuous ``positions`` to fill
+        colors.
+    facecolor : str or sequence of str or None, optional
+        Explicit ridge fill color(s) taking precedence over ``colors``.
+    fc : str or sequence of str or None, optional
+        Short alias for ``facecolor`` specifying fill color(s) when set.
+    ec : str or sequence of str or None, optional
+        Short alias overriding ``edgecolor`` for ridge outlines when set.
+    lw : float or None, optional
+        Short alias overriding ``linewidth``.
+    color : str or sequence of str or None, optional
+        Fallback fill color(s) when ``colors`` and ``facecolor`` are ``None``.
+    linestyle : str or None, optional
+        Ridge outline dash style (overridden by ``ls`` when set).
+    ls : str or None, optional
+        Short alias overriding ``linestyle``.
+    hist : bool, default False
+        If ``True``, render binned histogram ridges instead of smooth Gaussian
+        KDE curves.
+    bins : int or sequence of float, default 20
+        Bin count or explicit bin edges used when ``hist=True``.
+    histtype : {'stepfilled', 'step'}, default 'stepfilled'
+        Histogram ridge style when ``hist=True``.
+    positions : sequence of float or None, optional
+        Explicit continuous baseline coordinates for each ridge (length
+        ``n_groups``).
+    height : float or sequence of float or None, optional
+        Peak amplitude of each ridge in baseline-axis units when ``positions``
+        is supplied.
+    fill : bool, default True
+        Whether to fill beneath each ridge curve to its baseline.
+    points : int, default 160
+        Number of grid evaluation points per Gaussian KDE curve.
+    bw_method : str, float, or None, optional
+        Bandwidth rule or scalar multiplier passed to the KDE estimator when
+        ``bw`` is ``None``.
+    kde_kw : mapping of str to Any, optional
+        Extra keyword arguments configuring KDE evaluation.
+    hist_kw : mapping of str to Any, optional
+        Extra keyword arguments forwarded to ``numpy.histogram`` when
+        ``hist=True``.
+    norm : Normalize, str, or None, optional
+        Color normalizer used together with ``cmap``.
+    vmin : float or None, optional
+        Lower color-mapping bound when ``cmap`` is set.
+    vmax : float or None, optional
+        Upper color-mapping bound when ``cmap`` is set.
+    colorbar : bool, str, or None, optional
+        If truthy (or location string like ``'r'``), attach a colorbar when
+        ``cmap`` is set.
+    colorbar_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.colorbar()``.
+
+    Returns
+    -------
+    list of Any
+        List of rendered ridge artist handles.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(13)
+    >>> months = ["Jan", "Mar", "May", "Jul", "Sep", "Nov"]
+    >>> means = [2.0, 8.5, 16.0, 23.5, 17.5, 7.0]
+    >>> temps = {m: rng.normal(mu, 3.4, size=180) for m, mu in zip(months, means)}
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.4)
+    >>> plt.extra_plots.ridgeline(ax, temps, overlap=0.55, cmap="coolwarm")
+    >>> ax.format(xlabel="Daily mean temperature ($T$, C)", title="Seasonal Temperature Shift")
+    >>> fig.save("ridgeline_seasonal_temp.svg")
+    """
     from .plot_types import _build_colorbar_kw, _eval_norm_array, _resolve_color_mapping
 
     groups, auto_labels = _normalize_groups(dataset)
@@ -1460,7 +2035,52 @@ def ridgelineh(
     bw: float | None = None,
     **kwargs: Any,
 ) -> list[Any]:
-    """Plot horizontal stacked KDE or histogram ridges (`ridgeline(..., horizontal=True)`)."""
+    r"""Plot horizontal stacked KDE or histogram ridges (``ridgeline(..., horizontal=True)``).
+
+    Convenience wrapper around :func:`ridgeline` that places ridge baselines
+    along the horizontal axis and draws density curves vertically along y.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to render the horizontal ridgeline plot.
+    dataset : sequence of 1D arrays, 2D array, mapping, or DataFrame
+        Group distributions to plot (list of 1D arrays, 2D array, dict, or
+        DataFrame).
+    labels : sequence of str or None, optional
+        Category labels for each ridge.
+    overlap : float, default 0.65
+        Fractional overlap in ``[0, 0.95]`` between consecutive ridges.
+    colors : str, sequence of str, or Cycle, optional
+        Fill color or per-ridge color palette (overridden when ``cmap`` is set).
+    alpha : float, default 0.78
+        Fill opacity in ``[0, 1]``.
+    edgecolor : str or sequence of str, default '#22252A'
+        Outline stroke color or per-ridge color sequence along each ridge.
+    linewidth : float, default 0.9
+        Outline stroke width in points.
+    bw : float or None, optional
+        Explicit Gaussian KDE bandwidth in data units.
+    **kwargs : Any
+        Additional keyword arguments forwarded to :func:`ridgeline` (such as
+        ``cmap``, ``hist``, ``bins``, ``positions``, ``height``, ``colorbar``).
+
+    Returns
+    -------
+    list of Any
+        List of rendered ridge artist handles.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(27)
+    >>> depth_bins = {f"{d} m": rng.normal(18.0 - 0.12 * d, 1.6, size=140) for d in [10, 30, 60, 100]}
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+    >>> plt.extra_plots.ridgelineh(ax, depth_bins, overlap=0.45, cmap="viridis")
+    >>> ax.format(ylabel="Water temperature ($T$, C)", title="Thermocline Profiles")
+    >>> fig.save("ridgelineh_thermocline.svg")
+    """
     return ridgeline(
         ax,
         dataset,
@@ -1485,7 +2105,50 @@ def bxp(
     color: Any = None,
     showfliers: bool = True,
 ) -> Any:
-    """Render pre-computed boxplot stat dicts (`med`, `q1`, `q3`, `whislo`, `whishi`, optional `fliers`, `label`)."""
+    r"""Render box-and-whisker plots directly from pre-computed summary statistics dicts.
+
+    Matches Matplotlib's ``Axes.bxp`` interface by accepting dictionaries with
+    pre-computed quartiles, whiskers, medians, and optional flier points rather
+    than raw sample arrays.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the boxplots.
+    bxpstats : sequence of mapping of str to Any
+        Sequence of summary-statistic dicts, each requiring keys ``'med'``,
+        ``'q1'``, ``'q3'``, ``'whislo'``, and ``'whishi'``, and optionally
+        accepting ``'fliers'`` (1D array of outliers) and ``'label'`` (str).
+    positions : sequence of float or None, optional
+        Category-axis center coordinates for each box; defaults to
+        ``1, 2, ..., len(bxpstats)``.
+    vert : bool, default True
+        If ``True``, draw vertical boxes; if ``False``, draw horizontal boxes.
+    widths : float or sequence of float, default 0.5
+        Width of each box in category-axis units.
+    color : str, sequence of str, or Cycle, optional
+        Fill color or per-box color sequence; defaults to the active cycle.
+    showfliers : bool, default True
+        Whether to scatter outlier points from each dict's ``'fliers'`` entry.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered boxplots.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> stats = [
+    ...     {"label": "Lab A", "whislo": 4.1, "q1": 5.2, "med": 6.0, "q3": 6.8, "whishi": 7.9, "fliers": [8.7]},
+    ...     {"label": "Lab B", "whislo": 4.8, "q1": 5.9, "med": 6.7, "q3": 7.4, "whishi": 8.5, "fliers": [3.9]},
+    ...     {"label": "Lab C", "whislo": 4.5, "q1": 5.5, "med": 6.2, "q3": 7.1, "whishi": 8.2, "fliers": []},
+    ... ]
+    >>> fig, ax = plt.subplots(refwidth=4.0, refheight=2.8)
+    >>> plt.extra_plots.bxp(ax, stats, widths=0.55, showfliers=True)
+    >>> ax.format(ylabel="Measured concentration ($c$, mg/L)", title="Inter-Lab Assay Summary")
+    >>> fig.save("bxp_interlab_summary.svg")
+    """
     stats = list(bxpstats)
     n = len(stats)
     if n == 0:
@@ -1643,7 +2306,46 @@ def spy(
     color: str = "#22252A",
     aspect: str | float = "equal",
 ) -> Any:
-    """Plot the sparsity pattern of a 2D dense array or SciPy sparse matrix."""
+    r"""Plot the sparsity pattern of a 2D dense array or SciPy-like sparse matrix.
+
+    Marks every matrix entry whose absolute magnitude strictly exceeds
+    ``precision`` using matrix indexing (row ``0`` at top, column ``0`` at left)
+    for inspecting banded, block-diagonal, and finite-element matrices.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the sparsity pattern.
+    Z : 2D array-like or SciPy-like sparse matrix
+        Matrix to inspect. Supports dense 2D NumPy arrays as well as sparse
+        objects exposing ``.tocoo()`` or ``.toarray()``.
+    precision : float, default 0.0
+        Threshold magnitude: entries with ``abs(val) > precision`` are plotted
+        as non-zeros.
+    markersize : float, default 4.0
+        Marker diameter in points for each non-zero entry.
+    color : str, default '#22252A'
+        Marker color string for non-zero entries.
+    aspect : str or float, default 'equal'
+        Axes aspect ratio passed to ``ax.format(aspect=...)``.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered sparsity pattern.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> n = 24
+    >>> A = np.diag(np.full(n, 4.0)) + np.diag(np.full(n - 1, -1.0), 1) + np.diag(np.full(n - 1, -1.0), -1)
+    >>> A += np.diag(np.full(n - 6, -0.5), 6) + np.diag(np.full(n - 6, -0.5), -6)
+    >>> fig, ax = plt.subplots(refwidth=3.4, refheight=3.4)
+    >>> plt.extra_plots.spy(ax, A, markersize=5.0, color="#1e3a8a")
+    >>> ax.format(xlabel="Column ($j$)", ylabel="Row ($i$)", title="2D Laplacian Stencil")
+    >>> fig.save("spy_laplacian_sparsity.svg")
+    """
     prec = float(precision)
     if hasattr(Z, "tocoo"):
         coo = Z.tocoo()
@@ -1689,7 +2391,48 @@ def matshow(
     colorbar: bool = False,
     **kwargs: Any,
 ) -> Mappable:
-    """Display a 2D matrix with top-left origin (`origin='upper'`, row 0 at top)."""
+    r"""Display a 2D numeric matrix as a raster image with top-left origin.
+
+    Renders ``Z`` via ``ax.imshow(..., origin='upper')`` so row ``0`` appears
+    at the top edge and columns increase left-to-right, matching linear algebra
+    and matrix-display conventions.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to display the matrix.
+    Z : 2D array-like
+        Numeric matrix of shape ``(nrows, ncols)`` to color-map.
+    cmap : str or Colormap or None, optional
+        Colormap name or :class:`~plotato.colors.Colormap` instance.
+    vmin : float or None, optional
+        Lower bound of the color scale.
+    vmax : float or None, optional
+        Upper bound of the color scale.
+    aspect : str or float, default 'equal'
+        Axes aspect ratio (``'equal'`` renders square matrix cells).
+    colorbar : bool, default False
+        If ``True``, attach a colorbar next to the matrix image.
+    **kwargs : Any
+        Additional keyword arguments forwarded to ``ax.imshow()`` (such as
+        ``alpha``, ``norm``, ``interpolation``, or ``colorbar_kw``).
+
+    Returns
+    -------
+    Mappable
+        Color-mapping handle returned by ``ax.imshow()``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> idx = np.arange(16, dtype=float)
+    >>> cov = np.exp(-0.22 * np.abs(idx[:, None] - idx[None, :]))
+    >>> fig, ax = plt.subplots(refwidth=3.6, refheight=3.4)
+    >>> plt.extra_plots.matshow(ax, cov, cmap="viridis", colorbar=True)
+    >>> ax.format(xlabel="Index ($j$)", ylabel="Index ($i$)", title="Exponential Covariance Matrix")
+    >>> fig.save("matshow_covariance.svg")
+    """
     arr = np.asarray(Z, dtype=np.float64)
     if arr.ndim != 2:
         raise ValueError(f"matshow() expects a 2D matrix, got {arr.ndim}D")

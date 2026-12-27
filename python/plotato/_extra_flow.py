@@ -162,6 +162,20 @@ class _SankeyPatchProxy:
 
 @dataclass
 class SankeyDiagram:
+    """Result container returned by layered multi-stage :func:`sankey` diagrams.
+
+    Attributes
+    ----------
+    nodes : dict
+        Mapping from node identifier to its node rectangle patch proxy.
+    flows : list
+        Rendered flow ribbon patch proxies.
+    labels : dict
+        Mapping from node identifier to its text label proxy.
+    layout : dict
+        Computed node positions, heights, and layer coordinates.
+    """
+
     nodes: dict[Any, _SankeyNodePatch]
     flows: list[Any]
     labels: dict[Any, _SankeyLabelProxy]
@@ -170,6 +184,22 @@ class SankeyDiagram:
 
 @dataclass
 class ClassicSankeyDiagram:
+    """Result container returned by classic single-node :func:`sankey` diagrams.
+
+    Attributes
+    ----------
+    patch : _SankeyPatchProxy
+        Polygon proxy for the rendered trunk and branch arrow patch.
+    flows : list of float
+        Signed flow magnitudes (positive inputs, negative outputs).
+    labels : list of _SankeyLabelProxy
+        Text label proxies attached to each flow branch.
+    texts : list of _SankeyLabelProxy
+        Alias list of rendered text label proxies.
+    extent : tuple of (float, float, float, float)
+        Bounding box ``(xmin, xmax, ymin, ymax)`` of the diagram geometry.
+    """
+
     patch: _SankeyPatchProxy
     flows: list[float]
     labels: list[_SankeyLabelProxy]
@@ -233,7 +263,78 @@ def treemap(
     vmax: float | None = None,
     text_kw: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Draw a flat or hierarchical nested squarified treemap with smart auto-hidden labels."""
+    r"""Draw a flat or hierarchical nested squarified treemap with auto-fitted labels.
+
+    Partitions the unit canvas ``[0, 1] x [0, 1]`` into aspect-ratio-minimized
+    rectangles proportional to positive tile weights using the
+    Bruls-Huizing-van Wijk squarified layout algorithm. Automatically suppresses
+    text labels on tiles too small to fit them legibly.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the treemap.
+    values : sequence of float, ndarray, or mapping of str to float or nested mapping
+        Tile weights. Accepts a 1D sequence of positive numbers, a flat
+        ``dict[str, float]``, or a nested ``dict[str, dict[str, float]]`` for
+        multi-level hierarchical treemaps.
+    labels : sequence of str or None, optional
+        Explicit tile labels for flat sequence inputs. Inferred from mapping
+        keys when ``values`` is a dict.
+    colors : str, sequence of str, or Cycle, optional
+        Fill color palette for top-level tiles or hierarchical groups; defaults
+        to the active Plotato color cycle.
+    pad : float, default 0.015
+        Inner gap fraction separating adjacent leaf tiles.
+    alpha : float, default 0.9
+        Fill opacity of tile rectangles in ``[0, 1]``.
+    edgecolor : str, default '#FFFFFF'
+        Border stroke color around each tile.
+    edgewidth : float, default 1.2
+        Border stroke width in points around each tile.
+    fontsize : float, default 8.0
+        Base font size in points for tile labels.
+    show_values : bool, default False
+        If ``True``, append the formatted numeric value on a second line inside
+        each tile label.
+    fmt : str, default '{:.1f}'
+        Format string (Python ``str.format`` syntax) used when
+        ``show_values=True``.
+    group_pad : float, default 0.025
+        Outer padding separating parent group containers in nested treemaps.
+    group_labels : bool, default True
+        Whether to draw header labels above nested parent group containers.
+    cmap : str or Colormap or None, optional
+        Optional colormap mapping leaf tile values continuously to fill colors
+        (overrides discrete group colors when set).
+    norm : Normalize, str, or None, optional
+        Color normalizer used together with ``cmap``.
+    vmin : float or None, optional
+        Lower color-mapping bound when ``cmap`` is specified.
+    vmax : float or None, optional
+        Upper color-mapping bound when ``cmap`` is specified.
+    text_kw : mapping of str to Any, optional
+        Extra text styling options such as ``fontsize``, ``ha``, or ``color``
+        (when omitted, text color auto-contrasts against each tile's fill).
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered treemap.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> budget = {
+    ...     "Renewables": {"Solar": 42.0, "Wind": 38.0, "Hydro": 18.0},
+    ...     "Storage": {"Grid Batteries": 26.0, "Pumped Hydro": 14.0},
+    ...     "Grid": {"HVDC Lines": 22.0, "Substations": 15.0},
+    ... }
+    >>> fig, ax = plt.subplots(refwidth=4.4, refheight=3.0)
+    >>> plt.extra_plots.treemap(ax, budget, show_values=True, fmt="{:.0f} GW")
+    >>> ax.format(title="Planned Clean-Energy Capacity Allocation")
+    >>> fig.save("treemap_energy_allocation.svg")
+    """
     from .colors import scale_luminance
     from .plot_types import (
         _collect_nested_leaves,
@@ -782,7 +883,110 @@ def ribbon(
     group_colors: Mapping[Any, str] | None = None,
     flow_curvature: float = 0.45,
 ) -> Any:
-    """Draw smooth cubic-Bezier ribbons from 2D matrices, transition matrices, or long-form `(source, target, value)`."""
+    r"""Draw smooth cubic-Bezier flow ribbons across stages or bipartite transitions.
+
+    Supports three input modes:
+
+    1. **Multi-stage rank/share matrix**: a 2D array of shape
+       ``(n_categories, n_steps)`` or ``dict[str, Sequence[float]]`` showing
+       how category shares reorder and change across time steps ``x``.
+    2. **Bipartite transition flows**: a 2D transition matrix (when
+       ``transition=True`` or ``source_labels``/``target_labels`` are given),
+       a sequence of ``(source, target, value)`` tuples, or a DataFrame with
+       ``source_col``/``target_col``/``value_col``.
+    3. **Long-form topic alluvial table**: a DataFrame or sequence of records
+       with ``period_col`` and ``topic_col`` (and optional ``id_col`` /
+       ``value_col``).
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the ribbon diagram.
+    matrix_or_dict : 2D array-like, mapping, sequence of records, or DataFrame
+        Flow or stage-share dataset in any of the three supported formats
+        described above.
+    x : sequence of float or ndarray, optional
+        Stage positions along the x-axis for multi-stage matrix inputs (length
+        ``n_steps``). Defaults to ``0, 1, ..., n_steps - 1``.
+    labels : sequence of str or None, optional
+        Category labels for rows of a 2D matrix; inferred from keys when
+        ``matrix_or_dict`` is a mapping.
+    colors : str, sequence of str, or Cycle, optional
+        Color palette applied to categories, sources, or topics.
+    alpha : float, default 0.75
+        Opacity of filled ribbon polygons in ``[0, 1]``.
+    gap : float, default 0.05
+        Vertical gap fraction between stacked bands at each stage.
+    smooth_steps : int, default 24
+        Number of samples along each cubic-Bezier ribbon boundary curve.
+    show_labels : bool, default True
+        Whether to draw category/node labels adjacent to the ribbon edges.
+    edgecolor : str, default '#FFFFFF'
+        Outline color around ribbons and node bars.
+    edgewidth : float, default 0.5
+        Outline stroke width in points.
+    source_col : str or None, optional
+        Column/key name for source nodes in bipartite long-form inputs.
+    target_col : str or None, optional
+        Column/key name for target nodes in bipartite long-form inputs.
+    id_col : str or None, optional
+        Entity identifier column for tracking individuals across periods in
+        long-form alluvial tables.
+    period_col : str or None, optional
+        Period/stage column name enabling long-form alluvial ribbon mode.
+    topic_col : str or None, optional
+        Category/topic column name paired with ``period_col``.
+    value_col : str or None, optional
+        Weight/value column name for bipartite or long-form alluvial tables.
+    period_order : sequence of Any or None, optional
+        Explicit left-to-right ordering of periods in long-form mode.
+    topic_order : sequence of Any or None, optional
+        Explicit top-to-bottom ordering of topics in long-form mode.
+    source_order : sequence of str or None, optional
+        Explicit top-to-bottom ordering of source nodes in bipartite mode.
+    target_order : sequence of str or None, optional
+        Explicit top-to-bottom ordering of target nodes in bipartite mode.
+    source_labels : sequence of str or None, optional
+        Row labels that switch a 2D matrix into bipartite transition mode.
+    target_labels : sequence of str or None, optional
+        Column labels that switch a 2D matrix into bipartite transition mode.
+    transition : bool, default False
+        If ``True``, interpret a 2D matrix as source-to-target transition flows
+        rather than multi-stage category shares.
+    node_bars : bool, default True
+        Whether to render vertical bar caps at each stage column.
+    bar_width : float, default 0.06
+        Width of source/target node bars in bipartite mode.
+    group_map : mapping of Any to Any, optional
+        Optional mapping from category/topic name to a higher-level group for
+        shared color assignment.
+    group_colors : mapping of Any to str, optional
+        Mapping from group name (from ``group_map``) to hex color string.
+    flow_curvature : float, default 0.45
+        Horizontal Bezier handle tension in ``[0.05, 0.85]`` controlling ribbon
+        curvature.
+
+    Returns
+    -------
+    Axes
+        The target axes containing the rendered ribbon diagram.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> shares = {
+    ...     "Solar": [12.0, 19.0, 28.0, 39.0],
+    ...     "Wind": [22.0, 26.0, 31.0, 34.0],
+    ...     "Hydro": [34.0, 29.0, 24.0, 18.0],
+    ...     "Gas": [32.0, 26.0, 17.0, 9.0],
+    ... }
+    >>> years = np.array([2015, 2020, 2025, 2030])
+    >>> fig, ax = plt.subplots(refwidth=4.6, refheight=2.8)
+    >>> plt.extra_plots.ribbon(ax, shares, x=years, alpha=0.78)
+    >>> ax.format(xlabel="Year ($t$)", title="Grid Generation Mix Transitions")
+    >>> fig.save("ribbon_energy_mix.svg")
+    """
     from .plot_types import _cubic_bezier, _resolve_topic_colors, _ribbon_long_form
 
     if period_col is not None and topic_col is not None:
@@ -1041,7 +1245,106 @@ def curved_quiver(
     colorbar_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,
 ) -> Any:
-    """Draw curved vector arrows using 4th-order Runge-Kutta (RK4) streamline integration."""
+    r"""Draw curved vector arrows using 4th-order Runge-Kutta (RK4) streamline integration.
+
+    Integrates short curved trajectories through a 2D vector field ``(u, v)``
+    starting from a regular seed grid (or custom ``start_points``) and caps
+    each streamline segment with a tangent-aligned arrowhead.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the curved vector field.
+    x : 1D or 2D array-like
+        Grid x-coordinates (1D of length ``Nx`` or 2D meshgrid ``(Ny, Nx)``),
+        or 1D scattered point x-coordinates when ``u`` and ``v`` are 1D.
+    y : 1D or 2D array-like
+        Grid y-coordinates (1D of length ``Ny`` or 2D meshgrid ``(Ny, Nx)``),
+        or 1D scattered point y-coordinates when ``u`` and ``v`` are 1D.
+    u : 1D or 2D array-like
+        Horizontal velocity/vector component ``u(x, y)`` on the grid or at
+        scattered points.
+    v : 1D or 2D array-like
+        Vertical velocity/vector component ``v(x, y)`` matching the shape of
+        ``u``.
+    density : float, default 1.2
+        Seed grid density multiplier controlling how many curved arrows are
+        drawn across the domain when ``grains`` and ``start_points`` are not
+        set.
+    color : str, RGB/RGBA tuple, or 2D scalar array, optional
+        Uniform arrow color string/tuple, or a 2D scalar field used for
+        colormapping when ``C`` and ``c`` are ``None``.
+    cmap : str or Colormap or None, optional
+        Colormap used to map scalar magnitudes (or ``C``/``c``) to arrow
+        colors.
+    linewidth : float or 2D array-like, default 1.6
+        Constant stroke width in points, or a 2D scalar field of shape
+        ``u.shape`` scaling per-arrow linewidth.
+    arrow_size : float, default 6.5
+        Relative arrowhead scale factor.
+    alpha : float, default 1.0
+        Opacity of arrow shafts and heads in ``[0, 1]``.
+    label : str or None, optional
+        Legend label attached to the first curved arrow.
+    C : 1D or 2D array-like, optional
+        Scalar field matching ``u.shape`` used to color each curved arrow
+        through ``cmap`` and ``norm``.
+    c : 1D or 2D array-like, optional
+        Lowercase alias for ``C`` used when ``C`` is ``None``.
+    grains : int or tuple of (int, int) or None, optional
+        Explicit number of seed grid cells ``(nx, ny)`` (or scalar for both
+        axes) overriding ``density``.
+    scale : float, default 1.0
+        Integration step-length multiplier scaling the arc length of each
+        curved arrow.
+    uniform_length : bool, default False
+        If ``True``, normalize velocity magnitude during RK4 integration so all
+        curved arrows share the same geometric arc length.
+    start_points : 2D array-like of shape ``(K, 2)``, optional
+        Explicit ``(x, y)`` seed coordinates replacing the automatic grid.
+    arrow_at_end : bool, default True
+        Whether to draw a triangular arrowhead at the downstream end of each
+        integrated trajectory.
+    n_steps : int, default 16
+        Number of RK4 integration sub-steps per curved arrow.
+    norm : Normalize, str, or None, optional
+        Color normalizer instance or name applied to scalar arrow colors.
+    vmin : float or None, optional
+        Lower color-mapping bound for scalar colors.
+    vmax : float or None, optional
+        Upper color-mapping bound for scalar colors.
+    colorbar : bool, str, or None, optional
+        If truthy, automatically attach a colorbar when arrows are
+        color-mapped.
+    colorbar_kw : mapping of str to Any, optional
+        Keyword arguments forwarded to ``ax.colorbar()``.
+    zorder : int or None, optional
+        Drawing order relative to other axes layers.
+
+    Returns
+    -------
+    Mappable or Axes
+        Returns a :class:`~plotato.axes.Mappable` (exposing ``.lines``) when
+        arrows are color-mapped, otherwise ``ax``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(-2.0, 2.0, 24)
+    >>> y = np.linspace(-2.0, 2.0, 24)
+    >>> X, Y = np.meshgrid(x, y)
+    >>> U = -Y * np.exp(-0.25 * (X ** 2 + Y ** 2))
+    >>> V = X * np.exp(-0.25 * (X ** 2 + Y ** 2))
+    >>> speed = np.hypot(U, V)
+    >>> fig, ax = plt.subplots(refwidth=3.8, refheight=3.4)
+    >>> plt.extra_plots.curved_quiver(
+    ...     ax, X, Y, U, V, C=speed, cmap="viridis", density=1.1, colorbar=True,
+    ...     colorbar_kw={"label": "Speed ($|\\mathbf{u}|$, m/s)"},
+    ... )
+    >>> ax.format(xlabel="Position ($x$, m)", ylabel="Position ($y$, m)", aspect="equal")
+    >>> fig.save("curved_quiver_vortex.svg")
+    """
     from .plot_types import (
         _bilinear_sample,
         _build_colorbar_kw,
@@ -1581,7 +1884,148 @@ def sankey(
     format: str = "{:g}",
     unit: str = "",
 ) -> SankeyDiagram | ClassicSankeyDiagram:
-    """Draw a classic Matplotlib-style or UltraPlot layered multi-stage Sankey diagram."""
+    r"""Draw a classic single-node or layered multi-stage Sankey flow diagram.
+
+    Automatically dispatches between two modes based on input structure:
+
+    - **Classic mode**: when ``flows`` is a 1D sequence of signed numbers
+      (positive inputs, negative outputs) and ``nodes``/``links`` are omitted,
+      draws a Matplotlib-style single-junction arrow diagram and returns a
+      :class:`ClassicSankeyDiagram`.
+    - **Layered multi-stage mode**: when ``flows``/``links`` contains
+      ``(source, target, value)`` tuples, dicts with ``source``/``target``/``value``,
+      or a mapping ``{(source, target): value}``, computes a DAG topological
+      layout natively in Rust and returns a :class:`SankeyDiagram`.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes on which to draw the Sankey diagram.
+    flows : 1D array-like, sequence of tuples/dicts, or mapping, optional
+        Signed 1D flow magnitudes (classic mode) or directed flow links
+        ``(source, target, value[, label[, color]])`` / dicts /
+        ``{(source, target): value}`` (layered mode).
+    nodes : sequence or mapping, optional
+        Optional explicit node definitions for layered mode: a sequence of node
+        IDs, dicts with ``'id'`` (or ``'name'``), optional ``'label'`` and
+        ``'color'``, or a mapping ``{id: meta_dict}``.
+    links : sequence of tuples/dicts or mapping, optional
+        Explicit directed links overriding ``flows`` in layered mode.
+    layers : mapping of node_id to int, optional
+        Explicit integer layer index per node (overrides automatic topological
+        DAG layering).
+    layer_order : sequence of int or None, optional
+        Explicit left-to-right ordering of unique layer indices.
+    node_order : sequence or mapping of int to sequence, optional
+        Explicit top-to-bottom ordering of all nodes or per-layer node lists
+        ``{layer_index: [node_ids...]}``.
+    style : {'budget', 'pastel', 'mono'} or None, optional
+        Built-in visual preset supplying coordinated flow colors, node face
+        color, and ribbon alpha.
+    colors : str, sequence of str, or Cycle, optional
+        Explicit color palette for nodes and flows (overrides ``flow_cycle``).
+    flow_cycle : sequence of str or None, optional
+        Cycle of hex colors assigned to source nodes/flows when ``colors`` is
+        not provided.
+    group_cycle : sequence of str or None, optional
+        Color cycle applied by flow ``'group'`` key when flow dicts specify
+        groups.
+    node_facecolor : str, default '#bfbfbf'
+        Default fill color for vertical stage node bars.
+    node_width : float, default 0.035
+        Width of vertical node bars in normalized ``[0, 1]`` axes units.
+    node_pad : float, default 0.04
+        Vertical gap between stacked nodes within the same layer.
+    pad : float or None, optional
+        Alias overriding ``node_pad`` when provided.
+    margin : float, default 0.06
+        Horizontal and vertical canvas margin around the laid-out diagram.
+    align : {'center', 'top', 'bottom', 'justify'}, default 'center'
+        Vertical alignment strategy for layers shorter than the tallest layer.
+    flow_alpha : float, default 0.72
+        Opacity of flow ribbons in layered mode in ``[0, 1]``.
+    alpha : float or None, optional
+        Global opacity override for ribbons (layered mode) or trunk patch
+        (classic mode).
+    flow_curvature : float, default 0.5
+        Bezier handle tension in ``[0.05, 0.9]`` controlling ribbon S-curves.
+    node_labels : bool, sequence of str, or mapping, default True
+        Controls node label text: ``True`` uses node names, ``False`` hides
+        them, or pass a sequence/mapping of custom label strings.
+    flow_labels : bool or str, default False
+        Whether to label individual flow ribbons (``True`` or a format mode
+        string such as ``'value'`` or ``'percent'``).
+    value_format : str or callable, default '{:.1f}'
+        Format string or callable ``(val) -> str`` used when displaying node or
+        flow numeric totals.
+    node_label_outside : bool or {'auto'}, default 'auto'
+        Place outer-layer node labels outside the node bars (``'auto'`` places
+        first-layer labels left and last-layer labels right).
+    node_label_offset : float, default 0.015
+        Horizontal offset between a node bar edge and its text label.
+    node_label_box : bool or mapping of str to Any, default False
+        Draw a rounded background box behind node labels (or pass box styling
+        kwargs).
+    flow_other : float or None, optional
+        Aggregate flows smaller than this threshold into a single target node
+        named ``other_label`` per source.
+    other_label : str, default 'Other'
+        Target node name used for flows aggregated by ``flow_other``.
+    show_values : bool, default False
+        If ``True``, append each node's total throughput formatted via
+        ``value_format`` to its node label.
+    smooth_steps : int, default 32
+        Number of vertices sampled along each cubic-Bezier flow ribbon.
+    fontsize : float, default 8.0
+        Font size in points for node and flow labels.
+    labels : sequence of str or None, optional
+        Classic-mode flow branch labels (same length as ``flows``).
+    orientations : sequence of int or None, optional
+        Classic-mode branch orientations: ``1`` (up), ``0`` (horizontal), or
+        ``-1`` (down) per flow.
+    trunklength : float, default 1.0
+        Classic-mode horizontal length of the central junction trunk.
+    pathlengths : float or sequence of float, default 0.25
+        Classic-mode arrow stem lengths per branch.
+    facecolor : str, default '#B0C4DE'
+        Classic-mode fill color of the Sankey polygon.
+    edgecolor : str, default '#22252A'
+        Classic-mode outline stroke color.
+    linewidth : float, default 1.0
+        Classic-mode outline stroke width in points.
+    connect : tuple of (int, int), default (0, 0)
+        Classic-mode compatibility argument reserved for multi-junction
+        chaining.
+    rotation : float, default 0.0
+        Classic-mode diagram rotation angle in degrees.
+    format : str, default '{:g}'
+        Classic-mode numeric format string for flow magnitudes.
+    unit : str, default ''
+        Classic-mode unit suffix appended to numeric flow labels (e.g.
+        ``' MW'``).
+
+    Returns
+    -------
+    SankeyDiagram or ClassicSankeyDiagram
+        Structured diagram handle exposing rendered nodes/patches, flow items,
+        labels, and layout geometry.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> flows = [
+    ...     ("Solar", "Grid", 42.0),
+    ...     ("Wind", "Grid", 36.0),
+    ...     ("Gas", "Grid", 22.0),
+    ...     ("Grid", "Industry", 48.0),
+    ...     ("Grid", "Residential", 37.0),
+    ...     ("Grid", "Losses", 15.0),
+    ... ]
+    >>> fig, ax = plt.subplots(refwidth=5.0, refheight=3.0)
+    >>> diag = plt.extra_plots.sankey(ax, flows, style="budget", show_values=True)
+    >>> ax.format(title="Regional Electricity Balance (TWh)")
+    >>> fig.save("sankey_electricity_balance.svg")
+    """
     if not _sankey_is_layered(flows, nodes, links):
         return _render_classic_sankey(
             ax,
