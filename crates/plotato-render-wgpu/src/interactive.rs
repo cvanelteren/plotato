@@ -294,6 +294,7 @@ impl RetainedGpuScene {
                         SeriesSpec::Image { .. }
                             | SeriesSpec::GeoRaster { .. }
                             | SeriesSpec::QuadMesh { .. }
+                            | SeriesSpec::GeoMesh { .. }
                     )
                 });
                 let wcs_grid = tessellate_wcs_graticules(

@@ -303,6 +303,7 @@ fn series_zorder(series: &SeriesSpec) -> i32 {
         | SeriesSpec::Image { zorder, .. }
         | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
+        | SeriesSpec::GeoMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
         | SeriesSpec::HexBin { zorder, .. }
@@ -468,7 +469,13 @@ fn sample_series_fill_at(
             alpha,
             ..
         } => {
-            if *nrows == 0 || *ncols == 0 || *alpha <= 0.05 || z.len() != nrows * ncols {
+            if *nrows == 0
+                || *ncols == 0
+                || *alpha <= 0.05
+                || z.len() != nrows * ncols
+                || x_edges.len() != *ncols + 1
+                || y_edges.len() != *nrows + 1
+            {
                 return None;
             }
             let c = find_edge_bin(x_edges, x)?;
@@ -789,6 +796,7 @@ pub(super) fn extract_series_colormaps(ax: &AxesSpec) -> Vec<String> {
             SeriesSpec::Image { colormap, .. }
             | SeriesSpec::GeoRaster { colormap, .. }
             | SeriesSpec::QuadMesh { colormap, .. }
+            | SeriesSpec::GeoMesh { colormap, .. }
             | SeriesSpec::Contour { colormap, .. }
             | SeriesSpec::Surface3D { colormap, .. }
             | SeriesSpec::HexBin { colormap, .. }

@@ -5059,6 +5059,151 @@ impl FigureHandle {
 
     #[pyo3(signature = (
         axes_id,
+        lons,
+        lats,
+        cell_offsets,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geo_mesh(
+        &mut self,
+        axes_id: usize,
+        lons: &Bound<'_, PyAny>,
+        lats: &Bound<'_, PyAny>,
+        cell_offsets: Vec<usize>,
+        values: &Bound<'_, PyAny>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        self.impl_add_geo_mesh(
+            axes_id,
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            label,
+            zorder,
+        )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        lons,
+        lats,
+        triangles,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geo_trimesh(
+        &mut self,
+        axes_id: usize,
+        lons: &Bound<'_, PyAny>,
+        lats: &Bound<'_, PyAny>,
+        triangles: &Bound<'_, PyAny>,
+        values: &Bound<'_, PyAny>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        self.impl_add_geo_trimesh(
+            axes_id, lons, lats, triangles, values, colormap, vmin, vmax, alpha, edgecolor,
+            linewidth, label, zorder,
+        )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        values,
+        nest = false,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        rasterize = true,
+        out_rows = 256,
+        out_cols = 512,
+        boundary_step = 2,
+        nodata = None,
+        alpha = 1.0,
+        edgecolor = None,
+        linewidth = None,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_healpix(
+        &mut self,
+        axes_id: usize,
+        values: &Bound<'_, PyAny>,
+        nest: bool,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        rasterize: bool,
+        out_rows: usize,
+        out_cols: usize,
+        boundary_step: usize,
+        nodata: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        self.impl_add_healpix(
+            axes_id,
+            values,
+            nest,
+            colormap,
+            vmin,
+            vmax,
+            rasterize,
+            out_rows,
+            out_cols,
+            boundary_step,
+            nodata,
+            alpha,
+            edgecolor,
+            linewidth,
+            label,
+            zorder,
+        )
+    }
+
+    #[pyo3(signature = (
+        axes_id,
         x,
         y,
         values = None,

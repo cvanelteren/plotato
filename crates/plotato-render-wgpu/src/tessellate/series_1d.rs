@@ -12,8 +12,8 @@ use crate::tessellate_v2;
 use crate::tessellate_v3;
 
 use super::series_2d::{
-    tessellate_contour, tessellate_geo_raster, tessellate_image, tessellate_quadmesh,
-    tessellate_quiver,
+    tessellate_contour, tessellate_geo_mesh_2d, tessellate_geo_raster, tessellate_image,
+    tessellate_quadmesh, tessellate_quiver,
 };
 use super::{
     DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax,
@@ -32,6 +32,7 @@ pub(crate) fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::Image { zorder, .. }
         | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
+        | SeriesSpec::GeoMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
         | SeriesSpec::HexBin { zorder, .. }
@@ -388,6 +389,35 @@ pub(super) fn tessellate_series_2d(
             tessellate_quadmesh(
                 sb, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, color_norm,
                 *alpha, *edgecolor, *linewidth, mapper,
+            )?;
+        }
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            tessellate_geo_mesh_2d(
+                sb,
+                lons,
+                lats,
+                cell_offsets,
+                values,
+                colormap,
+                *vmin,
+                *vmax,
+                color_norm,
+                *alpha,
+                *edgecolor,
+                *linewidth,
+                mapper,
             )?;
         }
         SeriesSpec::Contour {

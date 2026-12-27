@@ -383,10 +383,10 @@ pub enum SeriesSpec {
         affine: Option<[f64; 6]>,
     },
     QuadMesh {
-        /// Length `ncols + 1`
+        /// Length `ncols + 1` (1D rectilinear) or `(nrows + 1) * (ncols + 1)` (2D curvilinear, row-major)
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x_edges: Vec<f64>,
-        /// Length `nrows + 1`
+        /// Length `nrows + 1` (1D rectilinear) or `(nrows + 1) * (ncols + 1)` (2D curvilinear, row-major)
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y_edges: Vec<f64>,
         /// Row-major `nrows * ncols`
@@ -394,6 +394,31 @@ pub enum SeriesSpec {
         z: Vec<f64>,
         nrows: usize,
         ncols: usize,
+        colormap: String,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        alpha: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edgecolor: Option<Color>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: i32,
+    },
+    /// Unstructured spherical polygon/cell mesh (MPAS/Voronoi, ICON/Triangular, H3, HEALPix cells).
+    ///
+    /// Vertices are stored in flat CSR layout: cell `i` uses vertices
+    /// `cell_offsets[i]..cell_offsets[i + 1]` in `(lons, lats)` (degrees).
+    GeoMesh {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
+        lons: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
+        lats: Vec<f64>,
+        /// Length `values.len() + 1`; monotonic offsets into `lons`/`lats`.
+        cell_offsets: Vec<usize>,
+        /// One scalar value per cell (non-finite values are skipped/masked).
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
+        values: Vec<f64>,
         colormap: String,
         vmin: Option<f64>,
         vmax: Option<f64>,
@@ -627,6 +652,7 @@ impl SeriesSpec {
             | Self::Image { label, .. }
             | Self::GeoRaster { label, .. }
             | Self::QuadMesh { label, .. }
+            | Self::GeoMesh { label, .. }
             | Self::Contour { label, .. }
             | Self::Quiver { label, .. }
             | Self::Surface3D { label, .. }
@@ -919,6 +945,7 @@ impl SeriesSpec {
             }
             Self::Image { .. }
             | Self::QuadMesh { .. }
+            | Self::GeoMesh { .. }
             | Self::Contour { .. }
             | Self::Surface3D { .. }
             | Self::HexBin { .. }

@@ -543,12 +543,14 @@ pub(super) fn tessellate_quadmesh(
     linewidth: Option<f64>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), WgpuError> {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || nrows.checked_mul(ncols) != Some(z.len())
-    {
+    if nrows == 0 || ncols == 0 || nrows.checked_mul(ncols) != Some(z.len()) {
+        return Ok(());
+    }
+    let nc1 = ncols + 1;
+    let nr1 = nrows + 1;
+    let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+    let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+    if !is_1d && !is_2d {
         return Ok(());
     }
     let eff_alpha = alpha.clamp(0.0, 1.0);
@@ -557,6 +559,37 @@ pub(super) fn tessellate_quadmesh(
     }
     let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
     let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+
+    if is_2d {
+        let cmap = resolve_cmap(sb.spec, colormap);
+        let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+        for r in 0..nrows {
+            let r0 = r * nc1;
+            let r1 = (r + 1) * nc1;
+            for c in 0..ncols {
+                let val = z[r * ncols + c];
+                if !val.is_finite() {
+                    continue;
+                }
+                let (Some(s0), Some(s1), Some(s2), Some(s3)) = (
+                    mapper.map_point(x_edges[r0 + c], y_edges[r0 + c]),
+                    mapper.map_point(x_edges[r0 + c + 1], y_edges[r0 + c + 1]),
+                    mapper.map_point(x_edges[r1 + c + 1], y_edges[r1 + c + 1]),
+                    mapper.map_point(x_edges[r1 + c], y_edges[r1 + c]),
+                ) else {
+                    continue;
+                };
+                let col = color_to_arr(cmap.sample(color_norm.normalize(val, lo, hi)), eff_alpha);
+                sb.b2.push_quad(s0, s1, s2, s3, col);
+                if let Some(ec) = active_ec {
+                    let ecol = color_to_arr(ec, eff_alpha);
+                    sb.b2
+                        .push_solid_polyline(&[s0, s1, s2, s3, s0], eff_lw, ecol);
+                }
+            }
+        }
+        return Ok(());
+    }
 
     // GPU textured-quad fast path for regular linear grids (99% of pcolormesh calls):
     // renders 1000x1000+ grids as 2 triangles with cached RGBA8 GPU texture (~1 ms/frame).
@@ -778,6 +811,62 @@ pub(super) fn tessellate_quadmesh(
                 }
             }
             ri = ri_next;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tessellate_geo_mesh_2d(
+    sb: &mut SceneBuilder<'_>,
+    lons: &[f64],
+    lats: &[f64],
+    cell_offsets: &[usize],
+    values: &[f64],
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    color_norm: &ColorNorm,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), WgpuError> {
+    if values.is_empty() || cell_offsets.len() != values.len() + 1 || lons.len() != lats.len() {
+        return Ok(());
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+    let cmap = resolve_cmap(sb.spec, colormap);
+    let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+
+    for (ci, &val) in values.iter().enumerate() {
+        if !val.is_finite() {
+            continue;
+        }
+        let start = cell_offsets[ci];
+        let end = cell_offsets[ci + 1];
+        if end < start + 3 || end > lons.len() {
+            continue;
+        }
+        let pts: Vec<(f64, f64)> = (start..end)
+            .filter_map(|i| mapper.map_point(lons[i], lats[i]))
+            .collect();
+        if pts.len() < 3 {
+            continue;
+        }
+        let col = color_to_arr(cmap.sample(color_norm.normalize(val, lo, hi)), eff_alpha);
+        crate::tessellate_v2::push_polygon_ear_clip(&mut sb.b2, &pts, col);
+        if let Some(ec) = active_ec {
+            let ecol = color_to_arr(ec, eff_alpha);
+            let mut closed = Vec::with_capacity(pts.len() + 1);
+            closed.extend_from_slice(&pts);
+            closed.push(pts[0]);
+            sb.b2.push_solid_polyline(&closed, eff_lw, ecol);
         }
     }
     Ok(())

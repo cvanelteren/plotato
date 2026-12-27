@@ -98,9 +98,21 @@ fn is_series_supported(spec: &FigureSpec, theme: &Theme, series: &SeriesSpec) ->
                 true
             }
         }
-        SeriesSpec::Image { colormap, .. }
-        | SeriesSpec::QuadMesh { colormap, .. }
-        | SeriesSpec::Contour { colormap, .. } => spec.resolve_colormap(colormap).is_ok(),
+        SeriesSpec::Image { colormap, .. } | SeriesSpec::Contour { colormap, .. } => {
+            spec.resolve_colormap(colormap).is_ok()
+        }
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            nrows,
+            ncols,
+            colormap,
+            ..
+        } => {
+            x_edges.len() == ncols + 1
+                && y_edges.len() == nrows + 1
+                && spec.resolve_colormap(colormap).is_ok()
+        }
         SeriesSpec::GeoRaster {
             rgba: Some(_),
             source_crs: None,

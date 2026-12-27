@@ -137,6 +137,7 @@ pub fn render_axes_geo(
         matches!(
             s,
             SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::GeoMesh { .. }
                 | SeriesSpec::Image { .. }
                 | SeriesSpec::GeoRaster { .. }
                 | SeriesSpec::Contour { filled: true, .. }

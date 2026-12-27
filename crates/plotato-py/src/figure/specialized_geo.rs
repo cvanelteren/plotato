@@ -1549,4 +1549,169 @@ impl FigureHandle {
         let ax = self.axes_mut(axes_id)?;
         apply_geo_scalebar(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geo_mesh(
+        &mut self,
+        axes_id: usize,
+        lons: &Bound<'_, PyAny>,
+        lats: &Bound<'_, PyAny>,
+        cell_offsets: Vec<usize>,
+        values: &Bound<'_, PyAny>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err("geo_mesh alpha must be finite"));
+        }
+        let lon_v = extract_1d_f64(lons)?;
+        let lat_v = extract_1d_f64(lats)?;
+        let val_v = extract_1d_f64(values)?;
+        let cmap_str = colormap
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
+        self.validate_colormap(&cmap_str)?;
+        let parsed_ec = match edgecolor.map(str::trim) {
+            None | Some("") => None,
+            Some(s) if s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("transparent") => {
+                None
+            }
+            Some(s) => Some(parse_color_spec(s, None)?),
+        };
+        let cfg = plotato_core::GeoMeshConfig {
+            colormap: cmap_str,
+            vmin,
+            vmax,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            edgecolor: parsed_ec,
+            linewidth,
+            label,
+            zorder: zorder.unwrap_or(1),
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        plotato_core::apply_geo_mesh(ax, lon_v, lat_v, cell_offsets, val_v, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_geo_trimesh(
+        &mut self,
+        axes_id: usize,
+        lons: &Bound<'_, PyAny>,
+        lats: &Bound<'_, PyAny>,
+        triangles: &Bound<'_, PyAny>,
+        values: &Bound<'_, PyAny>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err("geo_trimesh alpha must be finite"));
+        }
+        let lon_v = extract_1d_f64(lons)?;
+        let lat_v = extract_1d_f64(lats)?;
+        let tris = extract_mesh_indices(triangles)?;
+        let val_v = extract_1d_f64(values)?;
+        let cmap_str = colormap
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
+        self.validate_colormap(&cmap_str)?;
+        let parsed_ec = match edgecolor.map(str::trim) {
+            None | Some("") => None,
+            Some(s) if s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("transparent") => {
+                None
+            }
+            Some(s) => Some(parse_color_spec(s, None)?),
+        };
+        let cfg = plotato_core::GeoMeshConfig {
+            colormap: cmap_str,
+            vmin,
+            vmax,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            edgecolor: parsed_ec,
+            linewidth,
+            label,
+            zorder: zorder.unwrap_or(1),
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        plotato_core::apply_geo_trimesh(ax, &lon_v, &lat_v, &tris, &val_v, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_healpix(
+        &mut self,
+        axes_id: usize,
+        values: &Bound<'_, PyAny>,
+        nest: bool,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        rasterize: bool,
+        out_rows: usize,
+        out_cols: usize,
+        boundary_step: usize,
+        nodata: Option<f64>,
+        alpha: f64,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err("healpix alpha must be finite"));
+        }
+        let val_v = extract_1d_f64(values)?;
+        let cmap_str = colormap
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
+        self.validate_colormap(&cmap_str)?;
+        let parsed_ec = match edgecolor.map(str::trim) {
+            None | Some("") => None,
+            Some(s) if s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("transparent") => {
+                None
+            }
+            Some(s) => Some(parse_color_spec(s, None)?),
+        };
+        let cfg = plotato_core::HealpixConfig {
+            order: if nest {
+                plotato_core::HealpixOrder::Nested
+            } else {
+                plotato_core::HealpixOrder::Ring
+            },
+            colormap: cmap_str,
+            vmin,
+            vmax,
+            rasterize,
+            out_rows,
+            out_cols,
+            boundary_step,
+            nodata,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            edgecolor: parsed_ec,
+            linewidth,
+            label,
+            zorder: zorder.unwrap_or(1),
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        plotato_core::apply_healpix(ax, &val_v, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
 }

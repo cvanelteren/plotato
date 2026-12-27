@@ -75,9 +75,21 @@ pub(super) fn is_geo_series_supported(
                 true
             }
         }
-        SeriesSpec::QuadMesh { colormap, .. }
-        | SeriesSpec::Contour { colormap, .. }
-        | SeriesSpec::Image { colormap, .. } => spec.resolve_colormap(colormap).is_ok(),
+        SeriesSpec::Contour { colormap, .. } | SeriesSpec::Image { colormap, .. } => {
+            spec.resolve_colormap(colormap).is_ok()
+        }
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            nrows,
+            ncols,
+            colormap,
+            ..
+        } => {
+            x_edges.len() == ncols + 1
+                && y_edges.len() == nrows + 1
+                && spec.resolve_colormap(colormap).is_ok()
+        }
         SeriesSpec::GeoRaster {
             rgba: Some(_),
             source_crs: None,

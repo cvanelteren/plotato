@@ -1297,6 +1297,7 @@ fn extract_2d_hover_series(
         | SeriesSpec::Image { .. }
         | SeriesSpec::GeoRaster { .. }
         | SeriesSpec::QuadMesh { .. }
+        | SeriesSpec::GeoMesh { .. }
         | SeriesSpec::Contour { .. }
         | SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }

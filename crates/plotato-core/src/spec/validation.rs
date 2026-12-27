@@ -228,10 +228,59 @@ pub(super) fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             let expected_y = nrows.checked_add(1).ok_or_else(|| {
                 CoreError::InvalidSpec(format!("QuadMesh: nrows+1 ({nrows}) overflows"))
             })?;
-            if x_edges.len() != expected_x || y_edges.len() != expected_y || z.len() != expected_z {
+            let expected_2d = expected_y.checked_mul(expected_x).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "QuadMesh: (nrows+1)*(ncols+1) ({expected_y}x{expected_x}) overflows"
+                ))
+            })?;
+            let ok_1d = x_edges.len() == expected_x && y_edges.len() == expected_y;
+            let ok_2d = x_edges.len() == expected_2d && y_edges.len() == expected_2d;
+            if z.len() != expected_z || (!ok_1d && !ok_2d) {
                 return Err(CoreError::DataLengthMismatch(format!(
-                    "QuadMesh: expected x_edges={expected_x}, y_edges={expected_y}, z={expected_z}"
+                    "QuadMesh: expected 1D edges ({expected_x}, {expected_y}) or 2D corners ({expected_2d}, {expected_2d}) and z={expected_z}, got x_edges={}, y_edges={}, z={}",
+                    x_edges.len(),
+                    y_edges.len(),
+                    z.len()
                 )));
+            }
+        }
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            ..
+        } => {
+            if lons.len() != lats.len() {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "GeoMesh: lons.len() ({}) != lats.len() ({})",
+                    lons.len(),
+                    lats.len()
+                )));
+            }
+            if cell_offsets.len() != values.len() + 1 {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "GeoMesh: cell_offsets.len() ({}) != values.len() + 1 ({})",
+                    cell_offsets.len(),
+                    values.len() + 1
+                )));
+            }
+            if cell_offsets.first().copied() != Some(0) {
+                return Err(CoreError::InvalidSpec(
+                    "GeoMesh: cell_offsets must start at 0".to_string(),
+                ));
+            }
+            if cell_offsets.last().copied() != Some(lons.len()) {
+                return Err(CoreError::InvalidSpec(format!(
+                    "GeoMesh: cell_offsets last entry ({:?}) != vertex count ({})",
+                    cell_offsets.last(),
+                    lons.len()
+                )));
+            }
+            if cell_offsets.windows(2).any(|w| w[1] < w[0]) {
+                return Err(CoreError::InvalidSpec(
+                    "GeoMesh: cell_offsets must be non-decreasing".to_string(),
+                ));
             }
         }
         SeriesSpec::Contour {

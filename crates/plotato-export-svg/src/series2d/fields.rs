@@ -218,12 +218,14 @@ pub(super) fn render_quadmesh(
     linewidth: Option<f64>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
-    if nrows == 0
-        || ncols == 0
-        || x_edges.len() != ncols + 1
-        || y_edges.len() != nrows + 1
-        || z.len() != nrows * ncols
-    {
+    if nrows == 0 || ncols == 0 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let nc1 = ncols + 1;
+    let nr1 = nrows + 1;
+    let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+    let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+    if !is_1d && !is_2d {
         return Ok(());
     }
     let cmap = spec.resolve_colormap(colormap)?;
@@ -231,6 +233,59 @@ pub(super) fn render_quadmesh(
     let eff_alpha = alpha.clamp(0.0, 1.0);
     let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
     let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+
+    if is_2d {
+        if active_ec.is_none() {
+            out.push_str("<g shape-rendering=\"crispEdges\">\n");
+        }
+        for r in 0..nrows {
+            let r0 = r * nc1;
+            let r1 = (r + 1) * nc1;
+            for c in 0..ncols {
+                let val = z[r * ncols + c];
+                if !val.is_finite() {
+                    continue;
+                }
+                let (Some(s0), Some(s1), Some(s2), Some(s3)) = (
+                    mapper.map_point(x_edges[r0 + c], y_edges[r0 + c]),
+                    mapper.map_point(x_edges[r0 + c + 1], y_edges[r0 + c + 1]),
+                    mapper.map_point(x_edges[r1 + c + 1], y_edges[r1 + c + 1]),
+                    mapper.map_point(x_edges[r1 + c], y_edges[r1 + c]),
+                ) else {
+                    continue;
+                };
+                let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+                let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+                if fill_alpha <= 0.0 {
+                    continue;
+                }
+                let rgb = col.to_svg_rgb();
+                let _ = write!(
+                    out,
+                    "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+                    s0.0, s0.1, s1.0, s1.1, s2.0, s2.1, s3.0, s3.1
+                );
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+                if let Some(ec) = active_ec {
+                    let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{eff_lw:.2}\" stroke-linejoin=\"round\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                } else {
+                    let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+                    push_opacity_attr(out, "stroke-opacity", fill_alpha);
+                }
+                out.push_str("/>\n");
+            }
+        }
+        if active_ec.is_none() {
+            out.push_str("</g>\n");
+        }
+        return Ok(());
+    }
 
     out.push_str("<g shape-rendering=\"crispEdges\">\n");
     for r in 0..nrows {
@@ -294,6 +349,87 @@ pub(super) fn render_quadmesh(
             }
             out.push_str("</g>\n");
         }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_geo_mesh_cartesian(
+    out: &mut String,
+    spec: &FigureSpec,
+    lons: &[f64],
+    lats: &[f64],
+    cell_offsets: &[usize],
+    values: &[f64],
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if values.is_empty() || cell_offsets.len() != values.len() + 1 || lons.len() != lats.len() {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
+    if active_ec.is_none() {
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+    for (ci, &val) in values.iter().enumerate() {
+        if !val.is_finite() {
+            continue;
+        }
+        let s = cell_offsets[ci];
+        let e = cell_offsets[ci + 1];
+        if e < s + 3 || e > lons.len() {
+            continue;
+        }
+        let mut pts = String::new();
+        let mut count = 0usize;
+        for i in s..e {
+            if let Some((sx, sy)) = mapper.map_point(lons[i], lats[i]) {
+                if count > 0 {
+                    pts.push(' ');
+                }
+                let _ = write!(pts, "{sx:.2},{sy:.2}");
+                count += 1;
+            }
+        }
+        if count < 3 {
+            continue;
+        }
+        let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            continue;
+        }
+        let rgb = col.to_svg_rgb();
+        let _ = write!(out, "<polygon points=\"{pts}\" fill=\"{rgb}\"");
+        push_opacity_attr(out, "fill-opacity", fill_alpha);
+        if let Some(ec) = active_ec {
+            let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{eff_lw:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", sa);
+        } else {
+            let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+            push_opacity_attr(out, "stroke-opacity", fill_alpha);
+        }
+        out.push_str("/>\n");
+    }
+    if active_ec.is_none() {
+        out.push_str("</g>\n");
     }
     Ok(())
 }

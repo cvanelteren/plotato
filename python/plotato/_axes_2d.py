@@ -891,12 +891,18 @@ class _Axes2DMixin:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.
+        """Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.
+
+        Supports both 1D rectilinear edges/centers and 2D curvilinear coordinate arrays
+        ``(lon2d, lat2d)`` such as rotated-pole CORDEX or tripolar ocean grids, with
+        automatic dateline-jump culling and degenerate-cell filtering on geographic axes.
 
         Parameters
         ----------
         *args : array-like
-            ``(Z,)`` or ``(X, Y, Z)`` coordinates and 2D scalar field.
+            ``(Z,)`` or ``(X, Y, Z)`` coordinates and 2D scalar field. ``X`` and ``Y``
+            may be 1D vectors or 2D curvilinear arrays matching ``Z.shape`` (cell centers)
+            or ``(nrows + 1, ncols + 1)`` (cell corners).
         cmap, vmin, vmax, levels, norm : Any, optional
             Colormap, bounds, discrete level boundaries, or ``Norm``.
         diverging, symmetric, robust : bool or float, optional
@@ -941,10 +947,13 @@ class _Axes2DMixin:
             eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
 
         auto_cbar_label_pm: str | None = None
+        is_curvilinear = False
         if len(eff_args) == 1:
             z_src = eff_args[0]
             x_coord_arr = None
             y_coord_arr = None
+            curv_x2d = None
+            curv_y2d = None
             if _is_duck_xarray_dataarray(z_src):
                 da = z_src
                 dims = tuple(getattr(da, "dims", ()))
@@ -966,6 +975,55 @@ class _Axes2DMixin:
                             getattr(coords[dims[0]], "values", coords[dims[0]]),
                             dtype=np.float64,
                         ).ravel()
+                    # Detect 2D curvilinear auxiliary lon/lat coordinates (e.g. CORDEX/NEMO)
+                    if self._is_geo_projection():
+                        lon_key = next(
+                            (
+                                k
+                                for k in (
+                                    "lon",
+                                    "longitude",
+                                    "lon2d",
+                                    "nav_lon",
+                                    "TLONG",
+                                )
+                                if k in coords
+                            ),
+                            None,
+                        )
+                        lat_key = next(
+                            (
+                                k
+                                for k in ("lat", "latitude", "lat2d", "nav_lat", "TLAT")
+                                if k in coords
+                            ),
+                            None,
+                        )
+                        if lon_key is not None and lat_key is not None:
+                            lx = np.asarray(
+                                getattr(coords[lon_key], "values", coords[lon_key]),
+                                dtype=np.float64,
+                            )
+                            ly = np.asarray(
+                                getattr(coords[lat_key], "values", coords[lat_key]),
+                                dtype=np.float64,
+                            )
+                            if transpose and lx.ndim == 2 and ly.ndim == 2:
+                                lx = lx.T
+                                ly = ly.T
+                            nr_z, nc_z = z_arr.shape[:2]
+                            if (
+                                lx.ndim == 2
+                                and ly.ndim == 2
+                                and lx.shape == ly.shape
+                                and lx.shape
+                                in (
+                                    (nr_z, nc_z),
+                                    (nr_z + 1, nc_z + 1),
+                                )
+                            ):
+                                curv_x2d = lx
+                                curv_y2d = ly
                     if autoformat:
                         xl = (
                             _format_xarray_label(coords[dims[1]], fallback=str(dims[1]))
@@ -978,7 +1036,10 @@ class _Axes2DMixin:
                             else str(dims[0])
                         )
                         self._apply_autoformat_labels(xl, yl)
-                        self._maybe_auto_reverse(x_arr=x_coord_arr, y_arr=y_coord_arr)
+                        if curv_x2d is None:
+                            self._maybe_auto_reverse(
+                                x_arr=x_coord_arr, y_arr=y_coord_arr
+                            )
                 z = z_arr
             else:
                 z = np.asarray(z_src, dtype=np.float64)
@@ -986,7 +1047,11 @@ class _Axes2DMixin:
                     z = z.T
             if slices is not None:
                 z = _slice_nd_plane(z, slices)
-            if _is_wcs_transform(transform):
+            if curv_x2d is not None and curv_y2d is not None:
+                is_curvilinear = True
+                x_edges = curv_x2d
+                y_edges = curv_y2d
+            elif _is_wcs_transform(transform):
                 px_1d, py_1d, z = _reproject_wcs_2d_grid(
                     self, x_coord_arr, y_coord_arr, z, transform
                 )
@@ -1032,34 +1097,77 @@ class _Axes2DMixin:
                 dtype=np.float64,
             )
             if transpose:
+                if x_raw.ndim == 2 and y_raw.ndim == 2 and x_raw.shape == y_raw.shape:
+                    x_raw = x_raw.T
+                    y_raw = y_raw.T
                 z = z.T
             if slices is not None:
                 z = _slice_nd_plane(z, slices)
             nrows, ncols = z.shape
-            x_1d = x_raw[0, :] if x_raw.ndim == 2 else x_raw
-            y_1d = y_raw[:, 0] if y_raw.ndim == 2 else y_raw
-            if _is_wcs_transform(transform):
-                px_1d, py_1d, z = _reproject_wcs_2d_grid(self, x_1d, y_1d, z, transform)
-                x_edges = _centers_to_edges(px_1d)
-                y_edges = _centers_to_edges(py_1d)
+
+            use_curvilinear_2d = False
+            if x_raw.ndim == 2 and y_raw.ndim == 2 and not _is_wcs_transform(transform):
+                valid_2d_shapes = x_raw.shape == y_raw.shape and x_raw.shape in (
+                    (nrows, ncols),
+                    (nrows + 1, ncols + 1),
+                )
+                if valid_2d_shapes:
+                    is_sep = (
+                        x_raw.shape[0] >= 1
+                        and x_raw.shape[1] >= 1
+                        and bool(
+                            np.allclose(
+                                x_raw,
+                                x_raw[0:1, :],
+                                rtol=0.0,
+                                atol=1e-12,
+                                equal_nan=True,
+                            )
+                        )
+                        and bool(
+                            np.allclose(
+                                y_raw,
+                                y_raw[:, 0:1],
+                                rtol=0.0,
+                                atol=1e-12,
+                                equal_nan=True,
+                            )
+                        )
+                    )
+                    if not is_sep:
+                        use_curvilinear_2d = True
+
+            if use_curvilinear_2d:
+                is_curvilinear = True
+                x_edges = x_raw
+                y_edges = y_raw
             else:
-                if autoformat:
-                    self._maybe_auto_reverse(x_arr=x_1d, y_arr=y_1d)
-                if globe:
-                    x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
-                    nrows, ncols = z.shape
-                x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
-                y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
-                # Keep QuadMesh edges ascending for Rust while preserving data alignment
-                if x_edges.size >= 2 and float(x_edges[0]) > float(x_edges[-1]):
-                    x_edges = x_edges[::-1].copy()
-                    z = z[:, ::-1].copy()
-                if y_edges.size >= 2 and float(y_edges[0]) > float(y_edges[-1]):
-                    y_edges = y_edges[::-1].copy()
-                    z = z[::-1, :].copy()
-                if globe:
-                    x_edges = np.clip(x_edges, -180.0, 180.0)
-                    y_edges = np.clip(y_edges, -90.0, 90.0)
+                x_1d = x_raw[0, :] if x_raw.ndim == 2 else x_raw
+                y_1d = y_raw[:, 0] if y_raw.ndim == 2 else y_raw
+                if _is_wcs_transform(transform):
+                    px_1d, py_1d, z = _reproject_wcs_2d_grid(
+                        self, x_1d, y_1d, z, transform
+                    )
+                    x_edges = _centers_to_edges(px_1d)
+                    y_edges = _centers_to_edges(py_1d)
+                else:
+                    if autoformat:
+                        self._maybe_auto_reverse(x_arr=x_1d, y_arr=y_1d)
+                    if globe:
+                        x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
+                        nrows, ncols = z.shape
+                    x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
+                    y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
+                    # Keep QuadMesh edges ascending for Rust while preserving data alignment
+                    if x_edges.size >= 2 and float(x_edges[0]) > float(x_edges[-1]):
+                        x_edges = x_edges[::-1].copy()
+                        z = z[:, ::-1].copy()
+                    if y_edges.size >= 2 and float(y_edges[0]) > float(y_edges[-1]):
+                        y_edges = y_edges[::-1].copy()
+                        z = z[::-1, :].copy()
+                    if globe:
+                        x_edges = np.clip(x_edges, -180.0, 180.0)
+                        y_edges = np.clip(y_edges, -90.0, 90.0)
         else:
             raise TypeError("pcolormesh() expects (Z,) or (X, Y, Z)")
 
@@ -1067,18 +1175,44 @@ class _Axes2DMixin:
         z_for_style = z
         eff_inbounds = bool(inbounds) if inbounds is not None else False
         if eff_inbounds and (self._user_xlim or self._user_ylim):
-            xc = 0.5 * (x_edges[:-1] + x_edges[1:])
-            yc = 0.5 * (y_edges[:-1] + y_edges[1:])
-            xmask = np.ones(xc.size, dtype=bool)
-            ymask = np.ones(yc.size, dtype=bool)
-            if self._user_xlim:
-                xlo, xhi = self.get_xlim()
-                xmask = (xc >= min(xlo, xhi)) & (xc <= max(xlo, xhi))
-            if self._user_ylim:
-                ylo, yhi = self.get_ylim()
-                ymask = (yc >= min(ylo, yhi)) & (yc <= max(ylo, yhi))
-            if np.any(xmask) and np.any(ymask):
-                z_for_style = z[np.ix_(ymask, xmask)]
+            if is_curvilinear:
+                if x_edges.shape == z.shape:
+                    xc2, yc2 = x_edges, y_edges
+                else:
+                    xc2 = 0.25 * (
+                        x_edges[:-1, :-1]
+                        + x_edges[:-1, 1:]
+                        + x_edges[1:, :-1]
+                        + x_edges[1:, 1:]
+                    )
+                    yc2 = 0.25 * (
+                        y_edges[:-1, :-1]
+                        + y_edges[:-1, 1:]
+                        + y_edges[1:, :-1]
+                        + y_edges[1:, 1:]
+                    )
+                mask2 = np.ones(z.shape, dtype=bool)
+                if self._user_xlim:
+                    xlo, xhi = self.get_xlim()
+                    mask2 &= (xc2 >= min(xlo, xhi)) & (xc2 <= max(xlo, xhi))
+                if self._user_ylim:
+                    ylo, yhi = self.get_ylim()
+                    mask2 &= (yc2 >= min(ylo, yhi)) & (yc2 <= max(ylo, yhi))
+                if np.any(mask2):
+                    z_for_style = z[mask2]
+            else:
+                xc = 0.5 * (x_edges[:-1] + x_edges[1:])
+                yc = 0.5 * (y_edges[:-1] + y_edges[1:])
+                xmask = np.ones(xc.size, dtype=bool)
+                ymask = np.ones(yc.size, dtype=bool)
+                if self._user_xlim:
+                    xlo, xhi = self.get_xlim()
+                    xmask = (xc >= min(xlo, xhi)) & (xc <= max(xlo, xhi))
+                if self._user_ylim:
+                    ylo, yhi = self.get_ylim()
+                    ymask = (yc >= min(ylo, yhi)) & (yc <= max(ylo, yhi))
+                if np.any(xmask) and np.any(ymask):
+                    z_for_style = z[np.ix_(ymask, xmask)]
 
         mappable = self._resolve_2d_style(
             z_for_style,
@@ -1157,7 +1291,7 @@ class _Axes2DMixin:
             zorder=zorder,
         )
         self.collections.append(mappable)
-        if labels:
+        if labels and not is_curvilinear:
             x_centers = 0.5 * (x_edges[:-1] + x_edges[1:])
             y_centers = 0.5 * (y_edges[:-1] + y_edges[1:])
             self._annotate_2d_cells(

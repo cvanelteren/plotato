@@ -230,14 +230,18 @@ pub(super) fn render_geo_series(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
-            if *nrows == 0
-                || *ncols == 0
-                || x_edges.len() != *ncols + 1
-                || y_edges.len() != *nrows + 1
-                || z.len() != *nrows * *ncols
-            {
+            if *nrows == 0 || *ncols == 0 || z.len() != *nrows * *ncols {
+                return Ok(());
+            }
+            let nc1 = *ncols + 1;
+            let nr1 = *nrows + 1;
+            let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+            let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+            if !is_1d && !is_2d {
                 return Ok(());
             }
             let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
@@ -245,51 +249,166 @@ pub(super) fn render_geo_series(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let a_mul = alpha.clamp(0.0, 1.0);
-            let strips =
-                plotato_geo::prepare_geo_quadmesh_strips(x_edges, *ncols, projection, center_lon);
+            if a_mul <= 0.0 {
+                return Ok(());
+            }
+            let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.45);
+            let edge_opt = edgecolor
+                .filter(|c| c.a > 0.0 && eff_lw > 0.0)
+                .map(|c| (c.with_alpha(c.a * a_mul), eff_lw));
 
             let mut batcher = ColorPathBatcher::with_capacity(256);
-            for r in 0..*nrows {
-                let lat0 = y_edges[r];
-                let lat1 = y_edges[r + 1];
-                for strip in &strips {
-                    let val = z[r * *ncols + strip.src_col];
-                    if !val.is_finite() {
-                        continue;
+            let mut push_cell = |val: f64, [p0, p1, p2, p3]: [[f64; 2]; 4]| {
+                let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
+                    mapper.map_point(p0[0], p0[1]),
+                    mapper.map_point(p1[0], p1[1]),
+                    mapper.map_point(p2[0], p2[1]),
+                    mapper.map_point(p3[0], p3[1]),
+                ) else {
+                    return;
+                };
+                let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                let fill = col.with_alpha(col.a * a_mul);
+                if fill.a <= 0.0 {
+                    return;
+                }
+                push_polygon_to_builder(batcher.bucket_mut(fill), &[m0, m1, m2, m3]);
+            };
+
+            if is_1d {
+                let strips = plotato_geo::prepare_geo_quadmesh_strips(
+                    x_edges, *ncols, projection, center_lon,
+                );
+                for r in 0..*nrows {
+                    let lat0 = y_edges[r];
+                    let lat1 = y_edges[r + 1];
+                    for strip in &strips {
+                        let val = z[r * *ncols + strip.src_col];
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
+                            project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
+                            project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
+                            project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
+                            project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
+                        ) else {
+                            continue;
+                        };
+                        let min_px = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
+                        let max_px = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
+                        let min_py = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
+                        let max_py = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
+                        if max_px - min_px > jump_thresh || max_py - min_py > jump_thresh_y {
+                            continue;
+                        }
+                        push_cell(val, [p0, p1, p2, p3]);
                     }
-                    let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                        project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
-                        project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
-                        project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
-                        project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
-                    ) else {
-                        continue;
-                    };
-                    if is_wrap_jump(p0, p1)
-                        || is_wrap_jump(p1, p2)
-                        || is_wrap_jump(p2, p3)
-                        || is_wrap_jump(p3, p0)
-                    {
-                        continue;
+                }
+            } else {
+                let corner_ll = |r: usize, c: usize| -> (f64, f64) {
+                    let idx = r * nc1 + c;
+                    (x_edges[idx], y_edges[idx])
+                };
+                for r in 0..*nrows {
+                    for c in 0..*ncols {
+                        let val = z[r * *ncols + c];
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let corners = [
+                            corner_ll(r, c),
+                            corner_ll(r, c + 1),
+                            corner_ll(r + 1, c + 1),
+                            corner_ll(r + 1, c),
+                        ];
+                        let Some(quad) = plotato_geo::project_curvilinear_quad(
+                            corners,
+                            projection,
+                            center_lon,
+                            jump_thresh,
+                            jump_thresh_y,
+                        ) else {
+                            continue;
+                        };
+                        push_cell(val, quad);
                     }
-                    let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
-                        mapper.map_point(p0[0], p0[1]),
-                        mapper.map_point(p1[0], p1[1]),
-                        mapper.map_point(p2[0], p2[1]),
-                        mapper.map_point(p3[0], p3[1]),
-                    ) else {
-                        continue;
-                    };
-                    let col = cmap.sample(color_norm.normalize(val, lo, hi));
-                    let fill = col.with_alpha(col.a * a_mul);
-                    if fill.a <= 0.0 {
-                        continue;
-                    }
-                    push_polygon_to_builder(batcher.bucket_mut(fill), &[m0, m1, m2, m3]);
                 }
             }
-            let seam_sw = (a_mul >= 0.99).then_some(0.2);
-            batcher.flush_fill_stroke(surface, None, seam_sw);
+            let seam_sw = (edge_opt.is_none() && a_mul >= 0.99).then_some(0.2);
+            batcher.flush_fill_stroke(surface, edge_opt, seam_sw);
+        }
+
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            if values.is_empty()
+                || cell_offsets.len() != values.len() + 1
+                || lons.len() != lats.len()
+            {
+                return Ok(());
+            }
+            let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(values);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let a_mul = alpha.clamp(0.0, 1.0);
+            if a_mul <= 0.0 {
+                return Ok(());
+            }
+            let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+            let edge_opt = edgecolor
+                .filter(|c| c.a > 0.0 && eff_lw > 0.0)
+                .map(|c| (c.with_alpha(c.a * a_mul), eff_lw));
+
+            let mut batcher = ColorPathBatcher::with_capacity(256);
+            for (ci, &val) in values.iter().enumerate() {
+                if !val.is_finite() {
+                    continue;
+                }
+                let start = cell_offsets[ci];
+                let end = cell_offsets[ci + 1];
+                if end < start + 3 || end > lons.len() {
+                    continue;
+                }
+                let rings = plotato_geo::project_spherical_cell(
+                    &lons[start..end],
+                    &lats[start..end],
+                    projection,
+                    center_lon,
+                    jump_thresh,
+                    jump_thresh_y,
+                );
+                if rings.is_empty() {
+                    continue;
+                }
+                let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                let fill = col.with_alpha(col.a * a_mul);
+                if fill.a <= 0.0 {
+                    continue;
+                }
+                for ring in rings {
+                    let mapped: Vec<[f64; 2]> = ring
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        push_polygon_to_builder(batcher.bucket_mut(fill), &mapped);
+                    }
+                }
+            }
+            let seam_sw = (edge_opt.is_none() && a_mul >= 0.99).then_some(0.2);
+            batcher.flush_fill_stroke(surface, edge_opt, seam_sw);
         }
 
         SeriesSpec::Contour {

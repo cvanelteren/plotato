@@ -704,6 +704,11 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 x_acc.push_slice_non_bar(x_edges);
                 y_acc.push_slice_non_bar(y_edges);
             }
+            SeriesSpec::GeoMesh { lons, lats, .. } => {
+                has_tight_series = true;
+                x_acc.push_slice_non_bar(lons);
+                y_acc.push_slice_non_bar(lats);
+            }
             SeriesSpec::Contour { x, y, .. } => {
                 has_tight_series = true;
                 x_acc.push_slice_non_bar(x);

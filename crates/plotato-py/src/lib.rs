@@ -310,6 +310,80 @@ fn split_antimeridian_polyline_rs(
 }
 
 #[pyfunction]
+#[pyo3(signature = (nside, lon_deg, lat_deg, nest = false))]
+fn healpix_ang2pix(nside: u32, lon_deg: f64, lat_deg: f64, nest: bool) -> PyResult<u64> {
+    let order = if nest {
+        plotato_geo::HealpixOrder::Nested
+    } else {
+        plotato_geo::HealpixOrder::Ring
+    };
+    plotato_geo::ang2pix(nside, lon_deg, lat_deg, order).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid HEALPix parameters: nside={nside}, lon={lon_deg}, lat={lat_deg}"
+        ))
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature = (nside, ipix, nest = false))]
+fn healpix_pix2ang(nside: u32, ipix: u64, nest: bool) -> PyResult<(f64, f64)> {
+    let order = if nest {
+        plotato_geo::HealpixOrder::Nested
+    } else {
+        plotato_geo::HealpixOrder::Ring
+    };
+    plotato_geo::pix2ang(nside, ipix, order).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid HEALPix pixel: nside={nside}, ipix={ipix}"
+        ))
+    })
+}
+
+#[pyfunction]
+fn healpix_ring2nest(nside: u32, ipix: u64) -> PyResult<u64> {
+    plotato_geo::ring2nest(nside, ipix).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid HEALPix ring pixel: nside={nside}, ipix={ipix}"
+        ))
+    })
+}
+
+#[pyfunction]
+fn healpix_nest2ring(nside: u32, ipix: u64) -> PyResult<u64> {
+    plotato_geo::nest2ring(nside, ipix).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid HEALPix nested pixel: nside={nside}, ipix={ipix}"
+        ))
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature = (nside, ipix, nest = false, step = 1))]
+fn healpix_boundaries(nside: u32, ipix: u64, nest: bool, step: usize) -> PyResult<Vec<(f64, f64)>> {
+    let order = if nest {
+        plotato_geo::HealpixOrder::Nested
+    } else {
+        plotato_geo::HealpixOrder::Ring
+    };
+    plotato_geo::pix_boundaries(nside, ipix, order, step).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "invalid HEALPix boundary request: nside={nside}, ipix={ipix}"
+        ))
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature = (center_lon, center_lat, radius_km, rotation_deg = 0.0))]
+fn h3_hex_ring(
+    center_lon: f64,
+    center_lat: f64,
+    radius_km: f64,
+    rotation_deg: f64,
+) -> Vec<(f64, f64)> {
+    plotato_geo::h3_hex_ring(center_lon, center_lat, radius_km, rotation_deg)
+}
+
+#[pyfunction]
 fn parse_input_crs(crs_str: &str) -> Option<String> {
     plotato_geo::InputCrs::parse(crs_str).map(|c| c.canonical_name())
 }
@@ -919,6 +993,12 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(add_cyclic_2d_rs, m)?)?;
     m.add_function(wrap_pyfunction!(split_antimeridian_polygon_rs, m)?)?;
     m.add_function(wrap_pyfunction!(split_antimeridian_polyline_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_ang2pix, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_pix2ang, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_ring2nest, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_nest2ring, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_boundaries, m)?)?;
+    m.add_function(wrap_pyfunction!(h3_hex_ring, m)?)?;
     m.add_function(wrap_pyfunction!(parse_input_crs, m)?)?;
     m.add_function(wrap_pyfunction!(reproject_coords_to_wgs84, m)?)?;
     m.add_function(wrap_pyfunction!(reproject_coords_from_wgs84, m)?)?;

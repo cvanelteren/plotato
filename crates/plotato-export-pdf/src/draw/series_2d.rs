@@ -984,12 +984,14 @@ pub(super) fn render_series_2d(
             linewidth,
             ..
         } => {
-            if *nrows == 0
-                || *ncols == 0
-                || x_edges.len() != *ncols + 1
-                || y_edges.len() != *nrows + 1
-                || z.len() != *nrows * *ncols
-            {
+            if *nrows == 0 || *ncols == 0 || z.len() != *nrows * *ncols {
+                return Ok(());
+            }
+            let nc1 = *ncols + 1;
+            let nr1 = *nrows + 1;
+            let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
+            let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+            if !is_1d && !is_2d {
                 return Ok(());
             }
             let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
@@ -1000,63 +1002,152 @@ pub(super) fn render_series_2d(
             let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
             let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
-            let mut batcher = ColorPathBatcher::with_capacity(256);
-            let mut edge_pb = active_ec.map(|_| PathBuilder::new());
-            let mapped_x: Vec<Option<f64>> = x_edges.iter().map(|&v| mapper.map_x(v)).collect();
-            let mapped_y: Vec<Option<f64>> = y_edges.iter().map(|&v| mapper.map_y(v)).collect();
-
-            for r in 0..*nrows {
-                let (Some(cy0), Some(cy1)) = (mapped_y[r], mapped_y[r + 1]) else {
-                    continue;
-                };
-                let ry = cy0.min(cy1);
-                let rh = (cy1 - cy0).abs();
-                if rh <= 0.0 {
-                    continue;
-                }
-                for c in 0..*ncols {
-                    let val = z[r * *ncols + c];
-                    if !val.is_finite() {
-                        continue;
+            if is_2d {
+                let mut batcher = ColorPathBatcher::with_capacity(256);
+                let edge_opt = active_ec.map(|ec| (ec.with_alpha(ec.a * a_mul), eff_lw));
+                for r in 0..*nrows {
+                    let r0 = r * nc1;
+                    let r1 = (r + 1) * nc1;
+                    for c in 0..*ncols {
+                        let val = z[r * *ncols + c];
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
+                            mapper.map_point(x_edges[r0 + c], y_edges[r0 + c]),
+                            mapper.map_point(x_edges[r0 + c + 1], y_edges[r0 + c + 1]),
+                            mapper.map_point(x_edges[r1 + c + 1], y_edges[r1 + c + 1]),
+                            mapper.map_point(x_edges[r1 + c], y_edges[r1 + c]),
+                        ) else {
+                            continue;
+                        };
+                        let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                        let fill = col.with_alpha(col.a * a_mul);
+                        if fill.a <= 0.0 {
+                            continue;
+                        }
+                        push_polygon_to_builder(batcher.bucket_mut(fill), &[m0, m1, m2, m3]);
                     }
-                    let (Some(cx0), Some(cx1)) = (mapped_x[c], mapped_x[c + 1]) else {
+                }
+                let seam_sw = (edge_opt.is_none() && a_mul >= 0.99).then_some(0.2);
+                batcher.flush_fill_stroke(surface, edge_opt, seam_sw);
+            } else {
+                let mut batcher = ColorPathBatcher::with_capacity(256);
+                let mut edge_pb = active_ec.map(|_| PathBuilder::new());
+                let mapped_x: Vec<Option<f64>> = x_edges.iter().map(|&v| mapper.map_x(v)).collect();
+                let mapped_y: Vec<Option<f64>> = y_edges.iter().map(|&v| mapper.map_y(v)).collect();
+
+                for r in 0..*nrows {
+                    let (Some(cy0), Some(cy1)) = (mapped_y[r], mapped_y[r + 1]) else {
                         continue;
                     };
-                    let rx = cx0.min(cx1);
-                    let rw = (cx1 - cx0).abs();
-                    if rw <= 0.0 {
+                    let ry = cy0.min(cy1);
+                    let rh = (cy1 - cy0).abs();
+                    if rh <= 0.0 {
                         continue;
                     }
-                    let col = cmap.sample(color_norm.normalize(val, lo, hi));
-                    let fill = col.with_alpha(col.a * a_mul);
-                    if fill.a <= 0.0 {
-                        continue;
-                    }
-                    if let Some(kr) = krect(Rect::new(rx, ry, rw + 0.12, rh + 0.12)) {
-                        batcher.bucket_mut(fill).push_rect(kr);
-                    }
-                    if let Some(pb) = edge_pb.as_mut()
-                        && let Some(kr) = krect(Rect::new(rx, ry, rw, rh))
-                    {
-                        pb.push_rect(kr);
+                    for c in 0..*ncols {
+                        let val = z[r * *ncols + c];
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let (Some(cx0), Some(cx1)) = (mapped_x[c], mapped_x[c + 1]) else {
+                            continue;
+                        };
+                        let rx = cx0.min(cx1);
+                        let rw = (cx1 - cx0).abs();
+                        if rw <= 0.0 {
+                            continue;
+                        }
+                        let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                        let fill = col.with_alpha(col.a * a_mul);
+                        if fill.a <= 0.0 {
+                            continue;
+                        }
+                        if let Some(kr) = krect(Rect::new(rx, ry, rw + 0.12, rh + 0.12)) {
+                            batcher.bucket_mut(fill).push_rect(kr);
+                        }
+                        if let Some(pb) = edge_pb.as_mut()
+                            && let Some(kr) = krect(Rect::new(rx, ry, rw, rh))
+                        {
+                            pb.push_rect(kr);
+                        }
                     }
                 }
+                batcher.flush_fill_stroke(surface, None, None);
+                if let (Some(ec), Some(pb)) = (active_ec, edge_pb)
+                    && let Some(path) = pb.finish()
+                    && let Some(stroke) = make_stroke(
+                        ec.with_alpha(ec.a * a_mul),
+                        eff_lw,
+                        &[],
+                        LineCap::Butt,
+                        LineJoin::Miter,
+                    )
+                {
+                    surface.set_fill(None);
+                    surface.set_stroke(Some(stroke));
+                    surface.draw_path(&path);
+                }
             }
-            batcher.flush_fill_stroke(surface, None, None);
-            if let (Some(ec), Some(pb)) = (active_ec, edge_pb)
-                && let Some(path) = pb.finish()
-                && let Some(stroke) = make_stroke(
-                    ec.with_alpha(ec.a * a_mul),
-                    eff_lw,
-                    &[],
-                    LineCap::Butt,
-                    LineJoin::Miter,
-                )
+        }
+
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            if values.is_empty()
+                || cell_offsets.len() != values.len() + 1
+                || lons.len() != lats.len()
             {
-                surface.set_fill(None);
-                surface.set_stroke(Some(stroke));
-                surface.draw_path(&path);
+                return Ok(());
             }
+            let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(values);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let a_mul = alpha.clamp(0.0, 1.0);
+            if a_mul <= 0.0 {
+                return Ok(());
+            }
+            let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
+            let edge_opt = edgecolor
+                .filter(|c| c.a > 0.0 && eff_lw > 0.0)
+                .map(|c| (c.with_alpha(c.a * a_mul), eff_lw));
+            let mut batcher = ColorPathBatcher::with_capacity(256);
+            for (ci, &val) in values.iter().enumerate() {
+                if !val.is_finite() {
+                    continue;
+                }
+                let start = cell_offsets[ci];
+                let end = cell_offsets[ci + 1];
+                if end < start + 3 || end > lons.len() {
+                    continue;
+                }
+                let mapped: Vec<[f64; 2]> = (start..end)
+                    .filter_map(|i| mapper.map_point(lons[i], lats[i]))
+                    .collect();
+                if mapped.len() < 3 {
+                    continue;
+                }
+                let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                let fill = col.with_alpha(col.a * a_mul);
+                if fill.a <= 0.0 {
+                    continue;
+                }
+                push_polygon_to_builder(batcher.bucket_mut(fill), &mapped);
+            }
+            let seam_sw = (edge_opt.is_none() && a_mul >= 0.99).then_some(0.2);
+            batcher.flush_fill_stroke(surface, edge_opt, seam_sw);
         }
 
         SeriesSpec::Contour {
