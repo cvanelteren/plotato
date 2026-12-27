@@ -1024,6 +1024,25 @@ static SEXP c_plotato_render_png(SEXP s_fig, SEXP s_dpi, SEXP s_cpu) {
     return plotato_r_buffer_to_raw(buf, "failed to render PNG");
 }
 
+static SEXP c_plotato_render_tiff(
+    SEXP s_fig,
+    SEXP s_dpi,
+    SEXP s_compression,
+    SEXP s_alpha,
+    SEXP s_cpu
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    double dpi = Rf_asReal(s_dpi);
+    if (ISNA(dpi) || ISNAN(dpi)) dpi = 0.0;
+    const char *compression = plotato_r_opt_string(s_compression);
+    bool include_alpha = Rf_asLogical(s_alpha) == TRUE;
+    bool use_cpu = Rf_asLogical(s_cpu) == TRUE;
+    PlotatoBuffer buf = use_cpu
+        ? plotato_render_tiff_cpu(fig, dpi, compression, include_alpha)
+        : plotato_render_tiff(fig, dpi, compression, include_alpha);
+    return plotato_r_buffer_to_raw(buf, "failed to render TIFF");
+}
+
 static SEXP c_plotato_render_html(SEXP s_fig, SEXP s_embed) {
     PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
     bool embed = Rf_asLogical(s_embed) == TRUE;
@@ -1082,6 +1101,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"plotato_render_svg", (DL_FUNC) &c_plotato_render_svg, 1},
     {"plotato_render_pdf", (DL_FUNC) &c_plotato_render_pdf, 1},
     {"plotato_render_png", (DL_FUNC) &c_plotato_render_png, 3},
+    {"plotato_render_tiff", (DL_FUNC) &c_plotato_render_tiff, 5},
     {"plotato_render_html", (DL_FUNC) &c_plotato_render_html, 2},
     {"plotato_geo_projection_names", (DL_FUNC) &c_plotato_geo_projection_names, 0},
     {"plotato_format_chem_formula", (DL_FUNC) &c_plotato_format_chem_formula, 1},
