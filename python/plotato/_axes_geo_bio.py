@@ -73,8 +73,35 @@ class _AxesGeoBioMixin:
             pass
         return ("", None, None)
 
-    def coastlines(self, resolution: str = "110m", **kwargs: Any) -> Axes:
-        """Draw geographic coastlines (Cartopy-compatible alias for `ax.format(coast=True)`)."""
+    def coastlines(
+        self,
+        resolution: str = "110m",
+        *,
+        cache_dir: Any = None,
+        color: Any = None,
+        linewidth: float = 0.55,
+        download: bool = False,
+        **kwargs: Any,
+    ) -> Axes:
+        """Draw geographic coastlines using bundled 110m or cached 50m/10m Natural Earth data."""
+        res_norm = str(resolution).strip().lower()
+        if res_norm in ("50m", "50", "medium", "10m", "10", "high", "fine"):
+            from . import geo_io as _geo_io
+
+            info = _geo_io.load_natural_earth(
+                "coastlines",
+                resolution=resolution,
+                cache_dir=cache_dir,
+                download=bool(download),
+            )
+            if info.get("from_cache") and info.get("lines"):
+                col = _coerce_single_color(color) or "#334155"
+                for line in info["lines"]:
+                    if len(line) >= 2:
+                        xs = [float(p[0]) for p in line]
+                        ys = [float(p[1]) for p in line]
+                        self.plot(xs, ys, color=col, linewidth=float(linewidth))
+                return self
         self.format(coast=True)
         return self
 
@@ -135,6 +162,444 @@ class _AxesGeoBioMixin:
         if not self._is_geo_projection():
             self._handle.set_axes_geo(self._id, "plate_carree")
         return self.streamplot(*args, **kwargs)
+
+    def bivariate_choropleth(
+        self,
+        geometries: Any,
+        x_values: Any = None,
+        y_values: Any = None,
+        *,
+        n_bins: int = 3,
+        palette: str = "stevens_blue_pink",
+        custom_colors: Sequence[Sequence[str]] | None = None,
+        binning: str = "quantile",
+        x_breaks: Sequence[float] | None = None,
+        y_breaks: Sequence[float] | None = None,
+        country: bool = False,
+        resolution: str = "110m",
+        cache_dir: Any = None,
+        edgecolor: Any = None,
+        edgewidth: float | None = None,
+        alpha: float | None = None,
+        missing_color: Any = None,
+        missing_alpha: float | None = None,
+        legend: bool = True,
+        legend_shape: str = "diamond",
+        legend_bounds: Sequence[float] | None = None,
+        legend_loc: str = "lower left",
+        legend_size: float = 0.26,
+        x_label: str = "X",
+        y_label: str = "Y",
+        legend_fontsize: float | None = None,
+        legend_bg_color: Any = None,
+        zorder: int | None = None,
+    ) -> dict[str, Any]:
+        """Draw a 3x3 or 4x4 bivariate choropleth map with an automatic diamond or square 2D legend.
+
+        Supports Natural Earth country codes (with `country=True`), GeoJSON, TopoJSON,
+        GeoParquet, Shapefiles, GeoDataFrames, and raw polygon rings.
+
+        Parameters
+        ----------
+        geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon rings
+            Country-to-(x, y) mapping or code sequence (when `country=True`),
+            GeoJSON/TopoJSON/GeoParquet/Shapefile path or string, or polygon rings.
+        x_values, y_values : array-like or str, optional
+            Numeric arrays per feature, or feature property/column names when
+            `geometries` is a vector dataset.
+        n_bins : int, default 3
+            Grid dimension along each axis (3 for 3x3, 4 for 4x4; valid range 2..5).
+        palette : str, default "stevens_blue_pink"
+            Built-in bivariate palette: "stevens_blue_pink", "joshua_teal_purple",
+            "brown_teal", or "custom" (paired with `custom_colors`).
+        binning : {"quantile", "equal", "manual"}, default "quantile"
+            2D binning strategy along X and Y.
+        legend : bool, default True
+            Attach an automatic 2D inset legend with directional axis arrows and labels.
+        legend_shape : {"diamond", "square"}, default "diamond"
+            Draw the 2D legend rotated 45 degrees as a diamond or upright as a square.
+
+        Returns
+        -------
+        dict
+            Dictionary with `n_bins`, `x_edges`, `y_edges`, `bins`, and `palette`.
+        """
+        import os
+
+        from . import geo_io as _geo_io
+
+        eff_custom = (
+            [[str(c) for c in row] for row in custom_colors]
+            if custom_colors is not None
+            else None
+        )
+        eff_x_breaks = [float(v) for v in x_breaks] if x_breaks is not None else None
+        eff_y_breaks = [float(v) for v in y_breaks] if y_breaks is not None else None
+        eff_bounds = (
+            [float(v) for v in legend_bounds] if legend_bounds is not None else None
+        )
+        if eff_bounds is not None and len(eff_bounds) != 4:
+            raise ValueError(
+                f"legend_bounds must have 4 elements [x, y, w, h], got {len(eff_bounds)}"
+            )
+
+        common_kw: dict[str, Any] = {
+            "n_bins": int(n_bins),
+            "palette": str(palette),
+            "custom_colors": eff_custom,
+            "binning": str(binning),
+            "x_breaks": eff_x_breaks,
+            "y_breaks": eff_y_breaks,
+            "edgecolor": _coerce_single_color(edgecolor),
+            "edgewidth": float(edgewidth) if edgewidth is not None else None,
+            "alpha": float(alpha) if alpha is not None else None,
+            "missing_color": _coerce_single_color(missing_color),
+            "missing_alpha": float(missing_alpha)
+            if missing_alpha is not None
+            else None,
+            "show_legend": bool(legend),
+            "legend_shape": str(legend_shape),
+            "legend_bounds": eff_bounds,
+            "legend_loc": str(legend_loc),
+            "legend_size": float(legend_size),
+            "x_label": str(x_label),
+            "y_label": str(y_label),
+            "legend_fontsize": float(legend_fontsize)
+            if legend_fontsize is not None
+            else None,
+            "legend_bg_color": _coerce_single_color(legend_bg_color),
+            "zorder": int(zorder) if zorder is not None else None,
+        }
+
+        if country:
+            if isinstance(geometries, Mapping):
+                codes = [str(k) for k in geometries.keys()]
+                xs_c = [float(v[0]) for v in geometries.values()]
+                ys_c = [float(v[1]) for v in geometries.values()]
+            else:
+                codes = [str(k) for k in geometries]
+                xs_c = [
+                    float(v) for v in np.asarray(x_values, dtype=np.float64).ravel()
+                ]
+                ys_c = [
+                    float(v) for v in np.asarray(y_values, dtype=np.float64).ravel()
+                ]
+            res = self._handle.add_country_bivariate_choropleth(
+                self._id,
+                codes,
+                xs_c,
+                ys_c,
+                resolution=str(resolution),
+                cache_dir=os.fspath(cache_dir) if cache_dir is not None else None,
+                **common_kw,
+            )
+            return dict(res)
+
+        # Vector file / GeoJSON / TopoJSON / GeoParquet / __geo_interface__ with property names
+        if isinstance(x_values, str) and isinstance(y_values, str):
+            if isinstance(geometries, str) and geometries.lstrip().startswith("{"):
+                geo_text = geometries
+            else:
+                fc = _geo_io.load_geo_vector(geometries)
+                geo_text = json.dumps(fc)
+            res = self._handle.add_geojson_bivariate_choropleth(
+                self._id,
+                geo_text,
+                x_values,
+                y_values,
+                **common_kw,
+            )
+            return dict(res)
+
+        # Arbitrary vector features or raw polygon rings with explicit x_values & y_values arrays
+        from ._extra_bio_geo import _extract_geo_rings
+
+        if (
+            isinstance(geometries, (str, os.PathLike))
+            or hasattr(geometries, "__geo_interface__")
+            or (isinstance(geometries, Mapping) and "type" in geometries)
+        ):
+            fc = _geo_io.load_geo_vector(geometries)
+            geom_list = [f.get("geometry") for f in fc.get("features", [])]
+        else:
+            geom_list = list(geometries)
+
+        rings_per_feat: list[list[list[tuple[float, float]]]] = []
+        for g in geom_list:
+            arr_rings = _extract_geo_rings(g)
+            rings_per_feat.append(
+                [
+                    [(float(p[0]), float(p[1])) for p in r[:, :2]]
+                    for r in arr_rings
+                    if r.ndim == 2 and r.shape[0] >= 3 and r.shape[1] >= 2
+                ]
+            )
+        xs_arr = [float(v) for v in np.asarray(x_values, dtype=np.float64).ravel()]
+        ys_arr = [float(v) for v in np.asarray(y_values, dtype=np.float64).ravel()]
+        res = self._handle.add_rings_bivariate_choropleth(
+            self._id,
+            rings_per_feat,
+            xs_arr,
+            ys_arr,
+            **common_kw,
+        )
+        return dict(res)
+
+    def cartogram(
+        self,
+        geometries: Any,
+        values: Any = None,
+        *,
+        kind: str = "dorling",
+        color_values: Any = None,
+        labels: Any = None,
+        country: bool = False,
+        resolution: str = "110m",
+        cache_dir: Any = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        edgecolor: Any = None,
+        edgewidth: float | None = None,
+        alpha: float | None = None,
+        max_iter: int = 450,
+        padding: float = 0.0,
+        area_scale: float = 0.24,
+        show_background: bool = True,
+        show_labels: bool = False,
+        label_fontsize: float = 7.0,
+        grid_size: int = 48,
+        diffusion_passes: int = 3,
+        colorbar: bool | str = False,
+        colorbar_kw: Mapping[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+    ) -> dict[str, Any]:
+        """Draw a pure-Rust Dorling (non-overlapping circle) or Contiguous area cartogram.
+
+        Parameters
+        ----------
+        geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon rings
+            Country mapping/codes (with `country=True`), GeoJSON/TopoJSON/GeoParquet/Shapefile,
+            or raw polygon rings.
+        values : array-like or str, optional
+            Positive area-proportional values per region (or property name for vector inputs).
+        kind : {"dorling", "contiguous"}, default "dorling"
+            "dorling" computes a force-directed non-overlapping circle cartogram;
+            "contiguous" computes a Gastner-Newman 2D diffusion density-equalizing cartogram.
+        color_values : array-like, Mapping, or str, optional
+            Optional second variable controlling fill color (defaults to `values`).
+        cmap : str or Colormap, default "Viridis"
+            Colormap applied to circles or deformed polygons.
+
+        Returns
+        -------
+        dict
+            Dictionary with `kind`, `mappable`, `vmin`, `vmax`, `circles`, `max_overlap`,
+            `initial_area_error`, `final_area_error`, `deformed_areas`, and `target_areas`.
+        """
+        import os
+
+        from . import geo_io as _geo_io
+
+        cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+        cmap_name = cm.to_plotato_name()
+
+        common_kw: dict[str, Any] = {
+            "kind": str(kind),
+            "colormap": cmap_name,
+            "vmin": float(vmin) if vmin is not None else None,
+            "vmax": float(vmax) if vmax is not None else None,
+            "edgecolor": _coerce_single_color(edgecolor),
+            "edgewidth": float(edgewidth) if edgewidth is not None else None,
+            "alpha": float(alpha) if alpha is not None else None,
+            "max_iter": int(max_iter),
+            "padding": float(padding),
+            "area_scale": float(area_scale),
+            "show_background": bool(show_background),
+            "show_labels": bool(show_labels),
+            "label_fontsize": float(label_fontsize),
+            "grid_size": int(grid_size),
+            "diffusion_passes": int(diffusion_passes),
+            "zorder": int(zorder) if zorder is not None else None,
+        }
+
+        if country:
+            if isinstance(geometries, Mapping):
+                codes = [str(k) for k in geometries.keys()]
+                vals = [float(v) for v in geometries.values()]
+            else:
+                codes = [str(k) for k in geometries]
+                vals = [float(v) for v in np.asarray(values, dtype=np.float64).ravel()]
+            col_codes: list[str] | None = None
+            col_vals: list[float] | None = None
+            if isinstance(color_values, Mapping):
+                col_codes = [str(k) for k in color_values.keys()]
+                col_vals = [float(v) for v in color_values.values()]
+            elif color_values is not None:
+                col_codes = list(codes)
+                col_vals = [
+                    float(v) for v in np.asarray(color_values, dtype=np.float64).ravel()
+                ]
+            res = dict(
+                self._handle.add_country_cartogram(
+                    self._id,
+                    codes,
+                    vals,
+                    color_codes=col_codes,
+                    color_values=col_vals,
+                    resolution=str(resolution),
+                    cache_dir=os.fspath(cache_dir) if cache_dir is not None else None,
+                    **common_kw,
+                )
+            )
+        elif isinstance(values, str):
+            if isinstance(geometries, str) and geometries.lstrip().startswith("{"):
+                geo_text = geometries
+            else:
+                fc = _geo_io.load_geo_vector(geometries)
+                geo_text = json.dumps(fc)
+            res = dict(
+                self._handle.add_geojson_cartogram(
+                    self._id,
+                    geo_text,
+                    values,
+                    color_property=str(color_values)
+                    if isinstance(color_values, str)
+                    else None,
+                    label_property=str(labels) if isinstance(labels, str) else None,
+                    **common_kw,
+                )
+            )
+        else:
+            from ._extra_bio_geo import _extract_geo_rings
+
+            if (
+                isinstance(geometries, (str, os.PathLike))
+                or hasattr(geometries, "__geo_interface__")
+                or (isinstance(geometries, Mapping) and "type" in geometries)
+            ):
+                fc = _geo_io.load_geo_vector(geometries)
+                geom_list = [f.get("geometry") for f in fc.get("features", [])]
+            else:
+                geom_list = list(geometries)
+            rings_per_feat: list[list[list[tuple[float, float]]]] = []
+            for g in geom_list:
+                arr_rings = _extract_geo_rings(g)
+                rings_per_feat.append(
+                    [
+                        [(float(p[0]), float(p[1])) for p in r[:, :2]]
+                        for r in arr_rings
+                        if r.ndim == 2 and r.shape[0] >= 3 and r.shape[1] >= 2
+                    ]
+                )
+            vals_arr = [float(v) for v in np.asarray(values, dtype=np.float64).ravel()]
+            cvals_arr = (
+                [float(v) for v in np.asarray(color_values, dtype=np.float64).ravel()]
+                if color_values is not None
+                else None
+            )
+            lbls_arr = [str(s) for s in labels] if labels is not None else None
+            res = dict(
+                self._handle.add_rings_cartogram(
+                    self._id,
+                    rings_per_feat,
+                    vals_arr,
+                    color_values=cvals_arr,
+                    labels=lbls_arr,
+                    **common_kw,
+                )
+            )
+
+        mappable = Mappable(cmap_name, float(res["vmin"]), float(res["vmax"]), self._id)
+        self._last_mappable = mappable
+        res["mappable"] = mappable
+        if colorbar:
+            cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+            if label is not None and "label" not in cb_kw:
+                cb_kw["label"] = label
+            if isinstance(colorbar, str) and "loc" not in cb_kw:
+                cb_kw["loc"] = colorbar
+            self.colorbar(mappable, **cb_kw)
+        return res
+
+    def geo_inset_zoom(
+        self,
+        extent: Sequence[float],
+        bounds: Sequence[float] = (0.04, 0.04, 0.30, 0.28),
+        *,
+        proj: str | None = None,
+        edgecolor: Any = "#d62728",
+        facecolor: Any = None,
+        fill_alpha: float = 0.14,
+        linewidth: float = 1.2,
+        dashed: bool = False,
+        connectors: bool = True,
+        title: str | None = None,
+        copy_parent_layers: bool = True,
+        coast: bool | None = None,
+        borders: bool | None = None,
+        grid: bool | None = None,
+        labels: bool = False,
+    ) -> Axes:
+        """Create a regional geographic inset zoom callout with highlighted ROI box and leader lines.
+
+        Draws a projected ROI bounding polygon on the parent map, creates a zoomed regional
+        Geo inset map at `bounds` (in parent axes-fraction coordinates `[x, y, w, h]`), and
+        connects the ROI to the inset with geodesic/crisp leader lines.
+
+        Parameters
+        ----------
+        extent : sequence of 4 floats
+            Regional zoom extent `(lon_min, lon_max, lat_min, lat_max)` in degrees.
+        bounds : sequence of 4 floats, default (0.04, 0.04, 0.30, 0.28)
+            Inset placement `[x, y, width, height]` in axes-fraction coordinates.
+        proj : str, optional
+            Optional map projection for the inset (defaults to PlateCarree).
+        edgecolor : color-like, default "#d62728"
+            Border color for the ROI box, inset frame, and leader lines.
+        copy_parent_layers : bool, default True
+            Clone parent choropleth polygons and data series into the regional inset.
+
+        Returns
+        -------
+        Axes
+            The newly created regional inset Axes handle for further customization.
+        """
+        ext_vals = [float(v) for v in extent]
+        if len(ext_vals) != 4:
+            raise ValueError(
+                f"geo_inset_zoom extent must be (lon_min, lon_max, lat_min, lat_max), got {extent!r}"
+            )
+        bnd_vals = [float(v) for v in bounds]
+        if len(bnd_vals) != 4:
+            raise ValueError(
+                f"geo_inset_zoom bounds must be (x, y, width, height), got {bounds!r}"
+            )
+        inset_id = self._handle.add_geo_inset_zoom(
+            self._id,
+            ext_vals,
+            bnd_vals,
+            inset_projection=str(proj) if proj is not None else None,
+            edgecolor=_coerce_single_color(edgecolor),
+            facecolor=_coerce_single_color(facecolor),
+            fill_alpha=float(fill_alpha),
+            linewidth=float(linewidth),
+            dashed=bool(dashed),
+            show_connectors=bool(connectors),
+            title=str(title) if title is not None else None,
+            copy_parent_layers=bool(copy_parent_layers),
+            show_coastlines=bool(coast) if coast is not None else None,
+            show_borders=bool(borders) if borders is not None else None,
+            show_graticules=bool(grid) if grid is not None else None,
+            show_labels=bool(labels),
+        )
+        from .axes import Axes as _Axes
+
+        inset_ax = _Axes(self._figure, self._handle, inset_id)
+        inset_ax._is_inset = True
+        self._insets.append(inset_ax)
+        return inset_ax
 
     def fixed_points(
         self,

@@ -9,15 +9,19 @@ pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
 pub mod geojson;
+pub mod geotiff;
 pub mod globe;
 pub mod hillshade;
 pub mod innerborders;
 pub mod lakes;
 pub mod mesh;
+pub mod natural_earth;
 pub mod projections;
 pub mod raster;
+pub mod topojson;
 pub mod vectors;
 pub mod wcs;
+pub mod wkb;
 
 pub use clip::{
     antimeridian_crossing_lat, detect_enclosed_pole, prepare_polygon_for_projection,
@@ -39,6 +43,9 @@ pub use geodesic::{
     tissot_circle,
 };
 pub use geojson::{GeoJsonFeature, parse_geojson_features};
+pub use geotiff::{
+    GeoTiffData, GeoTiffRaster, encode_geotiff_f32_bytes, read_geotiff_bytes, read_geotiff_file,
+};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
 };
@@ -55,6 +62,11 @@ pub use mesh::{
     projected_polygon_area, quad_is_valid_projected, rasterize_healpix_map, ring2nest,
     tri_mesh_to_cells,
 };
+pub use natural_earth::{
+    NaturalEarthCountriesResult, NaturalEarthLayer, NaturalEarthLinesResult,
+    NaturalEarthResolution, default_natural_earth_cache_dir, load_natural_earth_countries,
+    load_natural_earth_lines, natural_earth_cache_path, store_natural_earth_cache,
+};
 pub use projections::{
     GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, format_geo_tick_label,
     geo_tick_labels, geo_tick_labels_with_options, geo_tick_priority, graticule_lines,
@@ -70,6 +82,10 @@ pub use raster::{
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
 };
+pub use topojson::{
+    parse_geo_features_auto, parse_topojson_features, topojson_object_names, topojson_to_geojson,
+    topojson_to_geojson_value,
+};
 pub use vectors::{projection_tangent_basis, transform_vector, transform_vectors};
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,
@@ -77,3 +93,4 @@ pub use wcs::{
     format_angular_length, format_dec_sexagesimal, format_deg_coord, format_ra_sexagesimal,
     transform_celestial_frame,
 };
+pub use wkb::{parse_wkb_batch_to_geojson_collection, parse_wkb_rings, parse_wkb_to_geojson_value};

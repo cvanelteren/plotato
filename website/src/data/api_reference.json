@@ -2,13 +2,13 @@
   "counts": {
     "python_top": 420,
     "python_figure": 72,
-    "python_axes": 308,
+    "python_axes": 311,
     "projections": 10,
-    "python_total": 810,
-    "rust": 404,
+    "python_total": 813,
+    "rust": 409,
     "julia": 171,
     "c_abi": 146,
-    "all": 1531
+    "all": 1539
   },
   "python": {
     "top_level": [
@@ -31465,6 +31465,186 @@
         "icon": "/generated/plot_types/bifurcation.svg"
       },
       {
+        "slug": "ax-bivariate_choropleth",
+        "symbol": "ax.bivariate_choropleth",
+        "name": "bivariate_choropleth",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.bivariate_choropleth(geometries, x_values=None, y_values=None, n_bins=3, palette='stevens_blue_pink', custom_c, ...)",
+        "full_signature": "ax.bivariate_choropleth(geometries, x_values=None, y_values=None, n_bins=3, palette='stevens_blue_pink', custom_colors=None, binning='quantile', x_breaks=None, y_breaks=None, country=False, resolution='110m', cache_dir=None, edgecolor=None, edgewidth=None, alpha=None, missing_color=None, missing_alpha=None, legend=True, legend_shape='diamond', legend_bounds=None, legend_loc='lower left', legend_size=0.26, x_label='X', y_label='Y', legend_fontsize=None, legend_bg_color=None, zorder=None)",
+        "desc": "Draw a 3x3 or 4x4 bivariate choropleth map with an automatic diamond or square 2D legend.",
+        "full_desc": "Draw a 3x3 or 4x4 bivariate choropleth map with an automatic diamond or square 2D legend.\n\nSupports Natural Earth country codes (with `country=True`), GeoJSON, TopoJSON,\nGeoParquet, Shapefiles, GeoDataFrames, and raw polygon rings.",
+        "params": [
+          {
+            "name": "geometries",
+            "type": "Any",
+            "default": "",
+            "desc": "Country-to-(x, y) mapping or code sequence (when `country=True`), GeoJSON/TopoJSON/GeoParquet/Shapefile path or string, or polygon rings."
+          },
+          {
+            "name": "x_values",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "y_values",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "n_bins",
+            "type": "int",
+            "default": "3",
+            "desc": "Grid dimension along each axis (3 for 3x3, 4 for 4x4; valid range 2..5)."
+          },
+          {
+            "name": "palette",
+            "type": "str",
+            "default": "'stevens_blue_pink'",
+            "desc": "Built-in bivariate palette: \"stevens_blue_pink\", \"joshua_teal_purple\", \"brown_teal\", or \"custom\" (paired with `custom_colors`)."
+          },
+          {
+            "name": "custom_colors",
+            "type": "Sequence[Sequence[str]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "binning",
+            "type": "str",
+            "default": "'quantile'",
+            "desc": "2D binning strategy along X and Y."
+          },
+          {
+            "name": "x_breaks",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "y_breaks",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "country",
+            "type": "bool",
+            "default": "False",
+            "desc": "Match geometries against the 177 bundled Natural Earth 110m countries by ISO-A3, ISO-A2, name, or alias when True."
+          },
+          {
+            "name": "resolution",
+            "type": "str",
+            "default": "'110m'",
+            "desc": ""
+          },
+          {
+            "name": "cache_dir",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Outline stroke width in typographic points."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "missing_color",
+            "type": "Any",
+            "default": "None",
+            "desc": "Fill color for features with missing or NaN values (defaults to a theme-aware neutral fill)."
+          },
+          {
+            "name": "missing_alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Fill opacity between 0.0 and 1.0 for features with missing or NaN values."
+          },
+          {
+            "name": "legend",
+            "type": "bool",
+            "default": "True",
+            "desc": "Attach an automatic 2D inset legend with directional axis arrows and labels."
+          },
+          {
+            "name": "legend_shape",
+            "type": "str",
+            "default": "'diamond'",
+            "desc": "Draw the 2D legend rotated 45 degrees as a diamond or upright as a square."
+          },
+          {
+            "name": "legend_bounds",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "legend_loc",
+            "type": "str",
+            "default": "'lower left'",
+            "desc": ""
+          },
+          {
+            "name": "legend_size",
+            "type": "float",
+            "default": "0.26",
+            "desc": ""
+          },
+          {
+            "name": "x_label",
+            "type": "str",
+            "default": "'X'",
+            "desc": ""
+          },
+          {
+            "name": "y_label",
+            "type": "str",
+            "default": "'Y'",
+            "desc": ""
+          },
+          {
+            "name": "legend_fontsize",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "legend_bg_color",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order (higher values draw on top)."
+          }
+        ],
+        "returns": "dict Dictionary with `n_bins`, `x_edges`, `y_edges`, `bins`, and `palette`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.bivariate_choropleth(geometries)\nfig.save(\"bivariate_choropleth.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-bland_altman",
         "symbol": "ax.bland_altman",
         "name": "bland_altman",
@@ -32737,6 +32917,180 @@
         "icon": "/generated/plot_types/card.svg"
       },
       {
+        "slug": "ax-cartogram",
+        "symbol": "ax.cartogram",
+        "name": "cartogram",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.cartogram(geometries, values=None, kind='dorling', color_values=None, labels=None, country=False, r, ...)",
+        "full_signature": "ax.cartogram(geometries, values=None, kind='dorling', color_values=None, labels=None, country=False, resolution='110m', cache_dir=None, cmap='Viridis', vmin=None, vmax=None, edgecolor=None, edgewidth=None, alpha=None, max_iter=450, padding=0.0, area_scale=0.24, show_background=True, show_labels=False, label_fontsize=7.0, grid_size=48, diffusion_passes=3, colorbar=False, colorbar_kw=None, label=None, zorder=None)",
+        "desc": "Draw a pure-Rust Dorling (non-overlapping circle) or Contiguous area cartogram.",
+        "full_desc": "Draw a pure-Rust Dorling (non-overlapping circle) or Contiguous area cartogram.",
+        "params": [
+          {
+            "name": "geometries",
+            "type": "Any",
+            "default": "",
+            "desc": "Country mapping/codes (with `country=True`), GeoJSON/TopoJSON/GeoParquet/Shapefile, or raw polygon rings."
+          },
+          {
+            "name": "values",
+            "type": "Any",
+            "default": "None",
+            "desc": "Positive area-proportional values per region (or property name for vector inputs)."
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'dorling'",
+            "desc": "\"dorling\" computes a force-directed non-overlapping circle cartogram; \"contiguous\" computes a Gastner-Newman 2D diffusion density-equalizing cartogram."
+          },
+          {
+            "name": "color_values",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional second variable controlling fill color (defaults to `values`)."
+          },
+          {
+            "name": "labels",
+            "type": "Any",
+            "default": "None",
+            "desc": "Sequence of tick, group, or node labels."
+          },
+          {
+            "name": "country",
+            "type": "bool",
+            "default": "False",
+            "desc": "Match geometries against the 177 bundled Natural Earth 110m countries by ISO-A3, ISO-A2, name, or alias when True."
+          },
+          {
+            "name": "resolution",
+            "type": "str",
+            "default": "'110m'",
+            "desc": ""
+          },
+          {
+            "name": "cache_dir",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'Viridis'",
+            "desc": "Colormap applied to circles or deformed polygons."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Outline stroke width in typographic points."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "max_iter",
+            "type": "int",
+            "default": "450",
+            "desc": ""
+          },
+          {
+            "name": "padding",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          },
+          {
+            "name": "area_scale",
+            "type": "float",
+            "default": "0.24",
+            "desc": ""
+          },
+          {
+            "name": "show_background",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "show_labels",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "label_fontsize",
+            "type": "float",
+            "default": "7.0",
+            "desc": ""
+          },
+          {
+            "name": "grid_size",
+            "type": "int",
+            "default": "48",
+            "desc": ""
+          },
+          {
+            "name": "diffusion_passes",
+            "type": "int",
+            "default": "3",
+            "desc": ""
+          },
+          {
+            "name": "colorbar",
+            "type": "bool | str",
+            "default": "False",
+            "desc": "Attach an automatic colorbar on the given side ('r', 'l', 't', 'b') or True."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to ax.colorbar()."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order (higher values draw on top)."
+          }
+        ],
+        "returns": "dict Dictionary with `kind`, `mappable`, `vmin`, `vmax`, `circles`, `max_overlap`, `initial_area_error`, `final_area_error`, `deformed_areas`, and `target_areas`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.cartogram(geometries)\nfig.save(\"cartogram.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-catlegend",
         "symbol": "ax.catlegend",
         "name": "catlegend",
@@ -33128,9 +33482,9 @@
         "section": "Python Axes",
         "group": "Geo & astronomy (WCS)",
         "kind": "method",
-        "signature": "ax.coastlines(resolution='110m', **kwargs)",
-        "full_signature": "ax.coastlines(resolution='110m', **kwargs)",
-        "desc": "Draw geographic coastlines (Cartopy-compatible alias for `ax.format(coast=True)`).",
+        "signature": "ax.coastlines(resolution='110m', cache_dir=None, color=None, linewidth=0.55, download=False, **kwargs)",
+        "full_signature": "ax.coastlines(resolution='110m', cache_dir=None, color=None, linewidth=0.55, download=False, **kwargs)",
+        "desc": "Draw geographic coastlines using bundled 110m or cached 50m/10m Natural Earth data.",
         "full_desc": "Draw geographic coastlines (Cartopy-compatible alias for `ax.format(coast=True)`).\n\nDraws geographic coastline outlines on a geo-projected axes. Provides a Cartopy-compatible shorthand for enabling coastlines via ax.format(coast=True).",
         "params": [
           {
@@ -33138,6 +33492,30 @@
             "type": "str",
             "default": "'110m'",
             "desc": "Natural Earth coastline detail level such as '110m', '50m', or '10m'."
+          },
+          {
+            "name": "cache_dir",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "color",
+            "type": "Any",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "0.55",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "download",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
           },
           {
             "name": "**kwargs",
@@ -37748,6 +38126,114 @@
         ],
         "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_imshow(data)\nfig.save(\"geo_imshow.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-geo_inset_zoom",
+        "symbol": "ax.geo_inset_zoom",
+        "name": "geo_inset_zoom",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_inset_zoom(extent, bounds=(0.04, 0.04, 0.3, 0.28), proj=None, edgecolor='#d62728', facecolor=None, f, ...)",
+        "full_signature": "ax.geo_inset_zoom(extent, bounds=(0.04, 0.04, 0.3, 0.28), proj=None, edgecolor='#d62728', facecolor=None, fill_alpha=0.14, linewidth=1.2, dashed=False, connectors=True, title=None, copy_parent_layers=True, coast=None, borders=None, grid=None, labels=False)",
+        "desc": "Create a regional geographic inset zoom callout with highlighted ROI box and leader lines.",
+        "full_desc": "Create a regional geographic inset zoom callout with highlighted ROI box and leader lines.\n\nDraws a projected ROI bounding polygon on the parent map, creates a zoomed regional\nGeo inset map at `bounds` (in parent axes-fraction coordinates `[x, y, w, h]`), and\nconnects the ROI to the inset with geodesic/crisp leader lines.",
+        "params": [
+          {
+            "name": "extent",
+            "type": "Sequence[float]",
+            "default": "",
+            "desc": "Regional zoom extent `(lon_min, lon_max, lat_min, lat_max)` in degrees."
+          },
+          {
+            "name": "bounds",
+            "type": "Sequence[float]",
+            "default": "(0.04, 0.04, 0.3, 0.28)",
+            "desc": "Inset placement `[x, y, width, height]` in axes-fraction coordinates."
+          },
+          {
+            "name": "proj",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional map projection for the inset (defaults to PlateCarree)."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "'#d62728'",
+            "desc": "Border color for the ROI box, inset frame, and leader lines."
+          },
+          {
+            "name": "facecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Interior fill color."
+          },
+          {
+            "name": "fill_alpha",
+            "type": "float",
+            "default": "0.14",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "1.2",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "dashed",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "connectors",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Axes or figure title string (supports $...$ LaTeX math)."
+          },
+          {
+            "name": "copy_parent_layers",
+            "type": "bool",
+            "default": "True",
+            "desc": "Clone parent choropleth polygons and data series into the regional inset."
+          },
+          {
+            "name": "coast",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "borders",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "grid",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Toggle major gridlines (True or False)."
+          },
+          {
+            "name": "labels",
+            "type": "bool",
+            "default": "False",
+            "desc": "Sequence of tick, group, or node labels."
+          }
+        ],
+        "returns": "Axes The newly created regional inset Axes handle for further customization.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_inset_zoom(extent)\nfig.save(\"geo_inset_zoom.svg\")",
         "icon": ""
       },
       {
@@ -56125,6 +56611,91 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).try_drape_terrain(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-bivariate_choropleth_countries",
+      "symbol": "AxesHandle::bivariate_choropleth_countries",
+      "name": "bivariate_choropleth_countries",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn bivariate_choropleth_countries( &mut self, country_xy: &[(&str, f64, f64)], cfg: &BivariateChoroplethConfig, ) -> Result<BivariateChoroplethResult, PlotatoError>",
+      "full_signature": "pub fn bivariate_choropleth_countries( &mut self, country_xy: &[(&str, f64, f64)], cfg: &BivariateChoroplethConfig, ) -> Result<BivariateChoroplethResult, PlotatoError>",
+      "desc": "Draw a country-level bivariate choropleth with automatic 3x3 / 4x4 diamond or square legend.",
+      "full_desc": "Draw a country-level bivariate choropleth with automatic 3x3 / 4x4 diamond or square legend.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).bivariate_choropleth_countries(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-bivariate_choropleth_geojson",
+      "symbol": "AxesHandle::bivariate_choropleth_geojson",
+      "name": "bivariate_choropleth_geojson",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn bivariate_choropleth_geojson( &mut self, geo_json: &str, x_property: &str, y_property: &str, cfg: &BivariateChoroplethConfig, ) -> Result<BivariateChoroplethResult, PlotatoError>",
+      "full_signature": "pub fn bivariate_choropleth_geojson( &mut self, geo_json: &str, x_property: &str, y_property: &str, cfg: &BivariateChoroplethConfig, ) -> Result<BivariateChoroplethResult, PlotatoError>",
+      "desc": "Draw a GeoJSON or TopoJSON bivariate choropleth keyed by `x_property` and `y_property`.",
+      "full_desc": "Draw a GeoJSON or TopoJSON bivariate choropleth keyed by `x_property` and `y_property`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).bivariate_choropleth_geojson(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-cartogram_countries",
+      "symbol": "AxesHandle::cartogram_countries",
+      "name": "cartogram_countries",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn cartogram_countries( &mut self, country_values: &[(&str, f64)], country_color_values: Option<&[(&str, f64)]>, cfg: &CartogramConfig, ) -> Result<CartogramResult, PlotatoError>",
+      "full_signature": "pub fn cartogram_countries( &mut self, country_values: &[(&str, f64)], country_color_values: Option<&[(&str, f64)]>, cfg: &CartogramConfig, ) -> Result<CartogramResult, PlotatoError>",
+      "desc": "Draw a country-level Dorling or Contiguous area cartogram.",
+      "full_desc": "Draw a country-level Dorling or Contiguous area cartogram.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).cartogram_countries(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-cartogram_geojson",
+      "symbol": "AxesHandle::cartogram_geojson",
+      "name": "cartogram_geojson",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn cartogram_geojson( &mut self, geo_json: &str, value_property: &str, color_property: Option<&str>, label_property: Option<&str>, cfg: &CartogramConfig, ) -> Result<CartogramResult, PlotatoError>",
+      "full_signature": "pub fn cartogram_geojson( &mut self, geo_json: &str, value_property: &str, color_property: Option<&str>, label_property: Option<&str>, cfg: &CartogramConfig, ) -> Result<CartogramResult, PlotatoError>",
+      "desc": "Draw a GeoJSON or TopoJSON Dorling or Contiguous area cartogram.",
+      "full_desc": "Draw a GeoJSON or TopoJSON Dorling or Contiguous area cartogram.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).cartogram_geojson(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_inset_zoom",
+      "symbol": "AxesHandle::geo_inset_zoom",
+      "name": "geo_inset_zoom",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_inset_zoom(&mut self, cfg: &GeoInsetZoomConfig) -> Result<usize, PlotatoError>",
+      "full_signature": "pub fn geo_inset_zoom(&mut self, cfg: &GeoInsetZoomConfig) -> Result<usize, PlotatoError>",
+      "desc": "Add a regional geographic inset zoom callout with highlighted ROI box and leader lines.",
+      "full_desc": "Add a regional geographic inset zoom callout with highlighted ROI box and leader lines.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_inset_zoom(/* ... */);\nfig.save(\"output.svg\")?;",
       "icon": ""
     },
     {
