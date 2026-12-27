@@ -24,7 +24,9 @@
 use crate::CoreError;
 use crate::spec::{AnnotationSpec, AxesSpec, PatchSpec, SeriesSpec, StepMode};
 use crate::ternary::is_dark_theme;
-use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme};
+use plotato_style::{
+    Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, measure_text_size_for_family,
+};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -849,6 +851,7 @@ pub fn apply_forest(
     }
 
     // 4. Weight-scaled square markers for individual studies.
+    let mut max_marker_half_pt = 0.0_f64;
     if !studies.is_empty() {
         let min_s = cfg.min_marker_size.clamp(4.0, 400.0);
         let max_s = cfg.max_marker_size.max(min_s).min(600.0);
@@ -868,6 +871,12 @@ pub fn apply_forest(
                 }
             })
             .collect();
+        max_marker_half_pt = sizes
+            .iter()
+            .copied()
+            .fold(0.0_f64, f64::max)
+            .sqrt()
+            .mul_add(0.5, 0.3);
 
         let est_xs: Vec<f64> = studies.iter().map(|s| s.1).collect();
         let zorder = ax.series.len() as i32;
@@ -922,9 +931,49 @@ pub fn apply_forest(
     };
 
     if cfg.show_ci_text {
-        let text_x = max_x + 0.50 * x_span;
-        for &(row_y, est, lo, hi) in &all_rows_for_text {
-            let txt = format!("{est:.decimals$} [{lo:.decimals$}, {hi:.decimals$}]");
+        let formatted_texts: Vec<(f64, String)> = all_rows_for_text
+            .iter()
+            .map(|&(row_y, est, lo, hi)| {
+                (
+                    row_y,
+                    format!("{est:.decimals$} [{lo:.decimals$}, {hi:.decimals$}]"),
+                )
+            })
+            .collect();
+
+        // Reserve a right-margin label column wide enough for the longest CI annotation
+        // plus symbol/whisker clearance so right-aligned labels never collide with long
+        // upper confidence whiskers on narrow subplots.
+        const NARROW_SUBPLOT_WIDTH_PT: f64 = 165.0;
+        const MIN_DATA_BUDGET_PT: f64 = 65.0;
+        let max_text_w_pt = formatted_texts
+            .iter()
+            .map(|(_, txt)| {
+                measure_text_size_for_family(txt, fontsize, false, theme.primary_font_family()).0
+            })
+            .fold(0.0_f64, f64::max)
+            * 1.06;
+        let symbol_radius_pt = max_marker_half_pt.max(0.5 * whisker_lw).max(1.5);
+        let gap_pt = 6.0_f64.max(0.75 * fontsize);
+        let right_pad_pt = 4.0_f64.max(0.45 * fontsize);
+        let col_pt = symbol_radius_pt + gap_pt + max_text_w_pt;
+        let total_right_pt = col_pt + right_pad_pt;
+        let data_budget_pt = (NARROW_SUBPLOT_WIDTH_PT - total_right_pt).max(MIN_DATA_BUDGET_PT);
+
+        let left_pad = 0.10 * x_span;
+        let data_span = left_pad + x_span;
+        let text_offset = (data_span * (col_pt / data_budget_pt)).max(0.50 * x_span);
+        let right_edge_pad = (data_span * (right_pad_pt / data_budget_pt)).max(0.04 * x_span);
+
+        let text_x = match ax.config.xlim {
+            Some((x0, x1)) if x1 > max_x => {
+                let lim_pad = right_edge_pad.min(0.05 * (x1 - x0).max(1e-3));
+                (x1 - lim_pad).max(max_x + 0.04 * x_span)
+            }
+            _ => max_x + text_offset,
+        };
+
+        for (row_y, txt) in formatted_texts {
             ax.annotations.push(make_annotation(
                 txt,
                 text_x,
@@ -935,7 +984,7 @@ pub fn apply_forest(
             ));
         }
         if ax.config.xlim.is_none() {
-            ax.config.xlim = Some((min_x - 0.10 * x_span, max_x + 0.54 * x_span));
+            ax.config.xlim = Some((min_x - left_pad, text_x + right_edge_pad));
         }
     } else if ax.config.xlim.is_none() {
         ax.config.xlim = Some((min_x - 0.10 * x_span, max_x + 0.10 * x_span));
@@ -1658,6 +1707,62 @@ mod tests {
         assert_eq!(ax.annotations.len(), 4);
         assert_eq!(ax.annotations[0].text, "1.42 [1.10, 1.74]");
         assert_eq!(ax.annotations[0].align, TextAlign::Right);
+        assert!(ax.validate().is_ok());
+    }
+
+    #[test]
+    fn forest_narrow_subplot_ci_text_clears_long_upper_whisker_and_symbol() {
+        let mut ax = fresh_axes();
+        let theme = Theme::ultraplot();
+        // Long upper whisker on Study C plus wide 3-decimal negative CI strings.
+        let entries = vec![
+            ForestEntry::new("Study A", -1.250, -2.410, -0.090).with_weight(10.0),
+            ForestEntry::new("Study B", 0.340, -0.820, 1.500).with_weight(35.0),
+            ForestEntry::new("Study C", 1.850, 0.250, 4.950).with_weight(18.0),
+        ];
+        let cfg = ForestConfig {
+            null_value: 0.0,
+            decimals: 3,
+            show_pooled: true,
+            max_marker_size: 144.0, // half-width = 6.0 pt
+            fontsize: 8.5,
+            ..ForestConfig::default()
+        };
+        apply_forest(&mut ax, &entries, &cfg, &theme).unwrap();
+
+        let (x0, x1) = ax.config.xlim.expect("apply_forest must set xlim");
+        let total_span = x1 - x0;
+        assert!(total_span > 0.0);
+
+        let max_upper_whisker = 4.950_f64;
+        let max_symbol_half_pt = 0.5 * 144.0_f64.sqrt() + 0.3;
+
+        // Verify zero horizontal collision even on a narrow 180 pt (~2.5 in) subplot.
+        let narrow_plot_width_pt = 180.0_f64;
+        let whisker_right_pt =
+            ((max_upper_whisker - x0) / total_span) * narrow_plot_width_pt + max_symbol_half_pt;
+
+        for ann in &ax.annotations {
+            assert_eq!(ann.align, TextAlign::Right);
+            let anchor_pt = ((ann.x - x0) / total_span) * narrow_plot_width_pt;
+            let text_w_pt = measure_text_size_for_family(
+                &ann.text,
+                cfg.fontsize,
+                false,
+                theme.primary_font_family(),
+            )
+            .0;
+            let text_left_pt = anchor_pt - text_w_pt;
+            assert!(
+                text_left_pt > whisker_right_pt,
+                "CI text {:?} (left={text_left_pt:.2} pt) overlaps upper whisker+symbol ({whisker_right_pt:.2} pt) on {narrow_plot_width_pt} pt subplot",
+                ann.text
+            );
+            assert!(
+                anchor_pt <= narrow_plot_width_pt,
+                "CI text anchor ({anchor_pt:.2} pt) must stay inside right spine ({narrow_plot_width_pt} pt)"
+            );
+        }
         assert!(ax.validate().is_ok());
     }
 

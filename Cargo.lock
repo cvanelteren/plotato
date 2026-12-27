@@ -4083,6 +4083,7 @@ dependencies = [
  "base64 0.23.1",
  "plotato",
  "plotato-core",
+ "plotato-grammar",
  "plotato-layout",
  "plotato-style",
  "plotato-wasm",

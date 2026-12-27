@@ -1,12 +1,16 @@
 //! Standalone zero-Python native Rust MCP (Model Context Protocol) JSON-RPC 2.0 stdio server
 //! for Plotato.
 //!
-//! Exposes pure-Rust figure authoring, validation, QA, and rendering tools over
-//! newline-delimited (and `Content-Length`-framed) stdio:
+//! Exposes 9 pure-Rust figure authoring, grammar compilation, validation, QA, and rendering
+//! tools over newline-delimited (and `Content-Length`-framed) stdio:
 //! - `plotato_schema`: Live `FigureSpec` 1.0 JSON schema, series/scales, themes, journals,
-//!   colormaps, compose trees, datashade config, CVD modes, and publication QA rules.
+//!   colormaps, curated palettes, Next-Gen Geo, declarative Arrow grammar, compose trees,
+//!   datashade, streaming, WASM interactive export, CVD modes, and publication QA rules.
 //! - `plotato_render`: Render a `FigureSpec` JSON or cached `figure_id` to PNG (fast CPU),
 //!   SVG, PDF, HTML, embeddable HTML, Typst, or canonical JSON.
+//! - `plotato_render_grammar`: Compile a declarative `GrammarSpec` JSON + columnar JSON table
+//!   via `plotato-grammar` into a `FigureSpec`, render to PNG/SVG/PDF/HTML/Typst/JSON, cache
+//!   under `figure_id`, and optionally attach a publication QA summary.
 //! - `plotato_compose`: Non-destructively compose cached `figure_id`s, inline `FigureSpec`s,
 //!   and `null` spacers into a unified plate.
 //! - `plotato_inspect`: Solve figure layout, run all publication QA & CVD checks, and
