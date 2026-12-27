@@ -593,7 +593,15 @@ pub(super) fn build_embed_fragment(
 }
 
 pub(super) const INTERACTIVE_JS: &str = concat!(
-    include_str!("../embed.js"),
+    include_str!("../embed_core.js"),
+    include_str!("../embed_brush.js"),
+    include_str!("../embed_scales.js"),
+    include_str!("../embed_ticks.js"),
+    include_str!("../embed_2d.js"),
+    include_str!("../embed_2d_gestures.js"),
+    include_str!("../embed_3d.js"),
+    include_str!("../embed_3d_input.js"),
+    include_str!("../embed_export.js"),
     "\n",
     include_str!("../embed_controls.js")
 );
@@ -691,7 +699,7 @@ fn palette_vars(p: &UiPalette, chrome_fg: &str, chrome_stroke: &str) -> String {
 /// Host-adaptive CSS for adaptive embeds: light defaults that follow the host's
 /// `currentColor`, dark overrides for `prefers-color-scheme: dark` (unless an explicit
 /// light host ancestor is present), common dark host classes / attributes, and the
-/// runtime `data-plotato-host-theme` luminance probe set by `embed.js` (which wins).
+/// runtime `data-plotato-host-theme` luminance probe set by `embed_core.js` (which wins).
 pub(super) fn adaptive_theme_css(embed_id: &str) -> String {
     // Host ancestors (as `X *` descendant forms usable inside `#id:is(...)`), so every rule
     // stays anchored to `#{embed_id}` and never styles the host page.
