@@ -100,7 +100,28 @@ _PATHWAY_COLS = ("pathway", "pathways", "route", "path", "series", "group")
 
 @dataclass
 class EnergyState:
-    """Stationary point along a reaction coordinate energy diagram."""
+    """Stationary point along a reaction coordinate energy diagram.
+
+    Attributes
+    ----------
+    label : str
+        Chemical species or stationary-point label (e.g. ``"SM"``, ``"TS1"``).
+    energy : float
+        Relative energy value in the diagram's energy units (e.g. kcal/mol or
+        kJ/mol).
+    position : float or None, default None
+        Optional explicit x-coordinate along the reaction coordinate. When
+        ``None``, states are placed at sequential integer indices ``0, 1, ...``.
+    color : str, tuple of float, or None, default None
+        Optional per-state override color (hex string, named color, or RGB/RGBA
+        tuple) overriding the pathway color.
+    sublabel : str or None, default None
+        Optional secondary annotation line placed beneath ``label``.
+    is_transition_state : bool, default False
+        When ``True``, marks the state as a transition state (automatically
+        appending a double-dagger symbol if ``show_transition_state_dagger`` is
+        enabled in :func:`energy_diagram`).
+    """
 
     label: str
     energy: float
@@ -112,7 +133,20 @@ class EnergyState:
 
 @dataclass
 class EnergyPathway:
-    """Ordered sequence of stationary states forming one reaction pathway."""
+    """Ordered sequence of stationary states forming one reaction pathway.
+
+    Attributes
+    ----------
+    states : sequence of EnergyState, Mapping, or tuple
+        Ordered states along this reaction pathway, each accepted by
+        :func:`energy_diagram` (``EnergyState``, state dict, or tuple).
+    name : str or None, default None
+        Pathway legend name (e.g. ``"Catalyzed"`` or ``"Uncatalyzed"``).
+    color : str, tuple of float, or None, default None
+        Pathway color as a hex string, named color, or RGB/RGBA tuple.
+    linestyle : str, default 'solid'
+        Connector line style for this pathway (e.g. ``'solid'``, ``'dashed'``).
+    """
 
     states: Sequence[Any]
     name: str | None = None
@@ -122,7 +156,26 @@ class EnergyPathway:
 
 @dataclass
 class EnergyBracket:
-    """Vertical double-headed energy-difference bracket between two states."""
+    """Vertical double-headed energy-difference bracket between two states.
+
+    Attributes
+    ----------
+    from_state : int or str
+        Reference starting state specified by 0-based index or exact state
+        ``label`` within ``pathway``.
+    to_state : int or str
+        Target state specified by 0-based index or exact state ``label`` within
+        ``pathway``.
+    pathway : int or str, default 0
+        Pathway selector by 0-based index or exact pathway ``name``.
+    label : str or None, default None
+        Custom annotation text placed next to the bracket. When ``None``, the
+        signed energy difference is formatted automatically.
+    x_offset : float, default 0.0
+        Horizontal offset in reaction-coordinate units from ``to_state``. When
+        ``0.0``, :func:`energy_diagram` automatically nudges the bracket to
+        avoid colliding with state labels.
+    """
 
     from_state: int | str
     to_state: int | str
@@ -824,7 +877,154 @@ def energy_diagram(
     legend: Any = None,
     legend_kw: dict[str, Any] | None = None,
 ) -> Axes:
-    """Plot a reaction coordinate or potential energy surface (PES) diagram on ``ax``."""
+    r"""Plot a reaction coordinate or potential energy surface (PES) diagram on ``ax``.
+
+    Renders horizontal energy-level bars for reactants, intermediates,
+    transition states, and products linked by dashed, solid, or smooth
+    cubic-Hermite PES connectors, with optional activation-barrier brackets
+    and multi-pathway comparisons.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes to render the energy profile onto.
+    states_or_pathways : sequence, Mapping, EnergyPathway, ndarray, or DataFrame
+        Reaction pathway specification accepted in any of these forms:
+
+        1. Sequence of state specs for a single pathway: each state may be an
+           :class:`EnergyState`, a ``(label, energy)``, ``(label, energy, is_ts)``,
+           ``(label, energy, position)``, or ``(label, energy, is_ts, position)``
+           tuple, a dict with ``'energy'`` (and optional ``'label'``,
+           ``'position'``, ``'is_transition_state'``/``'ts'``, ``'sublabel'``,
+           ``'color'``), or a bare numeric energy value.
+        2. Sequence of :class:`EnergyPathway` objects, pathway dicts (with
+           ``'states'``, optional ``'name'``, ``'color'``, ``'linestyle'``), or
+           nested state sequences for multi-pathway comparisons.
+        3. Mapping of ``{state_label: energy}`` for a single pathway, or
+           ``{pathway_name: pathway_spec}`` for multiple named pathways.
+        4. Columnar mapping or tabular DataFrame (pandas, Polars, PyArrow,
+           DuckDB) containing an energy column (e.g. ``'energy'``, ``'dg'``)
+           and optional ``'label'``, ``'position'``, ``'is_transition_state'``,
+           ``'sublabel'``, ``'color'``, and ``'pathway'`` columns.
+    connectors : {'dashed', 'solid', 'smooth', 'hermite', 'spline', 'cubic', 'pes', 'curve', '--', '-'}, default 'dashed'
+        Style of segments linking consecutive stationary states.
+    brackets : sequence of EnergyBracket, Mapping, or tuple, optional
+        Vertical double-headed energy-difference brackets (e.g. activation
+        barriers). Each entry may be an :class:`EnergyBracket`, a dict with
+        ``'from_state'``/``'from'``, ``'to_state'``/``'to'``, optional
+        ``'pathway'``, ``'label'``, and ``'x_offset'``, or a tuple
+        ``(from_state, to_state[, label[, x_offset]])``.
+    ylabel : str or None, default r"Free energy ($\Delta G$, kcal/mol)"
+        Explicit y-axis label. Leave at the default to build the label
+        automatically from ``energy_label``, ``energy_symbol``, and ``units``.
+    xlabel : str or None, optional
+        Explicit x-axis label. Defaults to ``"Reaction coordinate"``.
+    title : str or None, optional
+        Optional axes title string.
+    color : str, tuple of float, sequence of colors, or None, optional
+        Single color applied to all pathways (hex string, named color, or
+        RGB/RGBA tuple) or a per-pathway sequence of colors. Defaults to the
+        active Plotato color cycle.
+    level_width : float, default 0.42
+        Width of each horizontal stationary-state energy bar in
+        reaction-coordinate units.
+    level_linewidth : float, default 3.2
+        Stroke width in points for horizontal stationary-state bars.
+    connector_linewidth : float, default 1.35
+        Stroke width in points for lines connecting consecutive states.
+    connector_alpha : float, default 0.85
+        Opacity in ``[0, 1]`` for inter-state connector segments.
+    smooth_samples : int, default 32
+        Number of interpolation samples per segment when ``connectors`` uses a
+        smooth PES/Hermite curve style.
+    show_values : bool, default True
+        Whether to print numeric energy values beside each stationary state.
+    show_labels : bool, default True
+        Whether to display species/state text labels.
+    value_decimals : int, default 1
+        Decimal places used when formatting numeric energy values.
+    show_sign : bool, default False
+        When ``True``, prefix positive energy values with an explicit ``'+'``.
+    units : str or None, default 'kcal/mol'
+        Energy unit string displayed in the default y-axis label (e.g.
+        ``'kcal/mol'``, ``'kJ/mol'``, ``'eV'``). Pass ``None`` to omit units.
+    energy_label : str, default 'Free energy'
+        Physical quantity name used in the automatic y-axis label.
+    energy_symbol : str, default r'\Delta G'
+        Math-mode symbol (without surrounding ``$``) used in the automatic
+        y-axis label (e.g. ``r'\Delta G'``, ``r'\Delta H'``, ``'E'``).
+    label_fontsize : float, default 8.5
+        Font size in points for state labels.
+    value_fontsize : float, default 8.0
+        Font size in points for numeric energy annotations.
+    bracket_fontsize : float, default 8.0
+        Font size in points for energy-difference bracket labels.
+    bracket_color : str, tuple of float, or None, optional
+        Stroke and text color for barrier brackets (hex string, named color, or
+        RGB/RGBA tuple). Defaults to the theme foreground color.
+    bracket_linewidth : float, default 1.0
+        Stroke width in points for vertical bracket shafts and leaders.
+    bracket_head_size : float, default 5.5
+        Arrowhead length in points for energy-difference brackets.
+    show_zero_line : bool, default False
+        Whether to draw a horizontal reference line at zero energy.
+    show_transition_state_dagger : bool, default True
+        When ``True``, append a transition-state double-dagger symbol to states
+        flagged with ``is_transition_state=True``.
+    show_legend : bool, default True
+        Whether to display the pathway legend automatically when multiple named
+        pathways are plotted.
+    clean_axes : bool, default True
+        When ``True``, hide numeric x-axis ticks and top/right spines for a
+        clean chemistry-journal presentation.
+    zorder : int or None, optional
+        Base drawing order for the energy-diagram primitives.
+    legend : bool, str, or None, optional
+        Optional Plotato legend placement override (``True``, ``False``, or a
+        location string such as ``'upper right'`` or ``'top'``).
+    legend_kw : dict or None, optional
+        Additional keyword arguments forwarded to the axes legend builder.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance with the reaction energy diagram added.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> from plotato.chem import EnergyPathway, EnergyState, energy_diagram
+    >>> uncatalyzed = EnergyPathway(
+    ...     name="Uncatalyzed",
+    ...     color="#64748b",
+    ...     states=[
+    ...         EnergyState("Reactants", 0.0),
+    ...         EnergyState("TS", 24.6, is_transition_state=True),
+    ...         EnergyState("Products", -11.4),
+    ...     ],
+    ... )
+    >>> catalyzed = EnergyPathway(
+    ...     name="Pd-catalyzed",
+    ...     color="#0f766e",
+    ...     states=[
+    ...         EnergyState("Reactants", 0.0, position=0.0),
+    ...         EnergyState("TS1", 13.8, position=0.7, is_transition_state=True),
+    ...         EnergyState("Int", -3.2, position=1.15),
+    ...         EnergyState("TS2", 9.4, position=1.55, is_transition_state=True),
+    ...         EnergyState("Products", -11.4, position=2.0),
+    ...     ],
+    ... )
+    >>> fig, ax = plt.subplots(refwidth=4.6)
+    >>> energy_diagram(
+    ...     ax,
+    ...     [uncatalyzed, catalyzed],
+    ...     connectors="smooth",
+    ...     brackets=[("Reactants", "TS", r"$\Delta G^\ddagger = 24.6$")],
+    ...     units="kcal/mol",
+    ...     title="Catalytic vs. Uncatalyzed Reaction Profile",
+    ... )
+    >>> fig.save("reaction_energy_diagram.svg")
+    """
     handle, axes_id = _resolve_axes(ax, required_method="add_energy_diagram")
 
     pathways = _normalize_pathways(states_or_pathways)

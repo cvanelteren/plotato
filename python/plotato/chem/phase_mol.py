@@ -201,7 +201,139 @@ def tie_line(
     ls: str | None = None,
     fontsize: float | None = None,
 ) -> dict[str, Any]:
-    """Draw a binary isothermal or ternary phase-diagram tie-line and compute lever-rule fractions."""
+    r"""Draw a binary isothermal or ternary phase-diagram tie-line and compute lever-rule fractions.
+
+    Draws a phase-equilibrium tie-line between two coexisting phase boundary
+    endpoints ``p1`` (alpha phase) and ``p2`` (beta phase), optionally marks an
+    overall bulk composition ``x0``, annotates lever-rule arm brackets, and
+    returns the exact mass/mole phase fractions ``f_alpha`` and ``f_beta``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (standard binary T-x phase axes
+        or ternary simplex axes created with ``projection='ternary'``).
+    p1 : float, sequence, Mapping, or 1-row DataFrame
+        First tie-line endpoint (alpha phase). In binary mode: a 2-element
+        ``(composition, temperature)`` tuple/array, a dict with keys such as
+        ``('x', 't')`` or ``('composition', 'temperature')``, a 1-row
+        DataFrame, or a scalar composition when ``temperature`` is supplied.
+        In ternary mode: a 3-element barycentric coordinate ``(t, l, r)``, a
+        dict with keys ``('t', 'l', 'r')``/``('a', 'b', 'c')``/``('x1', 'x2', 'x3')``,
+        or a 1-row 3-column DataFrame.
+    p2 : float, sequence, Mapping, or 1-row DataFrame
+        Second tie-line endpoint (beta phase), accepting the same binary or
+        ternary coordinate formats as ``p1``. In binary mode its temperature
+        must match ``p1``.
+    x0 : float, sequence, Mapping, or None, optional
+        Overall bulk composition along the tie-line at which to evaluate the
+        lever rule. In binary mode: a scalar composition or ``(x0, temperature)``
+        pair/dict. In ternary mode: a 3-element barycentric point ``(t, l, r)``.
+        When ``None``, only the tie-line segment and endpoints are drawn and
+        lever-rule return fields are ``None``.
+    ternary : bool, default False
+        Force ternary barycentric mode. Automatically enabled when ``ax`` is a
+        ternary axes and both ``p1`` and ``p2`` are 3-component coordinates.
+    lever_labels : bool, default True
+        Whether to draw lever-rule arm brackets and percentage labels when
+        ``x0`` is supplied.
+    temperature : float or None, optional
+        Isothermal tie-line temperature (e.g. K or degC) in binary mode.
+        Required when ``p1`` and ``p2`` are passed as scalar compositions.
+    color : str or tuple of float, optional
+        Tie-line segment and endpoint marker color.
+    linewidth : float, default 1.8
+        Tie-line stroke width in points.
+    linestyle : str, default '-'
+        Tie-line stroke dash pattern (e.g. ``'-'``, ``'--'``, ``':'``).
+    alpha : float, default 0.95
+        Tie-line and marker opacity in ``[0, 1]``.
+    label : str or None, optional
+        Legend label for the tie-line.
+    show_endpoints : bool, default True
+        Whether to plot circular markers at the ``p1`` and ``p2`` phase
+        boundary endpoints.
+    show_overall : bool, default True
+        Whether to plot a distinct marker at the overall bulk composition ``x0``.
+    overall_color : str or tuple of float, optional
+        Marker color for the bulk composition point ``x0``.
+    marker_size : float, default 42.0
+        Endpoint and bulk-composition marker area in points^2.
+    show_brackets : bool or None, optional
+        Explicit override for ``lever_labels`` controlling lever-arm brackets.
+    bracket_color : str or tuple of float, optional
+        Stroke and label color for lever-rule brackets.
+    bracket_offset : float, default 0.06
+        Perpendicular offset of the lever-rule brackets from the tie-line in
+        data/simplex units.
+    bracket_tick_height : float, default 0.024
+        End-tick height for the lever-rule dimension brackets.
+    drop_y : float or None, optional
+        Optional vertical baseline y-value to which dashed drop-lines descend
+        from ``p1``, ``x0``, and ``p2`` in binary T-x diagrams.
+    alpha_phase_name : str, default r'\alpha'
+        Math-mode or plain name for the phase at ``p1`` (used in bracket text).
+    beta_phase_name : str, default r'\beta'
+        Math-mode or plain name for the phase at ``p2`` (used in bracket text).
+    overall_label : str or None, optional
+        Optional annotation text placed next to the overall composition ``x0``.
+    percent_decimals : int, default 1
+        Decimal places shown for phase fraction percentages in bracket labels.
+    font_size : float, default 8.5
+        Font size in points for lever-rule labels.
+    ternary_scale : float or None, optional
+        Total simplex sum (e.g. ``1.0`` or ``100.0``) used in ternary mode.
+        Defaults to the axes' configured ternary scale.
+    zorder : int or None, optional
+        Drawing order for the tie-line and brackets.
+    lw : float or None, optional
+        Short alias for ``linewidth``; takes precedence when provided.
+    ls : str or None, optional
+        Short alias for ``linestyle``; takes precedence when provided.
+    fontsize : float or None, optional
+        Short alias for ``font_size``; takes precedence when provided.
+
+    Returns
+    -------
+    dict of str to Any
+        Dictionary with lever-rule results including ``'f_alpha'``,
+        ``'f_beta'``, ``'on_segment'``, ``'off_line_distance'``,
+        ``'overall_xy'``, and endpoint coordinates. When ``x0`` is ``None``,
+        the lever-rule entries are ``None``.
+
+    Raises
+    ------
+    ValueError
+        If binary endpoint temperatures conflict, if ``temperature`` is omitted
+        for scalar binary endpoints, or if coordinates have invalid dimensions.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.chem import tie_line
+    >>> x_b = np.linspace(0.0, 1.0, 120)
+    >>> t_liq = 1085.0 + 370.0 * x_b + 85.0 * x_b * (1.0 - x_b)
+    >>> t_sol = 1085.0 + 370.0 * x_b - 135.0 * x_b * (1.0 - x_b)
+    >>> fig, ax = plt.subplots(refwidth=4.2)
+    >>> ax.plot(x_b, t_liq, color="#1d4ed8", label="Liquidus")
+    >>> ax.plot(x_b, t_sol, color="#dc2626", label="Solidus")
+    >>> res = tie_line(
+    ...     ax,
+    ...     (0.32, 1250.0),
+    ...     (0.66, 1250.0),
+    ...     x0=0.45,
+    ...     alpha_phase_name="L",
+    ...     beta_phase_name=r"\alpha",
+    ...     drop_y=1085.0,
+    ... )
+    >>> ax.format(
+    ...     xlabel="Mole fraction Ni ($x_{\\mathrm{Ni}}$)",
+    ...     ylabel="Temperature ($T$, °C)",
+    ...     title="Cu-Ni Binary Isomorphous Tie-Line",
+    ... )
+    >>> fig.save("cuni_tie_line.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     use_ternary = bool(ternary) or (
         bool(getattr(ax, "_is_ternary", False))
@@ -610,7 +742,149 @@ def molecule2d(
     zorder: int | None = None,
     fontsize: float | None = None,
 ) -> Any:
-    """Draw a 2D skeletal chemical structure onto ``ax`` using Plotato's pure-Rust renderer."""
+    r"""Draw a 2D skeletal chemical structure onto ``ax`` using Plotato's pure-Rust renderer.
+
+    Renders standalone or inset 2D skeletal molecular diagrams with CPK
+    heteroatom coloring, double/triple/aromatic bonds, stereochemical wedges
+    and hashed dashes, and optional framing boxes directly on any Plotato axes.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato :class:`Axes` instance (standalone molecule canvas or
+        existing spectrum/reaction axes when using ``box`` or ``inset``).
+    atoms_or_preset : str, sequence, Mapping, or DataFrame
+        Either a built-in molecule preset name (``'benzene'``/``'c6h6'``,
+        ``'caffeine'``, ``'aspirin'``, or ``'water'``/``'h2o'``), a molecule
+        dict with keys ``'atoms'`` and optional ``'bonds'``, ``'name'``,
+        ``'formula'``, or an atom list/table where each atom is a
+        ``(element, x, y)`` tuple, a ``(element, x, y, attrs_dict)`` tuple, a
+        dict with ``'element'``/``'symbol'``, ``'x'``, ``'y'`` (plus optional
+        ``'label'``, ``'charge'``, ``'explicit_hydrogens'``, ``'show_label'``),
+        a columnar mapping, or a pandas/Polars DataFrame.
+    bonds : sequence, Mapping, ndarray, DataFrame, or None, optional
+        Bond connectivity specifications (must be omitted when using a named
+        preset). Accepts a sequence of ``(from_idx, to_idx)`` or
+        ``(from_idx, to_idx, order)`` tuples, an ``(M, 2)`` or ``(M, 3)``
+        NumPy array, dicts with ``'from'``/``'src'``/``'i'``,
+        ``'to'``/``'dst'``/``'j'``, and optional ``'order'``/``'type'`` (``1``,
+        ``2``, ``3``, ``1.5``, ``'single'``, ``'double'``, ``'triple'``,
+        ``'aromatic'``, ``'wedge'``, ``'dash'``), or a DataFrame.
+    box : tuple of 4 floats, Mapping, or None, optional
+        Bounding box ``(x, y, width, height)`` or dict with
+        ``('x', 'y', 'width', 'height')`` or ``'bounds_frac'`` placing the
+        molecule inside an existing plot in ``box_coords`` coordinates.
+        Mutually exclusive with ``inset`` and ``placement``.
+    inset : tuple of 4 floats or None, optional
+        Shortcut for an axes-fraction inset box ``(x0, y0, width, height)``
+        with coordinates in ``[0, 1]`` (e.g. ``(0.55, 0.55, 0.40, 0.40)``).
+        Mutually exclusive with ``box`` and ``placement``.
+    box_coords : {'data', 'axes'}, default 'data'
+        Coordinate system interpreting ``box``: ``'data'`` uses axes data
+        coordinates; ``'axes'`` uses normalized axes fraction ``[0, 1]``.
+    placement : tuple, Mapping, or None, optional
+        Low-level native placement descriptor passed directly to the Rust
+        renderer (such as ``('axes_inset', [x, y, w, h])``,
+        ``('data_box', x, y, w, h)``, or a ``{'kind': ...}`` dict). Mutually
+        exclusive with ``box`` and ``inset``.
+    name : str or None, optional
+        Molecule title displayed when ``show_title=True``.
+    formula : str or None, optional
+        Optional molecular formula string (e.g. ``"C8H10N4O2"``) shown alongside
+        or below the title.
+    bond_color : str or tuple of float, optional
+        Default bond stroke color (hex string, named color, or RGB/RGBA tuple).
+    bond_width : float, default 1.6
+        Bond stroke width in points.
+    bond_offset : float, default 0.15
+        Parallel spacing between multiple-bond lines in molecular coordinate
+        units.
+    wedge_half_width : float, default 0.11
+        Half-width of the wide end of stereochemical wedged/dashed bonds in
+        molecular coordinate units.
+    dash_count : int, default 6
+        Number of hash bars drawn for stereochemical dashed bonds (must be >= 1).
+    label_trim : float, default 0.24
+        Fractional shortening of bonds near labeled atom symbols so strokes do
+        not collide with text.
+    font_size : float, default 10.0
+        Font size in points for atom element symbols and charges.
+    halo_color : str or tuple of float, optional
+        Background halo stroke color behind atom labels for legibility over
+        spectra or gridlines.
+    halo_width : float, default 2.8
+        Halo stroke width in points around atom labels.
+    show_terminal_carbons : bool, default True
+        Whether to label terminal ``CH3``/methyl carbon atoms explicitly.
+    show_all_carbons : bool, default False
+        When ``True``, display ``C`` symbols at every carbon vertex instead of
+        standard skeletal omission.
+    cpk_coloring : bool, default True
+        Whether to color heteroatom symbols using standard CPK element colors
+        (O red, N blue, S yellow, halogens green, etc.).
+    color_bonds_by_atom : bool, default False
+        When ``True``, split heteroatom bonds into half-segments tinted by each
+        endpoint atom's CPK color.
+    show_title : bool, default False
+        Whether to render ``name``/``formula`` above the molecular diagram.
+    box_facecolor : str or tuple of float, optional
+        Optional fill color for the framing card behind an inset molecule.
+    box_edgecolor : str or tuple of float, optional
+        Optional border color for the framing card behind an inset molecule.
+    box_edgewidth : float, default 0.9
+        Border stroke width in points for the framing card.
+    padding : float, default 0.16
+        Fractional whitespace margin around the molecule's bounding box.
+    scale : float, default 1.0
+        Uniform multiplicative scale factor applied to atomic coordinates.
+    offset : tuple of (float, float), default (0.0, 0.0)
+        Translation ``(dx, dy)`` applied to molecular coordinates in data mode.
+    auto_configure_axes : bool, default True
+        When ``True`` (and not placed as an inset), automatically apply equal
+        aspect ratio and hide axes spines/ticks for a clean structure canvas.
+    alpha : float, default 1.0
+        Overall opacity in ``[0, 1]`` for bonds, labels, and optional frame.
+    zorder : int or None, optional
+        Drawing order for the molecular diagram (useful when overlaying an
+        inset on a spectrum).
+    fontsize : float or None, optional
+        Short alias for ``font_size``; takes precedence when provided.
+
+    Returns
+    -------
+    Axes
+        The target :class:`Axes` instance with the 2D molecule added.
+
+    Raises
+    ------
+    ValueError
+        If an unknown preset name is given, if ``bonds`` is passed with a
+        preset, if more than one of ``box``/``inset``/``placement`` is given,
+        or if ``dash_count < 1``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> from plotato.chem import molecule2d
+    >>> fig, axs = plt.subplots(1, 2, refwidth=2.8)
+    >>> molecule2d(axs[0], "caffeine", show_title=True, cpk_coloring=True)
+    >>> atoms = [
+    ...     ("C", 0.0, 0.0),
+    ...     ("C", 1.2, 0.7),
+    ...     ("O", 2.4, 0.0),
+    ...     ("O", 1.2, 2.0),
+    ... ]
+    >>> bonds = [(0, 1, "single"), (1, 2, "single"), (1, 3, "double")]
+    >>> molecule2d(
+    ...     axs[1],
+    ...     atoms,
+    ...     bonds,
+    ...     name="Acetic acid",
+    ...     show_title=True,
+    ...     color_bonds_by_atom=True,
+    ... )
+    >>> fig.save("molecules_2d.svg")
+    """
     handle, axes_id = _resolve_axes(ax)
     eff_dash_count = _coerce_nonneg_int(dash_count, "dash_count")
     if eff_dash_count < 1:
