@@ -605,7 +605,19 @@ fn topic_series() -> Value {
             {"name": "StreamPlot", "key_fields": ["x", "y", "u", "v", "nrows", "ncols", "density", "color", "colormap", "linewidth", "arrow_size", "alpha", "label", "zorder", "vmin", "vmax", "linewidth_range", "linewidth_field"]},
             {"name": "Barbs", "key_fields": ["x", "y", "u", "v", "color", "length_pt", "linewidth", "alpha", "label", "zorder", "increments", "flip_barb", "c_values", "colormap", "vmin", "vmax"]},
             {"name": "TriColor", "key_fields": ["x", "y", "z", "triangles", "colormap", "vmin", "vmax", "edgecolor", "edgewidth", "alpha", "label", "zorder"]},
-            {"name": "TriContour", "key_fields": ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"]}
+            {"name": "TriContour", "key_fields": ["x", "y", "z", "triangles", "levels", "filled", "colormap", "vmin", "vmax", "linewidth", "alpha", "label", "zorder"]},
+            {
+                "name": "Layer",
+                "key_fields": ["kind", "positions", "indices", "normals", "color", "shading", "wireframe", "common"],
+                "layer_kinds": [
+                    {"kind": "mesh", "fields": ["positions", "indices", "normals", "color", "shading", "wireframe", "common"]},
+                    {"kind": "points", "fields": ["positions", "color", "radius_pt", "radii_pt", "common"]},
+                    {"kind": "volume", "fields": ["data", "map", "opacity", "mode", "quality", "common"]},
+                    {"kind": "isosurface", "fields": ["data", "levels", "color", "shading", "common"]},
+                    {"kind": "cube", "fields": ["data", "dims", "extent", "view", "map", "interpolation", "common"]}
+                ],
+                "notes": "Unified v0.9 3D and multidimensional layer specification (Mesh, Points, Volume3D, Isosurface3D, ImageCube). Large float/index arrays serialize as base64 little-endian f32/u32 or JSON number/null arrays."
+            }
         ],
         "marker_shapes": [
             {"json": "None", "aliases": ["", "none"], "stroke_only": false},
@@ -1503,10 +1515,10 @@ mod tests {
     }
 
     #[test]
-    fn all_25_advertised_series_variants_deserialize_and_validate() {
+    fn all_26_advertised_series_variants_deserialize_and_validate() {
         let doc = query_schema(Some("series"), None, 50).unwrap();
         let variants = doc["variants"].as_array().unwrap();
-        assert_eq!(variants.len(), 25);
+        assert_eq!(variants.len(), 26);
 
         let color = json!({"r": 0.1, "g": 0.4, "b": 0.8, "a": 1.0});
         for variant in variants {
@@ -1521,6 +1533,15 @@ mod tests {
             let mut fields = serde_json::Map::new();
             for &k in &keys {
                 let val = match (name, k) {
+                    ("Layer", "kind") => json!("mesh"),
+                    ("Layer", "positions") => {
+                        json!([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]])
+                    }
+                    ("Layer", "indices") => json!([[0, 1, 2]]),
+                    ("Layer", "normals" | "wireframe") => Value::Null,
+                    ("Layer", "color") => json!({"mode": "solid", "color": color}),
+                    ("Layer", "shading") => json!("smooth"),
+                    ("Layer", "common") => json!({"label": "LayerMesh", "alpha": 1.0, "zorder": 0}),
                     ("Surface3D", "x") => json!([0.0, 1.0, 0.0, 1.0]),
                     ("Surface3D", "y") => json!([0.0, 0.0, 1.0, 1.0]),
                     ("TriColor" | "TriContour", "x") => json!([0.0, 1.0, 0.0]),

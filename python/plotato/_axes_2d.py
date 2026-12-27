@@ -27,6 +27,7 @@ from ._axes_helpers import (
     _unwrap_plotato_spec,
     _wrap_globe_grid,
 )
+from ._layers3d import _AxesLayers3DMixin
 from .colors import Colormap, Cycle, _lookup_custom_cmap, parse_color_rgba, rgba_to_hex
 from .data import extract_xy, to_numeric_or_categorical
 from .rc import rc
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
     from .axes import Axes
 
 
-class _Axes2DMixin:
+class _Axes2DMixin(_AxesLayers3DMixin):
     """2D scalar/vector field, triangulation, datashade, and 3D plotting methods for Plotato Axes."""
 
     def _resolve_2d_style(

@@ -1403,3 +1403,27 @@ end
     free!(fig)
     free!(fig_base)
 end
+
+@testset "Plotato.jl v0.9 3D layers and 4D image cubes" begin
+    fig, axs = subplots(1, 5; figsize=(15.0, 3.5), dpi=96.0)
+    verts = Float32[0.0 0.0 0.0; 1.0 0.0 0.2; 0.4 1.0 0.8; 0.2 0.3 1.1]
+    tris = UInt32[0 1 2; 0 1 3; 1 2 3; 0 2 3]
+    mesh!(axs[1], verts, tris; values=verts[:, 3], cmap="Viridis", shading="smooth", label="Mesh")
+    points3d!(axs[2], verts; values=verts[:, 3], cmap="Plasma", radius_pt=2.5, label="Pts")
+
+    vol = Float32[z + y + x for z in 1:3, y in 1:4, x in 1:5]
+    volume!(axs[3], vol; extent=(0, 5, 0, 4, 0, 3), cmap="Inferno", mode="mip", label="Vol")
+    isosurface!(axs[4], vol, [5.0, 8.0]; extent=(0, 5, 0, 4, 0, 3), cmap="RdBu_r", label="Iso")
+
+    cube = Float32[t * 10 + z * 3 + y + x for t in 1:2, z in 1:3, y in 1:4, x in 1:5]
+    image_cube!(axs[5], cube; axis="z", index=1, time=1, cmap="Magma", interpolation="nearest", label="Cube")
+
+    js = to_json(fig)
+    @test occursin("\"kind\": \"mesh\"", js)
+    @test occursin("\"kind\": \"points\"", js)
+    @test occursin("\"kind\": \"volume\"", js)
+    @test occursin("\"kind\": \"isosurface\"", js)
+    @test occursin("\"kind\": \"cube\"", js)
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+end

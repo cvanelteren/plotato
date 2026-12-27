@@ -257,11 +257,15 @@ impl FigureHandle {
 
         #[cfg(feature = "wgpu")]
         let img = {
+            let has_layers = spec
+                .axes
+                .iter()
+                .any(|ax| ax.series.iter().any(|s| matches!(s, SeriesSpec::Layer(_))));
             let (use_cpu, allow_cpu_fallback, render_opts) = match backend {
-                None => (false, true, RenderOptions::quality(eff_dpi)),
+                None => (has_layers, true, RenderOptions::quality(eff_dpi)),
                 Some(b) => match parse_backend_kind(b)? {
                     BackendKind::Cpu => (true, true, RenderOptions::quality(eff_dpi)),
-                    BackendKind::Auto => (false, true, RenderOptions::quality(eff_dpi)),
+                    BackendKind::Auto => (has_layers, true, RenderOptions::quality(eff_dpi)),
                     BackendKind::WgpuFast => (false, false, RenderOptions::fast(eff_dpi)),
                     BackendKind::WgpuQuality => (false, false, RenderOptions::quality(eff_dpi)),
                     other => {
