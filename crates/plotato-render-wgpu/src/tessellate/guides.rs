@@ -1,7 +1,8 @@
 //! Colorbar and legend tessellation for `wgpu` scenes.
 
 use plotato_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendSwatchKind, Side};
-use plotato_layout::{ColorbarLayout, LegendLayout, PositionedText, Rect};
+use plotato_layout::render_geometry::{adjust_colorbar_rect_and_label, clean_sorted_boundaries};
+use plotato_layout::{ColorbarLayout, LegendLayout, Rect};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
     estimate_text_size,
@@ -12,25 +13,6 @@ use crate::tessellate_v3;
 use crate::text::TextLabel;
 
 use super::{MeshBuilder2D, color_to_arr, push_positioned_label, resolve_cmap, tick_endpoints};
-
-fn clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
-    let mut clean: Vec<f64> = boundaries
-        .iter()
-        .copied()
-        .filter(|b| b.is_finite())
-        .collect();
-    if clean.len() < 2 {
-        return None;
-    }
-    if !clean.windows(2).all(|w| w[0] <= w[1]) {
-        clean.sort_by(|a, b| a.total_cmp(b));
-    }
-    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
-    if clean.len() < 2 {
-        return None;
-    }
-    Some(clean)
-}
 
 fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
     if !v.is_finite() {
@@ -98,71 +80,6 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
         _ => raw_u,
     };
     Some(u.clamp(0.0, 1.0))
-}
-
-fn adjust_colorbar_rect_and_label(
-    mut bar_rect: Rect,
-    horizontal: bool,
-    label: Option<&PositionedText>,
-    fig_w: f64,
-    fig_h: f64,
-) -> (Rect, Option<PositionedText>) {
-    let Some(orig_lbl) = label else {
-        return (bar_rect, None);
-    };
-    let mut lbl = orig_lbl.clone();
-    if !fig_w.is_finite() || !fig_h.is_finite() || fig_w <= 8.0 || fig_h <= 8.0 {
-        return (bar_rect, Some(lbl));
-    }
-    let margin = 2.0;
-    let (tw, th) = estimate_text_size(&lbl.text, lbl.font_size, lbl.weight == FontWeight::Bold);
-    let (sin_r, cos_r) = lbl.rotation_deg.to_radians().sin_cos();
-    let box_w = tw * cos_r.abs() + th * sin_r.abs();
-    let box_h = tw * sin_r.abs() + th * cos_r.abs();
-    let (left_ext, right_ext) = match lbl.align {
-        TextAlign::Left => (0.5 * th * sin_r.abs(), box_w - 0.5 * th * sin_r.abs()),
-        TextAlign::Right => (box_w - 0.5 * th * sin_r.abs(), 0.5 * th * sin_r.abs()),
-        TextAlign::Center => (0.5 * box_w, 0.5 * box_w),
-    };
-    let half_h = 0.5 * box_h;
-
-    if horizontal {
-        if lbl.x > bar_rect.right() && lbl.x + right_ext > fig_w - margin {
-            let overflow = (lbl.x + right_ext) - (fig_w - margin);
-            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
-            bar_rect.width -= shrink;
-            lbl.x -= shrink;
-        } else if lbl.x < bar_rect.x && lbl.x - left_ext < margin {
-            let overflow = margin - (lbl.x - left_ext);
-            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
-            bar_rect.x += shrink;
-            bar_rect.width -= shrink;
-            lbl.x += shrink;
-        }
-    } else if lbl.y < bar_rect.y && lbl.y - half_h < margin {
-        let overflow = margin - (lbl.y - half_h);
-        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
-        bar_rect.y += shrink;
-        bar_rect.height -= shrink;
-        lbl.y += shrink;
-    } else if lbl.y > bar_rect.bottom() && lbl.y + half_h > fig_h - margin {
-        let overflow = (lbl.y + half_h) - (fig_h - margin);
-        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
-        bar_rect.height -= shrink;
-        lbl.y -= shrink;
-    }
-
-    let min_x = margin + left_ext;
-    let max_x = fig_w - margin - right_ext;
-    if min_x <= max_x {
-        lbl.x = lbl.x.clamp(min_x, max_x);
-    }
-    let min_y = margin + half_h;
-    let max_y = fig_h - margin - half_h;
-    if min_y <= max_y {
-        lbl.y = lbl.y.clamp(min_y, max_y);
-    }
-    (bar_rect, Some(lbl))
 }
 
 #[allow(clippy::too_many_arguments)]
