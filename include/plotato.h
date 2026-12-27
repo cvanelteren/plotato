@@ -2255,6 +2255,134 @@ PlotatoBuffer plotato_render_grammar_spec(
     double dpi
 );
 
+/* ---------------------------------------------------------------------------
+ * Declarative Interactive Controls, Links, Brushes & Keyframe Tracks
+ * --------------------------------------------------------------------------- */
+
+/**
+ * Add a declarative slider control to `fig`'s `InteractiveSpec`.
+ *
+ * Pass `play_fps <= 0.0` or `NaN` to disable playback transport.
+ * Pass `bindings_json = NULL` or `""` for no bindings, or a JSON array of `ControlBinding`.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_add_slider(
+    PlotatoFigure *fig,
+    const char *id,
+    const char *label,
+    double min,
+    double max,
+    double step,
+    double value,
+    double play_fps,
+    const char *bindings_json
+);
+
+/**
+ * Add a declarative boolean toggle control to `fig`'s `InteractiveSpec`.
+ *
+ * `value` is nonzero for true, `0` for false.
+ * Pass `bindings_json = NULL` or `""` for no bindings.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_add_toggle(
+    PlotatoFigure *fig,
+    const char *id,
+    const char *label,
+    int32_t value,
+    const char *bindings_json
+);
+
+/**
+ * Add a declarative dropdown selector control to `fig`'s `InteractiveSpec`.
+ *
+ * `options_json` is a JSON array of strings or `{"value", "label"}` objects.
+ * Pass `selected = NULL` or `""` to default to the first option.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_add_dropdown(
+    PlotatoFigure *fig,
+    const char *id,
+    const char *label,
+    const char *options_json,
+    const char *selected,
+    const char *bindings_json
+);
+
+/**
+ * Register a precomputed `KeyframeTrackSpec` from UTF-8 JSON on `fig`.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_add_keyframes(
+    PlotatoFigure *fig,
+    const char *track_json
+);
+
+/**
+ * Link interactive 2D pan/zoom across `axes_ids[0..n_axes]`.
+ *
+ * Pass `id = NULL` or `""` to auto-generate a unique link group id.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_link_axes(
+    PlotatoFigure *fig,
+    const char *id,
+    const uint32_t *axes_ids,
+    size_t n_axes,
+    int32_t link_x,
+    int32_t link_y
+);
+
+/**
+ * Link interactive 3D / Globe3D camera orbits across `axes_ids[0..n_axes]`.
+ *
+ * Pass `id = NULL` or `""` to auto-generate a unique camera link group id.
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_link_cameras(
+    PlotatoFigure *fig,
+    const char *id,
+    const uint32_t *axes_ids,
+    size_t n_axes,
+    int32_t sync_distance,
+    int32_t sync_fov
+);
+
+/**
+ * Attach a declarative box/lasso selection brush to `fig`.
+ *
+ * Pass `axes_ids = NULL, n_axes = 0` to apply across all 2D/Geo/WCS subplots.
+ * `default_mode` accepts `"box"` or `"lasso"` (`NULL`/empty defaults to `"box"`).
+ * Pass `unselected_alpha < 0.0` or `NaN` for the default (`0.20`).
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_enable_brush(
+    PlotatoFigure *fig,
+    const char *id,
+    const uint32_t *axes_ids,
+    size_t n_axes,
+    const char *default_mode,
+    int32_t linked,
+    double unselected_alpha
+);
+
+/**
+ * Set or replace `fig`'s full `InteractiveSpec` from UTF-8 JSON (or clear on `NULL`/`"null"`).
+ * Returns `0` on success, `-1` on error.
+ */
+int32_t plotato_set_interactive_json(
+    PlotatoFigure *fig,
+    const char *interactive_json
+);
+
+/**
+ * Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `"null"` when none is attached).
+ * Release the returned buffer with `plotato_free_buffer()`.
+ */
+PlotatoBuffer plotato_get_interactive_json(
+    const PlotatoFigure *fig
+);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

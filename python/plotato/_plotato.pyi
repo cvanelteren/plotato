@@ -3495,6 +3495,77 @@ class FigureHandle:
         lat: Any,
         frame: Any = None,
     ) -> tuple[Any, Any]: ...
+    def add_dropdown(
+        self,
+        id: str,
+        label: str,
+        options_json: str,
+        selected: str | None = None,
+        bindings_json: str | None = None,
+        host_callback: bool = False,
+    ) -> None: ...
+    def add_keyframes(self, track_json: str) -> None: ...
+    def add_slider(
+        self,
+        id: str,
+        label: str,
+        min: float,
+        max: float,
+        step: float,
+        value: float,
+        unit: str | None = None,
+        format: str | None = None,
+        play_fps: float | None = None,
+        loop_mode: str = "loop",
+        autoplay: bool = False,
+        bindings_json: str | None = None,
+        throttle_ms: int = 33,
+        host_callback: bool = False,
+    ) -> None: ...
+    def add_toggle(
+        self,
+        id: str,
+        label: str,
+        value: bool = False,
+        bindings_json: str | None = None,
+        host_callback: bool = False,
+    ) -> None: ...
+    def enable_brush(
+        self,
+        axes_ids: Sequence[int] | None = None,
+        modes: Sequence[str] | None = None,
+        default_mode: str = "box",
+        linked: bool = True,
+        unselected_alpha: float = 0.2,
+        highlight_color: str | None = None,
+        host_callback: bool = False,
+        id: str | None = None,
+    ) -> None: ...
+    def evaluate_reactive_param(
+        self,
+        control_id: str,
+        value_json: str,
+    ) -> tuple[str, str, list[int]]: ...
+    def get_interactive_json(self) -> str: ...
+    def link_axes(
+        self,
+        axes_ids: Sequence[int],
+        link_x: bool = True,
+        link_y: bool = True,
+        id: str | None = None,
+    ) -> None: ...
+    def link_cameras(
+        self,
+        axes_ids: Sequence[int],
+        sync_distance: bool = True,
+        sync_fov: bool = False,
+        id: str | None = None,
+    ) -> None: ...
+    def set_control_dock(self, dock: str) -> None: ...
+    def set_interactive_json(
+        self,
+        interactive_json: str | None = None,
+    ) -> None: ...
 
 def add_cyclic_2d_rs(z: Any, lons: Any) -> tuple[Any, Any]: ...
 def available_backends() -> list[str]: ...

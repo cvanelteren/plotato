@@ -195,7 +195,16 @@ export Figure,
     grammar_theme,
     grammar_spec_json,
     build_figure,
-    render_grammar_spec
+    render_grammar_spec,
+    add_slider!,
+    add_toggle!,
+    add_dropdown!,
+    add_keyframes!,
+    link_axes!,
+    link_cameras!,
+    enable_brush!,
+    set_interactive_json!,
+    interactive_json
 
 include("ffi.jl")
 include("figure.jl")
@@ -211,5 +220,6 @@ include("biology.jl")
 include("compose_cvd.jl")
 include("streaming.jl")
 include("grammar.jl")
+include("interactive.jl")
 
 end # module Plotato

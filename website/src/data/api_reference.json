@@ -1,14 +1,14 @@
 {
   "counts": {
     "python_top": 455,
-    "python_figure": 73,
+    "python_figure": 84,
     "python_axes": 315,
     "projections": 10,
-    "python_total": 853,
-    "rust": 409,
-    "julia": 173,
-    "c_abi": 148,
-    "all": 1583
+    "python_total": 864,
+    "rust": 432,
+    "julia": 182,
+    "c_abi": 157,
+    "all": 1635
   },
   "python": {
     "top_level": [
@@ -27480,6 +27480,132 @@
         "icon": "/generated/plot_types/inset_axes.svg"
       },
       {
+        "slug": "fig-add_dropdown",
+        "symbol": "fig.add_dropdown",
+        "name": "add_dropdown",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_dropdown(id, options, selected=None, label=None, bindings=None, bind_camera=None, bind_track=None, ...)",
+        "full_signature": "fig.add_dropdown(id, options, selected=None, label=None, bindings=None, bind_camera=None, bind_track=None, on_change=None)",
+        "desc": "Add a declarative dropdown selector control with optional camera or keyframe bindings.",
+        "full_desc": "Add a declarative dropdown selector control with optional camera or keyframe bindings.",
+        "params": [
+          {
+            "name": "id",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "options",
+            "type": "Sequence[Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "selected",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "bindings",
+            "type": "Sequence[Mapping[str, Any]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_camera",
+            "type": "tuple[Any, Mapping[str, Mapping[str, Any]]] |...",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_track",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "on_change",
+            "type": "Callable[..., Any] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.add_dropdown(id, options)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-add_keyframes",
+        "symbol": "fig.add_keyframes",
+        "name": "add_keyframes",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_keyframes(track_id, frames, slider=None, dropdown=None, interpolate=True, easing='linear', lock_bou, ...)",
+        "full_signature": "fig.add_keyframes(track_id, frames, slider=None, dropdown=None, interpolate=True, easing='linear', lock_bounds=False)",
+        "desc": "Register a precomputed keyframe track and optionally bind it to a slider or dropdown.",
+        "full_desc": "Register a precomputed keyframe track and optionally bind it to a slider or dropdown.",
+        "params": [
+          {
+            "name": "track_id",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "frames",
+            "type": "Sequence[Mapping[str, Any]]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "slider",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "dropdown",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "interpolate",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "easing",
+            "type": "str",
+            "default": "'linear'",
+            "desc": ""
+          },
+          {
+            "name": "lock_bounds",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.add_keyframes(track_id, frames)",
+        "icon": ""
+      },
+      {
         "slug": "fig-add_patch",
         "symbol": "fig.add_patch",
         "name": "add_patch",
@@ -27502,6 +27628,126 @@
         "returns": "The added patch instance (also recorded in `fig.patches`).",
         "example": "import plotato as plt\nfrom plotato.patches import Rectangle\n\nfig, axs = plt.subplots(1, 2, figsize=(6, 3))\naxs[0].plot([0, 1], [0, 1])\naxs[1].plot([0, 1], [1, 0])\nfig.subplots_adjust(left=0.12, right=0.95, bottom=0.16, top=0.90)\nfig.add_patch(Rectangle((0.02, 0.02), 0.96, 0.96, fc=\"none\", ec=\"#1f77b4\", lw=1.5))\nfig.save(\"fig_patch.svg\")",
         "icon": "/generated/plot_types/add_patch.svg"
+      },
+      {
+        "slug": "fig-add_slider",
+        "symbol": "fig.add_slider",
+        "name": "add_slider",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_slider(id, vmin, vmax, step=None, value=None, label=None, unit=None, format=None, play=False, fp, ...)",
+        "full_signature": "fig.add_slider(id, vmin, vmax, step=None, value=None, label=None, unit=None, format=None, play=False, fps=24.0, loop_mode='loop', autoplay=False, bindings=None, bind_track=None, interpolate=True, throttle_ms=33, on_change=None)",
+        "desc": "Add a declarative slider control (with optional playback transport and callback).",
+        "full_desc": "Add a declarative slider control (with optional playback transport and callback).",
+        "params": [
+          {
+            "name": "id",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "vmin",
+            "type": "float",
+            "default": "",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float",
+            "default": "",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "step",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "value",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "unit",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "format",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "play",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "fps",
+            "type": "float",
+            "default": "24.0",
+            "desc": ""
+          },
+          {
+            "name": "loop_mode",
+            "type": "str",
+            "default": "'loop'",
+            "desc": ""
+          },
+          {
+            "name": "autoplay",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "bindings",
+            "type": "Sequence[Mapping[str, Any]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_track",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "interpolate",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "throttle_ms",
+            "type": "int",
+            "default": "33",
+            "desc": ""
+          },
+          {
+            "name": "on_change",
+            "type": "Callable[..., Any] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.add_slider(id, vmin)",
+        "icon": ""
       },
       {
         "slug": "fig-add_subplot",
@@ -27561,6 +27807,78 @@
         ],
         "returns": "AxesGrid",
         "example": "import plotato as plt\nimport numpy as np\n\nx = np.linspace(0, 5, 40)\nfig = plt.figure()\naxs = fig.add_subplots(ncols=2, sharey=True)\naxs[0].plot(x, np.sin(x))\naxs[1].plot(x, np.cos(x))\naxs.format(xlabel=\"x\")",
+        "icon": ""
+      },
+      {
+        "slug": "fig-add_toggle",
+        "symbol": "fig.add_toggle",
+        "name": "add_toggle",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.add_toggle(id, label=None, value=False, bindings=None, bind_series=None, bind_scale=None, bind_grid=, ...)",
+        "full_signature": "fig.add_toggle(id, label=None, value=False, bindings=None, bind_series=None, bind_scale=None, bind_grid=None, invert=False, on_change=None)",
+        "desc": "Add a declarative boolean toggle control with optional scale/visibility/grid bindings.",
+        "full_desc": "Add a declarative boolean toggle control with optional scale/visibility/grid bindings.",
+        "params": [
+          {
+            "name": "id",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "value",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "bindings",
+            "type": "Sequence[Mapping[str, Any]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_series",
+            "type": "tuple[Any, int | Sequence[int]] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_scale",
+            "type": "tuple[Any, str, Any] | tuple[Any, str, Any, A...",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bind_grid",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "invert",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "on_change",
+            "type": "Callable[..., Any] | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.add_toggle(id)",
         "icon": ""
       },
       {
@@ -28217,6 +28535,72 @@
         "icon": ""
       },
       {
+        "slug": "fig-enable_brush",
+        "symbol": "fig.enable_brush",
+        "name": "enable_brush",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.enable_brush(axes=None, mode='box', modes=None, linked=True, unselected_alpha=0.2, highlight_color=Non, ...)",
+        "full_signature": "fig.enable_brush(axes=None, mode='box', modes=None, linked=True, unselected_alpha=0.2, highlight_color=None, on_select=None, id=None)",
+        "desc": "Enable a declarative box/lasso data-space selection brush on the figure.",
+        "full_desc": "Enable a declarative box/lasso data-space selection brush on the figure.",
+        "params": [
+          {
+            "name": "axes",
+            "type": "Iterable[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "mode",
+            "type": "str",
+            "default": "'box'",
+            "desc": ""
+          },
+          {
+            "name": "modes",
+            "type": "Sequence[str] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linked",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "unselected_alpha",
+            "type": "float",
+            "default": "0.2",
+            "desc": ""
+          },
+          {
+            "name": "highlight_color",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "on_select",
+            "type": "Callable[..., Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "id",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.enable_brush()",
+        "icon": ""
+      },
+      {
         "slug": "fig-entrylegend",
         "symbol": "fig.entrylegend",
         "name": "entrylegend",
@@ -28785,6 +29169,23 @@
         "icon": ""
       },
       {
+        "slug": "fig-interactive_spec",
+        "symbol": "fig.interactive_spec",
+        "name": "interactive_spec",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.interactive_spec()",
+        "full_signature": "fig.interactive_spec()",
+        "desc": "Return the figure's declarative `InteractiveSpec` dictionary, or `None` if unset.",
+        "full_desc": "Return the figure's declarative `InteractiveSpec` dictionary, or `None` if unset.",
+        "params": [],
+        "returns": "dict[str, Any] | None",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.interactive_spec()",
+        "icon": ""
+      },
+      {
         "slug": "fig-layout_json",
         "symbol": "fig.layout_json",
         "name": "layout_json",
@@ -29024,6 +29425,90 @@
         "icon": "/generated/plot_types/legend.svg"
       },
       {
+        "slug": "fig-link_axes",
+        "symbol": "fig.link_axes",
+        "name": "link_axes",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.link_axes(axes, x=True, y=True, id=None)",
+        "full_signature": "fig.link_axes(axes, x=True, y=True, id=None)",
+        "desc": "Link interactive 2D pan/zoom across subplots on the X and/or Y channels.",
+        "full_desc": "Link interactive 2D pan/zoom across subplots on the X and/or Y channels.",
+        "params": [
+          {
+            "name": "axes",
+            "type": "Iterable[Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "x",
+            "type": "bool",
+            "default": "True",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "bool",
+            "default": "True",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "id",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.link_axes(axes)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-link_cameras",
+        "symbol": "fig.link_cameras",
+        "name": "link_cameras",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.link_cameras(axes, sync_distance=True, sync_fov=False, id=None)",
+        "full_signature": "fig.link_cameras(axes, sync_distance=True, sync_fov=False, id=None)",
+        "desc": "Link interactive 3D / Globe3D camera orbits across 3D subplots.",
+        "full_desc": "Link interactive 3D / Globe3D camera orbits across 3D subplots.",
+        "params": [
+          {
+            "name": "axes",
+            "type": "Iterable[Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "sync_distance",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "sync_fov",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "id",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.link_cameras(axes)",
+        "icon": ""
+      },
+      {
         "slug": "fig-numlegend",
         "symbol": "fig.numlegend",
         "name": "numlegend",
@@ -29052,6 +29537,66 @@
         "returns": "Figure",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 5, 50)\nfig, ax = plt.subplots(figsize=(5, 3.5))\nfor level in [1, 2, 3]:\n    ax.plot(x, level * np.sin(x))\nfig.numlegend(values=[1, 2, 3], title=\"Level\", loc=\"right\")\nfig.savefig(\"numlegend.png\")",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "fig-on_control_change",
+        "symbol": "fig.on_control_change",
+        "name": "on_control_change",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.on_control_change(control_id, callback)",
+        "full_signature": "fig.on_control_change(control_id, callback)",
+        "desc": "Register a host callback invoked when `control_id` changes in live sessions.",
+        "full_desc": "Register a host callback invoked when `control_id` changes in live sessions.",
+        "params": [
+          {
+            "name": "control_id",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "callback",
+            "type": "Callable[..., Any]",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.on_control_change(control_id, callback)",
+        "icon": ""
+      },
+      {
+        "slug": "fig-on_selection",
+        "symbol": "fig.on_selection",
+        "name": "on_selection",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.on_selection(callback, brush_id='brush_0')",
+        "full_signature": "fig.on_selection(callback, brush_id='brush_0')",
+        "desc": "Register a host callback invoked when a brush selection changes in live sessions.",
+        "full_desc": "Register a host callback invoked when a brush selection changes in live sessions.",
+        "params": [
+          {
+            "name": "callback",
+            "type": "Callable[..., Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "brush_id",
+            "type": "str",
+            "default": "'brush_0'",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.on_selection(callback)",
+        "icon": ""
       },
       {
         "slug": "fig-refresh",
@@ -29337,6 +29882,30 @@
         ],
         "returns": "Figure",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 10, 100)\nfig, axes = plt.subplots(nrows=2, ncols=1)\naxes[0].plot(x, np.sin(x))\naxes[1].plot(x, np.cos(x))\nfig.set_axis_sharing(3, which=\"x\")\nfig.savefig(\"axis_sharing.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "fig-set_control_dock",
+        "symbol": "fig.set_control_dock",
+        "name": "set_control_dock",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.set_control_dock(dock)",
+        "full_signature": "fig.set_control_dock(dock)",
+        "desc": "Set the preferred dock placement (`'auto'`, `'bottom'`, `'top'`, `'right'`, `'left'`).",
+        "full_desc": "Set the preferred dock placement (`'auto'`, `'bottom'`, `'top'`, `'right'`, `'left'`).",
+        "params": [
+          {
+            "name": "dock",
+            "type": "str",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.set_control_dock(dock)",
         "icon": ""
       },
       {
@@ -62843,6 +63412,397 @@
       "icon": ""
     },
     {
+      "slug": "rust-sliderbuilder-new",
+      "symbol": "SliderBuilder::new",
+      "name": "new",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn new(id: impl Into<String>, range: RangeInclusive<f64>) -> Self",
+      "full_signature": "pub fn new(id: impl Into<String>, range: RangeInclusive<f64>) -> Self",
+      "desc": "Create a slider builder with `id` and inclusive `[min, max]` range.",
+      "full_desc": "Create a slider builder with `id` and inclusive `[min, max]` range.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-label",
+      "symbol": "SliderBuilder::label",
+      "name": "label",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn label(mut self, label: impl Into<String>) -> Self",
+      "full_signature": "pub fn label(mut self, label: impl Into<String>) -> Self",
+      "desc": "Set the human-readable slider label.",
+      "full_desc": "Set the human-readable slider label.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-step",
+      "symbol": "SliderBuilder::step",
+      "name": "step",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn step(mut self, step: f64) -> Self",
+      "full_signature": "pub fn step(mut self, step: f64) -> Self",
+      "desc": "Set the numeric step increment.",
+      "full_desc": "Set the numeric step increment.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-value",
+      "symbol": "SliderBuilder::value",
+      "name": "value",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn value(mut self, value: f64) -> Self",
+      "full_signature": "pub fn value(mut self, value: f64) -> Self",
+      "desc": "Set the initial numeric value.",
+      "full_desc": "Set the initial numeric value.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-unit",
+      "symbol": "SliderBuilder::unit",
+      "name": "unit",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn unit(mut self, unit: impl Into<String>) -> Self",
+      "full_signature": "pub fn unit(mut self, unit: impl Into<String>) -> Self",
+      "desc": "Set an optional display unit suffix (e.g. `\"s\"`, `\"Hz\"`).",
+      "full_desc": "Set an optional display unit suffix (e.g. `\"s\"`, `\"Hz\"`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-format",
+      "symbol": "SliderBuilder::format",
+      "name": "format",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn format(mut self, fmt: impl Into<String>) -> Self",
+      "full_signature": "pub fn format(mut self, fmt: impl Into<String>) -> Self",
+      "desc": "Set an optional display format hint (e.g. `\"{:.2}\"`).",
+      "full_desc": "Set an optional display format hint (e.g. `\"{:.2}\"`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-play",
+      "symbol": "SliderBuilder::play",
+      "name": "play",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn play(mut self, fps: f64) -> Self",
+      "full_signature": "pub fn play(mut self, fps: f64) -> Self",
+      "desc": "Attach a looping playback transport at `fps` frames per second.",
+      "full_desc": "Attach a looping playback transport at `fps` frames per second.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-playback",
+      "symbol": "SliderBuilder::playback",
+      "name": "playback",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn playback(mut self, spec: PlaybackSpec) -> Self",
+      "full_signature": "pub fn playback(mut self, spec: PlaybackSpec) -> Self",
+      "desc": "Attach a custom [`PlaybackSpec`] transport configuration.",
+      "full_desc": "Attach a custom [`PlaybackSpec`] transport configuration.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-binding",
+      "symbol": "SliderBuilder::binding",
+      "name": "binding",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn binding(mut self, binding: ControlBinding) -> Self",
+      "full_signature": "pub fn binding(mut self, binding: ControlBinding) -> Self",
+      "desc": "Append a single declarative [`ControlBinding`].",
+      "full_desc": "Append a single declarative [`ControlBinding`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-bindings",
+      "symbol": "SliderBuilder::bindings",
+      "name": "bindings",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn bindings(mut self, bindings: impl IntoIterator<Item = ControlBinding>) -> Self",
+      "full_signature": "pub fn bindings(mut self, bindings: impl IntoIterator<Item = ControlBinding>) -> Self",
+      "desc": "Append multiple declarative [`ControlBinding`] entries.",
+      "full_desc": "Append multiple declarative [`ControlBinding`] entries.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-throttle_ms",
+      "symbol": "SliderBuilder::throttle_ms",
+      "name": "throttle_ms",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn throttle_ms(mut self, throttle_ms: u32) -> Self",
+      "full_signature": "pub fn throttle_ms(mut self, throttle_ms: u32) -> Self",
+      "desc": "Set the host-callback throttle interval in milliseconds (`0` = release only).",
+      "full_desc": "Set the host-callback throttle interval in milliseconds (`0` = release only).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-host_callback",
+      "symbol": "SliderBuilder::host_callback",
+      "name": "host_callback",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn host_callback(mut self, enabled: bool) -> Self",
+      "full_signature": "pub fn host_callback(mut self, enabled: bool) -> Self",
+      "desc": "Enable or disable host-callback event emission for this slider.",
+      "full_desc": "Enable or disable host-callback event emission for this slider.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-sliderbuilder-build",
+      "symbol": "SliderBuilder::build",
+      "name": "build",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "SliderBuilder",
+      "kind": "fn",
+      "signature": "pub fn build(self) -> ControlSpec",
+      "full_signature": "pub fn build(self) -> ControlSpec",
+      "desc": "Finalize into a [`ControlSpec::Slider`].",
+      "full_desc": "Finalize into a [`ControlSpec::Slider`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-interactive",
+      "symbol": "Figure::interactive",
+      "name": "interactive",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn interactive(&self) -> Option<&InteractiveSpec>",
+      "full_signature": "pub fn interactive(&self) -> Option<&InteractiveSpec>",
+      "desc": "Borrow the figure's optional [`InteractiveSpec`].",
+      "full_desc": "Borrow the figure's optional [`InteractiveSpec`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.interactive(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-without_interactive",
+      "symbol": "Figure::without_interactive",
+      "name": "without_interactive",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn without_interactive(&self) -> Self",
+      "full_signature": "pub fn without_interactive(&self) -> Self",
+      "desc": "Return a cloned [`Figure`] with its [`InteractiveSpec`] stripped (clean publication spec).",
+      "full_desc": "Return a cloned [`Figure`] with its [`InteractiveSpec`] stripped (clean publication spec).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.without_interactive(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-set_control_dock",
+      "symbol": "Figure::set_control_dock",
+      "name": "set_control_dock",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn set_control_dock(&mut self, dock: ControlDock) -> &mut Self",
+      "full_signature": "pub fn set_control_dock(&mut self, dock: ControlDock) -> &mut Self",
+      "desc": "Set the preferred dock placement for reactive controls.",
+      "full_desc": "Set the preferred dock placement for reactive controls.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.set_control_dock(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-add_slider",
+      "symbol": "Figure::add_slider",
+      "name": "add_slider",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn add_slider(&mut self, slider: SliderBuilder) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_slider(&mut self, slider: SliderBuilder) -> Result<&mut Self, PlotatoError>",
+      "desc": "Add a declarative slider control and validate the figure specification atomically.",
+      "full_desc": "Add a declarative slider control and validate the figure specification atomically.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.add_slider(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-add_toggle",
+      "symbol": "Figure::add_toggle",
+      "name": "add_toggle",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn add_toggle( &mut self, id: impl Into<String>, label: impl Into<String>, value: bool, bindings: Vec<ControlBinding>, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_toggle( &mut self, id: impl Into<String>, label: impl Into<String>, value: bool, bindings: Vec<ControlBinding>, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Add a declarative boolean toggle control and validate atomically.",
+      "full_desc": "Add a declarative boolean toggle control and validate atomically.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.add_toggle(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-add_dropdown",
+      "symbol": "Figure::add_dropdown",
+      "name": "add_dropdown",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn add_dropdown( &mut self, id: impl Into<String>, label: impl Into<String>, options: Vec<DropdownOption>, selected: impl Into<String>, bindings: Vec<ControlBinding>, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_dropdown( &mut self, id: impl Into<String>, label: impl Into<String>, options: Vec<DropdownOption>, selected: impl Into<String>, bindings: Vec<ControlBinding>, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Add a declarative dropdown selector control and validate atomically.",
+      "full_desc": "Add a declarative dropdown selector control and validate atomically.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.add_dropdown(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-add_keyframes",
+      "symbol": "Figure::add_keyframes",
+      "name": "add_keyframes",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn add_keyframes(&mut self, track: KeyframeTrackSpec) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_keyframes(&mut self, track: KeyframeTrackSpec) -> Result<&mut Self, PlotatoError>",
+      "desc": "Register a precomputed [`KeyframeTrackSpec`] and validate atomically.",
+      "full_desc": "Register a precomputed [`KeyframeTrackSpec`] and validate atomically.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.add_keyframes(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-link_axes",
+      "symbol": "Figure::link_axes",
+      "name": "link_axes",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn link_axes( &mut self, axes_ids: &[usize], link_x: bool, link_y: bool, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn link_axes( &mut self, axes_ids: &[usize], link_x: bool, link_y: bool, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Link interactive 2D pan/zoom across `axes_ids` on X and/or Y channels.",
+      "full_desc": "Link interactive 2D pan/zoom across `axes_ids` on X and/or Y channels.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.link_axes(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-link_cameras",
+      "symbol": "Figure::link_cameras",
+      "name": "link_cameras",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn link_cameras( &mut self, axes_ids: &[usize], sync_distance: bool, sync_fov: bool, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn link_cameras( &mut self, axes_ids: &[usize], sync_distance: bool, sync_fov: bool, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Link interactive 3D / Globe3D camera orbits across `axes_ids`.",
+      "full_desc": "Link interactive 3D / Globe3D camera orbits across `axes_ids`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.link_cameras(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-enable_brush",
+      "symbol": "Figure::enable_brush",
+      "name": "enable_brush",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn enable_brush(&mut self, brush: SelectionBrushSpec) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn enable_brush(&mut self, brush: SelectionBrushSpec) -> Result<&mut Self, PlotatoError>",
+      "desc": "Attach a declarative box/lasso [`SelectionBrushSpec`] and validate atomically.",
+      "full_desc": "Attach a declarative box/lasso [`SelectionBrushSpec`] and validate atomically.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.enable_brush(/* ... */);",
+      "icon": ""
+    },
+    {
       "slug": "rust-plotato-series_to_f64",
       "symbol": "plotato::series_to_f64",
       "name": "series_to_f64",
@@ -68579,6 +69539,159 @@
       "returns": "",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nrender_grammar_spec(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
+    },
+    {
+      "slug": "julia-add_slider_bang",
+      "symbol": "Plotato.add_slider!",
+      "name": "add_slider!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_slider!(fig::Figure, id::AbstractString, vmin::Real, vmax::Real; step::Real = (Float64(vmax)",
+      "full_signature": "add_slider!(fig::Figure, id::AbstractString, vmin::Real, vmax::Real; step::Real = (Float64(vmax)",
+      "desc": "Add a declarative slider control to `fig`.",
+      "full_desc": "Add a declarative slider control to `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadd_slider!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-add_toggle_bang",
+      "symbol": "Plotato.add_toggle!",
+      "name": "add_toggle!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_toggle!(fig::Figure, id::AbstractString, label::AbstractString = id; value::Bool = false, bindings_json::Union{Nothing, AbstractString} = nothing,)",
+      "full_signature": "add_toggle!(fig::Figure, id::AbstractString, label::AbstractString = id; value::Bool = false, bindings_json::Union{Nothing, AbstractString} = nothing,)",
+      "desc": "Add a declarative boolean toggle control to `fig`.",
+      "full_desc": "Add a declarative boolean toggle control to `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadd_toggle!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-add_dropdown_bang",
+      "symbol": "Plotato.add_dropdown!",
+      "name": "add_dropdown!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_dropdown!(fig::Figure, id::AbstractString, options; label::AbstractString = id, selected::Union{Nothing, AbstractString} = nothing, bindings_json::Union{Nothing, AbstractString} = nothing,)",
+      "full_signature": "add_dropdown!(fig::Figure, id::AbstractString, options; label::AbstractString = id, selected::Union{Nothing, AbstractString} = nothing, bindings_json::Union{Nothing, AbstractString} = nothing,)",
+      "desc": "Add a declarative dropdown selector control to `fig`.",
+      "full_desc": "Add a declarative dropdown selector control to `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadd_dropdown!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-add_keyframes_bang",
+      "symbol": "Plotato.add_keyframes!",
+      "name": "add_keyframes!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_keyframes!(fig::Figure, track_json::AbstractString)",
+      "full_signature": "add_keyframes!(fig::Figure, track_json::AbstractString)",
+      "desc": "Register a precomputed `KeyframeTrackSpec` JSON payload on `fig`.",
+      "full_desc": "Register a precomputed `KeyframeTrackSpec` JSON payload on `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadd_keyframes!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-link_axes_bang",
+      "symbol": "Plotato.link_axes!",
+      "name": "link_axes!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "link_axes!(fig::Figure, axes; x::Bool = true, y::Bool = true, id::Union{Nothing, AbstractString} = nothing,)",
+      "full_signature": "link_axes!(fig::Figure, axes; x::Bool = true, y::Bool = true, id::Union{Nothing, AbstractString} = nothing,)",
+      "desc": "Link interactive 2D pan/zoom across subplots in `axes`.",
+      "full_desc": "Link interactive 2D pan/zoom across subplots in `axes`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nlink_axes!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-link_cameras_bang",
+      "symbol": "Plotato.link_cameras!",
+      "name": "link_cameras!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "link_cameras!(fig::Figure, axes; sync_distance::Bool = true, sync_fov::Bool = false, id::Union{Nothing, AbstractString} = nothing,)",
+      "full_signature": "link_cameras!(fig::Figure, axes; sync_distance::Bool = true, sync_fov::Bool = false, id::Union{Nothing, AbstractString} = nothing,)",
+      "desc": "Link interactive 3D / Globe3D camera orbits across 3D subplots in `axes`.",
+      "full_desc": "Link interactive 3D / Globe3D camera orbits across 3D subplots in `axes`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nlink_cameras!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-enable_brush_bang",
+      "symbol": "Plotato.enable_brush!",
+      "name": "enable_brush!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "enable_brush!(fig::Figure; axes = Axes[], mode::Union{AbstractString, Symbol} = \"box\", linked::Bool = true, unselected_alpha::Real = 0.20, id::Union{Nothing, AbstractString} = nothing,)",
+      "full_signature": "enable_brush!(fig::Figure; axes = Axes[], mode::Union{AbstractString, Symbol} = \"box\", linked::Bool = true, unselected_alpha::Real = 0.20, id::Union{Nothing, AbstractString} = nothing,)",
+      "desc": "Attach a declarative box/lasso selection brush to `fig`.",
+      "full_desc": "Attach a declarative box/lasso selection brush to `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nenable_brush!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-set_interactive_json_bang",
+      "symbol": "Plotato.set_interactive_json!",
+      "name": "set_interactive_json!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "set_interactive_json!(fig::Figure, interactive_json::Union{Nothing, AbstractString},)",
+      "full_signature": "set_interactive_json!(fig::Figure, interactive_json::Union{Nothing, AbstractString},)",
+      "desc": "Set or replace `fig`'s full `InteractiveSpec` from JSON (or pass `nothing` to clear).",
+      "full_desc": "Set or replace `fig`'s full `InteractiveSpec` from JSON (or pass `nothing` to clear).",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nset_interactive_json!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-interactive_json",
+      "symbol": "Plotato.interactive_json",
+      "name": "interactive_json",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "interactive_json(fig::Figure)",
+      "full_signature": "interactive_json(fig::Figure)",
+      "desc": "Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `\"null\"` when unset).",
+      "full_desc": "Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `\"null\"` when unset).",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ninteractive_json(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
     }
   ],
   "c_abi": [
@@ -72041,6 +73154,159 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_render_grammar_spec(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_slider",
+      "symbol": "plotato_add_slider",
+      "name": "plotato_add_slider",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_slider(PlotatoFigure *fig, const char *id, const char *label, double min, double max, double step, double value, double play_fps, const char *bindings_json)",
+      "full_signature": "int32_t plotato_add_slider(PlotatoFigure *fig, const char *id, const char *label, double min, double max, double step, double value, double play_fps, const char *bindings_json)",
+      "desc": "Add a declarative slider control to `fig`'s `InteractiveSpec`.",
+      "full_desc": "Add a declarative slider control to `fig`'s `InteractiveSpec`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_slider(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_toggle",
+      "symbol": "plotato_add_toggle",
+      "name": "plotato_add_toggle",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_toggle(PlotatoFigure *fig, const char *id, const char *label, int32_t value, const char *bindings_json)",
+      "full_signature": "int32_t plotato_add_toggle(PlotatoFigure *fig, const char *id, const char *label, int32_t value, const char *bindings_json)",
+      "desc": "Add a declarative boolean toggle control to `fig`'s `InteractiveSpec`.",
+      "full_desc": "Add a declarative boolean toggle control to `fig`'s `InteractiveSpec`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_toggle(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_dropdown",
+      "symbol": "plotato_add_dropdown",
+      "name": "plotato_add_dropdown",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_dropdown(PlotatoFigure *fig, const char *id, const char *label, const char *options_json, const char *selected, const char *bindings_json)",
+      "full_signature": "int32_t plotato_add_dropdown(PlotatoFigure *fig, const char *id, const char *label, const char *options_json, const char *selected, const char *bindings_json)",
+      "desc": "Add a declarative dropdown selector control to `fig`'s `InteractiveSpec`.",
+      "full_desc": "Add a declarative dropdown selector control to `fig`'s `InteractiveSpec`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_dropdown(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_keyframes",
+      "symbol": "plotato_add_keyframes",
+      "name": "plotato_add_keyframes",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_keyframes(PlotatoFigure *fig, const char *track_json)",
+      "full_signature": "int32_t plotato_add_keyframes(PlotatoFigure *fig, const char *track_json)",
+      "desc": "Register a precomputed `KeyframeTrackSpec` from UTF-8 JSON on `fig`.",
+      "full_desc": "Register a precomputed `KeyframeTrackSpec` from UTF-8 JSON on `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_keyframes(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_link_axes",
+      "symbol": "plotato_link_axes",
+      "name": "plotato_link_axes",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_link_axes(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, int32_t link_x, int32_t link_y)",
+      "full_signature": "int32_t plotato_link_axes(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, int32_t link_x, int32_t link_y)",
+      "desc": "Link interactive 2D pan/zoom across `axes_ids[0..n_axes]`.",
+      "full_desc": "Link interactive 2D pan/zoom across `axes_ids[0..n_axes]`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_link_axes(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_link_cameras",
+      "symbol": "plotato_link_cameras",
+      "name": "plotato_link_cameras",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_link_cameras(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, int32_t sync_distance, int32_t sync_fov)",
+      "full_signature": "int32_t plotato_link_cameras(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, int32_t sync_distance, int32_t sync_fov)",
+      "desc": "Link interactive 3D / Globe3D camera orbits across `axes_ids[0..n_axes]`.",
+      "full_desc": "Link interactive 3D / Globe3D camera orbits across `axes_ids[0..n_axes]`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_link_cameras(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_enable_brush",
+      "symbol": "plotato_enable_brush",
+      "name": "plotato_enable_brush",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_enable_brush(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, const char *default_mode, int32_t linked, double unselected_alpha)",
+      "full_signature": "int32_t plotato_enable_brush(PlotatoFigure *fig, const char *id, const uint32_t *axes_ids, size_t n_axes, const char *default_mode, int32_t linked, double unselected_alpha)",
+      "desc": "Attach a declarative box/lasso selection brush to `fig`.",
+      "full_desc": "Attach a declarative box/lasso selection brush to `fig`.",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_enable_brush(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_set_interactive_json",
+      "symbol": "plotato_set_interactive_json",
+      "name": "plotato_set_interactive_json",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_set_interactive_json(PlotatoFigure *fig, const char *interactive_json)",
+      "full_signature": "int32_t plotato_set_interactive_json(PlotatoFigure *fig, const char *interactive_json)",
+      "desc": "Set or replace `fig`'s full `InteractiveSpec` from UTF-8 JSON (or clear on `NULL`/`\"null\"`).",
+      "full_desc": "Set or replace `fig`'s full `InteractiveSpec` from UTF-8 JSON (or clear on `NULL`/`\"null\"`).",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_set_interactive_json(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_get_interactive_json",
+      "symbol": "plotato_get_interactive_json",
+      "name": "plotato_get_interactive_json",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "PlotatoBuffer plotato_get_interactive_json(const PlotatoFigure *fig)",
+      "full_signature": "PlotatoBuffer plotato_get_interactive_json(const PlotatoFigure *fig)",
+      "desc": "Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `\"null\"` when none is attached).",
+      "full_desc": "Serialize `fig`'s `InteractiveSpec` to UTF-8 JSON (or `\"null\"` when none is attached).",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_get_interactive_json(...) against libplotato_ffi */\n",
       "icon": ""
     }
   ]

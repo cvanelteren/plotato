@@ -907,6 +907,7 @@ pub fn compose_specs(root: &ComposeNode, opts: &ComposeOptions) -> Result<Figure
         },
         text_mode,
         typst_preamble,
+        interactive: None,
     };
 
     spec.validate()?;

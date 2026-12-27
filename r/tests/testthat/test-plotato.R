@@ -135,3 +135,48 @@ test_that("input validation catches invalid arguments cleanly", {
   expect_error(plt_format(fig, xlim = c(1)), "length 2")
   expect_error(plt_to_svg(list()), "plotato_figure")
 })
+
+test_that("declarative interactive spec builders preserve static SVG export", {
+  base_fig <- plotato_figure(1, 2, width = 6.0, height = 3.2, dpi = 96) |>
+    plt_plot(c(0, 1, 2), c(1, 2, 1.5), ax = 1, label = "Wave") |>
+    plt_scatter(c(0, 1, 2), c(0.5, 1.5, 2.5), ax = 2, label = "Pts")
+  base_svg <- plt_to_svg(base_fig)
+
+  fig <- plotato_figure(1, 2, width = 6.0, height = 3.2, dpi = 96) |>
+    plt_plot(c(0, 1, 2), c(1, 2, 1.5), ax = 1, label = "Wave") |>
+    plt_scatter(c(0, 1, 2), c(0.5, 1.5, 2.5), ax = 2, label = "Pts")
+
+  expect_identical(plt_interactive_json(fig), "null")
+
+  fig |>
+    plt_add_slider("t", 0, 10, step = 0.5, value = 2, play = TRUE, fps = 30) |>
+    plt_add_toggle(
+      "grid",
+      "Grid",
+      value = TRUE,
+      bindings_json = '[{"kind":"grid_visibility","axes_ids":[0,1]}]'
+    ) |>
+    plt_add_dropdown("mode", c("fast", "exact"), selected = "fast") |>
+    plt_add_keyframes(
+      '{"id":"sim","frames":[{"at":0.0,"series_deltas":[{"axes_id":0,"series_index":0,"y":[1.0,2.0,1.5]}]},{"at":10.0,"series_deltas":[{"axes_id":0,"series_index":0,"y":[2.0,3.0,2.5]}]}]}'
+    ) |>
+    plt_link_axes(c(1L, 2L), x = TRUE, y = FALSE) |>
+    plt_enable_brush(mode = "lasso", linked = TRUE, unselected_alpha = 0.25)
+
+  ij <- plt_interactive_json(fig)
+  expect_match(ij, '"t"')
+  expect_match(ij, '"grid"')
+  expect_match(ij, '"mode"')
+  expect_match(ij, '"sim"')
+  expect_match(ij, '"lasso"')
+
+  # Static SVG export must be byte-for-byte identical
+  expect_identical(plt_to_svg(fig), base_svg)
+
+  # Clearing interactive spec restores "null"
+  plt_set_interactive_json(fig, NULL)
+  expect_identical(plt_interactive_json(fig), "null")
+
+  # Linking cameras on 2D axes fails cleanly
+  expect_error(plt_link_cameras(fig, c(1L, 2L)))
+})
