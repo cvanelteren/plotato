@@ -78,8 +78,8 @@ plt_arrhenius(
 \item{color}{Optional curve color string.}
 \item{linewidth}{Line width in points (\code{0} for default).}
 \item{label}{Optional legend label.}
-\item{z_real}{Real impedance component \code{Z'} in ohms.}
-\item{z_imag}{Imaginary impedance component \code{Z''} in ohms.}
+\item{z_real}{Real impedance component Z' in ohms.}
+\item{z_imag}{Imaginary impedance component Z'' in ohms.}
 \item{fit_randles}{Logical; overlay a Randles equivalent-circuit semicircle fit.}
 \item{marker_size}{Marker size in points (\code{0} for default).}
 \item{frequencies}{Excitation frequency vector in Hz.}

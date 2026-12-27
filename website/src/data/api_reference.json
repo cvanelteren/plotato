@@ -100403,13 +100403,13 @@
           "name": "z_real",
           "type": "",
           "default": "",
-          "desc": "Real impedance component `Z'` in ohms."
+          "desc": "Real impedance component Z' in ohms."
         },
         {
           "name": "z_imag",
           "type": "",
           "default": "",
-          "desc": "Imaginary impedance component `Z''` in ohms."
+          "desc": "Imaginary impedance component Z'' in ohms."
         },
         {
           "name": "ax",
@@ -100469,13 +100469,13 @@
           "name": "z_real",
           "type": "",
           "default": "",
-          "desc": "Real impedance component `Z'` in ohms."
+          "desc": "Real impedance component Z' in ohms."
         },
         {
           "name": "z_imag",
           "type": "",
           "default": "",
-          "desc": "Imaginary impedance component `Z''` in ohms."
+          "desc": "Imaginary impedance component Z'' in ohms."
         },
         {
           "name": "ax",
@@ -105730,7 +105730,7 @@
       "signature": "plt_nyquist(fig, z_real, z_imag, ax=1L, fit_randles=TRUE, color=NULL, marker_size=0.0, label=NULL)",
       "full_signature": "plt_nyquist(fig, z_real, z_imag, ax=1L, fit_randles=TRUE, color=NULL, marker_size=0.0, label=NULL)",
       "desc": "Add an EIS Nyquist Complex Impedance Diagram",
-      "full_desc": "Add an EIS Nyquist Complex Impedance Diagram\n\nPlots real impedance `Z'` against `-Z''` on equal-aspect axes with optional Randles equivalent-circuit semicircle fitting.",
+      "full_desc": "Add an EIS Nyquist Complex Impedance Diagram\n\nPlots real impedance Z' against -Z'' on equal-aspect axes with optional Randles equivalent-circuit semicircle fitting.",
       "params": [
         {
           "name": "fig",
@@ -105742,13 +105742,13 @@
           "name": "z_real",
           "type": "",
           "default": "",
-          "desc": "Real impedance component `Z'` in ohms."
+          "desc": "Real impedance component Z' in ohms."
         },
         {
           "name": "z_imag",
           "type": "",
           "default": "",
-          "desc": "Imaginary impedance component `Z''` in ohms."
+          "desc": "Imaginary impedance component Z'' in ohms."
         },
         {
           "name": "ax",

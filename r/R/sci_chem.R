@@ -958,12 +958,12 @@ plt_cyclic_voltammetry <- function(
 
 #' Add an EIS Nyquist Complex Impedance Diagram
 #'
-#' Plots real impedance `Z'` against `-Z''` on equal-aspect axes with optional
+#' Plots real impedance Z' against -Z'' on equal-aspect axes with optional
 #' Randles equivalent-circuit semicircle fitting.
 #'
 #' @param fig A `plotato_figure` object.
-#' @param z_real Real impedance component `Z'` in ohms.
-#' @param z_imag Imaginary impedance component `Z''` in ohms.
+#' @param z_real Real impedance component Z' in ohms.
+#' @param z_imag Imaginary impedance component Z'' in ohms.
 #' @param ax 1-based subplot index (default `1L`).
 #' @param fit_randles Logical; overlay a Randles equivalent-circuit semicircle fit.
 #' @param color Optional trace color string.
@@ -1008,8 +1008,8 @@ plt_nyquist <- function(
 #'
 #' @param fig A `plotato_figure` object.
 #' @param frequencies Excitation frequency vector in Hz.
-#' @param z_real Real impedance component `Z'` in ohms.
-#' @param z_imag Imaginary impedance component `Z''` in ohms.
+#' @param z_real Real impedance component Z' in ohms.
+#' @param z_imag Imaginary impedance component Z'' in ohms.
 #' @param ax 1-based subplot index (default `1L`).
 #' @param color Optional trace color string.
 #' @param linewidth Line width in points (`0` for default).
@@ -1053,8 +1053,8 @@ plt_bode_magnitude <- function(
 #'
 #' @param fig A `plotato_figure` object.
 #' @param frequencies Excitation frequency vector in Hz.
-#' @param z_real Real impedance component `Z'` in ohms.
-#' @param z_imag Imaginary impedance component `Z''` in ohms.
+#' @param z_real Real impedance component Z' in ohms.
+#' @param z_imag Imaginary impedance component Z'' in ohms.
 #' @param ax 1-based subplot index (default `1L`).
 #' @param negate_phase Logical; plot `-phase` positive upward on the y-axis.
 #' @param show_45deg_line Logical; draw a 45-degree reference line.
