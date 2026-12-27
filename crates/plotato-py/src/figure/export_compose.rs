@@ -2629,6 +2629,7 @@ fn strip_figure_spec_meta(spec: &FigureSpec) -> FigureSpec {
         theme_override: spec.theme_override.clone(),
         text_mode: spec.text_mode,
         typst_preamble: spec.typst_preamble.clone(),
+        interactive: None,
     }
 }
 

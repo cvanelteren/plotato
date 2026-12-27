@@ -4259,6 +4259,180 @@ static SEXP c_plotato_render_grammar_spec(
 }
 
 /* =========================================================================
+ * Section I: Declarative Interactive Controls, Links, Brushes & Keyframes
+ * ========================================================================= */
+
+static uint32_t *plotato_r_u32_vec(SEXP s_vec, size_t *out_len) {
+    if (s_vec == R_NilValue || Rf_length(s_vec) == 0) {
+        *out_len = 0;
+        return NULL;
+    }
+    SEXP coerced = PROTECT(Rf_coerceVector(s_vec, INTSXP));
+    R_xlen_t n = Rf_xlength(coerced);
+    uint32_t *buf = (uint32_t *) R_alloc((size_t) n, sizeof(uint32_t));
+    const int *src = INTEGER(coerced);
+    for (R_xlen_t i = 0; i < n; ++i) {
+        if (src[i] == NA_INTEGER || src[i] < 0) {
+            UNPROTECT(1);
+            Rf_error("plotato: axis indices must be non-negative integers");
+        }
+        buf[i] = (uint32_t) src[i];
+    }
+    UNPROTECT(1);
+    *out_len = (size_t) n;
+    return buf;
+}
+
+static SEXP c_plotato_add_slider(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_label,
+    SEXP s_min,
+    SEXP s_max,
+    SEXP s_step,
+    SEXP s_value,
+    SEXP s_play_fps,
+    SEXP s_bindings_json
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    const char *label = plotato_r_opt_string(s_label);
+    double vmin = Rf_asReal(s_min);
+    double vmax = Rf_asReal(s_max);
+    double step = Rf_asReal(s_step);
+    double value = Rf_asReal(s_value);
+    double play_fps = Rf_asReal(s_play_fps);
+    if (ISNA(play_fps) || ISNAN(play_fps)) play_fps = 0.0;
+    const char *bindings_json = plotato_r_opt_string(s_bindings_json);
+    if (plotato_add_slider(fig, id, label, vmin, vmax, step, value, play_fps, bindings_json) != 0) {
+        plotato_r_stop("failed to add interactive slider");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_add_toggle(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_label,
+    SEXP s_value,
+    SEXP s_bindings_json
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    const char *label = plotato_r_opt_string(s_label);
+    int32_t value = Rf_asLogical(s_value) == TRUE ? 1 : 0;
+    const char *bindings_json = plotato_r_opt_string(s_bindings_json);
+    if (plotato_add_toggle(fig, id, label, value, bindings_json) != 0) {
+        plotato_r_stop("failed to add interactive toggle");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_add_dropdown(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_label,
+    SEXP s_options_json,
+    SEXP s_selected,
+    SEXP s_bindings_json
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    const char *label = plotato_r_opt_string(s_label);
+    const char *options_json = plotato_r_opt_string(s_options_json);
+    const char *selected = plotato_r_opt_string(s_selected);
+    const char *bindings_json = plotato_r_opt_string(s_bindings_json);
+    if (plotato_add_dropdown(fig, id, label, options_json, selected, bindings_json) != 0) {
+        plotato_r_stop("failed to add interactive dropdown");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_add_keyframes(SEXP s_fig, SEXP s_track_json) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *track_json = plotato_r_opt_string(s_track_json);
+    if (plotato_add_keyframes(fig, track_json) != 0) {
+        plotato_r_stop("failed to add interactive keyframes");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_link_axes(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_axes_ids,
+    SEXP s_link_x,
+    SEXP s_link_y
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    size_t n_axes = 0;
+    uint32_t *axes_ids = plotato_r_u32_vec(s_axes_ids, &n_axes);
+    int32_t link_x = Rf_asLogical(s_link_x) == TRUE ? 1 : 0;
+    int32_t link_y = Rf_asLogical(s_link_y) == TRUE ? 1 : 0;
+    if (plotato_link_axes(fig, id, axes_ids, n_axes, link_x, link_y) != 0) {
+        plotato_r_stop("failed to link axes");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_link_cameras(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_axes_ids,
+    SEXP s_sync_distance,
+    SEXP s_sync_fov
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    size_t n_axes = 0;
+    uint32_t *axes_ids = plotato_r_u32_vec(s_axes_ids, &n_axes);
+    int32_t sync_distance = Rf_asLogical(s_sync_distance) == TRUE ? 1 : 0;
+    int32_t sync_fov = Rf_asLogical(s_sync_fov) == TRUE ? 1 : 0;
+    if (plotato_link_cameras(fig, id, axes_ids, n_axes, sync_distance, sync_fov) != 0) {
+        plotato_r_stop("failed to link 3D cameras");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_enable_brush(
+    SEXP s_fig,
+    SEXP s_id,
+    SEXP s_axes_ids,
+    SEXP s_default_mode,
+    SEXP s_linked,
+    SEXP s_unselected_alpha
+) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *id = plotato_r_opt_string(s_id);
+    size_t n_axes = 0;
+    uint32_t *axes_ids = plotato_r_u32_vec(s_axes_ids, &n_axes);
+    const char *default_mode = plotato_r_opt_string(s_default_mode);
+    int32_t linked = Rf_asLogical(s_linked) == TRUE ? 1 : 0;
+    double alpha = Rf_asReal(s_unselected_alpha);
+    if (ISNA(alpha) || ISNAN(alpha)) alpha = 0.20;
+    if (plotato_enable_brush(fig, id, axes_ids, n_axes, default_mode, linked, alpha) != 0) {
+        plotato_r_stop("failed to enable selection brush");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_set_interactive_json(SEXP s_fig, SEXP s_json) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    const char *json = plotato_r_opt_string(s_json);
+    if (plotato_set_interactive_json(fig, json) != 0) {
+        plotato_r_stop("failed to set interactive JSON");
+    }
+    return R_NilValue;
+}
+
+static SEXP c_plotato_get_interactive_json(SEXP s_fig) {
+    PlotatoFigure *fig = plotato_r_unwrap_figure(s_fig);
+    PlotatoBuffer buf = plotato_get_interactive_json(fig);
+    return plotato_r_buffer_to_utf8(buf, "failed to serialize interactive spec");
+}
+
+/* =========================================================================
  * R Native Routine Registration
  * ========================================================================= */
 
@@ -4408,6 +4582,16 @@ static const R_CallMethodDef CallEntries[] = {
     {"plotato_stream_frame_delta_json", (DL_FUNC) &c_plotato_stream_frame_delta_json, 2},
     {"plotato_grammar_build_figure", (DL_FUNC) &c_plotato_grammar_build_figure, 2},
     {"plotato_render_grammar_spec", (DL_FUNC) &c_plotato_render_grammar_spec, 5},
+    /* Section I: Declarative Interactive Controls, Links, Brushes & Keyframes */
+    {"plotato_add_slider", (DL_FUNC) &c_plotato_add_slider, 9},
+    {"plotato_add_toggle", (DL_FUNC) &c_plotato_add_toggle, 5},
+    {"plotato_add_dropdown", (DL_FUNC) &c_plotato_add_dropdown, 6},
+    {"plotato_add_keyframes", (DL_FUNC) &c_plotato_add_keyframes, 2},
+    {"plotato_link_axes", (DL_FUNC) &c_plotato_link_axes, 5},
+    {"plotato_link_cameras", (DL_FUNC) &c_plotato_link_cameras, 5},
+    {"plotato_enable_brush", (DL_FUNC) &c_plotato_enable_brush, 6},
+    {"plotato_set_interactive_json", (DL_FUNC) &c_plotato_set_interactive_json, 2},
+    {"plotato_get_interactive_json", (DL_FUNC) &c_plotato_get_interactive_json, 1},
     {NULL, NULL, 0}
 };
 

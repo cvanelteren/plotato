@@ -129,6 +129,9 @@ from ._figure_guides import (
 from ._figure_guides import (
     _FigureGuidesMixin,
 )
+from ._figure_interactive import (
+    _FigureInteractiveMixin,
+)
 from ._figure_helpers import (
     _coerce_color_arg,
     _coerce_label_list,
@@ -506,7 +509,7 @@ class _FigureTransformProxy:
         return f"_FigureTransformProxy(coord_system='figure'{inv_s})"
 
 
-class Figure(_FigureGuidesMixin, _FigureExportMixin):
+class Figure(_FigureGuidesMixin, _FigureExportMixin, _FigureInteractiveMixin):
     """High-level Plotato figure wrapping `FigureHandle`."""
 
     def __init__(
@@ -586,6 +589,8 @@ class Figure(_FigureGuidesMixin, _FigureExportMixin):
             tuple[Axes, Axes, tuple[float, float, float, float]]
         ] = []
         self._subplots_adjust_params: dict[str, float] = {}
+        self._control_callbacks: dict[str, list[Any]] = {}
+        self._selection_callbacks: dict[str, list[Any]] = {}
         _CURRENT_FIGURE = self
 
     @property

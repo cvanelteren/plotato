@@ -23,6 +23,7 @@ pub mod hillshade;
 pub mod label_placement;
 pub mod norm;
 pub mod patch;
+pub mod reactive;
 #[doc(hidden)]
 pub mod render_math;
 pub mod scale;
@@ -114,9 +115,10 @@ pub use plotato_geo::{
     BlendMode, CyclicGridBand, DirectionalLight, GeoRasterExtent, GeoTiffData, GeoTiffRaster,
     HealpixOrder, InputCrs, LightSource, NaturalEarthCountriesResult, NaturalEarthLayer,
     NaturalEarthLinesResult, NaturalEarthResolution, QuadLonStrip, RasterInterp, ReprojectedRaster,
-    ReprojectedRgbaRaster, TerrainGradient, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest,
-    ang2pix_ring, antimeridian_crossing_lat, blend_rgba, centers_to_corners_2d, compute_hillshade,
-    default_natural_earth_cache_dir, detect_enclosed_pole, encode_geotiff_f32_bytes, h3_hex_ring,
+    ReprojectedRgbaRaster, TerrainGradient, TiffCompression, TiffEncodeOptions, add_cyclic_1d,
+    add_cyclic_2d, ang2pix, ang2pix_nest, ang2pix_ring, antimeridian_crossing_lat, blend_rgba,
+    centers_to_corners_2d, compute_hillshade, default_natural_earth_cache_dir,
+    detect_enclosed_pole, encode_geotiff_f32_bytes, encode_rgba_tiff_bytes, h3_hex_ring,
     healpix_cell_polygons, horn_gradient, is_open_cyclic_lon, load_natural_earth_countries,
     load_natural_earth_lines, natural_earth_cache_path, nest2ring, normalize_lon_180,
     normalize_lon_360, normalize_lon_relative, npix_to_nside, nside_is_valid, nside_to_npix,
@@ -137,6 +139,10 @@ pub use plotato_geo::{
 pub use plotato_style::{
     HYPSOMETRIC_COLORMAP_NAMES, JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH,
     is_hypsometric_colormap,
+};
+pub use reactive::{
+    BindingEvaluator, ParamValue, ReactiveEffect, ReactiveRuntime, UpdateTier, eval_easing,
+    resolve_axis_link_peers, resolve_camera_link_peers, series_alpha, set_series_alpha,
 };
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;

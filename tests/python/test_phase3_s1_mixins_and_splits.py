@@ -21,6 +21,7 @@ from plotato._axes_guides import _AxesGuidesMixin
 from plotato._axes_stats import _AxesStatsMixin
 from plotato._figure_export import _FigureExportMixin
 from plotato._figure_guides import _FigureGuidesMixin
+from plotato._figure_interactive import _FigureInteractiveMixin
 from plotato.axes import Axes, Mappable
 from plotato.extra_plots import ClassicSankeyDiagram, SankeyDiagram
 from plotato.figure import AxesGrid, Figure, Proj
@@ -43,6 +44,7 @@ def test_axes_and_figure_use_normal_class_inheritance_mro() -> None:
         Figure,
         _FigureGuidesMixin,
         _FigureExportMixin,
+        _FigureInteractiveMixin,
         object,
     )
     assert Axes.__module__ == "plotato.axes"

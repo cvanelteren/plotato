@@ -1363,3 +1363,43 @@ end
     @test vals_i == [1.0, 2.0, 3.0]
     @test !is_dt_i
 end
+
+@testset "Plotato.jl declarative InteractiveSpec" begin
+    fig_base, axs_base = subplots(1, 2; figsize=(6.0, 3.2), dpi=96.0)
+    plot!(axs_base[1], [0.0, 1.0, 2.0], [1.0, 2.0, 1.5]; label="Wave")
+    scatter!(axs_base[2], [0.0, 1.0, 2.0], [0.5, 1.5, 2.5]; label="Pts")
+    svg_base = to_svg(fig_base)
+
+    fig, axs = subplots(1, 2; figsize=(6.0, 3.2), dpi=96.0)
+    plot!(axs[1], [0.0, 1.0, 2.0], [1.0, 2.0, 1.5]; label="Wave")
+    scatter!(axs[2], [0.0, 1.0, 2.0], [0.5, 1.5, 2.5]; label="Pts")
+
+    @test interactive_json(fig) == "null"
+    add_slider!(fig, "t", 0.0:0.5:10.0; value=2.0, play=true, fps=30.0)
+    add_toggle!(fig, "grid", "Grid"; value=true, bindings_json="[{\"kind\":\"grid_visibility\",\"axes_ids\":[0,1]}]")
+    add_dropdown!(fig, "mode", ["fast", "exact"]; selected="fast")
+    add_keyframes!(fig, "{\"id\":\"sim\",\"frames\":[{\"at\":0.0,\"series_deltas\":[{\"axes_id\":0,\"series_index\":0,\"y\":[1.0,2.0,1.5]}]},{\"at\":10.0,\"series_deltas\":[{\"axes_id\":0,\"series_index\":0,\"y\":[2.0,3.0,2.5]}]}]}")
+    link_axes!(fig, [axs[1], axs[2]]; x=true, y=false)
+    enable_brush!(fig; mode=:lasso, linked=true, unselected_alpha=0.25)
+
+    ij = interactive_json(fig)
+    @test occursin("\"t\"", ij)
+    @test occursin("\"grid\"", ij)
+    @test occursin("\"mode\"", ij)
+    @test occursin("\"sim\"", ij)
+    @test occursin("\"lasso\"", ij)
+
+    # Static SVG export remains byte-for-byte identical with InteractiveSpec attached
+    @test to_svg(fig) == svg_base
+
+    # Clearing interactive spec restores "null"
+    set_interactive_json!(fig, nothing)
+    @test interactive_json(fig) == "null"
+
+    # Error handling: linking cameras on 2D axes fails cleanly
+    @test_throws ErrorException link_cameras!(fig, [axs[1], axs[2]])
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+    free!(fig_base)
+end

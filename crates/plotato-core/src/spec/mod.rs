@@ -1,6 +1,7 @@
 mod axes;
 mod figure;
 mod guides;
+mod interactive;
 mod patches;
 mod schema;
 mod series;
@@ -11,6 +12,7 @@ mod validation;
 pub use axes::*;
 pub use figure::*;
 pub use guides::*;
+pub use interactive::*;
 pub use patches::*;
 pub use schema::*;
 pub use series::*;
