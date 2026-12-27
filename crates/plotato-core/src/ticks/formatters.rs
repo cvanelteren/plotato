@@ -55,8 +55,7 @@ fn timestamp_to_fixed_offset_dt(val: f64, tz_offset_secs: i32) -> Option<DateTim
         nanos -= 1_000_000_000;
     }
     let dt_utc = DateTime::from_timestamp(secs, nanos)?;
-    let offset = FixedOffset::east_opt(tz_offset_secs)
-        .unwrap_or_else(|| FixedOffset::east_opt(0).expect("UTC offset 0 is valid"));
+    let offset = FixedOffset::east_opt(tz_offset_secs).or_else(|| FixedOffset::east_opt(0))?;
     dt_utc.naive_utc().checked_add_offset(offset)?;
     Some(dt_utc.with_timezone(&offset))
 }

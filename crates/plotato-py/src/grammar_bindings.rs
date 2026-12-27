@@ -51,7 +51,7 @@ fn try_table_from_arrow_c_stream(obj: &Bound<'_, PyAny>) -> PyResult<Option<Tabl
 fn extract_column_from_py(obj: &Bound<'_, PyAny>) -> PyResult<Column> {
     // Fast paths for contiguous/readable 1D NumPy arrays.
     if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, f64>>() {
-        let vals = if let Some(slice) = arr.as_slice().ok() {
+        let vals = if let Ok(slice) = arr.as_slice() {
             slice.to_vec()
         } else {
             arr.as_array().iter().copied().collect()
@@ -63,7 +63,7 @@ fn extract_column_from_py(obj: &Bound<'_, PyAny>) -> PyResult<Column> {
         return Ok(Column::from_f64(vals));
     }
     if let Ok(arr) = obj.extract::<PyReadonlyArray1<'_, i64>>() {
-        let vals = if let Some(slice) = arr.as_slice().ok() {
+        let vals = if let Ok(slice) = arr.as_slice() {
             slice.to_vec()
         } else {
             arr.as_array().iter().copied().collect()
@@ -125,9 +125,8 @@ fn extract_column_from_py(obj: &Bound<'_, PyAny>) -> PyResult<Column> {
                 saw_str = true;
             } else if item.is_instance_of::<pyo3::types::PyInt>() {
                 saw_int = true;
-            } else if item.is_instance_of::<pyo3::types::PyFloat>() {
-                saw_float = true;
-            } else if item.extract::<f64>().is_ok() {
+            } else if item.is_instance_of::<pyo3::types::PyFloat>() || item.extract::<f64>().is_ok()
+            {
                 saw_float = true;
             } else {
                 saw_str = true;

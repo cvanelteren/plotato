@@ -659,7 +659,6 @@ impl FigureHandle {
         if let Some(v) = theta_step_deg {
             ensure_positive_finite(v, "theta_step_deg")?;
         }
-
         let ax = self.axes_mut(axes_id)?;
         let p = &mut ax.config.polar;
         if let Some(v) = theta0_deg {
@@ -814,7 +813,6 @@ impl FigureHandle {
         if let Some(step) = lat_step {
             ensure_positive_finite(step, "lat_step")?;
         }
-
         let geo_proj = parse_geo_projection_with_extra(
             projection,
             center_lon,
@@ -1947,6 +1945,7 @@ impl FigureHandle {
     /// Vectorized WCS transform from sky `(lon_deg, lat_deg)` arrays to `(px, py)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, lon, lat, frame = None))]
+    #[allow(clippy::type_complexity)]
     pub fn wcs_world_to_pixel_batch<'py>(
         &self,
         py: Python<'py>,
@@ -1993,6 +1992,7 @@ impl FigureHandle {
     /// Vectorized WCS transform from pixel `(px, py)` arrays to `(lon_deg, lat_deg)` NumPy arrays.
     /// Out-of-domain coordinates produce `NaN`.
     #[pyo3(signature = (axes_id, px, py, frame = None))]
+    #[allow(clippy::type_complexity)]
     pub fn wcs_pixel_to_world_batch<'py>(
         &self,
         py_ctx: Python<'py>,

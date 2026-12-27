@@ -183,16 +183,16 @@ pub fn land_mask_equirectangular(width: usize, height: usize) -> Vec<u8> {
                     continue;
                 }
                 crossings.sort_by(|a, b| a.total_cmp(b));
-                for pair in crossings.chunks_exact(2) {
+                for pair in crossings.as_chunks::<2>().0 {
                     let x_lo = ((pair[0] + 180.0) / 360.0) * width as f64;
                     let x_hi = ((pair[1] + 180.0) / 360.0) * width as f64;
                     let c_start = (x_lo.floor() as isize).clamp(0, width as isize) as usize;
                     let c_end = (x_hi.ceil() as isize).clamp(0, width as isize) as usize;
-                    for col in c_start..c_end {
+                    for (col, acc) in row_accum.iter_mut().enumerate().take(c_end).skip(c_start) {
                         for &dx in &sub_offsets {
                             let sx = col as f64 + 0.5 + dx;
                             if sx >= x_lo && sx < x_hi {
-                                row_accum[col] = row_accum[col].saturating_add(1);
+                                *acc = acc.saturating_add(1);
                             }
                         }
                     }

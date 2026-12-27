@@ -16,9 +16,10 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use std::path::Path;
 
 /// Built-in or custom perceptual 2D color palette for bivariate choropleths.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub enum BivariatePalette {
     /// Classic Joshua Stevens blue-pink bivariate palette (light gray -> pink X, cyan/blue Y, deep violet X+Y).
+    #[default]
     StevensBluePink,
     /// Perceptual teal-purple bivariate palette (light gray -> teal X, violet Y, deep indigo X+Y).
     JoshuaTealPurple,
@@ -26,12 +27,6 @@ pub enum BivariatePalette {
     BrownTeal,
     /// Custom palette specified either as 4 corner colors `[c00, c10, c01, c11]` or an explicit `n x n` matrix `[y][x]`.
     Custom(Vec<Vec<Color>>),
-}
-
-impl Default for BivariatePalette {
-    fn default() -> Self {
-        Self::StevensBluePink
-    }
 }
 
 impl BivariatePalette {
@@ -289,7 +284,7 @@ fn compute_1d_edges(
             let mut edges = Vec::with_capacity(n_bins + 1);
             edges.push(vmin.min(sorted[0]));
             edges.extend(sorted);
-            let last = *edges.last().unwrap();
+            let last = edges.last().copied().unwrap_or(vmax);
             edges.push(vmax.max(last));
             return Ok(edges);
         }
@@ -345,13 +340,16 @@ fn assign_bin(val: f64, edges: &[f64], n_bins: usize) -> usize {
     b.min(n_bins - 1)
 }
 
+/// Computed 2D bivariate bin edges and per-feature `(x_bin, y_bin)` assignments.
+pub type BivariateBinResult = (Vec<f64>, Vec<f64>, Vec<Option<(usize, usize)>>);
+
 /// Compute 2D bin edges and per-feature `(x_bin, y_bin)` indices for bivariate choropleths.
 pub fn compute_bivariate_bins(
     x_values: &[f64],
     y_values: &[f64],
     n_bins: usize,
     binning: &BivariateBinning,
-) -> Result<(Vec<f64>, Vec<f64>, Vec<Option<(usize, usize)>>), CoreError> {
+) -> Result<BivariateBinResult, CoreError> {
     if x_values.len() != y_values.len() {
         return Err(CoreError::DataLengthMismatch(format!(
             "bivariate x_values ({}) and y_values ({}) must have equal length",

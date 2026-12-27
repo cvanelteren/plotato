@@ -278,16 +278,14 @@ fn apng_frame_delay(fps: f64) -> Result<(u16, u16), PlotatoError> {
 
         if p_next > max_u || q_next > max_u {
             // Check largest valid semiconvergent (k * p_curr + p_prev) / (k * q_curr + q_prev)
-            let k_p = if p_curr > 0 {
-                max_u.saturating_sub(p_prev) / p_curr
-            } else {
-                max_u
-            };
-            let k_q = if q_curr > 0 {
-                max_u.saturating_sub(q_prev) / q_curr
-            } else {
-                max_u
-            };
+            let k_p = max_u
+                .saturating_sub(p_prev)
+                .checked_div(p_curr)
+                .unwrap_or(max_u);
+            let k_q = max_u
+                .saturating_sub(q_prev)
+                .checked_div(q_curr)
+                .unwrap_or(max_u);
             let k = k_p.min(k_q);
             if k > 0 {
                 consider(
@@ -407,7 +405,7 @@ fn scan_frame_exact(frame: &RgbaImage) -> FrameScanSummary {
     let mut last_rgb: u32 = u32::MAX;
     let mut last_run: u32 = 0;
 
-    for chunk in frame.pixels.chunks_exact(4) {
+    for chunk in frame.pixels.as_chunks::<4>().0 {
         if chunk[3] < 128 {
             has_transparency = true;
             continue;
@@ -516,7 +514,7 @@ fn build_global_gif_palette(frames: &[RgbaImage]) -> GlobalGifPalette {
             |mut local, frame| {
                 let mut last_key = usize::MAX;
                 let mut last_run = 0u64;
-                for chunk in frame.pixels.chunks_exact(4) {
+                for chunk in frame.pixels.as_chunks::<4>().0 {
                     if chunk[3] < 128 {
                         continue;
                     }
@@ -658,9 +656,9 @@ fn build_global_gif_palette(frames: &[RgbaImage]) -> GlobalGifPalette {
                 sb += u128::from(item.b) * w;
                 sw += w;
             }
-            if sw > 0 {
+            if let Some(r) = (sr + sw / 2).checked_div(sw) {
                 colors.push([
-                    ((sr + sw / 2) / sw) as u8,
+                    r as u8,
                     ((sg + sw / 2) / sw) as u8,
                     ((sb + sw / 2) / sw) as u8,
                 ]);
@@ -776,7 +774,7 @@ pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>,
                 GifColorLookup::Exact(exact_map) => {
                     let mut last_rgb = u32::MAX;
                     let mut last_idx = 0u8;
-                    for chunk in frame.pixels.chunks_exact(4) {
+                    for chunk in frame.pixels.as_chunks::<4>().0 {
                         if let Some(ti) = transp
                             && chunk[3] < 128
                         {
@@ -794,7 +792,7 @@ pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>,
                     }
                 }
                 GifColorLookup::Lut5(lut) => {
-                    for chunk in frame.pixels.chunks_exact(4) {
+                    for chunk in frame.pixels.as_chunks::<4>().0 {
                         if let Some(ti) = transp
                             && chunk[3] < 128
                         {
@@ -933,6 +931,7 @@ pub fn render_animation_frames(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_ffmpeg_rgba_pipe(
     ffmpeg_bin: &str,
     width: u32,
@@ -980,7 +979,7 @@ fn spawn_ffmpeg_rgba_pipe(
         codec_low.as_str(),
         "libx264" | "h264" | "libx265" | "hevc" | "libvpx-vp9" | "vp9" | "libvpx" | "mpeg4"
     ) {
-        if width % 2 != 0 || height % 2 != 0 {
+        if !width.is_multiple_of(2) || !height.is_multiple_of(2) {
             cmd.args(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"]);
         }
         if codec_low == "libx264" {
@@ -1483,9 +1482,9 @@ mod tests {
         let f2 = solid_frame(18, 12, [10, 20, 30, 255]);
         assert!(encode_apng(&[], 30.0, 0).is_err());
         assert!(encode_gif(&[], 30.0, 0).is_err());
-        assert!(encode_apng(&[f1.clone()], 0.0, 0).is_err());
-        assert!(encode_apng(&[f1.clone()], -5.0, 0).is_err());
-        assert!(encode_gif(&[f1.clone()], f64::NAN, 0).is_err());
+        assert!(encode_apng(std::slice::from_ref(&f1), 0.0, 0).is_err());
+        assert!(encode_apng(std::slice::from_ref(&f1), -5.0, 0).is_err());
+        assert!(encode_gif(std::slice::from_ref(&f1), f64::NAN, 0).is_err());
         assert!(encode_apng(&[f1.clone(), f2.clone()], 24.0, 0).is_err());
         assert!(encode_gif(&[f1, f2], 24.0, 0).is_err());
     }

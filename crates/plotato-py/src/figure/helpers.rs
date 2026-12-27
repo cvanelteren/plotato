@@ -314,7 +314,6 @@ impl FigureHandle {
         self.seen_legend_ids.insert(id);
         Ok(id)
     }
-
     pub(super) fn sync_next_colorbar_id(&mut self) {
         let max_id = self
             .spec
@@ -1099,6 +1098,7 @@ pub(super) fn parse_integrator_kind(s: &str) -> PyResult<IntegratorKind> {
 }
 
 /// Compute squarified treemap rectangles `(index, x, y, width, height)` via `plotato-core`.
+#[allow(clippy::type_complexity)]
 pub fn py_squarify_treemap(
     values: &Bound<'_, PyAny>,
     x: f64,

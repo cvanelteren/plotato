@@ -613,7 +613,7 @@ pub fn clip_polygon(pts: &[(f64, f64)]) -> Vec<Vec<[f64; 2]>> {
     let in_s: Vec<f64> = chains.iter().map(|c| boundary_param(c[0])).collect();
     let out_s: Vec<f64> = chains
         .iter()
-        .map(|c| boundary_param(*c.last().unwrap()))
+        .map(|c| boundary_param(c.last().copied().unwrap_or(c[0])))
         .collect();
 
     let mut used = vec![false; n_chains];

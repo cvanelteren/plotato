@@ -191,11 +191,11 @@ mod tests {
         // Subplot 0: Line + Scatter + Legend + explicit limits
         fig.axes(0)
             .plot(
-                &[0.0, 1.0, 2.0, 3.0, 4.0],
-                &[0.4, 1.9, 1.3, 2.8, 2.5],
+                [0.0, 1.0, 2.0, 3.0, 4.0],
+                [0.4, 1.9, 1.3, 2.8, 2.5],
                 Some("Model"),
             )
-            .scatter(&[0.5, 1.5, 2.5, 3.5], &[1.1, 1.6, 2.2, 2.7], Some("Data"))
+            .scatter([0.5, 1.5, 2.5, 3.5], [1.1, 1.6, 2.2, 2.7], Some("Data"))
             .title("Signal & Samples")
             .xlabel("Time (s)")
             .ylabel("Amplitude")
@@ -206,7 +206,7 @@ mod tests {
 
         // Subplot 1: Bar chart
         fig.axes(1)
-            .bar(&[0.0, 1.0, 2.0, 3.0], &[2.5, 4.2, 3.1, 5.0], Some("Bars"))
+            .bar([0.0, 1.0, 2.0, 3.0], [2.5, 4.2, 3.1, 5.0], Some("Bars"))
             .title("Bar Comparison")
             .xlabel("Category")
             .ylabel("Count");
@@ -227,8 +227,8 @@ mod tests {
         // Subplot 3: Log-scale curve
         fig.axes(3)
             .plot(
-                &[1.0, 10.0, 100.0, 1000.0],
-                &[1.0, 4.0, 25.0, 120.0],
+                [1.0, 10.0, 100.0, 1000.0],
+                [1.0, 4.0, 25.0, 120.0],
                 Some("Scaling"),
             )
             .xscale(ScaleKind::Log { base: 10.0 })
@@ -348,7 +348,7 @@ mod tests {
         assert!(matches!(fig.try_axes(5), Err(PlotatoError::InvalidAxes(5))));
         fig.try_axes(1)
             .unwrap()
-            .plot(&[0.0, 1.0], &[2.0, 3.0], Some("Line"))
+            .plot([0.0, 1.0], [2.0, 3.0], Some("Line"))
             .title("Right");
 
         let json = fig.to_json().expect("to_json");
@@ -371,14 +371,14 @@ mod tests {
                 ..TernaryConfig::default()
             })
             .ternary_scatter(
-                &[70.0, 35.0, 20.0, 45.0],
-                &[20.0, 45.0, 60.0, 25.0],
-                &[10.0, 20.0, 20.0, 30.0],
+                [70.0, 35.0, 20.0, 45.0],
+                [20.0, 45.0, 60.0, 25.0],
+                [10.0, 20.0, 20.0, 30.0],
             )
             .ternary_plot(
-                &[80.0, 20.0, 20.0, 80.0],
-                &[10.0, 70.0, 10.0, 10.0],
-                &[10.0, 10.0, 70.0, 10.0],
+                [80.0, 20.0, 20.0, 80.0],
+                [10.0, 70.0, 10.0, 10.0],
+                [10.0, 10.0, 70.0, 10.0],
             )
             .title("Soil Simplex");
 
@@ -649,7 +649,7 @@ mod tests {
         let mut fig = subplots(1, 1);
         fig.suptitle("Embed Facade Check");
         fig.axes(0)
-            .plot(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0], Some("Signal"))
+            .plot([0.0, 1.0, 2.0], [1.0, 3.0, 2.0], Some("Signal"))
             .legend(LegendLocation::UpperLeft);
 
         let full = fig.to_html().expect("to_html");
@@ -745,7 +745,7 @@ mod tests {
         let pv = [1e-6, 0.008, 0.02, 0.7, 0.2, 0.003, 1e-8];
         let genes = ["TP53", "BRCA1", "ACTB", "GAPDH", "MYC", "EGFR", "HER2"];
         fig.axes(0)
-            .volcano(&fc, &pv, Some(&genes), &VolcanoConfig::default())
+            .volcano(fc, pv, Some(&genes), &VolcanoConfig::default())
             .title("Volcano Plot")
             .legend(LegendLocation::UpperLeft);
 
@@ -781,7 +781,7 @@ mod tests {
         let m1 = [10.1, 12.4, 14.8, 17.2, 19.5, 21.8, 24.0, 26.3];
         let m2 = [9.7, 12.1, 14.3, 16.5, 19.0, 21.4, 23.2, 25.7];
         fig.axes(3)
-            .bland_altman(&m1, &m2, &BlandAltmanConfig::default())
+            .bland_altman(m1, m2, &BlandAltmanConfig::default())
             .title("Bland-Altman");
 
         let svg = fig.to_svg().expect("to_svg");
@@ -820,7 +820,7 @@ mod tests {
         ];
         fig.axes(0)
             .chord(
-                &chord_mat,
+                chord_mat,
                 4,
                 &["North", "East", "South", "West"],
                 &ChordConfig::default(),
@@ -998,20 +998,16 @@ mod tests {
         // Subplot 0: host + twinx + twiny + extra twinx
         {
             let mut ax0 = fig.axes(0);
-            ax0.plot(
-                &[0.0, 1.0, 2.0, 3.0],
-                &[1.0, 2.5, 2.0, 3.2],
-                Some("Primary"),
-            )
-            .xlabel("X")
-            .ylabel("Primary Y")
-            .title("Twins & Inset");
+            ax0.plot([0.0, 1.0, 2.0, 3.0], [1.0, 2.5, 2.0, 3.2], Some("Primary"))
+                .xlabel("X")
+                .ylabel("Primary Y")
+                .title("Twins & Inset");
 
             let tx_id = {
                 let mut tx = ax0.twinx();
                 tx.plot(
-                    &[0.0, 1.0, 2.0, 3.0],
-                    &[100.0, 220.0, 180.0, 310.0],
+                    [0.0, 1.0, 2.0, 3.0],
+                    [100.0, 220.0, 180.0, 310.0],
                     Some("Right Y"),
                 )
                 .ylabel("Secondary Y");
@@ -1020,8 +1016,8 @@ mod tests {
             let ty_id = {
                 let mut ty = ax0.twiny();
                 ty.plot(
-                    &[10.0, 20.0, 30.0, 40.0],
-                    &[1.2, 2.1, 2.8, 3.0],
+                    [10.0, 20.0, 30.0, 40.0],
+                    [1.2, 2.1, 2.8, 3.0],
                     Some("Top X"),
                 )
                 .xlabel("Secondary X");
@@ -1030,15 +1026,15 @@ mod tests {
             let extra_tx_id = {
                 let mut tx2 = ax0.twinx();
                 tx2.plot(
-                    &[0.0, 1.0, 2.0, 3.0],
-                    &[0.1, 0.4, 0.3, 0.9],
+                    [0.0, 1.0, 2.0, 3.0],
+                    [0.1, 0.4, 0.3, 0.9],
                     Some("Extra Twin"),
                 );
                 tx2.id()
             };
             let inset_id = {
                 let mut ins = ax0.inset([0.55, 0.55, 0.38, 0.35], true);
-                ins.plot(&[1.0, 1.5, 2.0], &[2.5, 2.25, 2.0], None)
+                ins.plot([1.0, 1.5, 2.0], [2.5, 2.25, 2.0], None)
                     .xlim(1.0, 2.0)
                     .ylim(1.8, 2.7);
                 ins.id()
@@ -1053,20 +1049,20 @@ mod tests {
         {
             let mut ax1 = fig.axes(1);
             ax1.scatter(
-                &[0.2, 0.8, 1.4, 2.1, 2.7],
-                &[1.1, 2.0, 1.7, 2.9, 2.4],
+                [0.2, 0.8, 1.4, 2.1, 2.7],
+                [1.1, 2.0, 1.7, 2.9, 2.4],
                 Some("Obs"),
             )
             .title("Marginal Panels");
 
             let top_panel_id = {
                 let mut p_top = ax1.panel(Side::Top, 0.55);
-                p_top.histogram(&[0.2, 0.8, 1.4, 2.1, 2.7], 4, None);
+                p_top.histogram([0.2, 0.8, 1.4, 2.1, 2.7], 4, None);
                 p_top.id()
             };
             let right_panel_id = {
                 let mut p_right = ax1.panel(Side::Right, 0.55);
-                p_right.barh(&[1.0, 2.0, 3.0], &[2.0, 5.0, 3.0], None);
+                p_right.barh([1.0, 2.0, 3.0], [2.0, 5.0, 3.0], None);
                 p_right.id()
             };
             assert_ne!(top_panel_id, right_panel_id);
@@ -1134,8 +1130,8 @@ mod tests {
 
         for i in 0..4 {
             fig.axes(i).plot(
-                &[0.0, 1.0, 2.0],
-                &[i as f64, i as f64 + 1.0, i as f64 + 0.5],
+                [0.0, 1.0, 2.0],
+                [i as f64, i as f64 + 1.0, i as f64 + 0.5],
                 Some("Curve"),
             );
         }
@@ -1178,9 +1174,9 @@ mod tests {
         // 0: errorbar
         fig.axes(0)
             .errorbar(
-                &[1.0, 2.0, 3.0, 4.0],
-                &[2.0, 3.1, 2.8, 4.2],
-                &[0.2, 0.35, 0.25, 0.4],
+                [1.0, 2.0, 3.0, 4.0],
+                [2.0, 3.1, 2.8, 4.2],
+                [0.2, 0.35, 0.25, 0.4],
                 Some("Measurements"),
             )
             .title("Errorbar")
@@ -1197,29 +1193,29 @@ mod tests {
         }
         fig.axes(1)
             .contourf(
-                &xs,
-                &ys,
+                xs,
+                ys,
                 &zs,
                 4,
                 4,
-                &[0.5, 1.5, 2.5, 3.5],
+                [0.5, 1.5, 2.5, 3.5],
                 "Viridis",
                 ColorbarExtend::Both,
             )
-            .contour(&xs, &ys, &zs, 4, 4, &[1.0, 2.0, 3.0], "Inferno")
+            .contour(xs, ys, &zs, 4, 4, [1.0, 2.0, 3.0], "Inferno")
             .title("Contours");
 
         // 2: step
         fig.axes(2)
             .step(
-                &[0.0, 1.0, 2.0, 3.0, 4.0],
-                &[1.0, 3.0, 2.0, 4.0, 3.5],
+                [0.0, 1.0, 2.0, 3.0, 4.0],
+                [1.0, 3.0, 2.0, 4.0, 3.5],
                 StepMode::Post,
                 Some("Step Post"),
             )
             .step(
-                &[0.0, 1.0, 2.0, 3.0, 4.0],
-                &[0.5, 2.0, 1.5, 3.0, 2.5],
+                [0.0, 1.0, 2.0, 3.0, 4.0],
+                [0.5, 2.0, 1.5, 3.0, 2.5],
                 StepMode::Mid,
                 Some("Step Mid"),
             )
@@ -1228,7 +1224,7 @@ mod tests {
 
         // 3: barh
         fig.axes(3)
-            .barh(&[1.0, 2.0, 3.0], &[4.2, 2.8, 5.5], Some("Horizontal"))
+            .barh([1.0, 2.0, 3.0], [4.2, 2.8, 5.5], Some("Horizontal"))
             .yticks([1.0, 2.0, 3.0])
             .yticklabels(["Alpha", "Beta", "Gamma"])
             .title("Barh");
@@ -1264,8 +1260,8 @@ mod tests {
 
         fig.axes(0)
             .plot(
-                &[0.0, 1.0, 2.0, 3.0, 4.0],
-                &[0.0, 2.0, 1.5, 3.5, 2.5],
+                [0.0, 1.0, 2.0, 3.0, 4.0],
+                [0.0, 2.0, 1.5, 3.5, 2.5],
                 Some("Curve"),
             )
             .xticks([0.0, 2.0, 4.0])
@@ -1277,7 +1273,7 @@ mod tests {
             .title("Annotated");
 
         fig.axes(1)
-            .plot(&[0.0, 1.0, 2.0, 3.0], &[1.0, 2.0, 3.0, 4.0], None)
+            .plot([0.0, 1.0, 2.0, 3.0], [1.0, 2.0, 3.0, 4.0], None)
             .title("Broadcast Target");
 
         fig.all_axes()
@@ -1367,7 +1363,7 @@ mod tests {
         // 1: Geo
         fig.axes(1)
             .geo(GeoProjection::Robinson)
-            .scatter(&[-74.0, 0.0, 139.7], &[40.7, 51.5, 35.7], Some("Cities"))
+            .scatter([-74.0, 0.0, 139.7], [40.7, 51.5, 35.7], Some("Cities"))
             .title("Robinson Geo");
 
         // 2: 3D surface + plot3d + scatter3d (auto-enabling 3D projection)
@@ -1380,14 +1376,14 @@ mod tests {
             }
         }
         fig.axes(2)
-            .surface3d(&gx, &gy, &gz, 3, 3, "Viridis")
+            .surface3d(gx, gy, &gz, 3, 3, "Viridis")
             .plot3d(
-                &[-1.0, 0.0, 1.0],
-                &[0.0, 0.0, 0.0],
-                &[0.5, 1.0, 0.5],
+                [-1.0, 0.0, 1.0],
+                [0.0, 0.0, 0.0],
+                [0.5, 1.0, 0.5],
                 Some("Ridge"),
             )
-            .scatter3d(&[0.0], &[0.0], &[1.0], Some("Peak"))
+            .scatter3d([0.0], [0.0], [1.0], Some("Peak"))
             .title("3D Surface");
 
         assert!(matches!(fig[0].projection, AxesProjection::Polar));
@@ -1421,7 +1417,7 @@ mod tests {
         {
             let mut ax = fig.axes(0);
             let err = ax.heatmap_with(
-                &[1.0, 2.0, 3.0],
+                [1.0, 2.0, 3.0],
                 2,
                 2,
                 "Viridis",
@@ -1440,7 +1436,7 @@ mod tests {
         // Valid data succeeds and preserves all options
         fig.axes(0)
             .heatmap_with(
-                &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+                [0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
                 2,
                 3,
                 "Plasma",
@@ -1497,7 +1493,7 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 2, 15).unwrap(),
         ];
         fig.axes(0)
-            .plot_dates(&dates, &[12.0, 15.5, 14.2, 18.0], Some("Daily Avg"))
+            .plot_dates(&dates, [12.0, 15.5, 14.2, 18.0], Some("Daily Avg"))
             .xlim_dates(
                 NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
                 NaiveDate::from_ymd_opt(2026, 2, 20).unwrap(),
@@ -1520,8 +1516,8 @@ mod tests {
             Utc.with_ymd_and_hms(2026, 6, 1, 15, 0, 0).unwrap(),
         ];
         fig.axes(1)
-            .plot_datetimes(&times, &[20.0, 26.5, 24.0, 19.5], Some("CET"))
-            .plot_datetimes(&utc_times, &[22.0, 25.0], Some("UTC"))
+            .plot_datetimes(&times, [20.0, 26.5, 24.0, 19.5], Some("CET"))
+            .plot_datetimes(&utc_times, [22.0, 25.0], Some("UTC"))
             .title("DateTime Series")
             .legend(LegendLocation::UpperRight);
 
@@ -1560,7 +1556,7 @@ mod tests {
 
         // Subplot 0: Tufte spine clipping with xbounds/ybounds preserving xlim/ylim
         fig.axes(0)
-            .plot(&[0.0, 5.0, 10.0], &[0.0, 50.0, 100.0], Some("Full"))
+            .plot([0.0, 5.0, 10.0], [0.0, 50.0, 100.0], Some("Full"))
             .xlim(0.0, 10.0)
             .ylim(0.0, 100.0)
             .xticks(vec![0.0, 2.0, 5.0, 8.0, 10.0])
@@ -1572,8 +1568,8 @@ mod tests {
         // Subplot 1: 1D inbounds auto-scaling
         fig.axes(1)
             .plot(
-                &[0.0, 2.0, 3.0, 4.0, 10.0],
-                &[-500.0, 10.0, 15.0, 20.0, 500.0],
+                [0.0, 2.0, 3.0, 4.0, 10.0],
+                [-500.0, 10.0, 15.0, 20.0, 500.0],
                 Some("Slice"),
             )
             .xlim(2.0, 4.0)
@@ -1853,8 +1849,8 @@ mod tests {
         let mut fig = subplots(1, 2);
         fig.axes(0)
             .plot(
-                &[-300.0, 0.0, 100.0, 10_000.0, 200_000.0],
-                &[-100.0, 0.0, 500.0, 25_000.0, 150_000.0],
+                [-300.0, 0.0, 100.0, 10_000.0, 200_000.0],
+                [-100.0, 0.0, 500.0, 25_000.0, 150_000.0],
                 Some("Cells"),
             )
             .xscale(ScaleKind::logicle_default())
@@ -1882,21 +1878,21 @@ mod tests {
         let mut fig_a = subplots(1, 1);
         fig_a
             .axes(0)
-            .plot(&[0.0, 1.0, 2.0], &[1.0, 2.0, 1.5], Some("Model"))
+            .plot([0.0, 1.0, 2.0], [1.0, 2.0, 1.5], Some("Model"))
             .title("Panel A")
             .legend(LegendLocation::UpperRight);
 
         let mut fig_b = subplots(1, 1);
         fig_b
             .axes(0)
-            .plot(&[0.0, 1.0, 2.0], &[2.0, 1.0, 2.5], Some("Model"))
+            .plot([0.0, 1.0, 2.0], [2.0, 1.0, 2.5], Some("Model"))
             .title("Panel B")
             .legend(LegendLocation::UpperLeft);
 
         let mut fig_c = subplots(1, 1);
         fig_c
             .axes(0)
-            .bar(&[0.0, 1.0, 2.0], &[3.0, 4.5, 2.0], Some("Bars"))
+            .bar([0.0, 1.0, 2.0], [3.0, 4.5, 2.0], Some("Bars"))
             .title("Panel C");
 
         let a_before = fig_a.to_svg().expect("a before");
@@ -1948,12 +1944,8 @@ mod tests {
         let mut fig = subplots(1, 1);
         fig.journal_preset("nature", 1.0, None).unwrap();
         fig.axes(0)
-            .plot(
-                &[0.0, 1.0, 2.0, 3.0],
-                &[0.5, 1.5, 1.2, 2.4],
-                Some("Control"),
-            )
-            .plot(&[0.0, 1.0, 2.0, 3.0], &[0.8, 1.1, 1.9, 1.7], Some("Drug"))
+            .plot([0.0, 1.0, 2.0, 3.0], [0.5, 1.5, 1.2, 2.4], Some("Control"))
+            .plot([0.0, 1.0, 2.0, 3.0], [0.8, 1.1, 1.9, 1.7], Some("Drug"))
             .title("Dose Response")
             .xlabel("Time (s)")
             .ylabel("Signal (mV)")

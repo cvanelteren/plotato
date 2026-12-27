@@ -106,7 +106,6 @@ pub fn apply_choropleth(
             values.len()
         )));
     }
-
     let cmap_name = if cfg.colormap.trim().is_empty() {
         theme.cmap_sequential.as_str()
     } else {
@@ -744,6 +743,7 @@ fn resolve_finite_bounds(
 /// with spherical antimeridian unwrapping on Geo axes).
 ///
 /// Returns the resolved `(vmin, vmax)` normalization bounds.
+#[allow(clippy::too_many_arguments)]
 pub fn apply_curvilinear_quadmesh(
     ax: &mut AxesSpec,
     lon2d: &[f64],

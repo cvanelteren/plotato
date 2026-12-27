@@ -829,7 +829,7 @@ fn arrhenius_resets_log_scales_formats_overflow_a_and_sub_1k_celsius_ticks() {
     for tick in &narrow {
         let tk = tick.temp_c + KELVIN_OFFSET;
         assert!(
-            tk >= 298.30 && tk <= 298.305,
+            (298.30..=298.305).contains(&tk),
             "narrow tick {tk} K outside [298.30, 298.305]"
         );
     }

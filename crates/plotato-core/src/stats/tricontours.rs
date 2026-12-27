@@ -124,7 +124,10 @@ fn clip_scalar_poly(poly: &[([f64; 2], f64)], iso: f64, keep_above: bool) -> Vec
     };
 
     let mut out: Vec<([f64; 2], f64)> = Vec::with_capacity(poly.len() + 2);
-    let mut prev = *poly.last().unwrap();
+    let Some(&first_prev) = poly.last() else {
+        return out;
+    };
+    let mut prev = first_prev;
     let mut prev_in = inside(prev.1);
 
     for &curr in poly {
@@ -147,7 +150,11 @@ fn clip_scalar_poly(poly: &[([f64; 2], f64)], iso: f64, keep_above: bool) -> Vec
     }
 
     out.dedup_by(|a, b| pts_close(a.0, b.0, 1e-24));
-    if out.len() >= 2 && pts_close(out[0].0, out.last().unwrap().0, 1e-24) {
+    if out.len() >= 2
+        && out
+            .last()
+            .is_some_and(|last| pts_close(out[0].0, last.0, 1e-24))
+    {
         out.pop();
     }
     out

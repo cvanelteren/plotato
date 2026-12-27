@@ -75,6 +75,9 @@ pub extern "C" fn plotato_figure_new(
 /// Deserialize a figure from a NUL-terminated UTF-8 JSON string matching [`FigureSpec`].
 ///
 /// Returns `NULL` on error.
+///
+/// # Safety
+/// - Any non-null C string pointer (`json_utf8`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_from_json(json_utf8: *const c_char) -> *mut PlotatoFigure {
     run_ptr(|| {
@@ -93,6 +96,9 @@ pub unsafe extern "C" fn plotato_figure_from_json(json_utf8: *const c_char) -> *
 /// Serialize a figure to pretty-printed UTF-8 JSON.
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].
+///
+/// # Safety
+/// - `fig` must be a valid handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_to_json(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
@@ -111,6 +117,10 @@ pub unsafe extern "C" fn plotato_figure_to_json(fig: *const PlotatoFigure) -> Pl
 /// validation, `fig` is left completely untouched and `-1` is returned with an
 /// error diagnostic stored in [`plotato_last_error`].
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`patch_json`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_apply_patch(
     fig: *mut PlotatoFigure,
@@ -130,6 +140,9 @@ pub unsafe extern "C" fn plotato_figure_apply_patch(
 
 /// Free a [`PlotatoFigure`] previously created by [`plotato_figure_new`] or
 /// [`plotato_figure_from_json`]. Passing `NULL` is a safe no-op.
+///
+/// # Safety
+/// - `fig` must be null or a live handle returned by `plotato_figure_new` (or a composition constructor) and must not be freed more than once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_free(fig: *mut PlotatoFigure) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -144,6 +157,10 @@ pub unsafe extern "C" fn plotato_figure_free(fig: *mut PlotatoFigure) {
 /// Set the figure theme by name (`"light"`, `"dark"`, `"paper"`, `"presentation"`,
 /// `"ultraplot"`, `"publication"`, `"nature"`, `"nature_minimal"`, etc.).
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`theme_name`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_theme(
     fig: *mut PlotatoFigure,
@@ -163,6 +180,10 @@ pub unsafe extern "C" fn plotato_set_theme(
 
 /// Set or clear the figure-level super-title (`NULL` or `""` clears it).
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`suptitle`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_set_suptitle(
     fig: *mut PlotatoFigure,
@@ -179,6 +200,9 @@ pub unsafe extern "C" fn plotato_figure_set_suptitle(
 /// Set subplot horizontal (`wspace_pt`) and vertical (`hspace_pt`) spacing in points.
 /// Negative or `NaN` leaves the corresponding spacing unchanged.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_set_spacing(
     fig: *mut PlotatoFigure,
@@ -205,6 +229,9 @@ pub unsafe extern "C" fn plotato_figure_set_spacing(
 /// Set explicit x and/or y axis data limits on subplot `ax_idx`.
 /// Passing `NaN` for any bound leaves that bound unchanged.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_limits(
     fig: *mut PlotatoFigure,
@@ -270,6 +297,9 @@ pub unsafe extern "C" fn plotato_set_axes_limits(
 /// Set Tufte-style x and/or y spine clipping bounds on subplot `ax_idx` without
 /// altering data limits. Passing `NaN` for any bound leaves that bound unchanged.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
     fig: *mut PlotatoFigure,
@@ -342,6 +372,9 @@ pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
 
 /// Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds auto-scaling
 /// on subplot `ax_idx`. Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_inbounds(
     fig: *mut PlotatoFigure,
@@ -361,6 +394,9 @@ pub unsafe extern "C" fn plotato_set_axes_inbounds(
 
 /// Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime across all backends.
 /// Returns the number of newly registered fonts (`>= 0`) or `-1` on error.
+///
+/// # Safety
+/// - Any non-null C string pointer (`path`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_register_font_file(path: *const c_char) -> i32 {
     run_count(|| {
@@ -373,6 +409,9 @@ pub unsafe extern "C" fn plotato_register_font_file(path: *const c_char) -> i32 
 
 /// Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font files at runtime.
 /// Returns the number of newly registered font files (`>= 0`) or `-1` on error.
+///
+/// # Safety
+/// - Any non-null C string pointer (`dir`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_register_font_dir(dir: *const c_char) -> i32 {
     run_count(|| {
@@ -386,6 +425,10 @@ pub unsafe extern "C" fn plotato_register_font_dir(dir: *const c_char) -> i32 {
 /// Set the x and/or y axis scale on subplot `ax_idx` (`"linear"`, `"log"`, `"symlog"`,
 /// `"asinh"`, `"logicle"`, `"datetime"`, etc.). Passing `NULL` or `""` leaves the corresponding scale unchanged.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`xscale`, `yscale`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_scale(
     fig: *mut PlotatoFigure,
@@ -418,6 +461,9 @@ pub unsafe extern "C" fn plotato_set_axes_scale(
 
 /// Enable (`visible != 0`) or disable (`visible == 0`) major gridlines on subplot `ax_idx`.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_grid(
     fig: *mut PlotatoFigure,
@@ -441,6 +487,10 @@ pub unsafe extern "C" fn plotato_set_axes_grid(
 ///
 /// `fmt` may be `NULL` or `""` for adaptive concise formatting.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`fmt`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_set_axes_date_format(
     fig: *mut PlotatoFigure,
@@ -476,6 +526,10 @@ pub unsafe extern "C" fn plotato_set_axes_date_format(
 ///
 /// Pass `fontsize <= 0.0` for theme default font size; `color` may be `NULL` or empty.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`text`, `color`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_add_annotation(
     fig: *mut PlotatoFigure,
@@ -544,6 +598,10 @@ pub unsafe extern "C" fn plotato_add_annotation(
 ///
 /// Passing `NULL` leaves the corresponding field unchanged; passing an empty string `""`
 /// clears it. Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`title`, `xlabel`, `ylabel`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_format_axes(
     fig: *mut PlotatoFigure,
@@ -578,6 +636,10 @@ pub unsafe extern "C" fn plotato_format_axes(
 /// Add an automatic legend for subplot `ax_idx` at location `loc` (e.g. `"ur"`,
 /// `"upper left"`, `"outer bottom"`). Passing `NULL` or empty defaults to `"upper right"`.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`loc`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_add_legend(
     fig: *mut PlotatoFigure,
@@ -604,6 +666,10 @@ pub unsafe extern "C" fn plotato_add_legend(
 ///
 /// `side` and `cmap` may be `NULL`/empty for defaults (`"right"` and theme sequential cmap).
 /// `label` may be `NULL` or empty. Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`side`, `cmap`, `label`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_add_colorbar(
     fig: *mut PlotatoFigure,
@@ -655,6 +721,10 @@ pub unsafe extern "C" fn plotato_add_colorbar(
 /// Pass `series_idx < 0` to pick the last colormapped series on `ax_idx`, or a 0-based
 /// index into `ax.series`. Automatically derives `colormap`, `vmin`, `vmax`, and contour `extend`.
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`side`, `label`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_add_series_colorbar(
     fig: *mut PlotatoFigure,

@@ -120,8 +120,7 @@ pub(crate) fn clear_last_error() {
 
 pub(crate) fn set_last_error(msg: impl AsRef<str>) {
     let sanitized = msg.as_ref().replace('\0', " ");
-    let cstr = CString::new(sanitized)
-        .unwrap_or_else(|_| CString::new("plotato error").expect("static CString"));
+    let cstr = CString::new(sanitized).unwrap_or_else(|_| c"plotato error".to_owned());
     LAST_ERROR.with(|slot| {
         *slot.borrow_mut() = Some(cstr);
     });
@@ -522,7 +521,8 @@ pub(crate) fn auto_contour_levels(z: &[f64], count: usize) -> Vec<f64> {
         .collect()
 }
 
-pub(crate) fn axes_data_bounds(ax: &AxesSpec) -> (Option<(f64, f64)>, Option<(f64, f64)>) {
+pub(crate) type OptionalAxesBounds = (Option<(f64, f64)>, Option<(f64, f64)>);
+pub(crate) fn axes_data_bounds(ax: &AxesSpec) -> OptionalAxesBounds {
     let mut xmin = f64::INFINITY;
     let mut xmax = f64::NEG_INFINITY;
     let mut ymin = f64::INFINITY;

@@ -118,6 +118,7 @@ fn push_text(
     align: TextAlign,
     valign: TextVAlign,
 ) -> &mut AnnotationSpec {
+    let idx = ax.annotations.len();
     ax.annotations.push(AnnotationSpec {
         text,
         x,
@@ -140,7 +141,7 @@ fn push_text(
         italic: false,
         clip_on: None,
     });
-    ax.annotations.last_mut().unwrap()
+    &mut ax.annotations[idx]
 }
 
 fn push_scatter(
@@ -152,6 +153,7 @@ fn push_scatter(
     alpha: f32,
     zorder: i32,
 ) -> &mut SeriesSpec {
+    let idx = ax.series.len();
     ax.series.push(SeriesSpec::Scatter {
         x,
         y,
@@ -170,7 +172,7 @@ fn push_scatter(
         source_len: None,
         source_indices: None,
     });
-    ax.series.last_mut().unwrap()
+    &mut ax.series[idx]
 }
 
 fn push_solid_line(
@@ -241,6 +243,7 @@ fn push_hline(
     alpha: f32,
     zorder: i32,
 ) -> &mut PatchSpec {
+    let idx = ax.patches.len();
     ax.patches.push(PatchSpec::HLine {
         y,
         xmin_frac: 0.0,
@@ -252,7 +255,7 @@ fn push_hline(
         label: None,
         zorder: Some(zorder),
     });
-    ax.patches.last_mut().unwrap()
+    &mut ax.patches[idx]
 }
 
 /// Natural genomic chromosome sort key: numeric autosomes (`1..=22`, etc.),

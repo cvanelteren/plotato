@@ -264,12 +264,12 @@ pub(super) fn trace_lonlat_box_boundary(
     const STEPS: usize = 64;
     let mut pts = Vec::with_capacity(4 * STEPS + 1);
     let mut push_pt = |lon: f64, lat: f64| {
-        if let Some(p) = project_lonlat_shifted(lon, lat, proj, center_lon) {
-            if pts.last().is_none_or(|last: &[f64; 2]| {
+        if let Some(p) = project_lonlat_shifted(lon, lat, proj, center_lon)
+            && pts.last().is_none_or(|last: &[f64; 2]| {
                 (last[0] - p[0]).abs() > 1e-12 || (last[1] - p[1]).abs() > 1e-12
-            }) {
-                pts.push(p);
-            }
+            })
+        {
+            pts.push(p);
         }
     };
     // South edge: lon0 -> lon1 at lat0

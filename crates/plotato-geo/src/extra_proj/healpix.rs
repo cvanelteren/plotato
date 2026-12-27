@@ -192,9 +192,9 @@ mod tests {
         for &lon in &lons {
             for &lat in &lats {
                 let [x, y] = forward(lon, lat, 0.0).expect("valid equatorial point");
-                assert!(x >= -PI && x <= PI, "x out of range: {x}");
+                assert!((-PI..=PI).contains(&x), "x out of range: {x}");
                 assert!(
-                    y >= -FRAC_PI_4 && y <= FRAC_PI_4,
+                    (-FRAC_PI_4..=FRAC_PI_4).contains(&y),
                     "y out of equatorial belt: {y}"
                 );
 
@@ -234,7 +234,7 @@ mod tests {
                 for sign in [-1.0_f64, 1.0_f64] {
                     let lat = sign * abs_lat;
                     let [x, y] = forward(lon, lat, 0.0).expect("valid polar point");
-                    assert!(x >= -PI && x <= PI, "x out of range: {x}");
+                    assert!((-PI..=PI).contains(&x), "x out of range: {x}");
                     assert!(
                         y.abs() > FRAC_PI_4 && y.abs() <= FRAC_PI_2,
                         "y out of polar cap: {y}"
@@ -297,8 +297,8 @@ mod tests {
             for &lon in &lons {
                 for &lat in &lats {
                     let [x, y] = forward(lon, lat, center_lon).expect("valid shifted forward");
-                    assert!(x >= -PI && x <= PI);
-                    assert!(y >= -FRAC_PI_2 && y <= FRAC_PI_2);
+                    assert!((-PI..=PI).contains(&x));
+                    assert!((-FRAC_PI_2..=FRAC_PI_2).contains(&y));
 
                     let [lon_back, lat_back] =
                         inverse(x, y, center_lon).expect("valid shifted inverse");
@@ -413,8 +413,8 @@ mod tests {
 
         // Every boundary point must lie inside the valid domain and invert cleanly.
         for &[x, y] in &pts {
-            assert!(x >= -PI - 1e-14 && x <= PI + 1e-14);
-            assert!(y >= -FRAC_PI_2 - 1e-14 && y <= FRAC_PI_2 + 1e-14);
+            assert!(((-PI - 1e-14)..=(PI + 1e-14)).contains(&x));
+            assert!(((-FRAC_PI_2 - 1e-14)..=(FRAC_PI_2 + 1e-14)).contains(&y));
             assert!(
                 inverse(x, y, 0.0).is_some(),
                 "boundary point ({x}, {y}) failed inverse"

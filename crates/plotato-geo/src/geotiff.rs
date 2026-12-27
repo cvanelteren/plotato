@@ -180,11 +180,18 @@ const MAX_DECODED_BYTES: usize = 512 * 1024 * 1024;
 const MAX_IFD_ENTRIES: usize = 65_536;
 
 #[inline]
+fn read_array<const N: usize>(raw: &[u8], off: usize, what: &str) -> Result<[u8; N], String> {
+    let end = off
+        .checked_add(N)
+        .ok_or_else(|| format!("TIFF offset overflow reading {what}"))?;
+    raw.get(off..end)
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| format!("truncated {what}"))
+}
+
+#[inline]
 fn read_u64(raw: &[u8], off: usize, le: bool) -> Result<u64, String> {
-    if off.checked_add(8).is_none_or(|end| end > raw.len()) {
-        return Err("truncated TIFF u64".to_string());
-    }
-    let b: [u8; 8] = raw[off..off + 8].try_into().unwrap();
+    let b = read_array::<8>(raw, off, "TIFF u64")?;
     Ok(if le {
         u64::from_le_bytes(b)
     } else {
@@ -193,23 +200,23 @@ fn read_u64(raw: &[u8], off: usize, le: bool) -> Result<u64, String> {
 }
 
 #[inline]
-fn read_i64(raw: &[u8], off: usize, le: bool) -> i64 {
-    let b: [u8; 8] = raw[off..off + 8].try_into().unwrap();
-    if le {
+fn read_i64_checked(raw: &[u8], off: usize, le: bool) -> Result<i64, String> {
+    let b = read_array::<8>(raw, off, "TIFF i64")?;
+    Ok(if le {
         i64::from_le_bytes(b)
     } else {
         i64::from_be_bytes(b)
-    }
+    })
 }
 
 #[inline]
-fn read_f64(raw: &[u8], off: usize, le: bool) -> f64 {
-    let b: [u8; 8] = raw[off..off + 8].try_into().unwrap();
-    if le {
+fn read_f64_checked(raw: &[u8], off: usize, le: bool) -> Result<f64, String> {
+    let b = read_array::<8>(raw, off, "TIFF f64")?;
+    Ok(if le {
         f64::from_le_bytes(b)
     } else {
         f64::from_be_bytes(b)
-    }
+    })
 }
 
 fn decode_tag_payload(ttype: u16, count: usize, payload: &[u8], le: bool) -> Option<TagValue> {
@@ -267,13 +274,21 @@ fn decode_tag_payload(ttype: u16, count: usize, payload: &[u8], le: bool) -> Opt
                 .map(|i| read_f32(payload, i * 4, le) as f64)
                 .collect(),
         ),
-        12 => TagValue::Floats((0..count).map(|i| read_f64(payload, i * 8, le)).collect()),
+        12 => TagValue::Floats(
+            (0..count)
+                .map(|i| read_f64_checked(payload, i * 8, le).unwrap_or(0.0))
+                .collect(),
+        ),
         16 | 18 => TagValue::Uints(
             (0..count)
                 .map(|i| read_u64(payload, i * 8, le).unwrap_or(0))
                 .collect(),
         ),
-        17 => TagValue::Ints((0..count).map(|i| read_i64(payload, i * 8, le)).collect()),
+        17 => TagValue::Ints(
+            (0..count)
+                .map(|i| read_i64_checked(payload, i * 8, le).unwrap_or(0))
+                .collect(),
+        ),
         _ => return None,
     };
     Some(val)
@@ -731,15 +746,9 @@ fn undo_horizontal_predictor(
                     for s in 0..samples {
                         let cur = (px * samples + s) * 4;
                         let prev = ((px - 1) * samples + s) * 4;
-                        let a = if le {
-                            u32::from_le_bytes(row[prev..prev + 4].try_into().unwrap())
-                        } else {
-                            u32::from_be_bytes(row[prev..prev + 4].try_into().unwrap())
-                        };
-                        let b = if le {
-                            u32::from_le_bytes(row[cur..cur + 4].try_into().unwrap())
-                        } else {
-                            u32::from_be_bytes(row[cur..cur + 4].try_into().unwrap())
+                        let (Ok(a), Ok(b)) = (read_u32(row, prev, le), read_u32(row, cur, le))
+                        else {
+                            break;
                         };
                         let sum = a.wrapping_add(b);
                         let bytes = if le {
@@ -756,15 +765,9 @@ fn undo_horizontal_predictor(
                     for s in 0..samples {
                         let cur = (px * samples + s) * 8;
                         let prev = ((px - 1) * samples + s) * 8;
-                        let a = if le {
-                            u64::from_le_bytes(row[prev..prev + 8].try_into().unwrap())
-                        } else {
-                            u64::from_be_bytes(row[prev..prev + 8].try_into().unwrap())
-                        };
-                        let b = if le {
-                            u64::from_le_bytes(row[cur..cur + 8].try_into().unwrap())
-                        } else {
-                            u64::from_be_bytes(row[cur..cur + 8].try_into().unwrap())
+                        let (Ok(a), Ok(b)) = (read_u64(row, prev, le), read_u64(row, cur, le))
+                        else {
+                            break;
                         };
                         let sum = a.wrapping_add(b);
                         let bytes = if le {
@@ -794,16 +797,12 @@ fn decode_sample_f64(
         } else {
             u16::from_be_bytes([bytes[0], bytes[1]]) as f64
         }),
-        (1, 32) => Ok(if le {
-            u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as f64
-        } else {
-            u32::from_be_bytes(bytes[0..4].try_into().unwrap()) as f64
-        }),
+        (1, 32) => Ok(read_u32(bytes, 0, le)? as f64),
         (2, 8) => Ok((bytes[0] as i8) as f64),
         (2, 16) => Ok(read_i16(bytes, 0, le) as f64),
         (2, 32) => Ok(read_i32(bytes, 0, le) as f64),
         (3, 32) => Ok(read_f32(bytes, 0, le) as f64),
-        (3, 64) => Ok(read_f64(bytes, 0, le)),
+        (3, 64) => read_f64_checked(bytes, 0, le),
         _ => Err(format!(
             "unsupported TIFF pixel format (SampleFormat={sample_format}, BitsPerSample={bps})"
         )),
@@ -2848,5 +2847,27 @@ pub(crate) mod tests {
                 assert!((mb_f64.bands[b][i] - f64_bands[b][i]).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn rejects_truncated_or_corrupt_geotiff_without_panic() {
+        let valid = encode_geotiff_f32_bytes(
+            &[1.0_f32, 2.0, 3.0, 4.0],
+            2,
+            2,
+            GeoRasterExtent::new(-10.0, 10.0, -5.0, 5.0),
+            4326,
+            None,
+            false,
+        )
+        .unwrap();
+        for cut in [0, 2, 4, 7, 8, 12, 24, valid.len() / 2, valid.len() - 1] {
+            assert!(
+                read_geotiff_bytes(&valid[..cut], None).is_err(),
+                "expected Err on GeoTIFF truncated to {cut} bytes"
+            );
+        }
+        assert!(read_geotiff_bytes(b"II\x2a\x00\xFF\xFF\xFF\xFF", None).is_err());
+        assert!(read_geotiff_bytes(b"MM\x00\x2b\x00\x08\x00\x00\xFF\xFF", None).is_err());
     }
 }

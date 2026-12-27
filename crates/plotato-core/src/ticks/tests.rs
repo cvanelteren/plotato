@@ -446,7 +446,7 @@ fn locator_and_formatter_specs_live_evaluation_and_serde() {
     );
     assert_eq!(
         format_tick_with_spec(
-            3.14159,
+            std::f64::consts::PI,
             &lin,
             0.5,
             &FormatterSpec::Simple {

@@ -364,9 +364,7 @@ impl JournalPreset {
         } else {
             1.0
         };
-        let col15 = self
-            .col15_mm
-            .unwrap_or_else(|| 0.5 * (self.col1_mm + self.col2_mm));
+        let col15 = self.col15_mm.unwrap_or(0.5 * (self.col1_mm + self.col2_mm));
 
         if (cols - 1.0).abs() <= 1e-6 {
             self.col1_mm
@@ -505,7 +503,8 @@ mod tests {
 
     #[test]
     fn all_eight_journals_exact_mm_to_inch_dimensions() {
-        let cases: &[(&str, f64, Option<f64>, f64, &str, f64, f64, f64)] = &[
+        type JournalCase<'a> = (&'a str, f64, Option<f64>, f64, &'a str, f64, f64, f64);
+        let cases: &[JournalCase<'_>] = &[
             (
                 "nature",
                 89.0,

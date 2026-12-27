@@ -261,11 +261,9 @@ fn solve_dorling_layout_bounded(
             }
         }
     }
-
     let pad = padding.max(0.0);
     let iters = max_iter.max(100);
     let attract_end = (iters * 65) / 100;
-
     for step in 0..iters {
         let mut disp = vec![[0.0_f64; 2]; n];
         let mut max_ov = 0.0_f64;
@@ -578,6 +576,7 @@ impl DctTables {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bilinear_velocity(
     x: f64,
     y: f64,
@@ -648,6 +647,7 @@ fn mean_relative_area_error(areas: &[f64], values: &[f64]) -> (f64, Vec<f64>) {
 }
 
 /// Run iterative Gastner-Newman 2D diffusion deformation over projected polygon rings.
+#[allow(clippy::type_complexity)]
 pub fn solve_contiguous_cartogram(
     feature_rings: &[Vec<Vec<[f64; 2]>>],
     values: &[f64],

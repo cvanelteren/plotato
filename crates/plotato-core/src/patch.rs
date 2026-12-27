@@ -199,11 +199,10 @@ fn resolve_parent_mut<'a>(
 
 fn op_add(doc: &mut Value, pointer: &str, value: Value) -> Result<(), CoreError> {
     let tokens = parse_json_pointer(pointer)?;
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         *doc = value;
         return Ok(());
-    }
-    let (last, parent_tokens) = tokens.split_last().expect("non-empty tokens");
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, pointer)?;
     match parent {
         Value::Object(map) => {
@@ -233,12 +232,11 @@ fn op_add(doc: &mut Value, pointer: &str, value: Value) -> Result<(), CoreError>
 
 fn op_remove(doc: &mut Value, pointer: &str) -> Result<Value, CoreError> {
     let tokens = parse_json_pointer(pointer)?;
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         return Err(CoreError::InvalidSpec(
             "patch 'remove' cannot remove the root document".to_string(),
         ));
-    }
-    let (last, parent_tokens) = tokens.split_last().expect("non-empty tokens");
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, pointer)?;
     match parent {
         Value::Object(map) => map.remove(last).ok_or_else(|| {
@@ -264,11 +262,10 @@ fn op_remove(doc: &mut Value, pointer: &str) -> Result<Value, CoreError> {
 
 fn op_replace(doc: &mut Value, pointer: &str, value: Value) -> Result<(), CoreError> {
     let tokens = parse_json_pointer(pointer)?;
-    if tokens.is_empty() {
+    let Some((last, parent_tokens)) = tokens.split_last() else {
         *doc = value;
         return Ok(());
-    }
-    let (last, parent_tokens) = tokens.split_last().expect("non-empty tokens");
+    };
     let parent = resolve_parent_mut(doc, parent_tokens, pointer)?;
     match parent {
         Value::Object(map) => {

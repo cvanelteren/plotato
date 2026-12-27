@@ -207,29 +207,27 @@ pub(super) fn extract_axes_series_colors(
                 colors,
                 alpha,
                 ..
-            } => {
-                if *alpha > 0.05 {
-                    for (si, _) in values.iter().enumerate() {
-                        let base_c = colors
-                            .get(si)
-                            .copied()
-                            .unwrap_or_else(|| cycle.color_at(si));
-                        let name = labels
-                            .get(si)
-                            .filter(|s| !s.trim().is_empty())
-                            .cloned()
-                            .unwrap_or_else(|| format!("slice[{si}]"));
-                        let c = Color::rgba(base_c.r, base_c.g, base_c.b, base_c.a * (*alpha));
-                        out.push(SeriesColorItem {
-                            name,
-                            rgb: composite_over(c, bg_rgb),
-                            linestyle: None,
-                            marker: None,
-                            hatch: None,
-                            is_pie_slice: true,
-                            is_translucent_band: false,
-                        });
-                    }
+            } if *alpha > 0.05 => {
+                for (si, _) in values.iter().enumerate() {
+                    let base_c = colors
+                        .get(si)
+                        .copied()
+                        .unwrap_or_else(|| cycle.color_at(si));
+                    let name = labels
+                        .get(si)
+                        .filter(|s| !s.trim().is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| format!("slice[{si}]"));
+                    let c = Color::rgba(base_c.r, base_c.g, base_c.b, base_c.a * (*alpha));
+                    out.push(SeriesColorItem {
+                        name,
+                        rgb: composite_over(c, bg_rgb),
+                        linestyle: None,
+                        marker: None,
+                        hatch: None,
+                        is_pie_slice: true,
+                        is_translucent_band: false,
+                    });
                 }
             }
             _ => {}
@@ -820,10 +818,8 @@ pub(super) fn extract_series_colormaps(ax: &AxesSpec) -> Vec<String> {
             }
             | SeriesSpec::StreamPlot {
                 colormap: Some(cm), ..
-            } => {
-                if !cm.trim().is_empty() {
-                    out.push(cm.clone());
-                }
+            } if !cm.trim().is_empty() => {
+                out.push(cm.clone());
             }
             _ => {}
         }

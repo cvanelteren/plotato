@@ -50,7 +50,9 @@ pub fn has_typst_tall_math(input: &str) -> bool {
             }
             break;
         }
-        let ch = input[i..].chars().next().unwrap();
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     false
@@ -158,8 +160,7 @@ fn strip_markup_into(s: &str, out: &mut String) {
         if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
             i += 2;
             while i < len && bytes[i] != b'\n' {
-                let ch = s[i..].chars().next().unwrap();
-                i += ch.len_utf8();
+                i += s[i..].chars().next().map_or(1, char::len_utf8);
             }
             continue;
         }
@@ -176,8 +177,7 @@ fn strip_markup_into(s: &str, out: &mut String) {
                     depth -= 1;
                     i += 2;
                 } else {
-                    let ch = s[i..].chars().next().unwrap();
-                    i += ch.len_utf8();
+                    i += s[i..].chars().next().map_or(1, char::len_utf8);
                 }
             }
             continue;
@@ -185,8 +185,7 @@ fn strip_markup_into(s: &str, out: &mut String) {
 
         // Backslash escape or Typst line break (`\ ` or `\` before newline)
         if b == b'\\' {
-            if i + 1 < len {
-                let next_ch = s[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = s.get(i + 1..).and_then(|t| t.chars().next()) {
                 if next_ch == ' ' || next_ch == '\t' || next_ch == '\n' {
                     out.push('\n');
                     i += 1 + next_ch.len_utf8();
@@ -299,7 +298,9 @@ fn strip_markup_into(s: &str, out: &mut String) {
             continue;
         }
 
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -317,8 +318,7 @@ fn find_closing_unescaped(s: &str, start: usize, delim: u8) -> Option<usize> {
         if bytes[i] == delim {
             return Some(i - start);
         }
-        let ch = s[i..].chars().next().unwrap();
-        i += ch.len_utf8();
+        i += s[i..].chars().next().map_or(1, char::len_utf8);
     }
     None
 }
@@ -343,8 +343,7 @@ fn find_closing_emphasis_underscore(s: &str, start: usize) -> Option<usize> {
             i += 1;
             continue;
         }
-        let ch = s[i..].chars().next().unwrap();
-        i += ch.len_utf8();
+        i += s[i..].chars().next().map_or(1, char::len_utf8);
     }
     None
 }
@@ -368,8 +367,7 @@ fn find_matching_delim(s: &str, open: u8, close: u8) -> Option<usize> {
                 i += 1;
                 continue;
             }
-            let ch = s[i..].chars().next().unwrap();
-            i += ch.len_utf8();
+            i += s[i..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
         if b == b'\\' {
@@ -391,8 +389,7 @@ fn find_matching_delim(s: &str, open: u8, close: u8) -> Option<usize> {
             }
             i += 1;
         } else {
-            let ch = s[i..].chars().next().unwrap();
-            i += ch.len_utf8();
+            i += s[i..].chars().next().map_or(1, char::len_utf8);
         }
     }
     None
@@ -441,8 +438,7 @@ fn consume_hash_expr(s: &str, hash_idx: usize, out: &mut String) -> Option<usize
     // Non-content statements (`#set ...`, `#let ...`, `#show ...`, `#import ...`)
     if matches!(ident, "set" | "let" | "show" | "import" | "include") {
         while i < len && bytes[i] != b';' && bytes[i] != b'\n' {
-            let ch = s[i..].chars().next().unwrap();
-            i += ch.len_utf8();
+            i += s[i..].chars().next().map_or(1, char::len_utf8);
         }
         if i < len && bytes[i] == b';' {
             i += 1;
@@ -584,8 +580,7 @@ fn split_top_level_args(s: &str) -> Vec<&str> {
                 i += 1;
                 continue;
             }
-            let ch = s[i..].chars().next().unwrap();
-            i += ch.len_utf8();
+            i += s[i..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
         if b == b'\\' {
@@ -627,8 +622,7 @@ fn split_top_level_args(s: &str) -> Vec<&str> {
                 start = i;
             }
             _ => {
-                let ch = s[i..].chars().next().unwrap();
-                i += ch.len_utf8();
+                i += s[i..].chars().next().map_or(1, char::len_utf8);
             }
         }
     }
@@ -652,8 +646,7 @@ fn strip_typst_math_into(math: &str, out: &mut String) {
 
         // Escaped char inside math
         if b == b'\\' {
-            if i + 1 < len {
-                let next_ch = trimmed[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = trimmed.get(i + 1..).and_then(|t| t.chars().next()) {
                 if next_ch == ' ' || next_ch == '\n' {
                     out.push(' ');
                 } else {
@@ -678,8 +671,7 @@ fn strip_typst_math_into(math: &str, out: &mut String) {
                 if bytes[i] == b'"' {
                     break;
                 }
-                let ch = trimmed[i..].chars().next().unwrap();
-                i += ch.len_utf8();
+                i += trimmed[i..].chars().next().map_or(1, char::len_utf8);
             }
             unescape_typst_string_into(&trimmed[start..i.min(len)], out);
             if i < len && bytes[i] == b'"' {
@@ -701,11 +693,12 @@ fn strip_typst_math_into(math: &str, out: &mut String) {
         // Subscript / superscript operators: strip `_`/`^` and outer parens of `_(...)`/`^(...)`
         if b == b'_' || b == b'^' {
             i += 1;
-            if i < len && bytes[i] == b'(' {
-                if let Some(close_rel) = find_matching_delim(&trimmed[i + 1..], b'(', b')') {
-                    strip_typst_math_into(&trimmed[i + 1..i + 1 + close_rel], out);
-                    i = i + 1 + close_rel + 1;
-                }
+            if i < len
+                && bytes[i] == b'('
+                && let Some(close_rel) = find_matching_delim(&trimmed[i + 1..], b'(', b')')
+            {
+                strip_typst_math_into(&trimmed[i + 1..i + 1 + close_rel], out);
+                i = i + 1 + close_rel + 1;
             }
             continue;
         }
@@ -764,13 +757,14 @@ fn strip_typst_math_into(math: &str, out: &mut String) {
                 i += 1;
             }
             let word = &trimmed[start..i];
-            if i < len && bytes[i] == b'(' {
-                if let Some(close_rel) = find_matching_delim(&trimmed[i + 1..], b'(', b')') {
-                    let arg_str = &trimmed[i + 1..i + 1 + close_rel];
-                    i = i + 1 + close_rel + 1;
-                    reduce_typst_math_call(word, arg_str, out);
-                    continue;
-                }
+            if i < len
+                && bytes[i] == b'('
+                && let Some(close_rel) = find_matching_delim(&trimmed[i + 1..], b'(', b')')
+            {
+                let arg_str = &trimmed[i + 1..i + 1 + close_rel];
+                i = i + 1 + close_rel + 1;
+                reduce_typst_math_call(word, arg_str, out);
+                continue;
             }
             if let Some(sym) = lookup_typst_symbol(word) {
                 out.push_str(sym);
@@ -791,7 +785,9 @@ fn strip_typst_math_into(math: &str, out: &mut String) {
             continue;
         }
 
-        let ch = trimmed[i..].chars().next().unwrap();
+        let Some(ch) = trimmed[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }

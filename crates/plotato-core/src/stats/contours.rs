@@ -320,7 +320,10 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
 
     let is_open: Vec<bool> = polylines
         .iter()
-        .map(|p| p.len() >= 2 && !(p.len() >= 3 && pts_close(p[0], *p.last().unwrap(), tol_sq)))
+        .map(|p| {
+            p.len() >= 2
+                && !(p.len() >= 3 && p.last().is_some_and(|&last| pts_close(p[0], last, tol_sq)))
+        })
         .collect();
 
     // Spatial hash bucket index over endpoints of open polylines: (poly_idx, is_end).
@@ -331,8 +334,9 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
         if !is_open[i] {
             continue;
         }
-        let start = poly[0];
-        let end = *poly.last().unwrap();
+        let (Some(&start), Some(&end)) = (poly.first(), poly.last()) else {
+            continue;
+        };
         if start[0].is_finite() && start[1].is_finite() {
             buckets
                 .entry(bucket_of(start))
@@ -344,11 +348,11 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
         }
     }
 
-    let endpoint_of = |polys: &[Vec<[f64; 2]>], idx: usize, is_end: bool| -> [f64; 2] {
+    let endpoint_of = |polys: &[Vec<[f64; 2]>], idx: usize, is_end: bool| -> Option<[f64; 2]> {
         if is_end {
-            *polys[idx].last().unwrap()
+            polys[idx].last().copied()
         } else {
-            polys[idx][0]
+            polys[idx].first().copied()
         }
     };
 
@@ -374,8 +378,9 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
                         {
                             continue;
                         }
-                        let cand = endpoint_of(polys, j, j_is_end);
-                        if pts_close(pt, cand, tol_sq) {
+                        if let Some(cand) = endpoint_of(polys, j, j_is_end)
+                            && pts_close(pt, cand, tol_sq)
+                        {
                             best = Some((j, j_is_end));
                         }
                     }
@@ -399,10 +404,13 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
             continue;
         }
 
+        let (Some(&head_pt), Some(&tail_pt)) = (polylines[i].first(), polylines[i].last()) else {
+            continue;
+        };
         chain.clear();
         chain.push_back((i, false));
-        let mut cur_head = polylines[i][0];
-        let mut cur_tail = *polylines[i].last().unwrap();
+        let mut cur_head = head_pt;
+        let mut cur_tail = tail_pt;
         let mut closed = false;
 
         // Extend forward from cur_tail.
@@ -410,7 +418,9 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
             consumed[j] = true;
             if !j_is_end {
                 chain.push_back((j, false));
-                cur_tail = *polylines[j].last().unwrap();
+                if let Some(&last) = polylines[j].last() {
+                    cur_tail = last;
+                }
             } else {
                 chain.push_back((j, true));
                 cur_tail = polylines[j][0];
@@ -430,7 +440,9 @@ pub(super) fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) 
                     cur_head = polylines[j][0];
                 } else {
                     chain.push_front((j, true));
-                    cur_head = *polylines[j].last().unwrap();
+                    if let Some(&last) = polylines[j].last() {
+                        cur_head = last;
+                    }
                 }
                 if pts_close(cur_tail, cur_head, tol_sq) {
                     break;

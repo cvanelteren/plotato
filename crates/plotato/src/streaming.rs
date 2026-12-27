@@ -449,16 +449,29 @@ impl StreamPlot {
                 self.cached_layout = None;
             }
         }
-        if self.cached_layout.is_none() {
-            let mode = native_fallback_text_mode(self.figure.spec().text_mode);
-            let layout = solve_layout_with_text_mode(self.figure.spec(), mode)?;
-            self.cached_layout = Some(layout);
-            self.layout_solves = self.layout_solves.wrapping_add(1);
-        }
-        Ok(self
-            .cached_layout
-            .as_ref()
-            .expect("cached_layout populated"))
+        let layout = match self.cached_layout {
+            Some(ref layout) => layout,
+            None => {
+                let mode = native_fallback_text_mode(self.figure.spec().text_mode);
+                let layout = solve_layout_with_text_mode(self.figure.spec(), mode)?;
+                self.layout_solves = self.layout_solves.wrapping_add(1);
+                self.cached_layout.insert(layout)
+            }
+        };
+        Ok(layout)
+    }
+
+    fn ensure_synced_and_layout_parts(
+        &mut self,
+        target_points: Option<usize>,
+    ) -> Result<(&plotato_core::FigureSpec, &LayoutResult), PlotatoError> {
+        let _ = self.ensure_synced_and_layout(target_points)?;
+        let layout = self.cached_layout.as_ref().ok_or_else(|| {
+            PlotatoError::Core(plotato_core::CoreError::InvalidSpec(
+                "cached stream layout was not populated".to_string(),
+            ))
+        })?;
+        Ok((self.figure.spec(), layout))
     }
 
     /// Fast incremental RGBA8 frame render using the cached layout and direct CPU rasterizer.
@@ -501,15 +514,9 @@ impl StreamPlot {
         dpi: f64,
         target_points: Option<usize>,
     ) -> Result<RgbaImage, PlotatoError> {
-        self.ensure_synced_and_layout(target_points)?;
-        let layout = self
-            .cached_layout
-            .as_ref()
-            .expect("cached_layout populated");
+        let (spec, layout) = self.ensure_synced_and_layout_parts(target_points)?;
         Ok(plotato_render_wgpu::render_rgba_cpu_with_layout(
-            self.figure.spec(),
-            layout,
-            dpi,
+            spec, layout, dpi,
         )?)
     }
 
@@ -553,15 +560,9 @@ impl StreamPlot {
         dpi: f64,
         target_points: Option<usize>,
     ) -> Result<Vec<u8>, PlotatoError> {
-        self.ensure_synced_and_layout(target_points)?;
-        let layout = self
-            .cached_layout
-            .as_ref()
-            .expect("cached_layout populated");
+        let (spec, layout) = self.ensure_synced_and_layout_parts(target_points)?;
         Ok(plotato_render_wgpu::render_png_cpu_with_layout(
-            self.figure.spec(),
-            layout,
-            dpi,
+            spec, layout, dpi,
         )?)
     }
 
@@ -600,15 +601,8 @@ impl StreamPlot {
         &mut self,
         target_points: Option<usize>,
     ) -> Result<String, PlotatoError> {
-        self.ensure_synced_and_layout(target_points)?;
-        let layout = self
-            .cached_layout
-            .as_ref()
-            .expect("cached_layout populated");
-        Ok(plotato_export_svg::render_svg_with_layout(
-            self.figure.spec(),
-            layout,
-        )?)
+        let (spec, layout) = self.ensure_synced_and_layout_parts(target_points)?;
+        Ok(plotato_export_svg::render_svg_with_layout(spec, layout)?)
     }
 
     /// Sync dirty streams and save the figure to `path` (inferring format from extension).

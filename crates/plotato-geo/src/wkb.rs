@@ -27,11 +27,16 @@ impl<'a> WkbCursor<'a> {
     }
 
     fn read_u32(&mut self, little_endian: bool) -> Result<u32, String> {
-        if self.pos + 4 > self.buf.len() {
-            return Err("truncated WKB u32 field".to_string());
-        }
-        let bytes: [u8; 4] = self.buf[self.pos..self.pos + 4].try_into().unwrap();
-        self.pos += 4;
+        let end = self
+            .pos
+            .checked_add(4)
+            .ok_or_else(|| "WKB offset overflow".to_string())?;
+        let bytes: [u8; 4] = self
+            .buf
+            .get(self.pos..end)
+            .and_then(|s| s.try_into().ok())
+            .ok_or_else(|| "truncated WKB u32 field".to_string())?;
+        self.pos = end;
         Ok(if little_endian {
             u32::from_le_bytes(bytes)
         } else {
@@ -40,11 +45,16 @@ impl<'a> WkbCursor<'a> {
     }
 
     fn read_f64(&mut self, little_endian: bool) -> Result<f64, String> {
-        if self.pos + 8 > self.buf.len() {
-            return Err("truncated WKB f64 coordinate".to_string());
-        }
-        let bytes: [u8; 8] = self.buf[self.pos..self.pos + 8].try_into().unwrap();
-        self.pos += 8;
+        let end = self
+            .pos
+            .checked_add(8)
+            .ok_or_else(|| "WKB offset overflow".to_string())?;
+        let bytes: [u8; 8] = self
+            .buf
+            .get(self.pos..end)
+            .and_then(|s| s.try_into().ok())
+            .ok_or_else(|| "truncated WKB f64 coordinate".to_string())?;
+        self.pos = end;
         let val = if little_endian {
             f64::from_le_bytes(bytes)
         } else {

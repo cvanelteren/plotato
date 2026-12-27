@@ -60,7 +60,7 @@ pub fn compute_histogram(
     }
 
     let (mut min_v, mut max_v) =
-        explicit_range.unwrap_or_else(|| (sorted[0], *sorted.last().unwrap()));
+        explicit_range.unwrap_or_else(|| (sorted[0], sorted.last().copied().unwrap_or(sorted[0])));
     if (max_v - min_v).abs() <= 1e-15 * min_v.abs().max(1.0) {
         min_v -= 0.5;
         max_v += 0.5;
@@ -168,7 +168,7 @@ fn box_stats_sorted(sorted: &[f64]) -> BoxStats {
         .copied()
         .rev()
         .find(|&v| v <= hi_fence)
-        .unwrap_or(*sorted.last().unwrap());
+        .unwrap_or_else(|| sorted.last().copied().unwrap_or(sorted[0]));
 
     let fliers: Vec<f64> = sorted
         .iter()
@@ -200,7 +200,7 @@ fn kde_sorted(sorted: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
 
     let n = sorted.len() as f64;
     let min_v = sorted[0];
-    let max_v = *sorted.last().unwrap();
+    let max_v = sorted.last().copied().unwrap_or(min_v);
     let mean = sorted.iter().sum::<f64>() / n;
     let std = if sorted.len() > 1 {
         let var = sorted

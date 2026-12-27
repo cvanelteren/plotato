@@ -12,7 +12,11 @@ static COLORS_BIN: &[u8] = include_bytes!("colors.bin");
 
 #[inline]
 fn read_u32_le(bytes: &[u8], offset: usize) -> usize {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize
+    let chunk: [u8; 4] = bytes
+        .get(offset..offset.saturating_add(4))
+        .and_then(|s| s.try_into().ok())
+        .unwrap_or([0; 4]);
+    u32::from_le_bytes(chunk) as usize
 }
 
 #[inline]

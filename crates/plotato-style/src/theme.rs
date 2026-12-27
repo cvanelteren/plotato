@@ -495,7 +495,7 @@ impl Theme {
 
     /// Clean minimalist 2-spine scientific theme (`nature_minimal` muted palette, no top/right spines, no grid).
     pub fn nature_minimal() -> Self {
-        let edge = Color::from_hex("#22252A").unwrap();
+        let edge = Color::from_rgba8(0x22, 0x25, 0x2A, 0xFF);
         let mut t = Self::ultraplot();
         t.name = "nature_minimal".to_string();
         t.axes_edgecolor = edge;
@@ -528,17 +528,17 @@ impl Theme {
     pub fn dark() -> Self {
         let mut t = Self::ultraplot();
         t.name = "dark".to_string();
-        t.figure_facecolor = Color::from_hex("#121418").unwrap();
-        t.axes_facecolor = Color::from_hex("#181b20").unwrap();
-        t.axes_edgecolor = Color::from_hex("#d0d5dd").unwrap();
-        t.title_color = Color::from_hex("#f2f4f7").unwrap();
-        t.label_color = Color::from_hex("#d0d5dd").unwrap();
-        t.tick_color = Color::from_hex("#d0d5dd").unwrap();
+        t.figure_facecolor = Color::from_rgba8(0x12, 0x14, 0x18, 0xFF);
+        t.axes_facecolor = Color::from_rgba8(0x18, 0x1B, 0x20, 0xFF);
+        t.axes_edgecolor = Color::from_rgba8(0xD0, 0xD5, 0xDD, 0xFF);
+        t.title_color = Color::from_rgba8(0xF2, 0xF4, 0xF7, 0xFF);
+        t.label_color = Color::from_rgba8(0xD0, 0xD5, 0xDD, 0xFF);
+        t.tick_color = Color::from_rgba8(0xD0, 0xD5, 0xDD, 0xFF);
         t.grid_color = Color::WHITE;
         t.grid_alpha = 0.12;
         t.grid_minor_alpha = 0.066;
-        t.legend_facecolor = Color::from_hex("#181b20").unwrap();
-        t.legend_edgecolor = Color::from_hex("#475467").unwrap();
+        t.legend_facecolor = Color::from_rgba8(0x18, 0x1B, 0x20, 0xFF);
+        t.legend_edgecolor = Color::from_rgba8(0x47, 0x54, 0x67, 0xFF);
         t
     }
 

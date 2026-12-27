@@ -72,6 +72,7 @@ impl Column {
     }
 
     /// Create a `Utf8` column from string slices or owned strings.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str<S: AsRef<str>>(values: impl IntoIterator<Item = S>) -> Self {
         let data: Vec<Option<String>> = values
             .into_iter()
@@ -245,7 +246,7 @@ impl From<&Column> for JsonColumn {
                     .map(|(i, &v)| {
                         let ok = valid
                             .as_ref()
-                            .map_or(true, |m| m.get(i).copied().unwrap_or(false));
+                            .is_none_or(|m| m.get(i).copied().unwrap_or(false));
                         if ok { Some(v) } else { None }
                     })
                     .collect();

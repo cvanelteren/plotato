@@ -10,7 +10,7 @@ static ALL_COLORMAP_NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     );
     names.extend_from_slice(catalog::COLORMAP_NAMES);
     names.extend_from_slice(hypsometric::HYPSOMETRIC_COLORMAP_NAMES);
-    names.sort_by(|a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+    names.sort_by_key(|a| a.to_ascii_lowercase());
     names
 });
 
@@ -188,7 +188,7 @@ impl Colormap {
             m
         } else if lower.is_ascii()
             && lower.len() >= 4
-            && lower.len() % 2 == 0
+            && lower.len().is_multiple_of(2)
             && let Some(mirrored) = {
                 let (a, b) = lower.split_at(lower.len() / 2);
                 let swapped = format!("{b}{a}");

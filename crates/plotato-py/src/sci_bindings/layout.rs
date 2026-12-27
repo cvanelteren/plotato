@@ -182,10 +182,9 @@ impl FigureHandle {
     }
 }
 
-fn find_axes_layout_geom_py(
-    axes: &[AxesLayout],
-    target_id: usize,
-) -> Option<(Rect, (f64, f64), (f64, f64))> {
+type AxesLayoutGeom = (Rect, (f64, f64), (f64, f64));
+
+fn find_axes_layout_geom_py(axes: &[AxesLayout], target_id: usize) -> Option<AxesLayoutGeom> {
     for al in axes {
         if al.axes_id == target_id {
             return Some((al.plot_box, al.x_bounds, al.y_bounds));

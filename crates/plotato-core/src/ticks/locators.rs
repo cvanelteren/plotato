@@ -479,7 +479,7 @@ impl DateInterval {
 }
 
 pub(super) fn parse_date_interval(name: &str, step: usize) -> Option<DateInterval> {
-    let mult = step.max(1).min(1000);
+    let mult = step.clamp(1, 1000);
     match name.trim().to_ascii_lowercase().as_str() {
         "year" | "years" => Some(DateInterval::Years(mult as i32)),
         "month" | "months" => Some(DateInterval::Months(mult as u32)),
