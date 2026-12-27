@@ -753,6 +753,83 @@ fn parse_wkb_batch_geojson(items: Vec<Vec<u8>>) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn read_shapefile(py: Python<'_>, path: &str) -> PyResult<String> {
+    let path_owned = path.to_string();
+    let val = py
+        .detach(|| plotato_geo::read_shapefile_file(std::path::Path::new(&path_owned)))
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(signature = (shp, dbf = None, prj = None))]
+fn read_shapefile_bytes(
+    py: Python<'_>,
+    shp: &[u8],
+    dbf: Option<&[u8]>,
+    prj: Option<&str>,
+) -> PyResult<String> {
+    let shp_owned = shp.to_vec();
+    let dbf_owned = dbf.map(|b| b.to_vec());
+    let prj_owned = prj.map(ToString::to_string);
+    let val = py
+        .detach(|| {
+            plotato_geo::read_shapefile_bytes(
+                &shp_owned,
+                dbf_owned.as_deref(),
+                prj_owned.as_deref(),
+            )
+        })
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(signature = (path, layer = None))]
+fn read_geopackage(py: Python<'_>, path: &str, layer: Option<&str>) -> PyResult<String> {
+    let path_owned = path.to_string();
+    let layer_owned = layer.map(ToString::to_string);
+    let val = py
+        .detach(|| {
+            plotato_geo::read_geopackage_file(
+                std::path::Path::new(&path_owned),
+                layer_owned.as_deref(),
+            )
+        })
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, layer = None))]
+fn read_geopackage_bytes(py: Python<'_>, data: &[u8], layer: Option<&str>) -> PyResult<String> {
+    let data_owned = data.to_vec();
+    let layer_owned = layer.map(ToString::to_string);
+    let val = py
+        .detach(|| plotato_geo::read_geopackage_bytes(&data_owned, layer_owned.as_deref()))
+        .map_err(PyValueError::new_err)?;
+    serde_json::to_string(&val).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn list_geopackage_layers(py: Python<'_>, path: &str) -> PyResult<Vec<String>> {
+    let path_owned = path.to_string();
+    py.detach(|| {
+        let bytes = std::fs::read(std::path::Path::new(&path_owned))
+            .map_err(|e| format!("failed to read GeoPackage '{path_owned}': {e}"))?;
+        plotato_geo::list_geopackage_layers(&bytes)
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn list_geopackage_layers_bytes(py: Python<'_>, data: &[u8]) -> PyResult<Vec<String>> {
+    let data_owned = data.to_vec();
+    py.detach(|| plotato_geo::list_geopackage_layers(&data_owned))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
 #[pyo3(signature = (path, band = None))]
 fn read_geotiff_rust(py: Python<'_>, path: &str, band: Option<usize>) -> PyResult<Py<PyAny>> {
     let raster = plotato_geo::read_geotiff_file(std::path::Path::new(path), band)
@@ -1539,6 +1616,12 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(topojson_object_names, m)?)?;
     m.add_function(wrap_pyfunction!(parse_wkb_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(parse_wkb_batch_geojson, m)?)?;
+    m.add_function(wrap_pyfunction!(read_shapefile, m)?)?;
+    m.add_function(wrap_pyfunction!(read_shapefile_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(read_geopackage, m)?)?;
+    m.add_function(wrap_pyfunction!(read_geopackage_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(list_geopackage_layers, m)?)?;
+    m.add_function(wrap_pyfunction!(list_geopackage_layers_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(read_geotiff_rust, m)?)?;
     m.add_function(wrap_pyfunction!(encode_geotiff_f32_rust, m)?)?;
     m.add_function(wrap_pyfunction!(encode_rgba_tiff_rust, m)?)?;
