@@ -62,6 +62,118 @@ fn eval_analytic_transfer(v: f64, vmin: f64, vmax: f64, how: DatashadeHow) -> f6
     }
 }
 
+pub(super) fn compute_eqhist_counting(
+    valid_indices: &[usize],
+    counts: &[u64],
+    min_c: u64,
+    max_c: u64,
+    norm: &mut [f32],
+) -> Vec<(f64, f64)> {
+    let n_valid = valid_indices.len();
+    let table_len = (max_c - min_c + 1) as usize;
+    let mut hist = vec![0usize; table_len];
+    for &i in valid_indices {
+        hist[(counts[i] - min_c) as usize] += 1;
+    }
+    let first_end = hist[0];
+    let last_start = n_valid - hist[table_len - 1];
+    let lo_rank = 0.5 * ((first_end - 1) as f64);
+    let hi_rank = 0.5 * ((last_start + n_valid - 1) as f64);
+    let rank_span = hi_rank - lo_rank;
+
+    let mut rank_lut = vec![0.0_f32; table_len];
+    let mut knots = Vec::new();
+    let mut start = 0usize;
+    for (offset, &freq) in hist.iter().enumerate() {
+        if freq == 0 {
+            continue;
+        }
+        let end = start + freq;
+        let mid = 0.5 * ((start + end - 1) as f64);
+        let t = if rank_span > 0.0 {
+            ((mid - lo_rank) / rank_span).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        knots.push(((min_c + offset as u64) as f64, t));
+        rank_lut[offset] = t as f32;
+        start = end;
+    }
+    for &i in valid_indices {
+        norm[i] = rank_lut[(counts[i] - min_c) as usize];
+    }
+    knots
+}
+
+pub(super) fn compute_eqhist_sort(
+    valid_indices: &[usize],
+    values: &[f64],
+    norm: &mut [f32],
+) -> Vec<(f64, f64)> {
+    let n_valid = valid_indices.len();
+    let mut pairs: Vec<(f64, usize)> = valid_indices.iter().map(|&i| (values[i], i)).collect();
+    pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+
+    let first_val = pairs[0].0;
+    let mut first_end = 1usize;
+    while first_end < n_valid && pairs[first_end].0 == first_val {
+        first_end += 1;
+    }
+    let last_val = pairs[n_valid - 1].0;
+    let mut last_start = n_valid - 1;
+    while last_start > 0 && pairs[last_start - 1].0 == last_val {
+        last_start -= 1;
+    }
+    let lo_rank = 0.5 * ((first_end - 1) as f64);
+    let hi_rank = 0.5 * ((last_start + n_valid - 1) as f64);
+    let rank_span = hi_rank - lo_rank;
+
+    let mut knots = Vec::new();
+    let mut start = 0usize;
+    while start < n_valid {
+        let v = pairs[start].0;
+        let mut end = start + 1;
+        while end < n_valid && pairs[end].0 == v {
+            end += 1;
+        }
+        let mid = 0.5 * ((start + end - 1) as f64);
+        let t = if rank_span > 0.0 {
+            ((mid - lo_rank) / rank_span).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        knots.push((v, t));
+        for &(_, idx) in &pairs[start..end] {
+            norm[idx] = t as f32;
+        }
+        start = end;
+    }
+    knots
+}
+
+fn build_eqhist_cbar_curve(knots: &[(f64, f64)], cbar_val_at: impl Fn(usize) -> f64) -> [f64; 256] {
+    let mut curve = [0.0_f64; 256];
+    for (k, slot) in curve.iter_mut().enumerate() {
+        let vk = cbar_val_at(k);
+        let pos = knots.partition_point(|&(kv, _)| kv < vk);
+        *slot = if pos == 0 {
+            knots[0].1
+        } else if pos >= knots.len() {
+            knots[knots.len() - 1].1
+        } else {
+            let (v0, t0) = knots[pos - 1];
+            let (v1, t1) = knots[pos];
+            let dv = v1 - v0;
+            if dv > 0.0 {
+                (t0 + ((vk - v0) / dv) * (t1 - t0)).clamp(0.0, 1.0)
+            } else {
+                t1
+            }
+        };
+    }
+    curve
+}
+
 /// Result of transfer computation: per-pixel normalized `[0, 1]` intensities (`f32::NAN` for
 /// empty cells) plus an optional 256-entry warped colorbar transfer curve `t_bar[k] ∈ [0, 1]`
 /// for linearly spaced colorbar positions `k = 0..256`.
@@ -134,64 +246,33 @@ pub(super) fn compute_transfer(
             };
 
             if n_valid <= 1_000_000 {
-                let mut pairs: Vec<(f64, usize)> =
-                    valid_indices.iter().map(|&i| (values[i], i)).collect();
-                pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-
-                let first_val = pairs[0].0;
-                let mut first_end = 1usize;
-                while first_end < n_valid && pairs[first_end].0 == first_val {
-                    first_end += 1;
-                }
-                let last_val = pairs[n_valid - 1].0;
-                let mut last_start = n_valid - 1;
-                while last_start > 0 && pairs[last_start - 1].0 == last_val {
-                    last_start -= 1;
-                }
-                let lo_rank = 0.5 * ((first_end - 1) as f64);
-                let hi_rank = 0.5 * ((last_start + n_valid - 1) as f64);
-                let rank_span = hi_rank - lo_rank;
-
-                let mut knots: Vec<(f64, f64)> = Vec::new();
-                let mut start = 0usize;
-                while start < n_valid {
-                    let v = pairs[start].0;
-                    let mut end = start + 1;
-                    while end < n_valid && pairs[end].0 == v {
-                        end += 1;
+                // Fast O(n + max_count) counting-table EqHist path for Count grids with
+                // max count <= 2^20; produces bit-identical ranks and colorbar knots to sorting.
+                const MAX_COUNT_TABLE: u64 = 1 << 20;
+                let mut is_small_count_grid = true;
+                let mut min_c = u64::MAX;
+                let mut max_c = 0u64;
+                for &i in &valid_indices {
+                    let c = counts[i];
+                    if c == 0 || c > MAX_COUNT_TABLE || values[i] != (c as f64) {
+                        is_small_count_grid = false;
+                        break;
                     }
-                    let mid = 0.5 * ((start + end - 1) as f64);
-                    let t = if rank_span > 0.0 {
-                        ((mid - lo_rank) / rank_span).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    };
-                    knots.push((v, t));
-                    for &(_, idx) in &pairs[start..end] {
-                        norm[idx] = t as f32;
+                    if c < min_c {
+                        min_c = c;
                     }
-                    start = end;
+                    if c > max_c {
+                        max_c = c;
+                    }
                 }
 
-                let mut curve = [0.0_f64; 256];
-                for (k, slot) in curve.iter_mut().enumerate() {
-                    let vk = cbar_val_at(k);
-                    let pos = knots.partition_point(|&(kv, _)| kv < vk);
-                    *slot = if pos == 0 {
-                        knots[0].1
-                    } else if pos >= knots.len() {
-                        knots[knots.len() - 1].1
-                    } else {
-                        let (v0, t0) = knots[pos - 1];
-                        let (v1, t1) = knots[pos];
-                        let dv = v1 - v0;
-                        if dv > 0.0 {
-                            (t0 + ((vk - v0) / dv) * (t1 - t0)).clamp(0.0, 1.0)
-                        } else {
-                            t1
-                        }
-                    };
-                }
+                let knots = if is_small_count_grid && min_c <= max_c {
+                    compute_eqhist_counting(&valid_indices, counts, min_c, max_c, &mut norm)
+                } else {
+                    compute_eqhist_sort(&valid_indices, values, &mut norm)
+                };
+
+                let curve = build_eqhist_cbar_curve(&knots, cbar_val_at);
                 TransferOutput {
                     norm,
                     cbar_curve: Some(curve),

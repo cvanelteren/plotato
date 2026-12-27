@@ -1,7 +1,7 @@
 //! Native GPU 2D & 3D renderer for Plotato powered by `wgpu` with hardware Z-buffer.
 
 #[cfg(feature = "wgpu")]
-pub(crate) mod compute;
+pub mod compute;
 #[cfg(feature = "wgpu")]
 mod context;
 mod cpu;

@@ -204,7 +204,13 @@ export Figure,
     link_cameras!,
     enable_brush!,
     set_interactive_json!,
-    interactive_json
+    interactive_json,
+    add_layer!,
+    mesh!,
+    points3d!,
+    volume!,
+    isosurface!,
+    image_cube!
 
 include("ffi.jl")
 include("figure.jl")
@@ -221,5 +227,6 @@ include("compose_cvd.jl")
 include("streaming.jl")
 include("grammar.jl")
 include("interactive.jl")
+include("layers3d.jl")
 
 end # module Plotato

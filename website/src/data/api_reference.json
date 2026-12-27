@@ -2,15 +2,15 @@
   "counts": {
     "python_top": 457,
     "python_figure": 84,
-    "python_axes": 323,
+    "python_axes": 328,
     "python_classes": 171,
     "projections": 10,
-    "python_total": 1045,
+    "python_total": 1050,
     "rust": 454,
-    "julia": 182,
-    "r": 171,
+    "julia": 188,
+    "r": 176,
     "c_abi": 158,
-    "all": 2010
+    "all": 2026
   },
   "python": {
     "top_level": [
@@ -50408,6 +50408,102 @@
         "icon": ""
       },
       {
+        "slug": "ax-image_cube",
+        "symbol": "ax.image_cube",
+        "name": "image_cube",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.image_cube(data, extent=None, axis='z', index=0, time=0, cmap='Viridis', norm='linear', vmin=None, v, ...)",
+        "full_signature": "ax.image_cube(data, extent=None, axis='z', index=0, time=0, cmap='Viridis', norm='linear', vmin=None, vmax=None, interpolation='bilinear', alpha=1.0, label=None, zorder=0)",
+        "desc": "Attach a 3D `[z, y, x]` or 4D `[t, z, y, x]` scalar image cube (`LayerSpec::Cube`).",
+        "full_desc": "Attach a 3D `[z, y, x]` or 4D `[t, z, y, x]` scalar image cube (`LayerSpec::Cube`).",
+        "params": [
+          {
+            "name": "data",
+            "type": "np.ndarray",
+            "default": "",
+            "desc": "3D or 4D scalar image cube in `[t, z, y, x]` order (`nt = 1` for 3D) sent via binary buffers."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Spatial bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`, defaulting to `[0, nx, 0, ny, 0, nz]`."
+          },
+          {
+            "name": "axis",
+            "type": "str",
+            "default": "'z'",
+            "desc": "Normal axis orthogonal to the active 2D slice plane (`SliceView.axis`)."
+          },
+          {
+            "name": "index",
+            "type": "int",
+            "default": "0",
+            "desc": "Zero-based spatial slice index along `axis` (`SliceView.index`)."
+          },
+          {
+            "name": "time",
+            "type": "int",
+            "default": "0",
+            "desc": "Zero-based time step index `t` (`SliceView.time`, must be `0` for 3D cubes)."
+          },
+          {
+            "name": "cmap",
+            "type": "str | Colormap",
+            "default": "'Viridis'",
+            "desc": "Colormap name or `Colormap` instance shared consistently across all slices."
+          },
+          {
+            "name": "norm",
+            "type": "str | Mapping[str, Any] | object",
+            "default": "'linear'",
+            "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit lower scalar limit (`None` uses the whole-cube finite minimum across all slices)."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit upper scalar limit (`None` uses the whole-cube finite maximum across all slices)."
+          },
+          {
+            "name": "interpolation",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling filter used when rendering the active 2D slice plane."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global slice opacity in `[0.0, 1.0]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the image cube layer."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "0",
+            "desc": "Drawing z-order inside 2D axes."
+          }
+        ],
+        "returns": "Mappable Mappable handle recording the whole-cube scalar bounds and colormap for `colorbar()`.",
+        "example": "import numpy as np\nimport plotato as plt\n\nt_steps = np.linspace(0.0, 1.0, 4, dtype=np.float32)[:, None, None, None]\nz_ax = np.linspace(-1.0, 1.0, 8, dtype=np.float32)[None, :, None, None]\ny_ax = np.linspace(-1.0, 1.0, 16, dtype=np.float32)[None, None, :, None]\nx_ax = np.linspace(-1.0, 1.0, 16, dtype=np.float32)[None, None, None, :]\ntomogram = (np.exp(-2.5 * (x_ax**2 + y_ax**2 + z_ax**2)) * (0.6 + 0.4 * t_steps)).astype(np.float32)\nfig, ax = plt.subplots(figsize=(4.8, 4.0))\nax.image_cube(tomogram, extent=(-1.0, 1.0, -1.0, 1.0, -1.0, 1.0), axis=\"z\", index=4, time=2, cmap=\"Magma\", label=\"Cryo-EM stack\")\nax.format(xlabel=\"X (nm)\", ylabel=\"Y (nm)\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-imshow",
         "symbol": "ax.imshow",
         "name": "imshow",
@@ -51251,6 +51347,96 @@
         "returns": "IrSpectrumResult TypedDict containing `'peak_indices'` (indices of detected bands) and `'peak_label_cm1'` (labeled band positions in cm^-1).",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.chem import ir_spectrum\nwn = np.linspace(400.0, 4000.0, 1800)\nband = lambda c, w, d: d * np.exp(-0.5 * ((wn - c) / w) ** 2)\ntrans = (\n    96.0\n    - band(3350.0, 110.0, 58.0)\n    - band(2950.0, 45.0, 32.0)\n    - band(1715.0, 22.0, 74.0)\n    - band(1240.0, 35.0, 50.0)\n    - band(1050.0, 28.0, 42.0)\n)\nfig, ax = plt.subplots(refwidth=4.6)\nres = ir_spectrum(\n    ax,\n    wn,\n    trans,\n    mode=\"transmittance\",\n    split_scale=(2000.0, 0.5),\n    peaks=5,\n    xlabel=\"Wavenumber ($\\\\tilde{\\\\nu}$, cm$^{-1}$)\",\n    ylabel=\"Transmittance ($T$, %)\",\n)\nfig.save(\"carbonyl_ftir.svg\")",
         "icon": "/generated/plot_types/ir_spectrum.svg"
+      },
+      {
+        "slug": "ax-isosurface",
+        "symbol": "ax.isosurface",
+        "name": "isosurface",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.isosurface(data, levels, extent=None, color=None, cmap='Viridis', norm='linear', vmin=None, vmax=Non, ...)",
+        "full_signature": "ax.isosurface(data, levels, extent=None, color=None, cmap='Viridis', norm='linear', vmin=None, vmax=None, shading='smooth', alpha=1.0, label=None, zorder=0)",
+        "desc": "Attach a 3D marching-cubes isosurface layer (`LayerSpec::Isosurface`) via binary buffers.",
+        "full_desc": "Attach a 3D marching-cubes isosurface layer (`LayerSpec::Isosurface`) via binary buffers.",
+        "params": [
+          {
+            "name": "data",
+            "type": "np.ndarray",
+            "default": "",
+            "desc": "3D scalar field in z-major `[z, y, x]` layout passed via binary buffers."
+          },
+          {
+            "name": "levels",
+            "type": "float | Sequence[float]",
+            "default": "",
+            "desc": "One or more finite iso-value thresholds at which surfaces are extracted."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "World data bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`, defaulting to `[0, nx, 0, ny, 0, nz]`."
+          },
+          {
+            "name": "color",
+            "type": "str | Sequence[float] | np.ndarray | None",
+            "default": "None",
+            "desc": "Uniform color or per-level RGBA array; `None` maps each iso-level through `cmap` and `norm`."
+          },
+          {
+            "name": "cmap",
+            "type": "str | Colormap",
+            "default": "'Viridis'",
+            "desc": "Colormap name or `Colormap` instance used to color iso-levels when `color` is `None`."
+          },
+          {
+            "name": "norm",
+            "type": "str | Mapping[str, Any] | object",
+            "default": "'linear'",
+            "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit lower scalar bound for level coloring (`None` auto-scales across levels)."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit upper scalar bound for level coloring (`None` auto-scales across levels)."
+          },
+          {
+            "name": "shading",
+            "type": "str",
+            "default": "'smooth'",
+            "desc": "Surface shading model applied to extracted marching-cubes triangles."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global surface opacity in `[0.0, 1.0]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the isosurface layer."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "0",
+            "desc": "Drawing z-order metadata for the layer."
+          }
+        ],
+        "returns": "Mappable Mappable handle recording the resolved colormap, bounds, and iso-levels.",
+        "example": "import numpy as np\nimport plotato as plt\n\ngrid = np.linspace(-2.0, 2.0, 18, dtype=np.float32)\nzz, yy, xx = np.meshgrid(grid, grid, grid, indexing=\"ij\")\npotential = (np.sin(xx) * np.cos(yy) + np.sin(yy) * np.cos(zz) + np.sin(zz) * np.cos(xx)).astype(np.float32)\nfig, ax = plt.subplots(figsize=(5.0, 4.0))\nax.isosurface(potential, levels=(-0.4, 0.4), extent=(-2.0, 2.0, -2.0, 2.0, -2.0, 2.0), cmap=\"RdBu_r\", alpha=0.85, label=\"Gyroid\")\nax.format(xlabel=r\"X ($\\AA$)\", ylabel=r\"Y ($\\AA$)\")",
+        "icon": ""
       },
       {
         "slug": "ax-joyplot",
@@ -53597,6 +53783,108 @@
         "returns": "Mappable Color-mapped handle returned by `imshow`.",
         "example": "import numpy as np\nimport plotato as plt\ni = np.arange(12, dtype=float)\nK = np.exp(-0.15 * (i[:, None] - i[None, :]) ** 2)\nfig, ax = plt.subplots(refwidth=3.6, refheight=3.4)\nax.matshow(K, cmap=\"viridis\", colorbar=True)\nax.format(xlabel=\"Column ($j$)\", ylabel=\"Row ($i$)\", title=\"Gaussian Kernel Matrix\")\nfig.save(\"ax_matshow_kernel.svg\")",
         "icon": "/generated/plot_types/matshow.svg"
+      },
+      {
+        "slug": "ax-mesh",
+        "symbol": "ax.mesh",
+        "name": "mesh",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.mesh(positions, indices, normals=None, color=None, values=None, cmap=None, norm=None, vmin=Non, ...)",
+        "full_signature": "ax.mesh(positions, indices, normals=None, color=None, values=None, cmap=None, norm=None, vmin=None, vmax=None, shading='smooth', wireframe=None, alpha=1.0, label=None, zorder=0)",
+        "desc": "Attach an indexed 3D triangle mesh layer (`LayerSpec::Mesh`) via binary buffers.",
+        "full_desc": "Attach an indexed 3D triangle mesh layer (`LayerSpec::Mesh`) via binary buffers.",
+        "params": [
+          {
+            "name": "positions",
+            "type": "np.ndarray | Sequence[Sequence[float]]",
+            "default": "",
+            "desc": "Vertex positions `[x, y, z]` passed via binary buffers without JSON encoding."
+          },
+          {
+            "name": "indices",
+            "type": "np.ndarray | Sequence[Sequence[int]]",
+            "default": "",
+            "desc": "Zero-based triangle vertex index triples referencing rows of `positions`."
+          },
+          {
+            "name": "normals",
+            "type": "np.ndarray | Sequence[Sequence[float]] | None",
+            "default": "None",
+            "desc": "Optional per-vertex normals; `None` computes area-weighted smooth normals in core."
+          },
+          {
+            "name": "color",
+            "type": "str | Sequence[float] | np.ndarray | None",
+            "default": "None",
+            "desc": "Uniform color, per-vertex `(N, 3|4)` RGBA array, or length-`N` scalar array."
+          },
+          {
+            "name": "values",
+            "type": "np.ndarray | Sequence[float] | None",
+            "default": "None",
+            "desc": "Per-vertex scalar values mapped through `cmap` and `norm` (overrides `color`)."
+          },
+          {
+            "name": "cmap",
+            "type": "str | Colormap | None",
+            "default": "None",
+            "desc": "Colormap name or `Colormap` instance used when coloring by scalar `values`."
+          },
+          {
+            "name": "norm",
+            "type": "str | Mapping[str, Any] | object | None",
+            "default": "None",
+            "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit lower scalar bound for colormap normalization (`None` auto-scales)."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit upper scalar bound for colormap normalization (`None` auto-scales)."
+          },
+          {
+            "name": "shading",
+            "type": "str",
+            "default": "'smooth'",
+            "desc": "Surface lighting model shared identically between GPU and CPU renderers."
+          },
+          {
+            "name": "wireframe",
+            "type": "bool | str | Mapping[str, Any] | None",
+            "default": "None",
+            "desc": "Optional edge wireframe overlay (`True`, color string, or `{color, width_pt, alpha}`)."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global layer opacity clamped to `[0.0, 1.0]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the mesh layer."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "0",
+            "desc": "Drawing z-order metadata for the layer."
+          }
+        ],
+        "returns": "Mappable Mappable handle recording the resolved colormap and scalar limits for `colorbar()`.",
+        "example": "import numpy as np\nimport plotato as plt\n\ntheta = np.linspace(0.0, 2.0 * np.pi, 32, endpoint=False, dtype=np.float32)\nphi = np.linspace(0.15, np.pi - 0.15, 18, dtype=np.float32)\ntt, pp = np.meshgrid(theta, phi)\nr = 1.0 + 0.18 * np.sin(3.0 * tt) * np.sin(pp)\npositions = np.column_stack([(r * np.sin(pp) * np.cos(tt)).ravel(), (r * np.sin(pp) * np.sin(tt)).ravel(), (r * np.cos(pp)).ravel()]).astype(np.float32)\nny, nx = tt.shape\ntris = [[j * nx + i, j * nx + (i + 1) % nx, (j + 1) * nx + i] for j in range(ny - 1) for i in range(nx)]\nfig, ax = plt.subplots(figsize=(5.0, 4.0))\nax.mesh(positions, np.asarray(tris, dtype=np.uint32), values=positions[:, 2], cmap=\"Viridis\", shading=\"smooth\", label=\"Harmonic shell\")\nax.format(xlabel=\"Coordinate ($x$)\", ylabel=\"Coordinate ($y$)\")",
+        "icon": ""
       },
       {
         "slug": "ax-mesh3d",
@@ -58502,6 +58790,96 @@
         "returns": "Axes The target `Axes` instance with the hyperbolic nodes added.",
         "example": "import numpy as np\nimport plotato as plt\nfrom plotato.sci_proj import poincare_grid, poincare_nodes\nrng = np.random.default_rng(14)\nradii = np.concatenate([[0.0], np.full(5, 0.45), rng.uniform(0.68, 0.86, 15)])\ntheta = np.concatenate([[0.0], np.linspace(0.0, 2.0 * np.pi, 5, endpoint=False), rng.uniform(0.0, 2.0 * np.pi, 15)])\npts = np.column_stack([radii * np.cos(theta), radii * np.sin(theta)])\nfig, ax = plt.subplots(refwidth=4.0)\npoincare_grid(ax, distance_rings=[1.0, 2.0, 3.0])\npoincare_nodes(\n    ax,\n    pts,\n    color=\"#7c3aed\",\n    s=60.0,\n    scale_by_conformal_factor=True,\n    label=\"Hyperbolic embedding\",\n)\nfig.save(\"poincare_nodes.svg\")",
         "icon": "/generated/plot_types/poincare.svg"
+      },
+      {
+        "slug": "ax-points3d",
+        "symbol": "ax.points3d",
+        "name": "points3d",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.points3d(positions, color=None, values=None, cmap=None, norm=None, vmin=None, vmax=None, radius_pt, ...)",
+        "full_signature": "ax.points3d(positions, color=None, values=None, cmap=None, norm=None, vmin=None, vmax=None, radius_pt=3.0, radii_pt=None, alpha=1.0, label=None, zorder=0)",
+        "desc": "Attach an instanced 3D point cloud layer (`LayerSpec::Points`) via binary buffers.",
+        "full_desc": "Attach an instanced 3D point cloud layer (`LayerSpec::Points`) via binary buffers.",
+        "params": [
+          {
+            "name": "positions",
+            "type": "np.ndarray | Sequence[Sequence[float]]",
+            "default": "",
+            "desc": "Point centers `[x, y, z]` passed via binary buffers without JSON serialization."
+          },
+          {
+            "name": "color",
+            "type": "str | Sequence[float] | np.ndarray | None",
+            "default": "None",
+            "desc": "Uniform color, per-point `(N, 3|4)` RGBA array, or length-`N` scalar array."
+          },
+          {
+            "name": "values",
+            "type": "np.ndarray | Sequence[float] | None",
+            "default": "None",
+            "desc": "Per-point scalar values mapped through `cmap` and `norm` (overrides `color`)."
+          },
+          {
+            "name": "cmap",
+            "type": "str | Colormap | None",
+            "default": "None",
+            "desc": "Colormap name or `Colormap` instance used when coloring by scalar `values`."
+          },
+          {
+            "name": "norm",
+            "type": "str | Mapping[str, Any] | object | None",
+            "default": "None",
+            "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit lower scalar bound for colormap normalization (`None` auto-scales)."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit upper scalar bound for colormap normalization (`None` auto-scales)."
+          },
+          {
+            "name": "radius_pt",
+            "type": "float",
+            "default": "3.0",
+            "desc": "Uniform screen-space point disc radius in typographic points when `radii_pt` is `None`."
+          },
+          {
+            "name": "radii_pt",
+            "type": "np.ndarray | Sequence[float] | None",
+            "default": "None",
+            "desc": "Optional per-point radii in typographic points matching the number of points `N`."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global opacity multiplier clamped to `[0.0, 1.0]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the point cloud."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "0",
+            "desc": "Drawing z-order metadata for the layer."
+          }
+        ],
+        "returns": "Mappable Mappable handle recording the resolved colormap and scalar limits for `colorbar()`.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(7)\nt = np.linspace(0.0, 8.0 * np.pi, 400, dtype=np.float32)\nradial = (1.0 + 0.35 * np.cos(0.5 * t)).astype(np.float32)\npositions = np.column_stack([radial * np.cos(t) + rng.normal(0.0, 0.04, t.size), radial * np.sin(t) + rng.normal(0.0, 0.04, t.size), t / (8.0 * np.pi)]).astype(np.float32)\nfig, ax = plt.subplots(figsize=(5.0, 4.0))\nax.points3d(positions, values=positions[:, 2], cmap=\"Plasma\", radius_pt=2.5, label=\"Helical trajectory\")\nax.format(xlabel=\"Position ($x$)\", ylabel=\"Position ($y$)\")",
+        "icon": ""
       },
       {
         "slug": "ax-pressure_section",
@@ -70420,6 +70798,96 @@
         "example": "import numpy as np\nimport plotato as plt\nrng = np.random.default_rng(42)\nn = 220\nlog2fc = rng.normal(0.0, 1.3, size=n)\npvals = np.clip(10.0 ** (-np.abs(log2fc) * rng.uniform(0.6, 2.2, size=n)), 1e-12, 1.0)\ngenes = [f\"GENE{i:03d}\" for i in range(n)]\nfig, ax = plt.subplots(refwidth=4.4, refheight=3.2)\nax.volcano(log2fc, pvals, labels=genes, fc_thresh=1.0, p_thresh=0.05, top_n_labels=6, legend=\"ur\")\nax.format(xlabel=\"Log2 fold change ($\\\\log_2 \\\\mathrm{FC}$)\", ylabel=\"Significance ($-\\\\log_{10} p$)\")\nfig.save(\"ax_volcano_rnaseq.svg\")",
         "icon": "/generated/plot_types/volcano.svg",
         "notes": "Plots log2 fold change against -log10(p-value) in pure Rust. Highlights upregulated, downregulated, and non-significant features with threshold guides and non-overlapping labels for top hits."
+      },
+      {
+        "slug": "ax-volume",
+        "symbol": "ax.volume",
+        "name": "volume",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.volume(data, extent=None, cmap='Viridis', norm='linear', vmin=None, vmax=None, opacity=None, mod, ...)",
+        "full_signature": "ax.volume(data, extent=None, cmap='Viridis', norm='linear', vmin=None, vmax=None, opacity=None, mode='alpha', quality=2.0, alpha=1.0, label=None, zorder=0)",
+        "desc": "Attach a 3D volumetric scalar field (`LayerSpec::Volume`) via binary buffers.",
+        "full_desc": "Attach a 3D volumetric scalar field (`LayerSpec::Volume`) via binary buffers.",
+        "params": [
+          {
+            "name": "data",
+            "type": "np.ndarray",
+            "default": "",
+            "desc": "3D scalar voxel volume in z-major `[z, y, x]` layout passed via binary buffers."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "World data bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`, defaulting to `[0, nx, 0, ny, 0, nz]`."
+          },
+          {
+            "name": "cmap",
+            "type": "str | Colormap",
+            "default": "'Viridis'",
+            "desc": "Colormap name or `Colormap` instance applied through the 4096-entry transfer table."
+          },
+          {
+            "name": "norm",
+            "type": "str | Mapping[str, Any] | object",
+            "default": "'linear'",
+            "desc": "Scalar normalization (`\"linear\"`, `\"log\"`, or a Plotato `Norm` object/dict)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit lower scalar window bound (`None` uses the volume's finite minimum)."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit upper scalar window bound (`None` uses the volume's finite maximum)."
+          },
+          {
+            "name": "opacity",
+            "type": "Sequence[Sequence[float]] | None",
+            "default": "None",
+            "desc": "Monotone piecewise-linear opacity control points in `[0, 1]` (default `[(0, 0), (1, 1)]`)."
+          },
+          {
+            "name": "mode",
+            "type": "str",
+            "default": "'alpha'",
+            "desc": "Raymarching mode: direct volume rendering (`\"alpha\"`), MIP (`\"mip\"`), or `\"shaded\"`."
+          },
+          {
+            "name": "quality",
+            "type": "float",
+            "default": "2.0",
+            "desc": "Raymarching sampling rate in samples per voxel (must be positive and finite)."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global volume opacity multiplier in `[0.0, 1.0]`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label for the volume layer."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "0",
+            "desc": "Drawing z-order metadata for the layer."
+          }
+        ],
+        "returns": "Mappable Mappable handle recording the volume colormap and resolved scalar window.",
+        "example": "import numpy as np\nimport plotato as plt\n\ncoords = np.linspace(-1.0, 1.0, 16, dtype=np.float32)\nzz, yy, xx = np.meshgrid(coords, coords, coords, indexing=\"ij\")\ndensity = np.exp(-3.5 * (xx**2 + yy**2 + zz**2)).astype(np.float32)\nfig, ax = plt.subplots(figsize=(5.0, 4.0))\nax.volume(density, extent=(-1.0, 1.0, -1.0, 1.0, -1.0, 1.0), cmap=\"Inferno\", opacity=((0.0, 0.0), (0.35, 0.15), (1.0, 0.95)), mode=\"shaded\", label=\"Gaussian cloud\")\nax.format(xlabel=r\"X ($\\mu$m)\", ylabel=r\"Y ($\\mu$m)\")",
+        "icon": ""
       },
       {
         "slug": "ax-voxels",
@@ -98188,6 +98656,192 @@
       "returns": "",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ninteractive_json(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
+    },
+    {
+      "slug": "julia-add_layer_bang",
+      "symbol": "Plotato.add_layer!",
+      "name": "add_layer!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "add_layer!(ax::Axes, meta_json::AbstractString, buffers::AbstractDict{<:AbstractString, <:AbstractVector{UInt8}})",
+      "full_signature": "add_layer!(ax::Axes, meta_json::AbstractString, buffers::AbstractDict{<:AbstractString, <:AbstractVector{UInt8}})",
+      "desc": "Attach a generic v0.9 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
+      "full_desc": "Attach a generic v0.9 `LayerSpec` decoded from JSON metadata `meta_json` and named little-endian binary byte buffers via `plotato_add_layer` (zero JSON array serialization).",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle on the figure."
+        },
+        {
+          "name": "meta_json",
+          "type": "AbstractString",
+          "default": "",
+          "desc": "UTF-8 JSON object containing `\"kind\"` and non-array layer metadata."
+        },
+        {
+          "name": "buffers",
+          "type": "AbstractDict{<:AbstractString, <:AbstractVector{UInt8}}",
+          "default": "",
+          "desc": "Mapping from buffer names (e.g. `\"positions\"`, `\"indices\"`, `\"values\"`, `\"data\"`) to raw little-endian byte vectors."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle for call chaining.",
+      "example": "fig, ax = subplots(1, 1; figsize=(5.0, 4.0))\npts = Float32[0.0, 0.0, 0.0, 1.0, 0.0, 0.2, 0.4, 1.0, 0.8]\nidx = UInt32[0, 1, 2]\nadd_layer!(\n    ax,\n    \"{\\\"kind\\\":\\\"mesh\\\",\\\"shading\\\":\\\"smooth\\\"}\",\n    Dict(\n        \"positions\" => reinterpret(UInt8, pts),\n        \"indices\" => reinterpret(UInt8, idx),\n    ),\n)",
+      "icon": ""
+    },
+    {
+      "slug": "julia-mesh_bang",
+      "symbol": "Plotato.mesh!",
+      "name": "mesh!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "mesh!(ax::Axes, positions::AbstractMatrix{<:Real}, indices::AbstractMatrix{<:Integer}; normals::Union{Nothing, AbstractMatrix{<:Real}} = nothing, color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "full_signature": "mesh!(ax::Axes, positions::AbstractMatrix{<:Real}, indices::AbstractMatrix{<:Integer}; normals::Union{Nothing, AbstractMatrix{<:Real}} = nothing, color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "desc": "Attach an indexed 3D triangle mesh layer (`LayerSpec::Mesh`) to `ax` using binary buffers.",
+      "full_desc": "Attach an indexed 3D triangle mesh layer (`LayerSpec::Mesh`) to `ax` using binary buffers.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle."
+        },
+        {
+          "name": "positions",
+          "type": "AbstractMatrix{<:Real}, indices::AbstractMatrix{<:Integer}; normals::Union{Nothing, AbstractMatrix{<:Real}} = nothing, color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0",
+          "default": "",
+          "desc": "`(N, 3)` matrix of vertex coordinates `[x, y, z]`."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle.",
+      "example": "fig, ax = subplots(1, 1; figsize=(5.0, 4.0))\nverts = Float32[0.0 0.0 0.0; 1.0 0.0 0.2; 0.4 1.0 0.8; 0.2 0.3 1.1]\ntris = UInt32[0 1 2; 0 1 3; 1 2 3; 0 2 3]\nmesh!(ax, verts, tris; values=verts[:, 3], cmap=\"Viridis\", shading=\"smooth\", label=\"Tetrahedron\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-points3d_bang",
+      "symbol": "Plotato.points3d!",
+      "name": "points3d!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "points3d!(ax::Axes, positions::AbstractMatrix{<:Real}; color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, radius_pt::Real = 3.0, radii_pt::Union{Nothing, AbstractVector{<:Real}} = nothing, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "full_signature": "points3d!(ax::Axes, positions::AbstractMatrix{<:Real}; color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, radius_pt::Real = 3.0, radii_pt::Union{Nothing, AbstractVector{<:Real}} = nothing, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "desc": "Attach an instanced 3D point cloud layer (`LayerSpec::Points`) to `ax` via binary buffers.",
+      "full_desc": "Attach an instanced 3D point cloud layer (`LayerSpec::Points`) to `ax` via binary buffers.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle."
+        },
+        {
+          "name": "positions",
+          "type": "AbstractMatrix{<:Real}; color::Union{Nothing, AbstractString} = nothing, values::Union{Nothing, AbstractVector{<:Real}} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, radius_pt::Real = 3.0, radii_pt::Union{Nothing, AbstractVector{<:Real}} = nothing, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0",
+          "default": "",
+          "desc": "`(N, 3)` matrix of point centers `[x, y, z]`."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle.",
+      "example": "fig, ax = subplots(1, 1; figsize=(5.0, 4.0))\nt = collect(range(0.0f0, 6.0f0 * Float32(pi); length=120))\npts = hcat(cos.(t), sin.(t), t ./ (6.0f0 * Float32(pi)))\npoints3d!(ax, pts; values=pts[:, 3], cmap=\"Plasma\", radius_pt=2.5, label=\"Helix\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-volume_bang",
+      "symbol": "Plotato.volume!",
+      "name": "volume!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "volume!(ax::Axes, data::AbstractArray{<:Real, 3}; extent = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, opacity = nothing, mode::AbstractString = \"alpha\", quality::Real = 2.0, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "full_signature": "volume!(ax::Axes, data::AbstractArray{<:Real, 3}; extent = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, opacity = nothing, mode::AbstractString = \"alpha\", quality::Real = 2.0, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "desc": "Attach a 3D volumetric scalar field (`LayerSpec::Volume`) in `[z, y, x]` order via binary buffers.",
+      "full_desc": "Attach a 3D volumetric scalar field (`LayerSpec::Volume`) in `[z, y, x]` order via binary buffers.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle."
+        },
+        {
+          "name": "data",
+          "type": "AbstractArray{<:Real, 3}; extent = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, opacity = nothing, mode::AbstractString = \"alpha\", quality::Real = 2.0, alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0",
+          "default": "",
+          "desc": "3D array of shape `(nz, ny, nx)` containing scalar voxel intensities."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle.",
+      "example": "fig, ax = subplots(1, 1; figsize=(5.0, 4.0))\ng = collect(range(-1.0f0, 1.0f0; length=12))\nvol = [exp(-3.0f0 * (x^2 + y^2 + z^2)) for z in g, y in g, x in g]\nvolume!(ax, vol; extent=(-1, 1, -1, 1, -1, 1), cmap=\"Inferno\", mode=\"shaded\", label=\"Gaussian cloud\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-isosurface_bang",
+      "symbol": "Plotato.isosurface!",
+      "name": "isosurface!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "isosurface!(ax::Axes, data::AbstractArray{<:Real, 3}, levels; extent = nothing, color::Union{Nothing, AbstractString} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "full_signature": "isosurface!(ax::Axes, data::AbstractArray{<:Real, 3}, levels; extent = nothing, color::Union{Nothing, AbstractString} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "desc": "Attach a 3D marching-cubes isosurface layer (`LayerSpec::Isosurface`) to `ax` via binary buffers.",
+      "full_desc": "Attach a 3D marching-cubes isosurface layer (`LayerSpec::Isosurface`) to `ax` via binary buffers.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle."
+        },
+        {
+          "name": "data",
+          "type": "AbstractArray{<:Real, 3}, levels; extent = nothing, color::Union{Nothing, AbstractString} = nothing, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, shading::AbstractString = \"smooth\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0",
+          "default": "",
+          "desc": "3D array of shape `(nz, ny, nx)` containing scalar field values."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle.",
+      "example": "fig, ax = subplots(1, 1; figsize=(5.0, 4.0))\ng = collect(range(-2.0f0, 2.0f0; length=12))\nfield = [sin(x) * cos(y) + sin(y) * cos(z) + sin(z) * cos(x) for z in g, y in g, x in g]\nisosurface!(ax, field, [-0.4, 0.4]; extent=(-2, 2, -2, 2, -2, 2), cmap=\"RdBu_r\", label=\"Gyroid\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-image_cube_bang",
+      "symbol": "Plotato.image_cube!",
+      "name": "image_cube!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "image_cube!(ax::Axes, data::AbstractArray{<:Real}; extent = nothing, axis::AbstractString = \"z\", index::Integer = 0, time::Integer = 0, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, interpolation::AbstractString = \"bilinear\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "full_signature": "image_cube!(ax::Axes, data::AbstractArray{<:Real}; extent = nothing, axis::AbstractString = \"z\", index::Integer = 0, time::Integer = 0, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, interpolation::AbstractString = \"bilinear\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0)",
+      "desc": "Attach a 3D `(nz, ny, nx)` or 4D `(nt, nz, ny, nx)` scalar image cube (`LayerSpec::Cube`) viewed through a 2D `SliceView` plane via binary buffers.",
+      "full_desc": "Attach a 3D `(nz, ny, nx)` or 4D `(nt, nz, ny, nx)` scalar image cube (`LayerSpec::Cube`) viewed through a 2D `SliceView` plane via binary buffers.",
+      "params": [
+        {
+          "name": "ax",
+          "type": "Axes",
+          "default": "",
+          "desc": "Target [`Axes`](@ref) handle."
+        },
+        {
+          "name": "data",
+          "type": "AbstractArray{<:Real}; extent = nothing, axis::AbstractString = \"z\", index::Integer = 0, time::Integer = 0, cmap::AbstractString = \"Viridis\", norm = \"linear\", vmin::Union{Nothing, Real} = nothing, vmax::Union{Nothing, Real} = nothing, interpolation::AbstractString = \"bilinear\", alpha::Real = 1.0, label::Union{Nothing, AbstractString} = nothing, zorder::Integer = 0",
+          "default": "",
+          "desc": "3D `(nz, ny, nx)` or 4D `(nt, nz, ny, nx)` array of scalar values."
+        }
+      ],
+      "returns": "- The modified [`Axes`](@ref) handle.",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1; figsize=(4.8, 4.0))\ncube = [Float32(t + 0.2 * z + 0.05 * y + 0.01 * x) for t in 1:3, z in 1:6, y in 1:10, x in 1:10]\nimage_cube!(ax, cube; extent=(-1, 1, -1, 1, -1, 1), axis=\"z\", index=2, time=1, cmap=\"Magma\", label=\"Tomogram\")\nformat!(ax; xlabel=\"X (nm)\", ylabel=\"Y (nm)\")",
+      "icon": ""
     }
   ],
   "r": [
@@ -103339,6 +103993,114 @@
       "icon": ""
     },
     {
+      "slug": "r-plt_image_cube",
+      "symbol": "plt_image_cube",
+      "name": "plt_image_cube",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "R API",
+      "kind": "function",
+      "signature": "plt_image_cube(fig, data, ax=1L, extent=NULL, axis=\"z\", index=0L, time=0L, cmap=\"Viridis\", norm=\"linear\", ...)",
+      "full_signature": "plt_image_cube(fig, data, ax=1L, extent=NULL, axis=\"z\", index=0L, time=0L, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, interpolation=\"bilinear\", alpha=1.0, label=NULL, zorder=0L)",
+      "desc": "Add a 3D or 4D Image Cube Slice Layer",
+      "full_desc": "Add a 3D or 4D Image Cube Slice Layer\n\nAttaches a unified v0.9 `LayerSpec::Cube` viewed through a 2D `SliceView` plane.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "data",
+          "type": "",
+          "default": "",
+          "desc": "3D `(nz, ny, nx)` or 4D `(nt, nz, ny, nx)` numeric array."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "extent",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of 6 bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`."
+        },
+        {
+          "name": "axis",
+          "type": "",
+          "default": "\"z\"",
+          "desc": "Slice normal axis: `\"x\"`, `\"y\"`, or `\"z\"` (default `\"z\"`)."
+        },
+        {
+          "name": "index",
+          "type": "",
+          "default": "0L",
+          "desc": "Zero-based spatial slice index along `axis` (default `0L`)."
+        },
+        {
+          "name": "time",
+          "type": "",
+          "default": "0L",
+          "desc": "Zero-based time index `t` (default `0L`)."
+        },
+        {
+          "name": "cmap",
+          "type": "",
+          "default": "\"Viridis\"",
+          "desc": "Colormap name shared across slices (default `\"Viridis\"`)."
+        },
+        {
+          "name": "norm",
+          "type": "",
+          "default": "\"linear\"",
+          "desc": "Scalar normalization (`\"linear\"` or `\"log\"`, default `\"linear\"`)."
+        },
+        {
+          "name": "vmin",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional explicit lower scalar limit (`NULL` uses whole-cube auto bounds)."
+        },
+        {
+          "name": "vmax",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional explicit upper scalar limit (`NULL` uses whole-cube auto bounds)."
+        },
+        {
+          "name": "interpolation",
+          "type": "",
+          "default": "\"bilinear\"",
+          "desc": "Resampling filter: `\"bilinear\"` or `\"nearest\"` (default `\"bilinear\"`)."
+        },
+        {
+          "name": "alpha",
+          "type": "",
+          "default": "1.0",
+          "desc": "Global layer opacity in `[0, 1]` (default `1.0`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "0L",
+          "desc": "Drawing z-order integer (default `0L`)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "grid <- seq(-1.0, 1.0, length.out = 12L)\nvol <- array(0.0, dim = c(12L, 12L, 12L))\nfor (k in seq_along(grid)) {\n  for (j in seq_along(grid)) {\n    vol[k, j, ] <- exp(-3.0 * (grid^2 + grid[j]^2 + grid[k]^2))\n  }\n}\nfig <- plotato_figure(1L, 2L, width = 8.0, height = 3.8) |>\n  plt_volume(vol, ax = 1L, extent = c(-1, 1, -1, 1, -1, 1), cmap = \"Inferno\", mode = \"shaded\") |>\n  plt_image_cube(vol, ax = 2L, extent = c(-1, 1, -1, 1, -1, 1), axis = \"z\", index = 5L, cmap = \"Magma\")",
+      "icon": ""
+    },
+    {
       "slug": "r-plt_imshow",
       "symbol": "plt_imshow",
       "name": "plt_imshow",
@@ -103576,6 +104338,102 @@
       ],
       "returns": "The modified `plotato_figure` object, invisibly.",
       "example": "library(plotato)\n\nfig <- plotato_figure()\nfig <- plt_ir_spectrum(fig)\nplt_save(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "r-plt_isosurface",
+      "symbol": "plt_isosurface",
+      "name": "plt_isosurface",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "R API",
+      "kind": "function",
+      "signature": "plt_isosurface(fig, data, levels, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NUL, ...)",
+      "full_signature": "plt_isosurface(fig, data, levels, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, shading=\"smooth\", alpha=1.0, label=NULL, zorder=0L)",
+      "desc": "Add a 3D Marching-Cubes Isosurface Layer",
+      "full_desc": "Add a 3D Marching-Cubes Isosurface Layer\n\nAttaches a unified v0.9 `LayerSpec::Isosurface` from a 3D array of shape `(nz, ny, nx)`.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "data",
+          "type": "",
+          "default": "",
+          "desc": "3D numeric array of shape `(nz, ny, nx)`."
+        },
+        {
+          "name": "levels",
+          "type": "",
+          "default": "",
+          "desc": "Numeric vector of finite iso-value thresholds."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "extent",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of 6 bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`."
+        },
+        {
+          "name": "cmap",
+          "type": "",
+          "default": "\"Viridis\"",
+          "desc": "Colormap name used to color iso-levels (default `\"Viridis\"`)."
+        },
+        {
+          "name": "norm",
+          "type": "",
+          "default": "\"linear\"",
+          "desc": "Scalar normalization (`\"linear\"` or `\"log\"`, default `\"linear\"`)."
+        },
+        {
+          "name": "vmin",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional lower scalar bound for level coloring."
+        },
+        {
+          "name": "vmax",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional upper scalar bound for level coloring."
+        },
+        {
+          "name": "shading",
+          "type": "",
+          "default": "\"smooth\"",
+          "desc": "Surface shading model: `\"smooth\"`, `\"flat\"`, or `\"unlit\"` (default `\"smooth\"`)."
+        },
+        {
+          "name": "alpha",
+          "type": "",
+          "default": "1.0",
+          "desc": "Global layer opacity in `[0, 1]` (default `1.0`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "0L",
+          "desc": "Drawing z-order integer (default `0L`)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "grid <- seq(-1.0, 1.0, length.out = 12L)\nvol <- array(0.0, dim = c(12L, 12L, 12L))\nfor (k in seq_along(grid)) {\n  for (j in seq_along(grid)) {\n    vol[k, j, ] <- exp(-3.0 * (grid^2 + grid[j]^2 + grid[k]^2))\n  }\n}\nfig <- plotato_figure(1L, 2L, width = 8.0, height = 3.8) |>\n  plt_volume(vol, ax = 1L, extent = c(-1, 1, -1, 1, -1, 1), cmap = \"Inferno\", mode = \"shaded\") |>\n  plt_image_cube(vol, ax = 2L, extent = c(-1, 1, -1, 1, -1, 1), axis = \"z\", index = 5L, cmap = \"Magma\")",
       "icon": ""
     },
     {
@@ -103912,6 +104770,114 @@
       ],
       "returns": "Plotting functions return the modified `plotato_figure` invisibly (`plt_dendrogram()` attaches the 1-based leaf order in `attr(fig, \"dendrogram_order\")`). `plt_welch_ttest()` and `plt_mann_whitney_u()` return numeric p-values. `plt_cluster_order()` returns a 1-based integer leaf permutation vector.",
       "example": "library(plotato)\n\nfig <- plotato_figure()\nfig <- plt_mann_whitney_u(fig)\nplt_save(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "r-plt_mesh",
+      "symbol": "plt_mesh",
+      "name": "plt_mesh",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "R API",
+      "kind": "function",
+      "signature": "plt_mesh(fig, positions, indices, ax=1L, normals=NULL, values=NULL, color=NULL, cmap=\"Viridis\", no, ...)",
+      "full_signature": "plt_mesh(fig, positions, indices, ax=1L, normals=NULL, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, shading=\"smooth\", alpha=1.0, label=NULL, zorder=0L)",
+      "desc": "Add an Indexed 3D Triangle Mesh Layer",
+      "full_desc": "Add an Indexed 3D Triangle Mesh Layer\n\nAttaches a unified v0.9 `LayerSpec::Mesh` using compact base64 little-endian binary buffers without JSON array expansion.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "positions",
+          "type": "",
+          "default": "",
+          "desc": "Numeric matrix of shape `(N, 3)` holding vertex `[x, y, z]` coordinates."
+        },
+        {
+          "name": "indices",
+          "type": "",
+          "default": "",
+          "desc": "Integer matrix of shape `(M, 3)` holding zero-based triangle vertex indices."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "normals",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric matrix of shape `(N, 3)` holding per-vertex surface normals."
+        },
+        {
+          "name": "values",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of length `N` mapped through `cmap` and `norm`."
+        },
+        {
+          "name": "color",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional solid color RGB/RGBA numeric vector of length 3 or 4 in `[0, 1]`."
+        },
+        {
+          "name": "cmap",
+          "type": "",
+          "default": "\"Viridis\"",
+          "desc": "Colormap name used when `values` is supplied (default `\"Viridis\"`)."
+        },
+        {
+          "name": "norm",
+          "type": "",
+          "default": "\"linear\"",
+          "desc": "Scalar normalization (`\"linear\"` or `\"log\"`, default `\"linear\"`)."
+        },
+        {
+          "name": "vmin",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional lower scalar window bound."
+        },
+        {
+          "name": "vmax",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional upper scalar window bound."
+        },
+        {
+          "name": "shading",
+          "type": "",
+          "default": "\"smooth\"",
+          "desc": "Surface shading model: `\"smooth\"`, `\"flat\"`, or `\"unlit\"` (default `\"smooth\"`)."
+        },
+        {
+          "name": "alpha",
+          "type": "",
+          "default": "1.0",
+          "desc": "Global layer opacity in `[0, 1]` (default `1.0`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "0L",
+          "desc": "Drawing z-order integer (default `0L`)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "grid <- seq(-1.0, 1.0, length.out = 12L)\nvol <- array(0.0, dim = c(12L, 12L, 12L))\nfor (k in seq_along(grid)) {\n  for (j in seq_along(grid)) {\n    vol[k, j, ] <- exp(-3.0 * (grid^2 + grid[j]^2 + grid[k]^2))\n  }\n}\nfig <- plotato_figure(1L, 2L, width = 8.0, height = 3.8) |>\n  plt_volume(vol, ax = 1L, extent = c(-1, 1, -1, 1, -1, 1), cmap = \"Inferno\", mode = \"shaded\") |>\n  plt_image_cube(vol, ax = 2L, extent = c(-1, 1, -1, 1, -1, 1), axis = \"z\", index = 5L, cmap = \"Magma\")",
       "icon": ""
     },
     {
@@ -104842,6 +105808,108 @@
       ],
       "returns": "The modified `plotato_figure` object, invisibly.",
       "example": "library(plotato)\n\nfig <- plotato_figure()\nfig <- plt_poincare_nodes(fig)\nplt_save(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "r-plt_points3d",
+      "symbol": "plt_points3d",
+      "name": "plt_points3d",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "R API",
+      "kind": "function",
+      "signature": "plt_points3d(fig, positions, ax=1L, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, ...)",
+      "full_signature": "plt_points3d(fig, positions, ax=1L, values=NULL, color=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, radius_pt=3.0, radii_pt=NULL, alpha=1.0, label=NULL, zorder=0L)",
+      "desc": "Add an Instanced 3D Point Cloud Layer",
+      "full_desc": "Add an Instanced 3D Point Cloud Layer\n\nAttaches a unified v0.9 `LayerSpec::Points` rendered as screen-space point-size discs.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "positions",
+          "type": "",
+          "default": "",
+          "desc": "Numeric matrix of shape `(N, 3)` holding point `[x, y, z]` coordinates."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "values",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of length `N` mapped through `cmap` and `norm`."
+        },
+        {
+          "name": "color",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional solid color RGB/RGBA numeric vector of length 3 or 4 in `[0, 1]`."
+        },
+        {
+          "name": "cmap",
+          "type": "",
+          "default": "\"Viridis\"",
+          "desc": "Colormap name used when `values` is supplied (default `\"Viridis\"`)."
+        },
+        {
+          "name": "norm",
+          "type": "",
+          "default": "\"linear\"",
+          "desc": "Scalar normalization (`\"linear\"` or `\"log\"`, default `\"linear\"`)."
+        },
+        {
+          "name": "vmin",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional lower scalar window bound."
+        },
+        {
+          "name": "vmax",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional upper scalar window bound."
+        },
+        {
+          "name": "radius_pt",
+          "type": "",
+          "default": "3.0",
+          "desc": "Uniform disc radius in typographic points (default `3.0`)."
+        },
+        {
+          "name": "radii_pt",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of length `N` giving per-point radii in points."
+        },
+        {
+          "name": "alpha",
+          "type": "",
+          "default": "1.0",
+          "desc": "Global layer opacity in `[0, 1]` (default `1.0`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "0L",
+          "desc": "Drawing z-order integer (default `0L`)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "grid <- seq(-1.0, 1.0, length.out = 12L)\nvol <- array(0.0, dim = c(12L, 12L, 12L))\nfor (k in seq_along(grid)) {\n  for (j in seq_along(grid)) {\n    vol[k, j, ] <- exp(-3.0 * (grid^2 + grid[j]^2 + grid[k]^2))\n  }\n}\nfig <- plotato_figure(1L, 2L, width = 8.0, height = 3.8) |>\n  plt_volume(vol, ax = 1L, extent = c(-1, 1, -1, 1, -1, 1), cmap = \"Inferno\", mode = \"shaded\") |>\n  plt_image_cube(vol, ax = 2L, extent = c(-1, 1, -1, 1, -1, 1), axis = \"z\", index = 5L, cmap = \"Magma\")",
       "icon": ""
     },
     {
@@ -108142,6 +109210,108 @@
       ],
       "returns": "The modified `plotato_figure`, invisibly.",
       "example": "library(plotato)\n\nfig <- plotato_figure()\nfig <- plt_volcano(fig)\nplt_save(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "r-plt_volume",
+      "symbol": "plt_volume",
+      "name": "plt_volume",
+      "lang": "r",
+      "section": "R (plotato)",
+      "group": "R API",
+      "kind": "function",
+      "signature": "plt_volume(fig, data, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, opaci, ...)",
+      "full_signature": "plt_volume(fig, data, ax=1L, extent=NULL, cmap=\"Viridis\", norm=\"linear\", vmin=NULL, vmax=NULL, opacity=NULL, mode=\"alpha\", quality=2.0, alpha=1.0, label=NULL, zorder=0L)",
+      "desc": "Add a 3D Volumetric Scalar Field Layer",
+      "full_desc": "Add a 3D Volumetric Scalar Field Layer\n\nAttaches a unified v0.9 `LayerSpec::Volume` from a 3D array of shape `(nz, ny, nx)`.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "",
+          "default": "",
+          "desc": "A `plotato_figure` object."
+        },
+        {
+          "name": "data",
+          "type": "",
+          "default": "",
+          "desc": "3D numeric array of shape `(nz, ny, nx)`."
+        },
+        {
+          "name": "ax",
+          "type": "",
+          "default": "1L",
+          "desc": "1-based subplot index (default `1L`)."
+        },
+        {
+          "name": "extent",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional numeric vector of 6 bounds `[xmin, xmax, ymin, ymax, zmin, zmax]`."
+        },
+        {
+          "name": "cmap",
+          "type": "",
+          "default": "\"Viridis\"",
+          "desc": "Colormap name (default `\"Viridis\"`)."
+        },
+        {
+          "name": "norm",
+          "type": "",
+          "default": "\"linear\"",
+          "desc": "Scalar normalization (`\"linear\"` or `\"log\"`, default `\"linear\"`)."
+        },
+        {
+          "name": "vmin",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional lower scalar window bound."
+        },
+        {
+          "name": "vmax",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional upper scalar window bound."
+        },
+        {
+          "name": "opacity",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional 2-column matrix of `(u, alpha)` opacity transfer points in `[0, 1]`."
+        },
+        {
+          "name": "mode",
+          "type": "",
+          "default": "\"alpha\"",
+          "desc": "Raymarching mode: `\"alpha\"`, `\"mip\"`, or `\"shaded\"` (default `\"alpha\"`)."
+        },
+        {
+          "name": "quality",
+          "type": "",
+          "default": "2.0",
+          "desc": "Raymarching samples per voxel (default `2.0`)."
+        },
+        {
+          "name": "alpha",
+          "type": "",
+          "default": "1.0",
+          "desc": "Global layer opacity in `[0, 1]` (default `1.0`)."
+        },
+        {
+          "name": "label",
+          "type": "",
+          "default": "NULL",
+          "desc": "Optional legend label."
+        },
+        {
+          "name": "zorder",
+          "type": "",
+          "default": "0L",
+          "desc": "Drawing z-order integer (default `0L`)."
+        }
+      ],
+      "returns": "The modified `plotato_figure`, invisibly.",
+      "example": "grid <- seq(-1.0, 1.0, length.out = 12L)\nvol <- array(0.0, dim = c(12L, 12L, 12L))\nfor (k in seq_along(grid)) {\n  for (j in seq_along(grid)) {\n    vol[k, j, ] <- exp(-3.0 * (grid^2 + grid[j]^2 + grid[k]^2))\n  }\n}\nfig <- plotato_figure(1L, 2L, width = 8.0, height = 3.8) |>\n  plt_volume(vol, ax = 1L, extent = c(-1, 1, -1, 1, -1, 1), cmap = \"Inferno\", mode = \"shaded\") |>\n  plt_image_cube(vol, ax = 2L, extent = c(-1, 1, -1, 1, -1, 1), axis = \"z\", index = 5L, cmap = \"Magma\")",
       "icon": ""
     },
     {

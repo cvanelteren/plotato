@@ -432,8 +432,7 @@ fn lower_mesh_points_volume_and_flatten_stub_errors() {
         "err={never_err}"
     );
 
-    // Isosurface lowers cleanly (skipping cells with NaN corners), while Cube remains
-    // unimplemented until the compute/cube lane lands.
+    // Both Isosurface (skipping cells with NaN corners) and Cube lower cleanly.
     let iso = LayerSpec::Isosurface(IsosurfaceLayer {
         data: grid,
         levels: vec![0.5],
@@ -458,10 +457,8 @@ fn lower_mesh_points_volume_and_flatten_stub_errors() {
         interpolation: Interpolation::Bilinear,
         common: LayerCommon::default(),
     });
-    assert!(
-        lower_layer(&spec, &cube, &frame)
-            .unwrap_err()
-            .to_string()
-            .contains("cube")
-    );
+    let lowered_cube = lower_layer(&spec, &cube, &frame).unwrap();
+    assert_eq!(lowered_cube.meshes.len(), 1);
+    assert_eq!(lowered_cube.meshes[0].shading, Shading::Unlit);
+    assert_eq!(lowered_cube.meshes[0].indices.len(), 2);
 }
