@@ -305,14 +305,12 @@ impl ColorPathBatcher {
     #[inline]
     pub(super) fn bucket_mut(&mut self, color: Color) -> &mut PathBuilder {
         let key = color.to_rgba8();
-        if let Some(&idx) = self.index.get(&key) {
-            &mut self.buckets[idx].1
-        } else {
+        let idx = *self.index.entry(key).or_insert_with(|| {
             let idx = self.buckets.len();
-            self.index.insert(key, idx);
             self.buckets.push((color, PathBuilder::new()));
-            &mut self.buckets[idx].1
-        }
+            idx
+        });
+        &mut self.buckets[idx].1
     }
 
     pub(super) fn flush_fill_stroke(
@@ -362,15 +360,13 @@ impl StrokePathBatcher {
     pub(super) fn bucket_mut(&mut self, color: Color, width: f64) -> &mut PathBuilder {
         let w_q = (width.max(0.0) * 100.0).round() as u32;
         let key = (color.to_rgba8(), w_q);
-        if let Some(&idx) = self.index.get(&key) {
-            &mut self.buckets[idx].2
-        } else {
+        let idx = *self.index.entry(key).or_insert_with(|| {
             let idx = self.buckets.len();
-            self.index.insert(key, idx);
             self.buckets
                 .push((color, (w_q as f64) * 0.01, PathBuilder::new()));
-            &mut self.buckets[idx].2
-        }
+            idx
+        });
+        &mut self.buckets[idx].2
     }
 
     pub(super) fn flush_stroke_cap(self, surface: &mut Surface<'_>, cap: LineCap) {
@@ -1690,4 +1686,41 @@ pub(super) fn draw_arrowhead(
     ];
     fill_stroke_polygon(surface, &head_poly, Some(color), None);
     Some(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_and_stroke_path_batchers_preserve_first_seen_order_and_quantization() {
+        let c1 = Color::rgba(0.1, 0.2, 0.3, 1.0);
+        let c2 = Color::rgba(0.8, 0.2, 0.1, 1.0);
+        let c3 = Color::rgba(0.2, 0.7, 0.4, 0.5);
+
+        let mut cbatch = ColorPathBatcher::with_capacity(4);
+        cbatch.bucket_mut(c1).move_to(0.0, 0.0);
+        cbatch.bucket_mut(c2).move_to(1.0, 1.0);
+        cbatch.bucket_mut(c1).line_to(2.0, 2.0);
+        cbatch.bucket_mut(c3).move_to(3.0, 3.0);
+        assert_eq!(cbatch.buckets.len(), 3);
+        assert_eq!(cbatch.buckets[0].0.to_rgba8(), c1.to_rgba8());
+        assert_eq!(cbatch.buckets[1].0.to_rgba8(), c2.to_rgba8());
+        assert_eq!(cbatch.buckets[2].0.to_rgba8(), c3.to_rgba8());
+
+        let mut sbatch = StrokePathBatcher::with_capacity(4);
+        sbatch.bucket_mut(c1, 1.254).move_to(0.0, 0.0);
+        sbatch.bucket_mut(c2, 2.5).move_to(1.0, 1.0);
+        // Same quantized width (1.25) reuses first bucket without changing order.
+        sbatch.bucket_mut(c1, 1.249).line_to(2.0, 2.0);
+        // Different quantized width creates a new bucket at the end.
+        sbatch.bucket_mut(c1, 1.26).move_to(3.0, 3.0);
+        assert_eq!(sbatch.buckets.len(), 3);
+        assert_eq!(sbatch.buckets[0].0.to_rgba8(), c1.to_rgba8());
+        assert!((sbatch.buckets[0].1 - 1.25).abs() < 1e-12);
+        assert_eq!(sbatch.buckets[1].0.to_rgba8(), c2.to_rgba8());
+        assert!((sbatch.buckets[1].1 - 2.50).abs() < 1e-12);
+        assert_eq!(sbatch.buckets[2].0.to_rgba8(), c1.to_rgba8());
+        assert!((sbatch.buckets[2].1 - 1.26).abs() < 1e-12);
+    }
 }

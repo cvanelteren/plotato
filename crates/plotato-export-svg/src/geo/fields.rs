@@ -33,13 +33,19 @@ pub(super) fn render_geo_quadmesh(
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
-    if nrows == 0 || ncols == 0 || z.len() != nrows * ncols {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Ok(());
+    };
+    if nrows == 0 || ncols == 0 || z.len() != n_cells {
         return Ok(());
     }
-    let nc1 = ncols + 1;
-    let nr1 = nrows + 1;
+    let (Some(nc1), Some(nr1)) = (ncols.checked_add(1), nrows.checked_add(1)) else {
+        return Ok(());
+    };
     let is_1d = x_edges.len() == nc1 && y_edges.len() == nr1;
-    let is_2d = x_edges.len() == nr1 * nc1 && y_edges.len() == nr1 * nc1;
+    let is_2d = nr1
+        .checked_mul(nc1)
+        .is_some_and(|n_corners| x_edges.len() == n_corners && y_edges.len() == n_corners);
     if !is_1d && !is_2d {
         return Ok(());
     }
@@ -266,6 +272,24 @@ pub(super) fn render_geo_mesh(
     Ok(())
 }
 
+fn orient_geo_grid<'a>(
+    data: &'a [f64],
+    nrows: usize,
+    ncols: usize,
+    origin_lower: bool,
+) -> std::borrow::Cow<'a, [f64]> {
+    if origin_lower {
+        std::borrow::Cow::Borrowed(data)
+    } else {
+        let mut flipped = Vec::with_capacity(data.len());
+        for r in 0..nrows {
+            let src_r = nrows - 1 - r;
+            flipped.extend_from_slice(&data[src_r * ncols..(src_r + 1) * ncols]);
+        }
+        std::borrow::Cow::Owned(flipped)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_geo_image(
     out: &mut String,
@@ -283,7 +307,10 @@ pub(super) fn render_geo_image(
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
-    if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Ok(());
+    };
+    if nrows == 0 || ncols == 0 || data.len() != n_cells {
         return Ok(());
     }
     let [xmin, xmax, ymin, ymax] = extent.unwrap_or([-180.0, 180.0, -90.0, 90.0]);
@@ -293,16 +320,7 @@ pub(super) fn render_geo_image(
     let y_edges: Vec<f64> = (0..=nrows)
         .map(|r| ymin + (ymax - ymin) * (r as f64 / nrows as f64))
         .collect();
-    let z_oriented: Vec<f64> = if origin_lower {
-        data.to_vec()
-    } else {
-        let mut flipped = Vec::with_capacity(data.len());
-        for r in 0..nrows {
-            let src_r = nrows - 1 - r;
-            flipped.extend_from_slice(&data[src_r * ncols..(src_r + 1) * ncols]);
-        }
-        flipped
-    };
+    let z_oriented = orient_geo_grid(data, nrows, ncols, origin_lower);
     render_geo_quadmesh(
         out,
         spec,
@@ -344,11 +362,14 @@ pub(super) fn render_geo_contour(
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
-    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+    let Some(n_cells) = nrows.checked_mul(ncols) else {
+        return Ok(());
+    };
+    if nrows < 2 || ncols < 2 || z.len() != n_cells {
         return Ok(());
     }
     let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    let is_2d = x.len() == n_cells && y.len() == n_cells;
     if !is_1d && !is_2d {
         return Ok(());
     }
@@ -978,4 +999,106 @@ pub(super) fn render_geo_tricolor(
         out.push_str("</g>\n");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_core::{ColorNorm, ScaleKind};
+    use plotato_layout::Rect;
+    use std::borrow::Cow;
+
+    #[test]
+    fn orient_geo_grid_borrows_lower_origin_and_flips_upper_origin() {
+        let grid = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let lower = orient_geo_grid(&grid, 2, 3, true);
+        assert!(matches!(lower, Cow::Borrowed(_)));
+        assert_eq!(lower.as_ref(), &grid);
+
+        let upper = orient_geo_grid(&grid, 2, 3, false);
+        assert!(matches!(upper, Cow::Owned(_)));
+        assert_eq!(upper.as_ref(), &[4.0, 5.0, 6.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn render_geo_image_lower_and_upper_origin_match_flipped_rows_and_guard_overflow() {
+        let spec = FigureSpec::subplots(1, 1);
+        let scale = ScaleKind::Linear;
+        let norm = ColorNorm::Linear;
+        let mapper = DataMapper2D {
+            plot_box: Rect::new(0.0, 0.0, 200.0, 100.0),
+            x_bounds: (-180.0, 180.0),
+            y_bounds: (-90.0, 90.0),
+            xscale: &scale,
+            yscale: &scale,
+            invert_x: false,
+            invert_y: false,
+            color_norm: &norm,
+        };
+        let lower_data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let upper_data = [4.0, 5.0, 6.0, 1.0, 2.0, 3.0];
+
+        let mut svg_lower = String::new();
+        render_geo_image(
+            &mut svg_lower,
+            &spec,
+            &lower_data,
+            2,
+            3,
+            Some([-90.0, 90.0, -45.0, 45.0]),
+            "viridis",
+            None,
+            None,
+            true,
+            1.0,
+            GeoProjection::PlateCarree,
+            0.0,
+            &mapper,
+        )
+        .unwrap();
+
+        let mut svg_upper = String::new();
+        render_geo_image(
+            &mut svg_upper,
+            &spec,
+            &upper_data,
+            2,
+            3,
+            Some([-90.0, 90.0, -45.0, 45.0]),
+            "viridis",
+            None,
+            None,
+            false,
+            1.0,
+            GeoProjection::PlateCarree,
+            0.0,
+            &mapper,
+        )
+        .unwrap();
+
+        assert!(!svg_lower.is_empty());
+        assert_eq!(svg_lower, svg_upper);
+
+        // Overflowing dimensions return Ok(()) with empty output without panicking or allocating.
+        let half = 1usize << (usize::BITS / 2);
+        let mut svg_overflow = String::new();
+        render_geo_image(
+            &mut svg_overflow,
+            &spec,
+            &[],
+            half,
+            half,
+            None,
+            "viridis",
+            None,
+            None,
+            true,
+            1.0,
+            GeoProjection::PlateCarree,
+            0.0,
+            &mapper,
+        )
+        .unwrap();
+        assert!(svg_overflow.is_empty());
+    }
 }

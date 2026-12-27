@@ -1,9 +1,10 @@
 //! Polar axes mapper, framing, grids, ticks, and polar series tessellation.
 
+use std::borrow::Cow;
 use std::f64::consts::TAU;
 
 use plotato_core::{
-    AxesSpec, ColorNorm, ColorbarExtend, FigureSpec, ScaleKind, SeriesSpec, compute_contours,
+    AxesSpec, ColorNorm, ColorbarExtend, FigureSpec, ScaleKind, SeriesSpec, Tick, compute_contours,
     compute_ticks,
 };
 use plotato_layout::{AxesLayout, Rect};
@@ -270,6 +271,21 @@ fn theta_in_sector(theta_rad: f64, th_lo_rad: f64, th_hi_rad: f64) -> bool {
     wrapped >= th_lo_rad - eps && wrapped <= th_hi_rad + eps
 }
 
+fn resolve_radial_ticks<'a>(
+    pm: &PolarMapper,
+    ax: &AxesSpec,
+    supplied_major: &'a [Tick],
+) -> Cow<'a, [Tick]> {
+    if pm.r_scale_log
+        && ax.config.yticks.is_none()
+        && !matches!(ax.config.yscale, ScaleKind::Log { .. })
+    {
+        Cow::Owned(compute_ticks(pm.r_min, pm.r_max, &ScaleKind::Log { base: 10.0 }, 5).major)
+    } else {
+        Cow::Borrowed(supplied_major)
+    }
+}
+
 pub(crate) fn tessellate_axes_polar(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
@@ -318,14 +334,7 @@ pub(crate) fn tessellate_axes_polar(
         );
     }
 
-    let r_ticks = if pm.r_scale_log
-        && ax.config.yticks.is_none()
-        && !matches!(ax.config.yscale, ScaleKind::Log { .. })
-    {
-        compute_ticks(pm.r_min, pm.r_max, &ScaleKind::Log { base: 10.0 }, 5).major
-    } else {
-        al.y_ticks.major.clone()
-    };
+    let r_ticks = resolve_radial_ticks(&pm, ax, &al.y_ticks.major);
 
     // Circular/sector grid rings + radial spokes
     let show_grid = ax.config.grid_x.unwrap_or(true) || ax.config.grid_y.unwrap_or(true);
@@ -1052,7 +1061,7 @@ pub(crate) fn tessellate_axes_polar(
         pm.outer_r + 0.5
     };
     let mut last_r_px: Option<f64> = None;
-    for t in &r_ticks {
+    for t in r_ticks.iter() {
         if t.label.is_empty() || t.value < pm.r_min - 1e-9 || t.value > pm.r_max + 1e-9 {
             continue;
         }
@@ -1814,5 +1823,59 @@ fn tessellate_polar_quiver(
         };
 
         push_arrow_2d(b2, px, py, tx, ty, lw, head_length, head_width, col);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_radial_ticks_borrows_supplied_ticks_and_generates_log_fallback() {
+        let supplied = vec![
+            Tick {
+                value: 1.0,
+                label: "1".to_string(),
+                is_major: true,
+            },
+            Tick {
+                value: 2.0,
+                label: "2".to_string(),
+                is_major: true,
+            },
+            Tick {
+                value: 5.0,
+                label: "5".to_string(),
+                is_major: true,
+            },
+        ];
+        let pb = Rect::new(0.0, 0.0, 200.0, 200.0);
+
+        // Linear polar axes borrow supplied major ticks without cloning.
+        let mut ax_lin = FigureSpec::subplots(1, 1).axes.remove(0);
+        let pm_lin = PolarMapper::from_axes(pb, (0.0, 5.0), &ax_lin);
+        let ticks_lin = resolve_radial_ticks(&pm_lin, &ax_lin, &supplied);
+        assert!(matches!(ticks_lin, Cow::Borrowed(_)));
+        assert_eq!(ticks_lin.as_ref(), supplied.as_slice());
+
+        // Polar log mode without explicit yticks or ScaleKind::Log generates owned log ticks.
+        ax_lin.config.polar.r_scale_log = true;
+        let pm_log = PolarMapper::from_axes(pb, (1.0, 100.0), &ax_lin);
+        let ticks_log = resolve_radial_ticks(&pm_log, &ax_lin, &supplied);
+        assert!(matches!(ticks_log, Cow::Owned(_)));
+        assert!(!ticks_log.is_empty());
+
+        // Explicit yticks keep borrowing supplied major ticks even under r_scale_log.
+        ax_lin.config.yticks = Some(vec![1.0, 10.0, 100.0]);
+        let ticks_explicit = resolve_radial_ticks(&pm_log, &ax_lin, &supplied);
+        assert!(matches!(ticks_explicit, Cow::Borrowed(_)));
+        assert_eq!(ticks_explicit.as_ref(), supplied.as_slice());
+
+        // ScaleKind::Log on yscale also borrows supplied major ticks.
+        ax_lin.config.yticks = None;
+        ax_lin.config.yscale = ScaleKind::Log { base: 10.0 };
+        let ticks_yscale_log = resolve_radial_ticks(&pm_log, &ax_lin, &supplied);
+        assert!(matches!(ticks_yscale_log, Cow::Borrowed(_)));
+        assert_eq!(ticks_yscale_log.as_ref(), supplied.as_slice());
     }
 }
