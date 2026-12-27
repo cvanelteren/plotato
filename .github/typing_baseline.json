@@ -1,0 +1,291 @@
+{
+  "core_strict_paths": [
+    "python/plotato/_plotato.pyi",
+    "python/plotato/_typing.py",
+    "python/plotato/_typing_protocols.py",
+    "python/plotato/typing.py",
+    "tests/python/test_typing_ergonomics.py"
+  ],
+  "counts": {
+    "by_rule": {
+      "reportArgumentType": 576,
+      "reportAssignmentType": 9,
+      "reportAttributeAccessIssue": 1246,
+      "reportCallIssue": 18,
+      "reportGeneralTypeIssues": 25,
+      "reportIndexIssue": 6,
+      "reportOperatorIssue": 5,
+      "reportOptionalCall": 1,
+      "reportOptionalIterable": 4,
+      "reportOptionalMemberAccess": 45,
+      "reportOptionalSubscript": 5,
+      "reportRedeclaration": 7,
+      "reportReturnType": 117,
+      "reportTypedDictNotRequiredAccess": 10
+    },
+    "files_with_errors": 58,
+    "total": 2074
+  },
+  "files": {
+    "python/plotato/_axes_1d.py": {
+      "reportArgumentType": 22,
+      "reportAssignmentType": 1,
+      "reportAttributeAccessIssue": 152,
+      "reportOptionalMemberAccess": 16,
+      "reportReturnType": 13
+    },
+    "python/plotato/_axes_2d.py": {
+      "reportArgumentType": 1,
+      "reportAttributeAccessIssue": 174,
+      "reportGeneralTypeIssues": 2,
+      "reportOptionalMemberAccess": 3,
+      "reportReturnType": 7
+    },
+    "python/plotato/_axes_bars.py": {
+      "reportArgumentType": 41,
+      "reportAttributeAccessIssue": 80,
+      "reportReturnType": 11
+    },
+    "python/plotato/_axes_format.py": {
+      "reportArgumentType": 6,
+      "reportAttributeAccessIssue": 268,
+      "reportReturnType": 35
+    },
+    "python/plotato/_axes_geo_bio.py": {
+      "reportArgumentType": 22,
+      "reportAttributeAccessIssue": 114,
+      "reportReturnType": 10
+    },
+    "python/plotato/_axes_guides.py": {
+      "reportArgumentType": 1,
+      "reportAttributeAccessIssue": 120,
+      "reportReturnType": 11
+    },
+    "python/plotato/_axes_helpers.py": {
+      "reportArgumentType": 16,
+      "reportAttributeAccessIssue": 2,
+      "reportCallIssue": 2,
+      "reportGeneralTypeIssues": 1,
+      "reportRedeclaration": 5,
+      "reportReturnType": 1
+    },
+    "python/plotato/_axes_stats.py": {
+      "reportArgumentType": 3,
+      "reportAttributeAccessIssue": 62,
+      "reportReturnType": 18
+    },
+    "python/plotato/_extra_bio_geo.py": {
+      "reportAttributeAccessIssue": 1,
+      "reportOperatorIssue": 4
+    },
+    "python/plotato/_extra_flow.py": {
+      "reportArgumentType": 2,
+      "reportAttributeAccessIssue": 11,
+      "reportCallIssue": 1,
+      "reportOptionalCall": 1
+    },
+    "python/plotato/_extra_primitives.py": {
+      "reportOptionalIterable": 1
+    },
+    "python/plotato/_extra_stats.py": {
+      "reportOperatorIssue": 1
+    },
+    "python/plotato/_figure_export.py": {
+      "reportArgumentType": 4,
+      "reportAttributeAccessIssue": 55,
+      "reportCallIssue": 1,
+      "reportOptionalMemberAccess": 1,
+      "reportOptionalSubscript": 2,
+      "reportReturnType": 3
+    },
+    "python/plotato/_figure_grid.py": {
+      "reportArgumentType": 10,
+      "reportAttributeAccessIssue": 2
+    },
+    "python/plotato/_figure_guides.py": {
+      "reportArgumentType": 2,
+      "reportAttributeAccessIssue": 138,
+      "reportCallIssue": 1,
+      "reportRedeclaration": 1,
+      "reportReturnType": 1
+    },
+    "python/plotato/_figure_helpers.py": {
+      "reportArgumentType": 4,
+      "reportReturnType": 1
+    },
+    "python/plotato/_figure_interactive.py": {
+      "reportAttributeAccessIssue": 13
+    },
+    "python/plotato/_geo_atmos.py": {
+      "reportGeneralTypeIssues": 2
+    },
+    "python/plotato/_geo_strat.py": {
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/_grammar.py": {
+      "reportReturnType": 1
+    },
+    "python/plotato/_layers3d.py": {
+      "reportCallIssue": 1,
+      "reportGeneralTypeIssues": 8
+    },
+    "python/plotato/annotate_helpers.py": {
+      "reportArgumentType": 7,
+      "reportIndexIssue": 6
+    },
+    "python/plotato/axes.py": {
+      "reportArgumentType": 1,
+      "reportAttributeAccessIssue": 3,
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/backends.py": {
+      "reportArgumentType": 1,
+      "reportAttributeAccessIssue": 3,
+      "reportCallIssue": 1
+    },
+    "python/plotato/bio/_common.py": {
+      "reportArgumentType": 62,
+      "reportCallIssue": 1
+    },
+    "python/plotato/bio/clinical.py": {
+      "reportAssignmentType": 3
+    },
+    "python/plotato/bio/clustermap.py": {
+      "reportArgumentType": 2
+    },
+    "python/plotato/bio/stat_brackets.py": {
+      "reportArgumentType": 2
+    },
+    "python/plotato/bio/survival_dose.py": {
+      "reportArgumentType": 90,
+      "reportOptionalMemberAccess": 3
+    },
+    "python/plotato/chem/electrochem.py": {
+      "reportArgumentType": 1,
+      "reportAssignmentType": 1,
+      "reportAttributeAccessIssue": 4
+    },
+    "python/plotato/chem/energy.py": {
+      "reportArgumentType": 6,
+      "reportAttributeAccessIssue": 2
+    },
+    "python/plotato/chem/phase_mol.py": {
+      "reportArgumentType": 2,
+      "reportCallIssue": 6
+    },
+    "python/plotato/chem/spectroscopy.py": {
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/colors.py": {
+      "reportArgumentType": 10,
+      "reportGeneralTypeIssues": 2,
+      "reportOptionalIterable": 1,
+      "reportReturnType": 1
+    },
+    "python/plotato/data.py": {
+      "reportArgumentType": 1,
+      "reportAssignmentType": 1,
+      "reportAttributeAccessIssue": 23,
+      "reportOptionalMemberAccess": 1
+    },
+    "python/plotato/external.py": {
+      "reportOptionalMemberAccess": 2
+    },
+    "python/plotato/facet.py": {
+      "reportArgumentType": 1,
+      "reportAttributeAccessIssue": 1
+    },
+    "python/plotato/figure.py": {
+      "reportArgumentType": 6,
+      "reportAttributeAccessIssue": 7,
+      "reportGeneralTypeIssues": 1,
+      "reportTypedDictNotRequiredAccess": 5
+    },
+    "python/plotato/geo_io.py": {
+      "reportArgumentType": 1,
+      "reportAssignmentType": 1,
+      "reportOptionalMemberAccess": 2
+    },
+    "python/plotato/grammar_plus.py": {
+      "reportArgumentType": 2
+    },
+    "python/plotato/legends.py": {
+      "reportArgumentType": 10,
+      "reportCallIssue": 2,
+      "reportReturnType": 1
+    },
+    "python/plotato/pandas_backend.py": {
+      "reportArgumentType": 2,
+      "reportOptionalSubscript": 1
+    },
+    "python/plotato/patches.py": {
+      "reportArgumentType": 10,
+      "reportCallIssue": 2,
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/plot_types.py": {
+      "reportArgumentType": 3,
+      "reportAssignmentType": 1,
+      "reportAttributeAccessIssue": 1,
+      "reportOptionalSubscript": 2
+    },
+    "python/plotato/scales.py": {
+      "reportArgumentType": 2,
+      "reportAssignmentType": 1
+    },
+    "python/plotato/sci_proj/broken_axis.py": {
+      "reportArgumentType": 196,
+      "reportAttributeAccessIssue": 2,
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/sci_proj/poincare.py": {
+      "reportArgumentType": 4,
+      "reportGeneralTypeIssues": 1,
+      "reportOptionalIterable": 1,
+      "reportReturnType": 2,
+      "reportTypedDictNotRequiredAccess": 5
+    },
+    "python/plotato/sci_proj/quaternary.py": {
+      "reportAttributeAccessIssue": 2,
+      "reportReturnType": 1
+    },
+    "python/plotato/sci_proj/skewt.py": {
+      "reportAttributeAccessIssue": 1
+    },
+    "python/plotato/sci_proj/smith.py": {
+      "reportArgumentType": 10,
+      "reportAttributeAccessIssue": 2,
+      "reportGeneralTypeIssues": 1
+    },
+    "python/plotato/sphinx_ext.py": {
+      "reportOptionalMemberAccess": 15
+    },
+    "python/plotato/terrain.py": {
+      "reportAttributeAccessIssue": 2
+    },
+    "python/plotato/tickers.py": {
+      "reportArgumentType": 2,
+      "reportAttributeAccessIssue": 1
+    },
+    "python/plotato/units.py": {
+      "reportGeneralTypeIssues": 2,
+      "reportOptionalIterable": 1
+    },
+    "python/plotato/viewer.py": {
+      "reportArgumentType": 1
+    },
+    "python/plotato/wcs.py": {
+      "reportArgumentType": 1
+    },
+    "python/plotato/widget.py": {
+      "reportArgumentType": 4,
+      "reportRedeclaration": 1
+    },
+    "python/plotato/xarray_cf.py": {
+      "reportArgumentType": 2,
+      "reportOptionalMemberAccess": 2
+    }
+  },
+  "pyright_version": "1.1.414",
+  "schema_version": 1
+}
