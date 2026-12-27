@@ -1070,3 +1070,75 @@ fn issue_95_tick_rotation_x_90_emits_ccw_angle_in_typst() {
         "expected CCW -90.00 rotation with right align in Typst source"
     );
 }
+
+#[test]
+fn typst_svg_passthrough_and_cjk_fallback() {
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.add_line(
+        0,
+        vec![0.0, 1.0, 2.0],
+        vec![0.0, 1.0, 0.5],
+        Some("信号 ($x_t$)"),
+    )
+    .unwrap();
+    fig.axes_mut(0)
+        .unwrap()
+        .set_title("温度変化と서울 데이터 ($\\alpha$)")
+        .set_xlabel("時間 ($t$)")
+        .set_ylabel("強度");
+
+    // 1. Standalone vs non-standalone SVG passthrough
+    let passthrough_frag = render_typst_svg_passthrough(&fig, false).unwrap();
+    assert!(
+        !passthrough_frag.contains("#set page("),
+        "non-standalone passthrough fragment must omit #set page"
+    );
+    assert!(
+        passthrough_frag.contains("#box("),
+        "non-standalone passthrough fragment must wrap in #box(...)"
+    );
+    assert!(
+        passthrough_frag.contains("format: \"svg\""),
+        "passthrough must embed vector SVG via #image(bytes(...), format: \"svg\")"
+    );
+    assert!(
+        passthrough_frag.contains("<text"),
+        "SVG passthrough must preserve native SVG <text> elements without stripping"
+    );
+
+    let passthrough_doc = render_typst_svg_passthrough(&fig, true).unwrap();
+    assert!(passthrough_doc.contains("#set page("));
+    assert!(passthrough_doc.contains("<text"));
+
+    // 2. Native Typst mode with CJK labels includes CJK font fallback candidates
+    let native_cjk = render_typst(&fig).unwrap();
+    assert!(
+        native_cjk.contains("Noto Sans CJK") || native_cjk.contains("IBM Plex Sans JP"),
+        "native Typst output with CJK labels should append CJK fallback families"
+    );
+
+    // 3. Non-standalone native Typst fragment omits #set page
+    let native_frag = render_typst_with_options(
+        &fig,
+        TypstExportOptions {
+            standalone: false,
+            svg_passthrough: false,
+        },
+    )
+    .unwrap();
+    assert!(!native_frag.contains("#set page("));
+    assert!(native_frag.contains("#box("));
+
+    // 4. Live compilation check when `typst` CLI is installed
+    if Command::new("typst").arg("--version").output().is_ok() {
+        let compiled_svg = compile_typst_svg_with_options(
+            &fig,
+            TypstExportOptions {
+                standalone: true,
+                svg_passthrough: true,
+            },
+        )
+        .expect("typst compile should succeed on SVG passthrough output");
+        assert!(compiled_svg.contains("<svg"));
+    }
+}

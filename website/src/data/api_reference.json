@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 400,
-    "python_figure": 67,
+    "python_top": 402,
+    "python_figure": 68,
     "python_axes": 300,
     "projections": 10,
-    "python_total": 777,
-    "rust": 298,
+    "python_total": 780,
+    "rust": 300,
     "julia": 144,
     "c_abi": 138,
-    "all": 1357
+    "all": 1362
   },
   "python": {
     "top_level": [
@@ -5711,6 +5711,23 @@
         "icon": ""
       },
       {
+        "slug": "plt-available_palettes",
+        "symbol": "plt.available_palettes",
+        "name": "available_palettes",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.available_palettes()",
+        "full_signature": "plt.available_palettes()",
+        "desc": "",
+        "full_desc": "",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.available_palettes()",
+        "icon": ""
+      },
+      {
         "slug": "plt-available_themes",
         "symbol": "plt.available_themes",
         "name": "available_themes",
@@ -10066,6 +10083,23 @@
         "returns": "Any",
         "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 40)\nfig, ax = plt.subplots()\nfor amp in [1.0, 2.0, 3.0, 4.0]:\n    ax.plot(x, amp * np.sin(x))\nplt.numlegend(ax, values=[1.0, 2.0, 3.0, 4.0], cmap=\"Viridis\", kind=\"line\", title=\"Amp\")\nfig.savefig(\"numlegend.png\")",
         "icon": "/generated/plot_types/legend.svg"
+      },
+      {
+        "slug": "plt-palettes",
+        "symbol": "plt.palettes",
+        "name": "palettes",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.palettes",
+        "full_signature": "plt.palettes",
+        "desc": "Curated Sanzo Wada and perceptually balanced editorial palettes for Plotato.",
+        "full_desc": "Curated Sanzo Wada and perceptually balanced editorial palettes for Plotato.\n\nEvery palette is backed by Plotato's native Rust colormap and color-cycle registry\nand includes exact WCAG 2.1 contrast and Machado (2009) + CIEDE2000 color-vision-\ndeficiency (CVD) safety metadata.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.palettes()",
+        "icon": ""
       },
       {
         "slug": "plt-pandas_backend",
@@ -27010,13 +27044,50 @@
         "section": "Python Figure",
         "group": "Export & viewer",
         "kind": "method",
-        "signature": "fig.to_typst()",
-        "full_signature": "fig.to_typst()",
-        "desc": "Render the figure to a self-contained Typst source string.",
+        "signature": "fig.to_typst(standalone=True, svg_passthrough=False)",
+        "full_signature": "fig.to_typst(standalone=True, svg_passthrough=False)",
+        "desc": "Render the figure to a Typst source string.",
         "full_desc": "Render the figure to a self-contained Typst source string.\n\nSerializes the complete figure into a self-contained Typst markup string. You can embed the returned source directly in Typst documents or compile it with typst.",
-        "params": [],
+        "params": [
+          {
+            "name": "standalone",
+            "type": "bool",
+            "default": "True",
+            "desc": "When `True`, emit a standalone Typst document with `#set page(...)`. When `False`, emit a self-contained `#box(...)` fragment suitable for `#include` inside a host Typst document."
+          },
+          {
+            "name": "svg_passthrough",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, embed Plotato's complete vector SVG (including native SVG text and mathtext) directly via `#image(bytes(...), format: \"svg\")` without stripping `<text>` elements or re-measuring glyph metrics."
+          }
+        ],
         "returns": "str",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [1, 3, 2, 4], label=\"Trend\")\nax.legend()\ntypst_src = fig.to_typst()\nprint(len(typst_src))",
+        "icon": ""
+      },
+      {
+        "slug": "fig-to_typst_svg_passthrough",
+        "symbol": "fig.to_typst_svg_passthrough",
+        "name": "to_typst_svg_passthrough",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Export & viewer",
+        "kind": "method",
+        "signature": "fig.to_typst_svg_passthrough(standalone=False)",
+        "full_signature": "fig.to_typst_svg_passthrough(standalone=False)",
+        "desc": "Render a Typst SVG passthrough fragment (or standalone document).",
+        "full_desc": "Render a Typst SVG passthrough fragment (or standalone document).\n\nShorthand for `fig.to_typst(standalone=standalone, svg_passthrough=True)`.",
+        "params": [
+          {
+            "name": "standalone",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "str",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_typst_svg_passthrough()",
         "icon": ""
       },
       {
@@ -52940,6 +53011,40 @@
       "params": [],
       "returns": "Result containing the generated Typst markup string or a PlotatoError.",
       "example": "use plotato::{Figure, PlotatoError};\n\nfn render_chart() -> Result<String, PlotatoError> {\n    let mut fig = Figure::new(4.0, 3.0);\n    let x = [0.0, 1.0, 2.0, 3.0];\n    let y = [0.0, 1.0, 0.5, 2.0];\n    fig.axes_mut(0).plot(&x, &y);\n    fig.to_typst()\n}",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-to_typst_with_options",
+      "symbol": "Figure::to_typst_with_options",
+      "name": "to_typst_with_options",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_typst_with_options( &self, options: plotato_export_typst::TypstExportOptions, ) -> Result<String, PlotatoError>",
+      "full_signature": "pub fn to_typst_with_options( &self, options: plotato_export_typst::TypstExportOptions, ) -> Result<String, PlotatoError>",
+      "desc": "Render this figure to Typst source using explicit [`plotato_export_typst::TypstExportOptions`].",
+      "full_desc": "Render this figure to Typst source using explicit [`plotato_export_typst::TypstExportOptions`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_typst_with_options(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-to_typst_svg_passthrough",
+      "symbol": "Figure::to_typst_svg_passthrough",
+      "name": "to_typst_svg_passthrough",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn to_typst_svg_passthrough(&self, standalone: bool) -> Result<String, PlotatoError>",
+      "full_signature": "pub fn to_typst_svg_passthrough(&self, standalone: bool) -> Result<String, PlotatoError>",
+      "desc": "Render this figure as a Typst SVG passthrough fragment (`standalone = false`) or standalone Typst document (`standalone = true`), preserving Plotato's v...",
+      "full_desc": "Render this figure as a Typst SVG passthrough fragment (`standalone = false`) or standalone Typst document (`standalone = true`), preserving Plotato's vector SVG text and mathtext metrics verbatim.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.to_typst_svg_passthrough(/* ... */);",
       "icon": ""
     },
     {

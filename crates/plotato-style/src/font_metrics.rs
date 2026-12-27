@@ -156,6 +156,42 @@ const FALLBACK_MATH_CANDIDATES: &[&str] = &[
     "Cambria Math",
 ];
 
+/// Curated cross-platform CJK / East Asian fallback font families checked before dynamic
+/// system font scanning.
+pub const FALLBACK_CJK_CANDIDATES: &[&str] = &[
+    "Noto Sans CJK SC",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK KR",
+    "Noto Sans CJK TC",
+    "Source Han Sans SC",
+    "Source Han Sans JP",
+    "Source Han Sans KR",
+    "IBM Plex Sans JP",
+    "IBM Plex Sans KR",
+    "IBM Plex Sans TC",
+    "WenQuanYi Micro Hei",
+    "WenQuanYi Zen Hei",
+    "Droid Sans Fallback",
+    "NanumSquare",
+    "NanumSquare_ac",
+    "NanumGothic",
+    "M+ 2p",
+    "M+ 1p",
+    "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN",
+    "PingFang SC",
+    "PingFang TC",
+    "Yu Gothic",
+    "Meiryo",
+    "Microsoft YaHei",
+    "SimHei",
+    "Malgun Gothic",
+    "IPAexGothic",
+    "TakaoGothic",
+    "Sarasa Gothic SC",
+    "AR PL UMing CN",
+];
+
 /// Cached zero-copy glyph advance and vertical metrics for a single OpenType/TrueType face.
 pub struct CachedFontMetrics {
     data: Arc<Vec<u8>>,
@@ -321,6 +357,15 @@ impl CachedFontMetrics {
                 continue;
             }
 
+            if !ch.is_ascii()
+                && let Some(fb_cjk) = fallback_cjk_metrics_for_char(ch)
+                && let Some((gid, adv_em)) = fb_cjk.glyph_info(ch)
+            {
+                total_em += adv_em;
+                prev = Some((3, gid));
+                continue;
+            }
+
             if let Some(adv_em) = crate::heros_metrics::dejavu_fallback_char_advance_em(ch) {
                 total_em += adv_em;
                 prev = None;
@@ -354,6 +399,12 @@ fn kern_pair_units(face: &ttf_parser::Face<'_>, left_gid: u16, right_gid: u16) -
 
 #[inline]
 fn fallback_char_advance_em(ch: char) -> f64 {
+    if crate::is_cjk_wide_char(ch) {
+        return 1.0;
+    }
+    if matches!(ch as u32, 0xFF61..=0xFFDC) {
+        return 0.5;
+    }
     match ch {
         'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
         'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,
@@ -362,8 +413,6 @@ fn fallback_char_advance_em(ch: char) -> f64 {
         'm' | 'w' | 'M' | 'W' => 0.84,
         'A'..='Z' => 0.68,
         '0'..='9' => 0.56,
-        // CJK wide ideographs
-        '\u{2E80}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' => 1.0,
         _ => 0.55,
     }
 }
@@ -377,6 +426,10 @@ static REGISTERED_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
 static METRICS_CACHE: OnceLock<RwLock<MetricsCacheMap>> = OnceLock::new();
 static FALLBACK_SANS_CACHE: OnceLock<Option<Arc<CachedFontMetrics>>> = OnceLock::new();
 static FALLBACK_MATH_CACHE: OnceLock<Option<Arc<CachedFontMetrics>>> = OnceLock::new();
+static FALLBACK_CJK_FACES: OnceLock<Vec<Arc<CachedFontMetrics>>> = OnceLock::new();
+static FALLBACK_CHAR_METRICS_CACHE: OnceLock<
+    RwLock<HashMap<char, Option<Arc<CachedFontMetrics>>>>,
+> = OnceLock::new();
 
 fn fast_system_font_db() -> &'static fontdb::Database {
     FAST_SYS_DB.get_or_init(|| {
@@ -675,6 +728,69 @@ fn fallback_math_metrics() -> Option<Arc<CachedFontMetrics>> {
         .clone()
 }
 
+fn fallback_cjk_faces() -> &'static [Arc<CachedFontMetrics>] {
+    FALLBACK_CJK_FACES.get_or_init(|| {
+        let sys_db = system_font_db();
+        let mut faces = Vec::new();
+        for &cand in FALLBACK_CJK_CANDIDATES {
+            if let Some(m) =
+                query_family_metrics(sys_db, cand, fontdb::Weight::NORMAL, fontdb::Style::Normal)
+            {
+                faces.push(m);
+            }
+        }
+        faces
+    })
+}
+
+/// Find a cached system fallback face that covers `ch` (checking curated CJK candidates first,
+/// then scanning the system font database lazily for any remaining multilingual script).
+fn fallback_cjk_metrics_for_char(ch: char) -> Option<Arc<CachedFontMetrics>> {
+    let cache = FALLBACK_CHAR_METRICS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(cached) = cache
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&ch)
+        .cloned()
+    {
+        return cached;
+    }
+
+    let mut found = None;
+    for face in fallback_cjk_faces() {
+        if face.glyph_info(ch).is_some() {
+            found = Some(Arc::clone(face));
+            break;
+        }
+    }
+    if found.is_none() {
+        let sys_db = system_font_db();
+        for face in sys_db.faces() {
+            if face.style != fontdb::Style::Normal {
+                continue;
+            }
+            let has_glyph = sys_db
+                .with_face_data(face.id, |bytes, idx| {
+                    ttf_parser::Face::parse(bytes, idx)
+                        .ok()
+                        .and_then(|f| f.glyph_index(ch))
+                        .is_some()
+                })
+                .unwrap_or(false);
+            if has_glyph && let Some(m) = try_load_metrics_from_db(sys_db, face.id) {
+                found = Some(m);
+                break;
+            }
+        }
+    }
+
+    cache
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(ch, found.clone());
+    found
+}
+
 /// Resolve and cache [`CachedFontMetrics`] for `(font_family, bold, italic)`.
 ///
 /// Resolution order:
@@ -859,4 +975,40 @@ pub fn measure_plain_run_width_real(
         italic,
         font_family,
     ))
+}
+
+#[cfg(test)]
+mod cjk_tests {
+    use super::*;
+
+    #[test]
+    fn cjk_wide_character_detection_and_measurement() {
+        assert!(crate::contains_cjk("温度分布 (℃)"));
+        assert!(crate::contains_cjk("東京データ"));
+        assert!(crate::contains_cjk("서울 그래프"));
+        assert!(!crate::contains_cjk("Temperature (K)"));
+
+        let fs = 10.0;
+        let (w_cjk, h_cjk) = crate::estimate_text_size("温度分布", fs, false);
+        assert!(
+            w_cjk >= 3.5 * fs && w_cjk <= 4.5 * fs,
+            "expected 4 CJK ideographs to measure ~4.0 em wide, got {w_cjk:.2}pt"
+        );
+        assert!(h_cjk >= fs);
+
+        let w_real = measure_plain_run_width_real("温度分布", fs, false, false, "")
+            .expect("real CJK width measurement");
+        assert!(
+            w_real >= 3.0 * fs && w_real <= 5.0 * fs,
+            "expected real CJK width for 4 ideographs in [30, 50]pt, got {w_real:.2}pt"
+        );
+
+        let w_mixed =
+            measure_plain_run_width_real("Time 時間 ($t$)", fs, false, false, "").unwrap();
+        let w_ascii = measure_plain_run_width_real("Time  ($t$)", fs, false, false, "").unwrap();
+        assert!(
+            w_mixed > w_ascii + 1.4 * fs,
+            "mixed CJK+Latin width ({w_mixed:.2}) should exceed ASCII-only ({w_ascii:.2}) by ~2 em"
+        );
+    }
 }

@@ -79,14 +79,14 @@ impl OrthoBasis {
     }
 }
 
-pub(super) struct ClippedOrthoPoly {
-    pub(super) fills: Vec<Vec<[f64; 2]>>,
-    pub(super) arcs: Vec<Vec<[f64; 2]>>,
+pub struct ClippedOrthoPoly {
+    pub fills: Vec<Vec<[f64; 2]>>,
+    pub arcs: Vec<Vec<[f64; 2]>>,
 }
 
 /// Exact front-hemisphere clip of a spherical `(lon_deg, lat_deg)` polygon under Orthographic
 /// projection, closing horizon crossings smoothly along the circular limb inside land.
-pub(super) fn orthographic_clip_polygon(
+pub fn orthographic_clip_polygon(
     poly: &[(f64, f64)],
     center_lon: f64,
     center_lat: f64,
@@ -362,7 +362,7 @@ pub(super) fn orthographic_clip_polygon(
     }
 }
 
-pub(super) fn orthographic_clip_polyline(
+pub fn orthographic_clip_polyline(
     pts: &[(f64, f64)],
     center_lon: f64,
     center_lat: f64,

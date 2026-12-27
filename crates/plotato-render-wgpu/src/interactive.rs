@@ -874,6 +874,10 @@ impl RetainedGpuScene {
                             rpass.set_pipeline(&pipelines.pipeline_3d_line);
                             rpass.draw_indexed(b3.line_range.clone(), 0, 0..1);
                         }
+                        if b3.translucent_solid_range.start < b3.translucent_solid_range.end {
+                            rpass.set_pipeline(&pipelines.pipeline_3d_translucent);
+                            rpass.draw_indexed(b3.translucent_solid_range.clone(), 0, 0..1);
+                        }
                         if b3.front_line_range.start < b3.front_line_range.end {
                             rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
                             rpass.draw_indexed(b3.front_line_range.clone(), 0, 0..1);

@@ -131,7 +131,11 @@ pub(super) fn tessellate_axes_3d(
     }
     let back_line_end = b3.idx_pos();
 
-    // 3. Hardware Z-buffered 3D solids (`Surface3D`, `Mesh3D`, `Scatter3D`)
+    // 3. Hardware Z-buffered 3D solids (`Surface3D`, `Mesh3D`, `Scatter3D`).
+    // Opaque geometry is depth-written directly in `solid_range`; translucent geometry
+    // (`alpha < 0.999`) is collected, depth-sorted back-to-front, and emitted into
+    // `translucent_solid_range` so alpha blending never corrupts the hardware depth buffer.
+    let mut translucent_b3 = MeshBuilder3D::new();
     let solid_start = b3.idx_pos();
     for series in &ax.series {
         match series {
@@ -147,8 +151,13 @@ pub(super) fn tessellate_axes_3d(
                 alpha,
                 ..
             } => {
+                let target = if *alpha < 0.999 {
+                    &mut translucent_b3
+                } else {
+                    &mut *b3
+                };
                 tessellate_surface_3d(
-                    b3,
+                    target,
                     spec,
                     &mapper,
                     x,
@@ -172,8 +181,18 @@ pub(super) fn tessellate_axes_3d(
                 alpha,
                 ..
             } => {
+                let has_translucent_color = if let Some(vc) = vertex_colors.as_deref() {
+                    vc.iter().any(|c| c.a * *alpha < 0.999)
+                } else {
+                    face_color.a * *alpha < 0.999
+                };
+                let target = if has_translucent_color {
+                    &mut translucent_b3
+                } else {
+                    &mut *b3
+                };
                 tessellate_mesh_3d(
-                    b3,
+                    target,
                     &mapper,
                     vertices,
                     indices,
@@ -195,8 +214,14 @@ pub(super) fn tessellate_axes_3d(
                 alpha,
                 ..
             } => {
+                let is_translucent = *alpha < 0.999 || (c_values.is_none() && color.a < 0.999);
+                let target = if is_translucent {
+                    &mut translucent_b3
+                } else {
+                    &mut *b3
+                };
                 tessellate_scatter_3d(
-                    b3,
+                    target,
                     spec,
                     &mapper,
                     x,
@@ -263,6 +288,37 @@ pub(super) fn tessellate_axes_3d(
     }
     let line_end = b3.idx_pos();
 
+    // 4b. Depth-sorted translucent 3D solids (hardware depth-tested against opaque pass,
+    // depth writes disabled).
+    let translucent_solid_start = b3.idx_pos();
+    if !translucent_b3.indices.is_empty() {
+        let n_tris = translucent_b3.indices.len() / 3;
+        let mut tri_order: Vec<(f64, usize)> = Vec::with_capacity(n_tris);
+        for t in 0..n_tris {
+            let i0 = translucent_b3.indices[t * 3] as usize;
+            let i1 = translucent_b3.indices[t * 3 + 1] as usize;
+            let i2 = translucent_b3.indices[t * 3 + 2] as usize;
+            let v0 = Vec3::from_array(translucent_b3.verts[i0].pos);
+            let v1 = Vec3::from_array(translucent_b3.verts[i1].pos);
+            let v2 = Vec3::from_array(translucent_b3.verts[i2].pos);
+            let centroid = (v0 + v1 + v2) * (1.0 / 3.0);
+            let depth = mapper.project_norm(centroid)[2];
+            tri_order.push((depth, t));
+        }
+        // Painter's order: farthest (largest NDC z) drawn first, nearest last.
+        tri_order.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let base_vert = b3.verts.len() as u32;
+        b3.verts.extend_from_slice(&translucent_b3.verts);
+        for (_, t) in tri_order {
+            b3.indices.push(base_vert + translucent_b3.indices[t * 3]);
+            b3.indices
+                .push(base_vert + translucent_b3.indices[t * 3 + 1]);
+            b3.indices
+                .push(base_vert + translucent_b3.indices[t * 3 + 2]);
+        }
+    }
+    let translucent_solid_end = b3.idx_pos();
+
     // 5. Subtle front bounding cube edges
     let front_line_start = b3.idx_pos();
     let front_col = color_to_arr(theme.axes_edgecolor, 0.35);
@@ -284,6 +340,7 @@ pub(super) fn tessellate_axes_3d(
         back_line_range: back_line_start..back_line_end,
         solid_range: solid_start..solid_end,
         line_range: line_start..line_end,
+        translucent_solid_range: translucent_solid_start..translucent_solid_end,
         front_line_range: front_line_start..front_line_end,
     }));
 
