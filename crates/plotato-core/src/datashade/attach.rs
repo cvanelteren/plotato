@@ -102,6 +102,7 @@ fn series_colormap_name(s: &SeriesSpec) -> Option<&str> {
         SeriesSpec::GeoRaster { colormap, .. }
         | SeriesSpec::Image { colormap, .. }
         | SeriesSpec::QuadMesh { colormap, .. }
+        | SeriesSpec::GeoMesh { colormap, .. }
         | SeriesSpec::Contour { colormap, .. }
         | SeriesSpec::Surface3D { colormap, .. }
         | SeriesSpec::HexBin { colormap, .. }

@@ -175,6 +175,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::Image { zorder, .. }
         | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
+        | SeriesSpec::GeoMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
         | SeriesSpec::HexBin { zorder, .. }

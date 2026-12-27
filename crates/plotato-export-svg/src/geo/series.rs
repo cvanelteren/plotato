@@ -1,6 +1,6 @@
 use super::fields::{
-    render_geo_contour, render_geo_image, render_geo_quadmesh, render_geo_tricolor,
-    render_geo_tricontour,
+    render_geo_contour, render_geo_image, render_geo_mesh, render_geo_quadmesh,
+    render_geo_tricolor, render_geo_tricontour,
 };
 use super::orthographic::orthographic_clip_polyline;
 use super::paths::append_mapped_polyline;
@@ -217,11 +217,44 @@ pub(super) fn render_geo_series(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
             render_geo_quadmesh(
                 out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
-                projection, center_lon, mapper,
+                *edgecolor, *linewidth, projection, center_lon, mapper,
+            )?;
+        }
+        SeriesSpec::GeoMesh {
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            edgecolor,
+            linewidth,
+            ..
+        } => {
+            render_geo_mesh(
+                out,
+                spec,
+                lons,
+                lats,
+                cell_offsets,
+                values,
+                colormap,
+                *vmin,
+                *vmax,
+                *alpha,
+                *edgecolor,
+                *linewidth,
+                projection,
+                center_lon,
+                mapper,
             )?;
         }
         SeriesSpec::Image {

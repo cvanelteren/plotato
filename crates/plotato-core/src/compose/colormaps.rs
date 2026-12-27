@@ -45,6 +45,7 @@ fn collect_series_cmaps(series: &[SeriesSpec], out: &mut HashSet<String>) {
             SeriesSpec::Image { colormap: cm, .. }
             | SeriesSpec::GeoRaster { colormap: cm, .. }
             | SeriesSpec::QuadMesh { colormap: cm, .. }
+            | SeriesSpec::GeoMesh { colormap: cm, .. }
             | SeriesSpec::Contour { colormap: cm, .. }
             | SeriesSpec::Surface3D { colormap: cm, .. }
             | SeriesSpec::HexBin { colormap: cm, .. }
@@ -222,6 +223,7 @@ fn rewrite_series_colormaps(
             SeriesSpec::Image { colormap: cm, .. }
             | SeriesSpec::GeoRaster { colormap: cm, .. }
             | SeriesSpec::QuadMesh { colormap: cm, .. }
+            | SeriesSpec::GeoMesh { colormap: cm, .. }
             | SeriesSpec::Contour { colormap: cm, .. }
             | SeriesSpec::Surface3D { colormap: cm, .. }
             | SeriesSpec::HexBin { colormap: cm, .. }

@@ -2,17 +2,19 @@ use plotato_core::{
     AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig,
     BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, ChordConfig, ChoroplethConfig,
     ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoScalebarConfig, GreatCircleConfig,
-    GroupedBoxConfig, GroupedViolinConfig, GuideTarget, InsetSpec, Interpolation, LegendLocation,
-    LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
-    QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
-    ScaleKind, SeriesSpec, Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig,
-    TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
-    apply_chord, apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
-    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
-    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
-    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    ForestConfig, ForestEntry, FormatterSpec, GeoMeshConfig, GeoProjection, GeoRasterConfig,
+    GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig,
+    GuideTarget, HealpixConfig, InsetSpec, Interpolation, LegendLocation, LocatorSpec,
+    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig, QqPlotConfig,
+    RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec,
+    Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig, TrajectoryConfig,
+    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh, apply_fixed_points,
+    apply_forest, apply_geo_mesh, apply_geo_mesh_rings, apply_geo_raster, apply_geo_scalebar,
+    apply_geo_trimesh, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+    apply_grouped_violin, apply_healpix, apply_north_arrow, apply_parallel_coords, apply_qqplot,
+    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
     apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{
@@ -362,6 +364,135 @@ impl<'a> AxesHandle<'a> {
     /// Alias for [`AxesHandle::geo_scalebar`].
     pub fn try_geo_scalebar(&mut self, cfg: &GeoScalebarConfig) -> Result<f64, PlotatoError> {
         self.geo_scalebar(cfg)
+    }
+
+    /// Plot a curvilinear 2D grid `(lon2d, lat2d, values)` (e.g., rotated-pole CORDEX or
+    /// tripolar ocean grids) with automatic dateline-jump culling and degenerate-cell filtering.
+    ///
+    /// Accepts either `(nrows + 1) * (ncols + 1)` corner arrays or `nrows * ncols` cell-center
+    /// arrays (extrapolated smoothly to corners). Returns the resolved `(vmin, vmax)` bounds.
+    pub fn curvilinear_quadmesh(
+        &mut self,
+        lon2d: impl AsRef<[f64]>,
+        lat2d: impl AsRef<[f64]>,
+        values: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &GeoMeshConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_curvilinear_quadmesh(
+            self.spec_mut(),
+            lon2d.as_ref(),
+            lat2d.as_ref(),
+            values.as_ref(),
+            nrows,
+            ncols,
+            cfg,
+            &theme,
+        )?)
+    }
+
+    /// Plot an unstructured spherical polygon/cell mesh (MPAS/Voronoi, ICON, H3, HEALPix cells)
+    /// supplied in flat CSR layout `(lons, lats, cell_offsets, values)`.
+    /// Returns the resolved `(vmin, vmax)` bounds.
+    pub fn geo_mesh(
+        &mut self,
+        lons: Vec<f64>,
+        lats: Vec<f64>,
+        cell_offsets: Vec<usize>,
+        values: Vec<f64>,
+        cfg: &GeoMeshConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_geo_mesh(
+            self.spec_mut(),
+            lons,
+            lats,
+            cell_offsets,
+            values,
+            cfg,
+            &theme,
+        )?)
+    }
+
+    /// Plot an unstructured spherical polygon/cell mesh from per-cell vertex rings
+    /// `cells[i] = &[(lon_deg, lat_deg)]` and per-cell scalar `values`.
+    pub fn geo_mesh_rings(
+        &mut self,
+        cells: &[Vec<(f64, f64)>],
+        values: impl AsRef<[f64]>,
+        cfg: &GeoMeshConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_geo_mesh_rings(
+            self.spec_mut(),
+            cells,
+            values.as_ref(),
+            cfg,
+            &theme,
+        )?)
+    }
+
+    /// Plot an unstructured triangular spherical mesh (e.g. ICON) with either per-face
+    /// (`values.len() == triangles.len()`) or per-vertex (`values.len() == lons.len()`) values.
+    pub fn geo_trimesh(
+        &mut self,
+        lons: impl AsRef<[f64]>,
+        lats: impl AsRef<[f64]>,
+        triangles: &[[u32; 3]],
+        values: impl AsRef<[f64]>,
+        cfg: &GeoMeshConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_geo_trimesh(
+            self.spec_mut(),
+            lons.as_ref(),
+            lats.as_ref(),
+            triangles,
+            values.as_ref(),
+            cfg,
+            &theme,
+        )?)
+    }
+
+    /// Plot a native pure-Rust HEALPix spherical map (`values.len() == 12 * nside^2`,
+    /// RING or NESTED) via fast direct inverse-projection rasterization (`cfg.rasterize = true`)
+    /// or projected spherical diamond cells (`cfg.rasterize = false`).
+    pub fn healpix(
+        &mut self,
+        values: impl AsRef<[f64]>,
+        cfg: &HealpixConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_healpix(
+            self.spec_mut(),
+            values.as_ref(),
+            cfg,
+            &theme,
+        )?)
+    }
+
+    /// Reproject and display a geographic raster onto this axes' projection (ergonomic alias
+    /// for [`AxesHandle::geo_raster`]).
+    pub fn geo_imshow(
+        &mut self,
+        values: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        extent: GeoRasterExtent,
+        cfg: &GeoRasterConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_geo_raster(
+            self.spec_mut(),
+            values.as_ref(),
+            nrows,
+            ncols,
+            extent,
+            cfg,
+            &theme,
+        )?)
     }
 
     // ── Core 2D & 3D Series Helpers ──────────────────────────────────────────

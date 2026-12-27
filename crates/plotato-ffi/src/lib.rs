@@ -669,6 +669,14 @@ pub(crate) fn axes_data_bounds(ax: &AxesSpec) -> (Option<(f64, f64)>, Option<(f6
                     push_y(v);
                 }
             }
+            SeriesSpec::GeoMesh { lons, lats, .. } => {
+                for &v in lons {
+                    push_x(v);
+                }
+                for &v in lats {
+                    push_y(v);
+                }
+            }
             _ => {}
         }
     }
@@ -719,6 +727,13 @@ pub(crate) fn extract_series_mappable(
         }
         SeriesSpec::QuadMesh {
             z,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        }
+        | SeriesSpec::GeoMesh {
+            values: z,
             colormap,
             vmin,
             vmax,

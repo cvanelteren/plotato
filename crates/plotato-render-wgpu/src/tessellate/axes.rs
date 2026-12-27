@@ -262,6 +262,7 @@ where
                 s,
                 SeriesSpec::Image { .. }
                     | SeriesSpec::QuadMesh { .. }
+                    | SeriesSpec::GeoMesh { .. }
                     | SeriesSpec::GeoRaster { .. }
                     | SeriesSpec::Contour { filled: true, .. }
             ) && series_zorder(s) <= 1
@@ -457,6 +458,7 @@ pub(super) fn tessellate_axes_2d(
                 SeriesSpec::Image { .. }
                     | SeriesSpec::GeoRaster { .. }
                     | SeriesSpec::QuadMesh { .. }
+                    | SeriesSpec::GeoMesh { .. }
             )
         });
         if (wcs.show_grid && wcs.grid_alpha > 0.0)

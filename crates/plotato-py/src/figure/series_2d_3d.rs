@@ -63,18 +63,48 @@ impl FigureHandle {
         edgecolor: Option<&str>,
         linewidth: Option<f64>,
     ) -> PyResult<()> {
-        let xe = extract_1d_f64(x_edges)?;
-        let ye = extract_1d_f64(y_edges)?;
+        let xe_raw = extract_1d_or_2d_flat_f64(x_edges)?;
+        let ye_raw = extract_1d_or_2d_flat_f64(y_edges)?;
         let (z_flat, nrows, ncols) = extract_2d_f64(z)?;
-        if xe.len() != ncols + 1 || ye.len() != nrows + 1 {
+        let n_cells = nrows.checked_mul(ncols).ok_or_else(|| {
+            PyValueError::new_err(format!("QuadMesh: shape {nrows}x{ncols} overflows"))
+        })?;
+        let n_corners = (nrows + 1).checked_mul(ncols + 1).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "QuadMesh: corner shape ({}+1)x({}+1) overflows",
+                nrows, ncols
+            ))
+        })?;
+
+        let is_1d = xe_raw.len() == ncols + 1 && ye_raw.len() == nrows + 1;
+        let is_2d_corners = xe_raw.len() == n_corners && ye_raw.len() == n_corners;
+        let is_2d_centers =
+            nrows > 0 && ncols > 0 && xe_raw.len() == n_cells && ye_raw.len() == n_cells;
+
+        let is_geo = matches!(
+            self.axes_ref(axes_id)?.projection,
+            AxesProjection::Geo { .. }
+        );
+
+        let (xe, ye) = if is_1d || is_2d_corners {
+            (xe_raw, ye_raw)
+        } else if is_2d_centers {
+            plotato_core::centers_to_corners_2d(&xe_raw, &ye_raw, nrows, ncols, is_geo).ok_or_else(
+                || {
+                    PyValueError::new_err(
+                        "QuadMesh: failed to extrapolate 2D cell centers to corners",
+                    )
+                },
+            )?
+        } else {
             return Err(PyValueError::new_err(format!(
-                "QuadMesh: expected x_edges len {} and y_edges len {}, got {} and {}",
+                "QuadMesh: expected 1D edges ({}, {}) or 2D corners ({n_corners}, {n_corners}) or 2D centers ({n_cells}, {n_cells}), got {} and {}",
                 ncols + 1,
                 nrows + 1,
-                xe.len(),
-                ye.len()
+                xe_raw.len(),
+                ye_raw.len()
             )));
-        }
+        };
         let cmap = colormap.unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
         self.validate_colormap(&cmap)?;
         let parsed_ec = match edgecolor.map(str::trim) {

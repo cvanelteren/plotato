@@ -101,6 +101,7 @@ where
                 s,
                 SeriesSpec::Image { .. }
                     | SeriesSpec::QuadMesh { .. }
+                    | SeriesSpec::GeoMesh { .. }
                     | SeriesSpec::GeoRaster { .. }
                     | SeriesSpec::Contour { filled: true, .. }
             ) && series_zorder(s) <= 1
@@ -678,7 +679,10 @@ pub(super) fn render_wcs_overlays(
     let has_img = ax.series.iter().any(|s| {
         matches!(
             s,
-            SeriesSpec::Image { .. } | SeriesSpec::GeoRaster { .. } | SeriesSpec::QuadMesh { .. }
+            SeriesSpec::Image { .. }
+                | SeriesSpec::GeoRaster { .. }
+                | SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::GeoMesh { .. }
         )
     });
 

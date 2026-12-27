@@ -2046,3 +2046,70 @@ fn geo_label_sides_parsing_explicit_lines_and_dms() {
     assert_eq!(geo_tick_priority(15.0, true), 1);
     assert_eq!(geo_tick_priority(5.0, true), 0);
 }
+
+#[test]
+fn core_11_scientific_projections_tight_roundtrip_and_shifted_center() {
+    let projs = [
+        GeoProjection::EqualEarth,
+        GeoProjection::Robinson,
+        GeoProjection::Mollweide,
+        GeoProjection::LambertConformal {
+            center_lon: -96.0,
+            center_lat: 39.0,
+            std_parallels: (33.0, 45.0),
+        },
+        GeoProjection::LambertAzimuthalEqualArea {
+            center_lon: 10.0,
+            center_lat: 52.0,
+        },
+        GeoProjection::NorthPolarStereo { center_lon: -45.0 },
+        GeoProjection::SouthPolarStereo { center_lon: 0.0 },
+        GeoProjection::AlbersEqualArea {
+            center_lon: -96.0,
+            center_lat: 37.5,
+            std_parallels: (29.5, 45.5),
+        },
+        GeoProjection::Mercator,
+        GeoProjection::PlateCarree,
+        GeoProjection::Orthographic {
+            center_lon: 15.0,
+            center_lat: 30.0,
+        },
+    ];
+
+    for proj in projs {
+        let centers: &[f64] = if proj.has_own_center_lon() {
+            &[0.0]
+        } else {
+            &[0.0, -100.0, 120.0, 180.0]
+        };
+        for &clon in centers {
+            let mut checked = 0usize;
+            for lat_i in (-80..=80).step_by(10) {
+                let lat = lat_i as f64;
+                for lon_i in (-170..=170).step_by(20) {
+                    let lon = lon_i as f64;
+                    let Some([x, y]) = project_lonlat_shifted(lon, lat, proj, clon) else {
+                        continue;
+                    };
+                    let Some((lon_b, lat_b)) = inverse_project_lonlat_shifted(x, y, proj, clon)
+                    else {
+                        panic!("inverse failed for {proj:?} (clon={clon}) at ({lon}, {lat})");
+                    };
+                    let mut dlon = (lon - lon_b).rem_euclid(360.0);
+                    if dlon > 180.0 {
+                        dlon -= 360.0;
+                    }
+                    let lat_err = (lat - lat_b).abs();
+                    let lon_err = dlon.abs() * lat.to_radians().cos().max(1e-3);
+                    assert!(
+                        lat_err < 1e-6 && lon_err < 1e-6,
+                        "round-trip error for {proj:?} (clon={clon}) at ({lon}, {lat}): got ({lon_b}, {lat_b}), err=({lon_err}, {lat_err})"
+                    );
+                    checked += 1;
+                }
+            }
+            assert!(checked >= 50, "too few visible points checked for {proj:?}");
+        }
+    }
+}

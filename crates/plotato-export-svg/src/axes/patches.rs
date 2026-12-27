@@ -158,6 +158,7 @@ fn is_bg_raster_series(series: &SeriesSpec) -> bool {
         series,
         SeriesSpec::Image { .. }
             | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoMesh { .. }
             | SeriesSpec::GeoRaster { .. }
             | SeriesSpec::Contour { filled: true, .. }
     )

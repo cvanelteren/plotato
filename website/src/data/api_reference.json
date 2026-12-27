@@ -2,13 +2,13 @@
   "counts": {
     "python_top": 416,
     "python_figure": 72,
-    "python_axes": 301,
+    "python_axes": 304,
     "projections": 10,
-    "python_total": 799,
-    "rust": 386,
+    "python_total": 802,
+    "rust": 392,
     "julia": 171,
     "c_abi": 146,
-    "all": 1502
+    "all": 1511
   },
   "python": {
     "top_level": [
@@ -37134,6 +37134,312 @@
         "icon": "/generated/plot_types/gene_track.svg"
       },
       {
+        "slug": "ax-geo_imshow",
+        "symbol": "ax.geo_imshow",
+        "name": "geo_imshow",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_imshow(data, extent=None, lon=None, lat=None, crs=None, affine=None, origin='upper', cmap='Virid, ...)",
+        "full_signature": "ax.geo_imshow(data, extent=None, lon=None, lat=None, crs=None, affine=None, origin='upper', cmap='Viridis', vmin=None, vmax=None, interpolation='bilinear', interp=None, nodata=None, out_shape=(256, 512), alpha=1.0, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "desc": "Fast pure-Rust inverse-projection raster warping onto any geographic projection.",
+        "full_desc": "Fast pure-Rust inverse-projection raster warping onto any geographic projection.\n\nWarps a 2D scalar or 3D RGB/RGBA raster from geographic lon/lat or projected source\nCRS coordinates directly into target map-projection pixels using nearest-neighbor or\nnodata-aware bilinear interpolation, masking outside-limb and nodata pixels\ntransparently across SVG, PDF, PNG, and WGPU backends.",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Scalar raster `(nrows, ncols)`, RGB/RGBA raster `(nrows, ncols, 3|4)`, `xarray.DataArray`, or path to a GeoTIFF file."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Source bounds `(lon_min, lon_max, lat_min, lat_max)` (or projected CRS meters)."
+          },
+          {
+            "name": "lon",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lat",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Source Coordinate Reference System (e.g. `\"EPSG:4326\"`, `\"EPSG:3857\"`, `\"EPSG:32631\"`, `\"EPSG:3413\"`, `\"EPSG:3031\"`)."
+          },
+          {
+            "name": "affine",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Optional 6-element GDAL/GeoTIFF affine geotransform."
+          },
+          {
+            "name": "origin",
+            "type": "str",
+            "default": "'upper'",
+            "desc": "Row orientation for raw array inputs when `lat` is omitted."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'Viridis'",
+            "desc": "Colormap applied to scalar rasters."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "interpolation",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling kernel for pure-Rust inverse raster warping."
+          },
+          {
+            "name": "interp",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Alias overriding `interpolation` when provided."
+          },
+          {
+            "name": "nodata",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Sentinel nodata value masked alongside `NaN`/`Inf`."
+          },
+          {
+            "name": "out_shape",
+            "type": "tuple[int, int]",
+            "default": "(256, 512)",
+            "desc": "Output projected raster resolution `(out_rows, out_cols)`."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global raster opacity in `[0, 1]`."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy, attach a colorbar (or place at the specified side string)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_imshow(data)\nfig.save(\"geo_imshow.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-geo_mesh",
+        "symbol": "ax.geo_mesh",
+        "name": "geo_mesh",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_mesh(cell_vertices, values=None, mesh_type=None, triangles=None, nest=False, ordering=None, ra, ...)",
+        "full_signature": "ax.geo_mesh(cell_vertices, values=None, mesh_type=None, triangles=None, nest=False, ordering=None, rasterize=True, out_shape=(256, 512), boundary_step=2, nodata=None, cmap=None, vmin=None, vmax=None, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "desc": "Render an unstructured spherical polygon or cell mesh on geographic axes.",
+        "full_desc": "Render an unstructured spherical polygon or cell mesh on geographic axes.\n\nSupports MPAS/Voronoi polygonal meshes, ICON/triangular meshes (per-face or\nper-vertex values), H3 hexagonal grids, and HEALPix maps in pure Rust with\nautomatic antimeridian splitting, orthographic horizon clipping, and\ndegenerate-cell filtering across SVG, PDF, PNG, and WGPU backends.",
+        "params": [
+          {
+            "name": "cell_vertices",
+            "type": "Any",
+            "default": "",
+            "desc": "Unstructured cell geometry in any of these formats: - Ragged sequence of cell polygon rings `[[(lon, lat), ...], ...]` (MPAS/Voronoi pentagons/hexagons, H3 hexagons, arbitrary polygons). - 3D array of shape `(n_cells, max_verts, 2)` (NaN-padded or fixed-N, e.g. `(N, 3, 2)` ICON triangles or `(N, 6, 2)` H3 hexagons). - Flat CSR 3-tuple `(lons, lats, cell_offsets)` for zero-overhead meshes. - Triangular mesh tuple `(lons, lats, triangles)` (or pass `triangles=` with `cell_vertices=(lons, lats)`) for `mesh_type=\"tri_mesh\"` / `\"icon\"`. - 1D HEALPix pixel array when `mesh_type=\"healpix\"` and `values` is None. - Sequence of H3 index strings when `mesh_type=\"h3_hex\"` (requires `h3`)."
+          },
+          {
+            "name": "values",
+            "type": "Any",
+            "default": "None",
+            "desc": "Per-cell scalar values (or per-vertex values for triangular meshes). Non-finite (`NaN`) cells are skipped cleanly."
+          },
+          {
+            "name": "mesh_type",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional explicit mesh family hint."
+          },
+          {
+            "name": "triangles",
+            "type": "Any",
+            "default": "None",
+            "desc": "Triangle vertex indices when passing `cell_vertices=(lons, lats)`."
+          },
+          {
+            "name": "nest",
+            "type": "bool",
+            "default": "False",
+            "desc": "HEALPix NESTED ordering flag when `mesh_type=\"healpix\"`."
+          },
+          {
+            "name": "ordering",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit HEALPix ordering when `mesh_type=\"healpix\"`."
+          },
+          {
+            "name": "rasterize",
+            "type": "bool",
+            "default": "True",
+            "desc": "HEALPix rasterization mode when `mesh_type=\"healpix\"`."
+          },
+          {
+            "name": "out_shape",
+            "type": "tuple[int, int]",
+            "default": "(256, 512)",
+            "desc": "HEALPix output raster resolution when `mesh_type=\"healpix\"`."
+          },
+          {
+            "name": "boundary_step",
+            "type": "int",
+            "default": "2",
+            "desc": "HEALPix polygon edge subdivision when `rasterize=False`."
+          },
+          {
+            "name": "nodata",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Sentinel nodata value masked alongside `NaN`/`Inf`."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "None",
+            "desc": "Colormap applied to cell values."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Cell fill opacity in `[0, 1]`."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ec",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "linewidths",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Shorthand for linewidth in points."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy, attach a colorbar (or place at the specified side string)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_mesh(cell_vertices)\nfig.save(\"geo_mesh.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-geo_raster",
         "symbol": "ax.geo_raster",
         "name": "geo_raster",
@@ -38383,6 +38689,156 @@
         "returns": "Axes",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(proj=\"robin\")\nax.format(lonlim=(-20, 40), latlim=(30, 65))\ninset = ax.hawkeye((-20, 40, 30, 65), loc=\"lr\", width=0.25)\nax.set_title(\"Regional View with Hawkeye\")\nfig.savefig(\"hawkeye.png\")",
         "icon": "/generated/plot_types/inset_axes.svg"
+      },
+      {
+        "slug": "ax-healpix",
+        "symbol": "ax.healpix",
+        "name": "healpix",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.healpix(values, nest=False, ordering=None, rasterize=True, out_shape=(256, 512), boundary_step=2, ...)",
+        "full_signature": "ax.healpix(values, nest=False, ordering=None, rasterize=True, out_shape=(256, 512), boundary_step=2, nodata=None, cmap=None, vmin=None, vmax=None, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "desc": "Render a native pure-Rust HEALPix spherical pixel map (RING or NESTED ordering).",
+        "full_desc": "Render a native pure-Rust HEALPix spherical pixel map (RING or NESTED ordering).\n\nProjects a 1D HEALPix map of length `12 * nside**2` (power-of-two `nside`) onto\nany of Plotato's 51 built-in geographic projections using either fast direct pixel\nrasterization (`rasterize=True`) or exact spherical diamond polygon boundaries\n(`rasterize=False`).",
+        "params": [
+          {
+            "name": "values",
+            "type": "Any",
+            "default": "",
+            "desc": "HEALPix map values of length `12 * nside**2`."
+          },
+          {
+            "name": "nest",
+            "type": "bool",
+            "default": "False",
+            "desc": "If True, interpret pixel indices in NESTED ordering; otherwise RING ordering."
+          },
+          {
+            "name": "ordering",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit ordering name overriding `nest` when provided."
+          },
+          {
+            "name": "rasterize",
+            "type": "bool",
+            "default": "True",
+            "desc": "When True, rasterize directly via O(1) per-pixel inverse projection (fast even for high `nside`). When False, project each pixel's spherical diamond boundary."
+          },
+          {
+            "name": "out_shape",
+            "type": "tuple[int, int]",
+            "default": "(256, 512)",
+            "desc": "Output raster dimensions `(out_rows, out_cols)` when `rasterize=True`."
+          },
+          {
+            "name": "boundary_step",
+            "type": "int",
+            "default": "2",
+            "desc": "Subdivision segments per diamond edge when `rasterize=False`."
+          },
+          {
+            "name": "nodata",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Sentinel nodata value masked alongside `NaN`/`Inf`."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "None",
+            "desc": "Colormap applied to scalar pixel values."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "edgecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ec",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Stroke width in typographic points."
+          },
+          {
+            "name": "linewidths",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lw",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Shorthand for linewidth in points."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy, attach a colorbar (or place at the specified side string)."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.healpix(values)\nfig.save(\"healpix.svg\")",
+        "icon": ""
       },
       {
         "slug": "ax-heatmap",
@@ -42133,7 +42589,7 @@
         "kind": "method",
         "signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
         "full_signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
-        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
+        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nDraws a 2D pseudocolor mesh from grid cell boundaries and scalar values, returning a Mappable for colorbar attachment. Supports irregular coordinate grids, discrete level binning, and diverging or robust color limits.",
         "params": [
           {
@@ -42445,7 +42901,7 @@
         "kind": "method",
         "signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
         "full_signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
-        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
+        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders a 2D scalar field on a regular or rectilinear grid with automatic colormap and normalization inference. Supports ProPlot-style options such as diverging, robust, levels, and inline colorbar placement.",
         "params": [
           {
@@ -42757,8 +43213,8 @@
         "kind": "method",
         "signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
         "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, edgecolor=None, edgecolors=None, ec=None, linewidth=None, linewidths=None, lw=None, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
-        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.",
-        "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.\n\nThis method renders a 2D scalar field over regular or curvilinear grid coordinates. Use levels or diverging=True with colorbar='r' for discrete or zero-centered color scales.",
+        "desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.",
+        "full_desc": "Plot a 2D pseudocolor quadrilateral mesh on rectilinear or curvilinear 2D coordinates.\n\nSupports both 1D rectilinear edges/centers and 2D curvilinear coordinate arrays\n`(lon2d, lat2d)` such as rotated-pole CORDEX or tripolar ocean grids, with\nautomatic dateline-jump culling and degenerate-cell filtering on geographic axes.\n\nRenders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.",
         "params": [
           {
             "name": "*args",
@@ -54660,6 +55116,108 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).try_geo_scalebar(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-curvilinear_quadmesh",
+      "symbol": "AxesHandle::curvilinear_quadmesh",
+      "name": "curvilinear_quadmesh",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn curvilinear_quadmesh( &mut self, lon2d: impl AsRef<[f64]>, lat2d: impl AsRef<[f64]>, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn curvilinear_quadmesh( &mut self, lon2d: impl AsRef<[f64]>, lat2d: impl AsRef<[f64]>, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Plot a curvilinear 2D grid `(lon2d, lat2d, values)` (e.g., rotated-pole CORDEX or tripolar ocean grids) with automatic dateline-jump culling and degener...",
+      "full_desc": "Plot a curvilinear 2D grid `(lon2d, lat2d, values)` (e.g., rotated-pole CORDEX or tripolar ocean grids) with automatic dateline-jump culling and degenerate-cell filtering.  Accepts either `(nrows + 1) * (ncols + 1)` corner arrays or `nrows * ncols` cell-center arrays (extrapolated smoothly to corners). Returns the resolved `(vmin, vmax)` bounds.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).curvilinear_quadmesh(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_mesh",
+      "symbol": "AxesHandle::geo_mesh",
+      "name": "geo_mesh",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_mesh( &mut self, lons: Vec<f64>, lats: Vec<f64>, cell_offsets: Vec<usize>, values: Vec<f64>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn geo_mesh( &mut self, lons: Vec<f64>, lats: Vec<f64>, cell_offsets: Vec<usize>, values: Vec<f64>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Plot an unstructured spherical polygon/cell mesh (MPAS/Voronoi, ICON, H3, HEALPix cells) supplied in flat CSR layout `(lons, lats, cell_offsets, values)...",
+      "full_desc": "Plot an unstructured spherical polygon/cell mesh (MPAS/Voronoi, ICON, H3, HEALPix cells) supplied in flat CSR layout `(lons, lats, cell_offsets, values)`. Returns the resolved `(vmin, vmax)` bounds.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_mesh(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_mesh_rings",
+      "symbol": "AxesHandle::geo_mesh_rings",
+      "name": "geo_mesh_rings",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_mesh_rings( &mut self, cells: &[Vec<(f64, f64)>], values: impl AsRef<[f64]>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn geo_mesh_rings( &mut self, cells: &[Vec<(f64, f64)>], values: impl AsRef<[f64]>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Plot an unstructured spherical polygon/cell mesh from per-cell vertex rings `cells[i] = &[(lon_deg, lat_deg)]` and per-cell scalar `values`.",
+      "full_desc": "Plot an unstructured spherical polygon/cell mesh from per-cell vertex rings `cells[i] = &[(lon_deg, lat_deg)]` and per-cell scalar `values`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_mesh_rings(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_trimesh",
+      "symbol": "AxesHandle::geo_trimesh",
+      "name": "geo_trimesh",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_trimesh( &mut self, lons: impl AsRef<[f64]>, lats: impl AsRef<[f64]>, triangles: &[[u32; 3]], values: impl AsRef<[f64]>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn geo_trimesh( &mut self, lons: impl AsRef<[f64]>, lats: impl AsRef<[f64]>, triangles: &[[u32; 3]], values: impl AsRef<[f64]>, cfg: &GeoMeshConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Plot an unstructured triangular spherical mesh (e.g. ICON) with either per-face (`values.len() == triangles.len()`) or per-vertex (`values.len() == lons...",
+      "full_desc": "Plot an unstructured triangular spherical mesh (e.g. ICON) with either per-face (`values.len() == triangles.len()`) or per-vertex (`values.len() == lons.len()`) values.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_trimesh(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-healpix",
+      "symbol": "AxesHandle::healpix",
+      "name": "healpix",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn healpix( &mut self, values: impl AsRef<[f64]>, cfg: &HealpixConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn healpix( &mut self, values: impl AsRef<[f64]>, cfg: &HealpixConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Plot a native pure-Rust HEALPix spherical map (`values.len() == 12 * nside^2`, RING or NESTED) via fast direct inverse-projection rasterization (`cfg.ra...",
+      "full_desc": "Plot a native pure-Rust HEALPix spherical map (`values.len() == 12 * nside^2`, RING or NESTED) via fast direct inverse-projection rasterization (`cfg.rasterize = true`) or projected spherical diamond cells (`cfg.rasterize = false`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).healpix(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_imshow",
+      "symbol": "AxesHandle::geo_imshow",
+      "name": "geo_imshow",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_imshow( &mut self, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, extent: GeoRasterExtent, cfg: &GeoRasterConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn geo_imshow( &mut self, values: impl AsRef<[f64]>, nrows: usize, ncols: usize, extent: GeoRasterExtent, cfg: &GeoRasterConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Reproject and display a geographic raster onto this axes' projection (ergonomic alias for [`AxesHandle::geo_raster`]).",
+      "full_desc": "Reproject and display a geographic raster onto this axes' projection (ergonomic alias for [`AxesHandle::geo_raster`]).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_imshow(/* ... */);\nfig.save(\"output.svg\")?;",
       "icon": ""
     },
     {

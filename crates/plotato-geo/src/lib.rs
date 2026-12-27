@@ -12,6 +12,7 @@ pub mod geojson;
 pub mod globe;
 pub mod innerborders;
 pub mod lakes;
+pub mod mesh;
 pub mod projections;
 pub mod raster;
 pub mod wcs;
@@ -41,6 +42,13 @@ pub use globe::{
 };
 pub use innerborders::world_innerborders;
 pub use lakes::world_lakes;
+pub use mesh::{
+    HealpixOrder, ang2pix, ang2pix_nest, ang2pix_ring, centers_to_corners_2d, h3_hex_ring,
+    healpix_cell_polygons, nest2ring, npix_to_nside, nside_is_valid, nside_to_npix, pix_boundaries,
+    pix2ang, pix2ang_nest, pix2ang_ring, project_curvilinear_quad, project_spherical_cell,
+    projected_polygon_area, quad_is_valid_projected, rasterize_healpix_map, ring2nest,
+    tri_mesh_to_cells,
+};
 pub use projections::{
     GeoLabelSide, GeoLabelSides, GeoProjection, GeoTickLabel, format_geo_tick_label,
     geo_tick_labels, geo_tick_labels_with_options, geo_tick_priority, graticule_lines,

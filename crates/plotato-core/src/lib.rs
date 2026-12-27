@@ -69,8 +69,10 @@ pub use flow::{
     compute_curved_quiver, compute_sankey_layout, squarify_treemap,
 };
 pub use geo_plots::{
-    ChoroplethConfig, GeoRasterConfig, apply_choropleth, apply_country_choropleth,
-    apply_geo_raster, apply_geo_rgba_raster, apply_geojson_choropleth,
+    ChoroplethConfig, GeoMeshConfig, GeoRasterConfig, HealpixConfig, apply_choropleth,
+    apply_country_choropleth, apply_curvilinear_quadmesh, apply_geo_mesh, apply_geo_mesh_rings,
+    apply_geo_raster, apply_geo_rgba_raster, apply_geo_trimesh, apply_geojson_choropleth,
+    apply_healpix,
 };
 pub use label_placement::{
     LabelPlacementConfig, LabelPlacementInput, PlacedLabel, apply_adjust_text,
@@ -82,16 +84,20 @@ pub use patch::{
     json_patch_candidate_with_entry_ids, parse_json_pointer,
 };
 pub use plotato_geo::{
-    CyclicGridBand, GeoRasterExtent, InputCrs, QuadLonStrip, RasterInterp, ReprojectedRaster,
-    ReprojectedRgbaRaster, add_cyclic_1d, add_cyclic_2d, antimeridian_crossing_lat,
-    detect_enclosed_pole, is_open_cyclic_lon, normalize_lon_180, normalize_lon_360,
-    normalize_lon_relative, prepare_geo_grid_1d, prepare_geo_quadmesh_strips,
-    prepare_polygon_for_projection, projection_has_meridian_cut, reproject_rgba_raster,
+    CyclicGridBand, GeoRasterExtent, HealpixOrder, InputCrs, QuadLonStrip, RasterInterp,
+    ReprojectedRaster, ReprojectedRgbaRaster, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest,
+    ang2pix_ring, antimeridian_crossing_lat, centers_to_corners_2d, detect_enclosed_pole,
+    h3_hex_ring, healpix_cell_polygons, is_open_cyclic_lon, nest2ring, normalize_lon_180,
+    normalize_lon_360, normalize_lon_relative, npix_to_nside, nside_is_valid, nside_to_npix,
+    pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring, prepare_geo_grid_1d,
+    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_curvilinear_quad,
+    project_spherical_cell, projected_polygon_area, projection_has_meridian_cut,
+    quad_is_valid_projected, rasterize_healpix_map, reproject_rgba_raster,
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
-    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
-    spherical_point_in_polygon, split_polygon_antimeridian, split_polygon_geodesic,
-    split_polyline_antimeridian, split_polyline_geodesic, strip_artificial_pole_cut,
-    try_extract_rectilinear_1d,
+    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, ring2nest,
+    source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
+    split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic,
+    strip_artificial_pole_cut, tri_mesh_to_cells, try_extract_rectilinear_1d,
 };
 pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
