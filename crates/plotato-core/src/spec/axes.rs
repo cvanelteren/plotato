@@ -1,5 +1,6 @@
 use super::*;
 
+/// Coordinate system and projection mode for a single [`AxesSpec`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AxesProjection {
     Cartesian2D,
@@ -117,21 +118,37 @@ pub enum BasemapPreset {
 /// Resolved palette and feature toggles for a [`BasemapPreset`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BasemapStyle {
+    /// Whether to fill continent and island land polygons.
     pub land: bool,
+    /// Fill color applied to land polygons.
     pub land_color: Color,
+    /// Whether to fill ocean background regions.
     pub ocean: bool,
+    /// Fill color applied to ocean regions.
     pub ocean_color: Color,
+    /// Whether to stroke Natural Earth coastlines.
     pub coastlines: bool,
+    /// Stroke color for coastlines.
     pub coastlines_color: Color,
+    /// Whether to stroke international country borders.
     pub borders: bool,
+    /// Stroke color for international borders.
     pub borders_color: Color,
+    /// Whether to draw major inland lakes.
     pub lakes: bool,
+    /// Fill color for inland lakes.
     pub lakes_color: Color,
+    /// Whether to stroke major river networks.
     pub rivers: bool,
+    /// Stroke color for rivers.
     pub rivers_color: Color,
+    /// Whether to display primary latitude/longitude graticule lines.
     pub gridlines: bool,
+    /// Stroke color for graticules and gridlines.
     pub gridlines_color: Color,
+    /// Whether to display minor graticule subdivisions.
     pub minor_gridlines: bool,
+    /// Contrast stroke color applied to the map frame and tick labels.
     pub frame_color: Color,
 }
 
@@ -403,24 +420,34 @@ pub(super) fn default_r_label_pos_deg() -> f64 {
 /// preserving 100% backward compatibility with the unit `AxesProjection::Polar` variant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PolarConfig {
+    /// Angular offset of zero azimuth in degrees (`0.0` = East, `90.0` = North).
     #[serde(default)]
     pub theta0_deg: f64,
+    /// Angular sweep direction (`1.0` for counter-clockwise, `-1.0` for clockwise).
     #[serde(default = "default_theta_dir")]
     pub theta_dir: f64,
+    /// Optional angular sector limits `(theta_min_deg, theta_max_deg)` in degrees.
     #[serde(default)]
     pub thetalim: Option<(f64, f64)>,
+    /// Optional radial origin offset `r0` placed at the polar center.
     #[serde(default)]
     pub r0: Option<f64>,
+    /// Azimuth angle in degrees where radial tick labels are positioned.
     #[serde(default = "default_r_label_pos_deg")]
     pub r_label_pos_deg: f64,
+    /// Whether to draw the outer circular boundary border of the polar plot.
     #[serde(default = "default_true_flag")]
     pub show_r_border: bool,
+    /// Whether to apply a logarithmic scale to the radial coordinate.
     #[serde(default)]
     pub r_scale_log: bool,
+    /// Optional uniform angular grid spacing in degrees.
     #[serde(default)]
     pub theta_step_deg: Option<f64>,
+    /// Optional label describing the angular (theta) coordinate.
     #[serde(default)]
     pub theta_label: Option<String>,
+    /// Optional label describing the radial (`r`) coordinate.
     #[serde(default)]
     pub r_label: Option<String>,
 }
@@ -442,6 +469,7 @@ impl Default for PolarConfig {
     }
 }
 
+/// Layering policy controlling whether gridlines draw below or above data and patches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AxisBelow {
@@ -455,6 +483,7 @@ pub enum AxisBelow {
 }
 
 impl AxisBelow {
+    /// Return `true` if this value equals the default [`AxisBelow::Below`].
     pub fn is_default(&self) -> bool {
         *self == Self::Below
     }
@@ -464,9 +493,12 @@ pub(super) fn is_true(v: &bool) -> bool {
     *v
 }
 
+/// Embedded inset or explicitly positioned child axes specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InsetSpec {
+    /// Normalized rectangle `[x, y, width, height]` within the host axes or figure.
     pub bounds_frac: [f64; 4],
+    /// When `true`, `bounds_frac` is interpreted in figure coordinates instead of host axes coordinates.
     #[serde(default, skip_serializing_if = "is_false")]
     pub bounds_in_figure: bool,
     /// Internal marker for the hidden full-canvas figure artist overlay (`fig.patches`/`fig.lines`).
@@ -476,14 +508,20 @@ pub struct InsetSpec {
     /// (exposed in public `Figure.axes`) from host-owned `ax.inset_axes(..., transform="figure")`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_positioned_axes: bool,
+    /// Whether to draw a zoom-region rectangle and connecting lines from the host axes to the inset.
     pub indicate_zoom: bool,
+    /// Stroke color for the zoom-indicator box and connector lines.
     pub indicator_color: Color,
+    /// Optional stroke width in points for the zoom-indicator outline.
     #[serde(default)]
     pub indicator_linewidth: Option<f64>,
+    /// Optional translucent fill color inside the highlighted host zoom box.
     #[serde(default)]
     pub indicator_facecolor: Option<Color>,
+    /// Whether to draw zoom-indicator connector lines with a dashed stroke.
     #[serde(default)]
     pub indicator_dashed: bool,
+    /// Embedded axes specification rendered inside the inset bounds.
     pub axes: Box<AxesSpec>,
 }
 
@@ -495,9 +533,12 @@ pub(super) fn default_external_alpha() -> f32 {
 /// Cartopy, Astropy WCSAxes, or Seaborn figures passed into the native GPU viewer).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExternalImageOverlay {
+    /// Base64-encoded PNG image payload composited over the axes area.
     pub png_base64: String,
+    /// When `true`, align the overlay to the outer axes bounding box rather than the inner plot box.
     #[serde(default)]
     pub box_outer: bool,
+    /// Composite opacity for the overlay image in `[0.0, 1.0]`.
     #[serde(default = "default_external_alpha")]
     pub alpha: f32,
 }
@@ -505,9 +546,12 @@ pub struct ExternalImageOverlay {
 /// Explicit offset position for a single axes spine (e.g., `('axes', 1.2)` or `('outward', 20.0)`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SpineOffset {
+    /// Which cardinal spine (`Top`, `Bottom`, `Left`, or `Right`) is repositioned.
     pub side: Side,
+    /// Optional normalized axes-fraction position along the perpendicular dimension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axes_frac: Option<f64>,
+    /// Optional outward displacement away from the plot box in typographic points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outward_pt: Option<f64>,
 }
@@ -520,27 +564,42 @@ pub enum TwinKind {
     TwinY,
 }
 
+/// Declarative specification for a single plot axes, its data series, annotations, and sub-axes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesSpec {
+    /// Unique numeric identifier for this axes within its parent [`FigureSpec`].
     pub id: usize,
+    /// Grid row/column slot and span occupied by this axes.
     pub cell: GridCell,
+    /// Coordinate projection (Cartesian 2D, 3D, Polar, Geo, Globe3D, WCS, or Taylor).
     pub projection: AxesProjection,
+    /// Visual styling, limits, scales, ticks, labels, and chrome configuration.
     pub config: AxesConfig,
+    /// Ordered list of plotted data series rendered inside this axes.
     pub series: Vec<SeriesSpec>,
+    /// Text annotations anchored in data or axes-fraction coordinates.
     pub annotations: Vec<AnnotationSpec>,
+    /// Marginal panel axes docked alongside this axes' edges.
     pub panels: Vec<PanelSpec>,
+    /// Optional primary twin axes sharing this axes' x-axis with an independent y-axis.
     #[serde(default)]
     pub twin_x: Option<Box<AxesSpec>>,
+    /// Optional primary twin axes sharing this axes' y-axis with an independent x-axis.
     #[serde(default)]
     pub twin_y: Option<Box<AxesSpec>>,
+    /// Additional parasite twin axes beyond the primary `twin_x` / `twin_y` pair.
     #[serde(default)]
     pub extra_twins: Vec<AxesSpec>,
+    /// Twin orientation metadata when this axes is stored inside `extra_twins`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin_kind: Option<TwinKind>,
+    /// Reference lines, spans, arrows, and geometric patches drawn on this axes.
     #[serde(default)]
     pub patches: Vec<PatchSpec>,
+    /// Embedded zoom insets and explicitly positioned sub-axes owned by this axes.
     #[serde(default)]
     pub insets: Vec<InsetSpec>,
+    /// Optional external pre-rendered PNG overlay composited onto this axes slot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_image: Option<ExternalImageOverlay>,
     /// Optional per-axes x-axis sharing group ID (assigned e.g. by patchwork composition to
@@ -554,6 +613,7 @@ pub struct AxesSpec {
 }
 
 impl AxesSpec {
+    /// Construct a new Cartesian 2D [`AxesSpec`] with the given `id` and grid `cell`.
     pub fn new(id: usize, cell: GridCell) -> Self {
         Self {
             id,
@@ -575,16 +635,19 @@ impl AxesSpec {
         }
     }
 
+    /// Return the next color in this axes' active color cycle (or the theme fallback cycle).
     pub fn next_cycle_color(&self, theme: &Theme) -> Color {
         let cycle = self.config.cycle.as_ref().unwrap_or(&theme.cycle);
         cycle.color_at(self.series.len())
     }
 
+    /// Append a fully constructed [`SeriesSpec`] to this axes.
     pub fn add_series(&mut self, series: SeriesSpec) -> &mut Self {
         self.series.push(series);
         self
     }
 
+    /// Append a themed 2D line series using the next cycle color.
     pub fn add_line(
         &mut self,
         x: Vec<f64>,
@@ -618,6 +681,7 @@ impl AxesSpec {
         self
     }
 
+    /// Append a themed 2D scatter series using the next cycle color.
     pub fn add_scatter(
         &mut self,
         x: Vec<f64>,
@@ -649,6 +713,7 @@ impl AxesSpec {
         self
     }
 
+    /// Append a themed vertical bar series using the next cycle color.
     pub fn add_bar(
         &mut self,
         positions: Vec<f64>,
@@ -677,6 +742,7 @@ impl AxesSpec {
         self
     }
 
+    /// Append a themed histogram series with `bins` equal-width bins.
     pub fn add_histogram(
         &mut self,
         values: Vec<f64>,
@@ -703,6 +769,7 @@ impl AxesSpec {
         self
     }
 
+    /// Append a themed shaded region between `y1` and `y2` along `x`.
     pub fn add_fill_between(
         &mut self,
         x: Vec<f64>,
@@ -728,16 +795,19 @@ impl AxesSpec {
         self
     }
 
+    /// Append a text [`AnnotationSpec`] to this axes.
     pub fn add_annotation(&mut self, annotation: AnnotationSpec) -> &mut Self {
         self.annotations.push(annotation);
         self
     }
 
+    /// Append a geometric or reference [`PatchSpec`] to this axes.
     pub fn add_patch(&mut self, patch: PatchSpec) -> &mut Self {
         self.patches.push(patch);
         self
     }
 
+    /// Append a backend-agnostic 2D [`crate::display_list::DisplayList`] layer to this axes.
     pub fn add_display_list(
         &mut self,
         display_list: crate::display_list::DisplayList,
@@ -754,6 +824,7 @@ impl AxesSpec {
         self
     }
 
+    /// Collect automatic [`LegendEntry`] items from all labeled series, patches, twins, and insets.
     pub fn auto_legend_entries(&self) -> Vec<LegendEntry> {
         let id = self.id;
         let stamp = |mut e: LegendEntry, key: String| {
@@ -789,26 +860,31 @@ impl AxesSpec {
         out
     }
 
+    /// Set the centered title displayed above this axes.
     pub fn set_title(&mut self, title: impl Into<String>) -> &mut Self {
         self.config.title = Some(title.into());
         self
     }
 
+    /// Set the x-axis label text.
     pub fn set_xlabel(&mut self, xlabel: impl Into<String>) -> &mut Self {
         self.config.xlabel = Some(xlabel.into());
         self
     }
 
+    /// Set the y-axis label text.
     pub fn set_ylabel(&mut self, ylabel: impl Into<String>) -> &mut Self {
         self.config.ylabel = Some(ylabel.into());
         self
     }
 
+    /// Set explicit horizontal data limits `(min, max)`.
     pub fn set_xlim(&mut self, min: f64, max: f64) -> &mut Self {
         self.config.xlim = Some((min, max));
         self
     }
 
+    /// Set explicit vertical data limits `(min, max)`.
     pub fn set_ylim(&mut self, min: f64, max: f64) -> &mut Self {
         self.config.ylim = Some((min, max));
         self
@@ -827,6 +903,7 @@ impl AxesSpec {
         self
     }
 
+    /// Validate cell spans, axis limits, scales, series payloads, panels, twins, and insets.
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.cell.rowspan == 0 || self.cell.colspan == 0 {
             return Err(CoreError::InvalidSpec(format!(
@@ -989,11 +1066,16 @@ impl AxesSpec {
     }
 }
 
+/// Secondary coordinate axis rendered on an opposite edge with explicit tick mapping.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecondaryAxisSpec {
+    /// Axes edge where the secondary axis spine and labels are drawn.
     pub side: Side,
+    /// Primary-axis data positions where secondary ticks are placed.
     pub tick_values: Vec<f64>,
+    /// Formatted labels rendered at each corresponding entry of `tick_values`.
     pub tick_labels: Vec<String>,
+    /// Optional axis label displayed alongside the secondary tick labels.
     pub label: Option<String>,
 }
 
@@ -1009,6 +1091,7 @@ pub enum TickLoc {
 }
 
 impl TickLoc {
+    /// Parse a tick location string (`"bottom"`, `"top"`, `"left"`, `"right"`, `"both"`, or `"neither"`).
     pub fn from_str_spec(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "bottom" | "b" => Some(Self::Bottom),
@@ -1075,79 +1158,129 @@ impl std::str::FromStr for ScaleKind {
     }
 }
 
+/// Complete per-axes formatting, scale, limit, tick, grid, spine, and title configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesConfig {
+    /// Primary axes title string.
     pub title: Option<String>,
+    /// Horizontal alignment of the primary axes title (`Left`, `Center`, or `Right`).
     pub title_align: TextAlign,
+    /// Outer left-aligned title above the axes top spine.
     #[serde(default)]
     pub ltitle: Option<String>,
+    /// Outer right-aligned title above the axes top spine.
     #[serde(default)]
     pub rtitle: Option<String>,
+    /// Inner upper-left corner title inside the plot box.
     #[serde(default)]
     pub ultitle: Option<String>,
+    /// Inner upper-center title inside the plot box.
     #[serde(default)]
     pub uctitle: Option<String>,
+    /// Inner upper-right corner title inside the plot box.
     #[serde(default)]
     pub urtitle: Option<String>,
+    /// Inner lower-left corner title inside the plot box.
     #[serde(default)]
     pub lltitle: Option<String>,
+    /// Inner lower-center title inside the plot box.
     #[serde(default)]
     pub lctitle: Option<String>,
+    /// Inner lower-right corner title inside the plot box.
     #[serde(default)]
     pub lrtitle: Option<String>,
+    /// X-axis title label.
     pub xlabel: Option<String>,
+    /// Y-axis title label.
     pub ylabel: Option<String>,
+    /// Z-axis title label for 3D axes.
     pub zlabel: Option<String>,
+    /// Optional explicit x-axis data limits `(xmin, xmax)`.
     pub xlim: Option<(f64, f64)>,
+    /// Optional explicit y-axis data limits `(ymin, ymax)`.
     pub ylim: Option<(f64, f64)>,
+    /// Optional explicit z-axis data limits `(zmin, zmax)` for 3D axes.
     pub zlim: Option<(f64, f64)>,
+    /// Coordinate transform scale for the x-axis.
     pub xscale: ScaleKind,
+    /// Coordinate transform scale for the y-axis.
     pub yscale: ScaleKind,
+    /// Coordinate transform scale for the z-axis in 3D plots.
     pub zscale: ScaleKind,
+    /// Whether to invert the x-axis direction (high values on the left).
     pub invert_x: bool,
+    /// Whether to invert the y-axis direction (high values at the bottom).
     pub invert_y: bool,
     /// Optional fixed data aspect (`dy / dx` pixel ratio, e.g. `Some(1.0)` for equal aspect).
     pub aspect: Option<f64>,
+    /// Override visibility of vertical major gridlines (`None` inherits theme).
     pub grid_x: Option<bool>,
+    /// Override visibility of horizontal major gridlines (`None` inherits theme).
     pub grid_y: Option<bool>,
+    /// Override visibility of x-axis minor tick marks.
     pub minor_ticks_x: Option<bool>,
+    /// Override visibility of y-axis minor tick marks.
     pub minor_ticks_y: Option<bool>,
+    /// Per-edge spine visibility override (`None` inherits theme).
     pub spines: Option<SpineVisibility>,
+    /// Explicit major x-axis tick positions in data coordinates.
     pub xticks: Option<Vec<f64>>,
+    /// Explicit major y-axis tick positions in data coordinates.
     pub yticks: Option<Vec<f64>>,
+    /// Explicit custom x-axis tick label strings matching `xticks`.
     pub xticklabels: Option<Vec<String>>,
+    /// Explicit custom y-axis tick label strings matching `yticks`.
     pub yticklabels: Option<Vec<String>>,
+    /// Counter-clockwise rotation angle in degrees for x-axis tick labels.
     pub tick_rotation_x: f64,
+    /// Optional axes plot-box background fill color overriding the theme.
     pub facecolor: Option<Color>,
+    /// Optional fractional horizontal data padding added when auto-scaling `xlim`.
     pub margin_x: Option<f64>,
+    /// Optional fractional vertical data padding added when auto-scaling `ylim`.
     pub margin_y: Option<f64>,
+    /// Optional per-axes color cycle overriding the figure theme cycle.
     pub cycle: Option<ColorCycle>,
+    /// Default scalar color normalization shared by colormapped series on this axes.
     #[serde(default)]
     pub color_norm: ColorNorm,
+    /// Secondary coordinate axes rendered on opposite edges.
     #[serde(default)]
     pub secondary_axes: Vec<SecondaryAxisSpec>,
+    /// Default hatch pattern for filled patches on this axes.
     #[serde(default)]
     pub hatch: HatchPattern,
+    /// Override visibility of vertical minor gridlines.
     #[serde(default)]
     pub grid_minor_x: Option<bool>,
+    /// Override visibility of horizontal minor gridlines.
     #[serde(default)]
     pub grid_minor_y: Option<bool>,
+    /// Counter-clockwise rotation angle in degrees for y-axis tick labels.
     #[serde(default)]
     pub tick_rotation_y: f64,
+    /// Legacy single-side override for x-axis ticks (`Top` or `Bottom`).
     #[serde(default)]
     pub x_tick_loc: Option<Side>,
+    /// Legacy single-side override for y-axis ticks (`Left` or `Right`).
     #[serde(default)]
     pub y_tick_loc: Option<Side>,
+    /// Sides where x-axis tick marks are drawn (`Bottom`, `Top`, `Both`, or `Neither`).
     #[serde(default)]
     pub xtick_loc: Option<TickLoc>,
+    /// Sides where y-axis tick marks are drawn (`Left`, `Right`, `Both`, or `Neither`).
     #[serde(default)]
     pub ytick_loc: Option<TickLoc>,
+    /// Sides where x-axis tick labels are drawn.
     #[serde(default)]
     pub xtick_label_loc: Option<TickLoc>,
+    /// Sides where y-axis tick labels are drawn.
     #[serde(default)]
     pub ytick_label_loc: Option<TickLoc>,
+    /// Direction of x-axis tick marks (`In`, `Out`, or `InOut`).
     #[serde(default)]
     pub tick_dir_x: Option<TickDirection>,
+    /// Direction of y-axis tick marks (`In`, `Out`, or `InOut`).
     #[serde(default)]
     pub tick_dir_y: Option<TickDirection>,
     /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn X spine line & X ticks
@@ -1158,76 +1291,112 @@ pub struct AxesConfig {
     /// without altering data `ylim`.
     #[serde(default, alias = "y_spine_bounds")]
     pub y_bounds: Option<(f64, f64)>,
+    /// Optional x-axis spine placement specifier (e.g. `"bottom"`, `"top"`, `"zero"`, `"center"`).
     #[serde(default)]
     pub x_spine_loc: Option<String>,
+    /// Optional y-axis spine placement specifier (e.g. `"left"`, `"right"`, `"zero"`, `"center"`).
     #[serde(default)]
     pub y_spine_loc: Option<String>,
+    /// Optional x-axis label font size in points.
     #[serde(default)]
     pub xlabel_size: Option<f64>,
+    /// Optional y-axis label font size in points.
     #[serde(default)]
     pub ylabel_size: Option<f64>,
+    /// Optional x-axis label ink color.
     #[serde(default)]
     pub xlabel_color: Option<Color>,
+    /// Optional y-axis label ink color.
     #[serde(default)]
     pub ylabel_color: Option<Color>,
+    /// Optional normalized position along the x-axis `[0.0, 1.0]` for `xlabel`.
     #[serde(default)]
     pub xlabel_pos: Option<f64>,
+    /// Optional normalized position along the y-axis `[0.0, 1.0]` for `ylabel`.
     #[serde(default)]
     pub ylabel_pos: Option<f64>,
+    /// Optional counter-clockwise rotation angle in degrees for `xlabel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xlabel_rotation: Option<f64>,
+    /// Optional counter-clockwise rotation angle in degrees for `ylabel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ylabel_rotation: Option<f64>,
+    /// Unified color override applied to x-axis spine, ticks, tick labels, and label.
     #[serde(default)]
     pub x_color: Option<Color>,
+    /// Unified color override applied to y-axis spine, ticks, tick labels, and label.
     #[serde(default)]
     pub y_color: Option<Color>,
+    /// Optional x-axis tick label font size in points.
     #[serde(default)]
     pub tick_label_size_x: Option<f64>,
+    /// Optional y-axis tick label font size in points.
     #[serde(default)]
     pub tick_label_size_y: Option<f64>,
+    /// Optional x-axis tick label font weight.
     #[serde(default)]
     pub tick_label_weight_x: Option<FontWeight>,
+    /// Optional y-axis tick label font weight.
     #[serde(default)]
     pub tick_label_weight_y: Option<FontWeight>,
+    /// Per-axes subplot label string overriding the figure-level `abc` sequence.
     #[serde(default)]
     pub abc_override: Option<String>,
+    /// Per-axes placement override for the subplot `abc` label.
     #[serde(default)]
     pub abc_loc_override: Option<AbcLocation>,
+    /// Polar-coordinate settings used when `projection` is [`AxesProjection::Polar`].
     #[serde(default)]
     pub polar: PolarConfig,
+    /// Declarative major tick locator strategy for the x-axis.
     #[serde(default)]
     pub x_locator: Option<LocatorSpec>,
+    /// Declarative major tick locator strategy for the y-axis.
     #[serde(default)]
     pub y_locator: Option<LocatorSpec>,
+    /// Declarative tick label formatter for the x-axis.
     #[serde(default)]
     pub x_formatter: Option<FormatterSpec>,
+    /// Declarative tick label formatter for the y-axis.
     #[serde(default)]
     pub y_formatter: Option<FormatterSpec>,
+    /// Optional major x-axis tick length in points.
     #[serde(default)]
     pub xtick_len_pt: Option<f64>,
+    /// Optional major y-axis tick length in points.
     #[serde(default)]
     pub ytick_len_pt: Option<f64>,
+    /// Optional minor x-axis tick length in points.
     #[serde(default)]
     pub xtick_minor_len_pt: Option<f64>,
+    /// Optional minor y-axis tick length in points.
     #[serde(default)]
     pub ytick_minor_len_pt: Option<f64>,
+    /// Optional x-axis tick stroke width in points.
     #[serde(default)]
     pub xtick_width_pt: Option<f64>,
+    /// Optional y-axis tick stroke width in points.
     #[serde(default)]
     pub ytick_width_pt: Option<f64>,
+    /// Optional vertical padding between the top spine and axes title in points.
     #[serde(default)]
     pub title_pad_pt: Option<f64>,
+    /// Whether to place the primary title above the axes top spine (default `true`).
     #[serde(default = "default_true_flag")]
     pub title_above: bool,
+    /// Whether to draw a high-contrast halo border around inner axes titles.
     #[serde(default)]
     pub title_border: bool,
+    /// Whether to draw a translucent background box behind inner axes titles.
     #[serde(default)]
     pub title_bbox: bool,
+    /// Whether to draw a high-contrast halo border around inner `abc` subplot labels.
     #[serde(default)]
     pub abc_border: bool,
+    /// Whether to draw a translucent background box behind inner `abc` subplot labels.
     #[serde(default)]
     pub abc_bbox: bool,
+    /// Explicit per-side spine offset displacements (axes fraction or outward points).
     #[serde(default)]
     pub spine_offsets: Vec<SpineOffset>,
     /// When `true` and one axis has explicit limits while the other is auto, compute auto bounds
@@ -1237,68 +1406,100 @@ pub struct AxesConfig {
     /// Optional per-axes gridline / graticule color override (set e.g. by [`BasemapPreset`]).
     #[serde(default)]
     pub grid_color: Option<Color>,
+    /// Optional gridline dash style shared across both axes.
     #[serde(default)]
     pub grid_linestyle: Option<LineStyle>,
+    /// Optional gridline stroke width in points shared across both axes.
     #[serde(default)]
     pub grid_linewidth: Option<f64>,
+    /// Optional gridline opacity in `[0.0, 1.0]` shared across both axes.
     #[serde(default)]
     pub grid_alpha: Option<f64>,
+    /// Optional font weight override for the axes title.
     #[serde(default)]
     pub title_weight: Option<FontWeight>,
+    /// Optional ink color override for the axes title.
     #[serde(default)]
     pub title_color: Option<Color>,
+    /// Optional padding in points between x-axis tick labels and `xlabel`.
     #[serde(default)]
     pub label_pad_x: Option<f64>,
+    /// Optional padding in points between y-axis tick labels and `ylabel`.
     #[serde(default)]
     pub label_pad_y: Option<f64>,
+    /// Optional font size in points for this axes' `abc` subplot label.
     #[serde(default)]
     pub abc_size: Option<f64>,
+    /// Optional ink color for this axes' `abc` subplot label.
     #[serde(default)]
     pub abc_color: Option<Color>,
+    /// Optional uniform stroke width in points for all four spines.
     #[serde(default)]
     pub spine_linewidth: Option<f64>,
+    /// Optional stroke width override in points for the bottom spine.
     #[serde(default)]
     pub spine_lw_bottom: Option<f64>,
+    /// Optional stroke width override in points for the top spine.
     #[serde(default)]
     pub spine_lw_top: Option<f64>,
+    /// Optional stroke width override in points for the left spine.
     #[serde(default)]
     pub spine_lw_left: Option<f64>,
+    /// Optional stroke width override in points for the right spine.
     #[serde(default)]
     pub spine_lw_right: Option<f64>,
+    /// Optional dash style override for vertical (x-axis) gridlines.
     #[serde(default)]
     pub grid_linestyle_x: Option<LineStyle>,
+    /// Optional dash style override for horizontal (y-axis) gridlines.
     #[serde(default)]
     pub grid_linestyle_y: Option<LineStyle>,
+    /// Optional stroke width override in points for vertical (x-axis) gridlines.
     #[serde(default)]
     pub grid_linewidth_x: Option<f64>,
+    /// Optional stroke width override in points for horizontal (y-axis) gridlines.
     #[serde(default)]
     pub grid_linewidth_y: Option<f64>,
+    /// Optional opacity override in `[0.0, 1.0]` for vertical (x-axis) gridlines.
     #[serde(default)]
     pub grid_alpha_x: Option<f64>,
+    /// Optional opacity override in `[0.0, 1.0]` for horizontal (y-axis) gridlines.
     #[serde(default)]
     pub grid_alpha_y: Option<f64>,
+    /// Optional color override for vertical (x-axis) gridlines.
     #[serde(default)]
     pub grid_color_x: Option<Color>,
+    /// Optional color override for horizontal (y-axis) gridlines.
     #[serde(default)]
     pub grid_color_y: Option<Color>,
+    /// Optional stroke color override for the bottom spine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spine_color_bottom: Option<Color>,
+    /// Optional stroke color override for the top spine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spine_color_top: Option<Color>,
+    /// Optional stroke color override for the left spine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spine_color_left: Option<Color>,
+    /// Optional stroke color override for the right spine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spine_color_right: Option<Color>,
+    /// Optional stroke color override for major x-axis ticks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_color_x: Option<Color>,
+    /// Optional stroke color override for major y-axis ticks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_color_y: Option<Color>,
+    /// Optional stroke color override for minor x-axis ticks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_minor_color_x: Option<Color>,
+    /// Optional stroke color override for minor y-axis ticks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_minor_color_y: Option<Color>,
+    /// Optional ink color override for x-axis tick labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_label_color_x: Option<Color>,
+    /// Optional ink color override for y-axis tick labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick_label_color_y: Option<Color>,
     /// Whether axis chrome (spines, ticks, tick labels, gridlines, xlabel/ylabel, and axes frame)

@@ -27,6 +27,17 @@ fn native_fallback_text_mode(mode: TextMode) -> TextMode {
 ///
 /// Pairs a [`Figure`] with a zero-allocation [`StreamRegistry`] and a cached [`LayoutResult`]
 /// so steady-state frames whose axis bounds have not changed skip `solve_layout` completely.
+///
+/// # Examples
+/// ```
+/// use plotato::StreamPlot;
+///
+/// let mut sp = StreamPlot::subplots(1, 1);
+/// let sid = sp.axes(0).stream_line(1024, Some(5.0)).unwrap();
+/// sp.push(sid, 0.0, 0.2).unwrap();
+/// sp.push(sid, 0.5, 0.9).unwrap();
+/// assert!(sp.render_svg().unwrap().starts_with("<svg"));
+/// ```
 #[derive(Debug, Clone)]
 pub struct StreamPlot {
     figure: Figure,
@@ -37,6 +48,19 @@ pub struct StreamPlot {
 
 impl StreamPlot {
     /// Wrap an existing [`Figure`] in a streaming telemetry controller.
+    ///
+    /// # Arguments
+    /// - `figure`: Initialized [`Figure`] whose axes will host streaming series.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{StreamPlot, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.suptitle("Sensor Feed");
+    /// let sp = StreamPlot::new(fig);
+    /// assert_eq!(sp.figure().spec().axes.len(), 1);
+    /// ```
     pub fn new(figure: Figure) -> Self {
         Self {
             figure,
@@ -46,18 +70,52 @@ impl StreamPlot {
         }
     }
 
-    /// Construct a new `nrows x ncols` streaming figure.
+    /// Construct a new `nrows x ncols` streaming telemetry figure.
+    ///
+    /// # Arguments
+    /// - `nrows`: Number of subplot rows (`>= 1`).
+    /// - `ncols`: Number of subplot columns (`>= 1`).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).xlabel("Time ($t$, s)").ylabel("Signal ($V$)").stream_line(2048, Some(10.0)).unwrap();
+    /// sp.push(sid, 0.0, 0.25).unwrap();
+    /// sp.push(sid, 0.5, 0.82).unwrap();
+    /// let svg = sp.render_svg().unwrap();
+    /// assert!(svg.starts_with("<svg"));
+    /// ```
     pub fn subplots(nrows: usize, ncols: usize) -> Self {
         Self::new(subplots(nrows, ncols))
     }
 
     /// Borrow the underlying [`Figure`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let sp = StreamPlot::subplots(1, 2);
+    /// let fig = sp.figure();
+    /// assert_eq!(fig.spec().axes.len(), 2);
+    /// ```
     #[inline]
     pub fn figure(&self) -> &Figure {
         &self.figure
     }
 
-    /// Mutably borrow the underlying [`Figure`] (invalidates cached layout).
+    /// Mutably borrow the underlying [`Figure`], invalidating the cached layout.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.figure_mut().suptitle("Live Telemetry");
+    /// assert_eq!(sp.figure().spec().suptitle.as_deref(), Some("Live Telemetry"));
+    /// ```
     #[inline]
     pub fn figure_mut(&mut self) -> &mut Figure {
         self.cached_layout = None;
@@ -65,30 +123,83 @@ impl StreamPlot {
     }
 
     /// Borrow the underlying [`StreamRegistry`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let _sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// assert!(!sp.registry().is_dirty());
+    /// ```
     #[inline]
     pub fn registry(&self) -> &StreamRegistry {
         &self.registry
     }
 
     /// Mutably borrow the underlying [`StreamRegistry`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// sp.registry_mut().push(sid, 0.0, 1.2).unwrap();
+    /// assert!(sp.registry().is_dirty());
+    /// ```
     #[inline]
     pub fn registry_mut(&mut self) -> &mut StreamRegistry {
         &mut self.registry
     }
 
-    /// Number of times `solve_layout` has executed across the lifetime of this controller.
+    /// Return how many times `solve_layout` has executed across the lifetime of this controller.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// assert_eq!(sp.layout_solve_count(), 0);
+    /// let _ = sp.render_svg().unwrap();
+    /// assert_eq!(sp.layout_solve_count(), 1);
+    /// ```
     #[inline]
     pub fn layout_solve_count(&self) -> u64 {
         self.layout_solves
     }
 
     /// Explicitly invalidate the cached layout (e.g. after external figure edits).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let _ = sp.render_svg().unwrap();
+    /// sp.invalidate_layout();
+    /// let _ = sp.render_svg().unwrap();
+    /// assert_eq!(sp.layout_solve_count(), 2);
+    /// ```
     #[inline]
     pub fn invalidate_layout(&mut self) {
         self.cached_layout = None;
     }
 
     /// Access subplot `idx` via a [`StreamAxesHandle`] supporting formatting and stream creation.
+    ///
+    /// # Arguments
+    /// - `idx`: Subplot selector (flat index `usize` or `(row, col)` tuple).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 2);
+    /// sp.axes(0).title("Channel A");
+    /// sp.axes(1).title("Channel B");
+    /// assert_eq!(sp.figure().spec().axes.len(), 2);
+    /// ```
     pub fn axes<I: AxesIndex>(&mut self, idx: I) -> StreamAxesHandle<'_> {
         let axes_id = idx
             .resolve(self.figure.spec())
@@ -100,6 +211,20 @@ impl StreamPlot {
     }
 
     /// Register a stream with explicit [`StreamConfig`] on `axes_id`.
+    ///
+    /// # Arguments
+    /// - `axes_id`: Target axes identifier within the underlying figure.
+    /// - `config`: Stream ring-buffer capacity, sliding window, autoscale, and downsampling settings.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{StreamConfig, StreamPlot};
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.add_stream(0, StreamConfig::single(1024, Some(10.0))).unwrap();
+    /// sp.push(sid, 0.0, 0.5).unwrap();
+    /// assert!(sp.registry().is_dirty());
+    /// ```
     pub fn add_stream(
         &mut self,
         axes_id: usize,
@@ -113,13 +238,43 @@ impl StreamPlot {
     }
 
     /// Push a single `(x, y)` sample to a single-channel stream.
+    ///
+    /// # Arguments
+    /// - `stream_id`: Stream handle returned by [`StreamPlot::add_stream`] or [`StreamAxesHandle::stream_line`].
+    /// - `x`: Horizontal sample coordinate (typically monotonically increasing time).
+    /// - `y`: Vertical sample measurement.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// sp.push(sid, 0.0, 1.25).unwrap();
+    /// sp.push(sid, 0.5, 1.62).unwrap();
+    /// ```
     #[inline]
     pub fn push(&mut self, stream_id: u64, x: f64, y: f64) -> Result<(), PlotatoError> {
         self.registry.push(stream_id, x, y)?;
         Ok(())
     }
 
-    /// Push one multi-channel sample `(x, ys)` to a registered stream.
+    /// Push one synchronized multi-channel sample `(x, ys)` to a registered stream.
+    ///
+    /// # Arguments
+    /// - `stream_id`: Multi-channel stream handle.
+    /// - `x`: Shared horizontal sample coordinate.
+    /// - `ys`: Slice of channel values matching the registered channel count.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_lines(512, Some(10.0), &["V_a", "V_b"]).unwrap();
+    /// sp.push_multi(sid, 0.0, &[1.2, -0.4]).unwrap();
+    /// sp.push_multi(sid, 0.5, &[1.5, -0.1]).unwrap();
+    /// ```
     #[inline]
     pub fn push_multi(&mut self, stream_id: u64, x: f64, ys: &[f64]) -> Result<(), PlotatoError> {
         self.registry.push_multi(stream_id, x, ys)?;
@@ -127,6 +282,21 @@ impl StreamPlot {
     }
 
     /// Push a batch of `(xs, ys)` samples to a single-channel stream with zero heap allocation.
+    ///
+    /// # Arguments
+    /// - `stream_id`: Single-channel stream handle.
+    /// - `xs`: Slice of horizontal coordinates.
+    /// - `ys`: Slice of vertical values matching `xs.len()`.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(1024, Some(10.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 0.2, 0.4], &[0.1, 0.7, 0.4]).unwrap();
+    /// assert!(sp.registry().is_dirty());
+    /// ```
     #[inline]
     pub fn push_batch(
         &mut self,
@@ -139,6 +309,22 @@ impl StreamPlot {
     }
 
     /// Push synchronized channel batches to a multi-channel stream with zero heap allocation.
+    ///
+    /// # Arguments
+    /// - `stream_id`: Multi-channel stream handle.
+    /// - `xs`: Shared slice of horizontal sample coordinates.
+    /// - `channels_ys`: Slice of per-channel vertical value slices, each matching `xs.len()`.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_lines(512, Some(10.0), &["Ch1", "Ch2"]).unwrap();
+    /// let ch1 = [0.2, 0.8, 0.5];
+    /// let ch2 = [-0.1, 0.3, 0.9];
+    /// sp.push_batch_multi(sid, &[0.0, 0.5, 1.0], &[&ch1, &ch2]).unwrap();
+    /// ```
     #[inline]
     pub fn push_batch_multi(
         &mut self,
@@ -150,7 +336,20 @@ impl StreamPlot {
         Ok(())
     }
 
-    /// Clear all buffered samples for `stream_id`.
+    /// Clear all buffered samples for `stream_id` and invalidate the cached layout.
+    ///
+    /// # Arguments
+    /// - `stream_id`: Identifier of the stream to clear.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(256, None).unwrap();
+    /// sp.push(sid, 0.0, 1.5).unwrap();
+    /// sp.clear_stream(sid).unwrap();
+    /// ```
     pub fn clear_stream(&mut self, stream_id: u64) -> Result<(), PlotatoError> {
         self.registry.clear_stream(stream_id)?;
         self.cached_layout = None;
@@ -160,6 +359,20 @@ impl StreamPlot {
     /// Sync all dirty streams into the underlying [`Figure`] in-place.
     ///
     /// Invalidates the cached layout only when at least one axes' bounds changed.
+    ///
+    /// # Arguments
+    /// - `target_points`: Optional per-channel downsampling budget (`None` uses stream config defaults).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.5, 1.4, 0.9]).unwrap();
+    /// let report = sp.sync(Some(256)).unwrap();
+    /// assert!(report.any_updated);
+    /// ```
     pub fn sync(
         &mut self,
         target_points: Option<usize>,
@@ -174,6 +387,20 @@ impl StreamPlot {
     }
 
     /// Sync all dirty streams and return a compact incremental [`StreamDeltaBatch`].
+    ///
+    /// # Arguments
+    /// - `target_points`: Optional per-channel downsampling budget (`None` uses stream config defaults).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// sp.push(sid, 0.0, 0.4).unwrap();
+    /// let deltas = sp.take_frame_deltas(None).unwrap();
+    /// assert!(!deltas.streams.is_empty());
+    /// ```
     pub fn take_frame_deltas(
         &mut self,
         target_points: Option<usize>,
@@ -188,6 +415,20 @@ impl StreamPlot {
     }
 
     /// Sync all dirty streams and serialize the incremental [`StreamDeltaBatch`] as JSON.
+    ///
+    /// # Arguments
+    /// - `target_points`: Optional per-channel downsampling budget (`None` uses stream config defaults).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(10.0)).unwrap();
+    /// sp.push(sid, 0.0, 0.4).unwrap();
+    /// let json = sp.take_frame_deltas_json(None).unwrap();
+    /// assert!(json.starts_with('{'));
+    /// ```
     pub fn take_frame_deltas_json(
         &mut self,
         target_points: Option<usize>,
@@ -221,11 +462,40 @@ impl StreamPlot {
     }
 
     /// Fast incremental RGBA8 frame render using the cached layout and direct CPU rasterizer.
+    ///
+    /// # Arguments
+    /// - `dpi`: Output resolution in dots per inch.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(256, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let img = sp.render_rgba(72.0).unwrap();
+    /// assert!(img.width > 0 && img.height > 0);
+    /// ```
     pub fn render_rgba(&mut self, dpi: f64) -> Result<RgbaImage, PlotatoError> {
         self.render_rgba_with_budget(dpi, None)
     }
 
     /// Fast incremental RGBA8 frame render with an explicit downsampling point budget.
+    ///
+    /// # Arguments
+    /// - `dpi`: Output resolution in dots per inch.
+    /// - `target_points`: Optional maximum rendered vertices per channel.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let img = sp.render_rgba_with_budget(72.0, Some(200)).unwrap();
+    /// assert!(img.width > 0);
+    /// ```
     pub fn render_rgba_with_budget(
         &mut self,
         dpi: f64,
@@ -244,11 +514,40 @@ impl StreamPlot {
     }
 
     /// Fast incremental PNG snapshot using the cached layout and direct CPU rasterizer.
+    ///
+    /// # Arguments
+    /// - `dpi`: Output resolution in dots per inch.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(256, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let png = sp.render_png(72.0).unwrap();
+    /// assert!(png.starts_with(b"\x89PNG"));
+    /// ```
     pub fn render_png(&mut self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
         self.render_png_with_budget(dpi, None)
     }
 
     /// Fast incremental PNG snapshot with an explicit downsampling point budget.
+    ///
+    /// # Arguments
+    /// - `dpi`: Output resolution in dots per inch.
+    /// - `target_points`: Optional maximum rendered vertices per channel.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let png = sp.render_png_with_budget(72.0, Some(200)).unwrap();
+    /// assert!(png.starts_with(b"\x89PNG"));
+    /// ```
     pub fn render_png_with_budget(
         &mut self,
         dpi: f64,
@@ -267,11 +566,36 @@ impl StreamPlot {
     }
 
     /// Fast incremental SVG snapshot reusing the cached layout when bounds are unchanged.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(256, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let svg = sp.render_svg().unwrap();
+    /// assert!(svg.starts_with("<svg"));
+    /// ```
     pub fn render_svg(&mut self) -> Result<String, PlotatoError> {
         self.render_svg_with_budget(None)
     }
 
     /// Fast incremental SVG snapshot with an explicit downsampling point budget.
+    ///
+    /// # Arguments
+    /// - `target_points`: Optional maximum rendered vertices per channel.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(512, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// let svg = sp.render_svg_with_budget(Some(200)).unwrap();
+    /// assert!(svg.starts_with("<svg"));
+    /// ```
     pub fn render_svg_with_budget(
         &mut self,
         target_points: Option<usize>,
@@ -288,6 +612,19 @@ impl StreamPlot {
     }
 
     /// Sync dirty streams and save the figure to `path` (inferring format from extension).
+    ///
+    /// # Arguments
+    /// - `path`: Destination file path ending in `.svg`, `.pdf`, `.png`, `.tiff`, `.html`, or `.typ`.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(256, Some(5.0)).unwrap();
+    /// sp.push_batch(sid, &[0.0, 1.0, 2.0], &[0.3, 0.9, 0.6]).unwrap();
+    /// sp.save("telemetry.svg").unwrap();
+    /// ```
     pub fn save(&mut self, path: impl AsRef<Path>) -> Result<(), PlotatoError> {
         let _ = self.sync(None)?;
         self.figure.save(path)
@@ -295,6 +632,22 @@ impl StreamPlot {
 }
 
 /// Subplot handle on a [`StreamPlot`] supporting formatting and registering streams.
+///
+/// Returned by [`StreamPlot::axes`] so callers can label, bound, and attach streaming
+/// telemetry lines to a specific subplot while keeping layout caching coherent.
+///
+/// # Examples
+/// ```
+/// use plotato::StreamPlot;
+///
+/// let mut sp = StreamPlot::subplots(1, 1);
+/// let sid = sp.axes(0)
+///     .title("Gyroscope Rate")
+///     .xlabel("Time ($t$, s)")
+///     .stream_line(1024, Some(10.0))
+///     .unwrap();
+/// assert!(sid > 0);
+/// ```
 pub struct StreamAxesHandle<'a> {
     plot: &'a mut StreamPlot,
     axes_id: usize,
@@ -302,12 +655,32 @@ pub struct StreamAxesHandle<'a> {
 
 impl<'a> StreamAxesHandle<'a> {
     /// Return the underlying axes ID.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 2);
+    /// let id0 = sp.axes(0).id();
+    /// let id1 = sp.axes(1).id();
+    /// assert_eq!((id0, id1), (0, 1));
+    /// ```
     #[inline]
     pub fn id(&self) -> usize {
         self.axes_id
     }
 
-    /// Borrow a standard [`AxesHandle`] for arbitrary Plotato formatting/plotting.
+    /// Borrow a standard [`AxesHandle`] for arbitrary Plotato formatting and plotting.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0).axes().axhline(0.0, Some("#64748b"), 0.8);
+    /// sp.axes(0).title("Baseline Telemetry");
+    /// assert_eq!(sp.figure().spec().axes.len(), 1);
+    /// ```
     pub fn axes(&mut self) -> AxesHandle<'_> {
         self.plot.cached_layout = None;
         AxesHandle {
@@ -317,48 +690,155 @@ impl<'a> StreamAxesHandle<'a> {
     }
 
     /// Set the subplot title.
+    ///
+    /// # Arguments
+    /// - `title`: Subplot title text displayed above the axes.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .title("Accelerometer Trace")
+    ///     .xlabel("Time ($t$, s)");
+    /// ```
     pub fn title(&mut self, title: impl Into<String>) -> &mut Self {
         self.axes().title(title);
         self
     }
 
-    /// Set the X-axis label.
+    /// Set the horizontal axis label.
+    ///
+    /// # Arguments
+    /// - `label`: X-axis label text (e.g. `"Time ($t$, s)"`).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .xlabel("Time ($t$, s)")
+    ///     .ylabel("Voltage ($V$, mV)");
+    /// ```
     pub fn xlabel(&mut self, label: impl Into<String>) -> &mut Self {
         self.axes().xlabel(label);
         self
     }
 
-    /// Set the Y-axis label.
+    /// Set the vertical axis label.
+    ///
+    /// # Arguments
+    /// - `label`: Y-axis label text (e.g. `"Amplitude ($y_t$)"`).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .ylabel("Amplitude ($y_t$)")
+    ///     .xlabel("Time ($t$, s)");
+    /// ```
     pub fn ylabel(&mut self, label: impl Into<String>) -> &mut Self {
         self.axes().ylabel(label);
         self
     }
 
-    /// Set explicit X-axis limits.
+    /// Set explicit horizontal axis limits.
+    ///
+    /// # Arguments
+    /// - `min`: Lower x-axis bound in data units.
+    /// - `max`: Upper x-axis bound in data units.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .xlim(0.0, 30.0)
+    ///     .xlabel("Time ($t$, s)");
+    /// ```
     pub fn xlim(&mut self, min: f64, max: f64) -> &mut Self {
         self.axes().xlim(min, max);
         self
     }
 
-    /// Set explicit Y-axis limits.
+    /// Set explicit vertical axis limits.
+    ///
+    /// # Arguments
+    /// - `min`: Lower y-axis bound in data units.
+    /// - `max`: Upper y-axis bound in data units.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .ylim(-2.5, 2.5)
+    ///     .ylabel("Signal ($V$)");
+    /// ```
     pub fn ylim(&mut self, min: f64, max: f64) -> &mut Self {
         self.axes().ylim(min, max);
         self
     }
 
-    /// Toggle major gridlines.
+    /// Toggle major gridline visibility on this streaming subplot.
+    ///
+    /// # Arguments
+    /// - `enabled`: `true` to show major gridlines, `false` to hide them.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .grid(true)
+    ///     .xlabel("Time ($t$, s)");
+    /// ```
     pub fn grid(&mut self, enabled: bool) -> &mut Self {
         self.axes().grid(enabled);
         self
     }
 
-    /// Attach a legend at `loc`.
+    /// Attach an automatic legend at the requested location.
+    ///
+    /// # Arguments
+    /// - `loc`: Placement [`LegendLocation`] for the legend.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{LegendLocation, StreamPlot};
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// sp.axes(0)
+    ///     .legend(LegendLocation::UpperRight)
+    ///     .grid(true);
+    /// ```
     pub fn legend(&mut self, loc: LegendLocation) -> &mut Self {
         self.axes().legend(loc);
         self
     }
 
-    /// Register a single-channel streaming line with fixed `capacity` and optional `window` width.
+    /// Register a single-channel streaming line with fixed ring-buffer capacity.
+    ///
+    /// # Arguments
+    /// - `capacity`: Maximum number of buffered samples retained in the ring buffer.
+    /// - `window`: Optional sliding x-axis window width in data units (`None` shows full retained history).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_line(2048, Some(10.0)).unwrap();
+    /// sp.push(sid, 0.0, 0.75).unwrap();
+    /// assert!(sp.registry().is_dirty());
+    /// ```
     pub fn stream_line(
         &mut self,
         capacity: usize,
@@ -369,11 +849,39 @@ impl<'a> StreamAxesHandle<'a> {
     }
 
     /// Register a stream using an explicit [`StreamConfig`].
+    ///
+    /// # Arguments
+    /// - `config`: Full [`StreamConfig`] describing capacity, windowing, downsampling, and styling.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{StreamConfig, StreamPlot};
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let cfg = StreamConfig::single(1024, Some(5.0));
+    /// let sid = sp.axes(0).stream_line_with(cfg).unwrap();
+    /// sp.push(sid, 0.0, 1.1).unwrap();
+    /// ```
     pub fn stream_line_with(&mut self, config: StreamConfig) -> Result<u64, PlotatoError> {
         self.plot.add_stream(self.axes_id, config)
     }
 
     /// Register a multi-channel streaming telemetry group with one channel per label.
+    ///
+    /// # Arguments
+    /// - `capacity`: Maximum number of buffered samples per channel.
+    /// - `window`: Optional sliding x-axis window width in data units.
+    /// - `labels`: Slice of legend labels defining the number and names of channels.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::StreamPlot;
+    ///
+    /// let mut sp = StreamPlot::subplots(1, 1);
+    /// let sid = sp.axes(0).stream_lines(1024, Some(10.0), &["Sensor X", "Sensor Y"]).unwrap();
+    /// sp.push_multi(sid, 0.0, &[0.4, -0.2]).unwrap();
+    /// assert!(sp.registry().is_dirty());
+    /// ```
     pub fn stream_lines(
         &mut self,
         capacity: usize,

@@ -155,10 +155,13 @@ impl InteractiveSpec {
 /// Dock placement and interactive chrome preferences shared across native and web renderers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InteractiveLayoutSpec {
+    /// Preferred edge where the interactive control dock is placed.
     #[serde(default)]
     pub dock: ControlDock,
+    /// Whether to display the interactive pan/zoom/reset toolbar.
     #[serde(default = "default_true")]
     pub show_toolbar: bool,
+    /// Whether to display live data coordinate readouts on pointer hover.
     #[serde(default = "default_true")]
     pub hover_inspector: bool,
     /// When `true`, automatically link interactive pan/zoom for axes sharing x/y via `GridSpec`.
@@ -309,17 +312,22 @@ impl ControlSpec {
 /// Option entry inside a [`ControlSpec::Dropdown`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DropdownOption {
+    /// Machine-readable option value passed to bindings and callbacks.
     pub value: String,
+    /// Human-readable text shown in the dropdown menu.
     pub label: String,
 }
 
 /// Optional playback transport settings for a [`ControlSpec::Slider`].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PlaybackSpec {
+    /// Target playback rate in frames per second.
     #[serde(default = "default_playback_fps")]
     pub fps: f64,
+    /// Boundary behavior when playback reaches the end of the slider range.
     #[serde(default)]
     pub loop_mode: LoopMode,
+    /// Whether playback begins automatically when the interactive viewer opens.
     #[serde(default)]
     pub autoplay: bool,
 }
@@ -347,10 +355,14 @@ pub enum LoopMode {
 /// Synchronized 2D pan/zoom axis link group across subplots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AxisLinkSpec {
+    /// Unique identifier for this axis-link group.
     pub id: String,
+    /// Axes IDs participating in synchronized pan and zoom.
     pub axes_ids: Vec<usize>,
+    /// Whether to synchronize horizontal (x-axis) pan and zoom across the group.
     #[serde(default = "default_true")]
     pub link_x: bool,
+    /// Whether to synchronize vertical (y-axis) pan and zoom across the group.
     #[serde(default = "default_true")]
     pub link_y: bool,
 }
@@ -358,10 +370,14 @@ pub struct AxisLinkSpec {
 /// Synchronized 3D / Globe3D camera orbit link group across subplots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraLinkSpec {
+    /// Unique identifier for this camera-link group.
     pub id: String,
+    /// 3D or Globe3D axes IDs sharing synchronized camera orientation.
     pub axes_ids: Vec<usize>,
+    /// Whether to synchronize camera orbit distance in addition to azimuth and elevation.
     #[serde(default = "default_true")]
     pub sync_distance: bool,
+    /// Whether to synchronize camera field-of-view across linked 3D subplots.
     #[serde(default)]
     pub sync_fov: bool,
 }
@@ -378,19 +394,24 @@ pub enum BrushMode {
 /// Declarative box/lasso data-space selection brush specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SelectionBrushSpec {
+    /// Unique identifier for this selection brush.
     pub id: String,
     /// Empty means all Cartesian2D / Geo / WCS subplots participate.
     #[serde(default)]
     pub axes_ids: Vec<usize>,
+    /// Allowed selection geometry modes exposed in the brush toolbar.
     #[serde(default = "default_brush_modes")]
     pub modes: Vec<BrushMode>,
+    /// Initial selection geometry mode activated when brushing starts.
     #[serde(default)]
     pub default_mode: BrushMode,
+    /// Whether point selections propagate across all participating linked axes.
     #[serde(default = "default_true")]
     pub linked: bool,
     /// Opacity applied to unselected points (default `0.20`).
     #[serde(default = "default_unselected_alpha")]
     pub unselected_alpha: f32,
+    /// Optional highlight tint applied to currently selected points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight_color: Option<Color>,
     /// Emit selection-change events with selected point indices back to host code.
@@ -473,8 +494,11 @@ pub enum ControlBinding {
 /// Single RFC 6902 patch operation template evaluated deterministically by `ReactiveRuntime`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PatchTemplateOp {
+    /// RFC 6902 operation name (`"replace"`, `"add"`, or `"remove"`).
     pub op: String,
+    /// RFC 6901 JSON Pointer targeting the destination field in `FigureSpec`.
     pub path: String,
+    /// Optional typed value expression evaluated from the active control value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<PatchTemplateValue>,
 }
@@ -514,9 +538,11 @@ pub enum PatchTemplateValue {
 /// Precomputed multi-state keyframe track for zero-server scrubbing and animation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeyframeTrackSpec {
+    /// Unique identifier referenced by [`ControlBinding::KeyframeTrack`].
     pub id: String,
     /// Ordered keyframe stops (strictly ascending by `at` for numeric sliders, or indexed by `key`).
     pub frames: Vec<KeyframeStop>,
+    /// Interpolation easing curve applied between consecutive stops.
     #[serde(default)]
     pub easing: KeyframeEasing,
     /// When `true`, keyframe updates preserve axes limits and skip layout re-solve where safe.
@@ -544,6 +570,7 @@ pub struct KeyframeStop {
     /// Optional discrete key (for Dropdown selection).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// Optional human-readable label displayed for this keyframe stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// Typed fast-path series coordinate/scalar deltas.
@@ -560,20 +587,29 @@ pub struct KeyframeStop {
 /// Typed series coordinate/scalar delta for fast numeric interpolation across keyframes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeyframeSeriesDelta {
+    /// Target axes ID containing the series to update.
     pub axes_id: usize,
+    /// Zero-based index into the target axes' `series` vector.
     pub series_index: usize,
+    /// Optional updated x-coordinates for interpolation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<Vec<f64>>,
+    /// Optional updated y-coordinates for interpolation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<Vec<f64>>,
+    /// Optional updated z-coordinates or 2D grid values for interpolation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<Vec<f64>>,
+    /// Optional updated per-point marker areas for scatter series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sizes: Option<Vec<f64>>,
+    /// Optional updated per-point scalar color values for scatter or barb series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub c_values: Option<Vec<f64>>,
+    /// Optional updated bar heights for bar series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heights: Option<Vec<f64>>,
+    /// Optional updated series opacity in `[0.0, 1.0]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alpha: Option<f32>,
 }
@@ -581,13 +617,18 @@ pub struct KeyframeSeriesDelta {
 /// Per-axes viewport/title/camera delta at a keyframe stop.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeyframeAxesDelta {
+    /// Target axes ID to update at this keyframe stop.
     pub axes_id: usize,
+    /// Optional updated horizontal data limits `(xmin, xmax)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xlim: Option<(f64, f64)>,
+    /// Optional updated vertical data limits `(ymin, ymax)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ylim: Option<(f64, f64)>,
+    /// Optional updated axes title string.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Optional updated 3D or Globe3D camera state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<Camera3D>,
 }

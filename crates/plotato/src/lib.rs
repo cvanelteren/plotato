@@ -2,21 +2,35 @@
 //!
 //! # Example
 //! ```no_run
-//! use plotato::{LegendLocation, ScaleKind, Side, subplots};
+//! use plotato::{LegendLocation, Side, subplots};
+//!
+//! let time: Vec<f64> = (0..60).map(|i| i as f64 * 0.1).collect();
+//! let voltage: Vec<f64> = time.iter().map(|t| (-0.25 * t).exp() * (2.4 * t).sin()).collect();
+//! let sample_t = [0.4, 1.2, 2.3, 3.6, 4.9];
+//! let sample_v = [0.74, 0.19, -0.38, 0.27, -0.18];
 //!
 //! let mut fig = subplots(1, 2);
-//! fig.suptitle("Native Rust Plotato");
+//! fig.suptitle("Damped RLC Response");
 //! fig.axes(0)
-//!     .plot(&[0.0, 1.0, 2.0, 3.0], &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
-//!     .scatter(&[0.5, 1.5, 2.5], &[1.1, 1.5, 2.1], Some("Samples"))
-//!     .title("Wave")
-//!     .xlabel("Time (s)")
-//!     .ylabel("Amplitude")
-//!     .legend(LegendLocation::UpperLeft);
+//!     .plot(&time, &voltage, Some("Model"))
+//!     .scatter(&sample_t, &sample_v, Some("Measurements"))
+//!     .title("Transient Decay")
+//!     .xlabel("Time ($t$, s)")
+//!     .ylabel("Voltage ($V$, mV)")
+//!     .legend(LegendLocation::UpperRight);
+//!
+//! let mut field = Vec::with_capacity(16);
+//! for row in 0..4 {
+//!     for col in 0..4 {
+//!         let x = (col as f64 - 1.5) * 0.6;
+//!         let y = (row as f64 - 1.5) * 0.6;
+//!         field.push((-(x * x + y * y)).exp());
+//!     }
+//! }
 //! fig.axes(1)
-//!     .heatmap(&[0.0, 1.0, 2.0, 3.0], 2, 2, "Viridis")
-//!     .title("Field")
-//!     .colorbar(Side::Right, "Viridis", 0.0, 3.0, Some("Intensity"));
+//!     .heatmap(&field, 4, 4, "Viridis")
+//!     .title("Spatial Mode")
+//!     .colorbar(Side::Right, "Viridis", 0.0, 1.0, Some("Intensity ($I$)"));
 //! fig.save("output.svg").unwrap();
 //! ```
 
