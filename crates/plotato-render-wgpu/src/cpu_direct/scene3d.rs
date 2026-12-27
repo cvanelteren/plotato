@@ -362,6 +362,7 @@ pub(super) fn is_3d_series_supported(
                 true
             }
         }
+        SeriesSpec::Layer(_) => false,
         _ => false,
     }
 }
@@ -379,6 +380,8 @@ pub(super) fn render_axes_3d_direct(
     sy: f64,
     scale: f32,
 ) -> Result<(), WgpuError> {
+    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "cpu-direct")
+        .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let pb_x_px = (pb.x * sx) as f32;

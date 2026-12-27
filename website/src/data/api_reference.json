@@ -6,11 +6,11 @@
     "python_classes": 171,
     "projections": 10,
     "python_total": 1035,
-    "rust": 451,
+    "rust": 454,
     "julia": 182,
     "r": 171,
-    "c_abi": 157,
-    "all": 1996
+    "c_abi": 158,
+    "all": 2000
   },
   "python": {
     "top_level": [
@@ -84823,6 +84823,84 @@
       "icon": ""
     },
     {
+      "slug": "rust-axeshandle-add_layer",
+      "symbol": "AxesHandle::add_layer",
+      "name": "add_layer",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn add_layer(&mut self, layer: LayerSpec) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_layer(&mut self, layer: LayerSpec) -> Result<&mut Self, PlotatoError>",
+      "desc": "Validate and attach a [`LayerSpec`] (mesh, points, volume, isosurface, or image cube) to this axes.",
+      "full_desc": "Validate and attach a [`LayerSpec`] (mesh, points, volume, isosurface, or image cube) to this axes.",
+      "params": [
+        {
+          "name": "layer",
+          "type": "LayerSpec",
+          "default": "",
+          "desc": "Validated [`LayerSpec`] variant to append onto the target axes."
+        }
+      ],
+      "returns": "Result<&mut Self, PlotatoError>",
+      "example": "use std::sync::Arc;\nuse plotato::layers::{LayerColor, LayerCommon, LayerSpec, MeshLayer, Shading};\nuse plotato::{Color, subplots};\n\nlet mut fig = subplots(1, 1);\nlet mesh = LayerSpec::Mesh(MeshLayer {\n    positions: Arc::from([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]),\n    indices: Arc::from([[0, 1, 2]]),\n    normals: None,\n    color: LayerColor::Solid { color: Color::from_rgba8(59, 130, 246, 255) },\n    shading: Shading::Smooth,\n    wireframe: None,\n    common: LayerCommon::default(),\n});\nfig.axes(0).add_layer(mesh).unwrap();",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-add_layer_buffers",
+      "symbol": "AxesHandle::add_layer_buffers",
+      "name": "add_layer_buffers",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn add_layer_buffers( &mut self, meta_json: &str, buffers: &[(&str, &[u8])], ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn add_layer_buffers( &mut self, meta_json: &str, buffers: &[(&str, &[u8])], ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Decode a [`LayerSpec`] from JSON metadata plus named binary buffers (avoiding JSON serialization of large numeric arrays) and attach it to this axes.",
+      "full_desc": "Decode a [`LayerSpec`] from JSON metadata plus named binary buffers (avoiding JSON serialization of large numeric arrays) and attach it to this axes.",
+      "params": [
+        {
+          "name": "meta_json",
+          "type": "&str",
+          "default": "",
+          "desc": "UTF-8 JSON object containing layer metadata and `\"kind\"` discriminator."
+        },
+        {
+          "name": "buffers",
+          "type": "&[(&str, &[u8])]",
+          "default": "",
+          "desc": "Slice of `(name, little_endian_bytes)` pairs holding binary array payloads."
+        }
+      ],
+      "returns": "Result<&mut Self, PlotatoError>",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nlet voxels: Vec<u8> = [0.0_f32, 0.2, 0.4, 0.6, 0.8, 1.0, 0.5, 0.3]\n    .into_iter()\n    .flat_map(f32::to_le_bytes)\n    .collect();\nfig.axes(0)\n    .add_layer_buffers(\n        r#\"{\"kind\":\"volume\",\"dims\":[2,2,2],\"extent\":[0,1,0,1,0,1]}\"#,\n        &[(\"values\", &voxels)],\n    )\n    .unwrap();",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-scene3d_options",
+      "symbol": "AxesHandle::scene3d_options",
+      "name": "scene3d_options",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn scene3d_options(&mut self, options: Scene3DOptions) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn scene3d_options(&mut self, options: Scene3DOptions) -> Result<&mut Self, PlotatoError>",
+      "desc": "Configure 3D layer lighting and static export rasterization options on this axes.",
+      "full_desc": "Configure 3D layer lighting and static export rasterization options on this axes.",
+      "params": [
+        {
+          "name": "options",
+          "type": "Scene3DOptions",
+          "default": "",
+          "desc": "[`Scene3DOptions`] specifying `raster_dpi`, `rasterize`, triangle budget, and studio lighting."
+        }
+      ],
+      "returns": "Result<&mut Self, PlotatoError>",
+      "example": "use plotato::layers::{RasterPolicy, Scene3DOptions};\nuse plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nlet opts = Scene3DOptions {\n    raster_dpi: 600.0,\n    rasterize: RasterPolicy::Auto,\n    ..Scene3DOptions::default()\n};\nfig.axes(0).scene3d_options(opts).unwrap();",
+      "icon": ""
+    },
+    {
       "slug": "rust-plotato-series_to_f64",
       "symbol": "plotato::series_to_f64",
       "name": "series_to_f64",
@@ -115088,6 +115166,66 @@
       ],
       "returns": "PlotatoBuffer",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_get_interactive_json(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_layer",
+      "symbol": "plotato_add_layer",
+      "name": "plotato_add_layer",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_layer(PlotatoFigure *fig, uint32_t axes_id, const char *meta_json, const char *const *buffer_names, const uint8_t *const *buffer_ptrs, const size_t *buffer_lens, size_t n_buffers)",
+      "full_signature": "int32_t plotato_add_layer(PlotatoFigure *fig, uint32_t axes_id, const char *meta_json, const char *const *buffer_names, const uint8_t *const *buffer_ptrs, const size_t *buffer_lens, size_t n_buffers)",
+      "desc": "Attach a 3D or multidimensional LayerSpec decoded from UTF-8 metadata and named raw little-endian byte buffers onto `axes_id`.",
+      "full_desc": "Attach a 3D or multidimensional LayerSpec decoded from UTF-8 metadata and named raw little-endian byte buffers onto `axes_id`.\n\nLarge numeric arrays cross as binary buffers and never pass through JSON.",
+      "params": [
+        {
+          "name": "fig",
+          "type": "PlotatoFigure *",
+          "default": "",
+          "desc": "Target figure handle created by `plotato_figure_new`."
+        },
+        {
+          "name": "axes_id",
+          "type": "uint32_t",
+          "default": "",
+          "desc": "Zero-based target axes identifier within `fig`."
+        },
+        {
+          "name": "meta_json",
+          "type": "const char *",
+          "default": "",
+          "desc": "NUL-terminated UTF-8 JSON object containing layer metadata and `\"kind\"`."
+        },
+        {
+          "name": "buffer_names",
+          "type": "const char *const *",
+          "default": "",
+          "desc": "Array of `n_buffers` NUL-terminated UTF-8 buffer names."
+        },
+        {
+          "name": "buffer_ptrs",
+          "type": "const uint8_t *const *",
+          "default": "",
+          "desc": "Array of `n_buffers` pointers to raw little-endian payload bytes."
+        },
+        {
+          "name": "buffer_lens",
+          "type": "const size_t *",
+          "default": "",
+          "desc": "Array of `n_buffers` byte lengths corresponding to `buffer_ptrs`."
+        },
+        {
+          "name": "n_buffers",
+          "type": "size_t",
+          "default": "",
+          "desc": "Number of binary buffers supplied in the parallel arrays."
+        }
+      ],
+      "returns": "`0` on success, or `-1` on validation/decoding error.",
+      "example": "#include \"plotato.h\"\n\nPlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 120.0);\nconst float voxels[8] = {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f, 0.5f, 0.3f};\nconst char *names[1] = {\"values\"};\nconst uint8_t *ptrs[1] = {(const uint8_t *)voxels};\nconst size_t lens[1] = {sizeof(voxels)};\nplotato_add_layer(\n    fig, 0,\n    \"{\\\"kind\\\":\\\"volume\\\",\\\"dims\\\":[2,2,2],\\\"extent\\\":[0,1,0,1,0,1]}\",\n    names, ptrs, lens, 1\n);\nplotato_figure_free(fig);",
       "icon": ""
     }
   ]

@@ -54,6 +54,7 @@ fn collect_series_cmaps(series: &[SeriesSpec], out: &mut HashSet<String>) {
             | SeriesSpec::HexBin { colormap: cm, .. }
             | SeriesSpec::TriColor { colormap: cm, .. }
             | SeriesSpec::TriContour { colormap: cm, .. } => Some(cm.as_str()),
+            SeriesSpec::Layer(l) => l.colormap_name(),
             _ => None,
         };
         if let Some(cm) = name_opt {

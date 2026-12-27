@@ -64,6 +64,7 @@ pub fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::TriColor { zorder, .. }
         | SeriesSpec::TriContour { zorder, .. }
         | SeriesSpec::DisplayList { zorder, .. } => *zorder,
+        SeriesSpec::Layer(l) => l.zorder(),
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }

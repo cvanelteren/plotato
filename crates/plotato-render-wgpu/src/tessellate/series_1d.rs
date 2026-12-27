@@ -667,6 +667,11 @@ pub(super) fn tessellate_series_2d(
         SeriesSpec::DisplayList { display_list, .. } => {
             super::display_list::paint_display_list(sb, display_list, mapper, default_hatch)?;
         }
+        SeriesSpec::Layer(l) => {
+            return Err(WgpuError::Device(
+                plotato_core::scene3d::unsupported_layer_error(l, "wgpu").to_string(),
+            ));
+        }
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
