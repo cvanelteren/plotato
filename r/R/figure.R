@@ -174,6 +174,230 @@ plt_compose_v <- function(..., height_ratios = NULL) {
   new_plotato_figure_obj(ptr)
 }
 
+#' @rdname plt_compose_h
+#' @param figs List of `plotato_figure` objects (or `NULL` spacers) in row-major order,
+#'   or a list of row lists for `plt_compose()`.
+#' @param nrows Positive integer number of composition grid rows.
+#' @param ncols Positive integer number of composition grid columns.
+#' @param abc Optional panel label style (e.g. `"(a)"`, `"A"`), or `TRUE` for `"a"`.
+#' @param suptitle Optional figure-level super-title for the composed layout.
+#' @param collect_legends Optional legend collection side (`"top"`, `"bottom"`,
+#'   `"left"`, `"right"`), or `TRUE` for `"bottom"`.
+plt_compose_grid <- function(
+  figs,
+  nrows,
+  ncols,
+  width_ratios = NULL,
+  height_ratios = NULL,
+  abc = NULL,
+  suptitle = NULL,
+  collect_legends = NULL
+) {
+  if (!is.list(figs)) {
+    stop("`figs` must be a list of `plotato_figure` objects or `NULL` spacers.", call. = FALSE)
+  }
+  ptrs <- lapply(figs, function(x) if (is.null(x)) NULL else assert_figure(x))
+  abc_str <- if (is.null(abc) || isFALSE(abc)) NULL else if (isTRUE(abc)) "a" else as.character(abc)
+  leg_str <- if (is.null(collect_legends) || isFALSE(collect_legends)) {
+    NULL
+  } else if (isTRUE(collect_legends)) {
+    "bottom"
+  } else {
+    as.character(collect_legends)
+  }
+  ptr <- .Call(
+    C_plotato_compose_grid,
+    ptrs,
+    as.integer(nrows),
+    as.integer(ncols),
+    if (is.null(width_ratios)) NULL else as.numeric(width_ratios),
+    if (is.null(height_ratios)) NULL else as.numeric(height_ratios),
+    abc_str,
+    if (is.null(suptitle)) NULL else as.character(suptitle),
+    leg_str
+  )
+  new_plotato_figure_obj(ptr, nrows = nrows, ncols = ncols)
+}
+
+#' @rdname plt_compose_h
+plt_compose <- function(
+  figs,
+  nrows = NULL,
+  ncols = NULL,
+  width_ratios = NULL,
+  height_ratios = NULL,
+  abc = NULL,
+  suptitle = NULL,
+  collect_legends = NULL
+) {
+  if (!is.list(figs) || length(figs) == 0L) {
+    stop("`figs` must be a non-empty list of figures or rows of figures.", call. = FALSE)
+  }
+  is_row_list <- all(vapply(
+    figs,
+    function(el) is.list(el) && !inherits(el, "plotato_figure"),
+    logical(1L)
+  ))
+  if (is_row_list) {
+    nr <- length(figs)
+    row_lens <- vapply(figs, length, integer(1L))
+    if (any(row_lens == 0L)) {
+      stop("Each row in `figs` must be non-empty.", call. = FALSE)
+    }
+    if (length(unique(row_lens)) == 1L) {
+      nc <- row_lens[[1L]]
+      flat <- unlist(figs, recursive = FALSE)
+      return(plt_compose_grid(
+        flat,
+        nrows = nr,
+        ncols = nc,
+        width_ratios = width_ratios,
+        height_ratios = height_ratios,
+        abc = abc,
+        suptitle = suptitle,
+        collect_legends = collect_legends
+      ))
+    }
+    row_figs <- lapply(figs, function(row) {
+      if (length(row) == 1L) {
+        row[[1L]]
+      } else {
+        do.call(plt_compose_h, row)
+      }
+    })
+    return(plt_compose_grid(
+      row_figs,
+      nrows = nr,
+      ncols = 1L,
+      height_ratios = height_ratios,
+      abc = abc,
+      suptitle = suptitle,
+      collect_legends = collect_legends
+    ))
+  }
+
+  nr <- if (is.null(nrows)) 1L else as.integer(nrows)
+  nc <- if (is.null(ncols)) as.integer(ceiling(length(figs) / nr)) else as.integer(ncols)
+  total <- nr * nc
+  if (length(figs) < total) {
+    figs <- c(figs, vector("list", total - length(figs)))
+  }
+  plt_compose_grid(
+    figs,
+    nrows = nr,
+    ncols = nc,
+    width_ratios = width_ratios,
+    height_ratios = height_ratios,
+    abc = abc,
+    suptitle = suptitle,
+    collect_legends = collect_legends
+  )
+}
+
+#' @rdname plt_compose_h
+#' @param row 1-based grid row index.
+#' @param col 1-based grid column index.
+plt_axes_at_cell <- function(fig, row, col) {
+  r <- as.integer(row) - 1L
+  c <- as.integer(col) - 1L
+  if (is.na(r) || r < 0L || is.na(c) || c < 0L) {
+    stop("`row` and `col` must be positive 1-based integers.", call. = FALSE)
+  }
+  .Call(C_plotato_figure_axes_at_cell, assert_figure(fig), r, c)
+}
+
+#' Configure Broken / Split-Scale Subplots
+#'
+#' @param fig A `plotato_figure` object.
+#' @param axes Integer vector of 1-based subplot indices forming the broken axis.
+#' @param seg_lo Numeric vector of lower bounds for each segment.
+#' @param seg_hi Numeric vector of upper bounds for each segment.
+#' @param axis Broken axis direction: `"x"` or `"y"`.
+#' @param slash_size Diagonal break slash size in points (`0` for default).
+#' @param apply_ratios Logical; scale subplot ratios to segment widths.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+plt_broken_axes <- function(
+  fig,
+  axes,
+  seg_lo,
+  seg_hi,
+  axis = c("x", "y"),
+  slash_size = 0.0,
+  apply_ratios = TRUE
+) {
+  axis <- match.arg(axis)
+  ax0 <- as.integer(axes) - 1L
+  if (any(is.na(ax0) | ax0 < 0L)) {
+    stop("`axes` must contain positive 1-based integer indices.", call. = FALSE)
+  }
+  .Call(
+    C_plotato_configure_broken_axes,
+    assert_figure(fig),
+    ax0,
+    as.numeric(seg_lo),
+    as.numeric(seg_hi),
+    identical(axis, "y"),
+    as.numeric(slash_size),
+    isTRUE(apply_ratios)
+  )
+  invisible(fig)
+}
+
+#' Simulate Color Vision Deficiency on an sRGB Color
+#'
+#' @param r,g,b Integer sRGB channels in `0..255`.
+#' @param cvd CVD type: `"deuteranopia"`, `"protanopia"`, `"tritanopia"`, or `"achromatopsia"`.
+#' @param severity Numeric severity in `[0, 1]`.
+#'
+#' @return Named integer vector `c(r = ..., g = ..., b = ...)`.
+plt_simulate_cvd_rgb <- function(
+  r,
+  g,
+  b,
+  cvd = c("deuteranopia", "protanopia", "tritanopia", "achromatopsia"),
+  severity = 1.0
+) {
+  cvd <- match.arg(cvd)
+  code <- switch(
+    cvd,
+    protanopia = 0L,
+    deuteranopia = 1L,
+    tritanopia = 2L,
+    achromatopsia = 3L
+  )
+  .Call(
+    C_plotato_simulate_cvd_rgb,
+    as.integer(r),
+    as.integer(g),
+    as.integer(b),
+    code,
+    as.numeric(severity)
+  )
+}
+
+#' Patchwork Operators for `plotato_figure`
+#'
+#' Enables `fig1 | fig2` (horizontal composition) and `fig1 / fig2` (vertical composition).
+#'
+#' @param e1 A `plotato_figure` object.
+#' @param e2 A `plotato_figure` object.
+#'
+#' @return A new composed `plotato_figure`.
+Ops.plotato_figure <- function(e1, e2) {
+  op <- .Generic
+  if (identical(op, "|")) {
+    return(plt_compose_h(e1, e2))
+  }
+  if (identical(op, "/")) {
+    return(plt_compose_v(e1, e2))
+  }
+  stop(
+    sprintf("Operator `%s` is not supported for `plotato_figure` (use `|` or `/`).", op),
+    call. = FALSE
+  )
+}
+
 #' Run Plotato's Publication and Accessibility Linter
 #'
 #' @param fig A `plotato_figure` object.
