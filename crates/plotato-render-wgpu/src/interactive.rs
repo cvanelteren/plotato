@@ -655,11 +655,12 @@ impl RetainedGpuScene {
         }
         pass_ranges.push(pass_start..self.scene.items.len());
 
+        let clear_a = self.scene.clear_color.a as f64;
         let clear = wgpu::Color {
-            r: self.scene.clear_color.r as f64,
-            g: self.scene.clear_color.g as f64,
-            b: self.scene.clear_color.b as f64,
-            a: self.scene.clear_color.a as f64,
+            r: self.scene.clear_color.r as f64 * clear_a,
+            g: self.scene.clear_color.g as f64 * clear_a,
+            b: self.scene.clear_color.b as f64 * clear_a,
+            a: clear_a,
         };
         let last_pass = pass_ranges.len() - 1;
         let mut emitted_dyn_grid: HashSet<usize> = HashSet::new();
@@ -995,6 +996,21 @@ impl RetainedGpuScene {
         }
         drop(unmap_guard);
         drop(rt_guard);
+
+        // Premultiplied framebuffer readback over a transparent clear target must be
+        // unpremultiplied back to straight RGBA/BGRA before text compositing, matching `scene.rs`.
+        if self.scene.clear_color.a < 0.999 {
+            for px in pixels.chunks_exact_mut(4) {
+                let a = px[3];
+                if a > 0 && a < 255 {
+                    let a_u32 = a as u32;
+                    let half = a_u32 / 2;
+                    px[0] = ((px[0] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[1] = ((px[1] as u32 * 255 + half) / a_u32).min(255) as u8;
+                    px[2] = ((px[2] as u32 * 255 + half) / a_u32).min(255) as u8;
+                }
+            }
+        }
 
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
         let _text_mode_guard = text::ActiveWgpuTextModeGuard::set(self.scene.text_mode);
