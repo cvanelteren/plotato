@@ -9,17 +9,17 @@ description = "GPU-accelerated wgpu rasterizer and PNG renderer for Plotato"
 
 [features]
 default = ["wgpu"]
-wgpu = ["dep:wgpu", "dep:bytemuck", "dep:glam", "dep:pollster", "dep:plotato-geo"]
+wgpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster"]
 
 [dependencies]
 plotato-style.workspace = true
-plotato-geo = { workspace = true, optional = true }
+plotato-geo.workspace = true
 plotato-core.workspace = true
 plotato-layout.workspace = true
 plotato-export-svg.workspace = true
 wgpu = { workspace = true, optional = true }
 bytemuck = { workspace = true, optional = true }
-glam = { workspace = true, optional = true }
+glam.workspace = true
 pollster = { workspace = true, optional = true }
 png.workspace = true
 resvg.workspace = true

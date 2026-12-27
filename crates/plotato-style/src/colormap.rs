@@ -159,6 +159,8 @@ impl Colormap {
         let lower = base.to_ascii_lowercase();
         let (stops, mirror_rev) = if let Some(stops) = catalog::lookup_colormap(&lower) {
             (stops, false)
+        } else if let Some(pal) = crate::palettes::lookup_palette(&lower) {
+            (pal.colors, false)
         } else if let Some(mirrored) = catalog::CMAPS_DIVERGING_PAIRS
             .binary_search_by_key(&lower.as_str(), |(k, _)| *k)
             .ok()

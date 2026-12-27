@@ -10,6 +10,7 @@ pub mod chem;
 pub mod circular;
 pub mod compose;
 pub mod datashade;
+pub mod depth3d;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;

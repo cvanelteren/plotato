@@ -9,8 +9,9 @@ mod vectors;
 use crate::SvgError;
 use crate::util::{DataMapper2D, push_opacity_attr, push_text};
 pub(crate) use orthographic::globe_disc_rect;
-pub use orthographic::render_axes_globe_3d;
-use orthographic::{orthographic_clip_polygon, orthographic_clip_polyline};
+pub use orthographic::{
+    ClippedOrthoPoly, orthographic_clip_polygon, orthographic_clip_polyline, render_axes_globe_3d,
+};
 use paths::{
     append_land_polygon_path, append_mapped_polyline, build_closed_path, render_geo_feature_lines,
     render_geo_patch,

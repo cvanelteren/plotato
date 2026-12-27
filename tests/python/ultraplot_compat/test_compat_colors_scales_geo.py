@@ -139,8 +139,8 @@ def test_opencolor_and_xkcd_named_colors_render() -> None:
 
 def test_colormap_builtin_catalog_lookup_and_reversal() -> None:
     builtins = uplt.available_colormaps()
-    assert len(builtins) == 202
-    assert len(uplt.colormaps) >= 202
+    assert len(builtins) == 223
+    assert len(uplt.colormaps) >= 223
 
     assert "fire" in uplt.colormaps
     assert "Fire" in uplt.colormaps
@@ -236,8 +236,16 @@ def test_colormap_merging_listmode_cycle_and_single_color_ramp() -> None:
 
 def test_cycle_builtins_n_sampling_and_multi_arg_lists() -> None:
     cycles = uplt.available_cycles()
-    assert len(cycles) == 26
-    for expected in ("colorblind", "okabe_ito", "nature_minimal", "FlatUI", "Set3"):
+    assert len(cycles) == 47
+    for expected in (
+        "colorblind",
+        "okabe_ito",
+        "nature_minimal",
+        "FlatUI",
+        "Set3",
+        "wada_kyoto",
+        "editorial_classic",
+    ):
         assert expected in cycles
 
     c10 = uplt.Cycle("algae", N=10)

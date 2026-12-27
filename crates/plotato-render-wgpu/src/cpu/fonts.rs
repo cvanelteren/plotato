@@ -319,6 +319,15 @@ pub(super) fn is_all_default_sans(requested_families: &[String]) -> bool {
     })
 }
 
+pub(super) fn select_full_font_db() -> Arc<CachedFontDb> {
+    let generation = plotato_style::font_registry_generation();
+    if generation == 0 {
+        Arc::clone(FULL_FONT_DB.get_or_init(build_full_font_db))
+    } else {
+        get_or_build_custom_full_db(generation)
+    }
+}
+
 pub(super) fn select_font_db(requested_families: &[String]) -> Arc<CachedFontDb> {
     let generation = plotato_style::font_registry_generation();
     if generation == 0 {

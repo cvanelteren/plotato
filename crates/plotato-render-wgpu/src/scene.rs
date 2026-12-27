@@ -48,6 +48,7 @@ pub struct DrawBatch3D {
     pub back_line_range: Range<u32>,
     pub solid_range: Range<u32>,
     pub line_range: Range<u32>,
+    pub translucent_solid_range: Range<u32>,
     pub front_line_range: Range<u32>,
 }
 
@@ -664,6 +665,10 @@ impl SceneCache {
                         if b3.line_range.start < b3.line_range.end {
                             rpass.set_pipeline(&pipelines.pipeline_3d_line);
                             rpass.draw_indexed(b3.line_range.clone(), 0, 0..1);
+                        }
+                        if b3.translucent_solid_range.start < b3.translucent_solid_range.end {
+                            rpass.set_pipeline(&pipelines.pipeline_3d_translucent);
+                            rpass.draw_indexed(b3.translucent_solid_range.clone(), 0, 0..1);
                         }
                         if b3.front_line_range.start < b3.front_line_range.end {
                             rpass.set_pipeline(&pipelines.pipeline_3d_back_line);
