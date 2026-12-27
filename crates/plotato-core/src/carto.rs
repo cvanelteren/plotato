@@ -399,93 +399,10 @@ pub fn apply_tissot(
     Ok(emitted)
 }
 
-/// Split a spherical polygon cleanly if it crosses the map cut meridian `center_lon ± 180°`.
+/// Split a spherical polygon cleanly if it crosses the map cut meridian `center_lon ± 180°`
+/// or encloses the North/South Pole.
 fn split_polygon_at_cut_meridian(poly: &[(f64, f64)], center_lon: f64) -> Vec<Vec<(f64, f64)>> {
-    if poly.len() < 3 {
-        return Vec::new();
-    }
-    let shifted: Vec<(f64, f64)> = poly
-        .iter()
-        .map(|&(lon, lat)| (normalize_lon(lon - center_lon), lat))
-        .collect();
-
-    let wraps = shifted
-        .iter()
-        .enumerate()
-        .any(|(i, &(lon_a, _))| (shifted[(i + 1) % shifted.len()].0 - lon_a).abs() > 180.0);
-    if !wraps {
-        return vec![poly.to_vec()];
-    }
-
-    // Unwrap vertices continuously into a single non-jumping longitude band, then clip to
-    // [-180, 180] and the shifted copy (+360 or -360) before shifting back by +center_lon.
-    let mut unwrapped = Vec::with_capacity(shifted.len());
-    unwrapped.push(shifted[0]);
-    for &(lon, lat) in &shifted[1..] {
-        let prev = unwrapped.last().unwrap().0;
-        let mut u = lon;
-        while u - prev > 180.0 {
-            u -= 360.0;
-        }
-        while u - prev < -180.0 {
-            u += 360.0;
-        }
-        unwrapped.push((u, lat));
-    }
-
-    let mut pieces = Vec::new();
-    for shift_deg in [-360.0, 0.0, 360.0] {
-        let shifted_copy: Vec<(f64, f64)> = unwrapped
-            .iter()
-            .map(|&(u, lat)| (u + shift_deg, lat))
-            .collect();
-        let clipped = clip_poly_lon_band(&shifted_copy, -179.999, 179.999);
-        if clipped.len() >= 3 {
-            pieces.push(
-                clipped
-                    .into_iter()
-                    .map(|(lo, la)| (normalize_lon(lo + center_lon), la))
-                    .collect(),
-            );
-        }
-    }
-    pieces
-}
-
-fn clip_poly_lon_band(poly: &[(f64, f64)], lo: f64, hi: f64) -> Vec<(f64, f64)> {
-    let left = clip_poly_halfplane(poly, |p| p.0 >= lo, lo);
-    clip_poly_halfplane(&left, |p| p.0 <= hi, hi)
-}
-
-fn clip_poly_halfplane(
-    poly: &[(f64, f64)],
-    inside: impl Fn((f64, f64)) -> bool,
-    bound_lon: f64,
-) -> Vec<(f64, f64)> {
-    if poly.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(poly.len() + 2);
-    let n = poly.len();
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        let a_in = inside(a);
-        let b_in = inside(b);
-        if a_in != b_in {
-            let denom = b.0 - a.0;
-            let t = if denom.abs() < 1e-12 {
-                0.5
-            } else {
-                ((bound_lon - a.0) / denom).clamp(0.0, 1.0)
-            };
-            out.push((bound_lon, (a.1 + t * (b.1 - a.1)).clamp(-90.0, 90.0)));
-        }
-        if b_in {
-            out.push(b);
-        }
-    }
-    out
+    plotato_geo::split_polygon_antimeridian(poly, center_lon)
 }
 
 // ---------------------------------------------------------------------------

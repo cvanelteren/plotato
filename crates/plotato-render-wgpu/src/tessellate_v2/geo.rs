@@ -224,15 +224,10 @@ fn prepare_geo_polygons(
     if poly.len() < 3 {
         return Vec::new();
     }
-    // Drop explicit closing vertex duplicate if present for clean Sutherland-Hodgman
-    let base: &[(f64, f64)] = if poly.len() >= 4
-        && (poly.first().unwrap().0 - poly.last().unwrap().0).abs() < 1e-9
-        && (poly.first().unwrap().1 - poly.last().unwrap().1).abs() < 1e-9
-    {
-        &poly[..poly.len() - 1]
-    } else {
-        poly
-    };
+    let prepared = plotato_geo::prepare_polygon_for_projection(poly, proj, center_lon);
+    if prepared.is_empty() {
+        return Vec::new();
+    }
 
     let clip_boundary = round_boundary
         && (lonlim.is_some() || latlim.is_some() || boundinglat.is_some() || proj.is_polar());
@@ -261,10 +256,23 @@ fn prepare_geo_polygons(
         } else {
             &[0.0]
         };
-        for &shift in shifts {
-            let shifted: Vec<(f64, f64)> =
-                base.iter().map(|&(lon, lat)| (lon + shift, lat)).collect();
-            let clipped = clip_poly_to_lonlat_box(&shifted, Some((lon0, lon1)), lat_clip);
+        for piece in &prepared {
+            for &shift in shifts {
+                let shifted: Vec<(f64, f64)> =
+                    piece.iter().map(|&(lon, lat)| (lon + shift, lat)).collect();
+                let clipped = clip_poly_to_lonlat_box(&shifted, Some((lon0, lon1)), lat_clip);
+                if clipped.len() >= 3 {
+                    results.push(clipped);
+                }
+            }
+        }
+        return results;
+    }
+
+    if let Some(lat_range) = lat_clip {
+        let mut results = Vec::with_capacity(prepared.len());
+        for piece in prepared {
+            let clipped = clip_poly_to_lonlat_box(&piece, None, Some(lat_range));
             if clipped.len() >= 3 {
                 results.push(clipped);
             }
@@ -272,75 +280,7 @@ fn prepare_geo_polygons(
         return results;
     }
 
-    let eff_clon = proj.effective_center_lon(center_lon);
-    if !proj.is_polar() && eff_clon.abs() > 1e-6 {
-        let norm_shift = |lon: f64| -> f64 {
-            let mut d = (lon - eff_clon + 180.0).rem_euclid(360.0) - 180.0;
-            if d <= -180.0 {
-                d += 360.0;
-            }
-            d
-        };
-        let mut crosses_seam = false;
-        for w in poly.windows(2) {
-            if (w[1].0 - w[0].0).abs() <= 180.0
-                && (norm_shift(w[1].0) - norm_shift(w[0].0)).abs() > 180.0
-            {
-                crosses_seam = true;
-                break;
-            }
-        }
-        if crosses_seam {
-            let mut unwrapped = Vec::with_capacity(base.len());
-            let first_s = norm_shift(base[0].0);
-            unwrapped.push((first_s, base[0].1));
-            for i in 1..base.len() {
-                let prev_orig = base[i - 1].0;
-                let cur_orig = base[i].0;
-                let prev_s = unwrapped[i - 1].0;
-                let mut d = cur_orig - prev_orig;
-                if d > 180.0 {
-                    d -= 360.0;
-                } else if d < -180.0 {
-                    d += 360.0;
-                }
-                unwrapped.push((prev_s + d, base[i].1));
-            }
-            let min_s = unwrapped.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
-            let max_s = unwrapped
-                .iter()
-                .map(|p| p.0)
-                .fold(f64::NEG_INFINITY, f64::max);
-            let mut results = Vec::new();
-            let k_min = ((-180.0 - max_s) / 360.0).floor() as i32;
-            let k_max = ((180.0 - min_s) / 360.0).ceil() as i32;
-            for k in k_min..=k_max {
-                let offset = k as f64 * 360.0;
-                let shifted_copy: Vec<(f64, f64)> = unwrapped
-                    .iter()
-                    .map(|&(ls, lat)| (ls + offset, lat))
-                    .collect();
-                let clipped =
-                    clip_poly_to_lonlat_box(&shifted_copy, Some((-179.9999, 179.9999)), lat_clip);
-                if clipped.len() >= 3 {
-                    results.push(
-                        clipped
-                            .into_iter()
-                            .map(|(ls, lat)| (ls + eff_clon, lat))
-                            .collect(),
-                    );
-                }
-            }
-            return results;
-        }
-    }
-
-    let clipped = clip_poly_to_lonlat_box(base, None, lat_clip);
-    if clipped.len() >= 3 {
-        vec![clipped]
-    } else {
-        Vec::new()
-    }
+    prepared
 }
 
 fn clip_geo_polylines_for_render(
@@ -1197,8 +1137,16 @@ pub(crate) fn tessellate_axes_geo(
                 let lonlat_pts: Vec<(f64, f64)> = (0..n).map(|i| (x[i], y[i])).collect();
                 let lcol = color_to_arr(*color, *alpha);
                 if *linestyle != LineStyle::None && *linewidth > 0.0 && lcol[3] > 0.0 {
-                    for seg in project_polyline_lonlat_shifted(&lonlat_pts, projection, center_lon)
+                    let segs = if let GeoProjection::Orthographic {
+                        center_lon: ortho_clon,
+                        center_lat: ortho_clat,
+                    } = projection
                     {
+                        orthographic_clip_polyline(&lonlat_pts, ortho_clon, ortho_clat)
+                    } else {
+                        project_polyline_lonlat_shifted(&lonlat_pts, projection, center_lon)
+                    };
+                    for seg in segs {
                         let pts: Vec<(f64, f64)> = seg
                             .iter()
                             .filter_map(|&[mx, my]| mapper.map_point(mx, my))

@@ -752,7 +752,8 @@ pub fn project_polyline_lonlat(pts: &[(f64, f64)], proj: GeoProjection) -> Vec<V
 }
 
 /// Projects a `(lon_deg, lat_deg)` polyline with `center_lon` shifting for global projections
-/// that do not carry their own `center_lon`, splitting at invisible points or seam jumps.
+/// that do not carry their own `center_lon`, splitting cleanly at `effective_center_lon ± 180°`
+/// cut meridians (with exact boundary intersections) as well as invisible points or seam jumps.
 pub fn project_polyline_lonlat_shifted(
     pts: &[(f64, f64)],
     proj: GeoProjection,
@@ -762,6 +763,24 @@ pub fn project_polyline_lonlat_shifted(
         return crate::extra_proj::spilhaus::project_polyline(pts);
     }
 
+    if crate::clip::projection_has_meridian_cut(proj) {
+        let eff_clon = proj.effective_center_lon(center_lon);
+        let split_pieces = crate::clip::split_polyline_antimeridian(pts, eff_clon);
+        let mut out = Vec::with_capacity(split_pieces.len());
+        for piece in &split_pieces {
+            out.extend(project_polyline_lonlat_shifted_raw(piece, proj, center_lon));
+        }
+        return out;
+    }
+
+    project_polyline_lonlat_shifted_raw(pts, proj, center_lon)
+}
+
+fn project_polyline_lonlat_shifted_raw(
+    pts: &[(f64, f64)],
+    proj: GeoProjection,
+    center_lon: f64,
+) -> Vec<Vec<[f64; 2]>> {
     let (xmin, xmax, ymin, ymax) = projection_bounds(proj);
     let jump_threshold_x = 0.45 * (xmax - xmin);
     let jump_threshold_y = 0.45 * (ymax - ymin);

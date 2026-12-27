@@ -245,33 +245,23 @@ pub(super) fn render_geo_series(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let a_mul = alpha.clamp(0.0, 1.0);
-
-            // Precompute projected corners once instead of 4x per cell
-            let nc1 = *ncols + 1;
-            let nr1 = *nrows + 1;
-            let mut corners: Vec<Option<([f64; 2], [f64; 2])>> = Vec::with_capacity(nr1 * nc1);
-            for &lat in y_edges {
-                for &lon in x_edges {
-                    let entry = project_lonlat_shifted(lon, lat, projection, center_lon)
-                        .and_then(|p| mapper.map_point(p[0], p[1]).map(|m| (p, m)));
-                    corners.push(entry);
-                }
-            }
+            let strips =
+                plotato_geo::prepare_geo_quadmesh_strips(x_edges, *ncols, projection, center_lon);
 
             let mut batcher = ColorPathBatcher::with_capacity(256);
             for r in 0..*nrows {
-                let row0 = r * nc1;
-                let row1 = (r + 1) * nc1;
-                for c in 0..*ncols {
-                    let val = z[r * *ncols + c];
+                let lat0 = y_edges[r];
+                let lat1 = y_edges[r + 1];
+                for strip in &strips {
+                    let val = z[r * *ncols + strip.src_col];
                     if !val.is_finite() {
                         continue;
                     }
-                    let (Some((p0, m0)), Some((p1, m1)), Some((p2, m2)), Some((p3, m3))) = (
-                        corners[row0 + c],
-                        corners[row0 + c + 1],
-                        corners[row1 + c + 1],
-                        corners[row1 + c],
+                    let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
+                        project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
+                        project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
+                        project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
+                        project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
                     ) else {
                         continue;
                     };
@@ -282,6 +272,14 @@ pub(super) fn render_geo_series(
                     {
                         continue;
                     }
+                    let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
+                        mapper.map_point(p0[0], p0[1]),
+                        mapper.map_point(p1[0], p1[1]),
+                        mapper.map_point(p2[0], p2[1]),
+                        mapper.map_point(p3[0], p3[1]),
+                    ) else {
+                        continue;
+                    };
                     let col = cmap.sample(color_norm.normalize(val, lo, hi));
                     let fill = col.with_alpha(col.a * a_mul);
                     if fill.a <= 0.0 {
@@ -350,6 +348,19 @@ pub(super) fn render_geo_series(
             if !is_1d && !is_2d {
                 return Ok(());
             }
+            let rectilinear_bands = if is_1d {
+                Some(plotato_geo::prepare_geo_grid_1d(
+                    x, y, z, *nrows, *ncols, projection, center_lon,
+                ))
+            } else if let Some((x1, y1)) =
+                plotato_geo::try_extract_rectilinear_1d(x, y, *nrows, *ncols)
+            {
+                Some(plotato_geo::prepare_geo_grid_1d(
+                    &x1, &y1, z, *nrows, *ncols, projection, center_lon,
+                ))
+            } else {
+                None
+            };
 
             if *filled {
                 let mut sorted_levels = resolved_levels.clone();
@@ -357,30 +368,6 @@ pub(super) fn render_geo_series(
                 sorted_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
                 if sorted_levels.len() < 2 {
                     return Ok(());
-                }
-                let mut projected_grid: Vec<Option<([f64; 2], [f64; 2], f64)>> =
-                    Vec::with_capacity(*nrows * *ncols);
-                for r in 0..*nrows {
-                    for c in 0..*ncols {
-                        let idx = r * *ncols + c;
-                        let v = z[idx];
-                        if !v.is_finite() {
-                            projected_grid.push(None);
-                            continue;
-                        }
-                        let (lon, lat) = if is_1d {
-                            (x[c], y[r])
-                        } else {
-                            (x[idx], y[idx])
-                        };
-                        let entry = project_lonlat_shifted(lon, lat, projection, center_lon)
-                            .and_then(|proj_p| {
-                                mapper
-                                    .map_point(proj_p[0], proj_p[1])
-                                    .map(|canvas_p| (proj_p, canvas_p, v))
-                            });
-                        projected_grid.push(entry);
-                    }
                 }
                 let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
                 let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
@@ -404,6 +391,61 @@ pub(super) fn render_geo_series(
                     bands.push((last, hi_sentinel, cmap.sample(1.0)));
                 }
 
+                let mut projected_grids: Vec<(
+                    usize,
+                    usize,
+                    Vec<Option<([f64; 2], [f64; 2], f64)>>,
+                )> = Vec::new();
+                if let Some(ref grid_bands) = rectilinear_bands {
+                    for gb in grid_bands {
+                        let mut pg = Vec::with_capacity(gb.nrows * gb.ncols);
+                        for r in 0..gb.nrows {
+                            for c in 0..gb.ncols {
+                                let v = gb.z[r * gb.ncols + c];
+                                if !v.is_finite() {
+                                    pg.push(None);
+                                    continue;
+                                }
+                                let entry = project_lonlat_shifted(
+                                    gb.lons[c], gb.lats[r], projection, center_lon,
+                                )
+                                .and_then(|proj_p| {
+                                    mapper
+                                        .map_point(proj_p[0], proj_p[1])
+                                        .map(|canvas_p| (proj_p, canvas_p, v))
+                                });
+                                pg.push(entry);
+                            }
+                        }
+                        projected_grids.push((gb.nrows, gb.ncols, pg));
+                    }
+                } else {
+                    let mut pg = Vec::with_capacity(*nrows * *ncols);
+                    for r in 0..*nrows {
+                        for c in 0..*ncols {
+                            let idx = r * *ncols + c;
+                            let v = z[idx];
+                            if !v.is_finite() {
+                                pg.push(None);
+                                continue;
+                            }
+                            let (lon, lat) = if is_1d {
+                                (x[c], y[r])
+                            } else {
+                                (x[idx], y[idx])
+                            };
+                            let entry = project_lonlat_shifted(lon, lat, projection, center_lon)
+                                .and_then(|proj_p| {
+                                    mapper
+                                        .map_point(proj_p[0], proj_p[1])
+                                        .map(|canvas_p| (proj_p, canvas_p, v))
+                                });
+                            pg.push(entry);
+                        }
+                    }
+                    projected_grids.push((*nrows, *ncols, pg));
+                }
+
                 let last_band_idx = bands.len() - 1;
                 for (band_idx, &(b_lo, b_hi, col)) in bands.iter().enumerate() {
                     let fill_col = col.with_alpha(col.a * *alpha);
@@ -411,51 +453,53 @@ pub(super) fn render_geo_series(
                         continue;
                     }
                     let mut pb = PathBuilder::new();
-                    for r in 0..(*nrows - 1) {
-                        let row0 = r * *ncols;
-                        let row1 = (r + 1) * *ncols;
-                        for c in 0..(*ncols - 1) {
-                            let (
-                                Some((pr0, m0, v0)),
-                                Some((pr1, m1, v1)),
-                                Some((pr2, m2, v2)),
-                                Some((pr3, m3, v3)),
-                            ) = (
-                                projected_grid[row0 + c],
-                                projected_grid[row0 + c + 1],
-                                projected_grid[row1 + c + 1],
-                                projected_grid[row1 + c],
-                            )
-                            else {
-                                continue;
-                            };
-                            if is_wrap_jump(pr0, pr1)
-                                || is_wrap_jump(pr1, pr2)
-                                || is_wrap_jump(pr2, pr3)
-                                || is_wrap_jump(pr3, pr0)
-                            {
-                                continue;
-                            }
-                            for tri in [
-                                [(m0, v0), (m1, v1), (m2, v2)],
-                                [(m0, v0), (m2, v2), (m3, v3)],
-                            ] {
-                                let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                                let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                                if extend_min && band_idx == 0 {
-                                    if tmin >= first {
-                                        continue;
-                                    }
-                                } else if extend_max && band_idx == last_band_idx {
-                                    if tmax <= last {
-                                        continue;
-                                    }
-                                } else if tmax < b_lo || tmin > b_hi {
+                    for (gr, gc, projected_grid) in &projected_grids {
+                        for r in 0..(*gr - 1) {
+                            let row0 = r * *gc;
+                            let row1 = (r + 1) * *gc;
+                            for c in 0..(*gc - 1) {
+                                let (
+                                    Some((pr0, m0, v0)),
+                                    Some((pr1, m1, v1)),
+                                    Some((pr2, m2, v2)),
+                                    Some((pr3, m3, v3)),
+                                ) = (
+                                    projected_grid[row0 + c],
+                                    projected_grid[row0 + c + 1],
+                                    projected_grid[row1 + c + 1],
+                                    projected_grid[row1 + c],
+                                )
+                                else {
+                                    continue;
+                                };
+                                if is_wrap_jump(pr0, pr1)
+                                    || is_wrap_jump(pr1, pr2)
+                                    || is_wrap_jump(pr2, pr3)
+                                    || is_wrap_jump(pr3, pr0)
+                                {
                                     continue;
                                 }
-                                let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
-                                if clipped.len() >= 3 {
-                                    push_polygon_to_builder(&mut pb, &clipped);
+                                for tri in [
+                                    [(m0, v0), (m1, v1), (m2, v2)],
+                                    [(m0, v0), (m2, v2), (m3, v3)],
+                                ] {
+                                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                                    if extend_min && band_idx == 0 {
+                                        if tmin >= first {
+                                            continue;
+                                        }
+                                    } else if extend_max && band_idx == last_band_idx {
+                                        if tmax <= last {
+                                            continue;
+                                        }
+                                    } else if tmax < b_lo || tmin > b_hi {
+                                        continue;
+                                    }
+                                    let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
+                                    if clipped.len() >= 3 {
+                                        push_polygon_to_builder(&mut pb, &clipped);
+                                    }
                                 }
                             }
                         }
@@ -467,37 +511,47 @@ pub(super) fn render_geo_series(
                     }
                 }
             } else {
-                let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved_levels);
                 let lw = linewidth.max(0.4);
                 let custom_ls = linestyles.as_deref().filter(|v| !v.is_empty());
-                for (level_idx, cl) in contours.into_iter().enumerate() {
-                    let level_ls = custom_ls.map(|v| v[level_idx % v.len()]);
-                    if level_ls == Some(LineStyle::None) {
-                        continue;
-                    }
-                    let dash = level_ls.map(|ls| ls.dash_array(lw)).unwrap_or_default();
-                    let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
-                    let stroke_col = col.with_alpha(col.a * *alpha);
-                    for poly in cl.polylines {
-                        let pairs: Vec<(f64, f64)> =
-                            poly.into_iter().map(|p| (p[0], p[1])).collect();
-                        let segs = if let GeoProjection::Orthographic {
-                            center_lon: ortho_lon,
-                            center_lat: ortho_lat,
-                        } = projection
-                        {
-                            orthographic_clip_polyline(&pairs, ortho_lon, ortho_lat)
-                        } else {
-                            project_polyline_lonlat_shifted(&pairs, projection, center_lon)
-                        };
-                        for seg in segs {
-                            let mapped: Vec<[f64; 2]> = seg
-                                .iter()
-                                .filter_map(|p| mapper.map_point(p[0], p[1]))
-                                .collect();
-                            stroke_polyline(surface, &mapped, stroke_col, lw, &dash, false);
+                let mut draw_line_contours =
+                    |gx: &[f64], gy: &[f64], gz: &[f64], gr: usize, gc: usize| {
+                        let contours = compute_contours(gx, gy, gz, gr, gc, &resolved_levels);
+                        for (level_idx, cl) in contours.into_iter().enumerate() {
+                            let level_ls = custom_ls.map(|v| v[level_idx % v.len()]);
+                            if level_ls == Some(LineStyle::None) {
+                                continue;
+                            }
+                            let dash = level_ls.map(|ls| ls.dash_array(lw)).unwrap_or_default();
+                            let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
+                            let stroke_col = col.with_alpha(col.a * *alpha);
+                            for poly in cl.polylines {
+                                let pairs: Vec<(f64, f64)> =
+                                    poly.into_iter().map(|p| (p[0], p[1])).collect();
+                                let segs = if let GeoProjection::Orthographic {
+                                    center_lon: ortho_lon,
+                                    center_lat: ortho_lat,
+                                } = projection
+                                {
+                                    orthographic_clip_polyline(&pairs, ortho_lon, ortho_lat)
+                                } else {
+                                    project_polyline_lonlat_shifted(&pairs, projection, center_lon)
+                                };
+                                for seg in segs {
+                                    let mapped: Vec<[f64; 2]> = seg
+                                        .iter()
+                                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                                        .collect();
+                                    stroke_polyline(surface, &mapped, stroke_col, lw, &dash, false);
+                                }
+                            }
                         }
+                    };
+                if let Some(ref grid_bands) = rectilinear_bands {
+                    for gb in grid_bands {
+                        draw_line_contours(&gb.lons, &gb.lats, &gb.z, gb.nrows, gb.ncols);
                     }
+                } else {
+                    draw_line_contours(x, y, z, *nrows, *ncols);
                 }
             }
         }
@@ -1321,7 +1375,12 @@ pub(super) fn render_geo_series(
                 let lo = vmin.unwrap_or(dmin);
                 let hi = vmax.unwrap_or(dmax);
                 let a_mul = alpha.clamp(0.0, 1.0);
-                let dlon = (xmax - xmin) / *ncols as f64;
+                let x_edges: Vec<f64> = (0..=*ncols)
+                    .map(|c| xmin + (c as f64 / *ncols as f64) * (xmax - xmin))
+                    .collect();
+                let strips = plotato_geo::prepare_geo_quadmesh_strips(
+                    &x_edges, *ncols, projection, center_lon,
+                );
                 let dlat = (ymax - ymin) / *nrows as f64;
 
                 for r in 0..*nrows {
@@ -1330,18 +1389,16 @@ pub(super) fn render_geo_series(
                     } else {
                         (ymax - (r + 1) as f64 * dlat, ymax - r as f64 * dlat)
                     };
-                    for c in 0..*ncols {
-                        let val = data[r * *ncols + c];
+                    for strip in &strips {
+                        let val = data[r * *ncols + strip.src_col];
                         if !val.is_finite() {
                             continue;
                         }
-                        let lon0 = xmin + c as f64 * dlon;
-                        let lon1 = xmin + (c + 1) as f64 * dlon;
                         let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                            project_lonlat_shifted(lon0, lat0, projection, center_lon),
-                            project_lonlat_shifted(lon1, lat0, projection, center_lon),
-                            project_lonlat_shifted(lon1, lat1, projection, center_lon),
-                            project_lonlat_shifted(lon0, lat1, projection, center_lon),
+                            project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
+                            project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
+                            project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
+                            project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
                         ) else {
                             continue;
                         };
@@ -1636,85 +1693,17 @@ pub(super) fn render_geo_patch(
                         }
                     }
                 }
-                _ if !projection.is_polar()
-                    && projection.effective_center_lon(center_lon).abs() > 1e-6 =>
-                {
-                    let eff_clon = projection.effective_center_lon(center_lon);
-                    let shifted: Vec<(f64, f64)> = lonlat
-                        .iter()
-                        .map(|&(lon, lat)| (lon - eff_clon, lat))
-                        .collect();
-                    for k in -1..=1 {
-                        let band_lo = (k as f64) * 360.0 - 180.0;
-                        let band_hi = (k as f64) * 360.0 + 180.0;
-                        let clip_ge = |poly: &[(f64, f64)], lo: f64| -> Vec<(f64, f64)> {
-                            let mut out = Vec::with_capacity(poly.len() + 2);
-                            for i in 0..poly.len() {
-                                let a = poly[i];
-                                let b = poly[(i + 1) % poly.len()];
-                                let a_in = a.0 >= lo;
-                                let b_in = b.0 >= lo;
-                                if a_in != b_in {
-                                    let d = b.0 - a.0;
-                                    let t = if d.abs() < 1e-12 {
-                                        0.5
-                                    } else {
-                                        ((lo - a.0) / d).clamp(0.0, 1.0)
-                                    };
-                                    out.push((lo, a.1 + t * (b.1 - a.1)));
-                                }
-                                if b_in {
-                                    out.push(b);
-                                }
-                            }
-                            out
-                        };
-                        let clip_le = |poly: &[(f64, f64)], hi: f64| -> Vec<(f64, f64)> {
-                            let mut out = Vec::with_capacity(poly.len() + 2);
-                            for i in 0..poly.len() {
-                                let a = poly[i];
-                                let b = poly[(i + 1) % poly.len()];
-                                let a_in = a.0 <= hi;
-                                let b_in = b.0 <= hi;
-                                if a_in != b_in {
-                                    let d = b.0 - a.0;
-                                    let t = if d.abs() < 1e-12 {
-                                        0.5
-                                    } else {
-                                        ((hi - a.0) / d).clamp(0.0, 1.0)
-                                    };
-                                    out.push((hi, a.1 + t * (b.1 - a.1)));
-                                }
-                                if b_in {
-                                    out.push(b);
-                                }
-                            }
-                            out
-                        };
-                        let clipped = clip_le(&clip_ge(&shifted, band_lo), band_hi);
-                        if clipped.len() < 3 {
-                            continue;
-                        }
-                        let mapped: Vec<[f64; 2]> = clipped
+                _ => {
+                    for piece in
+                        plotato_geo::prepare_polygon_for_projection(&lonlat, projection, center_lon)
+                    {
+                        let mapped: Vec<[f64; 2]> = piece
                             .iter()
-                            .filter_map(|&(slon, lat)| {
-                                let local =
-                                    (slon - (k as f64) * 360.0).clamp(-179.999999, 179.999999);
-                                map_lonlat(local + eff_clon, lat)
-                            })
+                            .filter_map(|&(lon, lat)| map_lonlat(lon, lat))
                             .collect();
                         if mapped.len() >= 3 {
                             fill_stroke_polygon(surface, &mapped, fill, stroke);
                         }
-                    }
-                }
-                _ => {
-                    let mapped: Vec<[f64; 2]> = points
-                        .iter()
-                        .filter_map(|p| map_lonlat(p[0], p[1]))
-                        .collect();
-                    if mapped.len() >= 3 {
-                        fill_stroke_polygon(surface, &mapped, fill, stroke);
                     }
                 }
             }
@@ -1730,20 +1719,48 @@ pub(super) fn render_geo_patch(
             ..
         } => {
             let n_seg = 48usize;
-            let mapped: Vec<[f64; 2]> = (0..n_seg)
-                .filter_map(|k| {
+            let lonlat: Vec<(f64, f64)> = (0..n_seg)
+                .map(|k| {
                     let a = TAU * k as f64 / n_seg as f64;
-                    map_lonlat(
+                    (
                         cx + radius * a.cos(),
                         (cy + radius * a.sin()).clamp(-89.9, 89.9),
                     )
                 })
                 .collect();
-            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            let fill_col = facecolor.with_alpha(facecolor.a * *alpha);
+            let fill = (fill_col.a > 0.0).then_some(fill_col);
             let stroke = edgecolor
                 .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
                 .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-            fill_stroke_polygon(surface, &mapped, fill, stroke);
+            if let GeoProjection::Orthographic {
+                center_lon: ortho_lon,
+                center_lat: ortho_lat,
+            } = projection
+            {
+                let clipped = orthographic_clip_polygon(&lonlat, ortho_lon, ortho_lat);
+                for ring in &clipped.fills {
+                    let mapped: Vec<[f64; 2]> = ring
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        fill_stroke_polygon(surface, &mapped, fill, stroke);
+                    }
+                }
+            } else {
+                for piece in
+                    plotato_geo::prepare_polygon_for_projection(&lonlat, projection, center_lon)
+                {
+                    let mapped: Vec<[f64; 2]> = piece
+                        .iter()
+                        .filter_map(|&(lon, lat)| map_lonlat(lon, lat))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        fill_stroke_polygon(surface, &mapped, fill, stroke);
+                    }
+                }
+            }
         }
         PatchSpec::Arrow {
             x,
@@ -1820,21 +1837,45 @@ pub(super) fn render_geo_patch(
             alpha,
             ..
         } => {
-            let corners = [
-                [*x, *y],
-                [*x + *width, *y],
-                [*x + *width, *y + *height],
-                [*x, *y + *height],
+            let lonlat = vec![
+                (*x, *y),
+                (*x + *width, *y),
+                (*x + *width, *y + *height),
+                (*x, *y + *height),
             ];
-            let mapped: Vec<[f64; 2]> = corners
-                .iter()
-                .filter_map(|p| map_lonlat(p[0], p[1]))
-                .collect();
-            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            let fill_col = facecolor.with_alpha(facecolor.a * *alpha);
+            let fill = (fill_col.a > 0.0).then_some(fill_col);
             let stroke = edgecolor
                 .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
                 .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-            fill_stroke_polygon(surface, &mapped, fill, stroke);
+            if let GeoProjection::Orthographic {
+                center_lon: ortho_lon,
+                center_lat: ortho_lat,
+            } = projection
+            {
+                let clipped = orthographic_clip_polygon(&lonlat, ortho_lon, ortho_lat);
+                for ring in &clipped.fills {
+                    let mapped: Vec<[f64; 2]> = ring
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        fill_stroke_polygon(surface, &mapped, fill, stroke);
+                    }
+                }
+            } else {
+                for piece in
+                    plotato_geo::prepare_polygon_for_projection(&lonlat, projection, center_lon)
+                {
+                    let mapped: Vec<[f64; 2]> = piece
+                        .iter()
+                        .filter_map(|&(lon, lat)| map_lonlat(lon, lat))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        fill_stroke_polygon(surface, &mapped, fill, stroke);
+                    }
+                }
+            }
         }
         PatchSpec::HSpan { .. } | PatchSpec::VSpan { .. } => {}
     }

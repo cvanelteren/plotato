@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 412,
+    "python_top": 416,
     "python_figure": 72,
     "python_axes": 301,
     "projections": 10,
-    "python_total": 795,
+    "python_total": 799,
     "rust": 386,
-    "julia": 169,
+    "julia": 171,
     "c_abi": 146,
-    "all": 1496
+    "all": 1502
   },
   "python": {
     "top_level": [
@@ -5635,6 +5635,54 @@
         "icon": "/generated/plot_types/acorr.svg"
       },
       {
+        "slug": "plt-add_cyclic",
+        "symbol": "plt.add_cyclic",
+        "name": "add_cyclic",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.add_cyclic(data, coord=None, axis=-1, period=360.0, dim=None)",
+        "full_signature": "plt.add_cyclic(data, coord=None, axis=-1, period=360.0, dim=None)",
+        "desc": "Append a cyclic longitude wrap point/column to close the `0/360` or `+/-180` seam.",
+        "full_desc": "Append a cyclic longitude wrap point/column to close the `0/360` or `+/-180` seam.\n\nSupports:\n- NumPy arrays (1D, 2D, N-D): `add_cyclic(z, lon)` -> `(z_cyc, lon_cyc)` or\n  `add_cyclic(z)` -> `z_cyc` along `axis` (default `-1`). Uses the native\n  pure-Rust `add_cyclic_2d` kernel for standard 2D grids with `period == 360.0`.\n- `xarray.DataArray` and `xarray.Dataset`: automatically locates the longitude\n  dimension (or uses `dim`), extends the data and longitude coordinate cyclically,\n  and preserves `dims`, `coords`, and `attrs`.\n\nIdempotent when the longitude coordinate already spans `>= period` (within `1e-6`).",
+        "params": [
+          {
+            "name": "data",
+            "type": "Any",
+            "default": "",
+            "desc": "Input dataset: 1D/2D NumPy array, list of group arrays, or DataFrame-like mapping."
+          },
+          {
+            "name": "coord",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "axis",
+            "type": "int",
+            "default": "-1",
+            "desc": ""
+          },
+          {
+            "name": "period",
+            "type": "float",
+            "default": "360.0",
+            "desc": ""
+          },
+          {
+            "name": "dim",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nresult = plt.add_cyclic(data)",
+        "icon": ""
+      },
+      {
         "slug": "plt-adjust_text",
         "symbol": "plt.adjust_text",
         "name": "adjust_text",
@@ -10473,6 +10521,30 @@
         "icon": "/generated/plot_types/psd.svg"
       },
       {
+        "slug": "plt-normalize_lon_180",
+        "symbol": "plt.normalize_lon_180",
+        "name": "normalize_lon_180",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "function",
+        "signature": "plt.normalize_lon_180(lon)",
+        "full_signature": "plt.normalize_lon_180(lon)",
+        "desc": "Wrap longitude(s) in degrees from `[0, 360]` or arbitrary ranges into `[-180, 180]`.",
+        "full_desc": "Wrap longitude(s) in degrees from `[0, 360]` or arbitrary ranges into `[-180, 180]`.\n\nAccepts a Python float/int (returns `float`) or any NumPy array-like (returns\n`np.ndarray` of `float64`).",
+        "params": [
+          {
+            "name": "lon",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nresult = plt.normalize_lon_180(lon)",
+        "icon": ""
+      },
+      {
         "slug": "plt-numlegend",
         "symbol": "plt.numlegend",
         "name": "numlegend",
@@ -12627,6 +12699,78 @@
         "returns": "Mappable",
         "example": "import plotato as plt\nimport numpy as np\n\nfs = 1000.0\nt = np.linspace(0, 2, int(2 * fs), endpoint=False)\nsig = np.sin(2 * np.pi * (50 + 150 * t / 2) * t)\nfig, ax = plt.subplots()\nplt.specgram(ax, sig, NFFT=128, Fs=fs, noverlap=96, cmap=\"Magma\")\nplt.show()",
         "icon": "/generated/plot_types/specgram.svg"
+      },
+      {
+        "slug": "plt-split_antimeridian_polygon",
+        "symbol": "plt.split_antimeridian_polygon",
+        "name": "split_antimeridian_polygon",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.split_antimeridian_polygon(ring, center_lon=0.0, geodesic=False)",
+        "full_signature": "plt.split_antimeridian_polygon(ring, center_lon=0.0, geodesic=False)",
+        "desc": "Split a geographic `(lon, lat)` polygon ring at `center_lon +/- 180` and close polar caps.",
+        "full_desc": "Split a geographic `(lon, lat)` polygon ring at `center_lon +/- 180` and close polar caps.\n\nPowered by Plotato's pure-Rust Sutherland-Hodgman and spherical great-circle splitter.\nHandles `[0, 360]` coordinates, dateline-crossing polygons, and North/South polar caps.",
+        "params": [
+          {
+            "name": "ring",
+            "type": "Sequence[Sequence[float]]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "center_lon",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          },
+          {
+            "name": "geodesic",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "list[list[tuple[float, float]]]",
+        "example": "import plotato as plt\n\nresult = plt.split_antimeridian_polygon(ring)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-split_antimeridian_polyline",
+        "symbol": "plt.split_antimeridian_polyline",
+        "name": "split_antimeridian_polyline",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.split_antimeridian_polyline(pts, center_lon=0.0, geodesic=False)",
+        "full_signature": "plt.split_antimeridian_polyline(pts, center_lon=0.0, geodesic=False)",
+        "desc": "Split a geographic `(lon, lat)` polyline at `center_lon +/- 180` without wrap streaks.",
+        "full_desc": "Split a geographic `(lon, lat)` polyline at `center_lon +/- 180` without wrap streaks.\n\nPowered by Plotato's pure-Rust antimeridian & spherical great-circle polyline splitter.",
+        "params": [
+          {
+            "name": "pts",
+            "type": "Sequence[Sequence[float]]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "center_lon",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          },
+          {
+            "name": "geodesic",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "list[list[tuple[float, float]]]",
+        "example": "import plotato as plt\n\nresult = plt.split_antimeridian_polyline(pts)",
+        "icon": ""
       },
       {
         "slug": "plt-stairs",
@@ -61707,6 +61851,40 @@
       "params": [],
       "returns": "",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ngeo!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-add_cyclic",
+      "symbol": "Plotato.add_cyclic",
+      "name": "add_cyclic",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "add_cyclic(values::AbstractVector{<:Real}, lon::AbstractVector{<:Real}; period::Real = 360.0,)",
+      "full_signature": "add_cyclic(values::AbstractVector{<:Real}, lon::AbstractVector{<:Real}; period::Real = 360.0,)",
+      "desc": "Append a cyclic longitude wrap column/point to close the `0/360` or `+/-180` seam before",
+      "full_desc": "Append a cyclic longitude wrap column/point to close the `0/360` or `+/-180` seam before",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadd_cyclic(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-normalize_lon_180",
+      "symbol": "Plotato.normalize_lon_180",
+      "name": "normalize_lon_180",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "normalize_lon_180(lon::Real)",
+      "full_signature": "normalize_lon_180(lon::Real)",
+      "desc": "Wrap a longitude in degrees (e.g. from `[0, 360]`) into `[-180.0, 180.0]`, preserving",
+      "full_desc": "Wrap a longitude in degrees (e.g. from `[0, 360]`) into `[-180.0, 180.0]`, preserving",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nnormalize_lon_180(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
     },
     {

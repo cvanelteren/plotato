@@ -2,7 +2,8 @@ use super::orthographic::{orthographic_clip_polygon, orthographic_clip_polyline}
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr};
 use plotato_core::PatchSpec;
 use plotato_geo::{
-    GeoProjection, project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+    GeoProjection, prepare_polygon_for_projection, project_lonlat_shifted,
+    project_polyline_lonlat_shifted, projection_bounds,
 };
 use plotato_style::{Color, LineStyle};
 use std::f64::consts::TAU;
@@ -48,60 +49,6 @@ pub(super) fn append_mapped_polyline(
             started = false;
         }
     }
-}
-
-fn clip_poly_lon_ge(poly: &[(f64, f64)], lo: f64) -> Vec<(f64, f64)> {
-    if poly.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(poly.len() + 2);
-    let n = poly.len();
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        let a_in = a.0 >= lo;
-        let b_in = b.0 >= lo;
-        if a_in != b_in {
-            let denom = b.0 - a.0;
-            let t = if denom.abs() < 1e-12 {
-                0.5
-            } else {
-                ((lo - a.0) / denom).clamp(0.0, 1.0)
-            };
-            out.push((lo, a.1 + t * (b.1 - a.1)));
-        }
-        if b_in {
-            out.push(b);
-        }
-    }
-    out
-}
-
-fn clip_poly_lon_le(poly: &[(f64, f64)], hi: f64) -> Vec<(f64, f64)> {
-    if poly.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(poly.len() + 2);
-    let n = poly.len();
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        let a_in = a.0 <= hi;
-        let b_in = b.0 <= hi;
-        if a_in != b_in {
-            let denom = b.0 - a.0;
-            let t = if denom.abs() < 1e-12 {
-                0.5
-            } else {
-                ((hi - a.0) / denom).clamp(0.0, 1.0)
-            };
-            out.push((hi, a.1 + t * (b.1 - a.1)));
-        }
-        if b_in {
-            out.push(b);
-        }
-    }
-    out
 }
 
 fn has_non_meridian_seam(proj: GeoProjection) -> bool {
@@ -182,75 +129,17 @@ pub(super) fn append_land_polygon_path(
         return;
     }
 
-    let eff_clon = projection.effective_center_lon(center_lon);
-    if eff_clon.abs() > 1e-6 && !projection.is_polar() {
-        let mut n = poly.len();
-        if n >= 2
-            && (poly[0].0 - poly[n - 1].0).abs() < 1e-9
-            && (poly[0].1 - poly[n - 1].1).abs() < 1e-9
-        {
-            n -= 1;
-        }
-        if n < 3 {
-            return;
-        }
-        let shifted: Vec<(f64, f64)> = poly[..n]
-            .iter()
-            .map(|&(lon, lat)| (lon - eff_clon, lat))
-            .collect();
-        let mut min_lon = f64::INFINITY;
-        let mut max_lon = f64::NEG_INFINITY;
-        for &(lon, _) in &shifted {
-            min_lon = min_lon.min(lon);
-            max_lon = max_lon.max(lon);
-        }
-        for k in -1..=1 {
-            let band_lo = (k as f64) * 360.0 - 180.0;
-            let band_hi = (k as f64) * 360.0 + 180.0;
-            if max_lon < band_lo - 1e-9 || min_lon > band_hi + 1e-9 {
-                continue;
-            }
-            let clipped = clip_poly_lon_le(&clip_poly_lon_ge(&shifted, band_lo), band_hi);
-            if clipped.len() < 3 {
-                continue;
-            }
-            let mut ring = Vec::with_capacity(clipped.len());
-            for &(slon, lat) in &clipped {
-                let local = (slon - (k as f64) * 360.0).clamp(-179.999999, 179.999999);
-                if let Some(p) =
-                    project_lonlat_shifted(local + eff_clon, lat, projection, center_lon)
-                {
-                    ring.push(p);
-                }
-            }
-            if ring.len() >= 3 {
-                append_closed_ring(out, &ring, mapper);
+    // Pure-Rust antimeridian splitting, polar-cap closure, and polar seam cleanup.
+    for piece in prepare_polygon_for_projection(poly, projection, center_lon) {
+        let mut ring = Vec::with_capacity(piece.len());
+        for &(lon, lat) in &piece {
+            if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
+                ring.push(p);
             }
         }
-        return;
-    }
-
-    // Standard unshifted or polar projection: project all vertices directly in loop order.
-    let mut started = false;
-    let mut count = 0usize;
-    for &(lon, lat) in poly {
-        if let Some([px, py]) = project_lonlat_shifted(lon, lat, projection, center_lon)
-            && let Some((sx, sy)) = mapper.map_point(px, py)
-        {
-            if !started {
-                if !out.is_empty() {
-                    out.push(' ');
-                }
-                let _ = write!(out, "M {sx:.2} {sy:.2}");
-                started = true;
-            } else {
-                let _ = write!(out, " L {sx:.2} {sy:.2}");
-            }
-            count += 1;
+        if ring.len() >= 3 {
+            append_closed_ring(out, &ring, mapper);
         }
-    }
-    if started && count >= 3 {
-        out.push_str(" Z");
     }
 }
 

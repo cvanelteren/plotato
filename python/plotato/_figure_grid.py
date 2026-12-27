@@ -1424,10 +1424,12 @@ def _apply_axes_projection(
             geo_extra["lat2"] = float(kw["lat2"])
 
         center_lon_val = kw.get(
-            "center_lon", kw.get("lon_0", kw.get("central_longitude"))
+            "center_lon",
+            kw.get("lon_0", kw.get("lon0", kw.get("central_longitude"))),
         )
         center_lat_val = kw.get(
-            "center_lat", kw.get("lat_0", kw.get("central_latitude"))
+            "center_lat",
+            kw.get("lat_0", kw.get("lat0", kw.get("central_latitude"))),
         )
         handle.set_axes_projection_geo(
             ax._id,

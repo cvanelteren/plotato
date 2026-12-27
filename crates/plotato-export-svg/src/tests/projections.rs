@@ -1523,3 +1523,170 @@ fn polar_errorbar_stem_contour_and_quiver_render_valid_geometry() {
     assert!(svg_q.contains("stroke=\"#6a4c93\""));
     assert!(svg_q.contains("stroke=\"#1982c4\""));
 }
+
+#[test]
+fn geo_cyclic_0_360_grids_shifted_center_lon_and_polar_cap_polygons_render_cleanly() {
+    use plotato_core::{ColorbarExtend, PatchSpec, StepMode};
+    use plotato_geo::GeoProjection;
+    use plotato_style::{HatchPattern, LineStyle};
+
+    // 1. Global [0, 360) QuadMesh + Contourf + Contour across shifted center_lon (0, 180, 65)
+    let lons: Vec<f64> = (0..36).map(|i| (i * 10) as f64).collect();
+    let x_edges: Vec<f64> = (0..=36).map(|i| -5.0 + (i * 10) as f64).collect();
+    let lats: Vec<f64> = (0..13).map(|i| -60.0 + (i * 10) as f64).collect();
+    let y_edges: Vec<f64> = (0..=13).map(|i| -65.0 + (i * 10) as f64).collect();
+    let mut z = Vec::with_capacity(lats.len() * lons.len());
+    for &la in &lats {
+        for &lo in &lons {
+            z.push(lo.to_radians().cos() * la.to_radians().cos());
+        }
+    }
+
+    for &clon in &[0.0, 180.0, 65.0] {
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.size_in = Some((10.0, 4.2));
+        for idx in 0..2 {
+            let mut p = geo_proj_default(
+                GeoProjection::Robinson,
+                true,
+                true,
+                None,
+                None,
+                false,
+                false,
+            );
+            if let AxesProjection::Geo {
+                ref mut center_lon, ..
+            } = p
+            {
+                *center_lon = clon;
+            }
+            fig.axes[idx].projection = p;
+        }
+        fig.axes[0].add_series(SeriesSpec::QuadMesh {
+            x_edges: x_edges.clone(),
+            y_edges: y_edges.clone(),
+            z: z.clone(),
+            nrows: lats.len(),
+            ncols: lons.len(),
+            colormap: "RdBu_r".to_string(),
+            vmin: Some(-1.0),
+            vmax: Some(1.0),
+            alpha: 0.9,
+            edgecolor: None,
+            linewidth: None,
+            label: None,
+            zorder: 1,
+        });
+        fig.axes[1].add_series(SeriesSpec::Contour {
+            x: lons.clone(),
+            y: lats.clone(),
+            z: z.clone(),
+            nrows: lats.len(),
+            ncols: lons.len(),
+            levels: vec![-1.0, -0.5, 0.0, 0.5, 1.0],
+            filled: true,
+            extend: ColorbarExtend::Neither,
+            colormap: "RdBu_r".to_string(),
+            vmin: Some(-1.0),
+            vmax: Some(1.0),
+            linewidth: 1.0,
+            linestyles: None,
+            alpha: 0.9,
+            label: None,
+            zorder: 1,
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+        assert!(!svg.contains("NaN"));
+        // All 13 * 36 = 468 cells must render (plus 13 split seam cells = 481)
+        let poly_count = svg.matches("<polygon ").count();
+        assert!(
+            poly_count >= lats.len() * lons.len(),
+            "center_lon={clon}: expected >= {} quad polygons, got {poly_count}",
+            lats.len() * lons.len()
+        );
+    }
+
+    // 2. Dateline-crossing custom polygon, Arctic polar cap, and 2-pt dateline line across 5 projections
+    for proj in [
+        GeoProjection::PlateCarree,
+        GeoProjection::Robinson,
+        GeoProjection::Mollweide,
+        GeoProjection::Orthographic {
+            center_lon: 175.0,
+            center_lat: 15.0,
+        },
+        GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+    ] {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.size_in = Some((6.0, 4.0));
+        fig.axes[0].projection = geo_proj_default(proj, true, true, None, None, false, false);
+        // Dateline-crossing polygon (Fiji)
+        fig.axes[0].add_patch(PatchSpec::Polygon {
+            points: vec![
+                [172.0, -22.0],
+                [-172.0, -22.0],
+                [-172.0, -12.0],
+                [172.0, -12.0],
+            ],
+            facecolor: Color::from_hex("#f97316").unwrap(),
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 0.6,
+            alpha: 0.8,
+            hatch: HatchPattern::None,
+            zorder: None,
+            exclude_from_bounds: false,
+        });
+        // Natural Arctic polar cap
+        fig.axes[0].add_patch(PatchSpec::Polygon {
+            points: vec![
+                [0.0, 74.0],
+                [60.0, 74.0],
+                [120.0, 74.0],
+                [180.0, 74.0],
+                [-120.0, 74.0],
+                [-60.0, 74.0],
+            ],
+            facecolor: Color::from_hex("#38bdf8").unwrap(),
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 0.7,
+            hatch: HatchPattern::None,
+            zorder: None,
+            exclude_from_bounds: false,
+        });
+        // 2-point line crossing the dateline in [0, 360] coordinates
+        fig.axes[0].add_series(SeriesSpec::Line {
+            x: vec![165.0, 195.0],
+            y: vec![30.0, 40.0],
+            label: None,
+            color: Color::from_hex("#e11d48").unwrap(),
+            linewidth: 2.0,
+            linestyle: LineStyle::Solid,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 5,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+        assert!(!svg.contains("NaN"));
+        assert!(
+            svg.contains("#38bdf8"),
+            "Arctic cap should render on {:?}",
+            proj
+        );
+    }
+}

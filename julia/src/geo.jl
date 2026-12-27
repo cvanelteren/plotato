@@ -412,3 +412,66 @@ function geo_scalebar!(
     _check_rc(rc)
     return ax
 end
+
+"""
+    normalize_lon_180(lon::Real) -> Float64
+
+Wrap a longitude in degrees (e.g. from `[0, 360]`) into `[-180.0, 180.0]`, preserving
+`+180.0` for positive odd multiples of `180.0`.
+"""
+function normalize_lon_180(lon::Real)::Float64
+    x = Float64(lon)
+    if !isfinite(x) || (-180.0 <= x <= 180.0)
+        return x
+    end
+    wrapped = mod(x + 180.0, 360.0) - 180.0
+    if abs(wrapped + 180.0) <= 1e-12 && x > 0.0
+        return 180.0
+    end
+    return wrapped
+end
+
+"""
+    add_cyclic(values::AbstractVector, lon::AbstractVector; period=360.0) -> (Vector{Float64}, Vector{Float64})
+    add_cyclic(z::AbstractMatrix, lon::AbstractVector; period=360.0) -> (Matrix{Float64}, Vector{Float64})
+
+Append a cyclic longitude wrap column/point to close the `0/360` or `+/-180` seam before
+plotting global gridded fields. Idempotent when `abs(lon[end] - lon[1]) >= period - 1e-6`.
+"""
+function add_cyclic(
+    values::AbstractVector{<:Real},
+    lon::AbstractVector{<:Real};
+    period::Real = 360.0,
+)::Tuple{Vector{Float64}, Vector{Float64}}
+    p = Float64(period)
+    isfinite(p) && p > 0.0 || throw(ArgumentError("period must be finite and > 0, got $period"))
+    n = length(lon)
+    length(values) == n ||
+        throw(DimensionMismatch("values length ($(length(values))) != lon length ($n)"))
+    v = Float64.(values)
+    l = Float64.(lon)
+    if n < 2 || abs(l[end] - l[1]) >= p - 1e-6
+        return (v, l)
+    end
+    dir = l[end] >= l[1] ? 1.0 : -1.0
+    return (vcat(v, [v[1]]), vcat(l, [l[1] + dir * p]))
+end
+
+function add_cyclic(
+    z::AbstractMatrix{<:Real},
+    lon::AbstractVector{<:Real};
+    period::Real = 360.0,
+)::Tuple{Matrix{Float64}, Vector{Float64}}
+    p = Float64(period)
+    isfinite(p) && p > 0.0 || throw(ArgumentError("period must be finite and > 0, got $period"))
+    nrows, ncols = size(z)
+    length(lon) == ncols ||
+        throw(DimensionMismatch("size(z, 2) ($ncols) != length(lon) ($(length(lon)))"))
+    zm = Float64.(z)
+    l = Float64.(lon)
+    if ncols < 2 || abs(l[end] - l[1]) >= p - 1e-6
+        return (zm, l)
+    end
+    dir = l[end] >= l[1] ? 1.0 : -1.0
+    return (hcat(zm, zm[:, 1:1]), vcat(l, [l[1] + dir * p]))
+end

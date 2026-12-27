@@ -7,7 +7,8 @@ use plotato_core::{
     ColorbarExtend, FigureSpec, compute_contours, compute_tricontours, delaunay_triangulate,
 };
 use plotato_geo::{
-    GeoProjection, project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+    GeoProjection, prepare_geo_grid_1d, prepare_geo_quadmesh_strips, project_lonlat_shifted,
+    project_polyline_lonlat_shifted, projection_bounds, try_extract_rectilinear_1d,
 };
 use plotato_style::Color;
 use std::fmt::Write as _;
@@ -46,31 +47,27 @@ pub(super) fn render_geo_quadmesh(
     let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
     let jump_x = 0.45 * (xmax_p - xmin_p);
     let jump_y = 0.45 * (ymax_p - ymin_p);
+    let strips = prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
 
     out.push_str("<g shape-rendering=\"crispEdges\">\n");
     for r in 0..nrows {
-        for c in 0..ncols {
-            let val = z[r * ncols + c];
+        let lat0 = y_edges[r];
+        let lat1 = y_edges[r + 1];
+        for strip in &strips {
+            let val = z[r * ncols + strip.src_col];
             if !val.is_finite() {
                 continue;
             }
-            let Some(p0) = project_lonlat_shifted(x_edges[c], y_edges[r], projection, center_lon)
-            else {
+            let Some(p0) = project_lonlat_shifted(strip.lon0, lat0, projection, center_lon) else {
                 continue;
             };
-            let Some(p1) =
-                project_lonlat_shifted(x_edges[c + 1], y_edges[r], projection, center_lon)
-            else {
+            let Some(p1) = project_lonlat_shifted(strip.lon1, lat0, projection, center_lon) else {
                 continue;
             };
-            let Some(p2) =
-                project_lonlat_shifted(x_edges[c + 1], y_edges[r + 1], projection, center_lon)
-            else {
+            let Some(p2) = project_lonlat_shifted(strip.lon1, lat1, projection, center_lon) else {
                 continue;
             };
-            let Some(p3) =
-                project_lonlat_shifted(x_edges[c], y_edges[r + 1], projection, center_lon)
-            else {
+            let Some(p3) = project_lonlat_shifted(strip.lon0, lat1, projection, center_lon) else {
                 continue;
             };
             let min_px = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
@@ -196,6 +193,17 @@ pub(super) fn render_geo_contour(
     if !is_1d && !is_2d {
         return Ok(());
     }
+    let rectilinear_bands = if is_1d {
+        Some(prepare_geo_grid_1d(
+            x, y, z, nrows, ncols, projection, center_lon,
+        ))
+    } else if let Some((x1, y1)) = try_extract_rectilinear_1d(x, y, nrows, ncols) {
+        Some(prepare_geo_grid_1d(
+            &x1, &y1, z, nrows, ncols, projection, center_lon,
+        ))
+    } else {
+        None
+    };
     let cmap = spec.resolve_colormap(colormap)?;
     let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
 
@@ -252,108 +260,119 @@ pub(super) fn render_geo_contour(
         let mut band_paths = vec![String::new(); bands.len()];
         let last_band_idx = bands.len() - 1;
 
-        let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
-            let v = z[r * ncols + c];
-            if is_1d {
-                ([x[c], y[r]], v)
-            } else {
-                let idx = r * ncols + c;
-                ([x[idx], y[idx]], v)
-            }
-        };
+        let mut emit_filled_grid =
+            |gx: &[f64], gy: &[f64], gz: &[f64], g_rows: usize, g_cols: usize, g_is_1d: bool| {
+                let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
+                    let v = gz[r * g_cols + c];
+                    if g_is_1d {
+                        ([gx[c], gy[r]], v)
+                    } else {
+                        let idx = r * g_cols + c;
+                        ([gx[idx], gy[idx]], v)
+                    }
+                };
 
-        for r in 0..(nrows - 1) {
-            for c in 0..(ncols - 1) {
-                let (p0, v0) = get_pt(r, c);
-                let (p1, v1) = get_pt(r, c + 1);
-                let (p2, v2) = get_pt(r + 1, c + 1);
-                let (p3, v3) = get_pt(r + 1, c);
-                if !v0.is_finite()
-                    || !v1.is_finite()
-                    || !v2.is_finite()
-                    || !v3.is_finite()
-                    || !p0[0].is_finite()
-                    || !p0[1].is_finite()
-                    || !p1[0].is_finite()
-                    || !p1[1].is_finite()
-                    || !p2[0].is_finite()
-                    || !p2[1].is_finite()
-                    || !p3[0].is_finite()
-                    || !p3[1].is_finite()
-                {
-                    continue;
-                }
+                for r in 0..(g_rows - 1) {
+                    for c in 0..(g_cols - 1) {
+                        let (p0, v0) = get_pt(r, c);
+                        let (p1, v1) = get_pt(r, c + 1);
+                        let (p2, v2) = get_pt(r + 1, c + 1);
+                        let (p3, v3) = get_pt(r + 1, c);
+                        if !v0.is_finite()
+                            || !v1.is_finite()
+                            || !v2.is_finite()
+                            || !v3.is_finite()
+                            || !p0[0].is_finite()
+                            || !p0[1].is_finite()
+                            || !p1[0].is_finite()
+                            || !p1[1].is_finite()
+                            || !p2[0].is_finite()
+                            || !p2[1].is_finite()
+                            || !p3[0].is_finite()
+                            || !p3[1].is_finite()
+                        {
+                            continue;
+                        }
 
-                let tris = [
-                    [(p0, v0), (p1, v1), (p2, v2)],
-                    [(p0, v0), (p2, v2), (p3, v3)],
-                ];
-                for tri in &tris {
-                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                    for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
-                        if extend_min && b == 0 {
-                            if tmin >= first {
-                                continue;
+                        let tris = [
+                            [(p0, v0), (p1, v1), (p2, v2)],
+                            [(p0, v0), (p2, v2), (p3, v3)],
+                        ];
+                        for tri in &tris {
+                            let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                            let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                            for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
+                                if extend_min && b == 0 {
+                                    if tmin >= first {
+                                        continue;
+                                    }
+                                } else if extend_max && b == last_band_idx {
+                                    if tmax <= last {
+                                        continue;
+                                    }
+                                } else if tmax < blo || tmin > bhi {
+                                    continue;
+                                }
+                                let poly = clip_tri_to_band(tri, blo, bhi);
+                                if poly.len() < 3 {
+                                    continue;
+                                }
+                                let mut proj_pts = Vec::with_capacity(poly.len());
+                                let mut min_px = f64::INFINITY;
+                                let mut max_px = f64::NEG_INFINITY;
+                                let mut min_py = f64::INFINITY;
+                                let mut max_py = f64::NEG_INFINITY;
+                                let mut all_ok = true;
+                                for &(lon, lat) in &poly {
+                                    if let Some([px, py]) =
+                                        project_lonlat_shifted(lon, lat, projection, center_lon)
+                                    {
+                                        min_px = min_px.min(px);
+                                        max_px = max_px.max(px);
+                                        min_py = min_py.min(py);
+                                        max_py = max_py.max(py);
+                                        proj_pts.push((px, py));
+                                    } else {
+                                        all_ok = false;
+                                        break;
+                                    }
+                                }
+                                if !all_ok || max_px - min_px > jump_x || max_py - min_py > jump_y {
+                                    continue;
+                                }
+                                let mut mapped = Vec::with_capacity(proj_pts.len());
+                                for &(px, py) in &proj_pts {
+                                    if let Some(mp) = mapper.map_point(px, py) {
+                                        mapped.push(mp);
+                                    } else {
+                                        all_ok = false;
+                                        break;
+                                    }
+                                }
+                                if !all_ok || mapped.len() < 3 {
+                                    continue;
+                                }
+                                let path = &mut band_paths[b];
+                                if !path.is_empty() {
+                                    path.push(' ');
+                                }
+                                let _ = write!(path, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                                for &(mx, my) in &mapped[1..] {
+                                    let _ = write!(path, " L {mx:.2} {my:.2}");
+                                }
+                                path.push_str(" Z");
                             }
-                        } else if extend_max && b == last_band_idx {
-                            if tmax <= last {
-                                continue;
-                            }
-                        } else if tmax < blo || tmin > bhi {
-                            continue;
                         }
-                        let poly = clip_tri_to_band(tri, blo, bhi);
-                        if poly.len() < 3 {
-                            continue;
-                        }
-                        let mut proj_pts = Vec::with_capacity(poly.len());
-                        let mut min_px = f64::INFINITY;
-                        let mut max_px = f64::NEG_INFINITY;
-                        let mut min_py = f64::INFINITY;
-                        let mut max_py = f64::NEG_INFINITY;
-                        let mut all_ok = true;
-                        for &(lon, lat) in &poly {
-                            if let Some([px, py]) =
-                                project_lonlat_shifted(lon, lat, projection, center_lon)
-                            {
-                                min_px = min_px.min(px);
-                                max_px = max_px.max(px);
-                                min_py = min_py.min(py);
-                                max_py = max_py.max(py);
-                                proj_pts.push((px, py));
-                            } else {
-                                all_ok = false;
-                                break;
-                            }
-                        }
-                        if !all_ok || max_px - min_px > jump_x || max_py - min_py > jump_y {
-                            continue;
-                        }
-                        let mut mapped = Vec::with_capacity(proj_pts.len());
-                        for &(px, py) in &proj_pts {
-                            if let Some(mp) = mapper.map_point(px, py) {
-                                mapped.push(mp);
-                            } else {
-                                all_ok = false;
-                                break;
-                            }
-                        }
-                        if !all_ok || mapped.len() < 3 {
-                            continue;
-                        }
-                        let path = &mut band_paths[b];
-                        if !path.is_empty() {
-                            path.push(' ');
-                        }
-                        let _ = write!(path, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
-                        for &(mx, my) in &mapped[1..] {
-                            let _ = write!(path, " L {mx:.2} {my:.2}");
-                        }
-                        path.push_str(" Z");
                     }
                 }
+            };
+
+        if let Some(ref grid_bands) = rectilinear_bands {
+            for gb in grid_bands {
+                emit_filled_grid(&gb.lons, &gb.lats, &gb.z, gb.nrows, gb.ncols, true);
             }
+        } else {
+            emit_filled_grid(x, y, z, nrows, ncols, is_1d);
         }
 
         for ((_, _, col), path_d) in bands.into_iter().zip(band_paths) {
@@ -373,39 +392,48 @@ pub(super) fn render_geo_contour(
             out.push_str("/>\n");
         }
     } else {
-        let contour_levels = compute_contours(x, y, z, nrows, ncols, &resolved_levels);
         let lw = linewidth.max(0.5);
-        for cl in contour_levels {
-            let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
-            let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
-            if stroke_alpha <= 0.0 {
-                continue;
-            }
-            let mut path_d = String::new();
-            for poly in &cl.polylines {
-                let pts: Vec<(f64, f64)> = poly.iter().map(|&[px, py]| (px, py)).collect();
-                let segs = if let GeoProjection::Orthographic {
-                    center_lon: ortho_lon,
-                    center_lat: ortho_lat,
-                } = projection
-                {
-                    orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
-                } else {
-                    project_polyline_lonlat_shifted(&pts, projection, center_lon)
-                };
-                for seg in &segs {
-                    append_mapped_polyline(&mut path_d, seg, mapper);
+        let mut emit_line_contours = |gx: &[f64], gy: &[f64], gz: &[f64], gr: usize, gc: usize| {
+            let contour_levels = compute_contours(gx, gy, gz, gr, gc, &resolved_levels);
+            for cl in contour_levels {
+                let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
+                let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
+                if stroke_alpha <= 0.0 {
+                    continue;
+                }
+                let mut path_d = String::new();
+                for poly in &cl.polylines {
+                    let pts: Vec<(f64, f64)> = poly.iter().map(|&[px, py]| (px, py)).collect();
+                    let segs = if let GeoProjection::Orthographic {
+                        center_lon: ortho_lon,
+                        center_lat: ortho_lat,
+                    } = projection
+                    {
+                        orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
+                    } else {
+                        project_polyline_lonlat_shifted(&pts, projection, center_lon)
+                    };
+                    for seg in &segs {
+                        append_mapped_polyline(&mut path_d, seg, mapper);
+                    }
+                }
+                if !path_d.is_empty() {
+                    let _ = write!(
+                        out,
+                        "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                        col.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                    out.push_str("/>\n");
                 }
             }
-            if !path_d.is_empty() {
-                let _ = write!(
-                    out,
-                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-                    col.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-                out.push_str("/>\n");
+        };
+        if let Some(ref grid_bands) = rectilinear_bands {
+            for gb in grid_bands {
+                emit_line_contours(&gb.lons, &gb.lats, &gb.z, gb.nrows, gb.ncols);
             }
+        } else {
+            emit_line_contours(x, y, z, nrows, ncols);
         }
     }
 

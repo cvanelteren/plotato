@@ -69,6 +69,7 @@ def _is_xarray_dataarray(obj: Any) -> bool:
         and hasattr(obj, "coords")
         and hasattr(obj, "values")
         and hasattr(obj, "attrs")
+        and not hasattr(obj, "data_vars")
     )
 
 
@@ -2400,3 +2401,241 @@ def load_geo_vector(
     ):
         fc = reproject_geojson_to_wgs84(fc, detected_crs, context="Vector source")
     return fc
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cyclic Longitude Seam Stitching & Antimeridian/Pole Splitting Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def normalize_lon_180(lon: Any) -> Any:
+    """Wrap longitude(s) in degrees from ``[0, 360]`` or arbitrary ranges into ``[-180, 180]``.
+
+    Accepts a Python float/int (returns ``float``) or any NumPy array-like (returns
+    ``np.ndarray`` of ``float64``).
+    """
+    from ._plotato import normalize_lon_180 as _rs_norm_lon_180
+
+    if isinstance(lon, (int, float, np.number)) and not isinstance(lon, bool):
+        return float(_rs_norm_lon_180(float(lon)))
+    arr = np.asarray(lon, dtype=np.float64)
+    out = np.empty_like(arr, dtype=np.float64)
+    flat_in = arr.ravel()
+    flat_out = out.ravel()
+    for i in range(flat_in.size):
+        flat_out[i] = _rs_norm_lon_180(float(flat_in[i]))
+    return out
+
+
+def _detect_xarray_lon_dim(obj: Any, dim: str | None) -> str:
+    dims = tuple(getattr(obj, "dims", ()))
+    coords = getattr(obj, "coords", {})
+    if dim is not None:
+        if dim not in dims and dim not in coords:
+            raise ValueError(f"Dimension {dim!r} not found in object dims {dims!r}")
+        return dim
+    for d in dims:
+        c = coords.get(d)
+        if _detect_axis_role(str(d), c) == "lon":
+            return str(d)
+    for name, c in coords.items():
+        if _detect_axis_role(str(name), c) == "lon" and name in dims:
+            return str(name)
+    if dims:
+        return str(dims[-1])
+    raise ValueError("Cannot infer longitude dimension on 0-D xarray object")
+
+
+def _add_cyclic_xarray_dataarray(
+    da: Any,
+    *,
+    dim: str | None = None,
+    period: float = 360.0,
+) -> Any:
+    lon_dim = _detect_xarray_lon_dim(da, dim)
+    dims = tuple(da.dims)
+    axis = dims.index(lon_dim)
+    coords = getattr(da, "coords", {})
+    lon_coord = coords.get(lon_dim)
+    if lon_coord is not None:
+        lon_vals = np.asarray(getattr(lon_coord, "values", lon_coord), dtype=np.float64)
+    else:
+        lon_vals = None
+
+    vals = np.asarray(da.values)
+    if lon_vals is not None and lon_vals.ndim == 1 and lon_vals.size >= 2:
+        if abs(float(lon_vals[-1]) - float(lon_vals[0])) >= period - 1e-6:
+            return da
+        new_vals, new_lon = add_cyclic(vals, lon_vals, axis=axis, period=period)
+    else:
+        new_vals = add_cyclic(vals, axis=axis, period=period)
+        new_lon = None
+
+    try:
+        import xarray as xr
+
+        new_coords: dict[str, Any] = {}
+        for k, v in da.coords.items():
+            if k == lon_dim and new_lon is not None:
+                c_attrs = dict(getattr(v, "attrs", {}) or {})
+                new_coords[k] = (lon_dim, new_lon, c_attrs)
+            elif lon_dim not in getattr(v, "dims", ()):
+                new_coords[k] = v
+        return xr.DataArray(
+            new_vals,
+            dims=dims,
+            coords=new_coords,
+            name=getattr(da, "name", None),
+            attrs=dict(getattr(da, "attrs", {}) or {}),
+        )
+    except ImportError:
+        # Duck-typed fallback when xarray is not installed
+        from .xarray_accessor import _SimpleDataArray
+
+        new_coords_dict = dict(coords)
+        if new_lon is not None:
+            new_coords_dict[lon_dim] = new_lon
+        return _SimpleDataArray(
+            new_vals,
+            dims=dims,
+            coords=new_coords_dict,
+            attrs=dict(getattr(da, "attrs", {}) or {}),
+            name=getattr(da, "name", None),
+        )
+
+
+def add_cyclic(
+    data: Any,
+    coord: Any = None,
+    *,
+    axis: int = -1,
+    period: float = 360.0,
+    dim: str | None = None,
+) -> Any:
+    """Append a cyclic longitude wrap point/column to close the ``0/360`` or ``+/-180`` seam.
+
+    Supports:
+    - NumPy arrays (1D, 2D, N-D): ``add_cyclic(z, lon)`` -> ``(z_cyc, lon_cyc)`` or
+      ``add_cyclic(z)`` -> ``z_cyc`` along ``axis`` (default ``-1``). Uses the native
+      pure-Rust ``add_cyclic_2d`` kernel for standard 2D grids with ``period == 360.0``.
+    - ``xarray.DataArray`` and ``xarray.Dataset``: automatically locates the longitude
+      dimension (or uses ``dim``), extends the data and longitude coordinate cyclically,
+      and preserves ``dims``, ``coords``, and ``attrs``.
+
+    Idempotent when the longitude coordinate already spans ``>= period`` (within ``1e-6``).
+    """
+    period_f = float(period)
+    if not math.isfinite(period_f) or period_f <= 0.0:
+        raise ValueError(f"period must be finite and > 0, got {period!r}")
+
+    # xarray Dataset support
+    if hasattr(data, "data_vars") and hasattr(data, "coords"):
+        if coord is not None:
+            raise ValueError(
+                "Do not pass `coord` when calling add_cyclic() on an xarray Dataset"
+            )
+        lon_dim = _detect_xarray_lon_dim(data, dim)
+        new_vars: dict[str, Any] = {}
+        for vname, da in data.data_vars.items():
+            if lon_dim in getattr(da, "dims", ()):
+                new_vars[vname] = _add_cyclic_xarray_dataarray(
+                    da, dim=lon_dim, period=period_f
+                )
+            else:
+                new_vars[vname] = da
+        import xarray as xr
+
+        ds_out = xr.Dataset(new_vars, attrs=dict(getattr(data, "attrs", {}) or {}))
+        return ds_out
+
+    # xarray DataArray support
+    if _is_xarray_dataarray(data) and coord is None:
+        return _add_cyclic_xarray_dataarray(data, dim=dim, period=period_f)
+
+    arr = np.asarray(data)
+    if arr.ndim == 0:
+        raise ValueError("add_cyclic() requires an array with at least 1 dimension")
+    eff_axis = axis + arr.ndim if axis < 0 else axis
+    if eff_axis < 0 or eff_axis >= arr.ndim:
+        raise ValueError(
+            f"axis {axis} is out of bounds for array of dimension {arr.ndim}"
+        )
+
+    if coord is not None:
+        c_arr = np.asarray(coord, dtype=np.float64).ravel()
+        if c_arr.size != arr.shape[eff_axis]:
+            raise ValueError(
+                f"coord length ({c_arr.size}) != data.shape[{eff_axis}] ({arr.shape[eff_axis]})"
+            )
+        if c_arr.size < 2:
+            return arr.copy(), c_arr.copy()
+        if not np.all(np.isfinite(c_arr[[0, -1]])):
+            raise ValueError("coord endpoints must be finite")
+        span = abs(float(c_arr[-1]) - float(c_arr[0]))
+        if span >= period_f - 1e-6:
+            return arr.copy(), c_arr.copy()
+
+        # Fast pure-Rust path for standard 2D (lat, lon) float64 grids with 360-deg period
+        if (
+            arr.ndim == 2
+            and eff_axis == 1
+            and abs(period_f - 360.0) <= 1e-9
+            and arr.dtype.kind in "iuf"
+        ):
+            from ._plotato import add_cyclic_2d_rs
+
+            return add_cyclic_2d_rs(
+                np.ascontiguousarray(arr, dtype=np.float64),
+                np.ascontiguousarray(c_arr, dtype=np.float64),
+            )
+
+        direction = 1.0 if float(c_arr[-1]) >= float(c_arr[0]) else -1.0
+        wrap_coord = np.array(
+            [float(c_arr[0]) + direction * period_f], dtype=np.float64
+        )
+        c_out = np.concatenate([c_arr, wrap_coord])
+        first_slice = np.take(arr, [0], axis=eff_axis)
+        arr_out = np.concatenate([arr, first_slice], axis=eff_axis)
+        return arr_out, c_out
+
+    if arr.shape[eff_axis] < 2:
+        return arr.copy()
+    first_slice = np.take(arr, [0], axis=eff_axis)
+    return np.concatenate([arr, first_slice], axis=eff_axis)
+
+
+def split_antimeridian_polygon(
+    ring: Sequence[Sequence[float]],
+    *,
+    center_lon: float = 0.0,
+    geodesic: bool = False,
+) -> list[list[tuple[float, float]]]:
+    """Split a geographic ``(lon, lat)`` polygon ring at ``center_lon +/- 180`` and close polar caps.
+
+    Powered by Plotato's pure-Rust Sutherland-Hodgman and spherical great-circle splitter.
+    Handles ``[0, 360]`` coordinates, dateline-crossing polygons, and North/South polar caps.
+    """
+    from ._plotato import split_antimeridian_polygon_rs
+
+    pts = [(float(p[0]), float(p[1])) for p in ring]
+    return split_antimeridian_polygon_rs(
+        pts, center_lon=float(center_lon), geodesic=bool(geodesic)
+    )
+
+
+def split_antimeridian_polyline(
+    pts: Sequence[Sequence[float]],
+    *,
+    center_lon: float = 0.0,
+    geodesic: bool = False,
+) -> list[list[tuple[float, float]]]:
+    """Split a geographic ``(lon, lat)`` polyline at ``center_lon +/- 180`` without wrap streaks.
+
+    Powered by Plotato's pure-Rust antimeridian & spherical great-circle polyline splitter.
+    """
+    from ._plotato import split_antimeridian_polyline_rs
+
+    pairs = [(float(p[0]), float(p[1])) for p in pts]
+    return split_antimeridian_polyline_rs(
+        pairs, center_lon=float(center_lon), geodesic=bool(geodesic)
+    )
