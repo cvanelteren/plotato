@@ -1,5 +1,6 @@
 use super::*;
 
+/// Anchor target specifying where a colorbar or legend guide attaches.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GuideTarget {
     Axes(usize),
@@ -12,6 +13,7 @@ pub enum GuideTarget {
     },
 }
 
+/// Placement location for a figure or axes legend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LegendLocation {
     UpperRight,
@@ -62,6 +64,7 @@ impl std::str::FromStr for LegendLocation {
     }
 }
 
+/// Visual handle glyph rendered next to a [`LegendEntry`] label.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LegendSwatchKind {
     Line {
@@ -76,19 +79,28 @@ pub enum LegendSwatchKind {
     Tuple(Vec<LegendEntry>),
 }
 
+/// Single item rendered inside a legend guide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LegendEntry {
+    /// Text label displayed next to the swatch.
     pub label: String,
+    /// Primary stroke or fill color for the legend swatch.
     pub color: Color,
+    /// Swatch geometry (line, marker, patch, or composite tuple).
     pub kind: LegendSwatchKind,
+    /// Optional marker size in points overriding the theme default.
     #[serde(default)]
     pub markersize: Option<f64>,
+    /// Optional swatch outline color for patches and markers.
     #[serde(default)]
     pub edgecolor: Option<Color>,
+    /// Optional marker face fill color when distinct from `color`.
     #[serde(default)]
     pub markerfacecolor: Option<Color>,
+    /// Optional marker outline stroke width in points.
     #[serde(default)]
     pub markeredgewidth: Option<f64>,
+    /// Optional hatch pattern drawn across patch swatches.
     #[serde(default)]
     pub hatch: Option<HatchPattern>,
     /// Per-entry label text color (Matplotlib `leg.get_texts()[i].set_color(...)`).
@@ -152,6 +164,7 @@ pub enum ColorbarExtend {
 }
 
 impl ColorbarExtend {
+    /// Parse a colorbar extension name (`"min"`, `"max"`, `"both"`, or `"neither"`).
     pub fn from_name(name: &str) -> Self {
         match name.trim().to_ascii_lowercase().as_str() {
             "min" => Self::Min,
@@ -172,6 +185,7 @@ pub enum ColorbarInsetLoc {
 }
 
 impl ColorbarInsetLoc {
+    /// Parse an inset colorbar corner name (e.g. `"ul"`, `"upper right"`, `"ll"`, `"br"`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "ul" | "upper left" | "upper_left" | "upper-left" | "top left" | "tl" => {
@@ -202,6 +216,7 @@ pub(super) fn default_inset_cb_alpha() -> f32 {
 /// Configuration for an UltraPlot-style inset colorbar rendered inside a target axes corner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ColorbarInset {
+    /// Target corner inside the axes plot box where the inset colorbar is anchored.
     pub loc: ColorbarInsetLoc,
     /// Fraction of the target axes width for the bar length (defaults to ~0.38).
     #[serde(default)]
@@ -279,6 +294,7 @@ impl GuideAlign {
     }
 }
 
+/// Declarative figure-level or axes-level guide (colorbar or legend).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GuideSpec {
     Colorbar {

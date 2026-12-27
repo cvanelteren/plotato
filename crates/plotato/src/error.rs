@@ -10,6 +10,19 @@ use plotato_wasm::WasmError;
 use thiserror::Error;
 
 /// Unified error type returned by the [`plotato`](crate) facade.
+///
+/// Wraps errors from core specification validation, layout solving, publication
+/// linting, grammar compilation, export backends, and I/O into a single enum.
+///
+/// # Examples
+/// ```
+/// use plotato::{PlotatoError, subplots};
+///
+/// let mut fig = subplots(1, 1);
+/// let err = fig.try_axes(4).err().unwrap();
+/// assert!(matches!(err, PlotatoError::InvalidAxes(4)));
+/// assert!(err.to_string().contains("unknown axes index 4"));
+/// ```
 #[derive(Debug, Error)]
 pub enum PlotatoError {
     #[error("core error: {0}")]

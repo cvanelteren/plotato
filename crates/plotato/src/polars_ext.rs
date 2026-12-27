@@ -21,6 +21,20 @@ const SECONDS_PER_DAY: f64 = 86_400.0;
 ///   converted to Unix seconds with `is_datetime = true`.
 /// - Unsupported dtypes (such as `DataType::String` or `DataType::Boolean`) return
 ///   [`PlotatoError::UnsupportedPolarsDtype`].
+///
+/// # Arguments
+/// - `s`: Borrowed Polars [`Series`] to convert into `f64` coordinates.
+///
+/// # Examples
+/// ```no_run
+/// use plotato::polars_core::prelude::*;
+/// use plotato::series_to_f64;
+///
+/// let temps = Series::new("temp_k".into(), &[Some(293.15_f64), None, Some(301.40)]);
+/// let (values, is_datetime) = series_to_f64(&temps).unwrap();
+/// assert!(!is_datetime);
+/// assert!(values[1].is_nan());
+/// ```
 pub fn series_to_f64(s: &Series) -> Result<(Vec<f64>, bool), PlotatoError> {
     match s.dtype() {
         DataType::Float64 => Ok((
@@ -144,6 +158,25 @@ impl<'a> AxesHandle<'a> {
     /// Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the
     /// corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel`
     /// from the column names if not already set.
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Column name providing horizontal coordinates.
+    /// - `y_col`: Column name providing vertical values.
+    /// - `label`: Optional legend label for the line series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("time_s".into(), &[0.0_f64, 0.5, 1.0, 1.5, 2.0]),
+    ///     Column::new("temp_k".into(), &[295.0_f64, 298.4, 304.2, 309.1, 312.6]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).plot_df(&df, "time_s", "temp_k", Some("Reactor A")).unwrap();
+    /// ```
     pub fn plot_df(
         &mut self,
         df: &DataFrame,
@@ -168,6 +201,25 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::plot_df`].
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Column name providing horizontal coordinates.
+    /// - `y_col`: Column name providing vertical values.
+    /// - `label`: Optional legend label for the line series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("time_s".into(), &[0.0_f64, 0.5, 1.0, 1.5]),
+    ///     Column::new("flux".into(), &[1.2_f64, 1.8, 1.5, 2.3]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_plot_df(&df, "time_s", "flux", Some("Sensor")).unwrap();
+    /// ```
     pub fn try_plot_df(
         &mut self,
         df: &DataFrame,
@@ -183,6 +235,25 @@ impl<'a> AxesHandle<'a> {
     /// Automatically sets `xscale` (or `yscale`) to [`ScaleKind::DateTime`] when the
     /// corresponding column has `Date` or `Datetime` dtype, and sets `xlabel` / `ylabel`
     /// from the column names if not already set.
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Column name providing horizontal coordinates.
+    /// - `y_col`: Column name providing vertical coordinates.
+    /// - `label`: Optional legend label for the scatter series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("mass_g".into(), &[12.4_f64, 15.1, 18.7, 21.3]),
+    ///     Column::new("rate_mw".into(), &[4.2_f64, 5.1, 6.0, 6.9]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).scatter_df(&df, "mass_g", "rate_mw", Some("Cohort")).unwrap();
+    /// ```
     pub fn scatter_df(
         &mut self,
         df: &DataFrame,
@@ -207,6 +278,25 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::scatter_df`].
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Column name providing horizontal coordinates.
+    /// - `y_col`: Column name providing vertical coordinates.
+    /// - `label`: Optional legend label for the scatter series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("conc_um".into(), &[0.5_f64, 1.5, 4.0, 12.0]),
+    ///     Column::new("absorbance".into(), &[0.12_f64, 0.34, 0.78, 1.45]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_scatter_df(&df, "conc_um", "absorbance", Some("Calibration")).unwrap();
+    /// ```
     pub fn try_scatter_df(
         &mut self,
         df: &DataFrame,
@@ -222,6 +312,25 @@ impl<'a> AxesHandle<'a> {
     /// Supports both numeric/temporal `x_col` and categorical `String` `x_col` (automatically
     /// attaching `category_labels` for clean axis tick labeling). Auto-sets `xlabel` / `ylabel`
     /// from column names if not already set.
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Numeric, temporal, or string category column name.
+    /// - `y_col`: Numeric column name providing bar heights.
+    /// - `label`: Optional legend label for the bar series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("assay".into(), &["WT", "KO-A", "KO-B", "Rescue"]),
+    ///     Column::new("yield_pct".into(), &[84.2_f64, 41.5, 53.8, 79.4]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).bar_df(&df, "assay", "yield_pct", Some("Yield")).unwrap();
+    /// ```
     pub fn bar_df(
         &mut self,
         df: &DataFrame,
@@ -276,6 +385,25 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::bar_df`].
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `x_col`: Numeric, temporal, or string category column name.
+    /// - `y_col`: Numeric column name providing bar heights.
+    /// - `label`: Optional legend label for the bar series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("condition".into(), &["Baseline", "Low", "High"]),
+    ///     Column::new("score".into(), &[1.8_f64, 3.4, 5.1]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_bar_df(&df, "condition", "score", None).unwrap();
+    /// ```
     pub fn try_bar_df(
         &mut self,
         df: &DataFrame,
@@ -289,6 +417,24 @@ impl<'a> AxesHandle<'a> {
     /// Plot a histogram from a single numeric or temporal column of a Polars [`DataFrame`].
     ///
     /// Auto-sets `xlabel` from `col` if not already set.
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `col`: Column name providing sample values to bin.
+    /// - `bins`: Number of equal-width histogram bins.
+    /// - `label`: Optional legend label for the histogram.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("latency_ms".into(), &[11.2_f64, 12.8, 13.1, 14.5, 13.9, 15.2, 12.4]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).hist_df(&df, "latency_ms", 12, Some("Latency")).unwrap();
+    /// ```
     pub fn hist_df(
         &mut self,
         df: &DataFrame,
@@ -307,6 +453,24 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::hist_df`].
+    ///
+    /// # Arguments
+    /// - `df`: Source Polars [`DataFrame`].
+    /// - `col`: Column name providing sample values to bin.
+    /// - `bins`: Number of equal-width histogram bins.
+    /// - `label`: Optional legend label for the histogram.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let df = DataFrame::new(vec![
+    ///     Column::new("residual".into(), &[-0.8_f64, -0.2, 0.1, 0.3, 0.6, -0.4]),
+    /// ]).unwrap();
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_hist_df(&df, "residual", 10, Some("Residuals")).unwrap();
+    /// ```
     pub fn try_hist_df(
         &mut self,
         df: &DataFrame,
@@ -321,6 +485,22 @@ impl<'a> AxesHandle<'a> {
     ///
     /// Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel`
     /// from non-empty series names if not already set.
+    ///
+    /// # Arguments
+    /// - `x`: Horizontal coordinate [`Series`].
+    /// - `y`: Vertical value [`Series`] matching `x.len()`.
+    /// - `label`: Optional legend label for the line series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let x = Series::new("wavelength_nm".into(), &[420.0_f64, 480.0, 540.0, 600.0]);
+    /// let y = Series::new("transmittance".into(), &[0.24_f64, 0.68, 0.91, 0.45]);
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).plot_series(&x, &y, Some("Filter A")).unwrap();
+    /// ```
     pub fn plot_series(
         &mut self,
         x: &Series,
@@ -350,6 +530,22 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::plot_series`].
+    ///
+    /// # Arguments
+    /// - `x`: Horizontal coordinate [`Series`].
+    /// - `y`: Vertical value [`Series`] matching `x.len()`.
+    /// - `label`: Optional legend label for the line series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let x = Series::new("t_s".into(), &[0.0_f64, 0.5, 1.0, 1.5]);
+    /// let y = Series::new("v_mv".into(), &[0.0_f64, 4.2, 7.1, 8.9]);
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_plot_series(&x, &y, Some("Trace")).unwrap();
+    /// ```
     pub fn try_plot_series(
         &mut self,
         x: &Series,
@@ -363,6 +559,22 @@ impl<'a> AxesHandle<'a> {
     ///
     /// Automatically sets `ScaleKind::DateTime` for temporal series and sets `xlabel`/`ylabel`
     /// from non-empty series names if not already set.
+    ///
+    /// # Arguments
+    /// - `x`: Horizontal coordinate [`Series`].
+    /// - `y`: Vertical value [`Series`] matching `x.len()`.
+    /// - `label`: Optional legend label for the scatter series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let x = Series::new("pressure_kpa".into(), &[101.0_f64, 145.0, 198.0, 250.0]);
+    /// let y = Series::new("density_kg_m3".into(), &[1.22_f64, 1.74, 2.38, 3.01]);
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).scatter_series(&x, &y, Some("Gas Samples")).unwrap();
+    /// ```
     pub fn scatter_series(
         &mut self,
         x: &Series,
@@ -392,6 +604,22 @@ impl<'a> AxesHandle<'a> {
     }
 
     /// Fallible alias for [`AxesHandle::scatter_series`].
+    ///
+    /// # Arguments
+    /// - `x`: Horizontal coordinate [`Series`].
+    /// - `y`: Vertical value [`Series`] matching `x.len()`.
+    /// - `label`: Optional legend label for the scatter series.
+    ///
+    /// # Examples
+    /// ```no_run
+    /// use plotato::subplots;
+    /// use plotato::polars_core::prelude::*;
+    ///
+    /// let x = Series::new("temp_c".into(), &[18.0_f64, 22.0, 26.0, 30.0]);
+    /// let y = Series::new("flux".into(), &[2.4_f64, 3.1, 3.9, 4.8]);
+    /// let mut fig = subplots(1, 1);
+    /// fig.axes(0).try_scatter_series(&x, &y, Some("Runs")).unwrap();
+    /// ```
     pub fn try_scatter_series(
         &mut self,
         x: &Series,

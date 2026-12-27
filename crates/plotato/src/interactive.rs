@@ -11,6 +11,21 @@ use crate::error::PlotatoError;
 use crate::figure::Figure;
 
 /// Ergonomic builder for a declarative [`ControlSpec::Slider`].
+///
+/// Configures range, step size, readout units/formatting, optional playback
+/// transport, and declarative bindings for interactive HTML/WASM figures.
+///
+/// # Examples
+/// ```
+/// use plotato::SliderBuilder;
+///
+/// let slider = SliderBuilder::new("freq_hz", 10.0..=500.0)
+///     .label("Carrier Frequency ($f_0$, Hz)")
+///     .step(5.0)
+///     .value(120.0)
+///     .build();
+/// assert_eq!(slider.id(), "freq_hz");
+/// ```
 #[derive(Debug, Clone)]
 pub struct SliderBuilder {
     id: String,
@@ -29,6 +44,23 @@ pub struct SliderBuilder {
 
 impl SliderBuilder {
     /// Create a slider builder with `id` and inclusive `[min, max]` range.
+    ///
+    /// # Arguments
+    /// - `id`: Unique identifier referenced by reactive callbacks and serialization.
+    /// - `range`: Inclusive numeric bounds `min..=max` for the slider track.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("temp_k", 250.0..=350.0)
+    ///     .label("Temperature ($T$, K)")
+    ///     .step(2.5)
+    ///     .value(298.0)
+    ///     .unit("K")
+    ///     .build();
+    /// assert_eq!(slider.id(), "temp_k");
+    /// ```
     pub fn new(id: impl Into<String>, range: RangeInclusive<f64>) -> Self {
         let id = id.into();
         let min = *range.start();
@@ -56,36 +88,120 @@ impl SliderBuilder {
     }
 
     /// Set the human-readable slider label.
+    ///
+    /// # Arguments
+    /// - `label`: Display label shown beside the slider track.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("temp", 250.0..=350.0)
+    ///     .label("Temperature ($T$, K)")
+    ///     .value(298.15)
+    ///     .build();
+    /// assert_eq!(slider.id(), "temp");
+    /// ```
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = label.into();
         self
     }
 
     /// Set the numeric step increment.
+    ///
+    /// # Arguments
+    /// - `step`: Discrete increment between consecutive slider positions.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("pressure", 1.0..=10.0)
+    ///     .step(0.5)
+    ///     .value(2.5)
+    ///     .build();
+    /// assert_eq!(slider.id(), "pressure");
+    /// ```
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
         self
     }
 
     /// Set the initial numeric value.
+    ///
+    /// # Arguments
+    /// - `value`: Starting slider position within the configured range.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("damping", 0.0..=2.0)
+    ///     .label("Damping Ratio ($\\zeta$)")
+    ///     .value(0.35)
+    ///     .build();
+    /// assert_eq!(slider.id(), "damping");
+    /// ```
     pub fn value(mut self, value: f64) -> Self {
         self.value = value;
         self
     }
 
     /// Set an optional display unit suffix (e.g. `"s"`, `"Hz"`).
+    ///
+    /// # Arguments
+    /// - `unit`: Physical unit appended to the formatted readout.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("wavelength", 400.0..=700.0)
+    ///     .value(532.0)
+    ///     .unit("nm")
+    ///     .build();
+    /// assert_eq!(slider.id(), "wavelength");
+    /// ```
     pub fn unit(mut self, unit: impl Into<String>) -> Self {
         self.unit = Some(unit.into());
         self
     }
 
     /// Set an optional display format hint (e.g. `"{:.2}"`).
+    ///
+    /// # Arguments
+    /// - `fmt`: Format string controlling numeric precision in the UI readout.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("ph", 0.0..=14.0)
+    ///     .value(7.4)
+    ///     .format("{:.2}")
+    ///     .build();
+    /// assert_eq!(slider.id(), "ph");
+    /// ```
     pub fn format(mut self, fmt: impl Into<String>) -> Self {
         self.format = Some(fmt.into());
         self
     }
 
     /// Attach a looping playback transport at `fps` frames per second.
+    ///
+    /// # Arguments
+    /// - `fps`: Target animation playback speed in frames per second.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("time_s", 0.0..=60.0)
+    ///     .step(0.5)
+    ///     .play(24.0)
+    ///     .build();
+    /// assert_eq!(slider.id(), "time_s");
+    /// ```
     pub fn play(mut self, fps: f64) -> Self {
         self.play = Some(PlaybackSpec {
             fps,
@@ -96,36 +212,117 @@ impl SliderBuilder {
     }
 
     /// Attach a custom [`PlaybackSpec`] transport configuration.
+    ///
+    /// # Arguments
+    /// - `spec`: Full playback configuration (FPS, loop mode, and autoplay flag).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{LoopMode, PlaybackSpec, SliderBuilder};
+    ///
+    /// let spec = PlaybackSpec { fps: 30.0, loop_mode: LoopMode::PingPong, autoplay: false };
+    /// let slider = SliderBuilder::new("phase", 0.0..=6.28)
+    ///     .playback(spec)
+    ///     .build();
+    /// assert_eq!(slider.id(), "phase");
+    /// ```
     pub fn playback(mut self, spec: PlaybackSpec) -> Self {
         self.play = Some(spec);
         self
     }
 
     /// Append a single declarative [`ControlBinding`].
+    ///
+    /// # Arguments
+    /// - `binding`: Declarative target updated when the slider moves.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{ControlBinding, SliderBuilder};
+    ///
+    /// let slider = SliderBuilder::new("t_idx", 0.0..=10.0)
+    ///     .binding(ControlBinding::KeyframeTrack { track_id: "evolution".into(), interpolate: true })
+    ///     .value(0.0)
+    ///     .build();
+    /// assert_eq!(slider.id(), "t_idx");
+    /// ```
     pub fn binding(mut self, binding: ControlBinding) -> Self {
         self.bindings.push(binding);
         self
     }
 
     /// Append multiple declarative [`ControlBinding`] entries.
+    ///
+    /// # Arguments
+    /// - `bindings`: Iterator of declarative bindings driven by this slider.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{ControlBinding, SliderBuilder};
+    ///
+    /// let binds = vec![ControlBinding::KeyframeTrack { track_id: "evolution".into(), interpolate: true }];
+    /// let slider = SliderBuilder::new("t_idx", 0.0..=10.0)
+    ///     .bindings(binds)
+    ///     .build();
+    /// assert_eq!(slider.id(), "t_idx");
+    /// ```
     pub fn bindings(mut self, bindings: impl IntoIterator<Item = ControlBinding>) -> Self {
         self.bindings.extend(bindings);
         self
     }
 
     /// Set the host-callback throttle interval in milliseconds (`0` = release only).
+    ///
+    /// # Arguments
+    /// - `throttle_ms`: Minimum interval in milliseconds between host callback events.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("gain", 0.1..=5.0)
+    ///     .throttle_ms(50)
+    ///     .host_callback(true)
+    ///     .build();
+    /// assert_eq!(slider.id(), "gain");
+    /// ```
     pub fn throttle_ms(mut self, throttle_ms: u32) -> Self {
         self.throttle_ms = throttle_ms;
         self
     }
 
     /// Enable or disable host-callback event emission for this slider.
+    ///
+    /// # Arguments
+    /// - `enabled`: `true` to forward slider updates to the host runtime.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let slider = SliderBuilder::new("cutoff", 10.0..=1000.0)
+    ///     .host_callback(true)
+    ///     .value(250.0)
+    ///     .build();
+    /// assert_eq!(slider.id(), "cutoff");
+    /// ```
     pub fn host_callback(mut self, enabled: bool) -> Self {
         self.host_callback = enabled;
         self
     }
 
     /// Finalize into a [`ControlSpec::Slider`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::SliderBuilder;
+    ///
+    /// let spec = SliderBuilder::new("voltage", -5.0..=5.0)
+    ///     .label("Bias ($V_b$, V)")
+    ///     .value(0.0)
+    ///     .build();
+    /// assert_eq!(spec.id(), "voltage");
+    /// ```
     pub fn build(self) -> ControlSpec {
         ControlSpec::Slider {
             id: self.id,
@@ -152,22 +349,65 @@ impl From<SliderBuilder> for ControlSpec {
 
 impl Figure {
     /// Borrow the figure's optional [`InteractiveSpec`].
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::subplots;
+    ///
+    /// let mut fig = subplots(1, 2);
+    /// assert!(fig.interactive().is_none());
+    /// fig.link_axes(&[0, 1], true, false).unwrap();
+    /// assert!(fig.interactive().is_some());
+    /// ```
     pub fn interactive(&self) -> Option<&InteractiveSpec> {
         self.spec().interactive.as_ref()
     }
 
     /// Return a cloned [`Figure`] with its [`InteractiveSpec`] stripped (clean publication spec).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::subplots;
+    ///
+    /// let mut fig = subplots(1, 2);
+    /// fig.link_axes(&[0, 1], true, false).unwrap();
+    /// assert!(fig.without_interactive().interactive().is_none());
+    /// ```
     pub fn without_interactive(&self) -> Self {
         Self::from_spec(self.spec().without_interactive())
     }
 
     /// Set the preferred dock placement for reactive controls.
+    ///
+    /// # Arguments
+    /// - `dock`: Preferred [`ControlDock`] edge (`Auto`, `Bottom`, `Top`, `Right`, or `Left`).
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{ControlDock, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.set_control_dock(ControlDock::Right);
+    /// assert_eq!(fig.interactive().unwrap().layout.dock, ControlDock::Right);
+    /// ```
     pub fn set_control_dock(&mut self, dock: ControlDock) -> &mut Self {
         self.spec_mut().interactive_mut().layout.dock = dock;
         self
     }
 
     /// Add a declarative slider control and validate the figure specification atomically.
+    ///
+    /// # Arguments
+    /// - `slider`: Configured [`SliderBuilder`] defining bounds, label, and declarative bindings.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{SliderBuilder, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.add_slider(SliderBuilder::new("gain", 0.5..=4.0).label("Gain ($G$)").value(1.5))
+    ///     .unwrap();
+    /// ```
     pub fn add_slider(&mut self, slider: SliderBuilder) -> Result<&mut Self, PlotatoError> {
         let mut candidate = self.spec().clone();
         candidate.interactive_mut().controls.push(slider.build());
@@ -177,6 +417,31 @@ impl Figure {
     }
 
     /// Add a declarative boolean toggle control and validate atomically.
+    ///
+    /// # Arguments
+    /// - `id`: Unique control identifier.
+    /// - `label`: Human-readable checkbox/switch label.
+    /// - `value`: Initial boolean state.
+    /// - `bindings`: Declarative [`ControlBinding`] entries driven by this toggle.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{AxisChannel, ControlBinding, ScaleKind, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.add_toggle(
+    ///     "log_y",
+    ///     "Log Y",
+    ///     false,
+    ///     vec![ControlBinding::AxisScale {
+    ///         axes_id: 0,
+    ///         axis: AxisChannel::Y,
+    ///         when_true: ScaleKind::Log { base: 10.0 },
+    ///         when_false: ScaleKind::Linear,
+    ///     }],
+    /// )
+    /// .unwrap();
+    /// ```
     pub fn add_toggle(
         &mut self,
         id: impl Into<String>,
@@ -201,6 +466,31 @@ impl Figure {
     }
 
     /// Add a declarative dropdown selector control and validate atomically.
+    ///
+    /// # Arguments
+    /// - `id`: Unique control identifier.
+    /// - `label`: Human-readable selector label.
+    /// - `options`: Non-empty list of selectable [`DropdownOption`] entries.
+    /// - `selected`: Initially selected option value (must match one entry in `options`).
+    /// - `bindings`: Declarative [`ControlBinding`] entries driven by selection changes.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{DropdownOption, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.add_dropdown(
+    ///     "band",
+    ///     "Spectral Band",
+    ///     vec![
+    ///         DropdownOption { value: "vis".into(), label: "Visible".into() },
+    ///         DropdownOption { value: "nir".into(), label: "Near-IR".into() },
+    ///     ],
+    ///     "vis",
+    ///     Vec::new(),
+    /// )
+    /// .unwrap();
+    /// ```
     pub fn add_dropdown(
         &mut self,
         id: impl Into<String>,
@@ -227,6 +517,26 @@ impl Figure {
     }
 
     /// Register a precomputed [`KeyframeTrackSpec`] and validate atomically.
+    ///
+    /// # Arguments
+    /// - `track`: Ordered keyframe animation track referenced by slider or dropdown bindings.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{KeyframeEasing, KeyframeStop, KeyframeTrackSpec, subplots};
+    ///
+    /// let mut fig = subplots(1, 1);
+    /// fig.add_keyframes(KeyframeTrackSpec {
+    ///     id: "evolution".into(),
+    ///     frames: vec![
+    ///         KeyframeStop { at: 0.0, key: None, label: Some("t = 0 s".into()), series_deltas: vec![], axes_deltas: vec![], patch: vec![] },
+    ///         KeyframeStop { at: 10.0, key: None, label: Some("t = 10 s".into()), series_deltas: vec![], axes_deltas: vec![], patch: vec![] },
+    ///     ],
+    ///     easing: KeyframeEasing::Linear,
+    ///     lock_bounds: true,
+    /// })
+    /// .unwrap();
+    /// ```
     pub fn add_keyframes(&mut self, track: KeyframeTrackSpec) -> Result<&mut Self, PlotatoError> {
         let mut candidate = self.spec().clone();
         candidate.interactive_mut().keyframes.push(track);
@@ -236,6 +546,20 @@ impl Figure {
     }
 
     /// Link interactive 2D pan/zoom across `axes_ids` on X and/or Y channels.
+    ///
+    /// # Arguments
+    /// - `axes_ids`: Slice of axes IDs whose pan/zoom viewports should stay synchronized.
+    /// - `link_x`: Whether horizontal (x-axis) zoom and pan stay synchronized.
+    /// - `link_y`: Whether vertical (y-axis) zoom and pan stay synchronized.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::subplots;
+    ///
+    /// let mut fig = subplots(1, 2);
+    /// fig.link_axes(&[0, 1], true, false).unwrap();
+    /// assert_eq!(fig.interactive().unwrap().axis_links.len(), 1);
+    /// ```
     pub fn link_axes(
         &mut self,
         axes_ids: &[usize],
@@ -259,6 +583,21 @@ impl Figure {
     }
 
     /// Link interactive 3D / Globe3D camera orbits across `axes_ids`.
+    ///
+    /// # Arguments
+    /// - `axes_ids`: Slice of 3D or Globe3D axes IDs sharing orbit orientation.
+    /// - `sync_distance`: Whether camera zoom distance is synchronized in addition to angles.
+    /// - `sync_fov`: Whether camera field-of-view is synchronized across linked axes.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{Camera3D, subplots};
+    ///
+    /// let mut fig = subplots(1, 2);
+    /// fig.axes(0).projection_3d(Camera3D::default());
+    /// fig.axes(1).projection_3d(Camera3D::default());
+    /// fig.link_cameras(&[0, 1], true, false).unwrap();
+    /// ```
     pub fn link_cameras(
         &mut self,
         axes_ids: &[usize],
@@ -285,6 +624,18 @@ impl Figure {
     }
 
     /// Attach a declarative box/lasso [`SelectionBrushSpec`] and validate atomically.
+    ///
+    /// # Arguments
+    /// - `brush`: Brush geometry, linked axes list, and highlight styling specification.
+    ///
+    /// # Examples
+    /// ```
+    /// use plotato::{SelectionBrushSpec, subplots};
+    ///
+    /// let mut fig = subplots(1, 2);
+    /// fig.enable_brush(SelectionBrushSpec::default()).unwrap();
+    /// assert_eq!(fig.interactive().unwrap().brushes.len(), 1);
+    /// ```
     pub fn enable_brush(&mut self, brush: SelectionBrushSpec) -> Result<&mut Self, PlotatoError> {
         let mut candidate = self.spec().clone();
         candidate.interactive_mut().brushes.push(brush);
