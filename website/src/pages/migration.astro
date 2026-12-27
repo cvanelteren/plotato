@@ -53,46 +53,69 @@ const comparisons = [
     title: "Subplots, refwidth, share, and abc",
     note: "Plotato computes panel dimensions in points from refwidth, manages shared tick labels, and adds A/B panel markers in one call.",
     leftTitle: "Matplotlib",
-    leftCode: `import matplotlib.pyplot as plt
+    leftCode: `import numpy as np
+import matplotlib.pyplot as plt
+
+t = np.linspace(0.0, 6.0, 200)
+ys = [np.sin(2.0 * t) * np.exp(-0.25 * t), np.cos(1.5 * t) * np.exp(-0.18 * t)]
 
 fig, axs = plt.subplots(
     1, 2, figsize=(7.0, 2.8), sharex=True, sharey=True,
     constrained_layout=True,
 )
 for i, ax in enumerate(axs):
-    ax.plot(x, ys[i])
+    ax.plot(t, ys[i])
+    ax.set_xlabel("Time ($t$, s)")
     ax.text(
         0.02, 0.94, f"{chr(65 + i)}.",
         transform=ax.transAxes, fontweight="bold",
     )`,
     rightTitle: "Plotato",
-    rightCode: `import plotato as plt
+    rightCode: `import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 6.0, 200)
+ys = [np.sin(2.0 * t) * np.exp(-0.25 * t), np.cos(1.5 * t) * np.exp(-0.18 * t)]
 
 fig, axs = plt.subplots(ncols=2, refwidth=2.8, share=True, abc="A.")
 for i, ax in enumerate(axs):
-    ax.plot(x, ys[i])`,
+    ax.plot(t, ys[i])
+axs.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)")`,
   },
   {
     id: "format",
     title: "ax.format()",
     note: "One format() call sets limits, major and minor tick locators, grid lines, axis labels, and titles across a panel or an entire grid.",
     leftTitle: "Matplotlib",
-    leftCode: `import matplotlib.ticker as mticker
+    leftCode: `import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 
+t = np.linspace(0.0, 100.0, 300)
+v = np.sin(0.18 * t) * np.exp(-0.02 * t)
+fig, ax = plt.subplots()
+ax.plot(t, v)
 ax.set_xlim(0, 100)
 ax.set_ylim(-1.5, 1.5)
 ax.xaxis.set_major_locator(mticker.MultipleLocator(20))
 ax.xaxis.set_minor_locator(mticker.MultipleLocator(5))
 ax.grid(True, alpha=0.25)
-ax.set_xlabel("time (ms)")
-ax.set_ylabel("signal")
+ax.set_xlabel("Time ($t$, ms)")
+ax.set_ylabel("Signal ($V$)")
 ax.set_title("Sensor response")`,
     rightTitle: "Plotato",
-    rightCode: `ax.format(
+    rightCode: `import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 100.0, 300)
+v = np.sin(0.18 * t) * np.exp(-0.02 * t)
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot(t, v)
+ax.format(
     xlim=(0, 100), ylim=(-1.5, 1.5),
     xlocator=20, xminorlocator=5,
     grid=True,
-    xlabel="time (ms)", ylabel="signal",
+    xlabel="Time ($t$, ms)", ylabel="Signal ($V$)",
     title="Sensor response",
 )`,
   },
@@ -101,15 +124,31 @@ ax.set_title("Sensor response")`,
     title: "Outer fig.colorbar(m, loc=\"r\") and contourf(extend=...)",
     note: "Plotato reserves outer guide space during layout so colorbars do not collide with adjacent panels. Filled contours honor extend=\"min\", \"max\", and \"both\" across SVG, PDF, and wgpu.",
     leftTitle: "Matplotlib",
-    leftCode: `from mpl_toolkits.axes_grid1 import make_axes_locatable
+    leftCode: `import numpy as np
+import matplotlib.pyplot as plt
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 
+X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 80), np.linspace(-2.0, 2.0, 64))
+Z = np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2)) - 0.85 * np.exp(-((X + 0.8) ** 2 + (Y + 0.4) ** 2))
+
+fig, ax = plt.subplots()
 m = ax.contourf(X, Y, Z, levels=11, cmap="coolwarm", extend="both")
 divider = make_axes_locatable(ax)
 cax = divider.append_axes("right", size="5%", pad=0.08)
-fig.colorbar(m, cax=cax, label="potential")`,
+fig.colorbar(m, cax=cax, label="Potential ($\\Phi$)")
+ax.set_xlabel("Position ($x$)")
+ax.set_ylabel("Position ($y$)")`,
     rightTitle: "Plotato",
-    rightCode: `m = ax.contourf(X, Y, Z, levels=11, cmap="IceFire", extend="both")
-fig.colorbar(m, loc="r", label="potential")`,
+    rightCode: `import numpy as np
+import plotato as plt
+
+X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 80), np.linspace(-2.0, 2.0, 64))
+Z = np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2)) - 0.85 * np.exp(-((X + 0.8) ** 2 + (Y + 0.4) ** 2))
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.contourf(X, Y, Z, levels=11, cmap="IceFire", extend="both")
+fig.colorbar(m, loc="r", label="Potential ($\\Phi$)")
+ax.format(xlabel="Position ($x$)", ylabel="Position ($y$)")`,
   },
   {
     id: "pandas-backend",
@@ -156,11 +195,17 @@ ax.axvline(dt.date(2025, 3, 1), color="red")`,
   {
     id: "geo",
     title: "proj=\"robin\" without Cartopy",
-    note: "plotato-geo bundles 51 projections and Natural Earth coastlines in Rust without GEOS, PROJ, or Shapely.",
+    note: "plotato-geo bundles 58 projections and Natural Earth coastlines in Rust without GEOS, PROJ, or Shapely.",
     leftTitle: "Matplotlib + Cartopy",
-    leftCode: `import cartopy.crs as ccrs
+    leftCode: `import numpy as np
+import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
+
+lon = np.linspace(-180.0, 180.0, 96)
+lat = np.linspace(-85.0, 85.0, 48)
+LON, LAT = np.meshgrid(lon, lat)
+Z = np.cos(np.deg2rad(LAT) * 2.0) * np.sin(np.deg2rad(LON) * 2.0)
 
 fig, ax = plt.subplots(
     subplot_kw={"projection": ccrs.Robinson()},
@@ -170,7 +215,13 @@ ax.add_feature(cfeature.BORDERS, linewidth=0.4)
 gl = ax.gridlines(draw_labels=False)
 ax.contourf(lon, lat, Z, transform=ccrs.PlateCarree())`,
     rightTitle: "Plotato",
-    rightCode: `import plotato as plt
+    rightCode: `import numpy as np
+import plotato as plt
+
+lon = np.linspace(-180.0, 180.0, 96)
+lat = np.linspace(-85.0, 85.0, 48)
+LON, LAT = np.meshgrid(lon, lat)
+Z = np.cos(np.deg2rad(LAT) * 2.0) * np.sin(np.deg2rad(LON) * 2.0)
 
 fig, ax = plt.subplots(proj="robin", refwidth=3.6)
 ax.contourf(lon, lat, Z, cmap="IceFire")
@@ -230,62 +281,87 @@ ax.text(0.08, 0.72, "Tau = 4.2 ms", transform=ax.transAxes)`,
   {
     id: "ternary",
     title: "proj=\"ternary\"",
-    note: "Ternary simplex axes project barycentric (t, l, r) data and three-way gridlines directly in Rust without mpltern.",
+    note: "Ternary simplex axes project barycentric (a, b, c) data and three-way gridlines directly in Rust without mpltern.",
     leftTitle: "Matplotlib + mpltern",
-    leftCode: `import matplotlib.pyplot as plt
+    leftCode: `import numpy as np
+import matplotlib.pyplot as plt
 import mpltern  # external dependency
+
+rng = np.random.default_rng(7)
+raw = rng.dirichlet([2.0, 2.0, 2.0], size=80)
+a, b, c = raw[:, 0], raw[:, 1], raw[:, 2]
+hardness = 180.0 + 140.0 * a - 60.0 * c
 
 fig = plt.figure()
 ax = fig.add_subplot(projection="ternary")
-ax.scatter(t, l, r, c=val, cmap="viridis")
-ax.set_tlabel("Top")
-ax.set_llabel("Left")
-ax.set_rlabel("Right")`,
+ax.scatter(a, b, c, c=hardness, cmap="viridis")
+ax.set_tlabel("Fe ($x_a$)")
+ax.set_llabel("Cr ($x_b$)")
+ax.set_rlabel("Ni ($x_c$)")`,
     rightTitle: "Plotato",
-    rightCode: `import plotato as plt
+    rightCode: `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+raw = rng.dirichlet([2.0, 2.0, 2.0], size=80)
+a, b, c = raw[:, 0], raw[:, 1], raw[:, 2]
+hardness = 180.0 + 140.0 * a - 60.0 * c
 
 fig, ax = plt.subplots(proj="ternary", refwidth=3.0)
-ax.scatter(t, l, r, c=val, cmap="viridis")
-ax.tlabel("Top")
-ax.llabel("Left")
-ax.rlabel("Right")`,
+ax.scatter(a, b, c, c=hardness, cmap="viridis")
+ax.tlabel("Fe ($x_a$)")
+ax.llabel("Cr ($x_b$)")
+ax.rlabel("Ni ($x_c$)")`,
   },
 ];
 
-const escapeHatchCode = `import matplotlib.pyplot as mpl_plt
+const escapeHatchCode = `import numpy as np
+import matplotlib.pyplot as mpl_plt
 import plotato as plt
+
+t = np.linspace(0.0, 8.0, 240)
+damped = np.exp(-0.28 * t) * np.cos(2.6 * t)
+step_t = np.linspace(0.0, 8.0, 16)
+step_y = 1.0 - np.exp(-0.45 * step_t)
 
 fig, axs = plt.subplots(ncols=2, refwidth=3.0, share=False)
 
 # Left panel: native Plotato GPU and vector rendering
-axs[0].plot([0, 1, 2, 3], [0.4, 1.3, 0.9, 1.8], color="#ebb04d")
-axs[0].format(title="Native Plotato", xlabel="x", ylabel="y")
+axs[0].plot(t, damped, color="#ebb04d", linewidth=1.8)
+axs[0].format(title="Native Plotato", xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)")
 
 # Right panel: lazy Matplotlib builder sized to Plotato's exact plot_box
 def draw_custom(mpl_fig):
     ax = mpl_fig.add_subplot(111)
-    ax.step([0, 1, 2, 3], [1.0, 0.6, 1.4, 1.1], where="mid", color="#28b7b4")
+    ax.step(step_t, step_y, where="mid", color="#28b7b4")
     ax.set_title("Embedded Matplotlib")
+    ax.set_xlabel("Time ($t$, s)")
+    ax.set_ylabel("Step response ($u$)")
 
 axs[1].embed_matplotlib(draw_custom)
 fig.save("hybrid.pdf")`;
 
 const indexingCode = `# Python (0-based, AxesGrid)
 fig, axs = plt.subplots(nrows=2, ncols=2)
-axs[0].plot(x, y)       # linear index 0
-axs[1, 1].plot(x, y)    # row 1, col 1
+axs[0].plot(t, y)        # linear index 0
+axs[1, 1].plot(t, y)     # row 1, col 1
 axs[0, :].format(grid=True)
 
 # Rust (0-based)
 let mut fig = plotato::subplots(2, 2);
-fig.axes(0).plot(&x, &y, None);
+fig.axes(0).plot(&t, &y, None);
 fig.axes((1, 1)).title("Bottom-right");
 fig.row(0).grid(true);
 
 # Julia (1-based)
 fig, axs = subplots(2, 2)
-plot!(axs[1], x, y)
-format!(axs[2, 2]; title="Bottom-right")`;
+plot!(axs[1], t, y)
+format!(axs[2, 2]; title="Bottom-right")
+
+# R (1-based, pipe-friendly)
+fig <- plotato_figure(nrows = 2L, ncols = 2L) |>
+  plt_plot(t, y, ax = 1L) |>
+  plt_format(ax = 4L, title = "Bottom-right")`;
 
 const parityRows = [
   {
@@ -455,7 +531,7 @@ const parityRows = [
 
   <h2 id="indexing">Cross-language indexing</h2>
   <p>
-    Python and Rust index subplots starting at 0, while Julia follows 1-based indexing.
+    Python and Rust index subplots starting at 0, while Julia and R follow 1-based indexing.
   </p>
 
   <div class="plt-table-wrap">
@@ -490,6 +566,13 @@ const parityRows = [
           <td><code>axs[1]</code> or <code>fig[1]</code></td>
           <td><code>axs[r, c]</code> or <code>fig[r, c]</code></td>
           <td><code>axs[r, :]</code>, <code>axs[:, c]</code></td>
+        </tr>
+        <tr>
+          <td>R</td>
+          <td class="font-mono">1-based</td>
+          <td><code>ax = 1L</code> in <code>plt_*()</code></td>
+          <td><code>plt_axes_at_cell(fig, r, c)</code></td>
+          <td>Patchwork <code>p1 | p2</code>, <code>p1 / p2</code>, <code>plt_compose_grid()</code></td>
         </tr>
       </tbody>
     </table>

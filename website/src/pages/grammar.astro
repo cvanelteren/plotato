@@ -1,0 +1,306 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "additive-grammar", text: "Additive Grammar of Graphics" },
+  { slug: "patchwork-compose", text: "Patchwork composition" },
+  { slug: "publication-qa", text: "CVD & publication QA" },
+  { slug: "palettes", text: "Sanzo Wada & editorial palettes" },
+  { slug: "lossless-tiff", text: "Lossless publication TIFF" },
+];
+
+const grammarPyCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(17)
+dose = np.tile(np.linspace(0.5, 10.0, 24), 4)
+cohort = np.repeat(["Wild-type", "Mutant"], 48)
+arm = np.tile(np.repeat(["Vehicle", "Inhibitor"], 24), 2)
+slope = np.where(arm == "Inhibitor", 0.58, 0.24) * np.where(cohort == "Mutant", 0.72, 1.0)
+response = 12.0 + slope * dose + rng.normal(0.0, 0.55, size=dose.size)
+
+df = {
+    "dose_um": dose,
+    "response_pct": response,
+    "cohort": cohort,
+    "arm": arm,
+}
+
+# Additive + Grammar of Graphics compiled natively by plotato-grammar in Rust
+spec = (
+    plt.ggplot(df, plt.aes(x="dose_um", y="response_pct", color="arm"))
+    + plt.geom_point(size=22.0, alpha=0.8)
+    + plt.geom_smooth(method="ols", se=True, linewidth=1.8)
+    + plt.facet_wrap("cohort", ncol=2)
+    + plt.labs(
+        title="Dose-response stratification by genotype",
+        x="Concentration ($c$, uM)",
+        y="Inhibition ($I$, %)",
+        color="Treatment",
+    )
+    + plt.theme_plotato("publication")
+)
+
+fig = spec.build()
+fig.save("grammar_dose_response.pdf")`;
+
+const grammarRCode = `library(plotato)
+
+p <- plt_grammar(iris, x = "Sepal.Length", y = "Petal.Length", color = "Species") |>
+  plt_geom_point(alpha = 0.85) |>
+  plt_geom_smooth(method = "ols") |>
+  plt_facet_wrap("Species", ncol = 3L) |>
+  plt_grammar_labs(
+    title = "Iris floral scaling",
+    x = "Sepal length ($L_s$, cm)",
+    y = "Petal length ($L_p$, cm)"
+  ) |>
+  plt_grammar_build()
+
+plt_save(p, "iris_grammar.svg")`;
+
+const composeCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(42)
+t = np.linspace(0.0, 8.0, 250)
+
+# Panel A: kinetic trace
+fig_a, ax_a = plt.subplots(refwidth=3.2)
+ax_a.plot(t, 1.0 - np.exp(-0.55 * t), color="#1d4e89", label="Model A")
+ax_a.plot(t, 1.0 - np.exp(-0.32 * t), color="#e87d4b", label="Model B")
+ax_a.format(xlabel="Time ($t$, s)", ylabel="Conversion ($\\alpha$)", title="Reaction kinetics")
+ax_a.legend(loc="lr")
+
+# Panel B: residual distribution
+fig_b, ax_b = plt.subplots(refwidth=2.6)
+groups = [rng.normal(0.02, 0.14, 180), rng.normal(-0.04, 0.19, 180)]
+ax_b.violinplot(groups)
+ax_b.format(xlabel="Model index ($m$)", ylabel="Residual ($r$)", title="Fit residuals")
+
+# Panel C: full-width parameter sweep heatmap
+X, Y = np.meshgrid(np.linspace(-2.0, 2.0, 64), np.linspace(-1.5, 1.5, 48))
+Z = np.exp(-0.6 * (X ** 2 + Y ** 2)) * np.cos(2.0 * X - Y)
+fig_c, ax_c = plt.subplots(refwidth=6.0)
+m = ax_c.contourf(X, Y, Z, levels=11, cmap="wada_terra", extend="both")
+ax_c.colorbar(m, loc="r", label="Objective ($J$)")
+ax_c.format(xlabel="Parameter ($\\theta_1$)", ylabel="Parameter ($\\theta_2$)", title="Loss surface")
+
+# Patchwork operators: | places figures side by side, / stacks rows
+plate = plt.compose(
+    (fig_a | fig_b) / fig_c,
+    abc="A.",
+    collect_legends="r",
+    suptitle="Multi-panel patchwork manuscript plate",
+)
+plate.save("patchwork_plate.pdf")`;
+
+const qaCode = `import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 12.0, 300)
+fig, ax = plt.subplots(refwidth=3.5)
+for idx, tau in enumerate((1.5, 3.0, 5.5)):
+    ax.plot(t, np.exp(-t / tau), label=f"tau = {tau:.1f} s")
+ax.format(xlabel="Time ($t$, s)", ylabel="Retention ($R$)", title="Thermal relaxation")
+ax.legend(loc="ur")
+
+# Run pure-Rust publication QA: journal sizing, WCAG contrast, overlap/clipping, and CVD separation
+report = fig.check(
+    journal="nature",
+    cvd=True,
+    min_contrast=3.0,
+    min_cvd_delta_e=12.0,
+)
+print(report.summary())
+
+# Export a simulated deuteranopia preview alongside the manuscript PDF
+with open("relaxation_deutan.png", "wb") as fh:
+    fh.write(fig.to_cvd_png("deuteranopia", dpi=180))
+
+# In CI pipelines, pass strict=True to raise on any error-level QA violation
+fig.check(journal="nature", strict=True)`;
+
+const palettesCode = `import numpy as np
+import plotato as plt
+
+# Discover CVD-safe Sanzo Wada palettes with live WCAG and Machado (2009) metadata
+safe_wada = plt.palettes.list_palettes(
+    collection="sanzo_wada",
+    kind="discrete",
+    colorblind_safe=True,
+)
+info = plt.palettes.get_palette("wada_kyoto")
+print("Palette:", info.name, "CVD safe:", info.colorblind_safe, "min dE:", round(info.min_delta_e_cvd, 1))
+
+# Apply directly as a discrete color cycle and continuous colormap
+t = np.linspace(0.0, 4.0 * np.pi, 240)
+curves = np.column_stack([np.sin(t + k * 0.55) * np.exp(-0.08 * t) for k in range(4)])
+
+gx = np.linspace(-2.5, 2.5, 80)
+gy = np.linspace(-2.0, 2.0, 64)
+X, Y = np.meshgrid(gx, gy)
+field = np.exp(-0.4 * ((X - 0.6) ** 2 + Y ** 2)) - 0.7 * np.exp(-0.5 * ((X + 0.8) ** 2 + (Y + 0.4) ** 2))
+
+fig, axs = plt.subplots(ncols=2, refwidth=3.1, share=False)
+axs[0].plot(t, curves, cycle="wada_kyoto", linewidth=1.8)
+axs[0].format(xlabel="Time ($t$, s)", ylabel="Response ($y$)", title="Sanzo Wada cycle (wada_kyoto)")
+
+m = axs[1].imshow(field, cmap="wada_sunset", extent=(-2.5, 2.5, -2.0, 2.0), origin="lower")
+axs[1].colorbar(m, loc="r", label="Potential ($\\Phi$)")
+axs[1].format(xlabel="Position ($x$)", ylabel="Position ($y$)", title="Sequential colormap (wada_sunset)")
+
+fig.save("wada_palettes.svg")`;
+
+const tiffCode = `import numpy as np
+import plotato as plt
+
+x = np.linspace(0.0, 10.0, 400)
+fig, ax = plt.subplots(refwidth=3.5)
+ax.plot(x, np.sin(2.0 * x) * np.exp(-0.18 * x), color="#1d4e89", linewidth=1.8)
+ax.format(
+    xlabel="Time ($t$, ms)",
+    ylabel="Voltage ($V$, mV)",
+    title="Lossless journal submission raster",
+)
+
+# 300 DPI lossless LZW TIFF (also supports compression="deflate" or "none")
+fig.save("figure_300dpi.tiff", dpi=300, compression="lzw")
+
+# 600 DPI in-memory TIFF bytes for publication pipelines
+raw_tiff = fig.to_tiff(dpi=600, compression="deflate")`;
+---
+
+<DocsLayout
+  title="Grammar, composition & QA"
+  seoTitle="Grammar of Graphics, Patchwork Composition & CVD QA | Plotato"
+  description="Build declarative plots with Plotato's additive + Grammar of Graphics (plotato-grammar), compose multi-panel plates with | and /, validate CVD/WCAG publication QA with fig.check(), apply Sanzo Wada palettes, and export lossless TIFF."
+  lead="Additive + Grammar of Graphics, patchwork composition with | and /, automated CVD and WCAG publication QA, curated Sanzo Wada palettes, and lossless journal TIFF export."
+  keywords="python grammar of graphics, ggplot python rust, patchwork figure composition python, colorblind qa matplotlib alternative, sanzo wada palettes python, lossless tiff scientific plotting"
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="additive-grammar">Additive Grammar of Graphics</h2>
+  <p>
+    <code>plotato-grammar</code> compiles declarative aesthetic mappings, 11 geometry layers,
+    statistical smoothers (OLS and LOESS), and multi-panel faceting (<code>facet_wrap</code> and{" "}
+    <code>facet_grid</code>) directly into a <code>FigureSpec</code> in Rust. In Python, combine
+    components with the familiar additive <code>+</code> syntax (<code>plt.ggplot(df, plt.aes(...))</code>).
+    PyArrow, Polars, and DuckDB tables stream zero-copy through <code>__arrow_c_stream__</code>.
+  </p>
+
+  <Code code={grammarPyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    The same Rust grammar compiler powers R (<code>plt_grammar()</code> over R{" "}
+    <code>data.frame</code>s), Julia, Rust, and the <code>plotato_render_grammar</code> MCP tool.
+  </p>
+
+  <Code code={grammarRCode} lang="r" theme="github-dark-dimmed" />
+
+  <h2 id="patchwork-compose">Patchwork composition</h2>
+  <p>
+    Assemble independent figures into journal plates without manually calculating grid coordinates.
+    Place figures side by side with <code>|</code>, stack them vertically with <code>/</code>, and
+    pass the resulting tree to <code>plt.compose()</code> to align axis labels, add automatic{" "}
+    <code>abc</code> panel labels, and collect shared legends into an outer margin track.
+  </p>
+
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/v060_card_compose.svg")}
+        alt="Multi-panel scientific figure plate assembled with Plotato patchwork composition operators"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Patchwork plate composed with <code>(fig_a | fig_b) / fig_c</code> and <code>plt.compose(..., abc="A.")</code>.</span>
+    </figcaption>
+  </figure>
+
+  <Code code={composeCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="publication-qa">CVD &amp; publication QA</h2>
+  <p>
+    Call <code>fig.check()</code> before manuscript submission to inspect the solved layout and
+    color channels in pure Rust. The QA engine checks journal column width and minimum font sizes
+    (<code>"nature"</code>, <code>"science"</code>, <code>"ieee"</code>, <code>"pnas"</code>,{" "}
+    <code>"cell"</code>), detects overlapping text or clipped labels, verifies WCAG 2.1 luminance
+    contrast, and evaluates series separability across Protanopia, Deuteranopia, and Tritanopia
+    using Machado, Oliveira &amp; Fernandes (2009) simulation matrices and CIEDE2000 distances.
+  </p>
+
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/v060_card_cvd_preview.svg")}
+        alt="Side-by-side normal vision and color-vision-deficiency preview rendered by Plotato's pure-Rust CVD engine"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Live CVD simulation and WCAG 2.1 contrast auditing through <code>fig.check()</code> and <code>fig.to_cvd_png()</code>.</span>
+    </figcaption>
+  </figure>
+
+  <Code code={qaCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="palettes">Sanzo Wada &amp; editorial palettes</h2>
+  <p>
+    Plotato ships 15 palettes inspired by Sanzo Wada's <em>A Dictionary of Color Combinations</em>{" "}
+    (<code>wada_*</code>) alongside 6 perceptually balanced editorial palettes{" "}
+    (<code>editorial_*</code>). Every palette works directly as both a discrete series cycle and a
+    continuous colormap, and carries live WCAG and CVD separation metadata computed in{" "}
+    <code>plotato-style</code>.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Collection</th>
+          <th>Kind</th>
+          <th>Built-in names</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>sanzo_wada</code></td>
+          <td>Discrete</td>
+          <td><code>wada_kyoto</code>, <code>wada_persimmon</code>, <code>wada_moss</code>, <code>wada_carmine</code>, <code>wada_indigo</code>, <code>wada_matcha</code>, <code>wada_sakura</code>, <code>wada_ocean</code>, <code>wada_autumn</code>, <code>wada_porcelain</code>, <code>wada_mineral</code></td>
+        </tr>
+        <tr>
+          <td><code>sanzo_wada</code></td>
+          <td>Sequential &amp; Diverging</td>
+          <td><code>wada_sunset</code>, <code>wada_fjord</code>, <code>wada_terra</code>, <code>wada_bamboo</code></td>
+        </tr>
+        <tr>
+          <td><code>editorial</code></td>
+          <td>Discrete, Sequential &amp; Diverging</td>
+          <td><code>editorial_classic</code>, <code>editorial_muted</code>, <code>editorial_vivid</code>, <code>editorial_earth</code>, <code>editorial_slate</code>, <code>editorial_diverging</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <Code code={palettesCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="lossless-tiff">Lossless publication TIFF</h2>
+  <p>
+    Many journals require 300 or 600 DPI lossless TIFF files with embedded resolution tags. Save
+    directly to <code>.tiff</code> or <code>.tif</code> with <code>compression="lzw"</code>,{" "}
+    <code>"deflate"</code>, or <code>"none"</code> across Python, Rust, Julia, R, and C99 without
+    Pillow or ImageMagick post-processing.
+  </p>
+
+  <Code code={tiffCode} lang="python" theme="github-dark-dimmed" />
+</DocsLayout>

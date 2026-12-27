@@ -1,5 +1,5 @@
 {
-  "total": 41,
+  "total": 89,
   "groups": [
     {
       "id": "relational",
@@ -172,7 +172,7 @@
     {
       "id": "field",
       "title": "2D & Fields",
-      "description": "Filled contours, meshes, correlation matrices, hexbinning, and unstructured grids.",
+      "description": "Filled contours, meshes, correlation matrices, hexbinning, unstructured grids, and million-point datashader rasterization.",
       "items": [
         {
           "name": "contourf",
@@ -215,13 +215,20 @@
           "api_slug": "ax-tricontourf",
           "snippet": "ax.tricontourf(x, y, z, levels=9, cmap=\"Viridis\")",
           "icon": "/generated/plot_types/tricontourf.svg"
+        },
+        {
+          "name": "datashade",
+          "display": "ax.datashade()",
+          "api_slug": "ax-datashade",
+          "snippet": "ax.datashade(x, y, cmap=\"Fire\", norm=\"eq_hist\")",
+          "icon": "/generated/plot_types/datashade.svg"
         }
       ]
     },
     {
       "id": "vector",
       "title": "Vectors & Networks",
-      "description": "Flow fields, curved streamlines, relational chords, Sankey flows, treemaps, and trees.",
+      "description": "Flow fields, curved streamlines, relational chords, Sankey flows, treemaps, force-directed graphs, and phylogenetic trees.",
       "items": [
         {
           "name": "curved_quiver",
@@ -271,6 +278,13 @@
           "api_slug": "ax-phylogeny",
           "snippet": "ax.phylogeny(newick_tree)",
           "icon": "/generated/plot_types/phylogeny.svg"
+        },
+        {
+          "name": "graph",
+          "display": "ax.graph()",
+          "api_slug": "ax-graph",
+          "snippet": "ax.graph(edges, layout=\"spring\")",
+          "icon": "/generated/plot_types/graph.svg"
         }
       ]
     },
@@ -303,37 +317,387 @@
       ]
     },
     {
+      "id": "biosciences",
+      "title": "Biosciences & Clinical",
+      "description": "Genomics, single-cell, structural biology, flow cytometry, and clinical trial visualizations built in Rust without lifelines or Bioconductor.",
+      "items": [
+        {
+          "name": "kaplan_meier",
+          "display": "ax.kaplan_meier()",
+          "api_slug": "ax-kaplan_meier",
+          "snippet": "ax.kaplan_meier(time, event, groups=arm, risk_table=True)",
+          "icon": "/generated/plot_types/kaplan_meier.svg"
+        },
+        {
+          "name": "dose_response",
+          "display": "ax.dose_response()",
+          "api_slug": "ax-dose_response",
+          "snippet": "ax.dose_response(doses, responses, fit=\"4pl\")",
+          "icon": "/generated/plot_types/dose_response.svg"
+        },
+        {
+          "name": "manhattan",
+          "display": "ax.manhattan()",
+          "api_slug": "ax-manhattan",
+          "snippet": "ax.manhattan(chroms, positions, pvalues)",
+          "icon": "/generated/plot_types/manhattan.svg"
+        },
+        {
+          "name": "oncoprint",
+          "display": "ax.oncoprint()",
+          "api_slug": "ax-oncoprint",
+          "snippet": "ax.oncoprint(alterations, genes=genes, samples=samples)",
+          "icon": "/generated/plot_types/oncoprint.svg"
+        },
+        {
+          "name": "dotplot",
+          "display": "ax.dotplot()",
+          "api_slug": "ax-dotplot",
+          "snippet": "ax.dotplot(pct_expressed, mean_expr, genes=genes, clusters=clusters)",
+          "icon": "/generated/plot_types/dotplot.svg"
+        },
+        {
+          "name": "clustermap",
+          "display": "plt.clustermap()",
+          "api_slug": "plt-clustermap",
+          "snippet": "plt.clustermap(matrix, cmap=\"IceFire\", z_score=0)",
+          "icon": "/generated/plot_types/clustermap.svg"
+        },
+        {
+          "name": "upset",
+          "display": "plt.upset()",
+          "api_slug": "plt-upset",
+          "snippet": "plt.upset(gene_sets, sort_by=\"cardinality\")",
+          "icon": "/generated/plot_types/upset.svg"
+        },
+        {
+          "name": "circos",
+          "display": "ax.circos()",
+          "api_slug": "ax-circos",
+          "snippet": "ax.circos(sectors, tracks=tracks, links=links)",
+          "icon": "/generated/plot_types/circos.svg"
+        },
+        {
+          "name": "gene_track",
+          "display": "ax.gene_track()",
+          "api_slug": "ax-gene_track",
+          "snippet": "ax.gene_track(genes, region=(100_000, 145_000))",
+          "icon": "/generated/plot_types/gene_track.svg"
+        },
+        {
+          "name": "seqlogo",
+          "display": "ax.seqlogo()",
+          "api_slug": "ax-seqlogo",
+          "snippet": "ax.seqlogo(pwm, alphabet=\"DNA\")",
+          "icon": "/generated/plot_types/seqlogo.svg"
+        },
+        {
+          "name": "ramachandran",
+          "display": "ax.ramachandran()",
+          "api_slug": "ax-ramachandran",
+          "snippet": "ax.ramachandran(phi_deg, psi_deg)",
+          "icon": "/generated/plot_types/ramachandran.svg"
+        },
+        {
+          "name": "cytometry_gate",
+          "display": "ax.cytometry_gate()",
+          "api_slug": "ax-cytometry_gate",
+          "snippet": "ax.cytometry_gate(fsc, ssc, polygon=gate_xy)",
+          "icon": "/generated/plot_types/cytometry_gate.svg"
+        },
+        {
+          "name": "stat_annotate",
+          "display": "ax.stat_annotate()",
+          "api_slug": "ax-stat_annotate",
+          "snippet": "ax.stat_annotate(groups, pairs=[(0, 1), (0, 2)], test=\"welch\")",
+          "icon": "/generated/plot_types/stat_annotate.svg"
+        }
+      ]
+    },
+    {
+      "id": "chemistry",
+      "title": "Chemistry & Spectroscopy",
+      "description": "NMR, FTIR, mirror mass spectra, cyclic voltammetry, Nyquist EIS, Arrhenius kinetics, reaction energy diagrams, and 2D molecular depictions.",
+      "items": [
+        {
+          "name": "nmr_spectrum",
+          "display": "ax.nmr_spectrum()",
+          "api_slug": "ax-nmr_spectrum",
+          "snippet": "ax.nmr_spectrum(ppm, intensity, peaks=peaks)",
+          "icon": "/generated/plot_types/nmr_spectrum.svg"
+        },
+        {
+          "name": "ir_spectrum",
+          "display": "ax.ir_spectrum()",
+          "api_slug": "ax-ir_spectrum",
+          "snippet": "ax.ir_spectrum(wavenumber, transmittance)",
+          "icon": "/generated/plot_types/ir_spectrum.svg"
+        },
+        {
+          "name": "ms_mirror",
+          "display": "ax.ms_mirror()",
+          "api_slug": "ax-ms_mirror",
+          "snippet": "ax.ms_mirror(mz_exp, int_exp, mz_ref, int_ref)",
+          "icon": "/generated/plot_types/ms_mirror.svg"
+        },
+        {
+          "name": "cyclic_voltammetry",
+          "display": "ax.cyclic_voltammetry()",
+          "api_slug": "ax-cyclic_voltammetry",
+          "snippet": "ax.cyclic_voltammetry(potential_v, current_ma)",
+          "icon": "/generated/plot_types/cyclic_voltammetry.svg"
+        },
+        {
+          "name": "nyquist",
+          "display": "ax.nyquist()",
+          "api_slug": "ax-nyquist",
+          "snippet": "ax.nyquist(z_real, z_imag, freq_hz=freqs)",
+          "icon": "/generated/plot_types/nyquist.svg"
+        },
+        {
+          "name": "arrhenius",
+          "display": "ax.arrhenius()",
+          "api_slug": "ax-arrhenius",
+          "snippet": "ax.arrhenius(temp_k, rate_k, fit=True)",
+          "icon": "/generated/plot_types/arrhenius.svg"
+        },
+        {
+          "name": "energy_diagram",
+          "display": "ax.energy_diagram()",
+          "api_slug": "ax-energy_diagram",
+          "snippet": "ax.energy_diagram(levels_kj, labels=states)",
+          "icon": "/generated/plot_types/energy_diagram.svg"
+        },
+        {
+          "name": "molecule2d",
+          "display": "ax.molecule2d()",
+          "api_slug": "ax-molecule2d",
+          "snippet": "ax.molecule2d(atoms, bonds)",
+          "icon": "/generated/plot_types/molecule2d.svg"
+        }
+      ]
+    },
+    {
+      "id": "sci_proj",
+      "title": "Scientific Projections",
+      "description": "Domain-specific coordinate systems: geological stereonets, RF Smith charts, Skew-T log-P soundings, Poincare disks, quaternary/ternary simplexes, HEALPix, Spilhaus, WCS, and broken axes.",
+      "items": [
+        {
+          "name": "stereonet",
+          "display": "ax.stereonet()",
+          "api_slug": "ax-stereonet",
+          "snippet": "ax.stereonet(strikes, dips, projection=\"schmidt\")",
+          "icon": "/generated/plot_types/stereonet.svg"
+        },
+        {
+          "name": "smith",
+          "display": "ax.smith()",
+          "api_slug": "ax-smith",
+          "snippet": "ax.smith(s11_complex, z0=50.0)",
+          "icon": "/generated/plot_types/smith.svg"
+        },
+        {
+          "name": "skewt",
+          "display": "ax.skewt()",
+          "api_slug": "ax-skewt",
+          "snippet": "ax.skewt(pressure_hpa, temp_c, dewpoint_c)",
+          "icon": "/generated/plot_types/skewt.svg"
+        },
+        {
+          "name": "poincare",
+          "display": "ax.poincare()",
+          "api_slug": "ax-poincare",
+          "snippet": "ax.poincare(nodes_xy, edges=edges)",
+          "icon": "/generated/plot_types/poincare.svg"
+        },
+        {
+          "name": "quaternary",
+          "display": "ax.quaternary()",
+          "api_slug": "ax-quaternary",
+          "snippet": "ax.quaternary(a, b, c, d, color=phase)",
+          "icon": "/generated/plot_types/quaternary.svg"
+        },
+        {
+          "name": "ternary",
+          "display": "proj=\"ternary\"",
+          "api_slug": "proj-ternary",
+          "snippet": "fig, ax = plt.subplots(proj=\"ternary\")",
+          "icon": "/generated/plot_types/ternary.svg"
+        },
+        {
+          "name": "healpix",
+          "display": "proj=\"healpix\"",
+          "api_slug": "proj-healpix",
+          "snippet": "fig, ax = plt.subplots(proj=\"healpix\")",
+          "icon": "/generated/plot_types/healpix.svg"
+        },
+        {
+          "name": "spilhaus",
+          "display": "proj=\"spilhaus\"",
+          "api_slug": "proj-spilhaus",
+          "snippet": "fig, ax = plt.subplots(proj=\"spilhaus\")",
+          "icon": "/generated/plot_types/spilhaus.svg"
+        },
+        {
+          "name": "wcs",
+          "display": "projection=wcs",
+          "api_slug": "proj-wcs",
+          "snippet": "fig, ax = plt.subplots(projection=wcs)",
+          "icon": "/generated/plot_types/wcs.svg"
+        },
+        {
+          "name": "broken_axes",
+          "display": "plt.broken_axes()",
+          "api_slug": "plt-broken_axes",
+          "snippet": "fig, bax = plt.broken_axes(xlims=[(0, 12), (88, 100)])",
+          "icon": "/generated/plot_types/broken_axes.svg"
+        }
+      ]
+    },
+    {
       "id": "maps",
-      "title": "Maps & Projections",
-      "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
+      "title": "Maps & Geoscience Recipes",
+      "description": "Pure-Rust map projections, Natural Earth coastlines, country/GeoJSON choropleths, cached slippy basemaps, and atmospheric, oceanographic, and geophysical recipes.",
       "items": [
         {
           "name": "proj_robin",
           "display": "proj=\"robin\"",
           "api_slug": "proj-robin",
-          "snippet": "fig, ax = uplt.subplots(proj=\"robin\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"robin\")",
           "icon": "/generated/plot_types/proj_robin.svg"
         },
         {
           "name": "proj_ortho",
           "display": "proj=\"ortho\"",
           "api_slug": "proj-ortho",
-          "snippet": "fig, ax = uplt.subplots(proj=\"ortho\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"ortho\")",
           "icon": "/generated/plot_types/proj_ortho.svg"
         },
         {
           "name": "polar",
           "display": "proj=\"polar\"",
           "api_slug": "proj-polar",
-          "snippet": "fig, ax = uplt.subplots(proj=\"polar\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"polar\")",
           "icon": "/generated/plot_types/polar.svg"
         },
         {
           "name": "taylor",
           "display": "proj=\"taylor\"",
           "api_slug": "proj-taylor",
-          "snippet": "fig, ax = uplt.subplots(proj=\"taylor\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
+        },
+        {
+          "name": "choropleth",
+          "display": "ax.choropleth()",
+          "api_slug": "ax-choropleth",
+          "snippet": "ax.choropleth(scores, country=True, cmap=\"Viridis\")",
+          "icon": "/generated/plot_types/choropleth.svg"
+        },
+        {
+          "name": "add_basemap",
+          "display": "ax.add_basemap()",
+          "api_slug": "ax-add_basemap",
+          "snippet": "ax.add_basemap(\"osm\", zoom=\"auto\")",
+          "icon": "/generated/geo_hawkeye_europe.svg"
+        },
+        {
+          "name": "geo_stipple",
+          "display": "ax.geo_stipple()",
+          "api_slug": "ax-geo_stipple",
+          "snippet": "ax.geo_stipple(lon, lat, pvalues=pvals, alpha_level=0.05)",
+          "icon": "/generated/geo_basemaps_tissot.svg"
+        },
+        {
+          "name": "pressure_section",
+          "display": "ax.pressure_section()",
+          "api_slug": "ax-pressure_section",
+          "snippet": "ax.pressure_section(lat, pressure_hpa, temp_k, altitude_axis=True)",
+          "icon": "/generated/plot_types/skewt.svg"
+        },
+        {
+          "name": "hovmoller",
+          "display": "ax.hovmoller()",
+          "api_slug": "ax-hovmoller",
+          "snippet": "ax.hovmoller(lon, time, sst_anom, cmap=\"IceFire\")",
+          "icon": "/generated/plot_types/contourf.svg"
+        },
+        {
+          "name": "weather_front",
+          "display": "ax.weather_front()",
+          "api_slug": "ax-weather_front",
+          "snippet": "ax.weather_front(lon_pts, lat_pts, kind=\"cold\")",
+          "icon": "/generated/plot_types/barbs.svg"
+        },
+        {
+          "name": "beachball",
+          "display": "ax.beachball()",
+          "api_slug": "ax-beachball",
+          "snippet": "ax.beachball([215.0, 48.0, -72.0], xy=(lon, lat), radius=1.8)",
+          "icon": "/generated/plot_types/stereonet.svg"
+        },
+        {
+          "name": "stratigraphic_column",
+          "display": "ax.stratigraphic_column()",
+          "api_slug": "ax-stratigraphic_column",
+          "snippet": "ax.stratigraphic_column(beds, depth_mode=\"depth\")",
+          "icon": "/generated/plot_types/broken_barh.svg"
+        }
+      ]
+    },
+    {
+      "id": "plot3d",
+      "title": "3D & Volumetric",
+      "description": "Depth-buffered 3D curves, scatters, surfaces, contours, bars, vector fields, and voxel volumes across WGPU, CPU, SVG, and PDF.",
+      "items": [
+        {
+          "name": "plot3d",
+          "display": "ax.plot3d()",
+          "api_slug": "ax-plot3d",
+          "snippet": "ax.plot3d(x, y, z, color=\"#e87d4b\")",
+          "icon": "/generated/plot_types/plot3d.svg"
+        },
+        {
+          "name": "scatter3d",
+          "display": "ax.scatter3d()",
+          "api_slug": "ax-scatter3d",
+          "snippet": "ax.scatter3d(x, y, z, c=val, cmap=\"Viridis\")",
+          "icon": "/generated/plot_types/scatter3d.svg"
+        },
+        {
+          "name": "plot_surface",
+          "display": "ax.plot_surface()",
+          "api_slug": "ax-plot_surface",
+          "snippet": "ax.plot_surface(X, Y, Z, cmap=\"IceFire\")",
+          "icon": "/generated/plot_types/plot_surface.svg"
+        },
+        {
+          "name": "contour3d",
+          "display": "ax.contour3d()",
+          "api_slug": "ax-contour3d",
+          "snippet": "ax.contour3d(X, Y, Z, levels=10, cmap=\"Plasma\")",
+          "icon": "/generated/plot_types/contour3d.svg"
+        },
+        {
+          "name": "bar3d",
+          "display": "ax.bar3d()",
+          "api_slug": "ax-bar3d",
+          "snippet": "ax.bar3d(x, y, z0, dx, dy, dz)",
+          "icon": "/generated/plot_types/bar3d.svg"
+        },
+        {
+          "name": "quiver3d",
+          "display": "ax.quiver3d()",
+          "api_slug": "ax-quiver3d",
+          "snippet": "ax.quiver3d(x, y, z, u, v, w)",
+          "icon": "/generated/plot_types/quiver3d.svg"
+        },
+        {
+          "name": "voxels",
+          "display": "ax.voxels()",
+          "api_slug": "ax-voxels",
+          "snippet": "ax.voxels(filled_mask, facecolors=colors)",
+          "icon": "/generated/plot_types/voxels.svg"
         }
       ]
     }

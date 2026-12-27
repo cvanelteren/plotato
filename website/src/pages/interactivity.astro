@@ -1,0 +1,245 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "reactive-controls", text: "Sliders, toggles & linked brushing" },
+  { slug: "zero-js-html", text: "Zero-JS standalone HTML & embeds" },
+  { slug: "jupyter-widget", text: "PlotatoWidget in Jupyter" },
+  { slug: "stream-plot", text: "Real-time StreamPlot telemetry" },
+  { slug: "gpui-ipc", text: "Native GPU viewer, --stdio-ipc & Publish" },
+];
+
+const reactiveCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(11)
+n = 160
+temp_c = rng.uniform(15.0, 45.0, n)
+rate = 0.42 * np.exp(0.055 * (temp_c - 20.0)) + rng.normal(0.0, 0.08, n)
+yield_pct = 88.0 - 0.65 * (temp_c - 28.0) ** 2 / 10.0 + rng.normal(0.0, 1.8, n)
+
+fig, axs = plt.subplots(ncols=2, refwidth=3.2, share=False)
+axs[0].scatter(temp_c, rate, color="#e87d4b", s=26, label="Measured rate")
+axs[0].format(xlabel="Temperature ($T$, C)", ylabel="Reaction rate ($k$, s$^{-1}$)", title="Kinetics")
+
+axs[1].scatter(temp_c, yield_pct, color="#28b7b4", s=26, label="Product yield")
+axs[1].format(xlabel="Temperature ($T$, C)", ylabel="Yield ($Y$, %)", title="Selectivity")
+
+# Declarative reactive controls compiled into FigureSpec (work in HTML, Jupyter, and GPUI)
+fig.add_slider("temp_window", vmin=15.0, vmax=45.0, step=1.0, value=30.0, label="Reference T", unit="C")
+fig.add_toggle("show_grid", label="Gridlines", value=True, bind_grid=axs[0])
+fig.link_axes([axs[0], axs[1]], x=True, y=False)
+fig.enable_brush(axes=[axs[0], axs[1]], mode="box", linked=True, unselected_alpha=0.18)
+
+fig.save("reactive_kinetics.html")`;
+
+const htmlEmbedCode = `import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 12.0, 400)
+fig, ax = plt.subplots(refwidth=4.2)
+ax.plot(t, np.sin(2.0 * t) * np.exp(-0.14 * t), color="#e87d4b", label="Channel 1")
+ax.plot(t, np.cos(1.6 * t) * np.exp(-0.10 * t), color="#28b7b4", label="Channel 2")
+ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)", title="Standalone interactive figure")
+ax.legend(loc="ur")
+
+# 1. Single zero-CDN standalone HTML5 file (works offline with pan/zoom, tooltips, SVG/PNG export)
+fig.save("standalone_report.html")
+
+# 2. Collision-free <div> fragment for blogs, Quarto, Sphinx, or static sites
+fragment = fig.to_embed_html()
+
+# 3. Multi-figure pages: emit the shared runtime once, then lightweight fragments
+shared_runtime = plt.embed_html_script_tag()
+light_fragment = fig.to_embed_html(include_js=False)`;
+
+const widgetCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(29)
+mass = rng.normal(42.0, 6.5, 180)
+velocity = 0.85 * mass + rng.normal(0.0, 4.2, 180)
+
+fig, ax = plt.subplots(refwidth=4.0)
+ax.scatter(mass, velocity, color="#1d4e89", s=24, label="Samples")
+ax.format(xlabel="Mass ($m$, g)", ylabel="Velocity ($v$, m/s)", title="Interactive brush selection")
+fig.enable_brush(mode="lasso", linked=True)
+
+widget = plt.PlotatoWidget(fig, dpi=144, interactive=True, linked_brush=True)
+
+@widget.on_select
+def handle_selection(event):
+    indices = event.get("indices", [])
+    print(f"Selected {len(indices)} points")
+
+@widget.on_control_change
+def handle_control(event):
+    print("Control updated:", event["id"], "->", event["value"])
+
+# Push incremental RFC 6902 JSON Patch updates without re-creating the widget
+# widget.patch_spec([{"op": "replace", "path": "/axes/0/title", "value": "Updated title"}])
+widget`;
+
+const streamCode = `import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(refwidth=4.6)
+ax.format(
+    xlabel="Elapsed time ($t$, s)",
+    ylabel="Potential ($V$, mV)",
+    title="Live dual-channel telemetry",
+)
+
+# Fixed-capacity ring buffer with zero steady-state allocations and Min-Max/LTTB decimation
+stream = ax.stream_plot(
+    capacity=4096,
+    window=10.0,
+    channels=2,
+    labels=["Sensor A", "Sensor B"],
+    colors=["#e87d4b", "#28b7b4"],
+    downsample="minmax",
+    max_points=1024,
+)
+
+# Push real-time batches and emit lightweight JSON deltas or rendered frames
+rng = np.random.default_rng(3)
+t_batch = np.linspace(0.0, 2.0, 200)
+ch_a = np.sin(6.0 * t_batch) + 0.08 * rng.normal(size=t_batch.size)
+ch_b = 0.6 * np.cos(4.0 * t_batch) + 0.08 * rng.normal(size=t_batch.size)
+
+stream.extend(t_batch, np.column_stack([ch_a, ch_b]))
+delta_json = stream.frame_delta_json()
+png_bytes = stream.render_png(dpi=150)`;
+
+const gpuiIpcCode = `import numpy as np
+import plotato as plt
+from plotato.viewer import launch_live_window
+
+t = np.linspace(0.0, 6.0, 2000)
+fig, ax = plt.subplots(refwidth=4.8)
+ax.plot(t, np.sin(3.0 * t) * np.exp(-0.2 * t), color="#e87d4b", label="Live trace")
+ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)", title="Live GPUI Viewer")
+fig.add_slider("freq", vmin=1.0, vmax=8.0, step=0.25, value=3.0, label="Frequency", unit="Hz")
+
+# Launch native Metal/Vulkan/DX12 GPUI window with bidirectional --stdio-ipc
+session = launch_live_window(fig, stdio_ipc=True)
+
+def on_event(evt):
+    if evt.get("type") == "control_change" and evt.get("id") == "freq":
+        omega = float(evt["value"])
+        new_fig, new_ax = plt.subplots(refwidth=4.8)
+        new_ax.plot(t, np.sin(omega * t) * np.exp(-0.2 * t), color="#e87d4b")
+        new_ax.format(
+            xlabel="Time ($t$, s)",
+            ylabel="Amplitude ($y$)",
+            title=f"Live GPUI Viewer (f = {omega:.2f} Hz)",
+        )
+        session.update(new_fig)
+
+session.on_event(on_event)
+
+# From the viewer toolbar, click "Publish..." for 1-click export:
+#   - Publication PDF (Vector)
+#   - Publication SVG (Vector)
+#   - Journal TIFF 300 DPI (Lossless LZW)
+#   - Journal TIFF 600 DPI (Lossless LZW)`;
+
+const gpuiCliCode = `# Launch the standalone GPUI viewer binary directly with JSONL --stdio-ipc
+plotato-viewer --watch figure_spec.json --stdio-ipc`;
+---
+
+<DocsLayout
+  title="Interactive & reactive"
+  seoTitle="Interactive Plots, Sliders, Linked Brushing & Live GPU Viewer | Plotato"
+  description="Build declarative interactive figures in Plotato with add_slider, add_toggle, link_axes, enable_brush, zero-JS HTML exports, Jupyter PlotatoWidget, 120 FPS StreamPlot telemetry, and the native GPUI viewer with --stdio-ipc and 1-click Publish."
+  lead="Declarative sliders, toggles, linked brushing, zero-CDN standalone HTML, Jupyter anywidget callbacks, 60-120 FPS ring-buffer streaming, and the native GPUI viewer."
+  keywords="interactive python plots, linked brushing python, plotato widget jupyter, real time streaming plot python, gpui desktop plot viewer, standalone html plot python"
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="reactive-controls">Sliders, toggles &amp; linked brushing</h2>
+  <p>
+    Attach interactive controls directly to a <code>Figure</code> before exporting or displaying.
+    <code>fig.add_slider()</code>, <code>fig.add_toggle()</code>, <code>fig.link_axes()</code>,
+    and <code>fig.enable_brush()</code> serialize into the <code>FigureSpec</code> scene graph so
+    the exact same interactive figure runs in standalone HTML, Jupyter <code>PlotatoWidget</code>,
+    and the native GPUI desktop viewer.
+  </p>
+
+  <Code code={reactiveCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="zero-js-html">Zero-JS standalone HTML &amp; embeds</h2>
+  <p>
+    <code>fig.save("report.html")</code> produces a single self-contained HTML5 document with no
+    external JavaScript CDNs or network requests. Readers can pan, zoom, inspect tooltips, toggle
+    legend series, orbit 3D scenes, brush linked panels, and export SVG or PNG directly from the
+    browser. For blogs, Quarto, and Sphinx pages with multiple interactive figures, use{" "}
+    <code>fig.to_embed_html(include_js=False)</code> together with a single{" "}
+    <code>plt.embed_html_script_tag()</code>.
+  </p>
+
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/v060_card_adaptive_embed.svg")}
+        alt="Adaptive interactive Plotato HTML embed with pan, zoom, tooltips, and live axis tick recalculation"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Adaptive offline HTML embeds recalculate linear, log, and DateTime ticks dynamically while panning and zooming. See live embeds in the <a href={withBase("/cookbook#live-embeds")}>Cookbook</a>.</span>
+    </figcaption>
+  </figure>
+
+  <Code code={htmlEmbedCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="jupyter-widget">PlotatoWidget in Jupyter</h2>
+  <p>
+    Wrap any <code>Figure</code> in <code>plt.PlotatoWidget(fig)</code> inside JupyterLab, VS Code
+    Notebooks, or Marimo to receive Python callbacks for clicks (<code>on_click</code>), box/lasso
+    brush selections (<code>on_select</code>), viewport zooms (<code>on_zoom</code>), 3D camera
+    orbits (<code>on_camera_change</code>), and slider/toggle changes{" "}
+    (<code>on_control_change</code>). Push incremental updates without redrawing the DOM via{" "}
+    <code>widget.patch_spec(...)</code> (RFC 6902 JSON Patch) or <code>widget.update_series(...)</code>.
+  </p>
+
+  <Code code={widgetCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="stream-plot">Real-time StreamPlot telemetry</h2>
+  <p>
+    <code>ax.stream_plot()</code> allocates a fixed-capacity Rust ring buffer for 60-120 FPS
+    oscilloscopes, lab sensors, and training metrics with zero steady-state allocations. Sliding
+    time windows, padded Y-axis hysteresis, and Min-Max or LTTB downsampling run natively in Rust
+    across Python, Rust, Julia, R, C99, and browser embeds.
+  </p>
+
+  <Code code={streamCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="gpui-ipc">Native GPU viewer, --stdio-ipc &amp; Publish</h2>
+  <p>
+    The native <code>plotato-window</code> desktop viewer runs on Zed's GPUI 0.3 across Metal,
+    Vulkan, and DirectX 12 with 3D arcball orbit, docked reactive controls, box/lasso selection
+    overlays, and a <strong>1-click Publish</strong> menu that writes vector PDF, vector SVG, and
+    300 or 600 DPI lossless LZW TIFF files straight from the viewport.
+  </p>
+  <p>
+    Launch a live session from Python with <code>launch_live_window(fig, stdio_ipc=True)</code> to
+    stream newline-delimited JSON events and commands over <code>--stdio-ipc</code> (including
+    JSON Patch updates, streaming telemetry deltas, and programmatic control changes).
+  </p>
+
+  <Code code={gpuiIpcCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    Standalone scripts or non-Python languages can invoke the viewer binary directly with{" "}
+    <code>--watch</code> and <code>--stdio-ipc</code>:
+  </p>
+
+  <Code code={gpuiCliCode} lang="bash" theme="github-dark-dimmed" />
+</DocsLayout>

@@ -9,6 +9,7 @@ colormap (`cmap="wada_sunset"`, `cmap="wada_terra_r"`) and a discrete series col
 ## Discovery in Python
 
 ```python
+import numpy as np
 import plotato as plt
 
 # List all curated palettes, or filter by collection, kind, and CVD safety
@@ -24,13 +25,37 @@ print(info.colors, info.colorblind_safe, info.min_delta_e_cvd, info.min_contrast
 kyoto = plt.palettes.wada.kyoto
 classic = plt.palettes.editorial.classic
 
-# Direct use in plots and colormaps
-fig, axs = plt.subplots(1, 2)
-axs[0].plot(x, ys, cycle="wada_kyoto")
-axs[1].imshow(grid, cmap="wada_sunset")
+# Direct use in plots and colormaps with realistic scientific data
+t = np.linspace(0.0, 4.0 * np.pi, 240)
+ys = np.column_stack([np.sin(t + k * 0.55) * np.exp(-0.08 * t) for k in range(4)])
+
+gx = np.linspace(-2.5, 2.5, 80)
+gy = np.linspace(-2.0, 2.0, 64)
+X, Y = np.meshgrid(gx, gy)
+grid = (
+    np.exp(-0.4 * ((X - 0.6) ** 2 + Y ** 2))
+    - 0.7 * np.exp(-0.5 * ((X + 0.8) ** 2 + (Y + 0.4) ** 2))
+)
+
+fig, axs = plt.subplots(1, 2, refwidth=3.1, share=False)
+axs[0].plot(t, ys, cycle="wada_kyoto", linewidth=1.8)
+axs[0].format(
+    xlabel="Time ($t$, s)",
+    ylabel="Amplitude ($y$)",
+    title="Sanzo Wada discrete cycle (wada_kyoto)",
+)
+m = axs[1].imshow(grid, cmap="wada_sunset", extent=(-2.5, 2.5, -2.0, 2.0), origin="lower")
+axs[1].colorbar(m, loc="r", label="Potential ($\\Phi$)")
+axs[1].format(
+    xlabel="Position ($x$)",
+    ylabel="Position ($y$)",
+    title="Sequential colormap (wada_sunset)",
+)
+fig.save("wada_palettes.svg")
 
 # Render a visual palette swatch overview
 swatch_fig = plt.palettes.show_palettes(collection="sanzo_wada")
+swatch_fig.save("wada_swatches.svg")
 ```
 
 ## Discovery in Rust

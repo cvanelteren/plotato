@@ -4,12 +4,76 @@ import { Code } from "astro:components";
 import { withBase } from "../lib/url";
 
 const headings = [
+  { slug: "sphinx-quarto", text: "Sphinx & Quarto" },
+  { slug: "mcp-server", text: "MCP server (plotato-mcp)" },
   { slug: "seaborn", text: "Seaborn" },
   { slug: "cartopy", text: "Cartopy" },
   { slug: "astropy", text: "Astropy & WCS" },
   { slug: "matplotlib-ultraplot", text: "Matplotlib & UltraPlot" },
   { slug: "latex-typst-web", text: "LaTeX, Typst & Web" },
 ];
+
+const sphinxConfCode = `# docs/conf.py
+extensions = ["plotato.sphinx_ext"]
+
+plotato_formats = ["svg", "pdf"]
+plotato_dpi = 150
+plotato_pre_code = "import numpy as np\\nimport plotato as plt\\n"
+plotato_interactive = False`;
+
+const sphinxDirectiveCode = `.. plotato::
+   :include-source:
+   :interactive:
+   :format: html,pdf
+   :caption: Damped harmonic response (interactive in HTML, vector PDF in LaTeX)
+
+   t = np.linspace(0.0, 10.0, 300)
+   fig, ax = plt.subplots(figsize=(5.5, 3.2))
+   ax.plot(t, np.exp(-0.25 * t) * np.cos(2.0 * t), label="Response")
+   ax.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($y$)", legend="ur")`;
+
+const quartoCode = `import numpy as np
+import plotato as plt
+
+# Reads QUARTO_FIG_WIDTH, QUARTO_FIG_HEIGHT, QUARTO_FIG_DPI, and QUARTO_FIG_FORMAT
+plt.enable_quarto(journal="nature", columns=2, interactive=True, include_js_once=True)
+
+t = np.linspace(0.0, 8.0, 240)
+fig, ax = plt.subplots()
+ax.plot(t, 1.0 - np.exp(-0.45 * t), color="#1d4e89", label="Calibration")
+ax.format(xlabel="Time ($t$, s)", ylabel="Sensor voltage ($V$)", title="Quarto figure")
+ax.legend(loc="lr")
+
+# Emits interactive HTML on web builds and crisp PDF/SVG fallbacks in PDF/Typst/DOCX
+plt.quarto_embed(fig, width="100%")`;
+
+const mcpConfigCode = `{
+  "mcpServers": {
+    "plotato-native": {
+      "command": "plotato-mcp",
+      "args": ["--allow-output-dir", "./figures"]
+    }
+  }
+}`;
+
+const mcpPyCode = `from plotato.codemode import plotato_schema, plotato_exec, plotato_inspect
+
+# Discover compact live signatures on demand
+schema = plotato_schema(topic="2d")
+
+# Execute a plotting snippet in a restricted subprocess and inspect layout + CVD QA
+res = plotato_exec(
+    code="""
+t = np.linspace(0.0, 2.0 * np.pi, 240)
+fig, ax = plt.subplots(figsize=(5.2, 3.2))
+ax.plot(t, np.sin(t), label="sin")
+ax.format(xlabel="Phase ($x$, rad)", ylabel="Amplitude ($y$)", title="Wave")
+ax.legend()
+""",
+    output_format="svg",
+    include_spec=True,
+)
+report = plotato_inspect(res["spec_json"])`;
 
 const seabornNativeCode = `import numpy as np
 import plotato as plt
@@ -19,13 +83,13 @@ groups = [rng.normal(mu, 0.7, 140) for mu in (1.2, 2.4, 1.9, 3.1)]
 
 fig, axs = plt.subplots(ncols=3, refwidth=2.3, share=False)
 axs[0].raincloud(groups)
-axs[0].format(title="Raincloud", ylabel="score")
+axs[0].format(title="Raincloud", ylabel="Score ($S$)")
 
 axs[1].ridgeline(groups, overlap=0.6)
-axs[1].format(title="Ridgeline")
+axs[1].format(title="Ridgeline", xlabel="Score ($S$)")
 
 axs[2].beeswarm(groups)
-axs[2].format(title="Beeswarm")
+axs[2].format(title="Beeswarm", ylabel="Score ($S$)")
 fig.save("stats_native.pdf")`;
 
 const seabornAxCode = `import seaborn as sns
@@ -93,38 +157,152 @@ ax.get_coords_overlay("galactic")
 ax.format(title="TAN projection with Galactic coordinates")
 fig.save("sky_wcs.pdf")`;
 
-const mplDropinCode = `import plotato as plt
+const mplDropinCode = `import numpy as np
 import matplotlib.pyplot as mpl_plt
+import plotato as plt
 
-mfig, max_ = mpl_plt.subplots()
-max_.plot([0, 1, 2, 3], [0.2, 1.4, 0.9, 2.1])
+t = np.linspace(0.0, 6.0, 180)
+mfig, max_ = mpl_plt.subplots(figsize=(4.5, 3.0))
+max_.plot(t, np.exp(-0.22 * t) * np.sin(2.5 * t), color="#1d4e89")
+max_.set_xlabel("Time ($t$, s)")
+max_.set_ylabel("Amplitude ($y$)")
+max_.set_title("Converted Matplotlib figure")
 
 pfig = plt.from_matplotlib(mfig)
 pfig.save("converted.pdf")`;
 
-const typstWebCode = `import plotato as plt
+const typstWebCode = `import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 8.0, 240)
+signal = np.sin(2.2 * t) * np.exp(-0.25 * t)
 
 fig, ax = plt.subplots(refwidth=3.6)
-ax.plot([0, 1, 2, 3], [0, 1, 0.4, 1.8], label=r"$\\sin(\\omega t) e^{-\\gamma t}$")
-ax.format(xlabel=r"Time $t$ (s)", ylabel=r"Amplitude $A(t)$")
+ax.plot(t, signal, color="#e87d4b", label=r"$\\sin(\\omega t) e^{-\\gamma t}$")
+ax.format(xlabel=r"Time ($t$, s)", ylabel=r"Amplitude ($A$)")
 ax.legend(loc="ur")
 
 fig.save("paper_figure.typ")
 fig.save("paper_figure.pdf")
+fig.save("paper_figure.tiff", dpi=300, compression="lzw")
 fig.save("report.html")
 spec_json = fig.to_json()`;
 ---
 
 <DocsLayout
   title="Integrations"
-  seoTitle="Seaborn, Cartopy, Astropy & Typst Integrations | Plotato"
-  description="Use Plotato alongside Seaborn, replace Cartopy with pure-Rust projections, render Astropy WCS sky coordinates with beams and scalebars, and export native Typst math and interactive HTML."
-  lead="Pair Plotato with Seaborn, Astropy WCS, Matplotlib figures, LaTeX, Typst, and standalone HTML."
-  keywords="seaborn plotato, cartopy replacement python, astropy wcs plotting, typst matplotlib alternative, latex scientific plots"
+  seoTitle="Quarto, Sphinx, MCP Server, Seaborn, Cartopy & Astropy Integrations | Plotato"
+  description="Integrate Plotato natively with Sphinx (plotato.sphinx_ext), Quarto (plotato.quarto), AI agents via the 9-tool plotato-mcp Rust server, Seaborn, Astropy WCS, Typst, and standalone HTML."
+  lead="Native integrations for Sphinx, Quarto, the 9-tool plotato-mcp Rust server, Seaborn, Astropy WCS, Matplotlib figures, LaTeX, Typst, and standalone HTML."
+  keywords="sphinx plotato extension, quarto plotato, plotato mcp server, seaborn plotato, cartopy replacement python, astropy wcs plotting, typst matplotlib alternative"
   section="Guide"
   tone="guide"
   headings={headings}
 >
+  <h2 id="sphinx-quarto">Sphinx &amp; Quarto</h2>
+  <p>
+    Plotato ships first-class documentation and publishing integrations in{" "}
+    <code>plotato.sphinx_ext</code> and <code>plotato.quarto</code> with zero Matplotlib dependency.
+    See <a href="https://github.com/cvanelteren/plotato/blob/main/docs/QUARTO_SPHINX.md" target="_blank" rel="noopener noreferrer"><code>docs/QUARTO_SPHINX.md</code></a>{" "}
+    for the complete option reference.
+  </p>
+  <p>
+    In <strong>Sphinx</strong>, add <code>"plotato.sphinx_ext"</code> to <code>extensions</code> in{" "}
+    <code>conf.py</code>. The <code>.. plotato::</code> directive supports parallel builds, SHA-256
+    incremental caching, shared per-document <code>:context:</code> namespaces, external scripts,
+    multi-format builds (SVG or interactive HTML for web, vector PDF for LaTeX), and a single shared
+    <code>plotato-embed-runtime.js</code> asset on pages with multiple interactive plots.
+  </p>
+
+  <Code code={sphinxConfCode} lang="python" theme="github-dark-dimmed" />
+  <Code code={sphinxDirectiveCode} lang="rst" theme="github-dark-dimmed" />
+
+  <p>
+    In <strong>Quarto</strong> (<code>.qmd</code>), call <code>plt.enable_quarto()</code> once in a
+    setup cell to automatically sync <code>QUARTO_FIG_WIDTH</code>, <code>QUARTO_FIG_HEIGHT</code>,{" "}
+    <code>QUARTO_FIG_DPI</code>, and <code>QUARTO_FIG_FORMAT</code> with <code>plt.rc</code>,
+    optionally applying a journal column preset. Wrap any <code>Figure</code> or{" "}
+    <code>FacetGrid</code> with <code>plt.quarto_embed(fig)</code> to emit interactive HTML on web
+    targets and vector PDF/SVG fallbacks on print targets.
+  </p>
+
+  <Code code={quartoCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="mcp-server">MCP server (plotato-mcp)</h2>
+  <p>
+    Plotato ships a standalone, zero-Python native Rust Model Context Protocol (MCP) JSON-RPC 2.0
+    stdio server (<code>cargo install plotato-mcp</code> or{" "}
+    <code>cargo build --release -p plotato-mcp</code>) exposing <strong>9 pure-Rust tools</strong>{" "}
+    for AI coding agents and automated figure pipelines. See{" "}
+    <a href="https://github.com/cvanelteren/plotato/blob/main/docs/MCP_SERVER.md" target="_blank" rel="noopener noreferrer"><code>docs/MCP_SERVER.md</code></a>{" "}
+    and{" "}
+    <a href="https://github.com/cvanelteren/plotato/blob/main/docs/CODEMODE.md" target="_blank" rel="noopener noreferrer"><code>docs/CODEMODE.md</code></a>{" "}
+    for full protocol details.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>plotato_schema</code></td>
+          <td>Inspect live <code>FigureSpec</code> 1.0 schema topics, series variants, palettes, geo features, grammar specs, and QA rules</td>
+        </tr>
+        <tr>
+          <td><code>plotato_render</code></td>
+          <td>Render a <code>FigureSpec</code> JSON or cached <code>figure_id</code> to PNG (native MCP image block), SVG, PDF, HTML, embed, Typst, or JSON</td>
+        </tr>
+        <tr>
+          <td><code>plotato_render_grammar</code></td>
+          <td>Compile a declarative <code>GrammarSpec</code> + columnar JSON table via <code>plotato-grammar</code> and render/cache the result</td>
+        </tr>
+        <tr>
+          <td><code>plotato_compose</code></td>
+          <td>Assemble cached <code>figure_id</code> handles, inline specs, and <code>null</code> spacers into a multi-panel patchwork plate</td>
+        </tr>
+        <tr>
+          <td><code>plotato_inspect</code></td>
+          <td>Solve layout geometry, run publication and CVD QA checks, and optionally return a simulated CVD PNG preview</td>
+        </tr>
+        <tr>
+          <td><code>validate_figure_spec</code></td>
+          <td>Validate <code>FigureSpec</code> 1.0 JSON against schema and round-trip invariants</td>
+        </tr>
+        <tr>
+          <td><code>check_figure_qa</code></td>
+          <td>Run publication QA with journal presets, WCAG contrast, overlap/clipping detection, and strict mode</td>
+        </tr>
+        <tr>
+          <td><code>render_figure_svg</code></td>
+          <td>Render a <code>FigureSpec</code> 1.0 JSON or cached <code>figure_id</code> directly to vector SVG</td>
+        </tr>
+        <tr>
+          <td><code>list_journal_presets</code></td>
+          <td>List built-in journal and column width presets (Nature, Science, IEEE, PNAS, Cell, and more)</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    Disk writes stay disabled by default; pass <code>--allow-output-dir ./figures</code> to sandbox
+    atomic writes to one existing directory:
+  </p>
+
+  <Code code={mcpConfigCode} lang="json" theme="github-dark-dimmed" />
+
+  <p>
+    Python workflows can also call the 3-tool <code>plotato.codemode</code> module
+    (<code>python -m plotato.codemode</code>) for AST-screened subprocess execution:
+  </p>
+
+  <Code code={mcpPyCode} lang="python" theme="github-dark-dimmed" />
+
   <h2 id="seaborn">Seaborn</h2>
   <p>
     If you use Seaborn with a pandas DataFrame, pass each Plotato panel to Seaborn with
@@ -157,9 +335,9 @@ spec_json = fig.to_json()`;
   <Code code={cartopyCode} lang="python" theme="github-dark-dimmed" />
 
   <p>
-    <code>plotato-geo</code> bundles 51 projections and Natural Earth coastlines, land, oceans,
-    borders, lakes, and rivers. It splits polygons at ±180° longitude and clips them at the
-    horizon on globes.
+    <code>plotato-geo</code> bundles 58 projections, Natural Earth coastlines and countries,
+    pure-Rust Shapefile/GeoPackage/GeoParquet/GeoTIFF readers, regional CRSs, and geoscience
+    recipes. See the <a href={withBase("/maps")}>Maps &amp; geospatial guide</a> for full examples.
   </p>
   <p>
     In the <a href={withBase("/benchmarks#full-matrix")}>Robinson map benchmark</a>,
@@ -211,7 +389,7 @@ spec_json = fig.to_json()`;
   <h2 id="latex-typst-web">LaTeX, Typst &amp; Web</h2>
   <p>
     Write LaTeX expressions in raw Python strings such as <code>r"$\sin(\omega t)$"</code>.
-    You can save the same figure as Typst, PDF or SVG.
+    You can save the same figure as Typst, PDF, lossless 300 DPI TIFF, or SVG.
   </p>
 
   <Code code={typstWebCode} lang="python" theme="github-dark-dimmed" />
