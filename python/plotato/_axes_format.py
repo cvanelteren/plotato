@@ -49,7 +49,21 @@ class _AxesFormatMixin:
     """Axes formatting, limits, scales, ticks, labels, spines, and clearing methods for Plotato Axes."""
 
     def set_prop_cycle(self, cycle: Any, **kwargs: Any) -> Axes:
-        """Set the axes color cycle from a cycle name, `Cycle`, or color sequence."""
+        """Set the axes property/color cycle from a cycle name, :class:`Cycle`, or color sequence.
+
+        Parameters
+        ----------
+        cycle : str, Cycle, sequence of color, or None
+            Palette/cycle name (e.g. ``"colorblind"``, ``"okabe_ito"``), :class:`Cycle`
+            instance, sequence of CSS/hex colors, or ``None`` when supplying ``color=`` via kwargs.
+        **kwargs : Any
+            Matplotlib-compatible keyword shorthand such as ``color=[...]``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         if cycle is None and "color" in kwargs:
             cycle = kwargs["color"]
         if cycle is None:
@@ -57,11 +71,40 @@ class _AxesFormatMixin:
         return self.format(cycle=resolve_cycle_spec(cycle))
 
     def get_center_of_axes(self) -> tuple[float, float]:
-        """Return the normalized center `(0.5, 0.5)` of the axes."""
+        """Return the normalized center ``(0.5, 0.5)`` of the axes.
+
+        Returns
+        -------
+        tuple of (float, float)
+            Axes-fraction center point ``(0.5, 0.5)``.
+        """
         return (0.5, 0.5)
 
     def cla(self, *, _clear_figure_insets: bool = False) -> Axes:
-        """Clear all series, patches, annotations, insets, panels, twins, and axes-level guides from this axes."""
+        """Clear all series, patches, annotations, insets, panels, twins, and axes-level guides.
+
+        Parameters
+        ----------
+        _clear_figure_insets : bool, default False
+            Internal flag controlling whether independent figure-relative overlays hosted
+            on this axes are also removed (used by :meth:`Figure.clear`).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> ax.cla()
+        >>> ax.plot(x, np.cos(x), color="#dc2626")
+        >>> assert len(fig.to_svg()) > 0
+        """
         # Use Rust's authoritative descendant set so stale Python wrapper lists can never
         # touch a reused ID belonging to an unrelated sibling panel.
         fig = getattr(self, "_figure", None)
@@ -2179,32 +2222,457 @@ class _AxesFormatMixin:
         basemap: BasemapName | str | None = None,
         **extra_format_kwargs: Unpack[AxesExtraFormatKwargs],
     ) -> Axes:
-        """Configure axes titles, limits, scales, ticks, grids, spines, and map features.
+        """Configure axes titles, limits, scales, ticks, grids, spines, polar/ternary, and map features.
 
         Parameters
         ----------
-        title, ltitle, rtitle, ultitle, urtitle : str, optional
-            Outer or inset subplot titles.
-        xlabel, ylabel, xlim, ylim, xbounds, ybounds : Any, optional
-            Axis labels, data limits, and spine bounds.
-        xscale, yscale : str or Scale, optional
-            Axis scale (``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``, …).
-        xlocator, ylocator, xformatter, yformatter : Any, optional
-            Tick locators and formatters (or shorthands like ``xlocator=0.5``, ``xformatter="%.1f"``).
-        grid, gridminor, spines, facecolor, aspect : Any, optional
-            Gridlines, spine visibility, background color, and aspect ratio.
-        coast, borders, land, ocean, lonlim, latlim, labels, basemap : Any, optional
-            Geographic map overlays, curated basemap presets, and graticule controls on geo projections.
+        title : str, optional
+            Centered outer subplot title.
+        centertitle : str, optional
+            UltraPlot alias for ``title``.
+        title_align : {'left', 'center', 'right'}, optional
+            Horizontal alignment of ``title``.
+        titleloc : {'l', 'left', 'c', 'center', 'r', 'right', 'ul', 'uc', 'ur', 'll', 'lc', 'lr'}, optional
+            Placement location for ``title`` (outer edge or inner corner).
+        titleabove : bool, optional
+            Force outer titles above top panels/colorbars when ``True``.
+        ltitle : str, optional
+            Outer left-aligned subplot title.
+        lefttitle : str, optional
+            Verbose alias for ``ltitle``.
+        rtitle : str, optional
+            Outer right-aligned subplot title.
+        righttitle : str, optional
+            Verbose alias for ``rtitle``.
+        ultitle : str, optional
+            Inner upper-left subplot title.
+        upperlefttitle : str, optional
+            Verbose alias for ``ultitle``.
+        uctitle : str, optional
+            Inner upper-center subplot title.
+        uppercentertitle : str, optional
+            Verbose alias for ``uctitle``.
+        urtitle : str, optional
+            Inner upper-right subplot title.
+        upperrighttitle : str, optional
+            Verbose alias for ``urtitle``.
+        lltitle : str, optional
+            Inner lower-left subplot title.
+        lowerlefttitle : str, optional
+            Verbose alias for ``lltitle``.
+        lctitle : str, optional
+            Inner lower-center subplot title.
+        lowercentertitle : str, optional
+            Verbose alias for ``lctitle``.
+        lrtitle : str, optional
+            Inner lower-right subplot title.
+        lowerrighttitle : str, optional
+            Verbose alias for ``lrtitle``.
+        xlabel : str, optional
+            Horizontal x-axis label text (supports Plotato mathtext and Typst markup).
+        ylabel : str, optional
+            Vertical y-axis label text (supports Plotato mathtext and Typst markup).
+        zlabel : str, optional
+            Depth z-axis label text on 3D axes.
+        xlim : tuple of (float, float), optional
+            Explicit horizontal data limits ``(xmin, xmax)`` (reversed bounds invert x).
+        ylim : tuple of (float, float), optional
+            Explicit vertical data limits ``(ymin, ymax)`` (reversed bounds invert y).
+        zlim : tuple of (float, float), optional
+            Explicit z-axis data limits ``(zmin, zmax)`` on 3D axes.
+        xmin : float, optional
+            Lower horizontal data limit (preserves current upper limit if ``xmax`` is omitted).
+        xmax : float, optional
+            Upper horizontal data limit (preserves current lower limit if ``xmin`` is omitted).
+        ymin : float, optional
+            Lower vertical data limit (preserves current upper limit if ``ymax`` is omitted).
+        ymax : float, optional
+            Upper vertical data limit (preserves current lower limit if ``ymin`` is omitted).
+        xbounds : tuple of (float, float), optional
+            Explicit data-coordinate span ``(lo, hi)`` for the bottom/top spines (Tufte range frame).
+        ybounds : tuple of (float, float), optional
+            Explicit data-coordinate span ``(lo, hi)`` for the left/right spines (Tufte range frame).
+        inbounds : bool, optional
+            When ``True``, autoscale y-limits strictly to data lying inside explicit ``xlim`` (and vice versa).
+        xscale : str, Scale, or dict, optional
+            Horizontal axis scale such as ``"linear"``, ``"log"``, ``"log2"``, ``"symlog"``,
+            ``"logit"``, ``"sqrt"``, ``"logicle"``, ``"datetime"``, or a :class:`Scale` object.
+        yscale : str, Scale, or dict, optional
+            Vertical axis scale such as ``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``,
+            ``"datetime"``, or a :class:`Scale` object.
+        zscale : str, Scale, or dict, optional
+            Depth z-axis scale on 3D axes (``"linear"``, ``"log"``, or :class:`Scale` spec).
+        grid : bool, optional
+            Toggle major gridlines on both x and y axes.
+        xgrid : bool, optional
+            Toggle major vertical gridlines along the x-axis.
+        ygrid : bool, optional
+            Toggle major horizontal gridlines along the y-axis.
+        minor : bool, optional
+            Toggle both minor ticks and minor gridlines on x and y axes.
+        xminor : bool, optional
+            Toggle minor ticks on the x-axis.
+        yminor : bool, optional
+            Toggle minor ticks on the y-axis.
+        gridminor : bool, optional
+            Toggle minor gridlines on both x and y axes.
+        xgridminor : bool, optional
+            Toggle minor vertical gridlines along the x-axis.
+        ygridminor : bool, optional
+            Toggle minor horizontal gridlines along the y-axis.
+        tickminor : bool, optional
+            Toggle minor tick marks on both x and y axes.
+        xtickminor : bool, optional
+            Toggle minor tick marks on the x-axis.
+        ytickminor : bool, optional
+            Toggle minor tick marks on the y-axis.
+        spines : bool, str, sequence of str, or dict, optional
+            Spine visibility specification (e.g. ``True``, ``False``, ``"none"``, ``"box"``,
+            ``"bl"``, ``["bottom", "left"]``, or ``{"top": False, "right": False}``).
+        xrotation : float, optional
+            Rotation angle in degrees for x-axis tick labels.
+        yrotation : float, optional
+            Rotation angle in degrees for y-axis tick labels.
+        tick_rotation_x : float, optional
+            Native alias for ``xrotation`` in degrees.
+        tick_rotation_y : float, optional
+            Native alias for ``yrotation`` in degrees.
+        xloc : str or tuple, optional
+            Position of the horizontal spine and ticks (``"bottom"``, ``"top"``, ``"both"``,
+            ``"neither"``, ``"zero"``, or ``("data", value)``).
+        yloc : str or tuple, optional
+            Position of the vertical spine and ticks (``"left"``, ``"right"``, ``"both"``,
+            ``"neither"``, ``"zero"``, or ``("data", value)``).
+        xtickloc : str or bool, optional
+            Sides drawing x-axis tick marks (``"bottom"``, ``"top"``, ``"both"``, ``"neither"``).
+        ytickloc : str or bool, optional
+            Sides drawing y-axis tick marks (``"left"``, ``"right"``, ``"both"``, ``"neither"``).
+        xticklabelloc : str or bool, optional
+            Sides drawing x-axis tick labels (``"bottom"``, ``"top"``, ``"both"``, ``"neither"``).
+        yticklabelloc : str or bool, optional
+            Sides drawing y-axis tick labels (``"left"``, ``"right"``, ``"both"``, ``"neither"``).
+        ticklabelloc : str or bool, optional
+            Combined tick label visibility shorthand applied to both x and y axes.
+        tickdir : {'in', 'out', 'inout'}, optional
+            Direction of tick marks on both x and y axes.
+        xtickdir : {'in', 'out', 'inout'}, optional
+            Direction of x-axis tick marks.
+        ytickdir : {'in', 'out', 'inout'}, optional
+            Direction of y-axis tick marks.
+        tickdirection : {'in', 'out', 'inout'}, optional
+            Verbose alias for ``tickdir``.
+        xtickdirection : {'in', 'out', 'inout'}, optional
+            Verbose alias for ``xtickdir``.
+        ytickdirection : {'in', 'out', 'inout'}, optional
+            Verbose alias for ``ytickdir``.
+        ticklen : float or str, optional
+            Major tick length on both axes in points or unit string.
+        xticklen : float or str, optional
+            Major tick length on the x-axis in points or unit string.
+        yticklen : float or str, optional
+            Major tick length on the y-axis in points or unit string.
+        tickminorlen : float or str, optional
+            Minor tick length on both axes in points or unit string.
+        xtickminorlen : float or str, optional
+            Minor tick length on the x-axis in points or unit string.
+        ytickminorlen : float or str, optional
+            Minor tick length on the y-axis in points or unit string.
+        ticklenratio : float, optional
+            Ratio of minor tick length to major tick length on both axes.
+        xticklenratio : float, optional
+            Ratio of minor to major tick length on the x-axis.
+        yticklenratio : float, optional
+            Ratio of minor to major tick length on the y-axis.
+        tickwidth : float or str, optional
+            Stroke width of tick marks on both axes in points or unit string.
+        xtickwidth : float or str, optional
+            Stroke width of x-axis tick marks in points or unit string.
+        ytickwidth : float or str, optional
+            Stroke width of y-axis tick marks in points or unit string.
+        linewidth : float or str, optional
+            Stroke width of axes spines in points or unit string.
+        titlepad : float or str, optional
+            Gap between the axes top edge and outer titles in points or unit string.
+        abcpad : float or str, optional
+            Padding offset for panel ``abc`` labels in points or unit string.
+        titleborder : bool, optional
+            Draw a contrasting text halo around inner titles.
+        titlebbox : bool, optional
+            Draw a background box behind inner titles.
+        abcborder : bool, optional
+            Draw a contrasting text halo around the subplot ``abc`` panel label.
+        abcbbox : bool, optional
+            Draw a background box behind the subplot ``abc`` panel label.
+        xspineloc : str or tuple, optional
+            Explicit position of the x-axis spine (e.g. ``"bottom"``, ``"top"``, ``"zero"``,
+            ``("outward", 6)``, or ``("data", 0.0)``).
+        yspineloc : str or tuple, optional
+            Explicit position of the y-axis spine (e.g. ``"left"``, ``"right"``, ``"zero"``,
+            ``("outward", 6)``, or ``("data", 0.0)``).
+        fontsize : float or str, optional
+            Base font size override in points or named size for axes text elements.
+        labelsize : float or str, optional
+            Font size in points or named size for both x and y axis labels.
+        xlabelsize : float or str, optional
+            Font size in points or named size for the x-axis label.
+        ylabelsize : float or str, optional
+            Font size in points or named size for the y-axis label.
+        xlabelrotation : float or str, optional
+            Rotation angle in degrees (or ``"horizontal"`` / ``"vertical"``) for the x-axis label.
+        ylabelrotation : float or str, optional
+            Rotation angle in degrees (or ``"horizontal"`` / ``"vertical"``) for the y-axis label.
+        labelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for axis labels.
+        labelcolor : str, optional
+            Color override for both x and y axis labels.
+        xlabelcolor : str, optional
+            Color override for the x-axis label.
+        ylabelcolor : str, optional
+            Color override for the y-axis label.
+        color : str, optional
+            Unified color override for spines, ticks, tick labels, and axis labels.
+        xcolor : str, optional
+            Unified color override for the x-axis spine, ticks, tick labels, and label.
+        ycolor : str, optional
+            Unified color override for the y-axis spine, ticks, tick labels, and label.
+        ticklabelsize : float or str, optional
+            Font size in points or named size for tick labels on both axes.
+        xticklabelsize : float or str, optional
+            Font size in points or named size for x-axis tick labels.
+        yticklabelsize : float or str, optional
+            Font size in points or named size for y-axis tick labels.
+        abc : bool or str, optional
+            Enable or customize the figure-level subplot label format (e.g. ``"a."``).
+        abcloc : str, optional
+            Anchor corner or edge for the subplot ``abc`` panel label.
+        aspect : {'auto', 'equal'} or float, optional
+            Data-unit aspect ratio (``"equal"``, ``"auto"``, or numeric ``dy / dx`` ratio).
+        xticks : sequence of float, optional
+            Explicit numeric major tick positions along the x-axis.
+        yticks : sequence of float, optional
+            Explicit numeric major tick positions along the y-axis.
+        xticklabels : sequence of str, optional
+            Explicit tick label strings corresponding to x-axis ticks.
+        yticklabels : sequence of str, optional
+            Explicit tick label strings corresponding to y-axis ticks.
+        xlocator : Locator, float, int, sequence, str, or dict, optional
+            Major tick locator for the x-axis (e.g. step float ``0.5``, preset ``"log"``,
+            explicit tick array, or :class:`Locator` instance).
+        ylocator : Locator, float, int, sequence, str, or dict, optional
+            Major tick locator for the y-axis (step float, preset name, sequence, or :class:`Locator`).
+        xminorlocator : Locator, float, int, sequence, str, or dict, optional
+            Minor tick locator for the x-axis (subdivision count, step size, or :class:`Locator`).
+        yminorlocator : Locator, float, int, sequence, str, or dict, optional
+            Minor tick locator for the y-axis (subdivision count, step size, or :class:`Locator`).
+        xformatter : Formatter, str, callable, sequence, or dict, optional
+            Tick label formatter for the x-axis (e.g. ``"%.1f"``, ``"sci"``, ``"percent"``,
+            ``"%Y-%m"``, callable, or :class:`Formatter` instance).
+        yformatter : Formatter, str, callable, sequence, or dict, optional
+            Tick label formatter for the y-axis (format string, preset, callable, or :class:`Formatter`).
+        facecolor : str, optional
+            Axes interior background fill color (CSS/hex string or ``"none"``).
+        margin : float, optional
+            Fractional autoscale data padding applied to both x and y axes.
+        xmargin : float, optional
+            Fractional autoscale data padding along the x-axis.
+        ymargin : float, optional
+            Fractional autoscale data padding along the y-axis.
+        cycle : str, Cycle, or sequence of color, optional
+            Property/color cycle applied to subsequent series drawn on this axes.
+        xreverse : bool, optional
+            Invert the horizontal x-axis direction when ``True``.
+        invert_x : bool, optional
+            Native alias for ``xreverse``.
+        yreverse : bool, optional
+            Invert the vertical y-axis direction when ``True``.
+        invert_y : bool, optional
+            Native alias for ``yreverse``.
+        norm : Norm or dict, optional
+            Default color normalization applied to subsequent color-mapped series.
+        color_norm : Norm or dict, optional
+            Native alias for ``norm`` specifying the default color normalization object
+            or spec dictionary applied to subsequent color-mapped series.
+        hatch : str, optional
+            Default hatch pattern hint recorded for subsequent filled artists.
+        rlim : tuple of (float, float), optional
+            Radial data limits ``(rmin, rmax)`` on polar or Taylor axes.
+        rmin : float, optional
+            Inner radial limit on polar or Taylor axes.
+        rmax : float, optional
+            Outer radial limit on polar or Taylor axes.
+        r0 : float, optional
+            Radial origin value at the center of polar axes.
+        rlines : sequence of float or float, optional
+            Explicit radial gridline values or step spacing on polar axes.
+        rlabelpos : float, optional
+            Angular position in degrees at which radial tick labels are placed on polar axes.
+        rborder : bool, optional
+            Draw the outer circular boundary spine on polar axes.
+        rscale : {'linear', 'log'}, optional
+            Radial scale on polar axes.
+        theta0 : float or str, optional
+            Zero-angle orientation on polar axes (degrees or compass string ``"N"``, ``"E"``, ``"S"``, ``"W"``).
+        thetadir : float, int, or str, optional
+            Angular increase direction on polar axes (``1`` / ``"ccw"`` or ``-1`` / ``"cw"``).
+        thetalim : tuple of (float, float), optional
+            Angular sector bounds ``(thetamin, thetamax)`` in degrees on polar axes.
+        thetamin : float, optional
+            Start angle in degrees for a polar sector.
+        thetamax : float, optional
+            End angle in degrees for a polar sector.
+        thetalines : sequence of float or float, optional
+            Explicit angular gridline positions or angular step in degrees on polar axes.
+        theta_step_deg : float, optional
+            Uniform angular gridline step in degrees on polar axes.
+        rgrid : bool, optional
+            Toggle radial grid rings on polar axes.
+        thetagrid : bool, optional
+            Toggle radial spoke gridlines on polar axes.
+        rlabel : str, optional
+            Radial axis label (polar) or bottom-right vertex label (ternary).
+        tlabel : str, optional
+            Top vertex label on ternary axes.
+        llabel : str, optional
+            Bottom-left vertex label on ternary axes.
+        alabel : str, optional
+            Alias for ``tlabel`` (component A on ternary axes).
+        blabel : str, optional
+            Alias for ``llabel`` (component B on ternary axes).
+        clabel : str, optional
+            Alias for ``rlabel`` (component C on ternary axes).
+        thetalabel : str, optional
+            Angular axis label on polar axes.
+        corrlabel : str, optional
+            Correlation arc label on Taylor diagrams.
+        thetaunit : {'deg', 'rad'}, optional
+            Display unit for angular tick labels on polar axes.
+        quadrant : int or str, optional
+            Taylor diagram angular span (``1`` for ``[0, 1]`` or ``2`` for ``[-1, 1]`` correlations).
+        corrlocator : sequence of float or Locator, optional
+            Explicit correlation tick positions along the outer arc of a Taylor diagram.
+        corr_ticks : sequence of float, optional
+            Alias for ``corrlocator`` specifying correlation tick values on a Taylor diagram.
+        ref_std : float, optional
+            Reference standard deviation marked on a Taylor diagram.
+        refstd : float, optional
+            Alias for ``ref_std`` on a Taylor diagram.
+        show_rmsd : bool, optional
+            Toggle concentric centered-RMSD contours on a Taylor diagram.
+        lon0 : float, optional
+            Central longitude in degrees for geographic projections.
+        center_lon : float, optional
+            Alias for ``lon0`` setting the central meridian in degrees.
+        lonlim : tuple of (float, float), optional
+            Geographic longitude viewport ``(lon_min, lon_max)`` in degrees.
+        latlim : tuple of (float, float), optional
+            Geographic latitude viewport ``(lat_min, lat_max)`` in degrees.
+        boundinglat : float, optional
+            Bounding latitude in degrees for polar stereographic maps.
+        extent : sequence of 4 float, optional
+            Geographic map bounds ``[lon_min, lon_max, lat_min, lat_max]`` in degrees.
+        lonlines : sequence of float or float, optional
+            Explicit meridian longitudes or longitude gridline step in degrees.
+        lon_step : float, optional
+            Uniform longitude graticule spacing in degrees.
+        latlines : sequence of float or float, optional
+            Explicit parallel latitudes or latitude gridline step in degrees.
+        lat_step : float, optional
+            Uniform latitude graticule spacing in degrees.
+        lonlocator : Locator, float, or sequence of float, optional
+            Longitude graticule locator (step in degrees, sequence, or :class:`Locator`).
+        latlocator : Locator, float, or sequence of float, optional
+            Latitude graticule locator (step in degrees, sequence, or :class:`Locator`).
+        lonminorlocator : Locator, float, or sequence of float, optional
+            Minor longitude graticule locator on geographic axes.
+        latminorlocator : Locator, float, or sequence of float, optional
+            Minor latitude graticule locator on geographic axes.
+        lonformatter : Formatter, str, or callable, optional
+            Custom longitude tick label formatter on geographic axes.
+        latformatter : Formatter, str, or callable, optional
+            Custom latitude tick label formatter on geographic axes.
+        lonticklen : float or str, optional
+            Tick length for longitude graticule ticks in points or unit string.
+        latticklen : float or str, optional
+            Tick length for latitude graticule ticks in points or unit string.
+        inlinelabels : bool, optional
+            Draw geographic graticule labels inline along meridians and parallels.
+        coast : bool, optional
+            Draw built-in Natural Earth coastlines on geographic axes.
+        borders : bool, optional
+            Draw international country borders on geographic axes.
+        innerborders : bool or str, optional
+            Draw sub-national state/province boundaries on geographic axes.
+        rivers : bool, optional
+            Draw major river networks on geographic axes.
+        lakes : bool, optional
+            Draw major inland lakes on geographic axes.
+        land : bool or str, optional
+            Fill landmass polygons on geographic axes (``True`` for default tint or a color string).
+        landcolor : str, optional
+            Explicit fill color for landmasses on geographic axes.
+        ocean : bool or str, optional
+            Fill ocean background on geographic axes (``True`` for default tint or a color string).
+        oceancolor : str, optional
+            Explicit fill color for ocean regions on geographic axes.
+        coastcolor : str, optional
+            Stroke color for coastline paths on geographic axes.
+        bordercolor : str, optional
+            Stroke color for country border paths on geographic axes.
+        innerborderscolor : str, optional
+            Stroke color for state/province boundary paths on geographic axes.
+        rivercolor : str, optional
+            Stroke color for river paths on geographic axes.
+        lakecolor : str, optional
+            Fill color for lake polygons on geographic axes.
+        longrid : bool, optional
+            Toggle meridian graticule lines on geographic axes.
+        latgrid : bool, optional
+            Toggle parallel graticule lines on geographic axes.
+        geogridminor : bool, optional
+            Toggle minor graticule lines on geographic axes.
+        labels : bool or sequence of bool/str, optional
+            Toggle graticule coordinate labels around the geographic map boundary.
+        lonlabels : bool or str, optional
+            Toggle or place longitude graticule labels (e.g. ``True``, ``"b"``, ``"t"``, ``"bt"``).
+        latlabels : bool or str, optional
+            Toggle or place latitude graticule labels (e.g. ``True``, ``"l"``, ``"r"``, ``"lr"``).
+        rotate_labels : bool, optional
+            Rotate graticule labels tangentially to curved projection boundaries.
+        rotatelabels : bool, optional
+            UltraPlot alias for ``rotate_labels``.
+        dms : bool, optional
+            Format geographic graticule ticks in degrees-minutes-seconds notation.
+        round : bool, optional
+            Use a circular boundary clip on polar stereographic maps when ``True``.
+        round_boundary : bool, optional
+            Verbose alias for ``round``.
+        basemap : BasemapName or str, optional
+            Curated slippy-tile basemap preset name (e.g. ``"osm"``, ``"carto_positron"``)
+            for geographic axes.
+        **extra_format_kwargs : AxesExtraFormatKwargs
+            Additional fine-grained typography, grid, tick, and theme formatting options.
 
         Returns
         -------
         Axes
-            This axes for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot(x, y)
-        >>> ax.format(title="Signal", xlabel="Time (s)", xlim=(0, 10), grid=True)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 150)
+        >>> signal = np.exp(-0.25 * t) * np.cos(2.5 * t)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, signal, color="#2563eb")
+        >>> ax.format(
+        ...     title="Underdamped Oscillator",
+        ...     xlabel="Time ($t$, s)",
+        ...     ylabel="Displacement ($x$, mm)",
+        ...     xlim=(0.0, 10.0),
+        ...     grid=True,
+        ... )
+        >>> assert ax.get_xlabel() == "Time ($t$, s)"
         """
         extra_kw: dict[str, Any] = dict(extra_format_kwargs)
         self._format_record_extra_meta(
@@ -2655,6 +3123,36 @@ class _AxesFormatMixin:
         pad: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
+        """Set the left, center, or right outer title of this axes.
+
+        Parameters
+        ----------
+        label : str
+            Title text string (supports Plotato mathtext and Typst markup).
+        loc : {'left', 'center', 'right', 'l', 'c', 'r'}, optional
+            Title placement along the top edge (defaults to ``"center"``).
+        align : {'left', 'center', 'right', 'l', 'c', 'r'}, optional
+            Alias for ``loc`` taking precedence when supplied.
+        fontweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``).
+        weight : str, optional
+            Alias for ``fontweight``.
+        color : str, optional
+            Title text color as a CSS/hex string or named color.
+        fontsize : float or str, optional
+            Font size in points or named size string.
+        size : float or str, optional
+            Alias for ``fontsize``.
+        pad : float or str, optional
+            Vertical spacing above the top spine in points or unit string.
+        **kwargs : Any
+            Additional Matplotlib compatibility keyword arguments.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         eff_loc_raw = align if align is not None else loc
         loc_key = (
             str(eff_loc_raw).strip().lower() if eff_loc_raw is not None else "center"
@@ -2696,6 +3194,18 @@ class _AxesFormatMixin:
         return self
 
     def get_title(self, loc: str | None = None) -> str:
+        """Return the current outer title text for this axes.
+
+        Parameters
+        ----------
+        loc : {'left', 'center', 'right', 'l', 'c', 'r'}, optional
+            Which title slot to query (defaults to the centered title).
+
+        Returns
+        -------
+        str
+            Configured title string, or ``""`` if unset.
+        """
         if loc is not None:
             lk = str(loc).strip().lower()
             if lk in ("l", "left"):
@@ -2721,6 +3231,32 @@ class _AxesFormatMixin:
         rotation: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
+        """Set the horizontal x-axis label and optional typography overrides.
+
+        Parameters
+        ----------
+        xlabel : str
+            Axis label string (supports Plotato mathtext and Typst markup).
+        visible : bool, optional
+            Explicit visibility override for the x-axis label.
+        x : float, optional
+            Normalized horizontal anchor position along the x-axis in ``[0, 1]``.
+        fontsize : float or str, optional
+            Font size in points or named size string.
+        size : float or str, optional
+            Alias for ``fontsize``.
+        color : str, optional
+            Label text color as a CSS/hex string or named color.
+        rotation : float or str, optional
+            Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
+        **kwargs : Any
+            Additional options such as ``labelpad`` (in points or unit string).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._format_meta["xlabel"] = str(xlabel)
         if visible is not None:
             self._xlabel_visible = bool(visible)
@@ -2740,6 +3276,13 @@ class _AxesFormatMixin:
         return self
 
     def get_xlabel(self) -> str:
+        """Return the current horizontal x-axis label text.
+
+        Returns
+        -------
+        str
+            Configured x-axis label string, or ``""`` if unset.
+        """
         return str(self._format_meta.get("xlabel", ""))
 
     def set_ylabel(
@@ -2754,6 +3297,32 @@ class _AxesFormatMixin:
         rotation: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
+        """Set the vertical y-axis label and optional typography overrides.
+
+        Parameters
+        ----------
+        ylabel : str
+            Axis label string (supports Plotato mathtext and Typst markup).
+        visible : bool, optional
+            Explicit visibility override for the y-axis label.
+        y : float, optional
+            Normalized vertical anchor position along the y-axis in ``[0, 1]``.
+        fontsize : float or str, optional
+            Font size in points or named size string.
+        size : float or str, optional
+            Alias for ``fontsize``.
+        color : str, optional
+            Label text color as a CSS/hex string or named color.
+        rotation : float or str, optional
+            Counter-clockwise rotation angle in degrees, or ``"horizontal"`` / ``"vertical"``.
+        **kwargs : Any
+            Additional options such as ``labelpad`` (in points or unit string).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._format_meta["ylabel"] = str(ylabel)
         if visible is not None:
             self._ylabel_visible = bool(visible)
@@ -2773,9 +3342,28 @@ class _AxesFormatMixin:
         return self
 
     def get_ylabel(self) -> str:
+        """Return the current vertical y-axis label text.
+
+        Returns
+        -------
+        str
+            Configured y-axis label string, or ``""`` if unset.
+        """
         return str(self._format_meta.get("ylabel", ""))
 
     def set_zlabel(self, zlabel: str) -> Axes:
+        """Set the depth z-axis label on a 3D axes.
+
+        Parameters
+        ----------
+        zlabel : str
+            Axis label string for the vertical z-axis on 3D subplots.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._format_meta["zlabel"] = str(zlabel)
         self._handle.format_axes(self._id, zlabel=zlabel)
         return self
@@ -2790,7 +3378,22 @@ class _AxesFormatMixin:
     def set_tlabel(
         self, label: str, *, color: str | None = None, fontsize: float = 9.5
     ) -> Axes:
-        """Set the top-vertex label on a ternary axes (`proj='ternary'`)."""
+        """Set the top-vertex label on a ternary axes (``proj='ternary'``).
+
+        Parameters
+        ----------
+        label : str
+            Component label placed at the top simplex vertex.
+        color : str, optional
+            Text color override as a CSS/hex string or named color.
+        fontsize : float, default 9.5
+            Font size in points for the vertex label.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         from .ternary import set_ternary_label
 
         self._format_meta["tlabel"] = str(label)
@@ -2800,7 +3403,22 @@ class _AxesFormatMixin:
     def set_llabel(
         self, label: str, *, color: str | None = None, fontsize: float = 9.5
     ) -> Axes:
-        """Set the bottom-left vertex label on a ternary axes (`proj='ternary'`)."""
+        """Set the bottom-left vertex label on a ternary axes (``proj='ternary'``).
+
+        Parameters
+        ----------
+        label : str
+            Component label placed at the bottom-left simplex vertex.
+        color : str, optional
+            Text color override as a CSS/hex string or named color.
+        fontsize : float, default 9.5
+            Font size in points for the vertex label.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         from .ternary import set_ternary_label
 
         self._format_meta["llabel"] = str(label)
@@ -2810,7 +3428,22 @@ class _AxesFormatMixin:
     def set_rlabel(
         self, label: str, *, color: str | None = None, fontsize: float = 9.5
     ) -> Axes:
-        """Set the bottom-right vertex label on a ternary axes (`proj='ternary'`)."""
+        """Set the bottom-right vertex label on a ternary axes (``proj='ternary'``).
+
+        Parameters
+        ----------
+        label : str
+            Component label placed at the bottom-right simplex vertex.
+        color : str, optional
+            Text color override as a CSS/hex string or named color.
+        fontsize : float, default 9.5
+            Font size in points for the vertex label.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         from .ternary import set_ternary_label
 
         self._format_meta["rlabel"] = str(label)
@@ -2834,6 +3467,30 @@ class _AxesFormatMixin:
         xmin: Any = None,
         xmax: Any = None,
     ) -> Axes:
+        """Set the horizontal x-axis view limits (supports numeric or datetime bounds).
+
+        Passing ``left > right`` automatically inverts the x-axis direction.
+
+        Parameters
+        ----------
+        left : float, datetime-like, tuple of 2 bounds, or None, optional
+            Lower x-axis bound, or a 2-element ``(left, right)`` sequence when ``right`` is omitted.
+        right : float, datetime-like, or None, optional
+            Upper x-axis bound (numeric scalar or datetime-like value).
+        emit : bool, default True
+            Accepted for Matplotlib signature compatibility.
+        auto : bool or None, optional
+            Accepted for Matplotlib signature compatibility.
+        xmin : float, datetime-like, or None, optional
+            Keyword alias for ``left`` setting the lower x-axis data bound.
+        xmax : float, datetime-like, or None, optional
+            Keyword alias for ``right`` setting the upper x-axis data bound.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         if left is None and xmin is not None:
             left = xmin
         if right is None and xmax is not None:
@@ -2885,6 +3542,13 @@ class _AxesFormatMixin:
         return self
 
     def get_xlim(self) -> tuple[float, float]:
+        """Return the current horizontal x-axis view limits ``(left, right)``.
+
+        Returns
+        -------
+        tuple of (float, float)
+            Two-tuple ``(left, right)`` in data coordinates (reversed when inverted).
+        """
         inv_x, _ = self._live_axes_inversion()
         if "xlim" in self._format_meta:
             lo, hi = self._format_meta["xlim"]
@@ -2911,6 +3575,30 @@ class _AxesFormatMixin:
         ymin: Any = None,
         ymax: Any = None,
     ) -> Axes:
+        """Set the vertical y-axis view limits (supports numeric or datetime bounds).
+
+        Passing ``bottom > top`` automatically inverts the y-axis direction.
+
+        Parameters
+        ----------
+        bottom : float, datetime-like, tuple of 2 bounds, or None, optional
+            Lower y-axis bound, or a 2-element ``(bottom, top)`` sequence when ``top`` is omitted.
+        top : float, datetime-like, or None, optional
+            Upper y-axis bound (numeric scalar or datetime-like value).
+        emit : bool, default True
+            Accepted for Matplotlib signature compatibility.
+        auto : bool or None, optional
+            Accepted for Matplotlib signature compatibility.
+        ymin : float, datetime-like, or None, optional
+            Keyword alias for ``bottom`` setting the lower y-axis data bound.
+        ymax : float, datetime-like, or None, optional
+            Keyword alias for ``top`` setting the upper y-axis data bound.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         if bottom is None and ymin is not None:
             bottom = ymin
         if top is None and ymax is not None:
@@ -2962,6 +3650,13 @@ class _AxesFormatMixin:
         return self
 
     def get_ylim(self) -> tuple[float, float]:
+        """Return the current vertical y-axis view limits ``(bottom, top)``.
+
+        Returns
+        -------
+        tuple of (float, float)
+            Two-tuple ``(bottom, top)`` in data coordinates (reversed when inverted).
+        """
         _, inv_y = self._live_axes_inversion()
         if "ylim" in self._format_meta:
             lo, hi = self._format_meta["ylim"]
@@ -2979,6 +3674,18 @@ class _AxesFormatMixin:
         return (1.0, 0.0) if inv_y else (0.0, 1.0)
 
     def get_xticks(self, *, minor: bool = False) -> np.ndarray:
+        """Return the numeric x-axis tick locations.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query solved minor tick positions instead of major ticks.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D float64 array of x-axis tick coordinates.
+        """
         if not minor and "xticks" in self._format_meta:
             return np.asarray(self._format_meta["xticks"], dtype=np.float64)
         try:
@@ -2993,6 +3700,18 @@ class _AxesFormatMixin:
         return np.asarray([], dtype=np.float64)
 
     def get_yticks(self, *, minor: bool = False) -> np.ndarray:
+        """Return the numeric y-axis tick locations.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query solved minor tick positions instead of major ticks.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D float64 array of y-axis tick coordinates.
+        """
         if not minor and "yticks" in self._format_meta:
             return np.asarray(self._format_meta["yticks"], dtype=np.float64)
         try:
@@ -3007,6 +3726,18 @@ class _AxesFormatMixin:
         return np.asarray([], dtype=np.float64)
 
     def get_xticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
+        """Return live tick label proxies for the x-axis.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query minor tick labels instead of major tick labels.
+
+        Returns
+        -------
+        list of _TickLabelProxy
+            Ordered tick label proxies exposing ``get_text()`` and styling methods.
+        """
         vis = self._format_meta.get("xticklabelloc") not in (False, "none", "neither")
         if not minor and "xticklabels" in self._format_meta:
             return [
@@ -3030,6 +3761,18 @@ class _AxesFormatMixin:
         return []
 
     def get_yticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
+        """Return live tick label proxies for the y-axis.
+
+        Parameters
+        ----------
+        minor : bool, default False
+            When ``True``, query minor tick labels instead of major tick labels.
+
+        Returns
+        -------
+        list of _TickLabelProxy
+            Ordered tick label proxies exposing ``get_text()`` and styling methods.
+        """
         vis = self._format_meta.get("yticklabelloc") not in (False, "none", "neither")
         if not minor and "yticklabels" in self._format_meta:
             return [
@@ -3053,6 +3796,20 @@ class _AxesFormatMixin:
         return []
 
     def set_zlim(self, bottom: Any = None, top: float | None = None) -> Axes:
+        """Set the depth z-axis view limits on a 3D axes.
+
+        Parameters
+        ----------
+        bottom : float or sequence of 2 float, optional
+            Lower z-axis bound, or a 2-element ``(zmin, zmax)`` sequence when ``top`` is omitted.
+        top : float, optional
+            Upper z-axis bound when ``bottom`` is a scalar.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
             lo, hi = float(bottom[0]), float(bottom[1])
         else:
@@ -3061,6 +3818,21 @@ class _AxesFormatMixin:
         return self
 
     def set_xscale(self, value: Any, **kwargs: Any) -> Axes:
+        """Set the horizontal x-axis scale transform.
+
+        Parameters
+        ----------
+        value : str, Scale, or dict
+            Scale name (``"linear"``, ``"log"``, ``"log2"``, ``"symlog"``, ``"logit"``,
+            ``"sqrt"``, ``"logicle"``, ``"datetime"``), :class:`Scale` instance, or spec dict.
+        **kwargs : Any
+            Scale-specific keyword options (e.g. ``base=2``, ``linthresh=0.1``).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         unwrapped = _unwrap_plotato_spec(value)
         spec: Any = (
             {"kind": unwrapped, **kwargs}
@@ -3073,6 +3845,21 @@ class _AxesFormatMixin:
         return self
 
     def set_yscale(self, value: Any, **kwargs: Any) -> Axes:
+        """Set the vertical y-axis scale transform.
+
+        Parameters
+        ----------
+        value : str, Scale, or dict
+            Scale name (``"linear"``, ``"log"``, ``"log2"``, ``"symlog"``, ``"logit"``,
+            ``"sqrt"``, ``"logicle"``, ``"datetime"``), :class:`Scale` instance, or spec dict.
+        **kwargs : Any
+            Scale-specific keyword options (e.g. ``base=10``, ``linthresh=1.0``).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         unwrapped = _unwrap_plotato_spec(value)
         spec: Any = (
             {"kind": unwrapped, **kwargs}
@@ -3085,6 +3872,21 @@ class _AxesFormatMixin:
         return self
 
     def set_zscale(self, value: Any, **kwargs: Any) -> Axes:
+        """Set the depth z-axis scale transform on a 3D axes.
+
+        Parameters
+        ----------
+        value : str, Scale, or dict
+            Scale name (``"linear"``, ``"log"``, ``"symlog"``), :class:`Scale` instance,
+            or native scale spec dict.
+        **kwargs : Any
+            Scale-specific keyword options such as ``base`` or ``linthresh``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         unwrapped = _unwrap_plotato_spec(value)
         spec: Any = (
             {"kind": unwrapped, **kwargs}
@@ -3101,6 +3903,35 @@ class _AxesFormatMixin:
         axis: str = "both",
         **kwargs: Any,
     ) -> Axes:
+        """Configure major and/or minor gridline visibility and styling.
+
+        Parameters
+        ----------
+        visible : bool or None, optional
+            Turn gridlines on (``True`` / ``None``) or off (``False``).
+        which : {'major', 'minor', 'both'}, default 'major'
+            Gridline tier to update.
+        axis : {'both', 'x', 'y'}, default 'both'
+            Axis channel(s) to apply gridline settings to.
+        **kwargs : Any
+            Optional stroke overrides: ``linestyle``/``ls``, ``linewidth``/``lw``,
+            ``alpha``, and ``color``/``c``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> ax.grid(True, which="both", axis="y", linestyle="--", alpha=0.4)
+        >>> assert len(fig.to_svg()) > 0
+        """
         flag = True if visible is None else bool(visible)
         ax_norm = str(axis).strip().lower()
         which_norm = str(which).strip().lower()
@@ -3157,6 +3988,24 @@ class _AxesFormatMixin:
         return self
 
     def invert_xaxis(self) -> Axes:
+        """Toggle inversion of the horizontal x-axis direction.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> ppm = np.linspace(0.0, 10.0, 120)
+        >>> intensity = np.exp(-((ppm - 3.5) / 0.4) ** 2)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(ppm, intensity, color="#2563eb")
+        >>> ax.invert_xaxis()
+        >>> assert ax.xaxis_inverted() is True
+        """
         cur_x, _ = self._live_axes_inversion()
         self._invert_x = not cur_x
         self._user_invert_x = True
@@ -3165,6 +4014,24 @@ class _AxesFormatMixin:
         return self
 
     def invert_yaxis(self) -> Axes:
+        """Toggle inversion of the vertical y-axis direction (useful for depth or pressure profiles).
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> depth = np.linspace(0.0, 1000.0, 80)
+        >>> temp = 22.0 * np.exp(-depth / 300.0) + 4.0
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(temp, depth, color="#0f766e")
+        >>> ax.invert_yaxis()
+        >>> assert ax.yaxis_inverted() is True
+        """
         _, cur_y = self._live_axes_inversion()
         self._invert_y = not cur_y
         self._user_invert_y = True
@@ -3173,9 +4040,43 @@ class _AxesFormatMixin:
         return self
 
     def xaxis_inverted(self) -> bool:
+        """Return whether the horizontal x-axis is currently inverted.
+
+        Returns
+        -------
+        bool
+            ``True`` when x-values increase from right to left.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(1.0, 10.0, 60)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.log(x), color="#2563eb")
+        >>> ax.invert_xaxis()
+        >>> assert ax.xaxis_inverted() is True
+        """
         return self._live_axes_inversion()[0]
 
     def yaxis_inverted(self) -> bool:
+        """Return whether the vertical y-axis is currently inverted.
+
+        Returns
+        -------
+        bool
+            ``True`` when y-values increase from top to bottom.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> depth = np.linspace(0.0, 500.0, 60)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(np.exp(-depth / 150.0), depth, color="#dc2626")
+        >>> ax.invert_yaxis()
+        >>> assert ax.yaxis_inverted() is True
+        """
         return self._live_axes_inversion()[1]
 
     def set_aspect(
@@ -3185,13 +4086,43 @@ class _AxesFormatMixin:
         anchor: str | None = None,
         share: bool = False,
     ) -> Axes:
+        """Set the data-unit aspect ratio (``dy / dx``) of this axes.
+
+        Parameters
+        ----------
+        aspect : {'auto', 'equal'} or float
+            Aspect ratio mode string (``"auto"`` or ``"equal"``) or positive numeric
+            ratio of y-unit to x-unit display scale.
+        adjustable : {'box', 'datalim'}, optional
+            Accepted for Matplotlib signature compatibility.
+        anchor : str or tuple of 2 float, optional
+            Optional anchor position forwarded to :meth:`set_anchor`.
+        share : bool, default False
+            Accepted for Matplotlib compatibility when setting ``anchor``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         if anchor is not None:
             self.set_anchor(anchor, share=share)
         self._handle.format_axes(self._id, aspect=aspect)
         return self
 
     def set_box_aspect(self, aspect: float | None = None) -> Axes:
-        """Set the physical box aspect ratio (height / width) of the axes."""
+        """Set the physical box aspect ratio (height / width) of the axes.
+
+        Parameters
+        ----------
+        aspect : float or None, optional
+            Physical ``height / width`` ratio of the axes box, or ``None`` for automatic sizing.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._box_aspect = None if aspect is None else float(aspect)
         self._handle.format_axes(
             self._id,
@@ -3202,12 +4133,32 @@ class _AxesFormatMixin:
     def set_anchor(
         self, anchor: str | tuple[float, float], share: bool = False
     ) -> Axes:
-        """Set the Matplotlib-compatible anchor position for an axes box."""
+        """Set the Matplotlib-compatible anchor position for an axes box.
+
+        Parameters
+        ----------
+        anchor : str or tuple of (float, float)
+            Compass code (``"C"``, ``"SW"``, ``"S"``, ``"SE"``, ``"E"``, ``"NE"``,
+            ``"N"``, ``"NW"``, ``"W"``) or normalized ``(x, y)`` anchor pair.
+        share : bool, default False
+            Accepted for Matplotlib signature compatibility.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._anchor = anchor
         return self
 
     def get_anchor(self) -> str | tuple[float, float]:
-        """Return the configured anchor position (defaults to ``'C'``)."""
+        """Return the configured anchor position (defaults to ``'C'``).
+
+        Returns
+        -------
+        str or tuple of (float, float)
+            Current anchor specification string or coordinate pair.
+        """
         return getattr(self, "_anchor", "C")
 
     def set_axisbelow(self, b: bool | str) -> Axes:
@@ -3225,12 +4176,15 @@ class _AxesFormatMixin:
         Axes
             This axes for method chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 8.0, 40)
         >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.cos(x))
         >>> ax.set_axisbelow(True)
-        >>> ax.get_axisbelow()
-        True
+        >>> assert ax.get_axisbelow() is True
         """
         if isinstance(b, bool):
             val: bool | str = b
@@ -3246,7 +4200,13 @@ class _AxesFormatMixin:
         return self
 
     def get_axisbelow(self) -> bool | str:
-        """Return whether axis ticks and gridlines are drawn below artists."""
+        """Return whether axis ticks and gridlines are drawn below artists.
+
+        Returns
+        -------
+        bool or {'line'}
+            Current ``axisbelow`` layering setting.
+        """
         return getattr(self, "_axisbelow", rc["axes.axisbelow"])
 
     def _snapshot_spines_from_spec(self) -> list[str] | str | None:
@@ -3266,30 +4226,84 @@ class _AxesFormatMixin:
         return None
 
     def set_frame_on(self, b: bool) -> Axes:
-        """Set whether the axes frame (spines and background patch) is drawn."""
+        """Set whether the axes frame (spines and background patch) is drawn.
+
+        Parameters
+        ----------
+        b : bool
+            When ``True``, display the axes frame; when ``False``, hide spines and
+            interior background fill.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         flag = bool(b)
         self._frame_on = flag
         self._handle.set_axes_visibility(self._id, frame_on=flag)
         return self
 
     def get_frame_on(self) -> bool:
-        """Return whether the axes frame (spines and background patch) is visible."""
+        """Return whether the axes frame (spines and background patch) is visible.
+
+        Returns
+        -------
+        bool
+            ``True`` when the axes frame is visible.
+        """
         return bool(getattr(self, "_frame_on", True))
 
     def set_axis_off(self) -> Axes:
-        """Turn off axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame."""
+        """Turn off axis spines, ticks, tick labels, gridlines, axis labels, and background frame.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._axis_on = False
         self._handle.set_axes_visibility(self._id, axis_on=False)
         return self
 
     def set_axis_on(self) -> Axes:
-        """Turn axis spines, ticks, tick labels, gridlines, axis labels, and axes background frame back on."""
+        """Turn axis spines, ticks, tick labels, gridlines, axis labels, and background frame back on.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._axis_on = True
         self._handle.set_axes_visibility(self._id, axis_on=True)
         return self
 
     def axis(self, arg: Any = None, **kwargs: Any) -> Any:
-        """Matplotlib-compatible ``ax.axis('off'|'on'|'equal'|'scaled'|'auto'|[xmin, xmax, ymin, ymax])``."""
+        """Matplotlib-compatible axis convenience setter and limits query.
+
+        Parameters
+        ----------
+        arg : {'off', 'on', 'equal', 'scaled', 'auto', 'normal', 'tight'}, sequence of 4 float, or None, optional
+            Mode string toggling axis visibility, aspect, or tight margins, or a
+            4-element ``[xmin, xmax, ymin, ymax]`` limits sequence.
+        **kwargs : Any
+            Additional Matplotlib compatibility keyword arguments.
+
+        Returns
+        -------
+        tuple of 4 float
+            Current ``(xmin, xmax, ymin, ymax)`` view limits after applying ``arg``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> theta = np.linspace(0.0, 2.0 * np.pi, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(np.cos(theta), np.sin(theta), color="#2563eb")
+        >>> bounds = ax.axis("equal")
+        >>> assert len(bounds) == 4
+        """
         if isinstance(arg, str):
             low = arg.strip().lower()
             if low == "off":
@@ -3313,6 +4327,21 @@ class _AxesFormatMixin:
         return self.get_xlim() + self.get_ylim()
 
     def set_xticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+        """Set explicit major tick locations (and optional labels) on the x-axis.
+
+        Parameters
+        ----------
+        ticks : sequence of float or None
+            Monotonic sequence of numeric x-axis tick locations, or ``None`` to restore
+            automatic tick placement.
+        labels : sequence of str, optional
+            Explicit tick label strings aligned element-wise with ``ticks``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         tick_list = [float(t) for t in ticks] if ticks is not None else None
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
@@ -3327,6 +4356,21 @@ class _AxesFormatMixin:
         return self
 
     def set_yticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
+        """Set explicit major tick locations (and optional labels) on the y-axis.
+
+        Parameters
+        ----------
+        ticks : sequence of float or None
+            Monotonic sequence of numeric y-axis tick locations, or ``None`` to restore
+            automatic tick placement.
+        labels : sequence of str, optional
+            Explicit tick label strings aligned element-wise with ``ticks``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         tick_list = [float(t) for t in ticks] if ticks is not None else None
         lbl_list = [str(s) for s in labels] if labels is not None else None
         if tick_list is not None:
@@ -3343,6 +4387,23 @@ class _AxesFormatMixin:
     def set_xticklabels(
         self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
+        """Set explicit tick label strings and optional typography overrides on the x-axis.
+
+        Parameters
+        ----------
+        labels : sequence of Any
+            Ordered sequence of values converted to strings for x-axis tick labels.
+        rotation : float or {'horizontal', 'vertical'}, optional
+            Tick label rotation angle in degrees or orientation keyword string.
+        **kwargs : Any
+            Optional typography overrides: ``fontsize``/``size``, ``color``, and
+            ``fontweight``/``weight``.
+
+        Returns
+        -------
+        list of _TextProxy
+            Text proxy objects representing the updated x-axis tick labels.
+        """
         str_labels = [str(s) for s in labels]
         self._format_meta["xticklabels"] = str_labels
         rot_val = (
@@ -3388,6 +4449,23 @@ class _AxesFormatMixin:
     def set_yticklabels(
         self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any
     ) -> list[_TextProxy]:
+        """Set explicit tick label strings and optional typography overrides on the y-axis.
+
+        Parameters
+        ----------
+        labels : sequence of Any
+            Ordered sequence of values converted to strings for y-axis tick labels.
+        rotation : float or {'horizontal', 'vertical'}, optional
+            Tick label rotation angle in degrees or orientation keyword string.
+        **kwargs : Any
+            Optional typography overrides: ``fontsize``/``size``, ``color``, and
+            ``fontweight``/``weight``.
+
+        Returns
+        -------
+        list of _TextProxy
+            Text proxy objects representing the updated y-axis tick labels.
+        """
         str_labels = [str(s) for s in labels]
         self._format_meta["yticklabels"] = str_labels
         rot_val = (
@@ -3431,6 +4509,19 @@ class _AxesFormatMixin:
         return proxies
 
     def set_facecolor(self, color: str) -> Axes:
+        """Set the interior background fill color of this axes.
+
+        Parameters
+        ----------
+        color : str or None
+            Background color as a CSS/hex string, named color, ``"none"`` for
+            transparent, or ``None`` to reset to the theme default.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._facecolor = None if color is None else str(color)
         self._handle.format_axes(self._id, facecolor=color)
         return self
@@ -3442,6 +4533,36 @@ class _AxesFormatMixin:
         y: float | None = None,
         tight: bool | None = True,
     ) -> Axes | tuple[float, float]:
+        """Get or set fractional autoscaling data padding along the x and/or y axes.
+
+        Parameters
+        ----------
+        *margins : float
+            Optional positional shorthand: one float sets both x and y margins; two
+            floats set ``(x, y)`` margins independently. Omit all arguments to query
+            current ``(xmargin, ymargin)``.
+        x : float, optional
+            Horizontal padding fraction added beyond the data range.
+        y : float, optional
+            Vertical padding fraction added beyond the data range.
+        tight : bool or None, default True
+            Accepted for Matplotlib signature compatibility.
+
+        Returns
+        -------
+        Axes or tuple of (float, float)
+            Current ``(xmargin, ymargin)`` when called with no arguments, otherwise ``self``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 5.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.exp(-0.4 * t), color="#2563eb")
+        >>> ax.margins(x=0.0, y=0.1)
+        >>> assert ax.margins() == (0.0, 0.1)
+        """
         if not margins and x is None and y is None:
             return (
                 float(self._format_meta.get("xmargin", 0.05)),
@@ -3468,7 +4589,35 @@ class _AxesFormatMixin:
         which: str = "major",
         **kwargs: Any,
     ) -> Axes:
-        """Configure ticks and tick labels (Matplotlib `tick_params` translated to `self.format(...)`)."""
+        """Configure tick marks and tick labels (Matplotlib ``tick_params`` compatibility).
+
+        Parameters
+        ----------
+        axis : {'both', 'x', 'y'}, default 'both'
+            Axis channel(s) to configure.
+        which : {'major', 'minor', 'both'}, default 'major'
+            Tick tier(s) to configure.
+        **kwargs : Any
+            Matplotlib-style tick parameters including ``length``, ``width``,
+            ``direction``, ``color``/``colors``, ``labelsize``, ``labelcolor``,
+            ``labelrotation``/``rotation``, ``top``, ``bottom``, ``left``, ``right``,
+            ``labeltop``, ``labelbottom``, ``labelleft``, and ``labelright``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.cos(x), color="#0f766e")
+        >>> ax.tick_params(axis="both", which="major", direction="in", length=5.0, labelsize=9.0)
+        >>> assert len(fig.to_svg()) > 0
+        """
         ax_norm = str(axis).strip().lower()
         if ax_norm not in ("both", "x", "y"):
             raise ValueError(

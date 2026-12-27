@@ -154,7 +154,34 @@ class Axes(
     _AxesFormatMixin,
     _AxesGuidesMixin,
 ):
-    """Single 2D or 3D subplot axes wrapping a `FigureHandle` axes slot."""
+    """Single 2D, 3D, polar, ternary, or geographic subplot axes wrapping a ``FigureHandle`` slot.
+
+    Usually created by :func:`plotato.subplots`, :meth:`Figure.add_subplot`, or
+    :meth:`Figure.add_axes`.
+
+    Parameters
+    ----------
+    figure : Figure or None
+        Parent :class:`Figure` owning this subplot axes.
+    handle : FigureHandle
+        Native Rust figure specification handle storing axes state and series data.
+    axes_id : int
+        Native integer axes identifier within ``handle``.
+    is_3d : bool, default False
+        Whether this axes uses a 3D or Globe3D projection.
+    _sync_rc : bool, default True
+        Internal flag synchronizing initial ``rc["axes.axisbelow"]`` state to Rust.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 120)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x), color="#2563eb", label="Sine")
+    >>> ax.format(xlabel="Phase ($\\theta$, rad)", ylabel="Amplitude ($A$)")
+    >>> assert ax.number == 1
+    """
 
     def __init__(
         self,
@@ -272,10 +299,12 @@ class Axes(
 
     @property
     def figure(self) -> Any:
+        """Parent :class:`Figure` owning this subplot axes."""
         return self._figure
 
     @property
     def number(self) -> int:
+        """One-based subplot index within the parent :class:`Figure`."""
         if self._figure is not None and hasattr(self._figure, "_axes"):
             for idx, ax_item in enumerate(self._figure._axes):
                 if ax_item is self or getattr(ax_item, "_id", None) == self._id:
@@ -288,7 +317,21 @@ class Axes(
         raise IndexError(f"Axes index out of range: {key!r}")
 
     def set(self, **kwargs: Any) -> Axes:
-        """Matplotlib-compatible bulk property setter (`ax.set(xlabel=..., ylabel=..., ...)`)."""
+        """Matplotlib-compatible bulk property setter delegating to :meth:`format`.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Axes formatting properties such as ``xlabel``, ``ylabel``, ``zlabel``,
+            ``title``, ``xlim``, ``ylim``, ``zlim``, ``xticks``, ``yticks``,
+            ``xticklabels``, ``yticklabels``, ``xscale``, ``yscale``, ``aspect``,
+            ``facecolor``/``fc``, ``grid``, ``spines``, ``axisbelow``, and ``frame_on``.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         fmt_keys = {
             "xlabel",
             "ylabel",
@@ -321,18 +364,57 @@ class Axes(
         return self
 
     def add_artist(self, artist: Any) -> Any:
-        """Render a Plotato or duck-typed Matplotlib artist onto this axes."""
+        """Render a Plotato or duck-typed Matplotlib artist onto this axes.
+
+        Parameters
+        ----------
+        artist : Patch, Line2D, Text, or duck-typed Matplotlib artist
+            Plotato or Matplotlib-compatible vector artist object to draw onto
+            this subplot axes.
+
+        Returns
+        -------
+        Any
+            The added artist instance.
+        """
         from .patches import draw_artist as _draw_artist
 
         _draw_artist(self, artist)
         return artist
 
     def add_collection(self, collection: Any, autolim: bool = True) -> Any:
+        """Register a Matplotlib-compatible artist collection on this axes.
+
+        Parameters
+        ----------
+        collection : Any
+            Collection artist instance (such as a ``LineCollection`` or
+            ``PatchCollection``) to attach to ``self.collections``.
+        autolim : bool, default True
+            Accepted for Matplotlib signature compatibility.
+
+        Returns
+        -------
+        Any
+            The registered collection instance.
+        """
         self.collections.append(collection)
         return collection
 
     def add_patch(self, patch: Any) -> Any:
-        """Render a Plotato `Patch` (or duck-typed `matplotlib.patches.Patch`) onto this axes."""
+        """Render a Plotato :class:`Patch` (or duck-typed Matplotlib patch) onto this axes.
+
+        Parameters
+        ----------
+        patch : Patch or duck-typed matplotlib.patches.Patch
+            Geometric patch instance (such as ``Rectangle``, ``Circle``, ``Polygon``,
+            ``Ellipse``, ``Wedge``, or ``FancyBboxPatch``) to render on this axes.
+
+        Returns
+        -------
+        Any
+            The added patch instance.
+        """
         from .patches import draw_patch as _draw_patch
 
         self.patches.append(patch)
@@ -340,7 +422,19 @@ class Axes(
         return patch
 
     def add_line(self, line: Any) -> Any:
-        """Render a `Line2D` artist onto this axes."""
+        """Render a :class:`Line2D` artist onto this axes.
+
+        Parameters
+        ----------
+        line : Line2D or duck-typed matplotlib.lines.Line2D
+            Line artist exposing ``get_xdata()``, ``get_ydata()``, and stroke styling
+            to render onto this axes.
+
+        Returns
+        -------
+        Any
+            The added line artist instance.
+        """
         from .patches import draw_artist as _draw_artist
 
         self.lines.append(line)
@@ -348,6 +442,13 @@ class Axes(
         return line
 
     def get_legend_handles_labels(self) -> tuple[list[Any], list[str]]:
+        """Return deduplicated labeled artist handles and their legend strings.
+
+        Returns
+        -------
+        tuple of (list, list of str)
+            Pair ``(handles, labels)`` omitting private labels starting with ``"_"``.
+        """
         handles: list[Any] = []
         labels: list[str] = []
         seen: set[str] = set()
@@ -360,24 +461,76 @@ class Axes(
         return (handles, labels)
 
     def get_legend(self) -> Any:
-        """Return a live Matplotlib-style legend proxy for this axes' legend, or ``None``."""
+        """Return a live Matplotlib-style legend proxy for this axes' legend, or ``None``.
+
+        Returns
+        -------
+        LegendProxy or None
+            Proxy exposing ``get_texts()`` and styling methods, or ``None`` if unset.
+        """
         from . import legends as _legends_mod
 
         return _legends_mod._legend_proxy_for(self)
 
     def autoscale_view(self, *args: Any, **kwargs: Any) -> None:
+        """No-op Matplotlib compatibility method (Plotato autoscales data bounds automatically).
+
+        Parameters
+        ----------
+        *args : Any
+            Ignored positional Matplotlib compatibility arguments.
+        **kwargs : Any
+            Ignored keyword Matplotlib compatibility arguments (``tight``, ``scalex``, ``scaley``).
+        """
         return None
 
     def relim(self, *args: Any, **kwargs: Any) -> None:
+        """No-op Matplotlib compatibility method (data limits are tracked natively in Rust).
+
+        Parameters
+        ----------
+        *args : Any
+            Ignored positional Matplotlib compatibility arguments.
+        **kwargs : Any
+            Ignored keyword Matplotlib compatibility arguments (``visible_only``).
+        """
         return None
 
     def set_autoscale_on(self, b: bool) -> None:
+        """No-op Matplotlib compatibility setter for autoscaling state.
+
+        Parameters
+        ----------
+        b : bool
+            Requested autoscaling flag (accepted for API compatibility).
+        """
         return None
 
     def get_autoscale_on(self) -> bool:
+        """Return whether autoscaling is active on this axes.
+
+        Returns
+        -------
+        bool
+            Always ``True`` for Matplotlib compatibility.
+        """
         return True
 
     def findobj(self, match: Any = None, include_self: bool = True) -> list[Any]:
+        """Return child text/artist proxies matching a Matplotlib-style ``findobj`` query.
+
+        Parameters
+        ----------
+        match : callable, type, or None, optional
+            Optional predicate or artist type accepted for Matplotlib compatibility.
+        include_self : bool, default True
+            Accepted for Matplotlib compatibility.
+
+        Returns
+        -------
+        list of _TextProxy
+            Text proxies attached to this axes (or a single placeholder proxy if empty).
+        """
         texts = self.get_texts()
         if texts:
             return list(texts)
@@ -385,13 +538,19 @@ class Axes(
 
     @property
     def legend_handles(self) -> list[Any]:
+        """Shallow list copy of labeled artist handles registered on this axes."""
         return list(self._labeled_handles)
 
     def get_texts(self) -> list[_TextProxy]:
-        """Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`).
+        """Return legend text proxies (compatible with ``leg = ax.legend(); leg.get_texts()``).
 
         When this axes has a legend, the proxies are live: ``set_color(...)`` recolors the
         matching legend entry (display order, honoring ``alphabetize`` / ``reverse``).
+
+        Returns
+        -------
+        list of _TextProxy
+            Ordered text proxies for legend or series labels on this axes.
         """
         from . import legends as _legends_mod
 
@@ -440,6 +599,7 @@ class Axes(
 
     @property
     def spines(self) -> dict[str, _SpineProxy]:
+        """Mapping of spine side names (``"top"``, ``"bottom"``, ``"left"``, ``"right"``) to proxies."""
         if self._spines_proxy is None:
             self._spines_proxy = {
                 side: _SpineProxy(
@@ -462,18 +622,21 @@ class Axes(
 
     @property
     def xaxis(self) -> _AxisProxy:
+        """Matplotlib-compatible proxy for the horizontal axis ticks, locator, and formatter."""
         if self._xaxis_proxy is None:
             self._xaxis_proxy = _AxisProxy(self, "x")
         return self._xaxis_proxy
 
     @property
     def yaxis(self) -> _AxisProxy:
+        """Matplotlib-compatible proxy for the vertical axis ticks, locator, and formatter."""
         if self._yaxis_proxy is None:
             self._yaxis_proxy = _AxisProxy(self, "y")
         return self._yaxis_proxy
 
     @property
     def sticky_edges(self) -> Any:
+        """Matplotlib-compatible ``SimpleNamespace(x=[], y=[])`` sticky-edge container."""
         if not hasattr(self, "_sticky_edges"):
             import types as _types
 
@@ -494,10 +657,15 @@ class Axes(
             Cached transform proxy bound to this axes with
             ``_plotato_coord_system == "data"``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
-        >>> px = ax.transData.transform((5.0, 50.0))
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, x ** 2)
+        >>> px = ax.transData.transform((5.0, 25.0))
+        >>> assert len(px) == 2
         """
         if self._trans_data_proxy is None:
             self._trans_data_proxy = _AxesTransformProxy(self, coord_system="data")
@@ -519,10 +687,15 @@ class Axes(
             Cached transform proxy bound to this axes with
             ``_plotato_coord_system == "axes"``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 1])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x))
         >>> ax.text(0.05, 0.92, "(a)", transform=ax.transAxes)
+        >>> assert len(fig.to_svg()) > 0
         """
         if self._trans_axes_proxy is None:
             self._trans_axes_proxy = _AxesTransformProxy(self, coord_system="axes")
@@ -541,10 +714,15 @@ class Axes(
         _AxesTransformProxy
             Blended transform proxy with ``_plotato_coord_system == "xaxis"``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, x ** 2)
         >>> ax.text(5.0, 0.95, "Threshold", transform=ax.get_xaxis_transform(), ha="center")
+        >>> assert len(fig.to_svg()) > 0
         """
         if str(which).strip().lower() not in ("grid", "tick1", "tick2"):
             raise ValueError(
@@ -569,10 +747,15 @@ class Axes(
         _AxesTransformProxy
             Blended transform proxy with ``_plotato_coord_system == "yaxis"``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100])
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 10.0, 40)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, x ** 2)
         >>> ax.text(0.02, 50.0, "Midpoint", transform=ax.get_yaxis_transform(), va="center")
+        >>> assert len(fig.to_svg()) > 0
         """
         if str(which).strip().lower() not in ("grid", "tick1", "tick2"):
             raise ValueError(
@@ -585,7 +768,19 @@ class Axes(
         return self._yaxis_transform_proxy
 
     def get_window_extent(self, renderer: Any = None) -> _Bbox:
-        """Return this axes' plot box in bottom-origin display pixels as a `_Bbox`."""
+        """Return this axes' plot box in bottom-origin display pixels as a ``_Bbox``.
+
+        Parameters
+        ----------
+        renderer : Any, optional
+            Optional Matplotlib renderer placeholder (ignored; Plotato queries the
+            native layout solver directly).
+
+        Returns
+        -------
+        _Bbox
+            Plot box bounding rectangle in bottom-origin pixel coordinates.
+        """
         dpi = float(getattr(self._figure, "dpi", 150.0))
         try:
             layout = json.loads(self._handle.layout_json())
@@ -618,6 +813,7 @@ class Axes(
 
     @property
     def projection(self) -> str:
+        """Canonical projection identifier for this axes (e.g. ``"2d"``, ``"3d"``, ``"polar"``, or geo name)."""
         try:
             proj = self._handle.axes_projection(self._id)
             if isinstance(proj, str):
@@ -628,6 +824,7 @@ class Axes(
 
     @property
     def minorlocator(self) -> Any:
+        """Configured minor tick locator proxy for this axes, or ``None`` if unset."""
         return self._minorlocator
 
     @minorlocator.setter
@@ -636,24 +833,58 @@ class Axes(
 
     @property
     def gridlines_major(self) -> _GridlinerProxy:
+        """Proxy controlling major geographic graticule gridline styling and labels."""
         if self._gridlines_major is None:
             self._gridlines_major = _GridlinerProxy(self, minor=False)
         return self._gridlines_major
 
     @property
     def gridlines_minor(self) -> _GridlinerProxy:
+        """Proxy controlling minor geographic graticule gridline styling."""
         if self._gridlines_minor is None:
             self._gridlines_minor = _GridlinerProxy(self, minor=True)
         return self._gridlines_minor
 
     def external(self, *args: Any, **kwargs: Any) -> _ExternalContext:
-        """Context manager enabling UltraPlot-compatible external plotting mode on this axes."""
+        """Context manager enabling UltraPlot-compatible external plotting mode on this axes.
+
+        Parameters
+        ----------
+        *args : Any
+            Optional positional compatibility arguments accepted and ignored.
+        **kwargs : Any
+            Optional keyword compatibility arguments accepted and ignored.
+
+        Returns
+        -------
+        _ExternalContext
+            Context manager setting external plotting state for the duration of the block.
+        """
         return _ExternalContext(self)
 
     def get_external(self) -> bool:
+        """Return whether external plotting mode is currently enabled on this axes.
+
+        Returns
+        -------
+        bool
+            ``True`` when inside an :meth:`external` block or after ``set_external(True)``.
+        """
         return self._external
 
     def set_external(self, value: bool = True) -> Axes:
+        """Toggle UltraPlot-compatible external plotting mode on this axes.
+
+        Parameters
+        ----------
+        value : bool, default True
+            Whether external plotting mode is enabled.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         self._external = bool(value)
         return self
 
@@ -860,7 +1091,13 @@ class Axes(
                 setattr(gl, f"{side}_labels", bval)
 
     def draw(self, renderer: Any = None) -> None:
-        """Apply axis label sharing & geo gridliner synchronization on draw."""
+        """Apply axis label sharing and geographic gridliner synchronization on draw.
+
+        Parameters
+        ----------
+        renderer : Any, optional
+            Optional Matplotlib renderer placeholder accepted for compatibility.
+        """
         fig = self._figure
         if fig is None:
             return
@@ -1668,7 +1905,40 @@ class Axes(
         alpha: float = 1.0,
         **mpl_axes_kwargs: Any,
     ) -> Any:
-        """Context manager yielding a Matplotlib/Cartopy/WCS `Axes` embedded seamlessly into this slot."""
+        """Context manager yielding a Matplotlib, Cartopy, or WCS ``Axes`` embedded into this slot.
+
+        Parameters
+        ----------
+        projection : str, Cartopy CRS, Astropy WCS, or None, optional
+            Optional Matplotlib ``add_axes`` projection argument (such as a Cartopy CRS
+            or Astropy ``WCS`` object).
+        dpi : float, optional
+            Rasterization DPI used when compositing the embedded Matplotlib figure into
+            Plotato outputs (defaults to the parent figure DPI).
+        apply_theme : bool, default True
+            When ``True``, synchronize active Plotato theme fonts and colors onto the
+            temporary Matplotlib axes.
+        rect : tuple of 4 float, default (0.0, 0.0, 1.0, 1.0)
+            Normalized ``(left, bottom, width, height)`` placement inside the Matplotlib canvas.
+        box : {'plot', 'outer'}, default 'plot'
+            Target Plotato slot box: ``"plot"`` aligns to the axes data box; ``"outer"``
+            spans the entire axes cell including margins.
+        transparent : bool, default True
+            Render the Matplotlib canvas with a transparent background so Plotato's
+            figure background shows through.
+        keep_frame : bool, default False
+            When ``False``, hide Plotato's native frame/ticks on this slot so Matplotlib's
+            own frame and ticks render cleanly without doubling.
+        alpha : float, default 1.0
+            Compositing opacity in ``[0, 1]`` for the embedded Matplotlib layer.
+        **mpl_axes_kwargs : Any
+            Additional keyword arguments forwarded to Matplotlib's ``fig.add_axes(...)``.
+
+        Returns
+        -------
+        ContextManager[matplotlib.axes.Axes]
+            Context manager yielding a live Matplotlib ``Axes`` composited on exit.
+        """
         from .external import matplotlib_axes_context
 
         return matplotlib_axes_context(
@@ -1694,7 +1964,29 @@ class Axes(
         keep_frame: bool = False,
         alpha: float = 1.0,
     ) -> Axes:
-        """Embed an existing Matplotlib `Figure`, `Axes`, or lazy builder `fn(mpl_fig)` into this slot."""
+        """Embed an existing Matplotlib ``Figure``, ``Axes``, or lazy builder ``fn(mpl_fig)`` into this slot.
+
+        Parameters
+        ----------
+        source : matplotlib.figure.Figure, matplotlib.axes.Axes, or callable
+            Pre-built Matplotlib figure or axes, or a callable ``fn(mpl_fig)`` that
+            draws onto a fresh Matplotlib figure sized to this slot at export time.
+        dpi : float, optional
+            Rasterization DPI for raster/PDF compositing (defaults to the parent figure DPI).
+        box : {'plot', 'outer'}, default 'plot'
+            Slot bounding box targeted by the composite (``"plot"`` or ``"outer"``).
+        transparent : bool, default True
+            Export the Matplotlib source with a transparent background.
+        keep_frame : bool, default False
+            Preserve Plotato's native frame and ticks instead of hiding them.
+        alpha : float, default 1.0
+            Compositing opacity in ``[0, 1]`` applied to the embedded Matplotlib layer.
+
+        Returns
+        -------
+        Axes
+            ``self`` for method chaining.
+        """
         from .external import embed_matplotlib
 
         return embed_matplotlib(

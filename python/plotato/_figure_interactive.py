@@ -132,7 +132,63 @@ class _FigureInteractiveMixin:
         throttle_ms: int = 33,
         on_change: Callable[..., Any] | None = None,
     ) -> Any:
-        """Add a declarative slider control (with optional playback transport and callback)."""
+        """Add a declarative slider control with optional playback transport and callback.
+
+        Parameters
+        ----------
+        id : str
+            Unique identifier for this slider control within the figure's interactive spec.
+        vmin : float
+            Minimum slider value.
+        vmax : float
+            Maximum slider value.
+        step : float, optional
+            Slider increment step. Defaults to ``(vmax - vmin) / 100.0`` when
+            ``vmax > vmin``, otherwise ``1.0``.
+        value : float, optional
+            Initial slider value (defaults to ``vmin``).
+        label : str, optional
+            Human-readable control label displayed in the UI dock (defaults to ``id``).
+        unit : str, optional
+            Unit suffix formatted next to the readout value (for example ``"ms"`` or ``"K"``).
+        format : str, optional
+            Numeric readout format specifier (for example ``".2f"``).
+        play : bool, default False
+            When ``True``, attach play/pause transport controls driven at ``fps``.
+        fps : float, default 24.0
+            Playback frame rate in frames per second when ``play=True``.
+        loop_mode : {'loop', 'once', 'pingpong'}, default 'loop'
+            Playback repeat mode when reaching ``vmax``.
+        autoplay : bool, default False
+            When ``True`` and ``play=True``, begin playback automatically on mount.
+        bindings : sequence of mapping, optional
+            Explicit declarative binding dictionaries evaluated client-side on change.
+        bind_track : str, optional
+            Keyframe track identifier (registered via :meth:`add_keyframes`) to scrub
+            client-side with this slider.
+        interpolate : bool, default True
+            Whether to interpolate between adjacent stops on ``bind_track``.
+        throttle_ms : int, default 33
+            Minimum interval in milliseconds between host callback dispatches.
+        on_change : callable, optional
+            Python host callback invoked when the slider value changes in a live session.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 2.0 * np.pi, 160)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(t, np.sin(t), color="#2563eb")
+        >>> ax.format(xlabel=r"Phase ($\\phi$, rad)", ylabel="Amplitude ($A$)")
+        >>> fig.add_slider("phase", 0.0, 6.28, step=0.1, value=0.0, label="Phase", unit="rad", play=True)
+        >>> assert fig.interactive_spec() is not None
+        """
         vmin_f = float(vmin)
         vmax_f = float(vmax)
         step_f = (
@@ -189,7 +245,51 @@ class _FigureInteractiveMixin:
         invert: bool = False,
         on_change: Callable[..., Any] | None = None,
     ) -> Any:
-        """Add a declarative boolean toggle control with optional scale/visibility/grid bindings."""
+        """Add a declarative boolean toggle control with optional scale, visibility, or grid bindings.
+
+        Parameters
+        ----------
+        id : str
+            Unique identifier for this toggle control within the figure.
+        label : str, optional
+            Human-readable label shown beside the toggle (defaults to ``id``).
+        value : bool, default False
+            Initial boolean state of the toggle.
+        bindings : sequence of mapping, optional
+            Additional declarative client-side binding dictionaries.
+        bind_series : tuple of (Axes or int, int or sequence of int), optional
+            Shortcut binding toggling visibility of the given series index or indices
+            on the specified axes.
+        bind_scale : tuple, optional
+            Shortcut binding switching an axis scale between two states: either
+            ``(ax, axis_name, when_true)`` (defaulting ``when_false="linear"``) or
+            ``(ax, axis_name, when_true, when_false)`` where scales are names such as
+            ``"linear"``, ``"log"``, ``"log2"``, ``"symlog"``, or ``"logit"``.
+        bind_grid : Axes, int, or sequence of (Axes or int), optional
+            Shortcut binding toggling grid-line visibility on one or more target axes
+            (accepts an ``Axes`` instance, integer axes ID, or sequence of either).
+        invert : bool, default False
+            When ``True``, invert the polarity of ``bind_series`` visibility.
+        on_change : callable, optional
+            Python host callback invoked when the toggle changes in a live session.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> freq = np.geomspace(1.0, 1e4, 150)
+        >>> gain = 1.0 / np.sqrt(1.0 + (freq / 200.0) ** 2)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(freq, gain, color="#0f766e")
+        >>> ax.format(xlabel="Frequency ($f$, Hz)", ylabel="Gain ($|H|$)")
+        >>> fig.add_toggle("log_y", "Log Y", bind_scale=(ax, "y", "log", "linear"))
+        >>> assert fig.interactive_spec() is not None
+        """
         lbl = str(label) if label is not None else str(id)
         all_bindings: list[dict[str, Any]] = [dict(b) for b in (bindings or ())]
 
@@ -259,7 +359,47 @@ class _FigureInteractiveMixin:
         bind_track: str | None = None,
         on_change: Callable[..., Any] | None = None,
     ) -> Any:
-        """Add a declarative dropdown selector control with optional camera or keyframe bindings."""
+        """Add a declarative dropdown selector control with optional camera or keyframe bindings.
+
+        Parameters
+        ----------
+        id : str
+            Unique identifier for this dropdown control within the figure.
+        options : sequence of str, tuple of (str, str), or mapping
+            Selectable choices supplied as strings, ``(value, label)`` pairs, or
+            mappings with ``"value"`` and optional ``"label"`` keys.
+        selected : str, optional
+            Initially selected option value (defaults to the first option).
+        label : str, optional
+            Human-readable label displayed next to the dropdown (defaults to ``id``).
+        bindings : sequence of mapping, optional
+            Additional declarative client-side binding dictionaries.
+        bind_camera : tuple of (Axes or int, mapping), optional
+            Shortcut ``(ax, presets)`` mapping each option value to a 3D camera dict
+            with keys such as ``elev_deg``/``elev``, ``azim_deg``/``azim``,
+            ``distance``/``dist``, ``fov_deg``/``fov``, and ``orthographic``/``ortho``.
+        bind_track : str, optional
+            Keyframe track identifier (registered via :meth:`add_keyframes`) whose
+            named stops are selected discretely by this dropdown.
+        on_change : callable, optional
+            Python host callback invoked when the selection changes in a live session.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 5.0, 120)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.exp(-0.5 * x), color="#7c3aed")
+        >>> ax.format(xlabel="Time ($t$, s)", ylabel="Concentration ($C$)")
+        >>> fig.add_dropdown("regime", [("fast", "Fast Decay"), ("slow", "Slow Decay")], selected="fast")
+        >>> assert fig.interactive_spec() is not None
+        """
         lbl = str(label) if label is not None else str(id)
         norm_opts: list[dict[str, str]] = []
         for opt in options:
@@ -320,7 +460,51 @@ class _FigureInteractiveMixin:
         easing: str = "linear",
         lock_bounds: bool = False,
     ) -> Any:
-        """Register a precomputed keyframe track and optionally bind it to a slider or dropdown."""
+        """Register a precomputed keyframe track and optionally bind it to a slider or dropdown.
+
+        Parameters
+        ----------
+        track_id : str
+            Unique identifier for this keyframe track.
+        frames : sequence of mapping
+            Ordered keyframe stop dicts. Each stop may include ``"at"`` (numeric
+            coordinate), ``"key"``, ``"label"``, ``"series_deltas"`` (list of dicts
+            with ``axes_id``/``ax``, ``series_index``, and replacement vectors ``x``,
+            ``y``, ``z``, ``sizes``, ``c_values``, ``heights``, ``alpha``),
+            ``"axes_deltas"`` (``xlim``, ``ylim``, ``title``, ``camera``), and
+            ``"patch"`` (RFC 6902 JSON Patch ops).
+        slider : str, optional
+            Slider control ID to bind to this track (creates a new slider automatically
+            if one does not exist and at least two stops are provided).
+        dropdown : str, optional
+            Existing dropdown control ID to bind discretely to this track.
+        interpolate : bool, default True
+            When binding to ``slider``, interpolate numeric series arrays between stops.
+        easing : {'linear', 'ease_in', 'ease_out', 'ease_in_out'}, default 'linear'
+            Easing curve applied during interpolation between adjacent keyframe stops.
+        lock_bounds : bool, default False
+            When ``True``, freeze initial axis limits across all keyframe stops to
+            prevent viewport jitter during playback.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 6.0, 100)
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot(x, np.sin(x), color="#2563eb")
+        >>> stops = [
+        ...     {"at": float(k), "series_deltas": [{"ax": ax, "series_index": 0, "y": np.sin(x + 0.5 * k)}]}
+        ...     for k in range(5)
+        ... ]
+        >>> fig.add_keyframes("wave", stops, slider="step", lock_bounds=True)
+        >>> assert fig.interactive_spec() is not None
+        """
         norm_frames = [_normalize_keyframe_stop(f, i) for i, f in enumerate(frames)]
         track = {
             "id": str(track_id),
@@ -379,7 +563,36 @@ class _FigureInteractiveMixin:
         y: bool = True,
         id: str | None = None,
     ) -> Any:
-        """Link interactive 2D pan/zoom across subplots on the X and/or Y channels."""
+        """Link interactive 2D pan and zoom across subplots on the X and/or Y channels.
+
+        Parameters
+        ----------
+        axes : iterable of (Axes or int)
+            Subplots (``Axes`` instances or integer axes IDs) whose viewports should
+            stay synchronized during interactive pan and zoom.
+        x : bool, default True
+            Synchronize horizontal (x-axis) limits across the linked subplots.
+        y : bool, default True
+            Synchronize vertical (y-axis) limits across the linked subplots.
+        id : str, optional
+            Optional identifier for the link group in the interactive spec.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 150)
+        >>> fig, axs = plt.subplots(nrows=2, ncols=1)
+        >>> axs[0].plot(t, np.sin(t), color="#2563eb")
+        >>> axs[1].plot(t, np.cos(t), color="#dc2626")
+        >>> fig.link_axes(axs, x=True, y=False)
+        >>> assert fig.interactive_spec() is not None
+        """
         ids = [_resolve_axes_id(ax) for ax in axes]
         self._handle.link_axes(ids, link_x=bool(x), link_y=bool(y), id=id)
         return self
@@ -392,7 +605,25 @@ class _FigureInteractiveMixin:
         sync_fov: bool = False,
         id: str | None = None,
     ) -> Any:
-        """Link interactive 3D / Globe3D camera orbits across 3D subplots."""
+        """Link interactive 3D or Globe3D camera orbits across 3D subplots.
+
+        Parameters
+        ----------
+        axes : iterable of (Axes or int)
+            3D subplots (``Axes`` instances or integer axes IDs) whose elevation and
+            azimuth angles should rotate in lockstep.
+        sync_distance : bool, default True
+            Also synchronize camera zoom distance across the linked 3D subplots.
+        sync_fov : bool, default False
+            Also synchronize field-of-view angle across the linked 3D subplots.
+        id : str, optional
+            Optional identifier for the camera link group.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         ids = [_resolve_axes_id(ax) for ax in axes]
         self._handle.link_cameras(
             ids,
@@ -414,7 +645,46 @@ class _FigureInteractiveMixin:
         on_select: Callable[..., Any] | None = None,
         id: str | None = None,
     ) -> Any:
-        """Enable a declarative box/lasso data-space selection brush on the figure."""
+        """Enable a declarative box or lasso data-space selection brush on the figure.
+
+        Parameters
+        ----------
+        axes : iterable of (Axes or int), optional
+            Subset of subplots participating in brushing (``None`` enables all 2D axes).
+        mode : {'box', 'lasso', 'x', 'y'}, default 'box'
+            Default active selection tool.
+        modes : sequence of str, optional
+            Ordered list of brush modes exposed in the interactive toolbar.
+        linked : bool, default True
+            When ``True``, selecting point indices in one subplot highlights matching
+            indices across all participating subplots.
+        unselected_alpha : float, default 0.20
+            Opacity in ``[0, 1]`` applied to unselected points while a brush is active.
+        highlight_color : str, optional
+            Optional CSS/hex color accent applied to selected points.
+        on_select : callable, optional
+            Python host callback invoked with selection payloads in live sessions.
+        id : str, optional
+            Optional identifier for this brush configuration (defaults to ``"brush_0"``).
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(11)
+        >>> x = rng.normal(0.0, 1.0, 120)
+        >>> y = 0.8 * x + rng.normal(0.0, 0.4, 120)
+        >>> fig, axs = plt.subplots(ncols=2)
+        >>> axs[0].scatter(x, y, s=16, color="#2563eb")
+        >>> axs[1].scatter(y, x ** 2, s=16, color="#0f766e")
+        >>> fig.enable_brush(axes=axs, mode="box", linked=True)
+        >>> assert fig.interactive_spec() is not None
+        """
         ids = [_resolve_axes_id(ax) for ax in axes] if axes is not None else None
         mode_list = [str(m) for m in modes] if modes is not None else None
         self._handle.enable_brush(
@@ -433,17 +703,47 @@ class _FigureInteractiveMixin:
         return self
 
     def set_control_dock(self, dock: str) -> Any:
-        """Set the preferred dock placement (`'auto'`, `'bottom'`, `'top'`, `'right'`, `'left'`)."""
+        """Set the preferred UI dock placement for declarative interactive controls.
+
+        Parameters
+        ----------
+        dock : {'auto', 'bottom', 'top', 'right', 'left'}
+            Edge where the control panel docks relative to the figure viewport.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         self._handle.set_control_dock(str(dock))
         return self
 
     def interactive_spec(self) -> dict[str, Any] | None:
-        """Return the figure's declarative `InteractiveSpec` dictionary, or `None` if unset."""
+        """Return the figure's declarative ``InteractiveSpec`` dictionary, or ``None`` if unset.
+
+        Returns
+        -------
+        dict of str to Any or None
+            Parsed interactive controls, links, brushes, and keyframes specification.
+        """
         raw = self._handle.get_interactive_json()
         return json.loads(raw)
 
     def on_control_change(self, control_id: str, callback: Callable[..., Any]) -> Any:
-        """Register a host callback invoked when `control_id` changes in live sessions."""
+        """Register a host callback invoked when ``control_id`` changes in live sessions.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of the slider, toggle, or dropdown control to observe.
+        callback : callable
+            Host callback function invoked with the updated control event payload.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         self._control_callbacks.setdefault(str(control_id), []).append(callback)
@@ -452,7 +752,20 @@ class _FigureInteractiveMixin:
     def on_selection(
         self, callback: Callable[..., Any], *, brush_id: str = "brush_0"
     ) -> Any:
-        """Register a host callback invoked when a brush selection changes in live sessions."""
+        """Register a host callback invoked when a brush selection changes in live sessions.
+
+        Parameters
+        ----------
+        callback : callable
+            Host callback function invoked with the brush selection event payload.
+        brush_id : str, default 'brush_0'
+            Identifier of the selection brush registered via :meth:`enable_brush`.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         if not callable(callback):
             raise TypeError("callback must be callable")
         self._selection_callbacks.setdefault(str(brush_id), []).append(callback)

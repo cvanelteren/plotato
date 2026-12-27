@@ -56,7 +56,21 @@ def _format_status(prefix: str) -> str:
 
 
 def handle_plotato_magic(line: str = "") -> str:
-    """Parse and apply a ``%plotato <mode>`` magic command string."""
+    """Parse and apply a ``%plotato <mode>`` magic command string.
+
+    Parameters
+    ----------
+    line : str, default ''
+        Whitespace-separated magic tokens such as ``"gpui"``, ``"inline"``, ``"svg"``,
+        ``"png"``, ``"retina"``, ``"html"``, ``"auto"``, ``"status"``, ``"wgpu-fast"``,
+        ``"wgpu-quality"``, ``"cpu"``, or ``"typst"``.
+
+    Returns
+    -------
+    str
+        Formatted status summary reporting active ``show_mode``, ``inlineformat``,
+        and ``backend``.
+    """
     from .figure import set_backend, set_notebook_format, set_show_mode
 
     tokens = [tok.strip().lower() for tok in line.split() if tok.strip()]
@@ -105,14 +119,27 @@ def handle_plotato_magic(line: str = "") -> str:
 
 
 def load_ipython_extension(ipython: Any) -> None:
-    """Register the ``%plotato`` line magic with an IPython / Jupyter / Zed REPL shell."""
+    """Register the ``%plotato`` line magic with an IPython, Jupyter, or Zed REPL shell.
+
+    Parameters
+    ----------
+    ipython : InteractiveShell
+        Active IPython shell object exposing ``register_magic_function(...)``.
+    """
     ipython.register_magic_function(
         handle_plotato_magic, magic_kind="line", magic_name="plotato"
     )
 
 
 def try_auto_register_magic() -> bool:
-    """Silently register ``%plotato`` when Plotato is imported inside an active IPython shell."""
+    """Silently register ``%plotato`` when Plotato is imported inside an active IPython shell.
+
+    Returns
+    -------
+    bool
+        ``True`` if an active IPython shell was found and the magic was registered,
+        otherwise ``False``.
+    """
     ip_mod = sys.modules.get("IPython")
     if ip_mod is None:
         return False

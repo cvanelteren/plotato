@@ -125,16 +125,26 @@ class LightSource:
         ridges of every orientation show crisp relief.
     lights : sequence of (azdeg, altdeg, weight), optional
         Explicit weighted directional lights overriding single/Swiss defaults.
-    hsv_min_val, hsv_max_val : float, default 0.0, 1.0
-        Value range endpoints for ``blend_mode="hsv"``.
-    hsv_min_sat, hsv_max_sat : float, default 1.0, 0.0
-        Saturation range endpoints for ``blend_mode="hsv"``.
+    hsv_min_val : float, default 0.0
+        Minimum HSV value endpoint for ``blend_mode="hsv"``.
+    hsv_max_val : float, default 1.0
+        Maximum HSV value endpoint for ``blend_mode="hsv"``.
+    hsv_min_sat : float, default 1.0
+        Minimum HSV saturation endpoint for ``blend_mode="hsv"``.
+    hsv_max_sat : float, default 0.0
+        Maximum HSV saturation endpoint for ``blend_mode="hsv"``.
 
-    Example
-    -------
-    >>> ls = plt.LightSource.swiss(azdeg=315, altdeg=45)
-    >>> intensity = ls.hillshade(elevation, vert_exag=2.0, dx=30.0, dy=30.0)
-    >>> shaded = ls.shade(elevation, cmap="topo_hypsometric", blend_mode="soft")
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(-3.0, 3.0, 48)
+    >>> y = np.linspace(-3.0, 3.0, 48)
+    >>> X, Y = np.meshgrid(x, y)
+    >>> elev = 1200.0 * np.exp(-0.35 * (X ** 2 + Y ** 2)) + 250.0 * np.sin(X) * np.cos(Y)
+    >>> ls = plt.LightSource.swiss(azdeg=315.0, altdeg=45.0)
+    >>> shaded = ls.shade(elev, cmap="topo_hypsometric", blend_mode="soft", vert_exag=2.0)
+    >>> assert shaded.shape == (48, 48, 4)
     """
 
     def __init__(
@@ -173,7 +183,23 @@ class LightSource:
         altdeg: float = 45.0,
         **kwargs: Any,
     ) -> LightSource:
-        """Create a Swiss-style multi-directional cartographic light source."""
+        """Create a Swiss-style multi-directional cartographic light source.
+
+        Parameters
+        ----------
+        azdeg : float, default 315.0
+            Primary compass illumination azimuth in degrees clockwise from North.
+        altdeg : float, default 45.0
+            Solar altitude angle above the horizon in degrees (``0`` to ``90``).
+        **kwargs : Any
+            Additional :class:`LightSource` parameters (``lights``, ``hsv_min_val``,
+            ``hsv_max_val``, ``hsv_min_sat``, ``hsv_max_sat``).
+
+        Returns
+        -------
+        LightSource
+            Multi-directional Swiss-relief ``LightSource`` instance.
+        """
         kwargs.pop("multidirectional", None)
         return cls(azdeg=azdeg, altdeg=altdeg, multidirectional=True, **kwargs)
 
@@ -185,7 +211,24 @@ class LightSource:
         dy: float = 1.0,
         origin: str = "upper",
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Compute Horn (1981) terrain gradients ``(dz_dx, dz_dy, slope_rad, aspect_rad)``."""
+        """Compute Horn (1981) terrain gradients ``(dz_dx, dz_dy, slope_rad, aspect_rad)``.
+
+        Parameters
+        ----------
+        elevation : array-like of shape (H, W)
+            2D elevation grid (DEM) in elevation units matching ``dx`` and ``dy``.
+        dx : float, default 1.0
+            Horizontal grid spacing along columns (east-west).
+        dy : float, default 1.0
+            Vertical grid spacing along rows (north-south).
+        origin : {'upper', 'lower'}, default 'upper'
+            Whether row 0 is the northern/top edge (``"upper"``) or southern/bottom edge.
+
+        Returns
+        -------
+        tuple of 4 numpy.ndarray
+            Four float64 ``(H, W)`` arrays ``(dz_dx, dz_dy, slope_rad, aspect_rad)``.
+        """
         arr = np.ascontiguousarray(elevation, dtype=np.float64)
         return _rust_horn_gradient(
             arr,
@@ -204,7 +247,28 @@ class LightSource:
         fraction: float = 1.0,
         origin: str = "upper",
     ) -> np.ndarray:
-        """Compute normalized hillshade illumination intensities in ``[0.0, 1.0]``."""
+        """Compute normalized hillshade illumination intensities in ``[0.0, 1.0]``.
+
+        Parameters
+        ----------
+        elevation : array-like of shape (H, W)
+            2D numeric elevation grid (``NaN`` marks nodata cells).
+        vert_exag : float, default 1.0
+            Vertical exaggeration factor scaling elevation slopes before shading.
+        dx : float, default 1.0
+            Horizontal grid spacing along columns.
+        dy : float, default 1.0
+            Vertical grid spacing along rows.
+        fraction : float, default 1.0
+            Contrast scaling around neutral ``0.5`` (values > 1 sharpen relief).
+        origin : {'upper', 'lower'}, default 'upper'
+            Vertical grid orientation (``"upper"`` = north-up, ``"lower"`` = south-up).
+
+        Returns
+        -------
+        numpy.ndarray
+            2D float64 illumination array of shape ``(H, W)`` with values in ``[0, 1]``.
+        """
         arr = np.ascontiguousarray(elevation, dtype=np.float64)
         inten = _rust_compute_hillshade(
             arr,
@@ -239,7 +303,30 @@ class LightSource:
         hsv_min_sat: float | None = None,
         fraction: float = 1.0,
     ) -> np.ndarray:
-        """Blend an RGB/RGBA image with a hillshade intensity field in HSV space."""
+        """Blend an RGB or RGBA image with a hillshade intensity field in HSV space.
+
+        Parameters
+        ----------
+        rgb : array-like of shape (H, W, 3) or (H, W, 4)
+            Base color image as float in ``[0, 1]`` or ``uint8`` in ``[0, 255]``.
+        intensity : array-like of shape (H, W)
+            Normalized hillshade intensity grid in ``[0, 1]`` from :meth:`hillshade`.
+        hsv_max_sat : float, optional
+            Override maximum saturation endpoint in illuminated areas.
+        hsv_max_val : float, optional
+            Override maximum brightness value endpoint in illuminated areas.
+        hsv_min_val : float, optional
+            Override minimum brightness value endpoint in shadowed areas.
+        hsv_min_sat : float, optional
+            Override minimum saturation endpoint in shadowed areas.
+        fraction : float, default 1.0
+            Blending strength of the illumination field in ``[0, inf)``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Blended ``(H, W, 4)`` RGBA array (``uint8`` if ``rgb`` was ``uint8``, else float64).
+        """
         rgba_u8, was_u8 = _coerce_rgb_u8(rgb)
         inten = np.ascontiguousarray(intensity, dtype=np.float64)
         out_u8 = _rust_blend_rgba(
@@ -261,7 +348,22 @@ class LightSource:
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
-        """Blend an RGB/RGBA image with a hillshade intensity field using overlay mode."""
+        """Blend an RGB or RGBA image with a hillshade intensity field using overlay mode.
+
+        Parameters
+        ----------
+        rgb : array-like of shape (H, W, 3) or (H, W, 4)
+            Base color image as float in ``[0, 1]`` or ``uint8`` in ``[0, 255]``.
+        intensity : array-like of shape (H, W)
+            Normalized hillshade intensity grid in ``[0, 1]``.
+        fraction : float, default 1.0
+            Blending strength of the hillshade overlay.
+
+        Returns
+        -------
+        numpy.ndarray
+            Blended ``(H, W, 4)`` RGBA array matching ``rgb`` dtype convention.
+        """
         rgba_u8, was_u8 = _coerce_rgb_u8(rgb)
         inten = np.ascontiguousarray(intensity, dtype=np.float64)
         out_u8 = _rust_blend_rgba(
@@ -279,7 +381,22 @@ class LightSource:
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
-        """Blend an RGB/RGBA image with a hillshade intensity field using soft-light mode."""
+        """Blend an RGB or RGBA image with a hillshade intensity field using soft-light mode.
+
+        Parameters
+        ----------
+        rgb : array-like of shape (H, W, 3) or (H, W, 4)
+            Base color image as float in ``[0, 1]`` or ``uint8`` in ``[0, 255]``.
+        intensity : array-like of shape (H, W)
+            Normalized hillshade intensity grid in ``[0, 1]``.
+        fraction : float, default 1.0
+            Blending strength of the soft-light relief composite.
+
+        Returns
+        -------
+        numpy.ndarray
+            Blended ``(H, W, 4)`` RGBA array matching ``rgb`` dtype convention.
+        """
         rgba_u8, was_u8 = _coerce_rgb_u8(rgb)
         inten = np.ascontiguousarray(intensity, dtype=np.float64)
         out_u8 = _rust_blend_rgba(
@@ -297,7 +414,22 @@ class LightSource:
         *,
         fraction: float = 1.0,
     ) -> np.ndarray:
-        """Blend an RGB/RGBA image with a hillshade intensity field using multiply mode."""
+        """Blend an RGB or RGBA image with a hillshade intensity field using multiply mode.
+
+        Parameters
+        ----------
+        rgb : array-like of shape (H, W, 3) or (H, W, 4)
+            Base color image as float in ``[0, 1]`` or ``uint8`` in ``[0, 255]``.
+        intensity : array-like of shape (H, W)
+            Normalized hillshade intensity grid in ``[0, 1]``.
+        fraction : float, default 1.0
+            Blending strength of the multiplicative shading pass.
+
+        Returns
+        -------
+        numpy.ndarray
+            Blended ``(H, W, 4)`` RGBA array matching ``rgb`` dtype convention.
+        """
         rgba_u8, was_u8 = _coerce_rgb_u8(rgb)
         inten = np.ascontiguousarray(intensity, dtype=np.float64)
         out_u8 = _rust_blend_rgba(
@@ -320,7 +452,32 @@ class LightSource:
         dy: float = 1.0,
         origin: str = "upper",
     ) -> np.ndarray:
-        """Shade an RGB/RGBA array using illumination computed from ``elevation``."""
+        """Shade an RGB or RGBA array using illumination computed from ``elevation``.
+
+        Parameters
+        ----------
+        rgb : array-like of shape (H, W, 3) or (H, W, 4)
+            Base color image (float in ``[0, 1]`` or ``uint8``) to illuminate.
+        elevation : array-like of shape (H, W)
+            2D elevation grid aligned pixel-for-pixel with ``rgb``.
+        fraction : float, default 1.0
+            Hillshade blend intensity multiplier.
+        blend_mode : {'hsv', 'overlay', 'soft', 'multiply'}, default 'hsv'
+            Compositing blend mode combining ``rgb`` with hillshade intensity.
+        vert_exag : float, default 1.0
+            Vertical exaggeration factor applied to terrain slopes.
+        dx : float, default 1.0
+            Horizontal grid spacing along columns.
+        dy : float, default 1.0
+            Vertical grid spacing along rows.
+        origin : {'upper', 'lower'}, default 'upper'
+            Vertical grid orientation (``"upper"`` or ``"lower"``).
+
+        Returns
+        -------
+        numpy.ndarray
+            Shaded ``(H, W, 4)`` RGBA array matching ``rgb`` dtype convention.
+        """
         rgba_u8, was_u8 = _coerce_rgb_u8(rgb)
         inten = self.hillshade(
             elevation,
@@ -358,7 +515,41 @@ class LightSource:
         nodata: float | None = None,
         origin: str = "upper",
     ) -> np.ndarray:
-        """Colorize ``data`` through ``cmap`` and composite terrain relief into a float64 ``(H, W, 4)`` RGBA array."""
+        """Colorize ``data`` through ``cmap`` and composite terrain relief into a float64 ``(H, W, 4)`` RGBA array.
+
+        Parameters
+        ----------
+        data : array-like of shape (H, W)
+            2D numeric elevation or scalar grid to color-map and hillshade.
+        cmap : str, Colormap, or callable, default 'topo_hypsometric'
+            Plotato colormap name, :class:`Colormap` instance, or callable colormap.
+        norm : Norm or dict, optional
+            Optional normalization object (such as :class:`SeaLevelNorm` or ``TwoSlopeNorm``)
+            or native norm spec dictionary.
+        blend_mode : {'hsv', 'overlay', 'soft', 'multiply'}, default 'hsv'
+            Compositing blend mode combining color-mapped elevation with relief shading.
+        vmin : float, optional
+            Lower scalar normalization bound (inferred from finite ``data`` or ``norm`` if omitted).
+        vmax : float, optional
+            Upper scalar normalization bound (inferred from finite ``data`` or ``norm`` if omitted).
+        vert_exag : float, default 1.0
+            Vertical exaggeration factor applied to terrain slopes.
+        dx : float, default 1.0
+            Horizontal grid spacing along columns.
+        dy : float, default 1.0
+            Vertical grid spacing along rows.
+        fraction : float, default 1.0
+            Blending strength of the hillshade illumination.
+        nodata : float, optional
+            Sentinel scalar value treated as transparent nodata in addition to ``NaN``.
+        origin : {'upper', 'lower'}, default 'upper'
+            Vertical grid orientation (``"upper"`` = north-up, ``"lower"`` = south-up).
+
+        Returns
+        -------
+        numpy.ndarray
+            Shaded float64 ``(H, W, 4)`` RGBA array with channels in ``[0.0, 1.0]``.
+        """
         arr = np.ascontiguousarray(data, dtype=np.float64)
         cmap_name, custom_lut = _resolve_cmap_and_lut(cmap)
         norm_spec = (

@@ -3,6 +3,17 @@
 Zero hard runtime dependency on `xarray`: works both via explicit
 ``plotato.xarray_plot(da, ...)`` and via ``da.plotato(...)`` / ``ds.plotato(...)``
 after calling ``plotato.register_xarray_accessor()``.
+
+Examples
+--------
+>>> import numpy as np
+>>> import xarray as xr
+>>> import plotato as plt
+>>> t = np.linspace(0.0, 24.0, 49)
+>>> da = xr.DataArray(290.0 + 4.0 * np.sin(2.0 * np.pi * t / 24.0), coords={"time": t}, dims=("time",), attrs={"long_name": "Air temperature", "units": "K"})
+>>> fig, ax = plt.subplots()
+>>> plt.xarray_plot(da, ax=ax)
+>>> assert len(fig.to_svg()) > 0
 """
 
 from __future__ import annotations
@@ -332,11 +343,67 @@ def xarray_plot(
     autoformat: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Plot an xarray `DataArray` or `Dataset` with Plotato (including FacetGrids).
+    """Plot an xarray ``DataArray`` or ``Dataset`` with Plotato (including FacetGrids).
 
-    - Single-panel plots return the rendered artist / `Mappable` (creating a new
-      figure/axes when `ax` is omitted).
-    - Faceted plots (`col=` and/or `row=`) return `(fig, axs)`.
+    Single-panel plots return the rendered artist or :class:`Mappable` (creating a new
+    figure and axes when ``ax`` is omitted), while faceted plots (``col`` and/or ``row``)
+    return ``(fig, axs)``.
+
+    Parameters
+    ----------
+    obj : xarray.DataArray or xarray.Dataset
+        Input labeled array or dataset (also accepts duck-typed objects with
+        ``.values``, ``.dims``, ``.coords``, and ``.attrs``).
+    kind : {'line', 'plot', 'scatter', 'hist', 'imshow', 'pcolormesh', 'contour', 'contourf'}, optional
+        Plot geometry kind; automatically inferred from dimensionality when ``None``.
+    x : str, optional
+        Coordinate or variable name mapped to the horizontal x-axis (for ``Dataset`` inputs).
+    y : str, optional
+        Variable name mapped to the vertical y-axis (for ``Dataset`` inputs).
+    hue : str, optional
+        Dimension or variable name mapped to distinct series colors.
+    col : str, optional
+        Dimension name along which to facet panels into grid columns.
+    row : str, optional
+        Dimension name along which to facet panels into grid rows.
+    col_wrap : int, optional
+        Wrap column facets into multiple rows with at most ``col_wrap`` columns per row.
+    ax : Axes, optional
+        Existing target :class:`Axes` for single-panel plots (a new figure is created if ``None``).
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches when creating a new figure.
+    proj : str, Proj, or dict, optional
+        Optional subplot projection forwarded to :func:`plotato.subplots`.
+    share : bool or int, default True
+        Axis sharing setting for faceted grids.
+    colorbar : bool or str, optional
+        Enable or position a colorbar (e.g. ``True``, ``"r"``, ``"b"``, or ``False``).
+    colorbar_kw : dict of str to Any, optional
+        Additional keyword arguments forwarded to :meth:`Axes.colorbar` / :meth:`Figure.colorbar`.
+    autoformat : bool, default True
+        Automatically populate axis and colorbar labels from coordinate names and CF ``attrs``.
+    **kwargs : Any
+        Additional plotting options forwarded to the underlying ``Axes`` plot method.
+
+    Returns
+    -------
+    Any
+        Artist or :class:`Mappable` for single-panel plots, or ``(fig, axs)`` for faceted plots.
+
+    Examples
+    --------
+    >>> import types
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 60)
+    >>> da = types.SimpleNamespace(
+    ...     values=np.sin(t), dims=("time",), name="signal",
+    ...     coords={"time": types.SimpleNamespace(values=t, attrs={"units": "s"})},
+    ...     attrs={"long_name": "Signal", "units": "mV"},
+    ... )
+    >>> fig, ax = plt.subplots()
+    >>> plt.xarray_plot(da, kind="line", ax=ax, color="#2563eb")
+    >>> assert len(fig.to_svg()) > 0
     """
     if _is_duck_dataset(obj):
         if y is None:
@@ -436,7 +503,7 @@ def xarray_plot(
 
 
 class DataArrayPlotatoAccessor:
-    """`da.plotato` accessor registered on `xarray.DataArray`."""
+    """``da.plotato`` accessor registered on ``xarray.DataArray``."""
 
     def __init__(self, xarray_obj: Any) -> None:
         self._obj = xarray_obj
@@ -445,38 +512,147 @@ class DataArrayPlotatoAccessor:
         return xarray_plot(self._obj, **kwargs)
 
     def plot(self, **kwargs: Any) -> Any:
+        """Plot this ``DataArray`` using automatic dimensionality-based dispatch.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot`.
+
+        Returns
+        -------
+        Any
+            Rendered artist, :class:`Mappable`, or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, **kwargs)
 
     def line(self, **kwargs: Any) -> Any:
+        """Draw a 1D line plot from this ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="line"``.
+
+        Returns
+        -------
+        Any
+            Rendered line artist or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="line", **kwargs)
 
     def scatter(self, **kwargs: Any) -> Any:
+        """Draw a scatter plot from this ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="scatter"``.
+
+        Returns
+        -------
+        Any
+            Rendered scatter artist or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="scatter", **kwargs)
 
     def hist(self, **kwargs: Any) -> Any:
+        """Draw a histogram of values in this ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="hist"``.
+
+        Returns
+        -------
+        Any
+            Rendered histogram artist or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="hist", **kwargs)
 
     def imshow(self, **kwargs: Any) -> Any:
+        """Draw a raster image plot from this 2D ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="imshow"``.
+
+        Returns
+        -------
+        Any
+            Rendered :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="imshow", **kwargs)
 
     def pcolormesh(self, **kwargs: Any) -> Any:
+        """Draw a pseudocolor mesh from this 2D ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="pcolormesh"``.
+
+        Returns
+        -------
+        Any
+            Rendered :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="pcolormesh", **kwargs)
 
     def contour(self, **kwargs: Any) -> Any:
+        """Draw contour lines from this 2D ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="contour"``.
+
+        Returns
+        -------
+        Any
+            Rendered contour :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="contour", **kwargs)
 
     def contourf(self, **kwargs: Any) -> Any:
+        """Draw filled contours from this 2D ``DataArray``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="contourf"``.
+
+        Returns
+        -------
+        Any
+            Rendered filled-contour :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="contourf", **kwargs)
 
     def add_cyclic(self, dim: str | None = None, period: float = 360.0) -> Any:
-        """Return a copy of this DataArray with a cyclic wrap column along longitude."""
+        """Return a copy of this ``DataArray`` with a cyclic wrap column along longitude.
+
+        Parameters
+        ----------
+        dim : str, optional
+            Longitude dimension name (auto-detected from CF metadata when omitted).
+        period : float, default 360.0
+            Cyclic coordinate period in coordinate units.
+
+        Returns
+        -------
+        xarray.DataArray
+            Wrapped copy with one extra cyclic slice appended along ``dim``.
+        """
         from .geo_io import add_cyclic as _add_cyclic
 
         return _add_cyclic(self._obj, dim=dim, period=period)
 
 
 class DatasetPlotatoAccessor:
-    """`ds.plotato` accessor registered on `xarray.Dataset`."""
+    """``ds.plotato`` accessor registered on ``xarray.Dataset``."""
 
     def __init__(self, xarray_obj: Any) -> None:
         self._obj = xarray_obj
@@ -485,38 +661,154 @@ class DatasetPlotatoAccessor:
         return xarray_plot(self._obj, **kwargs)
 
     def plot(self, **kwargs: Any) -> Any:
+        """Plot this ``Dataset`` using automatic variable/kind dispatch.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot`.
+
+        Returns
+        -------
+        Any
+            Rendered artist, :class:`Mappable`, or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, **kwargs)
 
     def line(self, **kwargs: Any) -> Any:
+        """Draw a line plot from variables in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments (such as ``x``, ``y``, ``hue``) forwarded to :func:`xarray_plot`.
+
+        Returns
+        -------
+        Any
+            Rendered line artist or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="line", **kwargs)
 
     def scatter(self, **kwargs: Any) -> Any:
+        """Draw a scatter plot from variables in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments (such as ``x``, ``y``, ``hue``) forwarded to :func:`xarray_plot`.
+
+        Returns
+        -------
+        Any
+            Rendered scatter artist or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="scatter", **kwargs)
 
     def pcolormesh(self, **kwargs: Any) -> Any:
+        """Draw a pseudocolor mesh from a 2D variable in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="pcolormesh"``.
+
+        Returns
+        -------
+        Any
+            Rendered :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="pcolormesh", **kwargs)
 
     def contour(self, **kwargs: Any) -> Any:
+        """Draw contour lines from a 2D variable in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="contour"``.
+
+        Returns
+        -------
+        Any
+            Rendered contour :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="contour", **kwargs)
 
     def contourf(self, **kwargs: Any) -> Any:
+        """Draw filled contours from a 2D variable in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="contourf"``.
+
+        Returns
+        -------
+        Any
+            Rendered filled-contour :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="contourf", **kwargs)
 
     def imshow(self, **kwargs: Any) -> Any:
+        """Draw a raster image plot from a 2D variable in this ``Dataset``.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Keyword arguments forwarded to :func:`xarray_plot` with ``kind="imshow"``.
+
+        Returns
+        -------
+        Any
+            Rendered :class:`Mappable` or ``(fig, axs)`` for faceted grids.
+        """
         return xarray_plot(self._obj, kind="imshow", **kwargs)
 
     def add_cyclic(self, dim: str | None = None, period: float = 360.0) -> Any:
-        """Return a copy of this Dataset with a cyclic wrap column along longitude."""
+        """Return a copy of this ``Dataset`` with a cyclic wrap column along longitude.
+
+        Parameters
+        ----------
+        dim : str, optional
+            Longitude dimension name (auto-detected from CF metadata when omitted).
+        period : float, default 360.0
+            Cyclic coordinate period in coordinate units.
+
+        Returns
+        -------
+        xarray.Dataset
+            Wrapped copy with one extra cyclic slice appended along ``dim``.
+        """
         from .geo_io import add_cyclic as _add_cyclic
 
         return _add_cyclic(self._obj, dim=dim, period=period)
 
 
 def register_xarray_accessor(name: str = "plotato") -> bool:
-    """Register `da.<name>` and `ds.<name>` accessors on `xarray` if installed.
+    """Register ``da.<name>`` and ``ds.<name>`` accessors on ``xarray`` if installed.
 
-    Returns `True` when registered (or already registered), `False` if `xarray`
-    is not installed in the active environment.
+    Parameters
+    ----------
+    name : str, default 'plotato'
+        Attribute name attached to ``xarray.DataArray`` and ``xarray.Dataset``.
+
+    Returns
+    -------
+    bool
+        ``True`` when registered (or already registered), ``False`` if ``xarray``
+        is not installed in the active environment.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import xarray as xr
+    >>> import plotato as plt
+    >>> ok = plt.register_xarray_accessor("plotato")
+    >>> da = xr.DataArray(np.sin(np.linspace(0.0, 6.0, 40)), dims=("x",), attrs={"long_name": "Signal"})
+    >>> fig, ax = plt.subplots()
+    >>> da.plotato.line(ax=ax)
+    >>> assert ok is True and len(fig.to_svg()) > 0
     """
     if name in _REGISTERED_NAMES:
         return True

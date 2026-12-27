@@ -134,6 +134,11 @@ def quarto_figure_options(env: Mapping[str, str] | None = None) -> dict[str, Any
     mapping). Empty strings are treated as unset. Invalid, non-positive, or
     non-finite values raise :class:`ValueError`.
 
+    Parameters
+    ----------
+    env : Mapping of str to str, optional
+        Environment mapping to read Quarto figure variables from (defaults to ``os.environ``).
+
     Returns
     -------
     dict[str, Any]
@@ -171,7 +176,13 @@ def reset_quarto_runtime() -> None:
 
 
 def is_quarto_enabled() -> bool:
-    """Return ``True`` when :func:`enable_quarto` is currently active."""
+    """Return whether :func:`enable_quarto` is currently active.
+
+    Returns
+    -------
+    bool
+        ``True`` when Quarto integration is enabled in the active session.
+    """
     return bool(_QUARTO_STATE["enabled"])
 
 
@@ -463,7 +474,24 @@ def _format_css_dim(name: str, value: float | str | None) -> str | None:
 
 
 class QuartoEmbed:
-    """IPython/Quarto display wrapper with single-runtime HTML and vector fallbacks."""
+    """IPython/Quarto display wrapper with single-runtime HTML and vector fallbacks.
+
+    Parameters
+    ----------
+    fig : Figure or FacetGrid
+        Plotato figure or facet grid to wrap for multi-target Quarto display.
+    include_js : bool or None, optional
+        ``None`` (default) emits the shared JS runtime once per session; ``True``
+        always inlines the runtime; ``False`` omits it.
+    facecolor : str, optional
+        Optional container background color override for the HTML embed stage.
+    width : float or str, optional
+        Optional CSS width for the HTML wrapper (numbers are interpreted as pixels).
+    height : float or str, optional
+        Optional CSS height for the HTML wrapper (numbers are interpreted as pixels).
+    dpi : float, optional
+        Raster resolution in dots per inch for PNG/retina fallbacks.
+    """
 
     def __init__(
         self,

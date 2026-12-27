@@ -33,6 +33,16 @@ class Spacer:
 
     Use :func:`spacer` (or ``None``) inside :func:`compose` or with ``|`` / ``/``
     operators to reserve an empty grid cell without creating axes.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 40)
+    >>> fig_a, ax_a = plt.subplots(); ax_a.plot(x, np.sin(x)); ax_a.format(xlabel="Phase ($\\theta$)", ylabel="Signal ($y$)")
+    >>> fig_b, ax_b = plt.subplots(); ax_b.plot(x, np.cos(x)); ax_b.format(xlabel="Phase ($\\theta$)", ylabel="Signal ($y$)")
+    >>> plate = fig_a | plt.Spacer() | fig_b
+    >>> assert len(plate.to_svg()) > 0
     """
 
     __slots__ = ()
@@ -78,7 +88,28 @@ class Spacer:
 
 
 class ComposeGroup:
-    """Explicit horizontal (``"h"``) or vertical (``"v"``) composition node with optional ratios."""
+    """Explicit horizontal (``"h"``) or vertical (``"v"``) composition node with optional ratios.
+
+    Parameters
+    ----------
+    kind : {'h', 'v', 'hstack', 'vstack', 'row', 'col', 'horizontal', 'vertical'}
+        Stacking orientation for child nodes (normalized internally to ``"h"`` or ``"v"``).
+    children : sequence of Figure, Spacer, ComposeGroup, or None
+        Ordered child figures, empty spacers, or nested composition groups.
+    ratios : sequence of float, optional
+        Positive relative width or height weights matching ``len(children)``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 4.0, 50)
+    >>> fig_l, ax_l = plt.subplots(); ax_l.plot(t, np.exp(-0.5 * t)); ax_l.format(xlabel="Time ($t$)", ylabel="Decay ($A$)")
+    >>> fig_r, ax_r = plt.subplots(); ax_r.plot(t, np.sin(2.0 * t)); ax_r.format(xlabel="Time ($t$)", ylabel="Wave ($y$)")
+    >>> grp = plt.ComposeGroup("h", [fig_l, fig_r], ratios=[2.0, 1.0])
+    >>> plate = grp.compose(abc="(a)")
+    >>> assert len(plate.to_svg()) > 0
+    """
 
     __slots__ = ("children", "kind", "ratios")
 
@@ -116,7 +147,30 @@ class ComposeGroup:
         )
 
     def compose(self, **kwargs: Any) -> Figure:
-        """Materialize this composition group into a :class:`~plotato.Figure`."""
+        """Materialize this composition group into a :class:`~plotato.Figure`.
+
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional layout and annotation keyword arguments forwarded to :func:`compose`
+            (such as ``abc``, ``suptitle``, ``collect_legends``, ``wspace``, ``hspace``,
+            and ``figsize``).
+
+        Returns
+        -------
+        Figure
+            Unified composed figure containing all child panels.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 5.0, 60)
+        >>> fig_1, ax_1 = plt.subplots(); ax_1.plot(t, np.sin(t)); ax_1.format(xlabel="Time ($t$)", ylabel="Amplitude ($A$)")
+        >>> fig_2, ax_2 = plt.subplots(); ax_2.plot(t, np.cos(t)); ax_2.format(xlabel="Time ($t$)", ylabel="Amplitude ($A$)")
+        >>> plate = plt.ComposeGroup("v", [fig_1, fig_2], ratios=[1.0, 1.5]).compose(suptitle="Harmonic pair")
+        >>> assert len(plate.to_svg()) > 0
+        """
         return compose(self, **kwargs)
 
     def _has_figure(self) -> bool:
@@ -151,9 +205,21 @@ class ComposeGroup:
 def spacer() -> Spacer:
     """Return an empty :class:`Spacer` cell for patchwork figure composition.
 
+    Returns
+    -------
+    Spacer
+        Empty layout placeholder that leaves a blank cell in ``compose()`` or ``|`` / ``/`` expressions.
+
     Examples
     --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 6.0, 50)
+    >>> fig_a, ax_a = plt.subplots(); ax_a.plot(x, np.sin(x)); ax_a.format(xlabel="Time ($t$)", ylabel="Mode A ($y$)")
+    >>> fig_b, ax_b = plt.subplots(); ax_b.plot(x, np.cos(x)); ax_b.format(xlabel="Time ($t$)", ylabel="Mode B ($y$)")
+    >>> fig_c, ax_c = plt.subplots(); ax_c.plot(x, np.sin(x) * np.cos(x)); ax_c.format(xlabel="Time ($t$)", ylabel="Product ($p$)")
     >>> plate = (fig_a | plt.spacer() | fig_b) / fig_c
+    >>> assert len(plate.to_svg()) > 0
     """
     return Spacer()
 
@@ -558,6 +624,18 @@ def compose(
     Figure
         A new unified :class:`~plotato.Figure` ready for rendering, styling, or
         :meth:`~plotato.Figure.apply_journal`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> t = np.linspace(0.0, 10.0, 80)
+    >>> fig_a, ax_a = plt.subplots(); ax_a.plot(t, np.exp(-0.2 * t) * np.cos(2.0 * t), label="Damped")
+    >>> ax_a.format(xlabel="Time ($t$, s)", ylabel="Response ($y$)")
+    >>> fig_b, ax_b = plt.subplots(); ax_b.plot(t, np.exp(-0.2 * t), label="Envelope")
+    >>> ax_b.format(xlabel="Time ($t$, s)", ylabel="Envelope ($E$)")
+    >>> plate = plt.compose([[fig_a, fig_b]], width_ratios=[1.4, 1.0], abc="(a)", collect_legends="b")
+    >>> assert len(plate.to_svg()) > 0
     """
     eff_abc: str | None
     if abc is None or abc is False:
