@@ -1,0 +1,295 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "six-differentiators", text: "Six differentiators" },
+  { slug: "familiar-ergonomics-and-grammar", text: "1. Ergonomics and grammar" },
+  { slug: "one-portable-ir", text: "2. One IR, five languages" },
+  { slug: "hybrid-gpu-and-cpu-twin", text: "3. Hybrid GPU 3D and CPU twin" },
+  { slug: "write-once-interactivity", text: "4. Write-once interactivity" },
+  { slug: "zero-dep-scientific-stack", text: "5. Native geo and 89 plot types" },
+  { slug: "publication-quality-engineering", text: "6. Publication QA and recipes" },
+  { slug: "capability-comparison", text: "Capability comparison" },
+  { slug: "when-to-choose-something-else", text: "Honest trade-offs" },
+];
+
+const comparisonRows = [
+  {
+    capability: "Matplotlib / UltraPlot API ergonomics",
+    plotato: "Built-in (ax.format, refwidth, shared ticks, no Matplotlib required)",
+    matplotlib: "Native (origin of API)",
+    ultraplot: "Native (wraps Matplotlib)",
+    makie: "Different API (Julia)",
+    plotly: "Different API (traces/layout)",
+    ggplot2: "Different API (R grammar)",
+  },
+  {
+    capability: "Immutable + Grammar of Graphics",
+    plotato: "Built-in (plotato-grammar compiled to FigureSpec)",
+    matplotlib: "Via third-party wrappers",
+    ultraplot: "No",
+    makie: "Via AlgebraOfGraphics.jl",
+    plotly: "Express helpers only",
+    ggplot2: "Native (origin of API)",
+  },
+  {
+    capability: "Single shared engine across languages",
+    plotato: "Python, Rust, Julia, R, WASM/TS, C99 ABI, MCP server",
+    matplotlib: "Python only",
+    ultraplot: "Python only",
+    makie: "Julia only",
+    plotly: "JS renderer + Python/R/Julia JSON wrappers",
+    ggplot2: "R only",
+  },
+  {
+    capability: "GPU 3D / volumetric rendering",
+    plotato: "Direct WGSL (1M+ points, 2M meshes, 256^3 volumes, 4D ImageCube)",
+    matplotlib: "CPU mplot3d (painter's algorithm)",
+    ultraplot: "Inherits Matplotlib mplot3d",
+    makie: "Native OpenGL (GLMakie) / WebGL",
+    plotly: "WebGL scatter/mesh/volume in browser",
+    ggplot2: "2D only (3D via rayshader)",
+  },
+  {
+    capability: "Deterministic CPU twin & vector 3D export",
+    plotato: "CPU raster3d, Marching Cubes, BVH 3D vector SVG/PDF; zero wgpu in slim builds",
+    matplotlib: "CPU vector SVG/PDF",
+    ultraplot: "CPU vector SVG/PDF",
+    makie: "CairoMakie (2D/projected 3D vector)",
+    plotly: "Requires Kaleido / headless browser for static SVG/PDF",
+    ggplot2: "CPU vector SVG/PDF (2D)",
+  },
+  {
+    capability: "Native Typst (.typ) & 300/600 DPI LZW TIFF",
+    plotato: "Native Typst backend + lossless LZW TIFF encoder",
+    matplotlib: "TIFF via Pillow; no native Typst backend",
+    ultraplot: "TIFF via Pillow; no native Typst backend",
+    makie: "No native Typst backend; raster via PNG/external",
+    plotly: "No native Typst or LZW TIFF",
+    ggplot2: "TIFF via ragg/grDevices; no native Typst",
+  },
+  {
+    capability: "Write-once interactivity (desktop + offline HTML + Jupyter)",
+    plotato: "InteractiveSpec -> GPUI window, offline zero-JS HTML5, Jupyter widget; clean static exports",
+    matplotlib: "GUI backends + ipympl (no offline HTML controls)",
+    ultraplot: "Inherits Matplotlib GUI/ipympl",
+    makie: "GLMakie window + WGLMakie (requires Julia/JS server for reactive callbacks)",
+    plotly: "Interactive HTML + Jupyter (requires Plotly.js bundle)",
+    ggplot2: "Static by default (interactive via plotly/ggiraph)",
+  },
+  {
+    capability: "Zero-dependency geospatial & xarray CF plotting",
+    plotato: "58 projections, GeoTIFF, Shapefile, GeoPackage, GeoParquet, basemaps, cf_plot (zero GDAL/PROJ/Cartopy)",
+    matplotlib: "Requires Cartopy + PROJ + GEOS + GDAL",
+    ultraplot: "Requires Cartopy or Basemap",
+    makie: "Requires GeoMakie.jl + PROJ",
+    plotly: "Built-in web choropleth/scattergeo; no local GeoTIFF/CRS engine",
+    ggplot2: "Requires sf + GDAL + PROJ + GEOS",
+  },
+  {
+    capability: "Built-in publication & CVD QA",
+    plotato: "fig.check() (Machado 2009 CVD, WCAG 2.1 contrast, overlap/clipping lint)",
+    matplotlib: "External tools",
+    ultraplot: "External tools",
+    makie: "External tools",
+    plotly: "External tools",
+    ggplot2: "External tools",
+  },
+];
+---
+
+<DocsLayout
+  title="Why Plotato"
+  seoTitle="Why Plotato | Pure-Rust Scientific Plotting Across 5 Languages"
+  description="Six concrete architectural capabilities that set Plotato apart from Matplotlib, UltraPlot, Makie.jl, Plotly, and ggplot2, plus a fair capability comparison."
+  lead="Most plotting libraries make you choose between familiar Python ergonomics, fast GPU 3D rendering, clean vector PDF/Typst output, zero-dependency maps, and cross-language portability. Plotato puts all six behind one pure-Rust engine."
+  keywords="why plotato, matplotlib alternative rust, ultraplot rust, scientific plotting comparison, makie vs plotato, plotly vs plotato, pure rust geotiff plotting, typst plotting"
+  section="Start"
+  tone="start"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="six-differentiators">Six differentiators</h2>
+  <p>
+    Plotato is designed for researchers and engineers who write analysis code across notebooks,
+    headless compute clusters, manuscripts, and multiple languages. Every capability below is
+    implemented directly in the <a href={withBase("/architecture")}>15-crate Rust workspace</a> and
+    tested in CI across backends.
+  </p>
+
+  <h3 id="familiar-ergonomics-and-grammar">
+    1. Familiar Matplotlib and UltraPlot ergonomics plus immutable <code>+</code> grammar
+  </h3>
+  <p>
+    Existing scripts move over with minimal rewrites: <code>plt.subplots()</code>,
+    <code>ax.plot()</code>, <code>ax.format()</code>, <code>refwidth</code> sizing, automatic
+    shared-axis tick suppression, and spanning row/column labels work out of the box without
+    installing Matplotlib. When a figure is easier to express declaratively, Plotato also ships an
+    immutable ggplot2-style <code>+</code> grammar (<code>plotato-grammar</code>) that compiles
+    columnar tables and facets into the exact same Rust scene graph. See the{" "}
+    <a href={withBase("/migration")}>migration guide</a> and{" "}
+    <a href={withBase("/grammar")}>grammar guide</a>.
+  </p>
+
+  <h3 id="one-portable-ir">
+    2. One portable <code>FigureSpec</code> JSON IR across 5 languages, C99 ABI, and MCP
+  </h3>
+  <p>
+    Python (<code>plotato-py</code>), Rust (<code>plotato</code>), Julia (<code>Plotato.jl</code>),
+    R (<code>r/</code>), and WebAssembly/TypeScript (<code>@plotato/wasm</code>) all build the same
+    versioned <code>FigureSpec</code> 1.0 JSON intermediate representation, backed by a verified
+    158-function C99 ABI (<code>include/plotato.h</code>) and a standalone zero-Python Rust MCP
+    server (<code>plotato-mcp</code>). A figure serialized in Python or R renders identically from
+    Rust, Julia, a browser, or an automated MCP pipeline with zero backend drift.
+  </p>
+
+  <h3 id="hybrid-gpu-and-cpu-twin">
+    3. Hybrid interactive GPU 3D and volumetric rendering paired with a deterministic CPU twin
+  </h3>
+  <p>
+    On desktop and GPU workstations, Plotato drives direct WGSL shaders via <code>wgpu</code> for
+    1M+ point clouds, 2M-triangle lit meshes, <code>256^3</code> volumetric raymarching, GPU compute
+    datashading, and 4D <code>ImageCube</code> slicing. For headless clusters, containers, and print
+    production, every plot has a deterministic pure-Rust CPU twin (<code>cpu_direct</code>,{" "}
+    <code>raster3d</code>, Marching Cubes, and BVH 3D vector triangle splitting backed by Lean 4
+    machine-checked geometric proofs) producing native SVG, PDF (<code>krilla</code>), Typst, and
+    300/600 DPI lossless LZW TIFF. Slim CPU builds (<code>--no-default-features</code>) and{" "}
+    <code>wasm32</code> targets compile with zero <code>wgpu</code>, <code>naga</code>, or{" "}
+    <code>gpui</code> dependencies.
+  </p>
+
+  <h3 id="write-once-interactivity">
+    4. Write-once declarative interactivity (<code>InteractiveSpec</code>)
+  </h3>
+  <p>
+    Attach sliders, toggles, dropdowns, and linked brushing once in <code>InteractiveSpec</code>. A
+    single pure-Rust <code>ReactiveRuntime</code> executes those bindings inside the native{" "}
+    <code>gpui</code> desktop window (with 1-click journal export), inside a self-contained offline
+    zero-JS HTML5 file, and inside a bidirectional Jupyter <code>PlotatoWidget</code>. Exporting an
+    interactive figure to static SVG, PDF, Typst, PNG, or TIFF strips interactive chrome
+    automatically so print outputs match non-interactive figures byte-for-byte. See{" "}
+    <a href={withBase("/interactivity")}>Interactive &amp; reactive</a>.
+  </p>
+
+  <h3 id="zero-dep-scientific-stack">
+    5. Zero-dependency native geospatial stack and 89 domain-native plot types
+  </h3>
+  <p>
+    <code>plotato-geo</code> implements 58 map projections (including EURO-CORDEX rotated poles,
+    GOES geostationary, and EASE-Grid 2.0 CRSs), pure-Rust GeoTIFF (multi-band satellite RGB and
+    NDVI), Shapefile, GeoPackage, and GeoParquet readers, cached slippy basemaps, and 1-line{" "}
+    <code>xarray</code> <code>cf_plot</code> without compiling or installing GDAL, PROJ, GEOS,
+    Cartopy, or Cairo. Alongside core 2D/3D charts, Plotato ships 89 domain-native plot types across{" "}
+    <a href={withBase("/biosciences")}>Biosciences</a>,{" "}
+    <a href={withBase("/chemistry")}>Chemistry</a>,{" "}
+    <a href={withBase("/maps")}>Geoscience</a>, and{" "}
+    <a href={withBase("/dynamical-systems")}>Dynamical Systems</a> (browse the full{" "}
+    <a href={withBase("/plot-types")}>plot catalog</a>).
+  </p>
+
+  <h3 id="publication-quality-engineering">
+    6. Built-in publication quality engineering and backend-agnostic recipes
+  </h3>
+  <p>
+    <code>fig.check()</code> inspects figures before submission for Machado (2009) color-vision
+    deficiency legibility, WCAG 2.1 contrast, overlapping labels, and clipped text. A single-pass
+    constraint layout solver in typographic points prevents colliding titles, ticks, legends, and
+    outer colorbars. Native Typst (<code>.typ</code>) export translates LaTeX math into native Typst
+    math, curated editorial (<code>editorial_*</code>) and Sanzo Wada (<code>wada_*</code>) palettes
+    ship built-in, and custom plot types implemented via <code>PlotRecipe</code> and{" "}
+    <code>DisplayList</code> render consistently across all five backends from one implementation.
+  </p>
+
+  <h2 id="capability-comparison">Capability comparison</h2>
+  <p>
+    The table below summarizes verified built-in capabilities across widely used scientific plotting
+    libraries. Each tool has mature strengths; the comparison highlights where Plotato consolidates
+    workflows that usually require stitching multiple stacks together.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table class="plt-compare-table">
+      <thead>
+        <tr>
+          <th>Capability</th>
+          <th>Plotato</th>
+          <th>Matplotlib</th>
+          <th>UltraPlot</th>
+          <th>Makie.jl</th>
+          <th>Plotly</th>
+          <th>ggplot2</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          comparisonRows.map((row) => (
+            <tr>
+              <th scope="row" class="plt-compare-cap">{row.capability}</th>
+              <td class="plt-compare-plotato">{row.plotato}</td>
+              <td>{row.matplotlib}</td>
+              <td>{row.ultraplot}</td>
+              <td>{row.makie}</td>
+              <td>{row.plotly}</td>
+              <td>{row.ggplot2}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="when-to-choose-something-else">Honest trade-offs</h2>
+  <p>
+    Plotato is young compared to multi-decade ecosystems. Consider another tool if your workflow
+    depends on:
+  </p>
+  <ul>
+    <li>
+      <strong>Third-party Matplotlib artist plugins</strong> that mutate low-level Matplotlib
+      canvas internals directly (for standard Matplotlib figures, <code>plt.from_matplotlib()</code>{" "}
+      covers common conversions, and Seaborn axes plotting is supported directly).
+    </li>
+    <li>
+      <strong>Pure-Julia native array dispatch and custom GLSL shaders</strong> inside Julia
+      processes (Makie.jl runs natively in Julia without crossing a C ABI boundary).
+    </li>
+    <li>
+      <strong>Browser-first web dashboards</strong> built around React/Dash state trees where
+      Plotly.js and Dash callbacks are already the application runtime.
+    </li>
+    <li>
+      <strong>The full R tidyverse extension ecosystem</strong> (dozens of specialized ggplot2
+      extension packages built directly on R's <code>grid</code> graphics device).
+    </li>
+  </ul>
+
+  <div class="plt-callout">
+    <p class="plt-callout-title">Ready to try Plotato?</p>
+    <p>
+      Start with <a href={withBase("/getting-started")}>Getting started</a>, compare speed across
+      backends on the <a href={withBase("/benchmarks")}>Benchmarks</a> page, or inspect the{" "}
+      <a href={withBase("/architecture")}>15-crate Architecture</a>.
+    </p>
+  </div>
+</DocsLayout>
+
+<style>
+  .plt-compare-table {
+    font-size: 0.84rem;
+    min-width: 58rem;
+  }
+
+  .plt-compare-cap {
+    font-weight: 600;
+    color: var(--ink);
+    white-space: normal;
+    min-width: 11.5rem;
+  }
+
+  .plt-compare-plotato {
+    color: var(--ink);
+    background: var(--page-accent-soft);
+    font-weight: 450;
+  }
+</style>
