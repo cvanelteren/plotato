@@ -1870,27 +1870,138 @@ class _FigureGuidesMixin:
 
         Parameters
         ----------
-        mappable : Mappable, str, or sequence, optional
-            Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``,
-            or a colormap name.
-        loc : str, default "r"
-            Placement side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner (``"ur"``, …).
+        mappable : Mappable, str, sequence, or ScalarMappable, optional
+            Color-mapped artist returned by ``imshow`` / ``pcolormesh`` / ``contourf`` /
+            ``scatter``, a colormap name or :class:`Colormap`, a sequence of colors or
+            artist handles for a discrete swatch bar, or a Matplotlib ``ScalarMappable``.
+            Defaults to the most recent mappable on the figure's axes when omitted.
+        cax : Axes or None, optional
+            Optional target axes placeholder accepted for Matplotlib compatibility.
+        ax : Axes, int, sequence of (Axes or int), or AxesGrid, optional
+            Subplot or collection of subplots that the outer colorbar aligns with.
+        loc : str, default 'r'
+            Placement side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner
+            (``"ur"``, ``"ul"``, ``"lr"``, ``"ll"``, ``"uc"``, ``"lc"``).
+        side : str, optional
+            Explicit side override taking precedence over ``loc``.
+        span : int or tuple of (int, int), optional
+            One-based grid row/column index or inclusive ``(start, stop)`` span along
+            the colorbar's long axis.
+        row : int or tuple of (int, int), optional
+            One-based grid row index or inclusive ``(start, stop)`` row span for the
+            colorbar.
+        col : int or tuple of (int, int), optional
+            One-based grid column index or inclusive ``(start, stop)`` column span for
+            the colorbar.
+        rows : int or tuple of (int, int), optional
+            Alias for ``row`` specifying the grid row span.
+        cols : int or tuple of (int, int), optional
+            Alias for ``col`` specifying the grid column span.
+        cmap : str, Colormap, or sequence of color, optional
+            Colormap name, :class:`Colormap` instance, or explicit color sequence
+            overriding ``mappable.colormap``.
+        vmin : float, optional
+            Lower scalar data limit overriding ``mappable.vmin``.
+        vmax : float, optional
+            Upper scalar data limit overriding ``mappable.vmax``.
         label : str, optional
-            Colorbar axis label.
-        span, row, col : int or tuple, optional
-            Grid rows or columns that the outer colorbar spans.
-        extend : {"neither", "min", "max", "both"}, optional
-            Draw pointed out-of-range end caps.
+            Colorbar axis label text (supports Plotato mathtext and Typst markup).
+        ticks : sequence of float, optional
+            Explicit numeric tick locations along the colorbar axis.
+        ticklabels : sequence of str, optional
+            Explicit string labels corresponding to ``ticks``.
+        width : float or str, optional
+            Bar thickness in points or unit string (for example ``"0.18in"`` or ``"12pt"``).
+        pad : float or str, optional
+            Gap between the colorbar and adjacent axes in points or unit string.
+        extend : {'neither', 'min', 'max', 'both'}, optional
+            Draw pointed or rectangular out-of-range end caps.
+        length : float or str, optional
+            Bar length as a fraction of the host axis span (outer) or explicit unit length.
+        shrink : float or str, optional
+            Matplotlib-compatible alias for ``length``.
+        length_frac : float, optional
+            Explicit normalized bar length fraction in ``(0, 1]`` for outer colorbars.
+        draw_edges : bool, optional
+            Draw dividing borders between discrete color bins.
+        drawedges : bool, optional
+            Matplotlib/UltraPlot alias for ``draw_edges``.
+        reverse : bool, optional
+            When ``True``, reverse the orientation of the colorbar scale and ticks.
+        tick_loc : {'left', 'right', 'top', 'bottom', 'both', 'none'}, optional
+            Side of the colorbar where ticks and tick labels are drawn.
+        tickloc : str, optional
+            UltraPlot alias for ``tick_loc``.
+        ticklen : float or str, optional
+            Major tick length in points or unit string.
+        tickdir : {'in', 'out', 'inout'}, optional
+            Direction of colorbar tick marks relative to the bar border.
+        minorticks : bool, optional
+            Enable or suppress minor ticks along the colorbar scale.
+        labelloc : {'left', 'right', 'top', 'bottom'}, optional
+            Side of the colorbar on which ``label`` is positioned.
+        labelsize : float or str, optional
+            Font size in points or named size for the colorbar axis label.
+        ticklabelsize : float or str, optional
+            Font size in points or named size for the colorbar tick labels.
+        labelweight : str, optional
+            Font weight (such as ``"normal"`` or ``"bold"``) for the colorbar label.
+        labelrotation : float, optional
+            Rotation angle in degrees for the colorbar label.
+        extendsize : float or str, optional
+            Length of out-of-range extension caps in points or unit string.
+        extendfrac : float, optional
+            Extension cap length expressed as a fraction of bar length (converted to points).
+        extendrect : bool, optional
+            When ``True``, draw rectangular rather than triangular extension caps.
+        frame : bool, optional
+            Draw a background frame around inset colorbars.
+        frameon : bool, optional
+            Matplotlib-compatible alias for ``frame``.
+        framealpha : float, optional
+            Opacity in ``[0, 1]`` for the inset colorbar background frame.
+        discrete : bool, optional
+            Force discrete boundary bins (``True``) or continuous shading (``False``).
+        levels : int or sequence of float, optional
+            Number of discrete bins or explicit monotonic boundary edges.
+        norm : Norm or dict, optional
+            Plotato normalization object (such as ``LogNorm``, ``DivergingNorm``,
+            ``BoundaryNorm``) or native norm spec dictionary.
+        locator : Locator, str, or dict, optional
+            Tick locator instance, preset name (``"auto"``, ``"null"``, ``"log"``),
+            or native locator spec dict.
+        formatter : Formatter, str, or dict, optional
+            Tick formatter instance, preset name (``"sci"``, ``"percent"``, ``"deg"``),
+            or native formatter spec dict.
+        format : Formatter, str, or dict, optional
+            Matplotlib-compatible alias for ``formatter``.
+        align : {'center', 'top', 'bottom', 'left', 'right'}, optional
+            Alignment of a shortened colorbar along its spanning edge.
+        queue : bool, default False
+            When ``True``, queue multiple colorbar calls targeting the same edge and
+            flush them together before layout/export.
+        **extra_cb_kw : Any
+            Additional Matplotlib compatibility options such as ``orientation="horizontal"``.
 
         Returns
         -------
-        Figure or Any
-            This figure (or colorbar proxy when ``cax``/proxy attributes are accessed).
+        ColorbarProxy
+            Live colorbar proxy bound to the mappable (supporting ``set_label``,
+            ``set_ticks``, ``ax``, and figure chaining).
 
-        Example
-        -------
-        >>> m = ax.pcolormesh(z, cmap="viridis")
-        >>> fig.colorbar(m, loc="r", label="Temperature (K)")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-2.5, 2.5, 40)
+        >>> y = np.linspace(-2.5, 2.5, 40)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> Z = np.exp(-0.5 * (X ** 2 + Y ** 2)) * np.cos(2.0 * X)
+        >>> fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.0, 3.2))
+        >>> m0 = axs[0].pcolormesh(X, Y, Z, cmap="viridis", vmin=-1.0, vmax=1.0)
+        >>> axs[1].pcolormesh(X, Y, -Z, cmap="viridis", vmin=-1.0, vmax=1.0)
+        >>> fig.colorbar(m0, loc="r", label=r"Potential ($\\Phi$, V)", extend="both")
+        >>> assert len(fig.to_svg()) > 0
         """
         if "orientation" in extra_cb_kw and side is None and loc == "r":
             ori = str(extra_cb_kw.pop("orientation")).strip().lower()
@@ -2334,31 +2445,96 @@ class _FigureGuidesMixin:
 
         Parameters
         ----------
+        *args : Any
+            Optional Matplotlib-style positional shorthands: ``(loc,)``, ``(handles,)``,
+            ``(labels,)``, or ``(handles, labels)``.
+        loc : LegendLoc or str, default 'b'
+            Outer placement side (``"b"``, ``"t"``, ``"l"``, ``"r"``) or inset corner.
         handles : sequence, optional
-            Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted).
+            Explicit artist handles, :class:`Mappable`, :class:`Axes`, or
+            :class:`LegendEntry` objects (auto-collected from subplots if omitted).
         labels : sequence of str, optional
-            Override legend labels matching ``handles``.
-        loc : LegendLoc, default "b"
-            Outer placement side (``"b"``, ``"t"``, ``"l"``, ``"r"``) or corner.
-        ncols : int, optional
-            Number of legend columns.
+            Override legend labels aligned with ``handles``.
+        span : int or tuple of (int, int), optional
+            Zero-based grid row/column index or inclusive span along the legend's edge.
+        row : int or tuple of (int, int), optional
+            Zero-based grid row index or inclusive row span for the legend.
+        col : int or tuple of (int, int), optional
+            Zero-based grid column index or inclusive column span for the legend.
+        rows : int or tuple of (int, int), optional
+            Alias for ``row`` specifying the legend's grid row span.
+        cols : int or tuple of (int, int), optional
+            Alias for ``col`` specifying the legend's grid column span.
+        ax : Axes, int, sequence of (Axes or int), or AxesGrid, optional
+            Subplot(s) to align the outer legend with and collect auto entries from.
         title : str, optional
-            Optional legend header text.
-        labelcolor : color, sequence of colors, or str, optional
+            Optional header title displayed above the legend entries.
+        ncols : int, optional
+            Number of columns in the legend grid.
+        ncol : int, optional
+            Matplotlib-compatible alias for ``ncols``.
+        frame : bool, optional
+            Draw a background box and border around the legend.
+        frameon : bool, optional
+            Matplotlib-compatible alias for ``frame``.
+        fontsize : float, optional
+            Font size in points for legend labels.
+        axes_ids : sequence of int, optional
+            Explicit native axes IDs to collect labeled series entries from.
+        order : {'C', 'F'}, optional
+            Fill order for multi-column legends (row-major ``"C"`` or column-major ``"F"``).
+        center : bool, optional
+            Center incomplete final rows horizontally in multi-column legends.
+        alphabetize : bool, optional
+            Sort legend entries alphabetically by label text.
+        reverse : bool, optional
+            Reverse the order of legend entries.
+        facecolor : str or RGBA tuple, optional
+            Background fill color of the legend frame (hex/CSS string or RGBA tuple).
+        edgecolor : str or RGBA tuple, optional
+            Border stroke color of the legend frame (hex/CSS string or RGBA tuple).
+        frame_alpha : float, optional
+            Opacity in ``[0, 1]`` for the legend background frame.
+        framealpha : float, optional
+            Matplotlib-compatible alias for ``frame_alpha``.
+        fancybox : bool, optional
+            Use rounded corners on the legend frame when ``True``.
+        shadow : bool, optional
+            Draw a subtle drop shadow behind the legend box.
+        align : {'center', 'left', 'right', 'top', 'bottom'}, optional
+            Alignment of the outer legend along its edge.
+        columnspacing : float or str, optional
+            Horizontal spacing between legend columns in ems (numeric) or unit string.
+        pad : float or str, optional
+            Padding between the legend and adjacent axes in points or unit string.
+        bbox_to_anchor : tuple of 2 or 4 floats, optional
+            Explicit Matplotlib-style anchor point ``(x, y)`` or box ``(x, y, w, h)``.
+        queue : bool, default False
+            When ``True``, queue multiple legend calls targeting the same edge and
+            merge their entries before layout/export.
+        labelcolor : str, color, or sequence of color, optional
             Legend text color (Matplotlib semantics): a single color, one color per entry,
             or ``"linecolor"`` / ``"markerfacecolor"`` (``"mfc"``) /
             ``"markeredgecolor"`` (``"mec"``). Defaults to ``rc["legend.labelcolor"]``,
             then ``rc["text.color"]`` when modified.
+        **extra_kwargs : Any
+            Additional compatibility options such as ``label_color``.
 
         Returns
         -------
         Figure
-            This figure for chaining.
+            ``self`` for method chaining.
 
-        Example
-        -------
-        >>> fig, axs = plt.subplots(1, 2)
-        >>> axs[0].plot(x, y, label="Model"); fig.legend(loc="b", ncols=2)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 10.0, 120)
+        >>> fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.0, 3.0))
+        >>> axs[0].plot(t, np.exp(-0.2 * t), color="#2563eb", label="Model A")
+        >>> axs[1].plot(t, np.exp(-0.4 * t), color="#dc2626", label="Model B")
+        >>> fig.legend(loc="b", ncols=2, frameon=False)
+        >>> assert len(fig.to_svg()) > 0
         """
         from . import legends as _legends_mod
 
@@ -2496,9 +2672,16 @@ class _FigureGuidesMixin:
         return self
 
     def get_texts(self) -> list[Any]:
-        """Return live text proxies of the last figure legend's labels (display order).
+        """Return live text proxies of the last figure legend's labels in display order.
 
-        ``fig.legend(); fig.get_texts()[0].set_color("w")`` recolors that legend entry.
+        For example, ``fig.legend(); fig.get_texts()[0].set_color("w")`` recolors
+        that legend entry directly in the figure specification.
+
+        Returns
+        -------
+        list of LegendTextProxy
+            Ordered text proxies for each label in the most recently added figure legend
+            (empty list if no figure legend has been added).
         """
         from . import legends as _legends_mod
 
@@ -2508,31 +2691,100 @@ class _FigureGuidesMixin:
         return ref.texts() or []
 
     def get_legend(self) -> Any:
-        """Return a live Matplotlib-style proxy of the last figure legend, or ``None``."""
+        """Return a live Matplotlib-style proxy of the last figure legend, or ``None``.
+
+        Returns
+        -------
+        LegendProxy or None
+            Proxy exposing ``get_texts()`` and legend styling hooks, or ``None`` if
+            the figure has no figure-level legend yet.
+        """
         from . import legends as _legends_mod
 
         return _legends_mod._legend_proxy_for(self)
 
     def entrylegend(self, entries: Any, **kwargs: Any) -> Figure:
-        """Add a figure-level or spanning legend from explicit `LegendEntry` items."""
+        """Add a figure-level or spanning legend from explicit :class:`LegendEntry` items.
+
+        Parameters
+        ----------
+        entries : sequence of (LegendEntry or mapping)
+            Explicit legend entry specifications defining label, color, marker, line
+            style, hatch, or swatch geometry for each item.
+        **kwargs : Any
+            Placement and styling options forwarded to :meth:`Figure.legend`
+            (such as ``loc``, ``ncols``, ``title``, ``frameon``, ``span``).
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         from . import legends as _legends
 
         return _legends.entrylegend(self, entries, **kwargs)  # type: ignore[return-value]
 
     def catlegend(self, labels: Any, colors: Any = None, **kwargs: Any) -> Figure:
-        """Add a figure-level or spanning categorical swatch legend."""
+        """Add a figure-level or spanning categorical swatch legend.
+
+        Parameters
+        ----------
+        labels : sequence of str or mapping
+            Category label strings (or a ``dict[str, color]`` mapping labels directly
+            to fill/stroke colors).
+        colors : sequence of color, str, or Colormap, optional
+            Explicit per-category colors or colormap name sampled across ``labels``.
+        **kwargs : Any
+            Additional legend builder options (``kind``, ``loc``, ``ncols``, ``title``,
+            ``frameon``, ``handle_kw``) forwarded to :func:`plotato.legends.catlegend`.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         from . import legends as _legends
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
     def numlegend(self, values: Any = None, **kwargs: Any) -> Figure:
-        """Add a figure-level or spanning numeric-level legend."""
+        """Add a figure-level or spanning numeric-level legend.
+
+        Parameters
+        ----------
+        values : sequence of float, Mappable, or None, optional
+            Numeric levels to sample colors/markers for, or a :class:`Mappable` whose
+            scalar range and colormap are sampled automatically.
+        **kwargs : Any
+            Additional options (``n``, ``cmap``, ``fmt``, ``kind``, ``loc``, ``title``)
+            forwarded to :func:`plotato.legends.numlegend`.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         from . import legends as _legends
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
     def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Figure:
-        """Add a figure-level or spanning marker-size legend."""
+        """Add a figure-level or spanning marker-size legend.
+
+        Parameters
+        ----------
+        sizes : sequence of float or None, optional
+            Representative data or marker sizes to display in the legend (inferred
+            automatically from scatter series when omitted).
+        **kwargs : Any
+            Additional options (``color``, ``marker``, ``fmt``, ``loc``, ``title``)
+            forwarded to :func:`plotato.legends.sizelegend`.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         from . import legends as _legends
 
         return _legends.sizelegend(self, sizes, **kwargs)  # type: ignore[return-value]
@@ -2540,7 +2792,24 @@ class _FigureGuidesMixin:
     def geolegend(
         self, entries_or_labels: Any, colors: Any = None, **kwargs: Any
     ) -> Figure:
-        """Add a figure-level or spanning geographic / choropleth patch legend."""
+        """Add a figure-level or spanning geographic or choropleth patch legend.
+
+        Parameters
+        ----------
+        entries_or_labels : sequence of str, sequence of LegendEntry, or mapping
+            Region/class names, ``LegendEntry`` items, or ``{label: color}`` mapping
+            for choropleth or hatched geographic map classes.
+        colors : sequence of color or str, optional
+            Fill colors aligned with ``entries_or_labels`` when not embedded in entries.
+        **kwargs : Any
+            Additional options (``hatches``, ``loc``, ``ncols``, ``title``, ``frameon``)
+            forwarded to :func:`plotato.legends.geolegend`.
+
+        Returns
+        -------
+        Figure
+            ``self`` for method chaining.
+        """
         from . import legends as _legends
 
         return _legends.geolegend(self, entries_or_labels, colors=colors, **kwargs)  # type: ignore[return-value]

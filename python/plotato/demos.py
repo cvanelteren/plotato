@@ -687,7 +687,37 @@ def show_cmaps(
     N: int | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Display gradient strips for built-in, categorized, or specified colormaps."""
+    """Display gradient strips for built-in, categorized, or specified colormaps.
+
+    Parameters
+    ----------
+    *names : str or Colormap
+        Optional explicit colormap names or :class:`~plotato.Colormap` objects to display
+        instead of the full categorized gallery.
+    include : str or iterable of str, optional
+        Category aliases (such as ``"diverging"``, ``"crameri"``, ``"cmocean"``, ``"brewer"``)
+        or individual colormap names to include.
+    ignore : str or iterable of str, optional
+        Category names or colormap identifiers to exclude from the gallery.
+    include_all : bool, default False
+        Include reversed ``_r`` variants and alias duplicates alongside canonical colormaps.
+    N : int, optional
+        Quantize each strip into ``N`` discrete color levels instead of a continuous 256-step gradient.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (such as
+        ``ncols``, ``refwidth``, ``ref_aspect``, ``suptitle``, and ``dpi``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        The generated gallery figure and grid of colormap strip axes.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, axs = plt.show_cmaps("Viridis", "Plasma", "Cividis", N=16)
+    >>> assert len(axs) == 3 and len(fig.to_svg()) > 0
+    """
     if N is not None and int(N) < 1:
         raise ValueError(f"N must be >= 1, got {N}")
     n_disc = int(N) if N is not None else None
@@ -874,7 +904,32 @@ def show_cycles(
     ignore: str | Iterable[str] | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Display discrete color swatches for built-in (26), custom, or specified color cycles."""
+    """Display discrete color swatches for built-in, custom, or specified color cycles.
+
+    Parameters
+    ----------
+    *names : str or Cycle
+        Optional explicit cycle names or :class:`~plotato.Cycle` objects to inspect.
+    include : str or iterable of str, optional
+        Category names or cycle identifiers to retain when browsing built-in cycles.
+    ignore : str or iterable of str, optional
+        Category names or cycle identifiers to exclude from the gallery.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (such as
+        ``refwidth``, ``ref_aspect``, and ``suptitle``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        The generated gallery figure and grid of discrete color-swatch rows.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, axs = plt.show_cycles("okabe_ito", "nature_minimal")
+    >>> svg = fig.to_svg()
+    >>> assert len(axs) == 2 and "<svg" in svg
+    """
     include_terms = _normalize_filter_terms(include)
     ignore_terms = _normalize_filter_terms(ignore)
 
@@ -1042,7 +1097,37 @@ def show_colors(
     ignore: str | Iterable[str] | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Display named, Open Color, CSS4, base, or custom colors sorted by HCL hue & luminance."""
+    """Display named, Open Color, CSS4, base, or custom colors sorted by HCL hue and luminance.
+
+    Parameters
+    ----------
+    colors : Mapping or sequence of color, optional
+        Custom color mapping ``{name: color}`` or sequence of color specs to display
+        instead of built-in named color tables.
+    nhues : int, default 17
+        Number of HCL hue sorting bins (neutral grays plus ``nhues - 1`` hue sectors).
+    minsat : float, default 10.0
+        Minimum HCL chroma threshold below which colors are grouped into the neutral bin.
+    include : str or iterable of str, optional
+        Named color subsets to include (``"base"``, ``"opencolor"``, ``"css4"``, ``"custom"``).
+    ignore : str or iterable of str, optional
+        Named color subsets to omit from the gallery.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (such as
+        ``ncols``, ``refwidth``, ``ref_aspect``, ``title``, and ``suptitle``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        The generated color swatch gallery figure and axes grid.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> palette = {"Ocean": "#0072b2", "Amber": "#e69f00", "Teal": "#009e73", "Rose": "#cc79a7"}
+    >>> fig, axs = plt.show_colors(palette, ncols=4)
+    >>> assert len(axs) == 1 and len(fig.to_svg()) > 0
+    """
     include_terms = _normalize_filter_terms(include)
     ignore_terms = _normalize_filter_terms(ignore)
     ncols_kw = kwargs.pop("ncols", None)
@@ -1149,7 +1234,35 @@ def show_channels(
     maxsat: float = 500.0,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Plot Hue, Chroma, Luminance, HSLuv saturation, HPLuv saturation (and optional R/G/B) plus colorbar strip."""
+    """Plot perceptual Hue, Chroma, Luminance, saturation (and optional R/G/B) channels for colormaps.
+
+    Parameters
+    ----------
+    *cmaps : str or Colormap
+        One or more colormap names or :class:`~plotato.Colormap` objects to analyze.
+    N : int, default 256
+        Number of sample points evaluated uniformly across ``[0, 1]``.
+    rgb : bool, default False
+        Include additional Red, Green, and Blue sRGB channel diagnostic panels.
+    saturation : bool, default True
+        Include HSLuv and HPLuv perceptual saturation diagnostic panels.
+    maxsat : float, default 500.0
+        Upper y-axis cap applied to the Chroma and HPLuv saturation panels.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (such as
+        ``refwidth``, ``ref_aspect``, and ``suptitle``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        Diagnostic channel-analysis figure (with bottom colormap reference bars) and axes grid.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, axs = plt.show_channels("Viridis", "Cividis", N=64, saturation=False)
+    >>> assert len(axs) == 3 and len(fig.to_svg()) > 0
+    """
     if not cmaps:
         raise ValueError(
             "show_channels() requires at least one positional colormap argument"
@@ -1306,7 +1419,33 @@ def show_colorspaces(
     hue: float | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Visualize 2D cross-sections of HCL, HSL (HSLuv), and HPL (HPLuv) along `luminance`, `saturation`, or `hue`."""
+    """Visualize 2D cross-sections of HCL, HSL (HSLuv), and HPL (HPLuv) along ``luminance``, ``saturation``, or ``hue``.
+
+    Parameters
+    ----------
+    luminance : float, optional
+        Fixed perceptual luminance slice (percentage in ``[0, 100]`` or fraction in ``(0, 1)``;
+        defaults to ``50.0`` when none of ``luminance``, ``saturation``, or ``hue`` is given).
+    saturation : float, optional
+        Fixed saturation slice (percentage in ``[0, 100]`` or fraction in ``(0, 1)``) plotting
+        hue versus luminance.
+    hue : float, optional
+        Fixed hue angle in degrees ``[0, 360)`` plotting luminance versus saturation.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (such as
+        ``refwidth``, ``ref_aspect``, and ``suptitle``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        Three-panel colorspace cross-section figure (HCL, HSLuv, HPLuv) and its axes grid.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, axs = plt.show_colorspaces(luminance=65.0)
+    >>> assert len(axs) == 3 and len(fig.to_svg()) > 0
+    """
     provided = sum(v is not None for v in (luminance, saturation, hue))
     if provided > 1:
         raise ValueError("Specify at most one of luminance, saturation, or hue")
@@ -1529,7 +1668,30 @@ def show_fonts(
     family: str | None = None,
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
-    """Inspect installed system fonts (via `fc-list` or fallback) and showcase text & mathtext."""
+    """Inspect installed system fonts (via ``fc-list`` or fallback) and showcase text and mathtext.
+
+    Parameters
+    ----------
+    *fonts : str
+        Optional explicit font family names to preview.
+    family : {'sans', 'sans-serif', 'serif', 'monospace', 'mono', 'cursive', 'fantasy'}, optional
+        Generic font family filter used when no explicit font names are passed.
+    **kwargs : Any
+        Layout keyword arguments forwarded to :func:`~plotato.subplots` (plus optional
+        ``include`` filter, ``refwidth``, ``ref_aspect``, and ``title``).
+
+    Returns
+    -------
+    tuple of (Figure, AxesGrid)
+        Font and mathtext specimen figure and single-element axes grid.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> fig, axs = plt.show_fonts("DejaVu Sans", "DejaVu Serif")
+    >>> svg = fig.to_svg()
+    >>> assert len(axs) == 1 and "<svg" in svg
+    """
     installed = _discover_system_fonts()
     installed_low = {f.lower(): f for f in installed}
     include = kwargs.pop("include", None)

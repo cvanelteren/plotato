@@ -86,7 +86,25 @@ def _default_proj_aspect(proj_item: Any) -> float:
 
 
 class Proj:
-    """Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."""
+    """Projection specification helper accepted by :func:`subplots` and :meth:`Figure.subplot`.
+
+    Parameters
+    ----------
+    name : str or Proj
+        Projection name (such as ``"robinson"``, ``"mercator"``, ``"ortho"``,
+        ``"polar"``, ``"3d"``, ``"ternary"``) or an existing ``Proj`` instance to clone.
+    **kwargs : Any
+        Projection-specific parameters such as ``central_longitude``, ``lon_0``,
+        ``central_latitude``, ``lat_0``, or ``standard_parallels``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> proj = plt.Proj("robinson", central_longitude=15.0)
+    >>> fig, ax = plt.subplots(proj=proj)
+    >>> ax.format(coast=True, title="Robinson Projection")
+    >>> assert proj.to_dict()["name"] == "robinson"
+    """
 
     def __init__(self, name: str | Proj, **kwargs: Any) -> None:
         if isinstance(name, Proj):
@@ -101,6 +119,13 @@ class Proj:
             self.kwargs = dict(kwargs)
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize this projection specification to a plain dictionary.
+
+        Returns
+        -------
+        dict of str to Any
+            Dictionary containing ``"name"`` plus all configured projection parameters.
+        """
         return {"name": self.name, **self.kwargs}
 
     def __eq__(self, other: object) -> bool:
@@ -166,18 +191,22 @@ class AxesGrid:
 
     @property
     def shape(self) -> tuple[int, int]:
+        """Grid dimensions ``(nrows, ncols)``."""
         return (self._nrows, self._ncols)
 
     @property
     def flat(self) -> list[Axes]:
+        """Shallow list copy of all :class:`Axes` in row-major order."""
         return list(self._axes)
 
     @property
     def figure(self) -> Figure | None:
+        """Parent :class:`Figure` owning this axes grid, or ``None`` if detached."""
         return self._figure
 
     @property
     def gridspec(self) -> Any:
+        """Parent figure's :class:`GridSpec` (or a default ``GridSpec(nrows, ncols)``)."""
         if self._figure is not None:
             return self._figure.gridspec
         from .gridspec import GridSpec
@@ -185,7 +214,15 @@ class AxesGrid:
         return GridSpec(self._nrows, self._ncols)
 
     def insert(self, idx: int, ax: Axes) -> None:
-        """Insert an `Axes` into this grid at `idx`."""
+        """Insert an :class:`Axes` into this grid at flat index ``idx``.
+
+        Parameters
+        ----------
+        idx : int
+            Zero-based insertion index in the flat axes sequence.
+        ax : Axes
+            Axes instance to insert into the grid container.
+        """
         self._axes.insert(int(idx), ax)
         if self._figure is None and getattr(ax, "_figure", None) is not None:
             self._figure = ax._figure
@@ -363,10 +400,16 @@ class AxesGrid:
         AxesGrid
             This grid for method chaining.
 
-        Example
-        -------
-        >>> fig, axs = plt.subplots(1, 2)
-        >>> axs.format(xlabel="x", ylim=(0, 1), abc="a.")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
+        >>> fig, axs = plt.subplots(nrows=1, ncols=2, figsize=(7.0, 3.0))
+        >>> axs[0].plot(x, np.sin(x), color="#2563eb")
+        >>> axs[1].plot(x, np.cos(x), color="#0f766e")
+        >>> axs.format(xlabel="Phase ($\\theta$, rad)", ylim=(-1.2, 1.2), abc="a.")
+        >>> assert len(axs) == 2
         """
         kw = dict(kwargs)
         fig_keys = (
@@ -461,7 +504,13 @@ class AxesGrid:
         return self
 
     def twinx(self) -> AxesGrid:
-        """Broadcast `ax.twinx()` across all axes in this grid."""
+        """Broadcast ``ax.twinx()`` across all axes in this grid.
+
+        Returns
+        -------
+        AxesGrid
+            Grid of newly created right-hand twin y-axes aligned with each subplot.
+        """
         return AxesGrid(
             [ax.twinx() for ax in self._axes],
             self._nrows,
@@ -471,7 +520,13 @@ class AxesGrid:
         )
 
     def twiny(self) -> AxesGrid:
-        """Broadcast `ax.twiny()` across all axes in this grid."""
+        """Broadcast ``ax.twiny()`` across all axes in this grid.
+
+        Returns
+        -------
+        AxesGrid
+            Grid of newly created top-side twin x-axes aligned with each subplot.
+        """
         return AxesGrid(
             [ax.twiny() for ax in self._axes],
             self._nrows,
@@ -484,7 +539,22 @@ class AxesGrid:
     altx = twiny
 
     def dualx(self, *args: Any, **kwargs: Any) -> AxesGrid:
-        """Broadcast `ax.dualx(...)` across all axes in this grid."""
+        """Broadcast ``ax.dualx(*args, **kwargs)`` across all axes in this grid.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments forwarded to :meth:`Axes.dualx` (typically the
+            forward/inverse transform functions or scale specification).
+        **kwargs : Any
+            Keyword arguments forwarded to :meth:`Axes.dualx` (such as ``label`` or
+            formatting keywords).
+
+        Returns
+        -------
+        AxesGrid
+            Grid of secondary top x-axes created on each subplot.
+        """
         return AxesGrid(
             [ax.dualx(*args, **kwargs) for ax in self._axes],
             self._nrows,
@@ -494,7 +564,22 @@ class AxesGrid:
         )
 
     def dualy(self, *args: Any, **kwargs: Any) -> AxesGrid:
-        """Broadcast `ax.dualy(...)` across all axes in this grid."""
+        """Broadcast ``ax.dualy(*args, **kwargs)`` across all axes in this grid.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments forwarded to :meth:`Axes.dualy` (typically the
+            forward/inverse transform functions or scale specification).
+        **kwargs : Any
+            Keyword arguments forwarded to :meth:`Axes.dualy` (such as ``label`` or
+            formatting keywords).
+
+        Returns
+        -------
+        AxesGrid
+            Grid of secondary right y-axes created on each subplot.
+        """
         return AxesGrid(
             [ax.dualy(*args, **kwargs) for ax in self._axes],
             self._nrows,
@@ -504,7 +589,21 @@ class AxesGrid:
         )
 
     def panel(self, *args: Any, **kwargs: Any) -> AxesGrid:
-        """Broadcast `ax.panel(...)` across all axes in this grid."""
+        """Broadcast ``ax.panel(*args, **kwargs)`` across all axes in this grid.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments forwarded to :meth:`Axes.panel` (typically ``side``).
+        **kwargs : Any
+            Keyword arguments forwarded to :meth:`Axes.panel` (such as ``width``,
+            ``space``, ``share``).
+
+        Returns
+        -------
+        AxesGrid
+            Grid of attached side-panel axes created on each subplot.
+        """
         return AxesGrid(
             [ax.panel(*args, **kwargs) for ax in self._axes],
             self._nrows,
@@ -516,7 +615,21 @@ class AxesGrid:
     panel_axes = panel
 
     def inset(self, *args: Any, **kwargs: Any) -> AxesGrid:
-        """Broadcast `ax.inset(...)` across all axes in this grid."""
+        """Broadcast ``ax.inset(*args, **kwargs)`` across all axes in this grid.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments forwarded to :meth:`Axes.inset` (typically ``bounds``).
+        **kwargs : Any
+            Keyword arguments forwarded to :meth:`Axes.inset` (such as ``transform``,
+            ``zoom``, ``zoom_kw``).
+
+        Returns
+        -------
+        AxesGrid
+            Grid of inset axes created inside each subplot.
+        """
         return AxesGrid(
             [ax.inset(*args, **kwargs) for ax in self._axes],
             self._nrows,
@@ -528,7 +641,22 @@ class AxesGrid:
     inset_axes = inset
 
     def share_labels(self, *args: Any, axis: str = "both", **kwargs: Any) -> AxesGrid:
-        """No-op compatibility helper (Plotato's layout engine shares labels automatically)."""
+        """No-op compatibility helper (Plotato's layout engine shares labels automatically).
+
+        Parameters
+        ----------
+        *args : Any
+            Ignored positional compatibility arguments.
+        axis : {'x', 'y', 'both'}, default 'both'
+            Axis channel validated for compatibility (``'x'``, ``'y'``, or ``'both'``).
+        **kwargs : Any
+            Ignored keyword compatibility arguments.
+
+        Returns
+        -------
+        AxesGrid
+            ``self`` for method chaining.
+        """
         if str(axis).strip().lower() not in ("x", "y", "both"):
             raise ValueError(f"axis must be 'x', 'y', or 'both', got {axis!r}")
         return self
@@ -2371,40 +2499,218 @@ def subplots(
 
     Parameters
     ----------
-    nrows : int, 2D array, or GridSpec, default 1
-        Number of rows, a 2D integer/string mosaic array, or a ``GridSpec``.
+    nrows : int, 2D sequence, or GridSpec, default 1
+        Number of grid rows, a 2D integer/string mosaic array (e.g. ``[[1, 1], [2, 3]]``),
+        or a :class:`GridSpec` instance.
     ncols : int, default 1
-        Number of columns (ignored when ``nrows`` or ``array`` is a mosaic).
-    array : 2D sequence, optional
-        Explicit mosaic specification (e.g. ``[[1, 1], [2, 3]]``).
+        Number of grid columns (ignored when ``nrows`` or ``array`` is a mosaic or ``GridSpec``).
+    array : 2D sequence of (int or str), optional
+        Explicit mosaic specification where repeated positive integers or labels span
+        multiple grid cells and ``0`` / ``"."`` leaves an empty slot.
     squeeze : bool, default True
         When ``True``, a single subplot returns ``(fig, ax)``; when ``False``,
         always returns ``(fig, SubplotGrid)``.
-    refwidth, refaspect, figsize, journal : float, str, or tuple, optional
-        Sizing controls (e.g. ``refwidth=3.0``, ``journal="nat2"``).
-    share, sharex, sharey : bool, int (0..4), or str, optional
-        Axis sharing level across rows/columns.
-    span : bool, optional
-        Combine identical axis labels across panels. Defaults to
-        ``rc["subplots.span"]``, which is False.
-    spanx : bool, optional
-        Override spanning for x labels only.
-    spany : bool, optional
-        Override spanning for y labels only.
+    width_ratios : sequence of float, optional
+        Relative column widths of length ``ncols``.
+    wratios : sequence of float, optional
+        UltraPlot alias for ``width_ratios``.
+    height_ratios : sequence of float, optional
+        Relative row heights of length ``nrows``.
+    hratios : sequence of float, optional
+        UltraPlot alias for ``height_ratios``.
+    refwidth : float or str, optional
+        Target width of the reference subplot in inches or unit string (e.g. ``"8cm"``).
+    ref_width_in : float or str, optional
+        Snake-case alias for ``refwidth`` in inches.
+    axwidth : float or str, optional
+        UltraPlot alias for ``refwidth``.
+    refheight : float or str, optional
+        Target height of the reference subplot in inches or unit string.
+    axheight : float or str, optional
+        UltraPlot alias for ``refheight``.
+    refaspect : float, optional
+        Target width-to-height aspect ratio of the reference subplot.
+    ref_aspect : float, optional
+        Snake-case alias for ``refaspect``.
+    aspect : float, optional
+        Shorthand alias for ``refaspect`` (or figure aspect when ``journal`` is set).
+    refnum : int, optional
+        One-based index of the reference subplot used with ``refwidth`` / ``refheight``.
+    ref : int, optional
+        Shorthand alias for ``refnum``.
+    journal : str, optional
+        Publication journal width/typography preset (e.g. ``"nature"``, ``"nat1"``,
+        ``"nat2"``, ``"science"``, ``"pnas"``, ``"ieee"``, ``"aps"``, ``"cell"``).
+    columns : float, default 1.0
+        Column span multiplier (typically ``1``, ``1.5``, or ``2``) applied with ``journal``.
+    figwidth : float or str, optional
+        Explicit overall figure width in inches or unit string.
+    figheight : float or str, optional
+        Explicit overall figure height in inches or unit string.
+    wspace : float, str, or sequence, optional
+        Horizontal spacing between subplot columns (inches, unit string, or per-gap list).
+    hspace : float, str, or sequence, optional
+        Vertical spacing between subplot rows (inches, unit string, or per-gap list).
+    space : float or str, optional
+        Uniform spacing fallback applied to both ``wspace`` and ``hspace`` when unset.
+    left : float or str, optional
+        Left outer figure margin in inches or unit string.
+    right : float or str, optional
+        Right outer figure margin in inches or unit string.
+    top : float or str, optional
+        Top outer figure margin in inches or unit string.
+    bottom : float or str, optional
+        Bottom outer figure margin in inches or unit string.
+    leftlabels : sequence of str, optional
+        Row super-labels placed along the left side of the grid.
+    rightlabels : sequence of str, optional
+        Row super-labels placed along the right side of the grid.
+    toplabels : sequence of str, optional
+        Column super-labels placed across the top of the grid.
+    bottomlabels : sequence of str, optional
+        Column super-labels placed across the bottom of the grid.
+    collabels : sequence of str, optional
+        UltraPlot alias for ``toplabels`` placing column super-labels across the top edge.
+    rowlabels : sequence of str, optional
+        UltraPlot alias for ``leftlabels`` placing row super-labels along the left edge.
+    share : bool, int, or str, optional
+        Axis sharing level across rows and columns (``False``/``0`` through ``4``/``"all"``,
+        ``"labels"``, ``"limits"``, ``"auto"``, ``"row"``, ``"col"``).
+    sharex : bool, int, or str, optional
+        Horizontal axis sharing level overriding ``share``.
+    sharey : bool, int, or str, optional
+        Vertical axis sharing level overriding ``share``.
+    share_x : bool, int, or str, optional
+        Snake-case alias for ``sharex``.
+    share_y : bool, int, or str, optional
+        Snake-case alias for ``sharey``.
+    sharexlimits : bool, optional
+        Fine-grained toggle controlling whether x-axis limits are shared across columns.
+    sharexlabels : bool, optional
+        Fine-grained toggle controlling whether x-axis labels are shared across columns.
+    sharexticklabels : bool, optional
+        Fine-grained toggle controlling whether interior x-axis tick labels are hidden.
+    shareylimits : bool, optional
+        Fine-grained toggle controlling whether y-axis limits are shared across rows.
+    shareylabels : bool, optional
+        Fine-grained toggle controlling whether y-axis labels are shared across rows.
+    shareyticklabels : bool, optional
+        Fine-grained toggle controlling whether interior y-axis tick labels are hidden.
+    span : bool or int, optional
+        Combine identical x/y axis labels into centered spanning labels across the grid
+        (defaults to ``rc["subplots.span"]``, which is ``False``).
+    spanx : bool or int, optional
+        Override label spanning for x-axis labels only.
+    spany : bool or int, optional
+        Override label spanning for y-axis labels only.
+    span_x : bool or int, optional
+        Snake-case alias for ``spanx``.
+    span_y : bool or int, optional
+        Snake-case alias for ``spany``.
+    figsize : tuple of (float or str, float or str), optional
+        Explicit overall ``(width, height)`` in inches or unit strings.
+    size_in : tuple of (float or str, float or str), optional
+        Alias for ``figsize`` specifying ``(width, height)`` in inches.
+    dpi : float, optional
+        Default figure raster resolution in dots per inch.
+    theme : str, optional
+        Named Plotato theme (e.g. ``"default"``, ``"dark"``, ``"publication"``, ``"nature"``).
+    facecolor : str, tuple, or None, optional
+        Figure background color as CSS/hex string, RGBA tuple, or ``"none"``/``"transparent"``.
+    backend : BackendName or str, optional
+        Default rendering backend for this figure (``"auto"``, ``"wgpu"``, ``"cpu"``,
+        ``"svg"``, ``"pdf"``, ``"html"``, ``"typst"``).
     proj : str, Proj, dict, or sequence, optional
-        Projection(s) such as ``"polar"``, ``"3d"``, ``"ternary"``, ``"robinson"``, ``"ortho"``.
-    abc : bool or str, optional
-        Auto-label subplots (e.g. ``True``, ``"a."``, ``"(a)"``).
+        Subplot projection(s) such as ``"cartesian"``, ``"polar"``, ``"3d"``, ``"globe"``,
+        ``"ternary"``, ``"robinson"``, ``"mercator"``, ``"ortho"``, ``"lcc"``, or a
+        per-subplot sequence/mapping indexed by 1-based subplot number.
+    projection : str, Proj, dict, or sequence, optional
+        Matplotlib-compatible alias for ``proj``.
+    proj_kw : dict or sequence of dict, optional
+        Projection keyword arguments (such as ``central_longitude`` or ``lat_0``), either
+        applied to all subplots or mapped per subplot.
+    subplot_kw : dict, optional
+        Matplotlib-compatible dictionary of subplot creation keywords (e.g. ``projection``).
+    gridspec_kw : dict, optional
+        Matplotlib-compatible dictionary of grid geometry overrides (``width_ratios``,
+        ``height_ratios``, ``wspace``, ``hspace``, ``left``, ``right``, ``top``, ``bottom``).
+    subplotpars : Any, optional
+        Optional Matplotlib ``SubplotParams``-like object supplying ``left``, ``right``,
+        ``top``, ``bottom``, ``wspace``, and ``hspace`` attributes.
+    basemap : str or dict, optional
+        Optional slippy-tile basemap preset name (such as ``"osm"`` or ``"carto_positron"``)
+        or configuration mapping applied to geographic subplots.
+    elev : float, optional
+        Initial 3D camera elevation angle in degrees for ``"3d"`` / ``"globe"`` subplots.
+    azim : float, optional
+        Initial 3D camera azimuth angle in degrees for ``"3d"`` / ``"globe"`` subplots.
+    distance : float, optional
+        Initial 3D camera distance multiplier for ``"3d"`` / ``"globe"`` subplots.
+    fov : float, optional
+        Perspective camera vertical field of view in degrees for 3D subplots.
+    orthographic : bool, optional
+        When ``True``, use orthographic rather than perspective projection on 3D subplots.
+    suptitle : str, optional
+        Centered super-title displayed above the entire subplot grid.
+    figtitle : str, optional
+        UltraPlot alias for ``suptitle``.
+    suptitlesize : float or str, optional
+        Font size in points or named size for the figure suptitle.
+    abc : bool, int, or str, optional
+        Automatic subplot panel labeling format (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A"``).
+    abcloc : str, optional
+        Anchor corner or edge for automatic panel labels (e.g. ``"ul"``, ``"ur"``, ``"l"``).
+    abc_loc : str, optional
+        Snake-case alias for ``abcloc``.
+    align_row_titles : bool, default False
+        When ``True``, align panel titles horizontally across each grid row.
+    outerpad : float or str, optional
+        Outer padding around the entire grid in points or unit string.
+    innerpad : float or str, optional
+        Minimum padding between adjacent subplot bounding boxes in points or unit string.
+    panelpad : float or str, optional
+        Spacing between a host subplot and attached side panels/colorbars.
+    pad : float or str, optional
+        Shorthand alias for ``innerpad`` specifying minimum padding between adjacent subplots.
+    wequal : bool, optional
+        When ``True``, enforce equal column spacing across all vertical gaps.
+    hequal : bool, optional
+        When ``True``, enforce equal row spacing across all horizontal gaps.
+    tight : bool, optional
+        Enable or disable Plotato's automatic tight-layout spacing pass.
+    align : bool or int, optional
+        Align x and y axis labels across rows and columns.
+    alignx : bool or int, optional
+        Align x-axis labels along grid rows.
+    aligny : bool or int, optional
+        Align y-axis labels along grid columns.
+    includepanels : bool, optional
+        Include attached side panels when computing equal subplot grid sizing.
+    order : {'C', 'F'}, optional
+        Subplot numbering order: row-major ``"C"`` (default) or column-major ``"F"``.
+    text_mode : {'mathtext', 'typst', 'plain'}, optional
+        Text interpretation mode for titles, labels, and annotations on this figure.
+    typst_preamble : str, optional
+        Optional Typst preamble injected when exporting with ``text_mode="typst"``.
+    **kwargs : Any
+        Additional figure or axes formatting options forwarded to :meth:`Figure.format`.
 
     Returns
     -------
     tuple[Figure, Axes] or tuple[Figure, SubplotGrid]
         ``(fig, ax)`` for a single subplot when ``squeeze=True``, otherwise ``(fig, axs)``.
 
-    Example
-    -------
-    >>> fig, ax = plt.subplots()
-    >>> fig, axs = plt.subplots(1, 2, share=True, abc="a.")
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(42)
+    >>> t = np.linspace(0.0, 10.0, 160)
+    >>> fig, axs = plt.subplots(nrows=1, ncols=2, share=True, abc="a.", figsize=(7.0, 3.0))
+    >>> axs[0].plot(t, np.sin(t) + 0.1 * rng.normal(size=t.size), color="#2563eb")
+    >>> axs[1].plot(t, np.cos(t) + 0.1 * rng.normal(size=t.size), color="#dc2626")
+    >>> axs.format(xlabel="Time ($t$, s)", ylabel="Amplitude ($A$)")
+    >>> assert len(axs) == 2
     """
     from .gridspec import GridSpec
 
@@ -3123,30 +3429,163 @@ def figure(
     typst_preamble: str | None = None,
     **kwargs: Any,
 ) -> Figure:
-    """Create a standalone ``Figure`` storing UltraPlot layout defaults for later subplots.
+    """Create a standalone :class:`Figure` storing UltraPlot layout defaults for later subplots.
 
     Parameters
     ----------
-    figsize, refwidth, refaspect, journal : float, str, or tuple, optional
-        Figure or reference subplot sizing (e.g. ``refwidth=2.5``, ``journal="nat1"``).
+    figsize : tuple of (float or str, float or str), optional
+        Explicit overall figure ``(width, height)`` in inches or unit strings.
+    size_in : tuple of (float or str, float or str), optional
+        Alias for ``figsize`` specifying ``(width, height)`` in inches.
     dpi : float, optional
-        Default output resolution in dots per inch.
+        Default output raster resolution in dots per inch.
     theme : str, optional
         Named Plotato theme (e.g. ``"default"``, ``"dark"``, ``"nature"``).
-    backend : BackendName, optional
+    facecolor : str, tuple, or None, optional
+        Figure background color as CSS/hex string, RGBA tuple, or ``"none"``/``"transparent"``.
+    backend : BackendName or str, optional
         Default rendering backend for this figure.
-    share, span, abc : bool, int, or str, optional
-        Layout sharing, spanning labels, and panel label defaults passed to ``fig.subplots()``.
+    suptitle : str, optional
+        Centered figure super-title.
+    figtitle : str, optional
+        UltraPlot alias for ``suptitle``.
+    suptitlesize : float or str, optional
+        Font size in points or named size for the figure suptitle.
+    journal : str, optional
+        Publication journal sizing/typography preset (e.g. ``"nature"``, ``"nat1"``, ``"science"``).
+    columns : float, default 1.0
+        Column span multiplier used with ``journal``.
+    figwidth : float or str, optional
+        Explicit overall figure width in inches or unit string.
+    figheight : float or str, optional
+        Explicit overall figure height in inches or unit string.
+    refwidth : float or str, optional
+        Target reference subplot width in inches or unit string.
+    ref_width_in : float or str, optional
+        Snake-case alias for ``refwidth``.
+    axwidth : float or str, optional
+        UltraPlot alias for ``refwidth``.
+    refheight : float or str, optional
+        Target reference subplot height in inches or unit string.
+    axheight : float or str, optional
+        UltraPlot alias for ``refheight``.
+    refaspect : float, optional
+        Target width-to-height aspect ratio of the reference subplot.
+    ref_aspect : float, optional
+        Snake-case alias for ``refaspect``.
+    aspect : float, optional
+        Shorthand alias for ``refaspect``.
+    ref : int, optional
+        One-based reference subplot index (alias for ``refnum``).
+    refnum : int, optional
+        One-based reference subplot index applied to later :meth:`Figure.subplots` calls.
+    wratios : sequence of float, optional
+        Default relative column widths (UltraPlot alias for ``width_ratios``).
+    hratios : sequence of float, optional
+        Default relative row heights (UltraPlot alias for ``height_ratios``).
+    width_ratios : sequence of float, optional
+        Default relative column widths forwarded to :meth:`Figure.subplots`.
+    height_ratios : sequence of float, optional
+        Default relative row heights forwarded to :meth:`Figure.subplots`.
+    wspace : float, str, or sequence, optional
+        Default horizontal inter-subplot spacing.
+    hspace : float, str, or sequence, optional
+        Default vertical inter-subplot spacing in inches, unit string, or per-gap list.
+    space : float or str, optional
+        Uniform fallback spacing applied to both ``wspace`` and ``hspace``.
+    left : float or str, optional
+        Left outer margin override in inches or unit string.
+    right : float or str, optional
+        Right outer margin override in inches or unit string.
+    top : float or str, optional
+        Top outer margin override in inches or unit string.
+    bottom : float or str, optional
+        Bottom outer margin override in inches or unit string.
+    leftlabels : sequence of str, optional
+        Default row super-labels placed along the left side of the subplot grid.
+    rightlabels : sequence of str, optional
+        Default row super-labels placed along the right side of the subplot grid.
+    toplabels : sequence of str, optional
+        Default column super-labels placed across the top of the subplot grid.
+    bottomlabels : sequence of str, optional
+        Default column super-labels placed across the bottom of the subplot grid.
+    collabels : sequence of str, optional
+        UltraPlot alias for ``toplabels`` placing column super-labels across the top edge.
+    rowlabels : sequence of str, optional
+        UltraPlot alias for ``leftlabels`` placing row super-labels along the left edge.
+    share : bool, int, or str, optional
+        Default axis sharing level for subplots created on this figure.
+    sharex : bool, int, or str, optional
+        Default horizontal axis sharing level.
+    sharey : bool, int, or str, optional
+        Default vertical axis sharing level.
+    share_x : bool, int, or str, optional
+        Snake-case alias for ``sharex``.
+    share_y : bool, int, or str, optional
+        Snake-case alias for ``sharey``.
+    span : bool or int, optional
+        Default spanning-label setting for identical x/y labels across the grid.
+    spanx : bool or int, optional
+        Default spanning-label override for x-axis labels.
+    spany : bool or int, optional
+        Default spanning-label override for y-axis labels.
+    span_x : bool or int, optional
+        Snake-case alias for ``spanx``.
+    span_y : bool or int, optional
+        Snake-case alias for ``spany``.
+    align : bool or int, optional
+        Align axis labels along grid rows and columns.
+    alignx : bool or int, optional
+        Align x-axis labels along grid rows.
+    aligny : bool or int, optional
+        Align y-axis labels along grid columns.
+    includepanels : bool, optional
+        Include attached side panels when computing equal subplot sizing.
+    tight : bool, optional
+        Enable or disable automatic tight layout spacing.
+    outerpad : float or str, optional
+        Outer padding around the figure grid in points or unit string.
+    innerpad : float or str, optional
+        Minimum spacing between subplot bounding boxes in points or unit string.
+    panelpad : float or str, optional
+        Spacing between host subplots and attached side panels.
+    pad : float or str, optional
+        Shorthand alias for ``innerpad`` specifying minimum padding between adjacent subplots.
+    wequal : bool, optional
+        Enforce equal horizontal gaps across all columns.
+    hequal : bool, optional
+        Enforce equal vertical gaps across all rows.
+    abc : bool, int, or str, optional
+        Automatic subplot panel label format (e.g. ``True``, ``"a."``, ``"(a)"``).
+    abcloc : str, optional
+        Anchor corner or edge for automatic panel labels.
+    abc_loc : str, optional
+        Snake-case alias for ``abcloc``.
+    align_row_titles : bool, default False
+        Align subplot titles horizontally across each grid row.
+    text_mode : {'mathtext', 'typst', 'plain'}, optional
+        Text interpretation mode for all text rendered on this figure.
+    typst_preamble : str, optional
+        Optional Typst preamble emitted during Typst exports.
+    **kwargs : Any
+        Additional default keyword arguments saved for subsequent ``fig.subplots()`` calls.
 
     Returns
     -------
     Figure
         Configured figure ready for ``fig.subplots(...)`` or ``fig.add_subplot(...)``.
 
-    Example
-    -------
-    >>> fig = plt.figure(refwidth=2.8, share=True)
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 5.0, 100)
+    >>> fig = plt.figure(refwidth=2.8, share=True, abc="a.")
     >>> axs = fig.subplots(1, 2)
+    >>> axs[0].plot(x, np.exp(-0.5 * x), color="#2563eb")
+    >>> axs[1].plot(x, 1.0 - np.exp(-0.5 * x), color="#0f766e")
+    >>> axs.format(xlabel="Time ($t$, s)", ylabel="Fraction ($f$)")
+    >>> assert len(axs) == 2
     """
     eff_refnum = refnum if refnum is not None else ref
     eff_refwidth = refwidth if refwidth is not None else axwidth
@@ -3296,7 +3735,33 @@ def figure(
 
 
 def subplot(*args: Any, **kwargs: Any) -> Axes | tuple[Figure, Axes]:
-    """Create a figure/grid and return `(fig, ax)` when called with no positional args, or the requested `Axes` for `subplot(221)` / `subplot(2, 2, 1)`."""
+    """Create a figure/grid and return ``(fig, ax)`` or a specific 1-based subplot :class:`Axes`.
+
+    Parameters
+    ----------
+    *args : int
+        Either omitted (returns ``(fig, ax)`` for a 1x1 figure), a single 3-digit
+        Matplotlib shorthand integer such as ``221``, or three integers
+        ``(nrows, ncols, index)`` with 1-based ``index``.
+    **kwargs : Any
+        Additional figure and grid options forwarded directly to :func:`subplots`.
+
+    Returns
+    -------
+    Axes or tuple[Figure, Axes]
+        ``(fig, ax)`` when called with no positional arguments, otherwise the requested
+        1-based :class:`Axes` instance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 100)
+    >>> fig, ax = plt.subplot()
+    >>> ax.plot(x, np.sin(x), color="#2563eb")
+    >>> ax.format(xlabel="Angle ($\\theta$, rad)", ylabel="Response ($y$)")
+    >>> assert len(fig.axes) == 1
+    """
     if not args:
         fig, ax = subplots(nrows=1, ncols=1, **kwargs)
         assert isinstance(ax, Axes)
@@ -3577,11 +4042,11 @@ def journal_preset(
         ``abc_bold``, ``linewidth``, ``axes_linewidth``, ``tick_major_size``,
         ``tick_minor_size``, and ``marker_size``.
 
-    Example
-    -------
+    Examples
+    --------
+    >>> import plotato as plt
     >>> spec = plt.journal_preset("nature", columns=2)
-    >>> spec["width_mm"], spec["dpi"]
-    (183.0, 300.0)
+    >>> assert spec["width_mm"] == 183.0 and spec["dpi"] == 300.0
     """
     return dict(
         _journal_preset_info(
@@ -3604,24 +4069,36 @@ def adjust_text(
     Parameters
     ----------
     ax : Axes
-        Target subplot axes.
-    x, y : array-like of float
-        Anchor coordinates in data space.
+        Target subplot axes receiving the non-overlapping annotations.
+    x : array-like of float
+        1D sequence or NumPy array of horizontal anchor coordinates in data space
+        aligned with ``labels``.
+    y : array-like of float
+        1D sequence or NumPy array of vertical anchor coordinates in data space
+        aligned with ``labels``.
     labels : sequence of str
-        Label strings corresponding to each ``(x, y)`` point.
+        Label strings corresponding element-wise to each ``(x, y)`` data point.
     **kwargs : Any
-        Additional keyword arguments forwarded to :meth:`Axes.adjust_text`.
+        Additional collision-avoidance, font, and leader-line options forwarded to
+        :meth:`Axes.adjust_text`.
 
     Returns
     -------
     list[dict[str, Any]]
         Placed label metadata dictionaries returned by :meth:`Axes.adjust_text`.
 
-    Example
-    -------
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(19)
+    >>> x = rng.normal(0.0, 1.0, 12)
+    >>> y = 0.6 * x + rng.normal(0.0, 0.3, 12)
+    >>> names = [f"Gene-{i + 1}" for i in range(x.size)]
     >>> fig, ax = plt.subplots()
-    >>> ax.scatter(x, y)
-    >>> plt.adjust_text(ax, x, y, [f"P{i}" for i in range(len(x))])
+    >>> ax.scatter(x, y, s=24, color="#2563eb")
+    >>> placed = plt.adjust_text(ax, x, y, names)
+    >>> assert len(placed) == len(names)
     """
     if not isinstance(ax, Axes):
         raise TypeError(

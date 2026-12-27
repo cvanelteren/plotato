@@ -205,6 +205,24 @@ class ExternalSlotPayload:
         return ""
 
     def to_nested_svg(self, x_pt: float, y_pt: float, w_pt: float, h_pt: float) -> str:
+        """Emit a namespaced nested ``<svg>`` element positioned at the target slot box.
+
+        Parameters
+        ----------
+        x_pt : float
+            Left edge of the target slot in points.
+        y_pt : float
+            Top edge of the target slot in points.
+        w_pt : float
+            Target slot width in points.
+        h_pt : float
+            Target slot height in points.
+
+        Returns
+        -------
+        str
+            Self-contained nested ``<svg>`` markup fragment with collision-free IDs.
+        """
         raw = self._ensure_svg_raw()
         namespaced = _namespace_svg_ids(raw, f"ext_ax{self.axes_id}_")
         inner, viewbox, ns_str = _extract_svg_body_and_viewbox(namespaced)
@@ -223,6 +241,26 @@ class ExternalSlotPayload:
         target_w: int,
         target_h: int,
     ) -> Image.Image:
+        """Return a Pillow RGBA image of this external slot rendered or resized to target pixels.
+
+        Parameters
+        ----------
+        w_pt : float
+            Slot width in points.
+        h_pt : float
+            Slot height in points.
+        target_dpi : float
+            Desired output raster resolution in dots per inch.
+        target_w : int
+            Target pixel width of the composited slot.
+        target_h : int
+            Target pixel height of the composited slot.
+
+        Returns
+        -------
+        PIL.Image.Image
+            RGBA Pillow image ready for alpha compositing at ``(target_w, target_h)``.
+        """
         if self._cached_pil is not None and self._cached_pil_size == (
             target_w,
             target_h,
@@ -247,6 +285,13 @@ class ExternalSlotPayload:
         return pil
 
     def to_png_base64(self) -> str:
+        """Encode the captured RGBA slot buffer as an ASCII base64 PNG string.
+
+        Returns
+        -------
+        str
+            Base64-encoded PNG payload for JSON overlay injection.
+        """
         buf = io.BytesIO()
         Image.fromarray(self.rgba, mode="RGBA").save(
             buf, format="PNG", compress_level=1
@@ -290,7 +335,36 @@ def matplotlib_axes_context(
     alpha: float = 1.0,
     **mpl_axes_kwargs: Any,
 ) -> Iterator[Any]:
-    """Context manager yielding an external Matplotlib `Axes` sized to Plotato's solved box."""
+    """Context manager yielding an external Matplotlib ``Axes`` sized to Plotato's solved box.
+
+    Parameters
+    ----------
+    ax : Axes
+        Host Plotato :class:`Axes` slot receiving the composited Matplotlib output.
+    projection : str, Cartopy CRS, Astropy WCS, or None, optional
+        Optional Matplotlib ``add_axes`` projection argument.
+    dpi : float, optional
+        Rasterization DPI for the captured Agg buffer (defaults to parent figure DPI).
+    apply_theme : bool, default True
+        Synchronize Plotato theme fonts, stroke widths, and colors into Matplotlib ``rcParams``.
+    rect : tuple of 4 float, default (0.0, 0.0, 1.0, 1.0)
+        Normalized ``(left, bottom, width, height)`` placement inside the Matplotlib figure.
+    box : {'plot', 'outer'}, default 'plot'
+        Whether to align to the host axes' inner plot box or full outer cell box.
+    transparent : bool, default True
+        Render the Matplotlib canvas with a transparent background.
+    keep_frame : bool, default False
+        Keep Plotato's native frame/ticks visible underneath the Matplotlib composite.
+    alpha : float, default 1.0
+        Compositing opacity in ``[0, 1]`` for the embedded slot.
+    **mpl_axes_kwargs : Any
+        Additional keyword arguments forwarded to Matplotlib's ``fig.add_axes(...)``.
+
+    Yields
+    ------
+    matplotlib.axes.Axes
+        Live Matplotlib ``Axes`` whose drawing is captured and composited on context exit.
+    """
     mpl, MplFigure, FigureCanvasAgg = _import_matplotlib()
     box_mode = "outer" if str(box).strip().lower() == "outer" else "plot"
     _prepare_clean_slot(ax, keep_frame=keep_frame)
@@ -354,7 +428,31 @@ def embed_matplotlib(
     keep_frame: bool = False,
     alpha: float = 1.0,
 ) -> Any:
-    """Embed a Matplotlib `Figure`, `Axes`, or lazy builder `fn(mpl_fig)` into `ax`."""
+    """Embed a Matplotlib ``Figure``, ``Axes``, or lazy builder ``fn(mpl_fig)`` into ``ax``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Host Plotato :class:`Axes` slot receiving the embedded Matplotlib graphic.
+    source : matplotlib.figure.Figure, matplotlib.axes.Axes, or callable
+        Existing Matplotlib figure/axes or callable ``fn(mpl_fig)`` invoked to draw at
+        export size and DPI.
+    dpi : float, optional
+        Rasterization resolution in dots per inch (defaults to parent figure DPI).
+    box : {'plot', 'outer'}, default 'plot'
+        Target slot region (inner ``"plot"`` box or ``"outer"`` cell bounds).
+    transparent : bool, default True
+        Make the Matplotlib figure patch transparent during rendering.
+    keep_frame : bool, default False
+        Preserve Plotato's native axes frame and ticks underneath the composite.
+    alpha : float, default 1.0
+        Compositing opacity in ``[0, 1]`` for the embedded graphic.
+
+    Returns
+    -------
+    Axes
+        The host Plotato ``ax`` for method chaining.
+    """
     mpl, MplFigure, FigureCanvasAgg = _import_matplotlib()
     box_mode = "outer" if str(box).strip().lower() == "outer" else "plot"
     _prepare_clean_slot(ax, keep_frame=keep_frame)
@@ -462,7 +560,20 @@ def embed_matplotlib(
 
 
 def from_matplotlib(mpl_fig: Any, *, dpi: float | None = None) -> Any:
-    """Wrap an existing Matplotlib `Figure` inside a matching 1x1 Plotato `Figure`."""
+    """Wrap an existing Matplotlib ``Figure`` inside a matching 1x1 Plotato :class:`Figure`.
+
+    Parameters
+    ----------
+    mpl_fig : matplotlib.figure.Figure
+        Existing Matplotlib figure whose dimensions and rendering are preserved.
+    dpi : float, optional
+        Override raster DPI (defaults to ``mpl_fig.get_dpi()``).
+
+    Returns
+    -------
+    Figure
+        New 1x1 Plotato :class:`Figure` embedding ``mpl_fig`` across its full canvas.
+    """
     from .figure import subplots
 
     w_in, h_in = mpl_fig.get_size_inches()
@@ -479,7 +590,22 @@ def composite_svg(
     slots: dict[int, ExternalSlotPayload],
     layout_json_str: str,
 ) -> str:
-    """Inject external slot nested `<svg>` elements into Plotato's SVG output."""
+    """Inject external slot nested ``<svg>`` elements into Plotato's SVG output.
+
+    Parameters
+    ----------
+    base_svg : str
+        Base vector SVG string rendered by Plotato.
+    slots : dict of int to ExternalSlotPayload
+        Mapping of native axes IDs to captured external Matplotlib payloads.
+    layout_json_str : str
+        Solved figure layout JSON string used to position each slot in points.
+
+    Returns
+    -------
+    str
+        Composited SVG document string containing all nested external slots.
+    """
     if not slots:
         return base_svg
     layout = json.loads(layout_json_str)
@@ -570,7 +696,22 @@ def composite_html(
     slots: dict[int, ExternalSlotPayload],
     layout_json_str: str,
 ) -> str:
-    """Inject external slot nested `<svg>` elements into Plotato's interactive HTML output."""
+    """Inject external slot nested ``<svg>`` elements into Plotato's interactive HTML output.
+
+    Parameters
+    ----------
+    base_html : str
+        Interactive HTML document or embed fragment rendered by Plotato.
+    slots : dict of int to ExternalSlotPayload
+        Mapping of native axes IDs to captured external Matplotlib payloads.
+    layout_json_str : str
+        Solved figure layout JSON string used to position each slot in points.
+
+    Returns
+    -------
+    str
+        HTML string with nested external ``<svg>`` layers injected inside the figure SVG.
+    """
     if not slots:
         return base_html
     layout = json.loads(layout_json_str)
@@ -596,7 +737,24 @@ def composite_rgba(
     layout_json_str: str,
     dpi: float,
 ) -> np.ndarray:
-    """Fast C-accelerated Porter-Duff `over` composite of external slots onto Plotato's RGBA frame."""
+    """Porter-Duff ``over`` composite of external slots onto Plotato's RGBA raster frame.
+
+    Parameters
+    ----------
+    base_rgba : numpy.ndarray
+        Base ``(H, W, 4)`` ``uint8`` RGBA frame rendered by Plotato.
+    slots : dict of int to ExternalSlotPayload
+        Mapping of native axes IDs to captured external Matplotlib payloads.
+    layout_json_str : str
+        Solved figure layout JSON string used to map slot coordinates to pixels.
+    dpi : float
+        Target output raster resolution in dots per inch.
+
+    Returns
+    -------
+    numpy.ndarray
+        Composited ``(H, W, 4)`` ``uint8`` RGBA pixel buffer.
+    """
     if not slots:
         return base_rgba
     canvas = Image.fromarray(np.asarray(base_rgba, dtype=np.uint8), mode="RGBA")
@@ -626,8 +784,23 @@ def inject_external_overlays_into_json(
     spec_json: str,
     slots: dict[int, ExternalSlotPayload],
 ) -> str:
-    """Embed captured external RGBA slots as compact PNG overlays inside FigureSpec JSON
-    so the standalone native Rust `plotato-view` GPUI binary renders them directly on GPU."""
+    """Embed captured external RGBA slots as compact PNG overlays inside ``FigureSpec`` JSON.
+
+    Enables the standalone native Rust ``plotato-view`` GPUI window to render embedded
+    Matplotlib slots directly on GPU.
+
+    Parameters
+    ----------
+    spec_json : str
+        Serialized ``FigureSpec`` JSON string.
+    slots : dict of int to ExternalSlotPayload
+        Mapping of native axes IDs to captured external payloads.
+
+    Returns
+    -------
+    str
+        Updated ``FigureSpec`` JSON string with ``external_image`` fields injected.
+    """
     if not slots:
         return spec_json
     spec = json.loads(spec_json)
@@ -662,6 +835,18 @@ def inject_external_overlays_into_json(
 
 
 def encode_rgba_to_png(rgba: np.ndarray) -> bytes:
+    """Encode an ``(H, W, 4)`` ``uint8`` RGBA NumPy array into PNG bytes via Pillow.
+
+    Parameters
+    ----------
+    rgba : numpy.ndarray
+        RGBA pixel buffer of shape ``(height, width, 4)`` with dtype ``uint8``.
+
+    Returns
+    -------
+    bytes
+        PNG-encoded image bytes.
+    """
     buf = io.BytesIO()
     Image.fromarray(np.asarray(rgba, dtype=np.uint8), mode="RGBA").save(
         buf, format="PNG", compress_level=1
@@ -670,6 +855,20 @@ def encode_rgba_to_png(rgba: np.ndarray) -> bytes:
 
 
 def encode_rgba_to_pdf(rgba: np.ndarray, dpi: float) -> bytes:
+    """Encode an ``(H, W, 4)`` ``uint8`` RGBA NumPy array into single-page raster PDF bytes.
+
+    Parameters
+    ----------
+    rgba : numpy.ndarray
+        RGBA pixel buffer of shape ``(height, width, 4)`` with dtype ``uint8``.
+    dpi : float
+        Resolution in dots per inch used to compute PDF page dimensions.
+
+    Returns
+    -------
+    bytes
+        PDF document bytes.
+    """
     buf = io.BytesIO()
     Image.fromarray(np.asarray(rgba, dtype=np.uint8), mode="RGBA").convert("RGB").save(
         buf, format="PDF", resolution=float(dpi)

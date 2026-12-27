@@ -577,7 +577,21 @@ def _crs_to_parseable_str(crs: Any) -> str | None:
 
 
 def parse_builtin_crs(crs: Any) -> str | None:
-    """Resolve ``crs`` into a canonical built-in pure-Rust CRS string, or ``None`` if exotic."""
+    """Resolve ``crs`` into a canonical built-in pure-Rust CRS string, or ``None`` if exotic.
+
+    Parameters
+    ----------
+    crs : str, int, Mapping, or CRS-like
+        CRS specification such as an EPSG code/string (``"EPSG:32631"``, ``3857``),
+        PROJ4 string, WKT string, PROJJSON mapping, or ``pyproj.CRS``-like object.
+
+    Returns
+    -------
+    str or None
+        Canonical EPSG identifier supported natively by Plotato's pure-Rust CRS engine
+        (e.g. ``"EPSG:4326"``, ``"EPSG:3857"``, UTM, Polar Stereographic), or ``None``
+        when ``pyproj`` fallback is required.
+    """
     crs_str = _crs_to_parseable_str(crs)
     if not crs_str:
         return None
@@ -649,6 +663,22 @@ def reproject_coords_to_wgs84(
 
     Uses Plotato's pure-Rust CRS engine for built-in CRSs (UTM, Web Mercator, Polar
     Stereographic, WGS84) and falls back to ``pyproj`` when installed for exotic CRSs.
+
+    Parameters
+    ----------
+    xs : array-like of float
+        1D sequence or NumPy array of projected easting/x coordinates in source CRS units.
+    ys : array-like of float
+        1D sequence or NumPy array of projected northing/y coordinates matching ``xs``.
+    crs : str, int, Mapping, or CRS-like
+        Source coordinate reference system (EPSG string, WKT, PROJJSON, or ``pyproj.CRS``).
+    context : str, default 'Geospatial coordinates'
+        Human-readable label included in diagnostic error messages on invalid CRSs.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, numpy.ndarray)
+        Contiguous 1D float64 arrays ``(lon_deg, lat_deg)`` in WGS84 degrees.
     """
     x_arr = np.ascontiguousarray(np.asarray(xs, dtype=np.float64).ravel())
     y_arr = np.ascontiguousarray(np.asarray(ys, dtype=np.float64).ravel())
@@ -683,7 +713,22 @@ def reproject_coords_to_wgs84(
 def reproject_geojson_to_wgs84(
     fc: dict[str, Any], crs: Any, *, context: str = "Vector source"
 ) -> dict[str, Any]:
-    """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84."""
+    """Batch-reproject all vertices of a GeoJSON FeatureCollection from ``crs`` to WGS84.
+
+    Parameters
+    ----------
+    fc : dict of str to Any
+        GeoJSON ``FeatureCollection`` mapping with projected vertex coordinates.
+    crs : str, int, Mapping, or CRS-like
+        Source CRS of the input coordinates (no-op if ``None`` or already geographic).
+    context : str, default 'Vector source'
+        Human-readable label used in CRS validation error messages.
+
+    Returns
+    -------
+    dict of str to Any
+        New GeoJSON ``FeatureCollection`` with all geometry vertices in WGS84 ``(lon, lat)``.
+    """
     if crs is None or _is_geographic_crs(crs):
         return fc
 
@@ -786,7 +831,33 @@ def warp_raster_to_wgs84_pyproj(
     out_shape: tuple[int, int] | None = None,
     context: str = "Projected raster",
 ) -> tuple[np.ndarray, tuple[float, float, float, float]]:
-    """Warp a scalar (2D) or RGB/RGBA (3D) raster from an exotic projected CRS to WGS84 via ``pyproj``."""
+    """Warp a scalar (2D) or RGB/RGBA (3D) raster from an exotic projected CRS to WGS84 via ``pyproj``.
+
+    Parameters
+    ----------
+    arr : numpy.ndarray
+        2D scalar grid ``(H, W)`` or 3D RGB/RGBA image ``(H, W, 3|4)`` in source CRS space.
+    crs : str, Mapping, or CRS-like
+        Projected source coordinate reference system supported by ``pyproj``.
+    extent : tuple of 4 float, optional
+        Source raster bounding box ``(xmin, xmax, ymin, ymax)`` in projected units
+        (used when ``affine`` is omitted).
+    affine : sequence of 6 float, optional
+        GDAL-order 6-element affine geotransform ``[ox, pxx, rx, oy, ry, pxy]``.
+    interp : {'bilinear', 'nearest'}, default 'bilinear'
+        Resampling kernel used when sampling the source raster on the WGS84 grid.
+    nodata : float, optional
+        Sentinel scalar value treated as missing/transparent during resampling.
+    out_shape : tuple of (int, int), optional
+        Target output grid dimensions ``(rows, cols)`` clamped to ``[32, 1024]``.
+    context : str, default 'Projected raster'
+        Human-readable source label included in CRS error messages.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, tuple of 4 float)
+        Pair ``(warped_array, (lon_min, lon_max, lat_min, lat_max))`` in WGS84 degrees.
+    """
     fwd_to_wgs = _get_pyproj_transformer(crs, "EPSG:4326", context=context)
     inv_from_wgs = _get_pyproj_transformer("EPSG:4326", crs, context=context)
 
@@ -1041,12 +1112,21 @@ def detect_xarray_geo_metadata(
     Parameters
     ----------
     da : xarray.DataArray
-        Input 2D scalar or 3D RGB/RGBA DataArray.
+        Input 2D scalar or 3D RGB/RGBA DataArray with geographic or projected coordinates.
     orient : bool, default True
-        When True, flips rows/columns as needed so row 0 corresponds to ``lat_max``
+        When ``True``, flips rows/columns as needed so row 0 corresponds to ``lat_max``
         (north-up) and column 0 corresponds to ``lon_min`` (west-to-east). Pass
-        ``orient=False`` when explicit external ``lon``/``lat`` arrays will handle
-        orientation to avoid double-flipping.
+        ``orient=False`` when explicit external ``lon``/``lat`` arrays handle orientation.
+    orient_lon : bool, optional
+        Fine-grained override controlling west-to-east column orientation independently
+        of ``orient``.
+    orient_lat : bool, optional
+        Fine-grained override controlling north-to-south row orientation independently
+        of ``orient``.
+    crs : str, Mapping, or CRS-like, optional
+        Explicit source CRS overriding any CF ``grid_mapping`` or ``rioxarray`` metadata.
+    affine : sequence of 6 float, optional
+        Explicit GDAL-order affine geotransform overriding coordinate-derived bounds.
 
     Returns
     -------
@@ -1717,7 +1797,25 @@ def load_geotiff_rust(
     band: int | None = None,
     allow_projected: bool = False,
 ) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
-    """Load an uncompressed or Deflate-compressed GeoTIFF directly in pure Rust."""
+    """Load an uncompressed or Deflate-compressed GeoTIFF directly in pure Rust.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the GeoTIFF (``.tif`` / ``.tiff``) file on disk.
+    band : int, optional
+        1-based band index to extract from multi-band rasters (auto-selects single band
+        or RGB/RGBA composite when ``None``).
+    allow_projected : bool, default False
+        When ``True``, skip ``pyproj`` validation for exotic projected CRSs outside
+        Plotato's built-in pure-Rust CRS set.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, tuple of 4 float, dict)
+        Three-tuple ``(array, (xmin, xmax, ymin, ymax), metadata)`` with CRS, affine,
+        and nodata details.
+    """
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"GeoTIFF file not found: {p}")
@@ -1768,6 +1866,25 @@ def load_geotiff(
     Uses ``rasterio`` when available (and ``prefer_rasterio=True``), or Plotato's
     pure-Rust GeoTIFF reader (when ``prefer_rust=True`` or for Deflate/tiled TIFFs),
     or the pure-Python TIFF/GeoTIFF tag reader for uncompressed TIFFs.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the GeoTIFF file on disk.
+    band : int, optional
+        1-based raster band index to read (reads band 1 or RGB/RGBA automatically if ``None``).
+    prefer_rasterio : bool, default True
+        Use ``rasterio`` when installed before falling back to Plotato's built-in readers.
+    prefer_rust : bool, default False
+        Route directly to Plotato's zero-dependency pure-Rust GeoTIFF decoder.
+    allow_projected : bool, default False
+        When ``True``, allow returning rasters in exotic projected CRSs without requiring ``pyproj``.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, tuple of 4 float, dict)
+        Three-tuple ``(array, (xmin, xmax, ymin, ymax), metadata)`` containing the
+        oriented raster array, spatial extent, CRS, affine transform, and nodata value.
     """
     p = Path(path)
     if not p.exists():
@@ -1924,10 +2041,20 @@ def read_shapefile(
     dict
         GeoJSON ``FeatureCollection`` dictionary.
 
-    Example
-    -------
-    >>> fc = plt.read_shapefile("regions.shp")
-    >>> len(fc["features"])
+    Examples
+    --------
+    >>> import struct, tempfile
+    >>> from pathlib import Path
+    >>> import plotato as plt
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     shp = Path(tmpdir) / "stations.shp"
+    ...     rec = struct.pack("<Idd", 1, -122.42, 37.77)
+    ...     rec_hdr = struct.pack(">II", 1, len(rec) // 2)
+    ...     hdr = struct.pack(">7i", 9994, 0, 0, 0, 0, 0, (100 + len(rec_hdr) + len(rec)) // 2)
+    ...     hdr += struct.pack("<2i8d", 1000, 1, -122.42, 37.77, -122.42, 37.77, 0.0, 0.0, 0.0, 0.0)
+    ...     shp.write_bytes(hdr + rec_hdr + rec)
+    ...     fc = plt.read_shapefile(shp)
+    >>> assert len(fc["features"]) == 1 and fc["features"][0]["geometry"]["type"] == "Point"
     """
     from . import _plotato
 
@@ -2004,9 +2131,19 @@ def list_geopackage_layers(path: str | os.PathLike[str]) -> list[str]:
     list of str
         Feature layer names registered in ``gpkg_contents`` / ``gpkg_geometry_columns``.
 
-    Example
-    -------
-    >>> layers = plt.list_geopackage_layers("regions.gpkg")
+    Examples
+    --------
+    >>> import sqlite3, tempfile
+    >>> from pathlib import Path
+    >>> import plotato as plt
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     gpkg = Path(tmpdir) / "buoys.gpkg"
+    ...     con = sqlite3.connect(gpkg)
+    ...     con.execute("CREATE TABLE gpkg_contents (table_name TEXT PRIMARY KEY, data_type TEXT, identifier TEXT, description TEXT, last_change TEXT, min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)")
+    ...     con.execute("INSERT INTO gpkg_contents VALUES ('buoys', 'features', 'buoys', '', '', -125, 35, -120, 40, 4326)")
+    ...     con.commit(); con.close()
+    ...     layers = plt.list_geopackage_layers(gpkg)
+    >>> assert layers == ["buoys"]
     """
     from . import _plotato
 
@@ -2046,9 +2183,26 @@ def read_geopackage(
     dict
         GeoJSON ``FeatureCollection`` dictionary.
 
-    Example
-    -------
-    >>> fc = plt.read_geopackage("regions.gpkg", layer="provinces")
+    Examples
+    --------
+    >>> import sqlite3, struct, tempfile
+    >>> from pathlib import Path
+    >>> import plotato as plt
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     gpkg = Path(tmpdir) / "buoys.gpkg"
+    ...     con = sqlite3.connect(gpkg)
+    ...     con.execute("CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER PRIMARY KEY, organization TEXT, organization_coordsys_id INTEGER, definition TEXT)")
+    ...     con.execute("INSERT INTO gpkg_spatial_ref_sys VALUES ('WGS84', 4326, 'EPSG', 4326, 'GEOGCS[WGS84]')")
+    ...     con.execute("CREATE TABLE gpkg_contents (table_name TEXT PRIMARY KEY, data_type TEXT, identifier TEXT, description TEXT, last_change TEXT, min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)")
+    ...     con.execute("INSERT INTO gpkg_contents VALUES ('buoys', 'features', 'buoys', '', '', -125, 35, -120, 40, 4326)")
+    ...     con.execute("CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, geometry_type_name TEXT, srs_id INTEGER, z TINYINT, m TINYINT)")
+    ...     con.execute("INSERT INTO gpkg_geometry_columns VALUES ('buoys', 'geom', 'POINT', 4326, 0, 0)")
+    ...     con.execute("CREATE TABLE buoys (fid INTEGER PRIMARY KEY, site TEXT, geom BLOB)")
+    ...     gp_blob = b"GP" + bytes([0, 1]) + struct.pack("<i", 4326) + struct.pack("<BIdd", 1, 1, -122.42, 37.77)
+    ...     con.execute("INSERT INTO buoys VALUES (1, 'SF-01', ?)", (gp_blob,))
+    ...     con.commit(); con.close()
+    ...     fc = plt.read_geopackage(gpkg, layer="buoys")
+    >>> assert len(fc["features"]) == 1 and fc["features"][0]["properties"]["site"] == "SF-01"
     """
     from . import _plotato
 
@@ -2295,7 +2449,19 @@ def _parse_wkb_at(buf: memoryview, offset: int) -> tuple[dict[str, Any], int]:
 
 
 def parse_wkb(data: bytes | bytearray | memoryview) -> dict[str, Any]:
-    """Decode OGC/ISO/EWKB geometry bytes into a GeoJSON geometry dict in pure Python."""
+    """Decode OGC/ISO/EWKB geometry bytes into a GeoJSON geometry dict in pure Python.
+
+    Parameters
+    ----------
+    data : bytes, bytearray, or memoryview
+        Binary Well-Known Binary (WKB or PostGIS EWKB) geometry payload.
+
+    Returns
+    -------
+    dict of str to Any
+        Decoded GeoJSON geometry dictionary (``Point``, ``LineString``, ``Polygon``,
+        ``Multi*``, or ``GeometryCollection``).
+    """
     mv = memoryview(data)
     geom, end_offset = _parse_wkb_at(mv, 0)
     if end_offset > len(mv):
@@ -2336,9 +2502,19 @@ def read_geoparquet(
     dict
         GeoJSON ``FeatureCollection`` dictionary.
 
-    Example
-    -------
-    >>> fc = plt.read_geoparquet("regions.geoparquet")
+    Examples
+    --------
+    >>> import struct, tempfile
+    >>> from pathlib import Path
+    >>> import pyarrow as pa
+    >>> import pyarrow.parquet as pq
+    >>> import plotato as plt
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     gpq = Path(tmpdir) / "stations.geoparquet"
+    ...     wkb_pt = struct.pack("<BIdd", 1, 1, -122.42, 37.77)
+    ...     pq.write_table(pa.table({"site": ["SF-01"], "geometry": [wkb_pt]}), gpq)
+    ...     fc = plt.read_geoparquet(gpq)
+    >>> assert len(fc["features"]) == 1 and fc["features"][0]["properties"]["site"] == "SF-01"
     """
     p = Path(path)
     if not p.exists():
@@ -2471,7 +2647,24 @@ def load_topojson(
     allow_projected: bool = False,
     crs: Any = None,
 ) -> dict[str, Any]:
-    """Decode a TopoJSON file, string, or dict into a GeoJSON ``FeatureCollection`` in pure Rust."""
+    """Decode a TopoJSON file, string, or dict into a GeoJSON ``FeatureCollection`` in pure Rust.
+
+    Parameters
+    ----------
+    source : str, os.PathLike, or Mapping
+        Path to a ``.topojson`` file, raw TopoJSON text, or parsed TopoJSON dictionary.
+    object_name : str, optional
+        Specific named object inside ``objects`` to decode (decodes all objects when ``None``).
+    allow_projected : bool, default False
+        When ``True``, keep projected coordinates without transforming to WGS84.
+    crs : str, Mapping, or CRS-like, optional
+        Optional source CRS to reproject decoded vertices into WGS84 ``(lon, lat)``.
+
+    Returns
+    -------
+    dict of str to Any
+        Decoded GeoJSON ``FeatureCollection`` dictionary.
+    """
     from . import _plotato
 
     if isinstance(source, Mapping):
@@ -2495,7 +2688,13 @@ def load_topojson(
 
 
 def natural_earth_cache_dir() -> Path:
-    """Return the local cache directory for multi-resolution (50m/10m) Natural Earth datasets."""
+    """Return the local cache directory for multi-resolution (50m/10m) Natural Earth datasets.
+
+    Returns
+    -------
+    Path
+        Filesystem path to the active Natural Earth cache directory.
+    """
     from . import _plotato
 
     return Path(_plotato.default_natural_earth_cache_dir())
@@ -2508,7 +2707,24 @@ def store_natural_earth_cache(
     *,
     cache_dir: str | os.PathLike[str] | None = None,
 ) -> Path:
-    """Persist a GeoJSON or TopoJSON Natural Earth layer into the local cache directory."""
+    """Persist a GeoJSON or TopoJSON Natural Earth layer into the local cache directory.
+
+    Parameters
+    ----------
+    resolution : {'110m', '50m', '10m'}
+        Natural Earth scale tier for the cached dataset.
+    layer : {'countries', 'coastlines', 'land', 'borders', 'rivers', 'lakes'}
+        Natural Earth vector layer identifier.
+    payload : str or Mapping
+        GeoJSON or TopoJSON content string or dictionary to write to cache.
+    cache_dir : str or os.PathLike, optional
+        Override target cache directory (defaults to :func:`natural_earth_cache_dir`).
+
+    Returns
+    -------
+    Path
+        Path to the written cached file.
+    """
     from . import _plotato
 
     text = json.dumps(payload) if isinstance(payload, Mapping) else str(payload)
@@ -2548,6 +2764,25 @@ def load_natural_earth(
     When ``download=True`` and ``PLOTATO_OFFLINE`` is unset, attempts an on-demand
     download into the cache directory. If unavailable or offline, cleanly falls back
     to Plotato's bundled ``110m`` dataset without raising.
+
+    Parameters
+    ----------
+    layer : {'countries', 'coastlines', 'land', 'borders', 'rivers', 'lakes'}, default 'countries'
+        Natural Earth vector layer to load (also accepts aliases such as ``"coast"``).
+    resolution : {'110m', '50m', '10m'}, default '110m'
+        Map scale resolution (also accepts ``"low"``/``"medium"``/``"high"``).
+    cache_dir : str or os.PathLike, optional
+        Custom cache directory overriding :func:`natural_earth_cache_dir`.
+    download : bool, default False
+        When ``True`` and online, download missing ``50m``/``10m`` layers into cache.
+    timeout : float, default 15.0
+        Network timeout in seconds when ``download=True``.
+
+    Returns
+    -------
+    dict of str to Any
+        Metadata dictionary describing the resolved Natural Earth layer, feature count,
+        resolution, and whether the bundled ``110m`` fallback was used.
     """
     from . import _plotato
 
@@ -2650,17 +2885,28 @@ def load_geo_vector(
 ) -> dict[str, Any]:
     """Normalize any supported geospatial vector source into a WGS84 GeoJSON ``FeatureCollection``.
 
-    Accepts:
-    - Path or string to ``.geojson`` / ``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile),
-      ``.gpkg`` (OGC GeoPackage), or ``.parquet`` / ``.geoparquet`` (GeoParquet)
-    - Raw GeoJSON or TopoJSON string or dict
-    - Any Python object implementing ``__geo_interface__`` (e.g. ``geopandas.GeoDataFrame``,
-      ``shapely`` geometries)
-    - Iterable of GeoJSON features or ``__geo_interface__`` objects
+    Accepts paths to ``.geojson`` / ``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile),
+    ``.gpkg`` (OGC GeoPackage), or ``.parquet`` / ``.geoparquet`` (GeoParquet), raw
+    GeoJSON/TopoJSON strings or dicts, ``__geo_interface__`` objects (``GeoDataFrame``,
+    ``shapely``), or iterables of features. Automatically reprojects supported projected
+    CRSs to WGS84 in pure Rust, falling back to ``pyproj`` for exotic CRSs.
 
-    Automatically reprojects vertices from built-in projected CRSs (UTM, Web Mercator,
-    Polar Stereographic, LAEA, Albers, LCC, Transverse Mercator) to WGS84 in pure Rust,
-    and falls back to ``pyproj`` when installed for exotic CRSs.
+    Parameters
+    ----------
+    source : str, os.PathLike, Mapping, __geo_interface__, or Iterable
+        Vector geospatial file path, raw GeoJSON/TopoJSON text or dict, GeoDataFrame,
+        Shapely geometry, or iterable of vector features.
+    allow_projected : bool, default False
+        When ``True``, preserve native projected coordinates instead of transforming to WGS84.
+    crs : str, Mapping, or CRS-like, optional
+        Explicit source CRS overriding file or object CRS metadata.
+    layer : str, optional
+        Layer name selected when reading multi-layer OGC GeoPackage (``.gpkg``) files.
+
+    Returns
+    -------
+    dict of str to Any
+        Normalized GeoJSON ``FeatureCollection`` dictionary with WGS84 vertices.
     """
     fc: dict[str, Any]
     detected_crs: Any = crs
@@ -2732,8 +2978,25 @@ def load_geo_vector(
 def normalize_lon_180(lon: Any) -> Any:
     """Wrap longitude(s) in degrees from ``[0, 360]`` or arbitrary ranges into ``[-180, 180]``.
 
-    Accepts a Python float/int (returns ``float``) or any NumPy array-like (returns
-    ``np.ndarray`` of ``float64``).
+    Parameters
+    ----------
+    lon : float, int, or array-like of float
+        Scalar longitude or N-D NumPy array-like of longitudes in degrees.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Wrapped longitude(s) in ``[-180.0, 180.0]`` (scalar ``float`` for scalar input,
+        otherwise float64 ``ndarray`` matching the input shape).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lons_360 = np.array([0.0, 90.0, 180.0, 210.0, 350.0])
+    >>> wrapped = plt.normalize_lon_180(lons_360)
+    >>> assert np.all((wrapped >= -180.0) & (wrapped <= 180.0))
+    >>> assert np.isclose(wrapped[-1], -10.0)
     """
     from ._plotato import normalize_lon_180 as _rs_norm_lon_180
 
@@ -2835,15 +3098,38 @@ def add_cyclic(
 ) -> Any:
     """Append a cyclic longitude wrap point/column to close the ``0/360`` or ``+/-180`` seam.
 
-    Supports:
-    - NumPy arrays (1D, 2D, N-D): ``add_cyclic(z, lon)`` -> ``(z_cyc, lon_cyc)`` or
-      ``add_cyclic(z)`` -> ``z_cyc`` along ``axis`` (default ``-1``). Uses the native
-      pure-Rust ``add_cyclic_2d`` kernel for standard 2D grids with ``period == 360.0``.
-    - ``xarray.DataArray`` and ``xarray.Dataset``: automatically locates the longitude
-      dimension (or uses ``dim``), extends the data and longitude coordinate cyclically,
-      and preserves ``dims``, ``coords``, and ``attrs``.
-
     Idempotent when the longitude coordinate already spans ``>= period`` (within ``1e-6``).
+    Uses Plotato's pure-Rust ``add_cyclic_2d`` kernel for standard 2D grids with ``period=360.0``.
+
+    Parameters
+    ----------
+    data : numpy.ndarray, array-like, xarray.DataArray, or xarray.Dataset
+        1D, 2D, or N-D gridded array (or xarray object) to wrap cyclically along longitude.
+    coord : array-like of float, optional
+        1D coordinate vector matching ``data.shape[axis]`` (omit for xarray inputs).
+    axis : int, default -1
+        Array axis along which to append the wrapped column for NumPy inputs.
+    period : float, default 360.0
+        Cyclic coordinate period in coordinate units (360.0 degrees for longitude).
+    dim : str, optional
+        Explicit longitude dimension name for ``xarray.DataArray`` / ``xarray.Dataset``
+        inputs (auto-detected via CF metadata when omitted).
+
+    Returns
+    -------
+    ndarray, tuple[ndarray, ndarray], DataArray, or Dataset
+        Wrapped data array (or ``(data_cyc, coord_cyc)`` tuple when ``coord`` is given,
+        or wrapped xarray object preserving ``dims``, ``coords``, and ``attrs``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(0.0, 350.0, 36)
+    >>> lat = np.linspace(-80.0, 80.0, 17)
+    >>> grid = np.cos(np.deg2rad(lat))[:, None] * np.sin(np.deg2rad(lon))[None, :]
+    >>> grid_c, lon_c = plt.add_cyclic(grid, lon)
+    >>> assert grid_c.shape == (17, 37) and np.isclose(lon_c[-1], 360.0)
     """
     period_f = float(period)
     if not math.isfinite(period_f) or period_f <= 0.0:
@@ -2935,6 +3221,28 @@ def split_antimeridian_polygon(
 
     Powered by Plotato's pure-Rust Sutherland-Hodgman and spherical great-circle splitter.
     Handles ``[0, 360]`` coordinates, dateline-crossing polygons, and North/South polar caps.
+
+    Parameters
+    ----------
+    ring : sequence of (float, float)
+        Ordered ``(lon_deg, lat_deg)`` vertices defining a geographic polygon ring.
+    center_lon : float, default 0.0
+        Central meridian of the map projection in degrees (antimeridian seam lies at
+        ``center_lon +/- 180``).
+    geodesic : bool, default False
+        Use spherical great-circle interpolation along edges crossing the antimeridian.
+
+    Returns
+    -------
+    list of list of (float, float)
+        One or more closed ``(lon_deg, lat_deg)`` polygon rings split cleanly at the seam.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> pacific_box = [(170.0, -10.0), (-170.0, -10.0), (-170.0, 10.0), (170.0, 10.0), (170.0, -10.0)]
+    >>> parts = plt.split_antimeridian_polygon(pacific_box, center_lon=0.0)
+    >>> assert len(parts) >= 2
     """
     from ._plotato import split_antimeridian_polygon_rs
 
@@ -2952,7 +3260,28 @@ def split_antimeridian_polyline(
 ) -> list[list[tuple[float, float]]]:
     """Split a geographic ``(lon, lat)`` polyline at ``center_lon +/- 180`` without wrap streaks.
 
-    Powered by Plotato's pure-Rust antimeridian & spherical great-circle polyline splitter.
+    Powered by Plotato's pure-Rust antimeridian and spherical great-circle polyline splitter.
+
+    Parameters
+    ----------
+    pts : sequence of (float, float)
+        Ordered ``(lon_deg, lat_deg)`` vertices along a geographic track or contour line.
+    center_lon : float, default 0.0
+        Central meridian of the map projection in degrees.
+    geodesic : bool, default False
+        Interpolate seam crossings along spherical great-circle arcs when ``True``.
+
+    Returns
+    -------
+    list of list of (float, float)
+        List of continuous polyline segments broken cleanly at ``center_lon +/- 180``.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> flight = [(140.0, 35.0), (175.0, 42.0), (-165.0, 45.0), (-122.0, 37.5)]
+    >>> segments = plt.split_antimeridian_polyline(flight, center_lon=0.0, geodesic=True)
+    >>> assert len(segments) == 2
     """
     from ._plotato import split_antimeridian_polyline_rs
 

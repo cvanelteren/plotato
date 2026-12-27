@@ -12,6 +12,18 @@ Provides:
 - `cf_plot(da, ...)`: 1-line climate-scientist plotting helper that automatically
   wires geographic projections, cyclic `[0, 360]` wrapping, coastlines, colorbar
   labels with units, titles, diverging norms, and `cftime` axes (all overridable).
+
+Examples
+--------
+>>> import numpy as np
+>>> import xarray as xr
+>>> import plotato as plt
+>>> lon = np.linspace(-180.0, 170.0, 36)
+>>> lat = np.linspace(-80.0, 80.0, 17)
+>>> field = 2.0 * np.sin(np.deg2rad(lon))[None, :] * np.cos(np.deg2rad(lat))[:, None]
+>>> da = xr.DataArray(field, coords={"lat": lat, "lon": lon}, dims=("lat", "lon"), attrs={"long_name": "SST anomaly", "units": "K"})
+>>> fig, ax = plt.cf_plot(da, kind="pcolormesh", proj="robinson")
+>>> assert len(fig.to_svg()) > 0
 """
 
 from __future__ import annotations
@@ -133,7 +145,14 @@ def format_cf_label(obj: Any, *, fallback: str | None = None) -> str | None:
     Returns
     -------
     str or None
-        Formatted label such as `'Surface temperature (K)'`, or `None` if unavailable.
+        Formatted label such as ``'Surface temperature (K)'``, or ``None`` if unavailable.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> meta = {"long_name": "Sea surface temperature", "units": "K"}
+    >>> lbl = plt.format_cf_label(meta)
+    >>> assert lbl == "Sea surface temperature (K)"
     """
     attrs = getattr(obj, "attrs", None)
     if not isinstance(attrs, Mapping):
@@ -544,7 +563,94 @@ def _detect_diverging(
 
 @dataclass(frozen=True)
 class CFMetadata:
-    """Structured CF-Conventions metadata extracted from an `xarray.DataArray`."""
+    """Structured CF-Conventions metadata extracted from an ``xarray.DataArray``.
+
+    Parameters
+    ----------
+    lon_name : str, optional
+        Detected longitude coordinate name.
+    lat_name : str, optional
+        Detected latitude coordinate name.
+    time_name : str, optional
+        Detected time coordinate name.
+    vertical_name : str, optional
+        Detected vertical/pressure/depth coordinate name.
+    lon : numpy.ndarray, optional
+        Extracted 1D or 2D longitude coordinate array in degrees.
+    lat : numpy.ndarray, optional
+        Extracted 1D or 2D latitude coordinate array in degrees.
+    is_geo : bool, default False
+        ``True`` when both longitude and latitude coordinates were identified.
+    is_curvilinear : bool, default False
+        ``True`` when ``lon`` and ``lat`` are 2D curvilinear coordinate grids.
+    lon_convention : {'0_360', '-180_180', 'regional'} or None, optional
+        Detected longitude wrapping convention.
+    is_cyclic_lon : bool, default False
+        ``True`` when longitude spans the full global 360-degree circle.
+    needs_cyclic_wrap : bool, default False
+        ``True`` when appending a cyclic wrap column is needed to close the seam.
+    colorbar_label : str, optional
+        Formatted CF colorbar label ``"Long name (units)"``.
+    title : str, optional
+        Humanized plot title derived from ``long_name`` or ``standard_name``.
+    xlabel : str, optional
+        Formatted x-axis coordinate label with units.
+    ylabel : str, optional
+        Formatted y-axis coordinate label with units.
+    units : str, optional
+        Cleaned CF units string.
+    long_name : str, optional
+        Raw CF ``long_name`` attribute string.
+    standard_name : str, optional
+        Raw CF ``standard_name`` attribute string.
+    grid_mapping_name : str, optional
+        CF ``grid_mapping_name`` or coordinate variable key.
+    crs : Any, optional
+        Detected coordinate reference system specification (EPSG, WKT, PROJJSON, or CRS object).
+    epsg : int, optional
+        Resolved numeric EPSG code when detected.
+    projection_hint : str, optional
+        Recommended Plotato map projection name derived from CF ``grid_mapping`` or EPSG.
+    projection_kw : dict of str to Any, optional
+        Projection parameters (such as ``lon_0``, ``lat_0``, ``standard_parallels``).
+    is_diverging : bool, default False
+        ``True`` when the variable represents anomalies/differences or signed symmetric data.
+    recommended_cmap : str, default 'Viridis'
+        Recommended Plotato colormap name (e.g. ``"wada_terra"`` for diverging fields).
+    recommended_vmin : float, optional
+        Recommended symmetric lower color bound for diverging fields.
+    recommended_vmax : float, optional
+        Recommended symmetric upper color bound for diverging fields.
+    recommended_vcenter : float, optional
+        Recommended diverging center value (typically ``0.0``).
+    is_cftime : bool, default False
+        ``True`` when the time coordinate uses ``cftime`` non-standard calendars.
+    calendar : str, optional
+        Detected CF calendar string (e.g. ``"noleap"``, ``"360_day"``, ``"gregorian"``).
+    time_numeric : numpy.ndarray, optional
+        Fractional-year numeric axis coordinates converted from ``cftime`` values.
+    time_labels : tuple of str, optional
+        Formatted ISO-like date label strings corresponding to ``time_numeric``.
+    invert_y : bool, default False
+        ``True`` when the vertical coordinate increases downward (pressure or ocean depth).
+
+    Examples
+    --------
+    >>> import types
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(0.0, 350.0, 36)
+    >>> lat = np.linspace(-80.0, 80.0, 17)
+    >>> vals = np.cos(np.deg2rad(lat))[:, None] * np.sin(np.deg2rad(lon))[None, :]
+    >>> da = types.SimpleNamespace(
+    ...     values=vals, dims=("lat", "lon"), name="sst_anom",
+    ...     coords={"lat": types.SimpleNamespace(values=lat, attrs={"units": "degrees_north"}),
+    ...             "lon": types.SimpleNamespace(values=lon, attrs={"units": "degrees_east"})},
+    ...     attrs={"long_name": "Sea surface temperature anomaly", "units": "K"},
+    ... )
+    >>> meta = plt.extract_cf_metadata(da)
+    >>> assert isinstance(meta, plt.CFMetadata) and meta.is_geo and meta.is_diverging
+    """
 
     lon_name: str | None = None
     lat_name: str | None = None
@@ -581,7 +687,21 @@ class CFMetadata:
     invert_y: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-friendly dictionary summary of detected CF metadata."""
+        """Return a JSON-friendly dictionary summary of detected CF metadata.
+
+        Returns
+        -------
+        dict of str to Any
+            Plain dictionary containing scalar metadata fields, CRS summary, and
+            recommended colormap/projection hints.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> meta = plt.CFMetadata(lon_name="lon", lat_name="lat", is_geo=True, units="K")
+        >>> summary = meta.to_dict()
+        >>> assert summary["is_geo"] is True and summary["units"] == "K"
+        """
         return {
             "lon_name": self.lon_name,
             "lat_name": self.lat_name,
@@ -627,7 +747,7 @@ def extract_cf_metadata(da: Any, *, dataset: Any = None) -> CFMetadata:
     Parameters
     ----------
     da : xarray.DataArray or duck-typed DataArray
-        Input labeled data array.
+        Input CF-compliant labeled array exposing ``.values``, ``.dims``, ``.coords``, and ``.attrs``.
     dataset : xarray.Dataset or Mapping, optional
         Optional parent Dataset used to resolve external `grid_mapping` variables.
 
@@ -635,6 +755,23 @@ def extract_cf_metadata(da: Any, *, dataset: Any = None) -> CFMetadata:
     -------
     CFMetadata
         Extracted CF-Conventions metadata summary.
+
+    Examples
+    --------
+    >>> import types
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(-180.0, 180.0, 37)
+    >>> lat = np.linspace(-80.0, 80.0, 17)
+    >>> field = 285.0 + 12.0 * np.cos(np.deg2rad(lat))[:, None] * np.ones((1, lon.size))
+    >>> da = types.SimpleNamespace(
+    ...     values=field, dims=("lat", "lon"), name="tas",
+    ...     coords={"lat": types.SimpleNamespace(values=lat, attrs={"standard_name": "latitude", "units": "degrees_north"}),
+    ...             "lon": types.SimpleNamespace(values=lon, attrs={"standard_name": "longitude", "units": "degrees_east"})},
+    ...     attrs={"long_name": "Surface air temperature", "units": "K"},
+    ... )
+    >>> meta = plt.extract_cf_metadata(da)
+    >>> assert meta.is_geo and meta.colorbar_label == "Surface air temperature (K)"
     """
     if not _is_duck_xarray_dataarray(da):
         raise TypeError(
@@ -958,45 +1095,74 @@ def cf_plot(
     da : xarray.DataArray or duck-typed DataArray
         Input CF-compliant labeled array (1D time-series or 2D geo / Hovmoeller field).
     kind : {"contourf", "pcolormesh", "contour", "line"}, optional
-        Plot type. Defaults to `"contourf"` for 2D fields and `"line"` for 1D arrays.
+        Plot type. Defaults to ``"contourf"`` for 2D fields and ``"line"`` for 1D arrays.
     proj : str, optional
-        Geographic projection override (defaults to `"robin"` for global grids,
-        CF `grid_mapping` projection when specified, or `"plate_carree"` for regional grids).
+        Geographic projection override (defaults to ``"robin"`` for global grids,
+        CF ``grid_mapping`` projection when specified, or ``"plate_carree"`` for regional grids).
     proj_kw : Mapping, optional
-        Additional projection parameters merged over CF `grid_mapping` parameters.
+        Additional projection parameters merged over CF ``grid_mapping`` parameters.
     ax : Axes, optional
         Existing target axes. Creates a new figure/axes when omitted.
     dataset : xarray.Dataset or Mapping, optional
-        Optional parent Dataset for resolving external CF `grid_mapping` variables.
+        Optional parent Dataset for resolving external CF ``grid_mapping`` variables.
     coast : bool, optional
-        Draw Natural Earth coastlines on geographic fields (default `True`).
+        Draw Natural Earth coastlines on geographic fields (default ``True``).
     borders : bool, default False
         Draw country borders on geographic fields.
     grid : bool, optional
-        Show map graticules / panel gridlines.
+        Show map graticules or panel gridlines.
     labels : bool, optional
         Show geographic graticule labels.
     cyclic_wrap : bool, optional
-        Force or suppress `[0, 360]` cyclic longitude seam wrapping.
-    cmap, vmin, vmax, vcenter, norm, levels : Any, optional
-        Explicit colormap, bounds, normalization, and contour levels overriding CF defaults.
+        Force or suppress ``[0, 360]`` cyclic longitude seam wrapping.
+    cmap : str, Colormap, or sequence of color, optional
+        Colormap override replacing the CF-inferred sequential or diverging colormap.
+    vmin : float, optional
+        Explicit lower color normalization bound overriding the CF-inferred minimum.
+    vmax : float, optional
+        Explicit upper color normalization bound overriding the CF-inferred maximum.
+    vcenter : float, optional
+        Explicit diverging midpoint value for centered normalization.
+    norm : Norm or dict, optional
+        Explicit Plotato normalization object or spec dictionary overriding CF defaults.
+    levels : int or sequence of float, optional
+        Number of discrete contour levels or explicit level edges for contour plots.
     colorbar : bool or str, default True
-        Attach a colorbar (e.g. `True`, `"b"`, `"r"`, or `False` to disable).
+        Attach a colorbar (e.g. ``True``, ``"b"``, ``"r"``, or ``False`` to disable).
     colorbar_kw : Mapping, optional
-        Extra keyword arguments passed to `colorbar(...)`.
+        Extra keyword arguments passed to ``colorbar(...)``.
     title : str, optional
-        Explicit axes title (defaults to CF `long_name` / `standard_name`).
+        Explicit axes title (defaults to CF ``long_name`` / ``standard_name``).
     figsize : tuple of (float, float), optional
         Explicit figure size in inches when creating a new figure.
     refwidth : float, optional
         Reference panel width in inches when creating a new figure.
     autoformat : bool, default True
         Apply automatic CF labels, title, coastlines, and diverging defaults.
+    **kwargs : Any
+        Additional plotting options forwarded to the underlying ``Axes`` plot method.
 
     Returns
     -------
     tuple of (Figure, Axes)
         The figure and axes containing the rendered CF plot.
+
+    Examples
+    --------
+    >>> import types
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(-180.0, 170.0, 36)
+    >>> lat = np.linspace(-80.0, 80.0, 17)
+    >>> anom = 2.5 * np.sin(np.deg2rad(lon))[None, :] * np.cos(np.deg2rad(lat))[:, None]
+    >>> da = types.SimpleNamespace(
+    ...     values=anom, dims=("lat", "lon"), name="sst_anom",
+    ...     coords={"lat": types.SimpleNamespace(values=lat, attrs={"units": "degrees_north"}),
+    ...             "lon": types.SimpleNamespace(values=lon, attrs={"units": "degrees_east"})},
+    ...     attrs={"long_name": "SST anomaly", "units": "K"},
+    ... )
+    >>> fig, ax = plt.cf_plot(da, kind="pcolormesh", proj="robinson")
+    >>> assert len(fig.to_svg()) > 0
     """
     from .figure import subplots
 

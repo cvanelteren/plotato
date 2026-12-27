@@ -527,7 +527,29 @@ def plot(
     kind: str = "line",
     **kwargs: Any,
 ) -> Any:
-    """Main entry point invoked by ``pandas.DataFrame.plot`` and ``pandas.Series.plot``."""
+    """Main entry point invoked by ``pandas.DataFrame.plot`` and ``pandas.Series.plot``.
+
+    Configure with ``pandas.options.plotting.backend = "plotato"`` to route all
+    standard pandas plotting calls through Plotato's native Rust renderer.
+
+    Parameters
+    ----------
+    data : pandas.Series or pandas.DataFrame
+        Input pandas Series or DataFrame providing index and numeric column values.
+    kind : {'line', 'bar', 'barh', 'hist', 'box', 'kde', 'density', 'area', 'pie', 'scatter', 'hexbin'}, default 'line'
+        Pandas plot kind to render.
+    **kwargs : Any
+        Standard pandas plotting options (``x``, ``y``, ``ax``, ``figsize``, ``title``,
+        ``xlabel``, ``ylabel``, ``xlim``, ``ylim``, ``legend``, ``grid``, ``color``,
+        ``alpha``, ``stacked``, ``subplots``, ``layout``, ``sharex``, ``sharey``,
+        ``logx``, ``logy``, ``loglog``, ``xticks``, ``yticks``, ``rot``, ``colormap``,
+        ``bins``, ``gridsize``, ``s``, ``c``, ``label``).
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Single :class:`Axes` (or :class:`AxesGrid` when ``subplots=True``).
+    """
     kind_norm = str(kind).strip().lower()
     if kind_norm not in _VALID_KINDS:
         raise ValueError(
@@ -790,7 +812,40 @@ def hist_series(
     legend: bool = False,
     **kwargs: Any,
 ) -> Any:
-    """Pandas backend ``Series.hist`` implementation."""
+    """Pandas backend ``Series.hist`` implementation.
+
+    Parameters
+    ----------
+    data : pandas.Series
+        Numeric Series whose distribution is binned into a histogram.
+    by : str, Series, or array-like, optional
+        Optional grouping key partitioning ``data`` into per-group subplot panels.
+    ax : Axes, optional
+        Existing target :class:`Axes` (created automatically when omitted).
+    grid : bool, default True
+        Display background gridlines on the histogram axes.
+    xlabelsize : int, optional
+        Accepted for pandas ``Series.hist`` signature compatibility.
+    xrot : float, optional
+        Rotation angle in degrees for x-axis tick labels.
+    ylabelsize : int, optional
+        Accepted for pandas ``Series.hist`` signature compatibility.
+    yrot : float, optional
+        Accepted for pandas ``Series.hist`` signature compatibility.
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches.
+    bins : int or sequence of float, default 10
+        Number of histogram bins or explicit bin edge sequence.
+    legend : bool, default False
+        Show a legend on the histogram axes.
+    **kwargs : Any
+        Additional histogram styling options forwarded to :func:`plot`.
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Rendered histogram :class:`Axes` (or :class:`AxesGrid` when ``by`` is set).
+    """
     _ = (xlabelsize, ylabelsize, yrot)
     if by is not None and hasattr(data, "groupby"):
         grouped = list(data.groupby(by))
@@ -843,7 +898,48 @@ def hist_frame(
     legend: bool = False,
     **kwargs: Any,
 ) -> Any:
-    """Pandas backend ``DataFrame.hist`` implementation."""
+    """Pandas backend ``DataFrame.hist`` implementation.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Input DataFrame containing numeric columns to histogram.
+    column : str or sequence of str, optional
+        Specific column or subset of columns to plot (defaults to all numeric columns).
+    by : str or sequence, optional
+        Grouping column(s) splitting the DataFrame into per-group panels.
+    grid : bool, default True
+        Display background gridlines on each panel.
+    xlabelsize : int, optional
+        Accepted for pandas ``DataFrame.hist`` signature compatibility.
+    xrot : float, optional
+        Rotation angle in degrees for x-axis tick labels.
+    ylabelsize : int, optional
+        Accepted for pandas ``DataFrame.hist`` signature compatibility.
+    yrot : float, optional
+        Accepted for pandas ``DataFrame.hist`` signature compatibility.
+    ax : Axes, optional
+        Target :class:`Axes` when plotting a single column.
+    sharex : bool, default False
+        Share x-axis limits across histogram subplots.
+    sharey : bool, default False
+        Share y-axis limits across histogram subplots.
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches.
+    layout : tuple of (int, int), optional
+        Explicit ``(nrows, ncols)`` grid shape for multi-panel histograms.
+    bins : int or sequence of float, default 10
+        Number of histogram bins or explicit bin edges.
+    legend : bool, default False
+        Show a legend on each panel.
+    **kwargs : Any
+        Additional histogram styling options forwarded to :func:`plot`.
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Single :class:`Axes` (one column) or :class:`AxesGrid` (multiple panels).
+    """
     _ = (xlabelsize, ylabelsize, yrot)
     if by is not None and hasattr(data, "groupby"):
         grouped = list(data.groupby(by))
@@ -913,7 +1009,38 @@ def boxplot(
     return_type: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Pandas backend ``boxplot`` implementation."""
+    """Pandas backend ``boxplot`` implementation.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame or pandas.Series
+        Tabular data source containing numeric values to summarize with boxplots.
+    column : str or sequence of str, optional
+        Column name(s) to include in the boxplot (defaults to all numeric columns).
+    by : str or sequence, optional
+        Grouping column(s) splitting ``data`` into per-group boxplot panels.
+    ax : Axes, optional
+        Existing target :class:`Axes` for single-panel boxplots.
+    fontsize : float or str, optional
+        Accepted for pandas ``boxplot`` signature compatibility.
+    rot : float, default 0
+        Rotation angle in degrees for x-axis tick labels.
+    grid : bool, default True
+        Display background gridlines on the boxplot axes.
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches.
+    layout : tuple of (int, int), optional
+        Explicit ``(nrows, ncols)`` layout when ``by`` creates multiple subplots.
+    return_type : str, optional
+        Accepted for pandas ``boxplot`` signature compatibility.
+    **kwargs : Any
+        Additional styling options forwarded to :func:`plot`.
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Rendered boxplot :class:`Axes` (or :class:`AxesGrid` when ``by`` is set).
+    """
     _ = (fontsize, return_type)
     if by is not None and hasattr(data, "groupby"):
         grouped = data.groupby(by)
@@ -953,7 +1080,38 @@ def boxplot_frame(
     return_type: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Pandas backend ``DataFrame.boxplot`` implementation."""
+    """Pandas backend ``DataFrame.boxplot`` implementation.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Input DataFrame containing numeric columns to summarize as boxplots.
+    column : str or sequence of str, optional
+        Column name(s) to include in the boxplot.
+    by : str or sequence, optional
+        Grouping column(s) splitting ``data`` into per-group boxplot panels.
+    ax : Axes, optional
+        Existing target :class:`Axes` for single-panel boxplots.
+    fontsize : float or str, optional
+        Accepted for pandas ``DataFrame.boxplot`` signature compatibility.
+    rot : float, default 0
+        Rotation angle in degrees for x-axis tick labels.
+    grid : bool, default True
+        Display background gridlines on the boxplot axes.
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches.
+    layout : tuple of (int, int), optional
+        Explicit ``(nrows, ncols)`` grid dimensions when ``by`` is set.
+    return_type : str, optional
+        Accepted for pandas signature compatibility.
+    **kwargs : Any
+        Additional styling options forwarded to :func:`boxplot`.
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Rendered boxplot :class:`Axes` (or :class:`AxesGrid` when ``by`` is set).
+    """
     return boxplot(
         data,
         column=column,
@@ -983,7 +1141,41 @@ def boxplot_frame_groupby(
     sharey: bool = True,
     **kwargs: Any,
 ) -> Any:
-    """Pandas backend ``DataFrameGroupBy.boxplot`` implementation."""
+    """Pandas backend ``DataFrameGroupBy.boxplot`` implementation.
+
+    Parameters
+    ----------
+    grouped : pandas.core.groupby.DataFrameGroupBy
+        Grouped DataFrame yielding ``(group_key, group_df)`` pairs.
+    subplots : bool, default True
+        When ``True``, draw one subplot per group; when ``False``, combine all groups
+        onto a single axes.
+    column : str or sequence of str, optional
+        Column name(s) to plot from each group DataFrame.
+    fontsize : float or str, optional
+        Accepted for pandas signature compatibility.
+    rot : float, default 0
+        Rotation angle in degrees for x-axis tick labels.
+    grid : bool, default True
+        Display background gridlines on the boxplot axes.
+    ax : Axes, optional
+        Existing target :class:`Axes` when ``subplots=False``.
+    figsize : tuple of (float, float), optional
+        Explicit figure ``(width, height)`` in inches.
+    layout : tuple of (int, int), optional
+        Explicit ``(nrows, ncols)`` grid dimensions when ``subplots=True``.
+    sharex : bool, default False
+        Share x-axis limits across group panels.
+    sharey : bool, default True
+        Share y-axis limits across group panels.
+    **kwargs : Any
+        Additional boxplot styling options forwarded to :func:`plot`.
+
+    Returns
+    -------
+    Axes or AxesGrid
+        Rendered :class:`AxesGrid` (when ``subplots=True``) or single :class:`Axes`.
+    """
     _ = fontsize
     groups = list(grouped)
     if not groups:

@@ -161,7 +161,21 @@ _BANNED_AST_ATTRS: frozenset[str] = frozenset(
 
 
 class CodeModeExecError(RuntimeError):
-    """Execution error raised by ``plotato_exec`` with captured worker diagnostics."""
+    """Execution error raised by ``plotato_exec`` with captured worker diagnostics.
+
+    Parameters
+    ----------
+    message : str
+        Primary error message summarizing the failed code or spec execution.
+    error_type : str, default 'RuntimeError'
+        Original exception class name reported by the worker subprocess.
+    stdout : str, default ''
+        Captured standard output produced before the error occurred.
+    stderr : str, default ''
+        Captured standard error produced before the error occurred.
+    traceback_text : str, default ''
+        Formatted Python traceback string captured from the isolated worker.
+    """
 
     def __init__(
         self,
@@ -867,6 +881,18 @@ def plotato_schema(
         includes parsed parameter lists and extended docstrings.
     limit : int, default 25
         Maximum number of symbols to return (clamped to ``1..100``).
+
+    Returns
+    -------
+    dict of str to Any
+        Compact JSON-serializable schema dictionary containing topic summaries,
+        matching symbols, signatures, and optional ``rc``/colormap/projection hints.
+
+    Examples
+    --------
+    >>> from plotato.codemode import plotato_schema
+    >>> catalog = plotato_schema()
+    >>> assert catalog["package"] == "plotato" and len(catalog["topics"]) > 0
     """
     topic_str = _require_str_or_none(topic, "topic")
     query_str = _require_str_or_none(query, "query")
@@ -1690,6 +1716,23 @@ def plotato_inspect(
         Optional target journal name (e.g. ``"nature"``, ``"science"``, ``"pnas"``,
         ``"cell"``, ``"ieee"``, ``"aps"``, ``"elsevier"``, ``"agu"``) for width
         and minimum font size validation via :meth:`Figure.check`.
+
+    Returns
+    -------
+    dict of str to Any
+        Structured layout inspection report containing ``ok``, ``status``, ``figure``,
+        ``axes``, ``warnings``, ``summary``, and optional ``check`` QA details.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.codemode import plotato_inspect
+    >>> x = np.linspace(0.0, 6.0, 40)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.sin(x))
+    >>> info = plotato_inspect(fig)
+    >>> assert info["figure"]["axes_count"] == 1
     """
     chk = _require_bool(check_overlaps, "check_overlaps")
     cvd_flag = _require_bool(cvd, "cvd")
@@ -2201,6 +2244,24 @@ def plotato_exec(
         If set, restricts ``output_path`` writes to files inside this directory.
     allow_file_write : bool, default True
         When False, rejects any ``output_path`` argument.
+
+    Returns
+    -------
+    dict of str to Any
+        Execution result containing ``output_format``, encoded payload (``data_base64``
+        or text), output dimensions, optional ``output_path``, and optional ``inspect``
+        and ``spec_json`` diagnostics.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> from plotato.codemode import plotato_exec
+    >>> x = np.linspace(0.0, 5.0, 30)
+    >>> fig, ax = plt.subplots()
+    >>> ax.plot(x, np.cos(x))
+    >>> res = plotato_exec(spec=fig.to_json(), output_format="svg")
+    >>> assert "<svg" in res["text"]
     """
     result, _ = _execute_plot(
         code=code,
@@ -2361,6 +2422,19 @@ class CodeModeServer:
     Maintains a bounded LRU cache of recently rendered ``FigureSpec`` + solved
     layout pairs so agents can inspect figures by ``figure_id`` instantly
     without resending full JSON specs.
+
+    Parameters
+    ----------
+    allowed_output_dir : str or os.PathLike, optional
+        Optional directory confining ``output_path`` file writes from ``plotato_exec``.
+    allow_file_write : bool, default True
+        Allow writing rendered artifacts to disk when ``output_path`` is supplied.
+    allow_unsafe : bool, default False
+        Disable AST and builtin restrictions in ``plotato_exec`` subprocess execution.
+    default_timeout_s : float, default 15.0
+        Default hard subprocess wall-clock timeout in seconds (must lie in ``[0.1, 300.0]``).
+    max_cached_figures : int, default 16
+        Maximum number of rendered figures kept in the LRU cache for ``figure_id`` inspection.
     """
 
     def __init__(
@@ -2393,6 +2467,14 @@ class CodeModeServer:
         self._next_id = 1
 
     def list_tools(self) -> list[dict[str, Any]]:
+        """Return deep copies of the registered MCP tool definitions with live server defaults.
+
+        Returns
+        -------
+        list of dict
+            List of MCP tool specification dictionaries for ``plotato_schema``,
+            ``plotato_exec``, and ``plotato_inspect``.
+        """
         tools = [copy.deepcopy(t) for t in MCP_TOOLS]
         for tool in tools:
             if tool["name"] == "plotato_exec":
@@ -2411,6 +2493,18 @@ class CodeModeServer:
         return fig_id
 
     def get_cached_spec(self, figure_id: str) -> str:
+        """Retrieve the compact serialized ``FigureSpec`` JSON for a cached ``figure_id``.
+
+        Parameters
+        ----------
+        figure_id : str
+            Identifier returned by an earlier ``plotato_exec`` call on this server.
+
+        Returns
+        -------
+        str
+            Compact JSON string representing the cached ``FigureSpec`` document.
+        """
         cached = self._get_cached_figure(figure_id)
         return json.dumps(cached.spec_doc, separators=(",", ":"))
 
@@ -2423,6 +2517,20 @@ class CodeModeServer:
     def call_tool(
         self, name: str, arguments: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        """Dispatch a single Plotato Code Mode tool call by name.
+
+        Parameters
+        ----------
+        name : {'plotato_schema', 'plotato_exec', 'plotato_inspect'}
+            Registered MCP tool name to execute.
+        arguments : dict of str to Any, optional
+            JSON object of keyword arguments validated against the tool's input schema.
+
+        Returns
+        -------
+        dict of str to Any
+            Structured JSON-serializable tool output dictionary.
+        """
         args = arguments if arguments is not None else {}
         if not isinstance(args, dict):
             raise TypeError("Tool arguments must be a JSON object.")
@@ -2555,7 +2663,20 @@ class CodeModeServer:
         raise _UnknownToolError(f"Unknown tool: {name!r}")
 
     def handle_request(self, request: Any) -> dict[str, Any] | None:
-        """Process a single JSON-RPC 2.0 request dict and return a response dict (or None for notifications)."""
+        """Process a single JSON-RPC 2.0 request dict and return a response dict (or ``None`` for notifications).
+
+        Parameters
+        ----------
+        request : dict or Any
+            Decoded JSON-RPC 2.0 request object containing ``jsonrpc``, ``method``,
+            optional ``id``, and optional ``params`` mapping.
+
+        Returns
+        -------
+        dict of str to Any or None
+            JSON-RPC 2.0 response dictionary (result or structured error), or ``None``
+            when ``request`` is a valid notification without an ``id``.
+        """
         if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
             return {
                 "jsonrpc": "2.0",
@@ -2720,7 +2841,20 @@ class CodeModeServer:
     def handle_payload(
         self, payload: Any
     ) -> dict[str, Any] | list[dict[str, Any]] | None:
-        """Handle a decoded JSON-RPC message or batch (per negotiated MCP version)."""
+        """Handle a decoded JSON-RPC message or batch (per negotiated MCP version).
+
+        Parameters
+        ----------
+        payload : dict, list of dict, or Any
+            Decoded JSON-RPC 2.0 single request object or batch array parsed from a
+            client message frame.
+
+        Returns
+        -------
+        dict, list of dict, or None
+            Single JSON-RPC response, list of batch responses (for protocol versions
+            permitting batching), or ``None`` if only notifications were received.
+        """
         if isinstance(payload, list):
             if self.protocol_version == "2025-06-18" or len(payload) == 0:
                 return {
@@ -2746,7 +2880,22 @@ def serve_mcp(
     *,
     server: CodeModeServer | None = None,
 ) -> int:
-    """Run the Plotato Code Mode MCP server over newline-delimited JSON-RPC stdio."""
+    """Run the Plotato Code Mode MCP server over newline-delimited JSON-RPC stdio.
+
+    Parameters
+    ----------
+    stdin : TextIO, optional
+        Input text stream supplying newline-delimited JSON-RPC messages (defaults to ``sys.stdin``).
+    stdout : TextIO, optional
+        Output text stream receiving newline-delimited JSON-RPC responses (defaults to ``sys.stdout``).
+    server : CodeModeServer, optional
+        Pre-configured :class:`CodeModeServer` instance (creates a default server when ``None``).
+
+    Returns
+    -------
+    int
+        Process exit status code (``0`` on clean EOF).
+    """
     in_stream = stdin if stdin is not None else sys.stdin
     out_stream = stdout if stdout is not None else sys.stdout
     srv = server if server is not None else CodeModeServer()
@@ -2772,7 +2921,18 @@ def serve_mcp(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point for ``python -m plotato.codemode`` and ``plotato-mcp``."""
+    """CLI entry point for ``python -m plotato.codemode`` and ``plotato-mcp``.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        Command-line argument vector overriding ``sys.argv[1:]`` when supplied.
+
+    Returns
+    -------
+    int
+        Process exit status code returned by :func:`serve_mcp`.
+    """
     parser = argparse.ArgumentParser(
         prog="plotato-mcp",
         description="Plotato Code Mode MCP server (3 tools: schema, exec, inspect) over stdio.",

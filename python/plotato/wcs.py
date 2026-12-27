@@ -97,6 +97,7 @@ class WcsTransform:
 
     @property
     def frame_arg(self) -> str | None:
+        """Canonical uppercase WCS coordinate frame passed to native Rust transforms, or ``None``."""
         low = self.frame.lower()
         if low in ("", "world"):
             return getattr(self._axes, "_wcs_frame", None)
@@ -105,7 +106,21 @@ class WcsTransform:
     def world_to_pixel(
         self, lon: Any, lat: Any = None
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Batch-transform world `(lon, lat)` degrees (or a `SkyCoord`) into pixel `(px, py)`."""
+        """Batch-transform world ``(lon, lat)`` degrees (or a ``SkyCoord``) into pixel ``(px, py)``.
+
+        Parameters
+        ----------
+        lon : float, array-like, Quantity, or SkyCoord
+            World longitude/RA values in degrees (or Astropy ``Quantity``), or a duck-typed
+            Astropy ``SkyCoord`` supplying both longitude and latitude.
+        lat : float, array-like, Quantity, or None, optional
+            World latitude/Dec values in degrees (required unless ``lon`` is a ``SkyCoord``).
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            1D float64 arrays ``(px, py)`` of 0-based pixel coordinates.
+        """
         if _is_skycoord(lon):
             lon_arr, lat_arr, resolved_frame = _extract_skycoord_lonlat(
                 lon, self.frame_arg
@@ -125,7 +140,20 @@ class WcsTransform:
         return np.asarray(px, dtype=np.float64), np.asarray(py, dtype=np.float64)
 
     def pixel_to_world(self, px: Any, py: Any) -> tuple[np.ndarray, np.ndarray]:
-        """Batch-transform pixel `(px, py)` coordinates into world `(lon, lat)` degrees."""
+        """Batch-transform pixel ``(px, py)`` coordinates into world ``(lon, lat)`` degrees.
+
+        Parameters
+        ----------
+        px : float or array-like of float
+            Scalar or 1D/N-D array of 0-based horizontal pixel coordinates to project onto sky coordinates.
+        py : float or array-like of float
+            Scalar or 1D/N-D array of 0-based vertical pixel coordinates paired with ``px``.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            1D float64 arrays ``(lon_deg, lat_deg)`` in the transform's celestial frame.
+        """
         px_arr = np.ascontiguousarray(
             np.asarray(px, dtype=np.float64).ravel(), dtype=np.float64
         )
@@ -160,7 +188,20 @@ class WcsAxisCoord:
             )
 
     def set_axislabel(self, label: str, **kwargs: Any) -> WcsAxisCoord:
-        """Set the coordinate axis label."""
+        """Set the coordinate axis label.
+
+        Parameters
+        ----------
+        label : str
+            Axis label text string (e.g. ``"Right Ascension (J2000)"``).
+        **kwargs : Any
+            Additional Astropy ``WCSAxes`` compatibility keyword arguments (ignored).
+
+        Returns
+        -------
+        WcsAxisCoord
+            ``self`` for method chaining.
+        """
         del kwargs
         if self._overlay_idx is None:
             if self._axis_index == 0:
@@ -173,7 +214,18 @@ class WcsAxisCoord:
         return self
 
     def set_major_formatter(self, formatter: str) -> WcsAxisCoord:
-        """Set the tick label format specifier (e.g. `'hh:mm:ss'`, `'dd:mm'`, `'d.dd'`)."""
+        """Set the tick label format specifier (e.g. ``'hh:mm:ss'``, ``'dd:mm'``, ``'d.dd'``).
+
+        Parameters
+        ----------
+        formatter : str
+            Sexagesimal or decimal angle formatter string.
+
+        Returns
+        -------
+        WcsAxisCoord
+            ``self`` for method chaining.
+        """
         key = "formatter_lon" if self._axis_index == 0 else "formatter_lat"
         self._configure(**{key: str(formatter)})
         return self
@@ -186,7 +238,25 @@ class WcsAxisCoord:
         number: int | None = None,
         **kwargs: Any,
     ) -> WcsAxisCoord:
-        """Configure WCS ticks via `spacing` (deg or Quantity), `values` (sequence), or `number` (approximate count)."""
+        """Configure WCS ticks via ``spacing``, ``values``, or approximate count ``number``.
+
+        Parameters
+        ----------
+        spacing : float, Quantity, or sequence, optional
+            Uniform tick interval in degrees (or Astropy ``Quantity``); if given as a
+            sequence, treated as explicit ``values``.
+        values : sequence of float or Quantity, optional
+            Explicit world coordinate tick positions in degrees (or ``Quantity``).
+        number : int, optional
+            Approximate target tick count used to compute spacing across the field of view.
+        **kwargs : Any
+            Additional Astropy ``WCSAxes`` compatibility keyword arguments (ignored).
+
+        Returns
+        -------
+        WcsAxisCoord
+            ``self`` for method chaining.
+        """
         del kwargs
         key = "spacing_lon_deg" if self._axis_index == 0 else "spacing_lat_deg"
         if values is None and spacing is not None:
@@ -293,7 +363,18 @@ class WcsAxisCoord:
             return None
 
     def set_ticklabel_visible(self, visible: bool = True) -> WcsAxisCoord:
-        """Show or hide tick labels along this coordinate axis."""
+        """Show or hide tick labels along this coordinate axis.
+
+        Parameters
+        ----------
+        visible : bool, default True
+            When ``True``, draw coordinate tick labels; when ``False``, hide them.
+
+        Returns
+        -------
+        WcsAxisCoord
+            ``self`` for method chaining.
+        """
         if self._overlay_idx is None:
             key = (
                 "ticklabel_visible_lon"
@@ -307,7 +388,19 @@ class WcsAxisCoord:
         return self
 
     def set_ticklabel_position(self, position: str) -> WcsAxisCoord:
-        """Set tick label spine position (e.g. `'b'`, `'t'`, `'l'`, `'r'`, `'bt'`, `'lr'`)."""
+        """Set tick label spine position (e.g. ``'b'``, ``'t'``, ``'l'``, ``'r'``, ``'bt'``, ``'lr'``).
+
+        Parameters
+        ----------
+        position : str
+            Combination of spine characters (``'b'``, ``'t'``, ``'l'``, ``'r'``) specifying
+            where coordinate tick labels are placed.
+
+        Returns
+        -------
+        WcsAxisCoord
+            ``self`` for method chaining.
+        """
         pos = str(position).strip().lower()
         if self._overlay_idx is None:
             key = (
@@ -353,7 +446,30 @@ class WcsCoordsProxy:
         linewidth: float | None = None,
         lw: float | None = None,
     ) -> WcsCoordsProxy:
-        """Enable/disable and style the native WCS coordinate graticule."""
+        """Enable, disable, and style the native WCS coordinate graticule.
+
+        Parameters
+        ----------
+        draw_grid : bool, default True
+            Toggle graticule line rendering on or off.
+        color : str, optional
+            Stroke color for graticule curves as a CSS/hex string.
+        alpha : float, optional
+            Opacity in ``[0, 1]`` for graticule curves.
+        linestyle : str, optional
+            Line dash style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        ls : str, optional
+            Shorthand alias for ``linestyle``.
+        linewidth : float, optional
+            Stroke width in points for graticule curves.
+        lw : float, optional
+            Shorthand alias for ``linewidth``.
+
+        Returns
+        -------
+        WcsCoordsProxy
+            ``self`` for method chaining.
+        """
         eff_ls = linestyle if linestyle is not None else ls
         eff_lw = linewidth if linewidth is not None else lw
         self._axes._handle.configure_wcs(
@@ -395,7 +511,30 @@ class WcsOverlayProxy:
         linewidth: float | None = None,
         lw: float | None = None,
     ) -> WcsOverlayProxy:
-        """Enable/disable and style this coordinate overlay graticule."""
+        """Enable, disable, and style this coordinate overlay graticule.
+
+        Parameters
+        ----------
+        draw_grid : bool, default True
+            Toggle overlay graticule rendering on or off.
+        color : str, optional
+            Stroke color for overlay graticule curves as a CSS/hex string.
+        alpha : float, optional
+            Opacity in ``[0, 1]`` for overlay graticule curves.
+        linestyle : str, optional
+            Line dash style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        ls : str, optional
+            Shorthand alias for ``linestyle``.
+        linewidth : float, optional
+            Stroke width in points for overlay graticule curves.
+        lw : float, optional
+            Shorthand alias for ``linewidth``.
+
+        Returns
+        -------
+        WcsOverlayProxy
+            ``self`` for method chaining.
+        """
         eff_ls = linestyle if linestyle is not None else ls
         eff_lw = linewidth if linewidth is not None else lw
         self._axes._handle.configure_wcs_overlay(
@@ -422,7 +561,24 @@ def transform_xy_for_wcs(
     y: Any,
     transform: Any,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Transform `(x, y)` (or `SkyCoord`) from a world WCS frame into pixel coordinates."""
+    """Transform ``(x, y)`` (or a ``SkyCoord``) from a world WCS frame into pixel coordinates.
+
+    Parameters
+    ----------
+    axes : Axes
+        Host Plotato axes configured with a WCS celestial projection.
+    x : float, array-like, Quantity, or SkyCoord
+        World longitude/RA values in degrees (or a ``SkyCoord`` carrying both coordinates).
+    y : float, array-like, Quantity, or None
+        World latitude/Dec values in degrees (may be ``None`` when ``x`` is a ``SkyCoord``).
+    transform : WcsTransform or str
+        Target celestial frame token (e.g. ``ax.get_transform("world")`` or ``"galactic"``).
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, numpy.ndarray)
+        1D float64 pixel coordinate arrays ``(px, py)``.
+    """
     tok = (
         transform
         if isinstance(transform, WcsTransform)
