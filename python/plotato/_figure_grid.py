@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from collections.abc import Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import numpy as np
@@ -3405,8 +3408,82 @@ RotatedPole = _make_proj_constructor("rotpole", "RotatedPole")
 EckertIV = _make_proj_constructor("eck4", "EckertIV")
 
 
-def use_style(style: str | Mapping[str, Any] | Sequence[Any]) -> str:
-    """Set the active global Plotato theme (``rc['theme']``) or apply an rc style dict/list."""
+def _style_search_dirs() -> list[Path]:
+    """Return ordered user style directories for ``use_style()`` discovery."""
+    dirs: list[Path] = []
+    env_dirs = os.environ.get("PLOTATO_STYLE_DIR", "").strip()
+    if env_dirs:
+        for raw in env_dirs.split(os.pathsep):
+            entry = raw.strip()
+            if entry:
+                dirs.append(Path(entry).expanduser())
+    xdg_config = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg_config:
+        dirs.append(Path(xdg_config).expanduser() / "plotato" / "styles")
+    else:
+        dirs.append(Path.home() / ".config" / "plotato" / "styles")
+    return dirs
+
+
+def _resolve_style_file(style: str | os.PathLike[str]) -> Path | None:
+    """Resolve ``style`` to an existing ``.json`` style file, or return ``None`` for built-in themes."""
+    if isinstance(style, os.PathLike):
+        p = Path(style).expanduser()
+        if p.is_file():
+            return p
+        raise FileNotFoundError(f"Style file not found: {p}")
+
+    raw = str(style).strip()
+    if not raw:
+        return None
+
+    has_sep = "/" in raw or "\\" in raw or os.sep in raw
+    if raw.lower().endswith(".json"):
+        p = Path(raw).expanduser()
+        if p.is_file():
+            return p
+        if has_sep:
+            raise FileNotFoundError(f"Style file not found: {p}")
+        stem = raw[:-5]
+    else:
+        if has_sep:
+            return None
+        stem = raw
+
+    if not stem or "/" in stem or "\\" in stem or ".." in stem:
+        return None
+
+    for style_dir in _style_search_dirs():
+        cand = style_dir / f"{stem}.json"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _load_style_json(path: Path) -> Mapping[str, Any]:
+    """Read a JSON style file, returning its ``rc`` sub-dict if present or the top-level dict."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError(
+            f"Style file {path} must contain a JSON object, got {type(payload).__name__}"
+        )
+    sub_rc = payload.get("rc")
+    if isinstance(sub_rc, Mapping):
+        return sub_rc
+    return payload
+
+
+def use_style(
+    style: str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any],
+) -> str:
+    """Set the active global Plotato theme (``rc['theme']``) or apply an rc style dict, JSON file, or list.
+
+    When ``style`` is a ``Path`` or string, ``use_style`` checks in order:
+    1. Existing ``.json`` file path (applying its ``rc`` sub-dict if present, else the top-level dict).
+    2. ``<dir>/<name>.json`` inside ``$PLOTATO_STYLE_DIR`` (if set) or
+       ``$XDG_CONFIG_HOME/plotato/styles/`` (falling back to ``~/.config/plotato/styles/``).
+    3. Built-in Plotato theme names via ``rc['theme'] = str(style)``.
+    """
     if isinstance(style, Mapping):
         rc.update(style)
         return str(rc["theme"])
@@ -3415,6 +3492,12 @@ def use_style(style: str | Mapping[str, Any] | Sequence[Any]) -> str:
         for entry in style:
             last = use_style(entry)
         return last
+    from ._figure_grid import _load_style_json, _resolve_style_file
+
+    style_path = _resolve_style_file(style)
+    if style_path is not None:
+        rc.update(_load_style_json(style_path))
+        return str(rc["theme"])
     rc["theme"] = str(style)
     return str(rc["theme"])
 

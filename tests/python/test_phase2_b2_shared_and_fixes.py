@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
+import pytest
 
 import plotato as plt
 from plotato._spec_tree import (
@@ -85,3 +87,67 @@ def test_spec_tree_walkers_cover_main_twins_panels_and_insets() -> None:
 
     _, pan_host_spec, pan_kind = find_axes_spec_with_host(spec_doc, int(pan._id))
     assert pan_host_spec is None and pan_kind is None
+
+
+def test_use_style_discovers_json_files_env_dir_and_xdg_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """use_style() loads explicit JSON paths, $PLOTATO_STYLE_DIR, and XDG styles dirs generically."""
+    env_dir = tmp_path / "env_styles"
+    xdg_home = tmp_path / "xdg_cfg"
+    xdg_styles = xdg_home / "plotato" / "styles"
+    env_dir.mkdir(parents=True)
+    xdg_styles.mkdir(parents=True)
+
+    # 1. Explicit JSON path with nested `rc` sub-dict
+    direct_json = tmp_path / "custom_direct.json"
+    direct_json.write_text(
+        json.dumps({"name": "custom_direct", "rc": {"font.size": 11.5, "grid": True}}),
+        encoding="utf-8",
+    )
+    plt.use_style(direct_json)
+    assert float(plt.rc["font.size"]) == 11.5
+    assert plt.rc["grid"] is True
+
+    # 2. Explicit string path with top-level rc keys
+    top_json = tmp_path / "top_level.json"
+    top_json.write_text(
+        json.dumps({"font.size": 13.0, "theme": "dark"}), encoding="utf-8"
+    )
+    theme_out = plt.use_style(str(top_json))
+    assert theme_out == "dark"
+    assert float(plt.rc["font.size"]) == 13.0
+
+    # 3. Discovery via $XDG_CONFIG_HOME/plotato/styles/<name>.json
+    (xdg_styles / "clean_paper.json").write_text(
+        json.dumps({"rc": {"font.size": 8.5, "axes.linewidth": 0.75}}),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("PLOTATO_STYLE_DIR", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_home))
+    plt.use_style("clean_paper")
+    assert float(plt.rc["font.size"]) == 8.5
+    assert float(plt.rc["axes.linewidth"]) == 0.75
+
+    # 4. $PLOTATO_STYLE_DIR takes precedence over XDG directory
+    (env_dir / "clean_paper.json").write_text(
+        json.dumps({"rc": {"font.size": 10.25}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PLOTATO_STYLE_DIR", str(env_dir))
+    plt.use_style("clean_paper")
+    assert float(plt.rc["font.size"]) == 10.25
+
+    # 5. Sequence mixing built-in theme, discovered style name, and dict override
+    plt.use_style(["publication", "clean_paper", {"grid": False}])
+    assert plt.rc["theme"] == "publication"
+    assert float(plt.rc["font.size"]) == 10.25
+    assert plt.rc["grid"] is False
+
+    # 6. Built-in theme fallback when no matching JSON exists
+    assert plt.use_style("dark") == "dark"
+    assert plt.rc["theme"] == "dark"
+
+    # 7. Missing explicit Path raises FileNotFoundError
+    with pytest.raises(FileNotFoundError, match="Style file not found"):
+        plt.use_style(tmp_path / "missing_style.json")
