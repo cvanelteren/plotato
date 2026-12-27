@@ -5432,7 +5432,7 @@ impl FigureHandle {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
         let spec = &self.spec;
-        let opts = RenderOptions::quality(eff_dpi);
+        let opts = plotato_core::RenderOptions::quality(eff_dpi);
         let bytes = py
             .detach(|| {
                 plotato_render_wgpu::render_png_auto_with_options(spec, &opts)

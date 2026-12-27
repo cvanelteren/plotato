@@ -93,9 +93,9 @@ pub use plotato_layout::{
     DEFAULT_MIN_CVD_DELTA_E, DEFAULT_MIN_FONT_PT, LayoutError, LayoutResult, LintError, Rect,
     check_figure, check_figure_with, solve_layout,
 };
-pub use plotato_render_wgpu::{
-    CpuRasterBackend, RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend,
-};
+pub use plotato_render_wgpu::{CpuRasterBackend, RgbaImage, WgpuError};
+#[cfg(feature = "wgpu")]
+pub use plotato_render_wgpu::{WgpuFastBackend, WgpuQualityBackend};
 pub use plotato_style::{
     Color, ColorCycle, Colormap, CvdPairConflict, CvdType, FontWeight, HatchPattern,
     JOURNAL_PRESET_NAMES, JournalPreset, LineStyle, MM_PER_INCH, MarkerShape, SpineVisibility,

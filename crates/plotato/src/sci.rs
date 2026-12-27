@@ -1608,9 +1608,12 @@ mod tests {
         assert!(png.starts_with(&[0x89, 0x50, 0x4E, 0x47]));
 
         // Verify WGPU scene cache builds cleanly with BatchImage quads
-        let layout = plotato_layout::solve_layout(fig.spec()).expect("layout");
-        let scene = plotato_render_wgpu::SceneCache::build(fig.spec(), &layout).expect("scene");
-        assert!(!scene.items.is_empty());
+        #[cfg(feature = "wgpu")]
+        {
+            let layout = plotato_layout::solve_layout(fig.spec()).expect("layout");
+            let scene = plotato_render_wgpu::SceneCache::build(fig.spec(), &layout).expect("scene");
+            assert!(!scene.items.is_empty());
+        }
     }
 
     #[test]

@@ -1,0 +1,27 @@
+Package: plotato
+Title: Publication-Grade Scientific Plotting via the Rust Plotato Engine
+Version: 0.6.0
+Authors@R:
+    person(given = "Casper", family = "van Elteren",
+           role = c("aut", "cre"),
+           email = "caspervanelteren@gmail.com")
+Description: High-speed scientific plotting bindings to the 'Rust' 'Plotato'
+    engine via its C99 ABI ('libplotato_ffi'). Supports multi-panel figures,
+    lines, scatter plots, bars, histograms, heatmaps, error bars, filled
+    ribbons, contours, annotations, legends, colorbars, publication journal
+    presets, accessibility and color-vision-deficiency checks, and export to
+    'SVG', 'PDF', 'PNG', and interactive 'HTML' with zero 'GPU' dependency in
+    headless CPU builds.
+License: Apache License (>= 2.0)
+URL: https://github.com/cvanelteren/plotato
+BugReports: https://github.com/cvanelteren/plotato/issues
+Depends:
+    R (>= 4.1.0)
+Imports:
+    tools
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+SystemRequirements: libplotato_ffi (or Cargo / Rust toolchain when building from monorepo source)
+Encoding: UTF-8
+NeedsCompilation: yes

@@ -7,16 +7,20 @@ repository.workspace = true
 readme.workspace = true
 description = "GPU-accelerated wgpu rasterizer and PNG renderer for Plotato"
 
+[features]
+default = ["wgpu"]
+wgpu = ["dep:wgpu", "dep:bytemuck", "dep:glam", "dep:pollster", "dep:plotato-geo"]
+
 [dependencies]
 plotato-style.workspace = true
-plotato-geo.workspace = true
+plotato-geo = { workspace = true, optional = true }
 plotato-core.workspace = true
 plotato-layout.workspace = true
 plotato-export-svg.workspace = true
-wgpu.workspace = true
-bytemuck.workspace = true
-glam.workspace = true
-pollster.workspace = true
+wgpu = { workspace = true, optional = true }
+bytemuck = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
+pollster = { workspace = true, optional = true }
 png.workspace = true
 resvg.workspace = true
 fontdb.workspace = true
@@ -25,3 +29,7 @@ thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 flate2.workspace = true
+
+[[example]]
+name = "bench_retained"
+required-features = ["wgpu"]

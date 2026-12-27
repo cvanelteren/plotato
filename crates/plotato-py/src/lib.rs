@@ -118,16 +118,30 @@ fn journal_preset_info(
 
 #[pyfunction]
 fn available_backends() -> Vec<String> {
-    vec![
-        "auto".to_string(),
-        "wgpu-fast".to_string(),
-        "wgpu-quality".to_string(),
-        "cpu".to_string(),
-        "svg".to_string(),
-        "pdf".to_string(),
-        "html".to_string(),
-        "typst".to_string(),
-    ]
+    #[cfg(feature = "wgpu")]
+    {
+        vec![
+            "auto".to_string(),
+            "wgpu-fast".to_string(),
+            "wgpu-quality".to_string(),
+            "cpu".to_string(),
+            "svg".to_string(),
+            "pdf".to_string(),
+            "html".to_string(),
+            "typst".to_string(),
+        ]
+    }
+    #[cfg(not(feature = "wgpu"))]
+    {
+        vec![
+            "auto".to_string(),
+            "cpu".to_string(),
+            "svg".to_string(),
+            "pdf".to_string(),
+            "html".to_string(),
+            "typst".to_string(),
+        ]
+    }
 }
 
 #[pyfunction]
