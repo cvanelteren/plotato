@@ -43,6 +43,11 @@ fn geo_proj_default(
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     }
 }
 

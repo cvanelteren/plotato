@@ -966,6 +966,11 @@ fn contourf_extend_modes_cartesian_geo_and_polar_svg() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         fig_geo.axes[0].add_series(SeriesSpec::Contour {
             x: vec![-90.0, -30.0, 30.0, 90.0],

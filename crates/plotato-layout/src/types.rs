@@ -133,6 +133,41 @@ pub struct SecondaryAxisLayout {
     pub label: Option<PositionedText>,
 }
 
+/// A single collision-free, positioned geographic graticule edge label in canvas coordinates (`pt`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeoEdgeLabelLayout {
+    /// Formatted label text (e.g. `"60°N"`, `"120°W"`, `"45°30'N"`).
+    pub text: String,
+    /// Anchor x-coordinate of the text in canvas points (`pt`, top-left origin).
+    pub x: f64,
+    /// Anchor y-coordinate of the text in canvas points (`pt`, top-left origin).
+    pub y: f64,
+    /// Exact boundary intersection point x-coordinate in canvas points (`pt`).
+    pub anchor_x: f64,
+    /// Exact boundary intersection point y-coordinate in canvas points (`pt`).
+    pub anchor_y: f64,
+    /// Outward unit normal `[nx, ny]` in canvas space (`+y` down).
+    pub normal: [f64; 2],
+    /// Font size in `pt`.
+    pub font_size: f64,
+    /// Text color.
+    pub color: Color,
+    /// Horizontal text anchor alignment.
+    pub align: TextAlign,
+    /// Rotation in degrees around `(x, y)` in canvas space (matching SVG `rotate(deg, x, y)`).
+    pub rotation_deg: f64,
+    /// `true` for longitude (meridian) labels, `false` for latitude (parallel) labels.
+    pub is_lon: bool,
+    /// Boundary side (`0 = bottom`, `1 = top`, `2 = left`, `3 = right`).
+    pub side: u8,
+    /// Underlying geographic coordinate value in degrees.
+    pub value_deg: f64,
+    /// Whether renderers should emit a short outward tick mark at `(anchor_x, anchor_y)`.
+    pub draw_tick_mark: bool,
+    /// Axis-aligned bounding box `[min_x, min_y, max_x, max_y]` in canvas `pt`.
+    pub bbox: [f64; 4],
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesLayout {
     pub axes_id: usize,
@@ -270,6 +305,9 @@ pub struct AxesLayout {
     pub grid_color_x: Option<Color>,
     #[serde(default)]
     pub grid_color_y: Option<Color>,
+    /// Pre-solved collision-free geographic graticule edge labels in canvas coordinates (`pt`).
+    #[serde(default)]
+    pub geo_labels: Vec<GeoEdgeLabelLayout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

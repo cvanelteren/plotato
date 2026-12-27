@@ -662,6 +662,11 @@ fn v030_barbs_tricolor_tricontour_insets_and_secondary_axes_produce_valid_pdf() 
         lake_color: None,
         show_innerborders: false,
         innerborders_color: None,
+        lon_label_sides: None,
+        lat_label_sides: None,
+        rotate_labels: false,
+        lon_lines: None,
+        lat_lines: None,
     };
     let geo_pdf = render_pdf(&geo_fig).expect("orthographic borders/rivers PDF should render");
     assert_valid_pdf(&geo_pdf);
@@ -986,6 +991,11 @@ fn extra_titles_colorbar_extend_taylor_wcs_and_new_geo_projections_render() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let gpdf = render_pdf(&gfig).expect("new GeoProjection variant PDF should render");
         assert_valid_pdf(&gpdf);

@@ -106,37 +106,8 @@ fn collect_axes_labels<'a>(
         AxesProjection::Polar => {
             collect_axes_polar_labels(ax, al, theme, out);
         }
-        AxesProjection::Geo {
-            projection,
-            center_lon,
-            lonlim,
-            latlim,
-            boundinglat,
-            lon_step,
-            lat_step,
-            show_labels,
-            show_lon_labels,
-            show_lat_labels,
-            dms,
-            ..
-        } => {
-            collect_axes_geo_labels(
-                ax,
-                al,
-                *projection,
-                *center_lon,
-                *lonlim,
-                *latlim,
-                *boundinglat,
-                *lon_step,
-                *lat_step,
-                *show_labels,
-                *show_lon_labels,
-                *show_lat_labels,
-                *dms,
-                theme,
-                out,
-            );
+        AxesProjection::Geo { .. } => {
+            collect_axes_geo_labels(al, out);
         }
         AxesProjection::Globe3D { .. } => {}
         AxesProjection::Taylor {

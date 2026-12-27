@@ -172,6 +172,11 @@ fn wave4b_inplace_mutators_and_specs() {
             lake_color: None,
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         let geo_ins_id = h
             .create_inset(

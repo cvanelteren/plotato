@@ -1,10 +1,13 @@
 //! Deterministic, renderer-independent figure layout engine for Plotato.
 
 pub mod bounds;
+pub mod geo_labels;
 pub mod guides;
 pub mod lint;
 pub mod solver;
 pub mod types;
+
+pub use geo_labels::{geo_labels_have_zero_overlap, solve_geo_edge_labels};
 
 pub use lint::{
     CheckFinding, CheckOptions, CheckReport, CheckSeverity, DEFAULT_MIN_CONTRAST,

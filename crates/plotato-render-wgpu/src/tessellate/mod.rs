@@ -283,10 +283,6 @@ fn tessellate_axes_recursive(
             boundinglat,
             lon_step,
             lat_step,
-            show_labels,
-            show_lon_labels,
-            show_lat_labels,
-            dms,
             show_lakes,
             round_boundary,
             show_minor_graticules,
@@ -296,6 +292,9 @@ fn tessellate_axes_recursive(
             lake_color,
             show_innerborders,
             innerborders_color,
+            lon_lines,
+            lat_lines,
+            ..
         } => {
             tessellate_v2::tessellate_axes_geo(
                 sb,
@@ -315,10 +314,8 @@ fn tessellate_axes_recursive(
                     boundinglat: *boundinglat,
                     lon_step: *lon_step,
                     lat_step: *lat_step,
-                    show_labels: *show_labels,
-                    show_lon_labels: *show_lon_labels,
-                    show_lat_labels: *show_lat_labels,
-                    dms: *dms,
+                    lon_lines: lon_lines.as_deref(),
+                    lat_lines: lat_lines.as_deref(),
                     show_lakes: *show_lakes,
                     round_boundary: *round_boundary,
                     show_minor_graticules: *show_minor_graticules,

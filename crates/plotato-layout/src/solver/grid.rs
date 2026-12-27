@@ -880,5 +880,12 @@ pub(super) fn build_panel_axes_layout(
         grid_alpha_y: ax.config.grid_alpha_y,
         grid_color_x: ax.config.grid_color_x,
         grid_color_y: ax.config.grid_color_y,
+        geo_labels: crate::geo_labels::solve_geo_edge_labels(
+            ax,
+            panel_box,
+            panel_rb.x_bounds,
+            panel_rb.y_bounds,
+            theme,
+        ),
     }
 }

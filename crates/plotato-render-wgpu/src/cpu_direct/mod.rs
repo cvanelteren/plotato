@@ -394,10 +394,6 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                     boundinglat,
                     lon_step,
                     lat_step,
-                    show_labels,
-                    show_lon_labels,
-                    show_lat_labels,
-                    dms,
                     show_lakes,
                     round_boundary,
                     show_minor_graticules,
@@ -407,6 +403,9 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                     lake_color,
                     show_innerborders,
                     innerborders_color,
+                    lon_lines,
+                    lat_lines,
+                    ..
                 } => {
                     let opts = GeoDirectOptions {
                         projection: *projection,
@@ -422,10 +421,8 @@ pub(crate) fn render_rgba_cpu_direct_with_decimation(
                         boundinglat: *boundinglat,
                         lon_step: *lon_step,
                         lat_step: *lat_step,
-                        show_labels: *show_labels,
-                        show_lon_labels: *show_lon_labels,
-                        show_lat_labels: *show_lat_labels,
-                        dms: *dms,
+                        lon_lines: lon_lines.as_deref(),
+                        lat_lines: lat_lines.as_deref(),
                         show_lakes: *show_lakes,
                         round_boundary: *round_boundary,
                         show_minor_graticules: *show_minor_graticules,

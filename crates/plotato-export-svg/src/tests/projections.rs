@@ -940,6 +940,11 @@ fn tier2_geo_regional_labels_lakes_polar_compass_sector_and_taylor_custom() {
             lake_color: Some(Color::from_hex("#77bbee").unwrap()),
             show_innerborders: false,
             innerborders_color: None,
+            lon_label_sides: None,
+            lat_label_sides: None,
+            rotate_labels: false,
+            lon_lines: None,
+            lat_lines: None,
         };
         ax0.set_title("Great Lakes Regional");
     }

@@ -37057,6 +37057,18 @@
             "desc": ""
           },
           {
+            "name": "rotate_labels",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "rotatelabels",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "dms",
             "type": "bool | None",
             "default": "None",

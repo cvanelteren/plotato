@@ -9,7 +9,7 @@ use super::primitives::*;
 // Geo Projection Rendering
 // ---------------------------------------------------------------------------
 
-pub(super) struct GeoRenderConfig {
+pub(super) struct GeoRenderConfig<'a> {
     pub(super) projection: GeoProjection,
     pub(super) show_coastlines: bool,
     pub(super) show_graticules: bool,
@@ -23,10 +23,8 @@ pub(super) struct GeoRenderConfig {
     pub(super) boundinglat: Option<f64>,
     pub(super) lon_step: Option<f64>,
     pub(super) lat_step: Option<f64>,
-    pub(super) show_labels: bool,
-    pub(super) show_lon_labels: Option<bool>,
-    pub(super) show_lat_labels: Option<bool>,
-    pub(super) dms: bool,
+    pub(super) lon_lines: Option<&'a [f64]>,
+    pub(super) lat_lines: Option<&'a [f64]>,
     pub(super) show_lakes: bool,
     pub(super) round_boundary: bool,
     pub(super) show_minor_graticules: Option<bool>,
@@ -43,7 +41,7 @@ pub(super) fn render_axes_geo(
     spec: &FigureSpec,
     ax: &AxesSpec,
     ax_layout: &AxesLayout,
-    cfg: &GeoRenderConfig,
+    cfg: &GeoRenderConfig<'_>,
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
@@ -64,19 +62,21 @@ pub(super) fn render_axes_geo(
         .collect();
     let boundary_path = build_polygon_path(&boundary_pts);
 
-    let default_grat_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
-        20.0
-    } else {
-        30.0
-    };
-    let grat_lon_step = cfg
-        .lon_step
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(default_grat_step);
-    let grat_lat_step = cfg
-        .lat_step
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(default_grat_step);
+    let lon_span = cfg
+        .lonlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0);
+    let lat_span = cfg
+        .latlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .or_else(|| {
+            cfg.boundinglat
+                .filter(|b| b.is_finite())
+                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
+        });
+    let grat_lon_step = plotato_geo::resolve_geo_graticule_step(cfg.lon_step, lon_span, projection);
+    let grat_lat_step = plotato_geo::resolve_geo_graticule_step(cfg.lat_step, lat_span, projection);
 
     // 1. Ocean background fill inside projection boundary
     let ocean = cfg
@@ -231,17 +231,19 @@ pub(super) fn render_axes_geo(
             }
         }
 
-        // Graticule grid (honoring lon_step, lat_step, show_minor_graticules, and regional bounds)
+        // Graticule grid (honoring lon_step, lat_step, lon_lines, lat_lines, show_minor_graticules, and regional bounds)
         if cfg.show_graticules {
             let grat_col = theme.grid_color.with_alpha(0.18);
             let show_minor = cfg.show_minor_graticules.unwrap_or(true);
             if show_minor {
                 let minor_col = theme.grid_color.with_alpha(0.14);
-                for line in graticule_lines_shifted(
+                for line in plotato_geo::minor_graticule_lines_with_explicit(
                     projection,
                     center_lon,
-                    grat_lon_step * 0.5,
-                    grat_lat_step * 0.5,
+                    grat_lon_step,
+                    grat_lat_step,
+                    cfg.lon_lines,
+                    cfg.lat_lines,
                     cfg.lonlim,
                     cfg.latlim,
                     cfg.boundinglat,
@@ -253,11 +255,13 @@ pub(super) fn render_axes_geo(
                     stroke_polyline(surface, &mapped, minor_col, 0.40, &[], false);
                 }
             }
-            for line in graticule_lines_shifted(
+            for line in plotato_geo::graticule_lines_with_explicit(
                 projection,
                 center_lon,
                 grat_lon_step,
                 grat_lat_step,
+                cfg.lon_lines,
+                cfg.lat_lines,
                 cfg.lonlim,
                 cfg.latlim,
                 cfg.boundinglat,
@@ -360,182 +364,34 @@ pub(super) fn render_axes_geo(
         );
     }
 
-    // 3b. Meridian and parallel tick labels around the map boundary
-    if cfg.show_labels || cfg.show_lon_labels == Some(true) || cfg.show_lat_labels == Some(true) {
-        let want_lon = cfg.show_lon_labels.unwrap_or(cfg.show_labels);
-        let want_lat = cfg.show_lat_labels.unwrap_or(cfg.show_labels);
-        let ticks = geo_tick_labels(
-            projection,
-            center_lon,
-            grat_lon_step,
-            grat_lat_step,
-            cfg.lonlim,
-            cfg.latlim,
-            cfg.boundinglat,
-            cfg.dms,
-        );
-        let (bxmin, bxmax, bymin, bymax) = projection_extent_bounds(
-            projection,
-            center_lon,
-            cfg.lonlim,
-            cfg.latlim,
-            cfg.boundinglat,
-        );
-        let [map_cx, map_cy] = mapper
-            .map_point(0.5 * (bxmin + bxmax), 0.5 * (bymin + bymax))
-            .unwrap_or([ax_layout.plot_box.center_x(), ax_layout.plot_box.center_y()]);
-        let polar_rim = projection.is_polar() && cfg.lonlim.is_none() && cfg.latlim.is_none();
-        let collapses_poles = matches!(
-            projection,
-            GeoProjection::Mollweide
-                | GeoProjection::Hammer
-                | GeoProjection::Aitoff
-                | GeoProjection::Sinusoidal
-                | GeoProjection::InterruptedGoodeHomolosine { .. }
-                | GeoProjection::Polyconic { .. }
-                | GeoProjection::Bonne { .. }
-        ) && cfg.lonlim.is_none()
-            && cfg.latlim.is_none();
-        let fs = (theme.tick_label_size * 0.88).max(5.5);
-        let pad = theme.tick_major_pad.max(3.0);
-        let mut placed_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
-
-        for tick in ticks {
-            if tick.is_lon && !want_lon {
-                continue;
+    // 3b. Pre-solved collision-free meridian and parallel edge labels around the curved map boundary
+    if !ax_layout.geo_labels.is_empty() {
+        let tick_len = 2.5;
+        for lbl in &ax_layout.geo_labels {
+            if lbl.draw_tick_mark && theme.tick_major_width > 0.0 && lbl.color.a > 0.0 {
+                stroke_line(
+                    surface,
+                    lbl.anchor_x,
+                    lbl.anchor_y,
+                    lbl.anchor_x + lbl.normal[0] * tick_len,
+                    lbl.anchor_y + lbl.normal[1] * tick_len,
+                    lbl.color,
+                    theme.tick_major_width,
+                    &[],
+                    LineCap::Butt,
+                );
             }
-            if !tick.is_lon && !want_lat {
-                continue;
-            }
-            if !polar_rim && (tick.side == 1 || tick.side == 3) {
-                continue;
-            }
-            if tick.label.is_empty() {
-                continue;
-            }
-            let Some([px, py]) = mapper.map_point(tick.x, tick.y) else {
-                continue;
-            };
-            let (tw, th) = estimate_text_size(&tick.label, fs, false);
-            let (lx, ly, align) = if polar_rim {
-                let dx = px - map_cx;
-                let dy = py - map_cy;
-                let d = dx.hypot(dy).max(1e-6);
-                let ux = dx / d;
-                let uy = dy / d;
-                let align = if ux > 0.35 {
-                    TextAlign::Left
-                } else if ux < -0.35 {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Center
-                };
-                (
-                    px + (pad + 1.5) * ux,
-                    py + (pad + 1.5) * uy + 0.35 * th * uy,
-                    align,
-                )
-            } else if collapses_poles && tick.is_lon {
-                (px, py + 0.5 * th + 2.0, TextAlign::Center)
-            } else {
-                match tick.side {
-                    0 => (px, py + pad + 0.5 * th, TextAlign::Center),
-                    1 => (px, py - pad - 0.5 * th, TextAlign::Center),
-                    2 => (px - pad, py, TextAlign::Right),
-                    _ => (px + pad, py, TextAlign::Left),
-                }
-            };
-
-            let x0 = match align {
-                TextAlign::Left => lx,
-                TextAlign::Center => lx - 0.5 * tw,
-                TextAlign::Right => lx - tw,
-            };
-            let box_rect = (x0, ly - 0.5 * th, x0 + tw, ly + 0.5 * th);
-            let overlaps = placed_boxes.iter().any(|&(ax0, ay0, ax1, ay1)| {
-                box_rect.0 < ax1 + 2.0
-                    && box_rect.2 + 2.0 > ax0
-                    && box_rect.1 < ay1 + 1.5
-                    && box_rect.3 + 1.5 > ay0
-            });
-            if overlaps {
-                continue;
-            }
-            placed_boxes.push(box_rect);
-
-            let geo_tick_col = if tick.is_lon {
-                ax.config
-                    .x_color
-                    .or(ax.config.y_color)
-                    .unwrap_or(theme.tick_color)
-            } else {
-                ax.config
-                    .y_color
-                    .or(ax.config.x_color)
-                    .unwrap_or(theme.tick_color)
-            };
-
-            if !polar_rim {
-                let tick_len = 2.5;
-                match tick.side {
-                    0 => stroke_line(
-                        surface,
-                        px,
-                        py,
-                        px,
-                        py + tick_len,
-                        geo_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    ),
-                    1 => stroke_line(
-                        surface,
-                        px,
-                        py - tick_len,
-                        px,
-                        py,
-                        geo_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    ),
-                    2 => stroke_line(
-                        surface,
-                        px - tick_len,
-                        py,
-                        px,
-                        py,
-                        geo_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    ),
-                    _ => stroke_line(
-                        surface,
-                        px,
-                        py,
-                        px + tick_len,
-                        py,
-                        geo_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    ),
-                }
-            }
-
             draw_text_anchored(
                 surface,
                 fonts,
-                &tick.label,
-                lx,
-                ly,
-                fs,
+                &lbl.text,
+                lbl.x,
+                lbl.y,
+                lbl.font_size,
                 FontWeight::Normal,
-                geo_tick_col,
-                align,
-                0.0,
+                lbl.color,
+                lbl.align,
+                lbl.rotation_deg,
             );
         }
     }
