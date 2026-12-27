@@ -45,6 +45,13 @@ jobs:
               - 'python/**'
               - 'tests/python/**'
               - 'scripts/**'
+              - 'include/**'
+              - 'julia/**'
+              - 'r/**'
+              - 'website/scripts/_api_index/**'
+              - 'website/scripts/generate_api_index.py'
+              - 'website/src/data/api_reference.json'
+              - '.github/docstring_baseline.json'
               - '.github/workflows/ci.yml'
             version:
               - 'Cargo.toml'
@@ -83,8 +90,10 @@ jobs:
               - 'include/**'
               - 'julia/**'
               - 'scripts/**'
+              - 'website/scripts/_api_index/**'
               - 'website/scripts/generate_api_index.py'
               - 'website/src/data/api_reference.json'
+              - '.github/docstring_baseline.json'
               - 'pyproject.toml'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -136,6 +145,8 @@ jobs:
         with:
           args: check --select E9,F63,F7,F82
           src: python/plotato/ tests/python/ scripts/
+      - name: Check docstrings & documentation quality gate (ratcheting baseline)
+        run: python3 scripts/check_docstrings.py
       - name: Check embedded JS syntax (node --check)
         run: |
           node --check crates/plotato-wasm/src/embed.js

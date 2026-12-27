@@ -23,10 +23,13 @@ from .extractors import (
     RST_DOUBLE_BACKTICK_RE,
     SPHINX_ROLE_RE,
     clean_rst_inline,
+    clean_summary,
     extract_c_abi,
     extract_julia_api,
     extract_python_api,
+    extract_r_api,
     extract_rust_api,
+    is_autogen_stub_example,
 )
 
 
@@ -514,7 +517,7 @@ def load_existing_entries(path: Path) -> dict[str, dict[str, Any]]:
         return {}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, json.JSONDecodeError):
         return {}
     by_slug: dict[str, dict[str, Any]] = {}
     py = raw.get("python", {})
@@ -522,9 +525,11 @@ def load_existing_entries(path: Path) -> dict[str, dict[str, Any]]:
         py.get("top_level", []),
         py.get("figure", []),
         py.get("axes", []),
+        py.get("classes", []),
         raw.get("projections", []),
         raw.get("rust", []),
         raw.get("julia", []),
+        raw.get("r", []),
         raw.get("c_abi", []),
     ]
     for entries in groups:
@@ -540,8 +545,13 @@ def preserve_curated_fields(
     entries: list[dict[str, Any]],
     existing: dict[str, dict[str, Any]],
 ) -> None:
-    """Safeguard curated params, example, icon, returns, and docs across re-runs."""
+    """Preserve genuinely hand-curated fields without overwriting fresh source docs/examples."""
+    boilerplate = "Passed directly to the underlying Plotato builder."
     for entry in entries:
+        source_has_example = bool(entry.pop("_source_has_example", False))
+        entry.pop("_source_has_full_desc", None)
+        entry.pop("_source_has_returns", None)
+
         prev = existing.get(entry["slug"])
         if not prev:
             continue
@@ -565,13 +575,25 @@ def preserve_curated_fields(
                 prev_desc = prev_p.get("desc", "")
                 raw_name = param["name"].lstrip("*")
                 cur_desc = param.get("desc", "")
-                if prev_desc and (
-                    not cur_desc or cur_desc == COMMON_PARAM_DOCS.get(raw_name, "")
+                if (
+                    prev_desc
+                    and prev_desc != boilerplate
+                    and (
+                        not cur_desc or cur_desc == COMMON_PARAM_DOCS.get(raw_name, "")
+                    )
                 ):
                     param["desc"] = prev_desc
 
+        # Preserve ONLY genuinely hand-curated richer examples when source docstring lacks one.
         prev_example = prev.get("example", "")
-        if prev_example and entry["symbol"] not in CURATED_EXAMPLES:
+        lang = entry.get("lang", "python")
+        if (
+            not source_has_example
+            and prev_example
+            and entry["symbol"] not in CURATED_EXAMPLES
+            and not is_autogen_stub_example(prev_example, lang=lang)
+            and is_autogen_stub_example(entry.get("example", ""), lang=lang)
+        ):
             entry["example"] = prev_example
 
         prev_icon = prev.get("icon", "")
@@ -579,10 +601,7 @@ def preserve_curated_fields(
             entry["icon"] = prev_icon
 
         prev_returns = prev.get("returns", "")
-        if prev_returns and (
-            not entry.get("returns")
-            or len(prev_returns) > len(entry.get("returns", ""))
-        ):
+        if prev_returns and not entry.get("returns"):
             entry["returns"] = prev_returns
 
         prev_desc = prev.get("desc", "")
@@ -590,23 +609,32 @@ def preserve_curated_fields(
             entry["desc"] = prev_desc
 
         prev_full_desc = prev.get("full_desc", "")
-        if prev_full_desc and len(prev_full_desc) > len(entry.get("full_desc", "")):
+        if prev_full_desc and not entry.get("full_desc"):
             entry["full_desc"] = prev_full_desc
 
 
 def sanitize_entries_rst(entries: list[dict[str, Any]]) -> None:
     """Ensure every entry's text fields have zero raw Sphinx roles or reST double-backticks."""
     for entry in entries:
-        for field in ("desc", "full_desc", "returns"):
+        for field in ("desc", "full_desc", "returns", "notes", "yields"):
             val = entry.get(field)
             if isinstance(val, str) and val:
                 cleaned = clean_rst_inline(val)
-                if field == "desc" and len(cleaned) > 155:
-                    cleaned = cleaned[:152].rstrip() + "..."
+                if field == "desc":
+                    cleaned = clean_summary(cleaned)
                 entry[field] = cleaned
         for param in entry.get("params", []):
-            if isinstance(param, dict) and isinstance(param.get("desc"), str):
-                param["desc"] = clean_rst_inline(param["desc"])
+            if isinstance(param, dict):
+                if isinstance(param.get("desc"), str):
+                    param["desc"] = clean_rst_inline(param["desc"])
+                if isinstance(param.get("type"), str):
+                    param["type"] = clean_rst_inline(param["type"])
+        for list_field in ("raises", "attributes", "see_also"):
+            for item in entry.get(list_field, []):
+                if isinstance(item, dict):
+                    for key in ("name", "type", "desc"):
+                        if isinstance(item.get(key), str) and item[key]:
+                            item[key] = clean_rst_inline(item[key])
 
 
 def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -614,11 +642,22 @@ def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
     projs = extract_projections()
     rs = extract_rust_api()
     jl = extract_julia_api()
+    r_api = extract_r_api()
     c_abi = extract_c_abi()
 
     # Ensure slugs are strictly unique
     seen: set[str] = set()
-    all_entries = py["axes"] + py["figure"] + py["top_level"] + projs + rs + jl + c_abi
+    all_entries = (
+        py["axes"]
+        + py["figure"]
+        + py["top_level"]
+        + py.get("classes", [])
+        + projs
+        + rs
+        + jl
+        + r_api
+        + c_abi
+    )
     for e in all_entries:
         base = e["slug"]
         s = base
@@ -637,13 +676,16 @@ def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
             "python_top": len(py["top_level"]),
             "python_figure": len(py["figure"]),
             "python_axes": len(py["axes"]),
+            "python_classes": len(py.get("classes", [])),
             "projections": len(projs),
             "python_total": len(py["top_level"])
             + len(py["figure"])
             + len(py["axes"])
+            + len(py.get("classes", []))
             + len(projs),
             "rust": len(rs),
             "julia": len(jl),
+            "r": len(r_api),
             "c_abi": len(c_abi),
             "all": len(all_entries),
         },
@@ -651,6 +693,7 @@ def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "projections": projs,
         "rust": rs,
         "julia": jl,
+        "r": r_api,
         "c_abi": c_abi,
     }
 
@@ -741,9 +784,11 @@ def check_api_docs() -> int:
                 expected["python"]["axes"],
                 expected["python"]["figure"],
                 expected["python"]["top_level"],
+                expected["python"].get("classes", []),
                 expected["projections"],
                 expected["rust"],
                 expected["julia"],
+                expected.get("r", []),
                 expected["c_abi"],
             )
             for e in grp
@@ -762,14 +807,16 @@ def check_api_docs() -> int:
         disk_py.get("axes", [])
         + disk_py.get("figure", [])
         + disk_py.get("top_level", [])
+        + disk_py.get("classes", [])
         + on_disk.get("projections", [])
         + on_disk.get("rust", [])
         + on_disk.get("julia", [])
+        + on_disk.get("r", [])
         + on_disk.get("c_abi", [])
     )
     for entry in disk_entries:
         slug = entry.get("slug", "<unknown>")
-        for field in ("desc", "full_desc", "returns", "signature"):
+        for field in ("desc", "full_desc", "returns", "signature", "notes", "yields"):
             val = entry.get(field, "")
             if isinstance(val, str):
                 m_role = SPHINX_ROLE_RE.search(val)
@@ -806,7 +853,8 @@ def check_api_docs() -> int:
     print(
         f"API docs check PASSED: {on_disk['counts']['all']} total symbols "
         f"(Python {on_disk['counts']['python_total']}, Rust {on_disk['counts']['rust']}, "
-        f"Julia {on_disk['counts']['julia']}, C99 {on_disk['counts']['c_abi']}), "
+        f"Julia {on_disk['counts']['julia']}, R {on_disk['counts'].get('r', 0)}, "
+        f"C99 {on_disk['counts']['c_abi']}), "
         f"all public Python APIs & ApiNetworkExplorer slugs verified, 0 drift."
     )
     return 0

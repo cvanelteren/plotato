@@ -11,6 +11,7 @@ Writes website/src/data/api_reference.json for /api and /api/[slug].
 from __future__ import annotations
 
 import argparse
+import dataclasses  # noqa: F401
 import inspect
 import json
 import re
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from _api_index.builder import (  # noqa: F401
+    from _api_index.builder import (  # noqa: F401, TC004
         check_api_docs,
         extract_projections,
         generate_payload,
@@ -27,10 +28,11 @@ if TYPE_CHECKING:
         preserve_curated_fields,
         sanitize_entries_rst,
     )
-    from _api_index.config import (  # noqa: F401
+    from _api_index.config import (  # noqa: F401, TC004
         COMMON_PARAM_DOCS,
         EXPLORER_ASTRO,
         ICON_MAP,
+        INDEXED_CLASSES,
         OUT_JSON,
         REPO_ROOT,
         SCI_SUBMODULES,
@@ -56,14 +58,19 @@ if TYPE_CHECKING:
         clean_annotation,
         clean_default,
         clean_rst_inline,
+        clean_summary,
         default_example,
         extract_c_abi,
         extract_julia_api,
         extract_params,
         extract_python_api,
+        extract_r_api,
         extract_rust_api,
         format_sig,
+        is_autogen_stub_example,
+        is_self_contained_python_example,
         make_slug,
+        parse_doc_rich,
         parse_doc_sections,
         resolve_delegated,
     )
@@ -102,7 +109,7 @@ def _load_api_index() -> dict[str, Any]:
             raise
     return {
         sub: importlib.import_module(f"{pkg_name}.{sub}")
-        for sub in ("config", "curated", "extractors", "builder")
+        for sub in ("config", "curated", "parsers", "extractors", "builder")
     }
 
 
@@ -141,6 +148,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "COMMON_PARAM_DOCS",
         "EXPLORER_ASTRO",
         "ICON_MAP",
+        "INDEXED_CLASSES",
         "OUT_JSON",
         "REPO_ROOT",
         "SCI_SUBMODULES",
@@ -155,23 +163,51 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "sci_proj",
     ),
     "curated": ("CURATED_EXAMPLES",),
+    "parsers": (
+        "clean_doc_param_type",
+        "clean_rst_inline",
+        "clean_summary",
+        "find_delegation_target",
+        "is_autogen_stub_example",
+        "is_self_contained_python_example",
+        "parse_c_doc",
+        "parse_c_params",
+        "parse_doc_rich",
+        "parse_julia_doc",
+        "parse_julia_params",
+        "parse_r_source_file",
+        "parse_rd_file",
+        "parse_rust_doc",
+        "parse_rust_fn_signature",
+    ),
     "extractors": (
         "RST_DOUBLE_BACKTICK_RE",
         "SPHINX_ROLE_RE",
+        "_R_FILE_GROUPS",
+        "_collect_rust_doc_lines",
+        "_extract_class_members",
+        "_find_julia_def",
+        "_parse_rust_type_fields",
+        "_select_param_type",
         "build_entry",
         "classify_axes_method",
         "classify_python_top",
         "clean_annotation",
         "clean_default",
         "clean_rst_inline",
+        "clean_summary",
         "default_example",
         "extract_c_abi",
         "extract_julia_api",
         "extract_params",
         "extract_python_api",
+        "extract_r_api",
         "extract_rust_api",
         "format_sig",
+        "is_autogen_stub_example",
+        "is_self_contained_python_example",
         "make_slug",
+        "parse_doc_rich",
         "parse_doc_sections",
         "resolve_delegated",
     ),
@@ -180,7 +216,11 @@ _MODULES = _load_api_index()
 for _sub, _names in _EXPORTS.items():
     for _name in _names:
         _obj = getattr(_MODULES[_sub], _name)
-        if inspect.isfunction(_obj) and _obj.__module__ == _MODULES[_sub].__name__:
+        if (
+            _sub != "parsers"
+            and inspect.isfunction(_obj)
+            and _obj.__module__ == _MODULES[_sub].__name__
+        ):
             _obj = _rebind_here(_obj)
         globals()[_name] = _obj
 del _EXPORTS, _MODULES, _sub, _names, _name, _obj
