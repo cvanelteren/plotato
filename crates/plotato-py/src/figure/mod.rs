@@ -1,7 +1,7 @@
 //! PyO3 `FigureHandle` class wrapping `plotato_core::FigureSpec`.
 
 mod axes_setup;
-mod export_compose;
+pub(crate) mod export_compose;
 mod format_guides;
 mod helpers;
 mod series_1d;
@@ -6472,6 +6472,18 @@ impl FigureHandle {
         backend: Option<&str>,
     ) -> PyResult<Py<PyBytes>> {
         self.impl_to_png_with_backend(py, dpi, backend)
+    }
+
+    #[pyo3(signature = (dpi = None, compression = None, backend = None, alpha = None))]
+    pub fn to_tiff(
+        &self,
+        py: Python<'_>,
+        dpi: Option<f64>,
+        compression: Option<&str>,
+        backend: Option<&str>,
+        alpha: Option<bool>,
+    ) -> PyResult<Py<PyBytes>> {
+        self.impl_to_tiff(py, dpi, compression, backend, alpha)
     }
 
     #[pyo3(signature = (dpi = None, fast = None, backend = None))]

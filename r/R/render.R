@@ -22,6 +22,14 @@ plt_to_png <- function(fig, dpi = NULL, cpu = FALSE) {
 }
 
 #' @rdname plt_to_svg
+#' @param compression Lossless TIFF compression: `"lzw"`, `"deflate"`, or `"none"`.
+#' @param alpha Logical; include alpha channel (RGBA8) when `TRUE`, or emit 3-channel RGB8 when `FALSE`.
+plt_to_tiff <- function(fig, dpi = NULL, compression = "lzw", alpha = FALSE, cpu = FALSE) {
+  d <- if (is.null(dpi)) 0.0 else as.numeric(dpi)
+  .Call(C_plotato_render_tiff, assert_figure(fig), d, compression, isTRUE(alpha), isTRUE(cpu))
+}
+
+#' @rdname plt_to_svg
 #' @param embed Logical; return an embeddable HTML fragment when `TRUE` instead
 #'   of a standalone HTML5 document.
 plt_to_html <- function(fig, embed = FALSE) {
@@ -57,7 +65,7 @@ plt_to_cvd_png <- function(fig, cvd = c("deuteranopia", "protanopia", "tritanopi
 #' @param cpu Logical; force CPU rasterizer for `.png` output when `TRUE`.
 #'
 #' @return `path`, invisibly.
-plt_save <- function(fig, path, dpi = NULL, cpu = FALSE) {
+plt_save <- function(fig, path, dpi = NULL, cpu = FALSE, compression = "lzw", alpha = FALSE) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
     stop("`path` must be a non-empty length-1 character file path.", call. = FALSE)
   }
@@ -69,6 +77,8 @@ plt_save <- function(fig, path, dpi = NULL, cpu = FALSE) {
     writeBin(plt_to_pdf(fig), path)
   } else if (ext == "png") {
     writeBin(plt_to_png(fig, dpi = dpi, cpu = cpu), path)
+  } else if (ext %in% c("tif", "tiff")) {
+    writeBin(plt_to_tiff(fig, dpi = dpi, compression = compression, alpha = alpha, cpu = cpu), path)
   } else if (ext %in% c("html", "htm")) {
     html <- plt_to_html(fig, embed = FALSE)
     writeBin(charToRaw(enc2utf8(html)), path)
@@ -78,7 +88,7 @@ plt_save <- function(fig, path, dpi = NULL, cpu = FALSE) {
   } else {
     stop(
       sprintf(
-        "Unsupported output extension '.%s' for '%s' (expected .svg, .pdf, .png, .html, or .json).",
+        "Unsupported output extension '.%s' for '%s' (expected .svg, .pdf, .png, .tif, .tiff, .html, or .json).",
         ext, path
       ),
       call. = FALSE

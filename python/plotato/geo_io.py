@@ -1573,6 +1573,11 @@ def _load_geotiff_pure_python(
     path: Path, *, band: int | None = None, allow_projected: bool = False
 ) -> tuple[np.ndarray, tuple[float, float, float, float], dict[str, Any]]:
     raw = path.read_bytes()
+    # Route BigTIFF (version 43) directly to Plotato's pure-Rust GeoTIFF decoder
+    if len(raw) >= 4 and raw[:2] in (b"II", b"MM"):
+        endian_probe = "<" if raw[:2] == b"II" else ">"
+        if struct.unpack_from(f"{endian_probe}H", raw, 2)[0] == 43:
+            return load_geotiff_rust(path, band=band, allow_projected=allow_projected)
     tags = _read_tiff_ifd_tags(raw)
     endian = str(tags["_endian"])
     width = int(tags.get(256, 0))
@@ -1581,6 +1586,7 @@ def _load_geotiff_pure_python(
         raise ValueError(f"Invalid GeoTIFF dimensions {width}x{height} in {path}")
 
     compression = int(tags.get(259, 1))
+    predictor = int(tags.get(317, 1))
     samples_per_pixel = int(tags.get(277, 1))
     planar_config = int(tags.get(284, 1))
     bits_list = [int(b) for b in _as_list(tags.get(258, 8))]
@@ -1611,7 +1617,7 @@ def _load_geotiff_pure_python(
         "is_geographic": is_geographic,
     }
 
-    if compression == 1 and not has_tiles and planar_config == 1:
+    if compression == 1 and not has_tiles and planar_config == 1 and predictor == 1:
         dtype_map: dict[tuple[int, int], str] = {
             (1, 8): "u1",
             (1, 16): "u2",
@@ -1667,8 +1673,8 @@ def _load_geotiff_pure_python(
             arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
         return np.ascontiguousarray(arr), extent, meta
 
-    # Pure-Rust GeoTIFF decoder for Deflate-compressed or tiled rasters (no rasterio required)
-    if compression in (1, 8, 32946) and (compression in (8, 32946) or has_tiles):
+    # Pure-Rust GeoTIFF decoder for LZW, Deflate, PackBits, tiled, or Predictor=2/3 rasters
+    if compression in (1, 5, 8, 32773, 32946):
         try:
             from . import _plotato
 
@@ -1870,8 +1876,196 @@ def load_geotiff(
     return _load_geotiff_pure_python(p, band=band, allow_projected=allow_projected)
 
 
+read_geotiff = load_geotiff
+
+
 # ─────────────────────────────────────────────────────────────────────────────
-# Pure-Python Binary ESRI Shapefile (.shp + .dbf + .prj) Reader
+# Pure-Rust Binary ESRI Shapefile (.shp + .dbf + .prj) & OGC GeoPackage Readers
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _find_sibling_file(base: Path, lower_ext: str, upper_ext: str) -> Path | None:
+    cand = base.with_suffix(lower_ext)
+    if cand.exists():
+        return cand
+    cand_u = base.with_suffix(upper_ext)
+    if cand_u.exists():
+        return cand_u
+    return None
+
+
+def read_shapefile(
+    path: str | os.PathLike[str],
+    *,
+    allow_projected: bool = False,
+    crs: Any = None,
+) -> dict[str, Any]:
+    """Read an ESRI Shapefile (``.shp`` + optional ``.dbf`` / ``.prj``) in pure Rust.
+
+    Decodes Null, Point, PolyLine, Polygon (with clockwise outer rings and holes),
+    and MultiPoint geometries (plus Z/M variants) alongside dBase III/IV attributes,
+    with zero external GIS dependencies. Automatically inverse-projects supported
+    projected ``.prj`` CRSs (or an explicit ``crs`` override) to WGS84 ``(lon, lat)``
+    unless ``allow_projected=True``, falling back to ``pyproj`` when installed for
+    exotic CRSs.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the ``.shp`` file (sibling ``.dbf`` and ``.prj`` files are discovered
+        automatically).
+    allow_projected : bool, default False
+        When ``True``, preserve native projected coordinates without reprojecting to WGS84.
+    crs : str, Mapping, or CRS-like, optional
+        Explicit source CRS overriding any sibling ``.prj`` file.
+
+    Returns
+    -------
+    dict
+        GeoJSON ``FeatureCollection`` dictionary.
+
+    Example
+    -------
+    >>> fc = plt.read_shapefile("regions.shp")
+    >>> len(fc["features"])
+    """
+    from . import _plotato
+
+    shp_path = Path(path)
+    if not shp_path.exists():
+        raise FileNotFoundError(f"Shapefile not found: {shp_path}")
+
+    # Determine effective CRS: explicit `crs` override replaces sibling .prj so coordinates
+    # are NEVER transformed twice!
+    prj_path = _find_sibling_file(shp_path, ".prj", ".PRJ")
+    prj_text: str | None = None
+    if prj_path is not None:
+        raw_prj = prj_path.read_text(encoding="utf-8", errors="replace").strip()
+        if raw_prj:
+            prj_text = raw_prj
+
+    eff_crs: Any = crs if crs is not None else prj_text
+    needs_reproj = (
+        eff_crs is not None and not allow_projected and not _is_geographic_crs(eff_crs)
+    )
+    builtin_eff = parse_builtin_crs(eff_crs) if needs_reproj else None
+    if needs_reproj and builtin_eff is None:
+        _get_pyproj_transformer(eff_crs, "EPSG:4326", context=f"Shapefile `{shp_path}`")
+
+    try:
+        # When no explicit CRS override and reprojection is enabled (or no .prj), let
+        # Rust's read_shapefile_file read .shp/.dbf/.prj directly and reproject built-in CRSs.
+        if crs is None and not allow_projected:
+            fc_json = _plotato.read_shapefile(str(shp_path))
+            fc = json.loads(fc_json)
+            if needs_reproj and builtin_eff is None:
+                fc = reproject_geojson_to_wgs84(
+                    fc, eff_crs, context=f"Shapefile `{shp_path}`"
+                )
+            return fc
+
+        # With explicit `crs` override or `allow_projected=True`, pass prj=None to Rust
+        # so sibling .prj is never applied underneath the override.
+        shp_bytes = shp_path.read_bytes()
+        dbf_path = _find_sibling_file(shp_path, ".dbf", ".DBF")
+        dbf_bytes = dbf_path.read_bytes() if dbf_path is not None else None
+        fc = json.loads(_plotato.read_shapefile_bytes(shp_bytes, dbf_bytes, None))
+    except ValueError as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if "truncated shapefile" in low or "file too short" in low:
+            raise ValueError(f"Truncated ESRI Shapefile `{shp_path}`: {msg}") from exc
+        if "truncated dbase" in low or "invalid dbase" in low:
+            raise ValueError(f"Truncated DBF `{shp_path}`: {msg}") from exc
+        raise
+
+    if needs_reproj:
+        return reproject_geojson_to_wgs84(
+            fc, eff_crs, context=f"Shapefile `{shp_path}`"
+        )
+    return fc
+
+
+load_shapefile = read_shapefile
+
+
+def list_geopackage_layers(path: str | os.PathLike[str]) -> list[str]:
+    """List all vector feature layer names in an OGC GeoPackage (``.gpkg``) in pure Rust.
+
+    Requires zero GDAL, Fiona, SQLite C bindings, or GeoPandas dependencies.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the ``.gpkg`` file.
+
+    Returns
+    -------
+    list of str
+        Feature layer names registered in ``gpkg_contents`` / ``gpkg_geometry_columns``.
+
+    Example
+    -------
+    >>> layers = plt.list_geopackage_layers("regions.gpkg")
+    """
+    from . import _plotato
+
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"GeoPackage not found: {p}")
+    return list(_plotato.list_geopackage_layers(str(p)))
+
+
+def read_geopackage(
+    path: str | os.PathLike[str],
+    layer: str | None = None,
+    *,
+    allow_projected: bool = False,
+    crs: Any = None,
+) -> dict[str, Any]:
+    """Read a vector feature layer from an OGC GeoPackage (``.gpkg``) in pure Rust.
+
+    Uses Plotato's embedded pure-Rust SQLite3 B-tree reader and WKB decoder (zero GDAL,
+    Fiona, or Shapely required). Automatically inverse-projects supported projected SRS
+    layers (including UTM, Web Mercator, Polar Stereographic, EPSG:3035, EPSG:5070,
+    EPSG:2154, EPSG:27700) to WGS84 ``(lon, lat)`` degrees.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the ``.gpkg`` file.
+    layer : str, optional
+        Vector feature layer name to read (defaults to the first layer in ``gpkg_contents``).
+    allow_projected : bool, default False
+        When ``True``, skip optional explicit ``crs`` reprojection.
+    crs : str, Mapping, or CRS-like, optional
+        Optional source CRS to reproject untagged geometries into WGS84.
+
+    Returns
+    -------
+    dict
+        GeoJSON ``FeatureCollection`` dictionary.
+
+    Example
+    -------
+    >>> fc = plt.read_geopackage("regions.gpkg", layer="provinces")
+    """
+    from . import _plotato
+
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"GeoPackage not found: {p}")
+    fc = json.loads(_plotato.read_geopackage(str(p), layer=layer))
+    if crs is not None and not allow_projected and not _is_geographic_crs(crs):
+        fc = reproject_geojson_to_wgs84(fc, crs, context=f"GeoPackage `{p}`")
+    return fc
+
+
+load_geopackage = read_geopackage
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pure-Python Shapefile Helpers (retained for internal compatibility)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -1972,183 +2166,8 @@ def _read_dbf_records(dbf_path: Path) -> list[dict[str, Any]]:
     return records
 
 
-def load_shapefile(
-    path: str | os.PathLike[str],
-    *,
-    allow_projected: bool = False,
-    crs: Any = None,
-) -> dict[str, Any]:
-    """Read an ESRI Shapefile (``.shp`` + optional ``.dbf`` / ``.prj``) in pure Python.
-
-    Supports Null (0), Point (1/11/21), PolyLine (3/13/23), Polygon (5/15/25), and
-    MultiPoint (8/18/28) records with strict binary truncation checks and zero external
-    dependencies. Auto-reprojects projected ``.prj`` (or explicit ``crs`` override)
-    exactly once to WGS84 unless ``allow_projected=True``.
-    """
-    shp_path = Path(path)
-    if not shp_path.exists():
-        raise FileNotFoundError(f"Shapefile not found: {shp_path}")
-
-    # Determine effective CRS: explicit `crs` override replaces sibling .prj so coordinates
-    # are NEVER transformed twice!
-    eff_crs: Any = crs
-    if eff_crs is None:
-        prj_path = shp_path.with_suffix(".prj")
-        if not prj_path.exists():
-            prj_upper = shp_path.with_suffix(".PRJ")
-            prj_path = prj_upper if prj_upper.exists() else prj_path
-        if prj_path.exists():
-            prj_text = prj_path.read_text(encoding="utf-8", errors="replace").strip()
-            if prj_text:
-                eff_crs = prj_text
-
-    needs_reproj = (
-        eff_crs is not None and not allow_projected and not _is_geographic_crs(eff_crs)
-    )
-    if needs_reproj and parse_builtin_crs(eff_crs) is None:
-        _get_pyproj_transformer(eff_crs, "EPSG:4326", context=f"Shapefile `{shp_path}`")
-
-    raw = shp_path.read_bytes()
-    if len(raw) < 100:
-        raise ValueError(f"Shapefile `{shp_path}` is shorter than 100-byte header")
-    file_code = struct.unpack_from(">i", raw, 0)[0]
-    if file_code != 9994:
-        raise ValueError(
-            f"Invalid ESRI Shapefile magic code {file_code} (expected 9994)"
-        )
-    file_words = struct.unpack_from(">i", raw, 24)[0]
-    expected_file_bytes = file_words * 2
-    if expected_file_bytes < 100 or expected_file_bytes > len(raw):
-        raise ValueError(
-            f"Truncated ESRI Shapefile `{shp_path}`: header declares {expected_file_bytes} "
-            f"bytes, file has {len(raw)} bytes"
-        )
-
-    dbf_path = shp_path.with_suffix(".dbf")
-    if not dbf_path.exists():
-        dbf_upper = shp_path.with_suffix(".DBF")
-        dbf_path = dbf_upper if dbf_upper.exists() else dbf_path
-    has_dbf = dbf_path.exists()
-    dbf_records = _read_dbf_records(dbf_path) if has_dbf else []
-
-    features: list[dict[str, Any]] = []
-    pos = 100
-    rec_idx = 0
-    while pos < expected_file_bytes:
-        if pos + 8 > expected_file_bytes:
-            raise ValueError(
-                f"Truncated ESRI Shapefile record header at byte {pos} in `{shp_path}`"
-            )
-        rec_num, content_words = struct.unpack_from(">ii", raw, pos)
-        pos += 8
-        content_len = content_words * 2
-        if content_len < 4 or pos + content_len > expected_file_bytes:
-            raise ValueError(
-                f"Truncated ESRI Shapefile record #{rec_num} in `{shp_path}`: "
-                f"declared {content_len} bytes, remaining={expected_file_bytes - pos}"
-            )
-        rec = raw[pos : pos + content_len]
-        pos += content_len
-
-        if has_dbf and rec_idx >= len(dbf_records):
-            raise ValueError(
-                f"DBF record count ({len(dbf_records)}) is smaller than SHP record count in `{shp_path}`"
-            )
-        props = dict(dbf_records[rec_idx]) if has_dbf else {}
-        rec_idx += 1
-
-        shape_type = struct.unpack_from("<i", rec, 0)[0]
-        geom: dict[str, Any] | None = None
-
-        if shape_type == 0:
-            geom = None
-        elif shape_type in (1, 11, 21):  # Point / PointZ / PointM
-            min_bytes = 20 if shape_type == 1 else 28
-            if len(rec) < min_bytes:
-                raise ValueError(
-                    f"Truncated ESRI Point record #{rec_num} (type={shape_type}): "
-                    f"got {len(rec)} bytes, need at least {min_bytes}"
-                )
-            x, y = struct.unpack_from("<dd", rec, 4)
-            geom = {"type": "Point", "coordinates": [x, y]}
-        elif shape_type in (8, 18, 28):  # MultiPoint / Z / M
-            if len(rec) < 40:
-                raise ValueError(f"Truncated ESRI MultiPoint record #{rec_num}")
-            num_pts = struct.unpack_from("<i", rec, 36)[0]
-            if num_pts < 0 or 40 + 16 * num_pts > len(rec):
-                raise ValueError(
-                    f"Truncated ESRI MultiPoint record #{rec_num}: {num_pts} points exceed {len(rec)} bytes"
-                )
-            coords = [
-                list(struct.unpack_from("<dd", rec, 40 + 16 * i))
-                for i in range(num_pts)
-            ]
-            geom = {"type": "MultiPoint", "coordinates": coords}
-        elif shape_type in (3, 13, 23, 5, 15, 25):  # PolyLine / Polygon (+ Z / M)
-            if len(rec) < 44:
-                raise ValueError(f"Truncated ESRI PolyLine/Polygon record #{rec_num}")
-            num_parts, num_pts = struct.unpack_from("<ii", rec, 36)
-            pts_off = 44 + 4 * num_parts
-            if num_parts < 0 or num_pts < 0 or pts_off + 16 * num_pts > len(rec):
-                raise ValueError(
-                    f"Truncated ESRI PolyLine/Polygon record #{rec_num}: "
-                    f"parts={num_parts}, pts={num_pts} exceed {len(rec)} bytes"
-                )
-            parts = list(struct.unpack_from(f"<{num_parts}i", rec, 44))
-            for p_i, p_start in enumerate(parts):
-                if (
-                    p_start < 0
-                    or p_start > num_pts
-                    or (p_i > 0 and p_start < parts[p_i - 1])
-                ):
-                    raise ValueError(
-                        f"Invalid part index {p_start} in ESRI record #{rec_num}"
-                    )
-            all_pts = [
-                list(struct.unpack_from("<dd", rec, pts_off + 16 * i))
-                for i in range(num_pts)
-            ]
-            rings: list[list[list[float]]] = []
-            for p_i in range(num_parts):
-                start = parts[p_i]
-                end = parts[p_i + 1] if p_i + 1 < num_parts else num_pts
-                ring = all_pts[start:end]
-                if ring:
-                    rings.append(ring)
-
-            if shape_type in (3, 13, 23):
-                if len(rings) == 1:
-                    geom = {"type": "LineString", "coordinates": rings[0]}
-                elif len(rings) > 1:
-                    geom = {"type": "MultiLineString", "coordinates": rings}
-            else:
-                # ESRI spec: outer rings are clockwise (signed area < 0), holes are CCW (> 0).
-                polygons: list[list[list[list[float]]]] = []
-                for ring in rings:
-                    if not polygons or _ring_signed_area(ring) <= 0.0:
-                        polygons.append([ring])
-                    else:
-                        polygons[-1].append(ring)
-                if len(polygons) == 1:
-                    geom = {"type": "Polygon", "coordinates": polygons[0]}
-                elif len(polygons) > 1:
-                    geom = {"type": "MultiPolygon", "coordinates": polygons}
-        else:
-            raise ValueError(f"Unsupported ESRI Shapefile geometry type {shape_type}")
-
-        if geom is not None:
-            features.append({"type": "Feature", "geometry": geom, "properties": props})
-
-    fc = {"type": "FeatureCollection", "features": features}
-    if needs_reproj:
-        return reproject_geojson_to_wgs84(
-            fc, eff_crs, context=f"Shapefile `{shp_path}`"
-        )
-    return fc
-
-
 # ─────────────────────────────────────────────────────────────────────────────
-# Pure-Python WKB Decoder & GeoParquet Reader (via pyarrow.parquet)
+# Pure-Python WKB Decoder & GeoParquet Reader (via pyarrow.parquet or polars)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -2284,48 +2303,93 @@ def parse_wkb(data: bytes | bytearray | memoryview) -> dict[str, Any]:
     return geom
 
 
-def load_geoparquet(
+def read_geoparquet(
     path: str | os.PathLike[str],
-    *,
     geometry_column: str | None = None,
+    *,
     allow_projected: bool = False,
     crs: Any = None,
 ) -> dict[str, Any]:
-    """Read a GeoParquet file via ``pyarrow.parquet`` and pure-Python WKB decoding.
+    """Read a GeoParquet file via ``pyarrow.parquet`` or ``polars`` with pure-Rust WKB decoding.
 
-    Requires only ``pyarrow`` (zero ``geopandas`` or ``shapely`` dependency). Returns a
-    GeoJSON ``FeatureCollection`` dict with all non-geometry columns as feature properties.
-    Rejects projected CRS in ``b"geo"`` metadata unless ``allow_projected=True``.
+    Requires ``pyarrow`` or ``polars`` (zero GDAL, Fiona, GeoPandas, or Shapely
+    dependency). Inspects GeoParquet ``geo`` metadata (or auto-detects a binary WKB
+    ``geometry``/``geom``/``wkb_geometry``/``the_geom`` column), decodes WKB geometries
+    in batch via Plotato's pure-Rust WKB decoder, attaches row attributes as GeoJSON
+    properties, and reprojects supported projected CRSs to WGS84 unless
+    ``allow_projected=True``.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to the ``.parquet`` or ``.geoparquet`` file.
+    geometry_column : str, optional
+        Explicit geometry column name (defaults to GeoParquet ``primary_column`` or
+        auto-detected WKB column).
+    allow_projected : bool, default False
+        When ``True``, preserve native projected coordinates without reprojecting to WGS84.
+    crs : str, Mapping, or CRS-like, optional
+        Explicit source CRS overriding GeoParquet metadata CRS.
+
+    Returns
+    -------
+    dict
+        GeoJSON ``FeatureCollection`` dictionary.
+
+    Example
+    -------
+    >>> fc = plt.read_geoparquet("regions.geoparquet")
     """
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"GeoParquet file not found: {p}")
+
+    geo_meta: dict[str, Any] = {}
+    column_names: list[str]
+    col_data: dict[str, list[Any]]
+
     try:
         import pyarrow.parquet as pq
-    except ImportError as exc:
-        raise ImportError(
-            "Reading GeoParquet files requires `pyarrow` (`pip install pyarrow`)."
-        ) from exc
 
-    table = pq.read_table(p)
-    schema_meta = table.schema.metadata or {}
-    geo_meta: dict[str, Any] = {}
-    if b"geo" in schema_meta:
+        table = pq.read_table(p)
+        schema_meta = table.schema.metadata or {}
+        if b"geo" in schema_meta:
+            try:
+                geo_meta = json.loads(schema_meta[b"geo"].decode("utf-8"))
+            except Exception:
+                geo_meta = {}
+        column_names = list(table.column_names)
+        col_data = {c: table.column(c).to_pylist() for c in column_names}
+    except ImportError:
         try:
-            geo_meta = json.loads(schema_meta[b"geo"].decode("utf-8"))
-        except Exception:
-            geo_meta = {}
+            import polars as pl
+        except ImportError as exc:
+            raise ImportError(
+                "Reading GeoParquet files requires `pyarrow` (`pip install pyarrow`) "
+                "or `polars` (`pip install polars`)."
+            ) from exc
+
+        if hasattr(pl, "read_parquet_metadata"):
+            try:
+                raw_meta = pl.read_parquet_metadata(p)
+                if isinstance(raw_meta, Mapping) and "geo" in raw_meta:
+                    geo_meta = json.loads(str(raw_meta["geo"]))
+            except Exception:
+                geo_meta = {}
+        df = pl.read_parquet(p)
+        column_names = list(df.columns)
+        col_data = {c: df[c].to_list() for c in column_names}
 
     geom_col = geometry_column or geo_meta.get("primary_column")
     if geom_col is None:
         for candidate in ("geometry", "geom", "wkb_geometry", "the_geom"):
-            if candidate in table.column_names:
+            if candidate in column_names:
                 geom_col = candidate
                 break
-    if geom_col is None or geom_col not in table.column_names:
+    if geom_col is None or geom_col not in column_names:
         raise ValueError(
             f"Could not locate geometry column in GeoParquet `{p}`; "
-            f"available columns: {table.column_names}"
+            f"available columns: {column_names}"
         )
 
     # Effective CRS: explicit `crs` override replaces GeoParquet metadata CRS so vertices
@@ -2338,9 +2402,9 @@ def load_geoparquet(
     if needs_reproj and parse_builtin_crs(pq_crs) is None:
         _get_pyproj_transformer(pq_crs, "EPSG:4326", context=f"GeoParquet `{p}`")
 
-    geom_values = table.column(geom_col).to_pylist()
-    prop_cols = [c for c in table.column_names if c != geom_col]
-    prop_data = {c: table.column(c).to_pylist() for c in prop_cols}
+    geom_values = col_data[geom_col]
+    prop_cols = [c for c in column_names if c != geom_col]
+    prop_data = {c: col_data[c] for c in prop_cols}
 
     # Native Rust batch WKB decoder fast path when all non-null cells are binary WKB
     non_null_indices: list[int] = []
@@ -2390,6 +2454,9 @@ def load_geoparquet(
     if needs_reproj:
         return reproject_geojson_to_wgs84(fc, pq_crs, context=f"GeoParquet `{p}`")
     return fc
+
+
+load_geoparquet = read_geoparquet
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2575,21 +2642,25 @@ def _normalize_geojson_obj(obj: Any) -> dict[str, Any]:
 
 
 def load_geo_vector(
-    source: Any, *, allow_projected: bool = False, crs: Any = None
+    source: Any,
+    *,
+    allow_projected: bool = False,
+    crs: Any = None,
+    layer: str | None = None,
 ) -> dict[str, Any]:
     """Normalize any supported geospatial vector source into a WGS84 GeoJSON ``FeatureCollection``.
 
     Accepts:
-    - Path or string to ``.geojson`` / ``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile), or
-      ``.parquet`` / ``.geoparquet`` (GeoParquet)
+    - Path or string to ``.geojson`` / ``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile),
+      ``.gpkg`` (OGC GeoPackage), or ``.parquet`` / ``.geoparquet`` (GeoParquet)
     - Raw GeoJSON or TopoJSON string or dict
     - Any Python object implementing ``__geo_interface__`` (e.g. ``geopandas.GeoDataFrame``,
       ``shapely`` geometries)
     - Iterable of GeoJSON features or ``__geo_interface__`` objects
 
     Automatically reprojects vertices from built-in projected CRSs (UTM, Web Mercator,
-    Polar Stereographic) to WGS84 in pure Rust, and falls back to ``pyproj`` when
-    installed for exotic CRSs.
+    Polar Stereographic, LAEA, Albers, LCC, Transverse Mercator) to WGS84 in pure Rust,
+    and falls back to ``pyproj`` when installed for exotic CRSs.
     """
     fc: dict[str, Any]
     detected_crs: Any = crs
@@ -2602,11 +2673,15 @@ def load_geo_vector(
             p = Path(s)
             suffix = p.suffix.lower()
             if suffix == ".shp":
-                return load_shapefile(
+                return read_shapefile(
                     p, allow_projected=allow_projected, crs=detected_crs
                 )
+            if suffix == ".gpkg":
+                return read_geopackage(
+                    p, layer=layer, allow_projected=allow_projected, crs=detected_crs
+                )
             if suffix in (".parquet", ".geoparquet"):
-                return load_geoparquet(
+                return read_geoparquet(
                     p, allow_projected=allow_projected, crs=detected_crs
                 )
             if suffix == ".topojson":
@@ -2630,14 +2705,14 @@ def load_geo_vector(
         features: list[dict[str, Any]] = []
         for item in source:
             sub_fc = load_geo_vector(
-                item, allow_projected=allow_projected, crs=detected_crs
+                item, allow_projected=allow_projected, crs=detected_crs, layer=layer
             )
             features.extend(sub_fc["features"])
         return {"type": "FeatureCollection", "features": features}
     else:
         raise TypeError(
             f"Unsupported geo_vector source of type {type(source).__name__}; expected a path "
-            "(.geojson/.shp/.parquet), GeoJSON dict/string, or __geo_interface__ object."
+            "(.geojson/.topojson/.shp/.gpkg/.parquet), GeoJSON dict/string, or __geo_interface__ object."
         )
 
     if (

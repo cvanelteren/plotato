@@ -2156,6 +2156,10 @@ class FacetGrid:
         """Render the facet figure to PNG bytes (delegates to :meth:`Figure.to_png`)."""
         return self.fig.to_png(**kwargs)
 
+    def to_tiff(self, **kwargs: Any) -> bytes:
+        """Render the facet figure to publication TIFF bytes (delegates to :meth:`Figure.to_tiff`)."""
+        return self.fig.to_tiff(**kwargs)
+
     def to_pdf(self, **kwargs: Any) -> bytes:
         """Render the facet figure to PDF bytes (delegates to :meth:`Figure.to_pdf`)."""
         return self.fig.to_pdf(**kwargs)
