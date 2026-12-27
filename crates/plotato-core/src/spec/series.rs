@@ -486,6 +486,11 @@ pub enum SeriesSpec {
         wireframe: bool,
         alpha: f32,
         label: Option<String>,
+        /// Optional pre-shaded per-vertex colors (`nrows * ncols`, e.g. draped hillshaded relief).
+        /// When present, renderers drape these exact colors directly onto the surface mesh without
+        /// double-applying generic Lambert shading.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        vertex_colors: Option<Vec<Color>>,
     },
     Scatter3D {
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]

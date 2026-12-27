@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 417,
+    "python_top": 420,
     "python_figure": 72,
-    "python_axes": 306,
+    "python_axes": 308,
     "projections": 10,
-    "python_total": 805,
-    "rust": 399,
+    "python_total": 810,
+    "rust": 404,
     "julia": 171,
     "c_abi": 146,
-    "all": 1521
+    "all": 1531
   },
   "python": {
     "top_level": [
@@ -2888,6 +2888,72 @@
         "icon": ""
       },
       {
+        "slug": "plt-lightsource",
+        "symbol": "plt.LightSource",
+        "name": "LightSource",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Config & rc",
+        "kind": "class",
+        "signature": "plt.LightSource(azdeg=315.0, altdeg=45.0, multidirectional=False, lights=None, hsv_min_val=0.0, hsv_max_v, ...)",
+        "full_signature": "plt.LightSource(azdeg=315.0, altdeg=45.0, multidirectional=False, lights=None, hsv_min_val=0.0, hsv_max_val=1.0, hsv_min_sat=1.0, hsv_max_sat=0.0)",
+        "desc": "Pure-Rust terrain illumination engine supporting Horn (1981) and Swiss multi-directional relief.",
+        "full_desc": "Pure-Rust terrain illumination engine supporting Horn (1981) and Swiss multi-directional relief.",
+        "params": [
+          {
+            "name": "azdeg",
+            "type": "float",
+            "default": "315.0",
+            "desc": "Compass azimuth of the primary light source in degrees clockwise from North (`0` = N, `90` = E, `180` = S, `270` = W, `315` = NW)."
+          },
+          {
+            "name": "altdeg",
+            "type": "float",
+            "default": "45.0",
+            "desc": "Solar elevation angle above the horizon in degrees (`0` to `90`)."
+          },
+          {
+            "name": "multidirectional",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True` (or constructed via `LightSource.swiss(...)`), uses a 4-azimuth Swiss-style oblique blend around `azdeg` with Mark (1992) aspect weighting so ridges of every orientation show crisp relief."
+          },
+          {
+            "name": "lights",
+            "type": "Sequence[Sequence[float]] | None",
+            "default": "None",
+            "desc": "Explicit weighted directional lights overriding single/Swiss defaults."
+          },
+          {
+            "name": "hsv_min_val",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          },
+          {
+            "name": "hsv_max_val",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "hsv_min_sat",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "hsv_max_sat",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.LightSource()",
+        "icon": ""
+      },
+      {
         "slug": "plt-line2d",
         "symbol": "plt.Line2D",
         "name": "Line2D",
@@ -4842,6 +4908,48 @@
         ],
         "returns": "None",
         "example": "import plotato as plt\nimport numpy as np\n\nx = np.linspace(0, 10, 50)\ny = 1.5e6 * np.exp(-0.2 * x)\nfig, ax = plt.subplots()\nax.plot(x, y)\nax.format(yformatter=plt.SciFormatter(precision=2), ylabel=\"Flux\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-sealevelnorm",
+        "symbol": "plt.SeaLevelNorm",
+        "name": "SeaLevelNorm",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Scales & norms",
+        "kind": "class",
+        "signature": "plt.SeaLevelNorm(sea_level=0.0, vmin=None, vmax=None, clip=False)",
+        "full_signature": "plt.SeaLevelNorm(sea_level=0.0, vmin=None, vmax=None, clip=False)",
+        "desc": "Split bathymetric/hypsometric normalization anchored at sea level (`0 m` by default).",
+        "full_desc": "Split bathymetric/hypsometric normalization anchored at sea level (`0 m` by default).\n\nValues strictly below `sea_level` map into `[0, 127/255]` (the bathymetric half of\nsplit 256-entry colormaps such as `\"topo_hypsometric\"`, `\"swiss_relief\"`,\n`\"ocean_bathy\"`, and `\"etopo_editorial\"`) and values at or above `sea_level` map\ninto `[128/255, 1]` (the hypsometric land half), preserving a crisp shoreline break\nwith zero cross-boundary color bleeding.",
+        "params": [
+          {
+            "name": "sea_level",
+            "type": "float",
+            "default": "0.0",
+            "desc": ""
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "clip",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.SeaLevelNorm()",
         "icon": ""
       },
       {
@@ -9895,6 +10003,23 @@
         "returns": "Great-circle distance in kilometers (float).",
         "example": "import plotato as plt\n\nkm = plt.haversine_km(-74.006, 40.7128, 139.6917, 35.6895)\nprint(f\"NYC to Tokyo: {km:.1f} km\")",
         "icon": "/generated/plot_types/proj_robin.svg"
+      },
+      {
+        "slug": "plt-hypsometric_colormaps",
+        "symbol": "plt.hypsometric_colormaps",
+        "name": "hypsometric_colormaps",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "signature": "plt.hypsometric_colormaps()",
+        "full_signature": "plt.hypsometric_colormaps()",
+        "desc": "",
+        "full_desc": "",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.hypsometric_colormaps()",
+        "icon": ""
       },
       {
         "slug": "plt-ioff",
@@ -34681,6 +34806,156 @@
         "icon": "/generated/plot_types/dotplot.svg"
       },
       {
+        "slug": "ax-drape_terrain",
+        "symbol": "ax.drape_terrain",
+        "name": "drape_terrain",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.drape_terrain(X, Y, Z, cmap='topo_hypsometric', azdeg=315.0, altdeg=45.0, multidirectional=True, lights, ...)",
+        "full_signature": "ax.drape_terrain(X, Y, Z, cmap='topo_hypsometric', azdeg=315.0, altdeg=45.0, multidirectional=True, lights=None, lightsource=None, vert_exag=1.0, dx=None, dy=None, blend_mode='soft', fraction=1.0, vmin=None, vmax=None, norm=None, wireframe=False, alpha=1.0, colorbar=False, colorbar_kw=None, label=None)",
+        "desc": "Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.",
+        "full_desc": "Render a 3D elevation surface mesh draped with pure-Rust hillshaded hypsometric relief.\n\nCombines Horn (1981) or Swiss multi-directional shaded relief with split land/ocean\nhypsometric coloring anchored at sea level (`0 m`), draped cleanly onto Plotato's\n3D surface mesh across SVG, PDF, CPU PNG, and WGPU outputs.",
+        "params": [
+          {
+            "name": "X",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "Y",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "Z",
+            "type": "Any",
+            "default": "",
+            "desc": "Elevation / bathymetry array `(nrows, ncols)`."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'topo_hypsometric'",
+            "desc": "Colormap draped onto the terrain surface (`None` for monochrome relief)."
+          },
+          {
+            "name": "azdeg",
+            "type": "float",
+            "default": "315.0",
+            "desc": ""
+          },
+          {
+            "name": "altdeg",
+            "type": "float",
+            "default": "45.0",
+            "desc": ""
+          },
+          {
+            "name": "multidirectional",
+            "type": "bool",
+            "default": "True",
+            "desc": "Use Swiss-style multi-directional shaded relief (`False` for single-source Horn)."
+          },
+          {
+            "name": "lights",
+            "type": "Sequence[Sequence[float]] | None",
+            "default": "None",
+            "desc": "Explicit weighted directional lights."
+          },
+          {
+            "name": "lightsource",
+            "type": "Any",
+            "default": "None",
+            "desc": "Preconfigured `plotato.LightSource` instance."
+          },
+          {
+            "name": "vert_exag",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Vertical exaggeration multiplier for terrain gradient calculation."
+          },
+          {
+            "name": "dx",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "dy",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "blend_mode",
+            "type": "str",
+            "default": "'soft'",
+            "desc": "Blend mode combining hillshade illumination with hypsometric colors."
+          },
+          {
+            "name": "fraction",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Shading contrast intensity in `[0, inf)`."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit color normalization (defaults to `SeaLevelNorm(0.0)` for split hypsometric colormaps spanning `0 m`)."
+          },
+          {
+            "name": "wireframe",
+            "type": "bool",
+            "default": "False",
+            "desc": "Overlay subtle 3D wireframe mesh lines."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Surface opacity in `[0, 1]`."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy, attach a colorbar synced with the terrain colormap and sea-level norm."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.drape_terrain(X, Y, Z)\nfig.save(\"drape_terrain.svg\")",
+        "icon": ""
+      },
+      {
         "slug": "ax-draw",
         "symbol": "ax.draw",
         "name": "draw",
@@ -39451,6 +39726,198 @@
         "returns": "Mappable hex collection.",
         "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(12)\nx = rng.normal(0, 1, 3000)\ny = 0.5 * x + rng.normal(0, 0.8, 3000)\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.hexbin(x, y, gridsize=16, cmap=\"Fire\")\nax.colorbar(m, loc=\"r\", label=\"count\")\nax.format(xlabel=\"x\", ylabel=\"y\", title=\"Hexbin\")\nfig.save(\"hexbin.svg\")",
         "icon": "/generated/plot_types/hexbin.svg"
+      },
+      {
+        "slug": "ax-hillshade",
+        "symbol": "ax.hillshade",
+        "name": "hillshade",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.hillshade(elevation, cmap='topo_hypsometric', azdeg=315.0, altdeg=45.0, multidirectional=True, ligh, ...)",
+        "full_signature": "ax.hillshade(elevation, cmap='topo_hypsometric', azdeg=315.0, altdeg=45.0, multidirectional=True, lights=None, lightsource=None, vert_exag=1.0, dx=1.0, dy=1.0, blend_mode='soft', fraction=1.0, vmin=None, vmax=None, norm=None, extent=None, lon=None, lat=None, crs=None, affine=None, origin='upper', interp='bilinear', nodata=None, out_shape=(256, 512), alpha=1.0, colorbar=False, colorbar_kw=None, label=None, zorder=None)",
+        "desc": "Render pure-Rust single-source or Swiss multi-directional terrain hillshading.",
+        "full_desc": "Render pure-Rust single-source or Swiss multi-directional terrain hillshading.\n\nWorks seamlessly on both regular 2D Cartesian axes and projected Geo axes across\nall 51 built-in projections. When paired with a curated split hypsometric colormap\n(`\"topo_hypsometric\"`, `\"swiss_relief\"`, `\"ocean_bathy\"`, `\"etopo_editorial\"`)\nover data spanning sea level (`0 m`), automatically anchors colors with\n`SeaLevelNorm(0.0)` for a crisp shoreline discontinuity.",
+        "params": [
+          {
+            "name": "elevation",
+            "type": "Any",
+            "default": "",
+            "desc": "Elevation / bathymetry grid `(nrows, ncols)`."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'topo_hypsometric'",
+            "desc": "Colormap draped beneath the shaded relief. Pass `None` for pure monochrome relief."
+          },
+          {
+            "name": "azdeg",
+            "type": "float",
+            "default": "315.0",
+            "desc": "Primary light azimuth in degrees clockwise from North (`315` = NW)."
+          },
+          {
+            "name": "altdeg",
+            "type": "float",
+            "default": "45.0",
+            "desc": "Solar altitude angle above horizon in degrees (`0` to `90`)."
+          },
+          {
+            "name": "multidirectional",
+            "type": "bool",
+            "default": "True",
+            "desc": "Enable Swiss-style 4-azimuth multi-directional shaded relief (`False` selects single-source Horn 1981 illumination)."
+          },
+          {
+            "name": "lights",
+            "type": "Sequence[Sequence[float]] | None",
+            "default": "None",
+            "desc": "Explicit weighted directional lights overriding single/Swiss defaults."
+          },
+          {
+            "name": "lightsource",
+            "type": "Any",
+            "default": "None",
+            "desc": "Preconfigured `plotato.LightSource` instance (overrides `azdeg`, `altdeg`, `multidirectional`, `lights`, and HSV blend limits)."
+          },
+          {
+            "name": "vert_exag",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Vertical exaggeration multiplier applied to terrain gradients."
+          },
+          {
+            "name": "dx",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "dy",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "blend_mode",
+            "type": "str",
+            "default": "'soft'",
+            "desc": "Compositing blend mode combining terrain shading with hypsometric color."
+          },
+          {
+            "name": "fraction",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Shading contrast intensity (`0.0` = unshaded, `1.0` = full relief)."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit color normalization (e.g. `SeaLevelNorm(0.0)` or `TwoSlopeNorm(0.0)`)."
+          },
+          {
+            "name": "extent",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "Spatial extent `(xmin, xmax, ymin, ymax)`."
+          },
+          {
+            "name": "lon",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lat",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "affine",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "origin",
+            "type": "str",
+            "default": "'upper'",
+            "desc": "Row orientation of `elevation` (`\"upper\"` = north-up DEM)."
+          },
+          {
+            "name": "interp",
+            "type": "str",
+            "default": "'bilinear'",
+            "desc": "Resampling filter."
+          },
+          {
+            "name": "nodata",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Sentinel nodata value masked transparently alongside `NaN`/`Inf`."
+          },
+          {
+            "name": "out_shape",
+            "type": "tuple[int, int]",
+            "default": "(256, 512)",
+            "desc": "Reprojected raster resolution on Geo axes."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Global opacity in `[0, 1]`."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy, attach a colorbar synced with the elevation colormap and sea-level norm."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional series label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          }
+        ],
+        "returns": "Mappable Color-mapped handle usable with `ax.colorbar(m)` or `fig.colorbar(m)`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.hillshade(elevation)\nfig.save(\"hillshade.svg\")",
+        "icon": ""
       },
       {
         "slug": "ax-hist",
@@ -44657,9 +45124,9 @@
         "section": "Python Axes",
         "group": "3D plotting",
         "kind": "method",
-        "signature": "ax.plot_surface(X, Y, Z, cmap=None, colormap=None, vmin=None, vmax=None, wireframe=False, alpha=1.0, labe, ...)",
-        "full_signature": "ax.plot_surface(X, Y, Z, cmap=None, colormap=None, vmin=None, vmax=None, wireframe=False, alpha=1.0, label=None)",
-        "desc": "Plot a 3D surface on `(X, Y, Z)` and return a `Mappable`.",
+        "signature": "ax.plot_surface(X, Y, Z, cmap=None, colormap=None, vmin=None, vmax=None, norm=None, wireframe=False, alph, ...)",
+        "full_signature": "ax.plot_surface(X, Y, Z, cmap=None, colormap=None, vmin=None, vmax=None, norm=None, wireframe=False, alpha=1.0, label=None, facecolors=None, shade=None, lightsource=None, azdeg=315.0, altdeg=45.0, multidirectional=True, vert_exag=1.0, blend_mode='soft', fraction=1.0, colorbar=False, colorbar_kw=None)",
+        "desc": "Plot a 3D surface on `(X, Y, Z)` with optional shaded relief or `facecolors` draping.",
         "full_desc": "Plot a 3D surface on `(X, Y, Z)` and return a `Mappable`.\n\nDraws a shaded 3D surface mesh defined by 2D coordinate grids X, Y, and Z. Enable wireframe=True to render grid edges instead of filled faces.",
         "params": [
           {
@@ -44682,13 +45149,13 @@
           },
           {
             "name": "cmap",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Colormap name (e.g. 'Fire', 'IceFire', 'Magma', 'Viridis') or Colormap instance."
           },
           {
             "name": "colormap",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Alias for cmap."
           },
@@ -44703,6 +45170,12 @@
             "type": "float | None",
             "default": "None",
             "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Color normalization (Normalize, LogNorm, DiscreteNorm, TwoSlopeNorm, etc.)."
           },
           {
             "name": "wireframe",
@@ -44721,6 +45194,72 @@
             "type": "str | None",
             "default": "None",
             "desc": "Legend entry label string for this artist."
+          },
+          {
+            "name": "facecolors",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "shade",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "lightsource",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "azdeg",
+            "type": "float",
+            "default": "315.0",
+            "desc": ""
+          },
+          {
+            "name": "altdeg",
+            "type": "float",
+            "default": "45.0",
+            "desc": ""
+          },
+          {
+            "name": "multidirectional",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "vert_exag",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "blend_mode",
+            "type": "str",
+            "default": "'soft'",
+            "desc": ""
+          },
+          {
+            "name": "fraction",
+            "type": "float",
+            "default": "1.0",
+            "desc": ""
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "Attach an automatic colorbar on the given side ('r', 'l', 't', 'b') or True."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to ax.colorbar()."
           }
         ],
         "returns": "Mappable",
@@ -55521,6 +56060,74 @@
       "icon": ""
     },
     {
+      "slug": "rust-axeshandle-hillshade",
+      "symbol": "AxesHandle::hillshade",
+      "name": "hillshade",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn hillshade( &mut self, elevation: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &HillshadeConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn hillshade( &mut self, elevation: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &HillshadeConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Render pure-Rust terrain hillshading (single-source Horn 1981 or Swiss multi-directional shaded relief with optional split sea-level hypsometric colorin...",
+      "full_desc": "Render pure-Rust terrain hillshading (single-source Horn 1981 or Swiss multi-directional shaded relief with optional split sea-level hypsometric coloring) on either regular 2D axes or projected Geo axes. Returns the resolved `(vmin, vmax)` elevation bounds.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).hillshade(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-try_hillshade",
+      "symbol": "AxesHandle::try_hillshade",
+      "name": "try_hillshade",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn try_hillshade( &mut self, elevation: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &HillshadeConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn try_hillshade( &mut self, elevation: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &HillshadeConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Alias for [`AxesHandle::hillshade`].",
+      "full_desc": "Alias for [`AxesHandle::hillshade`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).try_hillshade(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-drape_terrain",
+      "symbol": "AxesHandle::drape_terrain",
+      "name": "drape_terrain",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn drape_terrain( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &DrapeTerrainConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn drape_terrain( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &DrapeTerrainConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Drape pure-Rust hillshaded hypsometric coloring onto a 3D surface mesh across SVG, PDF, CPU PNG, and WGPU outputs. Returns the resolved `(vmin, vmax)` e...",
+      "full_desc": "Drape pure-Rust hillshaded hypsometric coloring onto a 3D surface mesh across SVG, PDF, CPU PNG, and WGPU outputs. Returns the resolved `(vmin, vmax)` elevation bounds.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).drape_terrain(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-try_drape_terrain",
+      "symbol": "AxesHandle::try_drape_terrain",
+      "name": "try_drape_terrain",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn try_drape_terrain( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &DrapeTerrainConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "full_signature": "pub fn try_drape_terrain( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &DrapeTerrainConfig, ) -> Result<(f64, f64), PlotatoError>",
+      "desc": "Alias for [`AxesHandle::drape_terrain`].",
+      "full_desc": "Alias for [`AxesHandle::drape_terrain`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).try_drape_terrain(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
       "slug": "rust-axeshandle-plot",
       "symbol": "AxesHandle::plot",
       "name": "plot",
@@ -55967,6 +56574,23 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).surface3d(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-surface3d_colored",
+      "symbol": "AxesHandle::surface3d_colored",
+      "name": "surface3d_colored",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn surface3d_colored( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cmap: &str, vertex_colors: Vec<Color>, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn surface3d_colored( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cmap: &str, vertex_colors: Vec<Color>, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).surface3d_colored(/* ... */);\nfig.save(\"output.svg\")?;",
       "icon": ""
     },
     {

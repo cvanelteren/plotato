@@ -26,6 +26,7 @@ fn three_d_axes_surface_mesh_scatter_line_and_painters_sort() {
         wireframe: true,
         alpha: 0.95,
         label: None,
+        vertex_colors: None,
     });
 
     // Mesh3D tetrahedron

@@ -472,6 +472,7 @@ fn surface3d_scatter3d_line3d_render_cleanly() {
         wireframe: true,
         alpha: 1.0,
         label: None,
+        vertex_colors: None,
     });
     ax.add_series(SeriesSpec::Scatter3D {
         x: vec![-0.4, 0.0, 0.4],
@@ -859,6 +860,7 @@ fn multi_subplot_3d_isolated_depth_buffers() {
             wireframe: true,
             alpha: 1.0,
             label: None,
+            vertex_colors: None,
         });
     }
 

@@ -965,6 +965,7 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
             "linear" => Ok(ColorNorm::Linear),
             "log" => Ok(ColorNorm::Log),
             "twoslope" | "two_slope" | "two-slope" => Ok(ColorNorm::TwoSlope { vcenter: 0.0 }),
+            "sealevel" | "sea_level" | "sea-level" => Ok(ColorNorm::SeaLevel { sea_level: 0.0 }),
             "diverging" | "centered" => Ok(ColorNorm::Diverging {
                 vcenter: 0.0,
                 fair: true,
@@ -995,6 +996,17 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                     return Err(PyValueError::new_err("twoslope vcenter must be finite"));
                 }
                 Ok(ColorNorm::TwoSlope { vcenter })
+            }
+            "sealevel" | "sea_level" | "sea-level" => {
+                let sea_level = if tup.len() >= 2 {
+                    tup.get_item(1)?.extract::<f64>()?
+                } else {
+                    0.0
+                };
+                if !sea_level.is_finite() {
+                    return Err(PyValueError::new_err("sealevel must be finite"));
+                }
+                Ok(ColorNorm::SeaLevel { sea_level })
             }
             "boundary" => {
                 let boundaries = if tup.len() >= 2 {
@@ -1153,6 +1165,21 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                     return Err(PyValueError::new_err("twoslope vcenter must be finite"));
                 }
                 Ok(ColorNorm::TwoSlope { vcenter })
+            }
+            "sealevel" | "sea_level" | "sea-level" => {
+                let sea_level = match dict.get_item("sea_level")? {
+                    Some(v) if !v.is_none() => v.extract::<f64>()?,
+                    _ => dict
+                        .get_item("vcenter")?
+                        .map(|v| v.extract::<Option<f64>>())
+                        .transpose()?
+                        .flatten()
+                        .unwrap_or(0.0),
+                };
+                if !sea_level.is_finite() {
+                    return Err(PyValueError::new_err("sealevel must be finite"));
+                }
+                Ok(ColorNorm::SeaLevel { sea_level })
             }
             "boundary" => {
                 let b_obj = dict.get_item("boundaries")?.ok_or_else(|| {
@@ -1319,6 +1346,19 @@ fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<Colo
                     return Err(PyValueError::new_err("twoslope vcenter must be finite"));
                 }
                 Ok(ColorNorm::TwoSlope { vcenter })
+            }
+            "sealevel" | "sea_level" | "sea-level" => {
+                let sea_level = match obj.getattr("sea_level") {
+                    Ok(v) if !v.is_none() => v.extract::<f64>()?,
+                    _ => match obj.getattr("vcenter") {
+                        Ok(v) if !v.is_none() => v.extract::<f64>()?,
+                        _ => 0.0,
+                    },
+                };
+                if !sea_level.is_finite() {
+                    return Err(PyValueError::new_err("sealevel must be finite"));
+                }
+                Ok(ColorNorm::SeaLevel { sea_level })
             }
             "boundary" => {
                 let b_obj = obj.getattr("boundaries").map_err(|_| {

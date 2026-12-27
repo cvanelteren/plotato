@@ -223,6 +223,7 @@ fn cpu_raster_3d_geo_and_card_plots_render_non_blank() {
             wireframe: true,
             alpha: 1.0,
             label: None,
+            vertex_colors: None,
         });
     }
     let img3d = render_rgba_cpu(&fig3d, 120.0).unwrap();
@@ -971,6 +972,7 @@ fn cpu_direct_feature6_parity_contours_violins_polar_geo_and_3d_depth() {
             wireframe: false,
             alpha: 1.0,
             label: None,
+            vertex_colors: None,
         });
         fig.axes_mut(0).unwrap().add_series(SeriesSpec::Scatter3D {
             x: vec![0.0],

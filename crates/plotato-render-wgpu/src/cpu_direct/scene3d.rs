@@ -598,6 +598,7 @@ pub(super) fn render_axes_3d_direct(
                 vmin,
                 vmax,
                 alpha,
+                vertex_colors,
                 ..
             } => {
                 if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
@@ -608,9 +609,17 @@ pub(super) fn render_axes_3d_direct(
                 if !is_1d && !is_2d {
                     continue;
                 }
-                let cmap = spec
-                    .resolve_colormap(colormap)
-                    .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
+                let valid_vc = vertex_colors
+                    .as_deref()
+                    .filter(|vc| vc.len() == *nrows * *ncols);
+                let cmap = if valid_vc.is_some() {
+                    None
+                } else {
+                    Some(
+                        spec.resolve_colormap(colormap)
+                            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?,
+                    )
+                };
                 let (lo, hi) = resolve_vmin_vmax(z, *vmin, *vmax);
                 let is_opaque = *alpha >= 0.999;
 
@@ -634,7 +643,15 @@ pub(super) fn render_axes_3d_direct(
                         }
                         norm_pts.push(np);
                         if zv.is_finite() {
-                            base_cols.push(cmap.sample(ax.config.color_norm.normalize(zv, lo, hi)));
+                            if let Some(vc) = valid_vc {
+                                base_cols.push(vc[idx]);
+                            } else {
+                                base_cols.push(
+                                    cmap.as_ref()
+                                        .unwrap()
+                                        .sample(ax.config.color_norm.normalize(zv, lo, hi)),
+                                );
+                            }
                         } else {
                             base_cols.push(Color::TRANSPARENT);
                         }
@@ -647,6 +664,12 @@ pub(super) fn render_axes_3d_direct(
                         let Some(p) = norm_pts[idx] else {
                             continue;
                         };
+                        if valid_vc.is_some() {
+                            let col = base_cols[idx];
+                            shaded_cols[idx] =
+                                [col.r, col.g, col.b, (col.a * *alpha).clamp(0.0, 1.0)];
+                            continue;
+                        }
                         let pl = if c > 0 {
                             norm_pts[r * *ncols + (c - 1)]
                         } else {

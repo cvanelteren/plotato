@@ -16,6 +16,7 @@ pub mod dynamical;
 pub mod flow;
 pub mod geo_plots;
 pub mod geo_vectors;
+pub mod hillshade;
 pub mod label_placement;
 pub mod norm;
 pub mod patch;
@@ -81,6 +82,9 @@ pub use geo_vectors::{
     resolve_barb_scalar_bounds, resolve_stream_segment_linewidth, sample_regular_grid_2d,
     stream_arrow_anchors,
 };
+pub use hillshade::{
+    DrapeTerrainConfig, HillshadeConfig, apply_drape_terrain, apply_hillshade, shade_elevation_rgba,
+};
 pub use label_placement::{
     LabelPlacementConfig, LabelPlacementInput, PlacedLabel, apply_adjust_text,
     apply_adjust_text_with_bounds, collect_axes_obstacles, place_labels_2d,
@@ -91,23 +95,27 @@ pub use patch::{
     json_patch_candidate_with_entry_ids, parse_json_pointer,
 };
 pub use plotato_geo::{
-    CyclicGridBand, GeoRasterExtent, HealpixOrder, InputCrs, QuadLonStrip, RasterInterp,
-    ReprojectedRaster, ReprojectedRgbaRaster, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest,
-    ang2pix_ring, antimeridian_crossing_lat, centers_to_corners_2d, detect_enclosed_pole,
-    h3_hex_ring, healpix_cell_polygons, is_open_cyclic_lon, nest2ring, normalize_lon_180,
-    normalize_lon_360, normalize_lon_relative, npix_to_nside, nside_is_valid, nside_to_npix,
-    pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring, prepare_geo_grid_1d,
-    prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_curvilinear_quad,
-    project_spherical_cell, projected_polygon_area, projection_has_meridian_cut,
-    projection_tangent_basis, quad_is_valid_projected, rasterize_healpix_map,
-    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
-    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
-    ring2nest, source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
-    split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic,
-    strip_artificial_pole_cut, transform_vector, transform_vectors, tri_mesh_to_cells,
-    try_extract_rectilinear_1d,
+    BlendMode, CyclicGridBand, DirectionalLight, GeoRasterExtent, HealpixOrder, InputCrs,
+    LightSource, QuadLonStrip, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,
+    TerrainGradient, add_cyclic_1d, add_cyclic_2d, ang2pix, ang2pix_nest, ang2pix_ring,
+    antimeridian_crossing_lat, blend_rgba, centers_to_corners_2d, compute_hillshade,
+    detect_enclosed_pole, h3_hex_ring, healpix_cell_polygons, horn_gradient, is_open_cyclic_lon,
+    nest2ring, normalize_lon_180, normalize_lon_360, normalize_lon_relative, npix_to_nside,
+    nside_is_valid, nside_to_npix, pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring,
+    prepare_geo_grid_1d, prepare_geo_quadmesh_strips, prepare_polygon_for_projection,
+    project_curvilinear_quad, project_spherical_cell, projected_polygon_area,
+    projection_has_meridian_cut, projection_tangent_basis, quad_is_valid_projected,
+    rasterize_healpix_map, reproject_rgba_raster, reproject_rgba_raster_crs,
+    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_crs,
+    reproject_scalar_raster_shifted, ring2nest, source_raster_wgs84_bounds,
+    spherical_point_in_polygon, split_polygon_antimeridian, split_polygon_geodesic,
+    split_polyline_antimeridian, split_polyline_geodesic, strip_artificial_pole_cut,
+    transform_vector, transform_vectors, tri_mesh_to_cells, try_extract_rectilinear_1d,
 };
-pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
+pub use plotato_style::{
+    HYPSOMETRIC_COLORMAP_NAMES, JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH,
+    is_hypsometric_colormap,
+};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;
 pub use stat_plots::{

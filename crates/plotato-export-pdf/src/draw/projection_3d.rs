@@ -696,6 +696,7 @@ pub(super) fn render_axes_3d(
                     vmax,
                     wireframe,
                     alpha,
+                    vertex_colors,
                     ..
                 } => {
                     if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
@@ -706,6 +707,9 @@ pub(super) fn render_axes_3d(
                     if !is_1d && !is_2d {
                         continue;
                     }
+                    let valid_vc = vertex_colors
+                        .as_deref()
+                        .filter(|vc| vc.len() == *nrows * *ncols);
                     let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
                     let (dmin, dmax) = finite_minmax(z);
                     let lo = vmin.unwrap_or(dmin);
@@ -731,16 +735,31 @@ pub(super) fn render_axes_3d(
                             ) else {
                                 continue;
                             };
-                            let z_avg = 0.25 * (z0 + z1 + z2 + z3);
-                            let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
-                            let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
-                            let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
-                            let shaded = Color::rgba(
-                                base.r * shade,
-                                base.g * shade,
-                                base.b * shade,
-                                base.a * a_mul,
-                            );
+                            let shaded = if let Some(vc) = valid_vc {
+                                let c0 = vc[r * *ncols + c];
+                                let c1 = vc[r * *ncols + (c + 1)];
+                                let c2 = vc[(r + 1) * *ncols + (c + 1)];
+                                let c3 = vc[(r + 1) * *ncols + c];
+                                Color::rgba(
+                                    0.25 * (c0.r + c1.r + c2.r + c3.r),
+                                    0.25 * (c0.g + c1.g + c2.g + c3.g),
+                                    0.25 * (c0.b + c1.b + c2.b + c3.b),
+                                    0.25 * (c0.a + c1.a + c2.a + c3.a) * a_mul,
+                                )
+                            } else {
+                                let z_avg = 0.25 * (z0 + z1 + z2 + z3);
+                                let base =
+                                    cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
+                                let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                                let shade =
+                                    (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                                Color::rgba(
+                                    base.r * shade,
+                                    base.g * shade,
+                                    base.b * shade,
+                                    base.a * a_mul,
+                                )
+                            };
                             let stroke = if *wireframe {
                                 Some((theme.axes_edgecolor.with_alpha(0.45 * a_mul), 0.4))
                             } else if a_mul >= 0.99 {
@@ -959,6 +978,7 @@ pub(super) fn render_axes_3d(
                     vmax,
                     wireframe,
                     alpha,
+                    vertex_colors,
                     ..
                 } => {
                     if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
@@ -969,6 +989,9 @@ pub(super) fn render_axes_3d(
                     if !is_1d && !is_2d {
                         continue;
                     }
+                    let valid_vc = vertex_colors
+                        .as_deref()
+                        .filter(|vc| vc.len() == *nrows * *ncols);
                     let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
                     let (dmin, dmax) = finite_minmax(z);
                     let lo = vmin.unwrap_or(dmin);
@@ -1004,16 +1027,31 @@ pub(super) fn render_axes_3d(
                             else {
                                 continue;
                             };
-                            let z_avg = 0.25 * (z0 + z1 + z2 + z3);
-                            let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
-                            let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
-                            let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
-                            let shaded = Color::rgba(
-                                base.r * shade,
-                                base.g * shade,
-                                base.b * shade,
-                                base.a * a_mul,
-                            );
+                            let shaded = if let Some(vc) = valid_vc {
+                                let c0 = vc[r * *ncols + c];
+                                let c1 = vc[r * *ncols + (c + 1)];
+                                let c2 = vc[(r + 1) * *ncols + (c + 1)];
+                                let c3 = vc[(r + 1) * *ncols + c];
+                                Color::rgba(
+                                    0.25 * (c0.r + c1.r + c2.r + c3.r),
+                                    0.25 * (c0.g + c1.g + c2.g + c3.g),
+                                    0.25 * (c0.b + c1.b + c2.b + c3.b),
+                                    0.25 * (c0.a + c1.a + c2.a + c3.a) * a_mul,
+                                )
+                            } else {
+                                let z_avg = 0.25 * (z0 + z1 + z2 + z3);
+                                let base =
+                                    cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
+                                let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                                let shade =
+                                    (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                                Color::rgba(
+                                    base.r * shade,
+                                    base.g * shade,
+                                    base.b * shade,
+                                    base.a * a_mul,
+                                )
+                            };
                             let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
                             if has_scatter {
                                 proj_tris.push((p0, p1, p2, depth));

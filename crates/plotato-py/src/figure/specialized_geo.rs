@@ -1112,6 +1112,205 @@ impl FigureHandle {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_hillshade(
+        &mut self,
+        axes_id: usize,
+        elevation: &Bound<'_, PyAny>,
+        colormap: Option<String>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        color_norm: Option<&Bound<'_, PyAny>>,
+        azdeg: f64,
+        altdeg: f64,
+        multidirectional: bool,
+        lights: Option<Vec<(f64, f64, f64)>>,
+        blend_mode: &str,
+        vert_exag: f64,
+        dx: f64,
+        dy: f64,
+        fraction: f64,
+        extent: Option<[f64; 4]>,
+        origin_lower: bool,
+        interp: &str,
+        nodata: Option<f64>,
+        out_rows: usize,
+        out_cols: usize,
+        alpha: f64,
+        label: Option<String>,
+        zorder: Option<i32>,
+        source_crs: Option<&str>,
+        affine: Option<[f64; 6]>,
+        hsv_min_val: f64,
+        hsv_max_val: f64,
+        hsv_min_sat: f64,
+        hsv_max_sat: f64,
+    ) -> PyResult<(f64, f64)> {
+        let (values, nrows, ncols) = extract_2d_f64(elevation)?;
+        let parsed_blend = BlendMode::from_name(blend_mode).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
+            ))
+        })?;
+        let parsed_interp = RasterInterp::from_name(interp)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let parsed_crs = match source_crs {
+            None => InputCrs::Geographic,
+            Some(s) => InputCrs::parse(s).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unsupported built-in source_crs {s:?}; install `pyproj` for exotic projected CRSs"
+                ))
+            })?,
+        };
+        let parsed_norm = match color_norm {
+            Some(n) if !n.is_none() => Some(parse_color_norm(n)?),
+            _ => None,
+        };
+        if let Some(ref cm) = colormap
+            && !cm.trim().is_empty()
+        {
+            self.validate_colormap(cm)?;
+        }
+        let mut light = if let Some(ls) = lights {
+            let dls = ls
+                .into_iter()
+                .map(|(az, alt, w)| DirectionalLight::new(az, alt, w))
+                .collect();
+            LightSource::with_lights(dls)
+        } else if multidirectional {
+            LightSource::swiss(azdeg, altdeg)
+        } else {
+            LightSource::new(azdeg, altdeg)
+        };
+        light.hsv_min_val = hsv_min_val;
+        light.hsv_max_val = hsv_max_val;
+        light.hsv_min_sat = hsv_min_sat;
+        light.hsv_max_sat = hsv_max_sat;
+
+        let cfg = HillshadeConfig {
+            colormap,
+            vmin,
+            vmax,
+            color_norm: parsed_norm,
+            light,
+            blend_mode: parsed_blend,
+            vert_exag,
+            dx,
+            dy,
+            fraction,
+            extent,
+            origin_lower,
+            interp: parsed_interp,
+            nodata,
+            out_rows,
+            out_cols,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+            zorder: zorder.unwrap_or(1),
+            source_crs: parsed_crs,
+            affine,
+        };
+        let theme = self.spec.effective_theme();
+        let custom_cmaps = self.spec.custom_colormaps.clone();
+        let ax = self.axes_mut(axes_id)?;
+        apply_hillshade(ax, &values, nrows, ncols, &cfg, &custom_cmaps, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn impl_add_drape_terrain(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        z: &Bound<'_, PyAny>,
+        colormap: Option<String>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        color_norm: Option<&Bound<'_, PyAny>>,
+        azdeg: f64,
+        altdeg: f64,
+        multidirectional: bool,
+        lights: Option<Vec<(f64, f64, f64)>>,
+        blend_mode: &str,
+        vert_exag: f64,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        fraction: f64,
+        wireframe: bool,
+        alpha: f64,
+        label: Option<String>,
+        hsv_min_val: f64,
+        hsv_max_val: f64,
+        hsv_min_sat: f64,
+        hsv_max_sat: f64,
+    ) -> PyResult<(f64, f64)> {
+        let xv = extract_1d_or_2d_flat_f64(x)?;
+        let yv = extract_1d_or_2d_flat_f64(y)?;
+        let (zv, nrows, ncols) = extract_2d_f64(z)?;
+        let parsed_blend = BlendMode::from_name(blend_mode).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
+            ))
+        })?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let parsed_norm = match color_norm {
+            Some(n) if !n.is_none() => Some(parse_color_norm(n)?),
+            _ => None,
+        };
+        if let Some(ref cm) = colormap
+            && !cm.trim().is_empty()
+        {
+            self.validate_colormap(cm)?;
+        }
+        let mut light = if let Some(ls) = lights {
+            let dls = ls
+                .into_iter()
+                .map(|(az, alt, w)| DirectionalLight::new(az, alt, w))
+                .collect();
+            LightSource::with_lights(dls)
+        } else if multidirectional {
+            LightSource::swiss(azdeg, altdeg)
+        } else {
+            LightSource::new(azdeg, altdeg)
+        };
+        light.hsv_min_val = hsv_min_val;
+        light.hsv_max_val = hsv_max_val;
+        light.hsv_min_sat = hsv_min_sat;
+        light.hsv_max_sat = hsv_max_sat;
+
+        let cfg = DrapeTerrainConfig {
+            colormap,
+            vmin,
+            vmax,
+            color_norm: parsed_norm,
+            light,
+            blend_mode: parsed_blend,
+            vert_exag,
+            dx,
+            dy,
+            fraction,
+            wireframe,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+        };
+        let theme = self.spec.effective_theme();
+        let custom_cmaps = self.spec.custom_colormaps.clone();
+        self.ensure_3d_axes(axes_id)?;
+        let ax = self.axes_mut(axes_id)?;
+        apply_drape_terrain(ax, &xv, &yv, &zv, nrows, ncols, &cfg, &custom_cmaps, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn impl_add_datashade_points(
         &mut self,
         axes_id: usize,
