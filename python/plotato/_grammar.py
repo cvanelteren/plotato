@@ -173,8 +173,14 @@ class Grammar:
         ymax: str | None = None,
         label: str | None = None,
         _spec: dict[str, Any] | None = None,
+        _density_layers: list[dict[str, Any]] | None = None,
+        _default_alpha: float | None = None,
     ) -> None:
         self._data = data
+        self._density_layers: list[dict[str, Any]] = (
+            copy.deepcopy(_density_layers) if _density_layers is not None else []
+        )
+        self._default_alpha: float | None = _default_alpha
         if _spec is not None:
             self._spec: dict[str, Any] = _spec
         else:
@@ -208,7 +214,25 @@ class Grammar:
             }
 
     def _clone(self) -> Grammar:
-        return Grammar(self._data, _spec=copy.deepcopy(self._spec))
+        return Grammar(
+            self._data,
+            _spec=copy.deepcopy(self._spec),
+            _density_layers=self._density_layers,
+            _default_alpha=self._default_alpha,
+        )
+
+    def __add__(self, other: Any) -> Grammar:
+        """Return a new `Grammar` with an additive layer, facet, scale, label, or theme applied."""
+        if hasattr(other, "_apply_to") and callable(other._apply_to):
+            return other._apply_to(self)
+        if isinstance(other, (list, tuple)) and all(
+            hasattr(item, "_apply_to") and callable(item._apply_to) for item in other
+        ):
+            acc = self
+            for item in other:
+                acc = item._apply_to(acc)
+            return acc
+        return NotImplemented
 
     def aes(
         self,
@@ -682,6 +706,26 @@ class Grammar:
         out._spec["scales"]["size_range"] = [float(min_area), float(max_area)]
         return out
 
+    def lims(
+        self,
+        *,
+        x: Sequence[float] | None = None,
+        y: Sequence[float] | None = None,
+    ) -> Grammar:
+        """Set explicit x-axis and/or y-axis limits `(min, max)`."""
+        out = self._clone()
+        if x is not None:
+            xv = [float(v) for v in x]
+            if len(xv) != 2:
+                raise ValueError(f"x limits must have 2 values, got {x!r}")
+            out._spec["scales"]["xlim"] = xv
+        if y is not None:
+            yv = [float(v) for v in y]
+            if len(yv) != 2:
+                raise ValueError(f"y limits must have 2 values, got {y!r}")
+            out._spec["scales"]["ylim"] = yv
+        return out
+
     def labs(
         self,
         *,
@@ -764,6 +808,28 @@ class Grammar:
 
     def render(self) -> Figure:
         """Compile this grammar in Rust and return a Plotato `Figure`."""
+        if self._density_layers:
+            from .grammar_plus import (
+                _compile_density_only_grammar,
+                _overlay_density_layers,
+            )
+
+            has_data_layers = any(
+                layer.get("geom") not in ("h_line", "v_line")
+                for layer in self._spec["layers"]
+            )
+            if not has_data_layers:
+                compiled_spec, kde_table = _compile_density_only_grammar(self)
+                prepared = _prepare_native_data(kde_table)
+                handle = _native.compile_grammar_py(json.dumps(compiled_spec), prepared)
+                return _figure_from_handle(handle)
+
+            prepared = _prepare_native_data(self._data)
+            handle = _native.compile_grammar_py(self.to_spec_json(), prepared)
+            fig = _figure_from_handle(handle)
+            _overlay_density_layers(self, fig)
+            return fig
+
         prepared = _prepare_native_data(self._data)
         handle = _native.compile_grammar_py(self.to_spec_json(), prepared)
         return _figure_from_handle(handle)
@@ -809,6 +875,9 @@ class Grammar:
 
     def _repr_svg_(self) -> str:
         return self.to_svg()
+
+    def _repr_png_(self) -> bytes:
+        return self.to_png()
 
 
 def _build_axis_scale(
