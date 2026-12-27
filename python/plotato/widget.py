@@ -556,16 +556,83 @@ class _PlotatoWidgetMixin:
         *,
         remove: bool = False,
     ) -> Callable[..., Any]:
-        """Register a callback invoked when declarative control `control_id` changes.
+        """Register or unregister a callback invoked when declarative control `control_id` changes.
 
-        Pass `control_id="*"` to receive the full `control_event` dict for all controls;
-        for a specific `control_id`, the callback receives the updated control value.
+        Pass ``control_id="*"`` to receive the full ``control_event`` dict for
+        all controls; for a specific ``control_id``, the callback receives the
+        updated control value. Exceptions raised by an individual callback are
+        logged and warned without preventing subsequent registered callbacks
+        from running.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of the declarative control to observe (matching the
+            control ``id`` declared on the figure), or ``"*"`` to receive the
+            full ``control_event`` dictionary whenever any control changes.
+        callback : callable
+            Handler invoked when the control updates. Receives the new control
+            value for a specific ``control_id``, or the full ``control_event``
+            mapping when ``control_id="*"``.
+        remove : bool, default False
+            If ``True``, remove ``callback`` from the listener list for
+            ``control_id`` instead of registering it.
+
+        Returns
+        -------
+        callable
+            The registered (or unregistered) ``callback`` object.
+
+        Raises
+        ------
+        TypeError
+            If ``callback`` is not callable.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0.0, 2.5, 5.0, 7.5, 10.0], [1.2, 2.8, 2.1, 4.4, 3.9], label="Signal")
+        >>> fig.add_slider("gain", 0.5, 5.0, step=0.5, value=1.5)
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> updates = []
+        >>> _ = widget.on_control_change("gain", lambda val: updates.append(val))
+        >>> widget.dispatch_event("plotato:control", {"control_id": "gain", "value": 3.0})
+        >>> assert updates == [3.0]
         """
         bucket = self._control_callbacks.setdefault(str(control_id), [])
         return self._register_callback(bucket, callback, remove=remove)
 
     def set_control(self, control_id: str, value: Any) -> Any:
-        """Push a new value for `control_id` to the frontend widget without recreating the DOM."""
+        """Push a new value for `control_id` to the frontend widget without recreating the DOM.
+
+        Parameters
+        ----------
+        control_id : str
+            Identifier of the declarative control to update in
+            ``control_values`` and synchronize to the frontend embed.
+        value : float, int, bool, str, or sequence
+            New JSON-serializable control value matching the target control's
+            type (such as a numeric slider position, boolean toggle state, or
+            dropdown option string).
+
+        Returns
+        -------
+        PlotatoWidget or HeadlessPlotatoWidget
+            This widget instance for fluent method chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> from plotato.widget import HeadlessPlotatoWidget
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0.0, 2.5, 5.0, 7.5, 10.0], [1.2, 2.8, 2.1, 4.4, 3.9], label="Signal")
+        >>> fig.add_toggle("show_signal", "Show Signal", value=True, bind_series=(ax, 0))
+        >>> widget = HeadlessPlotatoWidget(fig)
+        >>> _ = widget.set_control("show_signal", False)
+        >>> assert widget.control_values["show_signal"] is False
+        """
         cid = str(control_id)
         next_vals = dict(getattr(self, "control_values", {}))
         next_vals[cid] = value
