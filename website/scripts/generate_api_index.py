@@ -109,7 +109,14 @@ def _load_api_index() -> dict[str, Any]:
             raise
     return {
         sub: importlib.import_module(f"{pkg_name}.{sub}")
-        for sub in ("config", "curated", "parsers", "extractors", "builder")
+        for sub in (
+            "config",
+            "curated",
+            "c_examples",
+            "parsers",
+            "extractors",
+            "builder",
+        )
     }
 
 
@@ -163,6 +170,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "sci_proj",
     ),
     "curated": ("CURATED_EXAMPLES",),
+    "c_examples": ("build_c_abi_example",),
     "parsers": (
         "clean_doc_param_type",
         "clean_rst_inline",
@@ -217,7 +225,7 @@ for _sub, _names in _EXPORTS.items():
     for _name in _names:
         _obj = getattr(_MODULES[_sub], _name)
         if (
-            _sub != "parsers"
+            _sub not in ("parsers", "c_examples")
             and inspect.isfunction(_obj)
             and _obj.__module__ == _MODULES[_sub].__name__
         ):

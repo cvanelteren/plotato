@@ -5,6 +5,16 @@ Zero Matplotlib runtime dependency: provides clean, typed ``Patch`` subclasses,
 ``draw_patch`` / ``draw_artist`` dispatchers that render both Plotato primitives
 and duck-typed ``matplotlib.patches.*`` / ``matplotlib.lines.Line2D`` instances
 directly onto a Plotato ``Axes`` via its Rust backend handle.
+
+Examples
+--------
+>>> import plotato as plt
+>>> from plotato import patches
+>>> fig, ax = plt.subplots(refwidth=3.6)
+>>> ax.add_patch(patches.Rectangle((0.15, 0.2), 0.35, 0.45, facecolor="#38bdf8", edgecolor="#0f172a"))
+>>> ax.add_patch(patches.Circle((0.72, 0.55), 0.16, facecolor="#f97316", alpha=0.8))
+>>> ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), xlabel="Position ($x$)", ylabel="Position ($y$)")
+>>> assert "<svg" in fig.to_svg()
 """
 
 from __future__ import annotations
