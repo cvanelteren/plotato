@@ -96,7 +96,7 @@ pub unsafe extern "C" fn plotato_figure_from_json(json_utf8: *const c_char) -> *
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_figure_to_json(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let json = fig
             .spec
             .to_json()
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn plotato_figure_apply_patch(
     patch_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if patch_json.is_null() {
             return Err("patch_json pointer is null".to_string());
         }
@@ -150,7 +150,7 @@ pub unsafe extern "C" fn plotato_set_theme(
     theme_name: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let name = unsafe { cstr_nonempty(theme_name, "theme_name") }?
             .ok_or_else(|| "theme_name must be non-empty".to_string())?;
         let theme = parse_theme_name(&name)?;
@@ -169,7 +169,7 @@ pub unsafe extern "C" fn plotato_figure_set_suptitle(
     suptitle: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let title = unsafe { cstr_nonempty(suptitle, "suptitle") }?;
         fig.spec.suptitle = title;
         Ok(())
@@ -186,7 +186,7 @@ pub unsafe extern "C" fn plotato_figure_set_spacing(
     hspace_pt: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if wspace_pt.is_infinite() || hspace_pt.is_infinite() {
             return Err(format!(
                 "spacing must be finite or NaN, got wspace_pt={wspace_pt}, hspace_pt={hspace_pt}"
@@ -215,7 +215,7 @@ pub unsafe extern "C" fn plotato_set_axes_limits(
     ymax: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if xmin.is_infinite() || xmax.is_infinite() || ymin.is_infinite() || ymax.is_infinite() {
             return Err("axes limits must be finite or NaN".to_string());
         }
@@ -280,7 +280,7 @@ pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
     yhi: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if xlo.is_infinite() || xhi.is_infinite() || ylo.is_infinite() || yhi.is_infinite() {
             return Err("axes spine bounds must be finite or NaN".to_string());
         }
@@ -349,7 +349,7 @@ pub unsafe extern "C" fn plotato_set_axes_inbounds(
     inbounds: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
@@ -394,7 +394,7 @@ pub unsafe extern "C" fn plotato_set_axes_scale(
     yscale: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let xs = unsafe { cstr_nonempty(xscale, "xscale") }?
             .map(|s| parse_scale_name(&s))
             .transpose()?;
@@ -425,7 +425,7 @@ pub unsafe extern "C" fn plotato_set_axes_grid(
     visible: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
@@ -450,7 +450,7 @@ pub unsafe extern "C" fn plotato_set_axes_date_format(
     tz_offset_secs: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if axis != 0 && axis != 1 {
             return Err(format!("axis must be 0 (x) or 1 (y), got {axis}"));
         }
@@ -487,7 +487,7 @@ pub unsafe extern "C" fn plotato_add_annotation(
     color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !x.is_finite() || !y.is_finite() {
             return Err(format!(
                 "annotation coordinates must be finite, got ({x}, {y})"
@@ -553,7 +553,7 @@ pub unsafe extern "C" fn plotato_format_axes(
     ylabel: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let title_opt = unsafe { cstr_optional(title, "title") }?;
         let xlabel_opt = unsafe { cstr_optional(xlabel, "xlabel") }?;
         let ylabel_opt = unsafe { cstr_optional(ylabel, "ylabel") }?;
@@ -585,7 +585,7 @@ pub unsafe extern "C" fn plotato_add_legend(
     loc: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if fig.spec.axes_ref(ax_idx as usize).is_none() {
             return Err(format!("unknown axes index {ax_idx}"));
         }
@@ -615,7 +615,7 @@ pub unsafe extern "C" fn plotato_add_colorbar(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if fig.spec.axes_ref(ax_idx as usize).is_none() {
             return Err(format!("unknown axes index {ax_idx}"));
         }
@@ -664,7 +664,7 @@ pub unsafe extern "C" fn plotato_add_series_colorbar(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let parsed_side = match unsafe { cstr_nonempty(side, "side") }? {
             Some(s) => parse_side(&s)?,
             None => Side::Right,

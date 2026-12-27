@@ -903,6 +903,26 @@ pub(crate) fn parse_legend_location(s: &str) -> Result<LegendLocation, String> {
     }
 }
 
+/// Borrow a non-null [`PlotatoFigure`] pointer immutably, returning an error if null.
+///
+/// # Safety
+/// If `fig` is non-null, it must be properly aligned and valid for shared reads for `'a`.
+#[inline]
+pub(crate) unsafe fn with_fig<'a>(fig: *const PlotatoFigure) -> Result<&'a PlotatoFigure, String> {
+    unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())
+}
+
+/// Borrow a non-null [`PlotatoFigure`] pointer mutably, returning an error if null.
+///
+/// # Safety
+/// If `fig` is non-null, it must be properly aligned and exclusively accessible for `'a`.
+#[inline]
+pub(crate) unsafe fn with_fig_mut<'a>(
+    fig: *mut PlotatoFigure,
+) -> Result<&'a mut PlotatoFigure, String> {
+    unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())
+}
+
 pub(crate) fn run_status<F: FnOnce() -> Result<(), String>>(f: F) -> i32 {
     clear_last_error();
     match catch_unwind(AssertUnwindSafe(f)) {
@@ -1037,5 +1057,29 @@ mod bounds_tests {
         let err_utf8 = unsafe { copy_cstr_array(bad_arr.as_ptr(), bad_arr.len(), "labels") }
             .expect_err("invalid UTF-8 must fail");
         assert!(err_utf8.contains("invalid UTF-8"));
+    }
+
+    #[test]
+    fn with_fig_and_with_fig_mut_reject_null_and_borrow_valid_handles() {
+        let null_const: *const PlotatoFigure = ptr::null();
+        let null_mut: *mut PlotatoFigure = ptr::null_mut();
+        assert_eq!(
+            unsafe { with_fig(null_const) }.err().as_deref(),
+            Some("fig pointer is null")
+        );
+        assert_eq!(
+            unsafe { with_fig_mut(null_mut) }.err().as_deref(),
+            Some("fig pointer is null")
+        );
+
+        let mut fig = PlotatoFigure::from_spec(FigureSpec::default());
+        let expected_axes = fig.spec().axes.len();
+        let fig_ptr: *mut PlotatoFigure = &mut fig;
+        assert_eq!(
+            unsafe { with_fig(fig_ptr) }.unwrap().spec().axes.len(),
+            expected_axes
+        );
+        unsafe { with_fig_mut(fig_ptr) }.unwrap().spec_mut().dpi = 144.0;
+        assert_eq!(fig.spec().dpi, 144.0);
     }
 }

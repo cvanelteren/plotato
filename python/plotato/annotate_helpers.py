@@ -63,42 +63,9 @@ def _find_axes_layout(
     layout: Mapping[str, Any], axes_id: int
 ) -> Mapping[str, Any] | None:
     """Recursively locate the layout dictionary for ``axes_id``, inheriting host ``plot_box`` for twins."""
+    from ._spec_tree import find_axes_layout
 
-    def _search(
-        entry: Any, parent_plot_box: Mapping[str, Any] | None = None
-    ) -> Mapping[str, Any] | None:
-        if not isinstance(entry, Mapping):
-            return None
-        own_pb = entry.get("plot_box")
-        eff_pb = own_pb if isinstance(own_pb, Mapping) else parent_plot_box
-        if int(entry.get("axes_id", -1)) == axes_id:
-            if not isinstance(own_pb, Mapping) and eff_pb is not None:
-                merged = dict(entry)
-                merged["plot_box"] = eff_pb
-                return merged
-            return entry
-        for key in ("twin_x", "twin_y"):
-            found = _search(entry.get(key), eff_pb)
-            if found is not None:
-                return found
-        for key in ("extra_twins", "secondary_axes"):
-            for child in entry.get(key) or ():
-                found = _search(child, eff_pb)
-                if found is not None:
-                    return found
-        for key in ("panels", "insets"):
-            for container in entry.get(key) or ():
-                if isinstance(container, Mapping):
-                    found = _search(container.get("axes"), None)
-                    if found is not None:
-                        return found
-        return None
-
-    for ax_entry in layout.get("axes") or ():
-        found = _search(ax_entry)
-        if found is not None:
-            return found
-    return None
+    return find_axes_layout(layout, axes_id, inherit_host_plot_box=True)
 
 
 def _get_axes_bounds(ax: Any) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -1320,36 +1287,36 @@ def _compute_custom_arrow_geometry(
     return (shaft_data, end_head_data, start_head_data, eff_custom_align, eff_custom_va)
 
 
-def _find_axes_spec_entry(
-    spec_doc: dict[str, Any], axes_id: int
-) -> dict[str, Any] | None:
-    def _search(entry: Any) -> dict[str, Any] | None:
-        if not isinstance(entry, dict):
-            return None
-        if int(entry.get("id", -1)) == axes_id:
-            return entry
-        for k in ("twin_x", "twin_y"):
-            found = _search(entry.get(k))
-            if found is not None:
-                return found
-        for k in ("extra_twins", "secondary_axes"):
-            for child in entry.get(k) or ():
-                found = _search(child)
-                if found is not None:
-                    return found
-        for k in ("panels", "insets"):
-            for wrapper in entry.get(k) or ():
-                if isinstance(wrapper, dict):
-                    found = _search(wrapper.get("axes"))
-                    if found is not None:
-                        return found
-        return None
+from ._spec_tree import (
+    find_axes_spec as _find_axes_spec_entry,
+    iter_live_axes as _iter_live_axes,
+)
 
-    for ax_item in spec_doc.get("axes") or ():
-        found = _search(ax_item)
-        if found is not None:
-            return found
-    return None
+
+def _collect_tracked_live_axes(
+    fig: Any,
+    tracked_attr: str,
+    record_attr: str,
+) -> list[Any]:
+    """Return live Axes on ``fig`` carrying ``record_attr`` while pruning stale tracked refs."""
+    fig_handle = getattr(fig, "_handle", None)
+    if fig_handle is None:
+        return []
+    tracked = getattr(fig, tracked_attr, None)
+    if isinstance(tracked, list):
+        setattr(
+            fig,
+            tracked_attr,
+            [
+                a
+                for a in tracked
+                if getattr(a, "_handle", None) is fig_handle
+                and getattr(a, "_figure", None) is fig
+                and getattr(a, record_attr, None)
+            ],
+        )
+    live = _iter_live_axes(fig, extra_fig_attrs=(tracked_attr,), match_handle=True)
+    return [a for a in live if getattr(a, record_attr, None)]
 
 
 def _register_custom_arrow_record(ax: Any, record: dict[str, Any]) -> None:
@@ -1369,51 +1336,7 @@ def _register_custom_arrow_record(ax: Any, record: dict[str, Any]) -> None:
 
 def _collect_custom_arrow_axes(fig: Any) -> list[Any]:
     """Return all live Axes (main, panels, twins, insets) attached to ``fig`` with custom arrows."""
-    fig_handle = getattr(fig, "_handle", None)
-    if fig_handle is None:
-        return []
-    live: list[Any] = []
-    seen: set[int] = set()
-
-    def _visit(ax_obj: Any) -> None:
-        if ax_obj is None or id(ax_obj) in seen:
-            return
-        if getattr(ax_obj, "_handle", None) is not fig_handle:
-            return
-        seen.add(id(ax_obj))
-        live.append(ax_obj)
-        pdict = getattr(ax_obj, "_panel_dict", None)
-        if isinstance(pdict, dict):
-            for plist in pdict.values():
-                for pax in plist:
-                    _visit(pax)
-        for child_attr in (
-            "_insets",
-            "_panels",
-            "_twins",
-            "_twin_axes",
-            "_extra_twins",
-        ):
-            children = getattr(ax_obj, child_attr, None)
-            if isinstance(children, (list, tuple)):
-                for ch in children:
-                    _visit(ch)
-
-    for a in getattr(fig, "_axes", ()) or ():
-        _visit(a)
-    tracked = getattr(fig, "_custom_arrow_axes", None)
-    if isinstance(tracked, list):
-        kept: list[Any] = []
-        for a in tracked:
-            if (
-                getattr(a, "_handle", None) is fig_handle
-                and getattr(a, "_figure", None) is fig
-                and getattr(a, "_custom_arrows", None)
-            ):
-                kept.append(a)
-                _visit(a)
-        fig._custom_arrow_axes = kept
-    return [a for a in live if getattr(a, "_custom_arrows", None)]
+    return _collect_tracked_live_axes(fig, "_custom_arrow_axes", "_custom_arrows")
 
 
 def _register_blended_annotation_record(ax: Any, record: dict[str, Any]) -> None:
@@ -1432,51 +1355,9 @@ def _register_blended_annotation_record(ax: Any, record: dict[str, Any]) -> None
 
 
 def _collect_blended_annotation_axes(fig: Any) -> list[Any]:
-    fig_handle = getattr(fig, "_handle", None)
-    if fig_handle is None:
-        return []
-    live: list[Any] = []
-    seen: set[int] = set()
-
-    def _visit(ax_obj: Any) -> None:
-        if ax_obj is None or id(ax_obj) in seen:
-            return
-        if getattr(ax_obj, "_handle", None) is not fig_handle:
-            return
-        seen.add(id(ax_obj))
-        live.append(ax_obj)
-        pdict = getattr(ax_obj, "_panel_dict", None)
-        if isinstance(pdict, dict):
-            for plist in pdict.values():
-                for pax in plist:
-                    _visit(pax)
-        for child_attr in (
-            "_insets",
-            "_panels",
-            "_twins",
-            "_twin_axes",
-            "_extra_twins",
-        ):
-            children = getattr(ax_obj, child_attr, None)
-            if isinstance(children, (list, tuple)):
-                for ch in children:
-                    _visit(ch)
-
-    for a in getattr(fig, "_axes", ()) or ():
-        _visit(a)
-    tracked = getattr(fig, "_blended_annotation_axes", None)
-    if isinstance(tracked, list):
-        kept: list[Any] = []
-        for a in tracked:
-            if (
-                getattr(a, "_handle", None) is fig_handle
-                and getattr(a, "_figure", None) is fig
-                and getattr(a, "_blended_annotations", None)
-            ):
-                kept.append(a)
-                _visit(a)
-        fig._blended_annotation_axes = kept
-    return [a for a in live if getattr(a, "_blended_annotations", None)]
+    return _collect_tracked_live_axes(
+        fig, "_blended_annotation_axes", "_blended_annotations"
+    )
 
 
 def sync_blended_annotations_in_spec(fig: Any, spec_doc: dict[str, Any]) -> bool:

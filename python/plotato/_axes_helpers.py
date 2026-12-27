@@ -290,134 +290,10 @@ class _Affine2DMixin:
         return f"_Affine2D({self._mtx.tolist()!r})"
 
 
-def _find_axes_layout_and_bounds(
-    layout: Mapping[str, Any], axes_id: int
-) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
-    """Locate ``(plot_box, x_bounds, y_bounds)`` for ``axes_id`` including twins, panels, and insets."""
-
-    def _walk(
-        entry: Any,
-    ) -> tuple[Mapping[str, Any], Sequence[float], Sequence[float]] | None:
-        if not isinstance(entry, Mapping):
-            return None
-        own_pb = entry.get("plot_box")
-        own_xb = entry.get("x_bounds")
-        own_yb = entry.get("y_bounds")
-        if int(entry.get("axes_id", -1)) == axes_id:
-            if isinstance(own_pb, Mapping):
-                xb = (
-                    own_xb
-                    if isinstance(own_xb, Sequence) and len(own_xb) == 2
-                    else (0.0, 1.0)
-                )
-                yb = (
-                    own_yb
-                    if isinstance(own_yb, Sequence) and len(own_yb) == 2
-                    else (0.0, 1.0)
-                )
-                return (own_pb, xb, yb)
-            return None
-
-        for tw_key, default_kind in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
-            tw = entry.get(tw_key)
-            if isinstance(tw, Mapping) and int(tw.get("axes_id", -1)) == axes_id:
-                pb = (
-                    tw.get("plot_box")
-                    if isinstance(tw.get("plot_box"), Mapping)
-                    else own_pb
-                )
-                if not isinstance(pb, Mapping):
-                    return None
-                kind = str(tw.get("kind") or default_kind)
-                tw_bounds = tw.get("bounds")
-                if kind == "TwinY":
-                    xb = (
-                        tw_bounds
-                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
-                        else (
-                            own_xb
-                            if isinstance(own_xb, Sequence) and len(own_xb) == 2
-                            else (0.0, 1.0)
-                        )
-                    )
-                    yb = (
-                        own_yb
-                        if isinstance(own_yb, Sequence) and len(own_yb) == 2
-                        else (0.0, 1.0)
-                    )
-                else:
-                    xb = (
-                        own_xb
-                        if isinstance(own_xb, Sequence) and len(own_xb) == 2
-                        else (0.0, 1.0)
-                    )
-                    yb = (
-                        tw_bounds
-                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
-                        else (
-                            own_yb
-                            if isinstance(own_yb, Sequence) and len(own_yb) == 2
-                            else (0.0, 1.0)
-                        )
-                    )
-                return (pb, xb, yb)
-
-        for tw in entry.get("extra_twins") or ():
-            if isinstance(tw, Mapping) and int(tw.get("axes_id", -1)) == axes_id:
-                pb = (
-                    tw.get("plot_box")
-                    if isinstance(tw.get("plot_box"), Mapping)
-                    else own_pb
-                )
-                if not isinstance(pb, Mapping):
-                    return None
-                kind = str(tw.get("kind") or "TwinX")
-                tw_bounds = tw.get("bounds")
-                if kind == "TwinY":
-                    xb = (
-                        tw_bounds
-                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
-                        else (
-                            own_xb
-                            if isinstance(own_xb, Sequence) and len(own_xb) == 2
-                            else (0.0, 1.0)
-                        )
-                    )
-                    yb = (
-                        own_yb
-                        if isinstance(own_yb, Sequence) and len(own_yb) == 2
-                        else (0.0, 1.0)
-                    )
-                else:
-                    xb = (
-                        own_xb
-                        if isinstance(own_xb, Sequence) and len(own_xb) == 2
-                        else (0.0, 1.0)
-                    )
-                    yb = (
-                        tw_bounds
-                        if isinstance(tw_bounds, Sequence) and len(tw_bounds) == 2
-                        else (
-                            own_yb
-                            if isinstance(own_yb, Sequence) and len(own_yb) == 2
-                            else (0.0, 1.0)
-                        )
-                    )
-                return (pb, xb, yb)
-
-        for container_key in ("panels", "insets"):
-            for wrapper in entry.get(container_key) or ():
-                if isinstance(wrapper, Mapping):
-                    found = _walk(wrapper.get("axes"))
-                    if found is not None:
-                        return found
-        return None
-
-    for ax_item in layout.get("axes") or ():
-        found = _walk(ax_item)
-        if found is not None:
-            return found
-    return None
+from ._spec_tree import (
+    find_axes_layout as _find_axes_layout_entry,
+    find_axes_layout_and_bounds as _find_axes_layout_and_bounds,
+)
 
 
 def _classify_transform(
@@ -2043,12 +1919,7 @@ def _is_duck_xarray_dataarray(obj: Any) -> bool:
     )
 
 
-def _is_duck_pint_quantity(obj: Any) -> bool:
-    return (
-        not isinstance(obj, Mapping)
-        and hasattr(obj, "magnitude")
-        and hasattr(obj, "units")
-    )
+from .data import _is_pint_quantity as _is_duck_pint_quantity
 
 
 def _format_xarray_label(obj: Any, fallback: str | None = None) -> str | None:
@@ -3675,29 +3546,6 @@ def _centers_to_edges(centers: np.ndarray) -> np.ndarray:
     first = c[0] - 0.5 * (c[1] - c[0])
     last = c[-1] + 0.5 * (c[-1] - c[-2])
     return np.concatenate(([first], mids, [last]))
-
-
-def _find_axes_layout_entry(
-    layout: dict[str, Any], axes_id: int
-) -> dict[str, Any] | None:
-    def _search(ax_layout: dict[str, Any]) -> dict[str, Any] | None:
-        if int(ax_layout.get("axes_id", -1)) == axes_id:
-            return ax_layout
-        for panel in ax_layout.get("panels", ()):
-            found = _search(panel["axes"])
-            if found is not None:
-                return found
-        for inset in ax_layout.get("insets", ()):
-            found = _search(inset["axes"])
-            if found is not None:
-                return found
-        return None
-
-    for ax_layout in layout.get("axes", ()):
-        found = _search(ax_layout)
-        if found is not None:
-            return found
-    return None
 
 
 def _compute_nice_ticks(

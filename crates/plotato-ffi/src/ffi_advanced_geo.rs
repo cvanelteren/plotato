@@ -19,7 +19,7 @@ pub unsafe extern "C" fn plotato_add_treemap(
     show_values: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !pad.is_finite() {
             return Err(format!("treemap pad must be finite, got {pad}"));
         }
@@ -67,7 +67,7 @@ pub unsafe extern "C" fn plotato_add_sankey(
     show_values: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !node_width.is_finite() || !node_pad.is_finite() || !flow_alpha.is_finite() {
             return Err("sankey numeric parameters must be finite".to_string());
         }
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn plotato_add_curved_quiver(
     cmap: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !density.is_finite() {
             return Err(format!(
                 "curved_quiver density must be finite, got {density}"
@@ -184,7 +184,7 @@ pub unsafe extern "C" fn plotato_add_volcano(
     top_n_labels: usize,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !fc_thresh.is_finite() || !p_thresh.is_finite() {
             return Err("volcano thresholds must be finite".to_string());
         }
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn plotato_add_forest(
     show_pooled: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !null_value.is_finite() {
             return Err(format!(
                 "forest null_value must be finite, got {null_value}"
@@ -299,7 +299,7 @@ pub unsafe extern "C" fn plotato_add_qqplot(
     ci_level: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !ci_level.is_finite() {
             return Err(format!("qqplot ci_level must be finite, got {ci_level}"));
         }
@@ -336,7 +336,7 @@ pub unsafe extern "C" fn plotato_add_bland_altman(
     show_band: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !loa_sd.is_finite() {
             return Err(format!("bland_altman loa_sd must be finite, got {loa_sd}"));
         }
@@ -374,7 +374,7 @@ pub unsafe extern "C" fn plotato_add_chord(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !gap_deg.is_finite() {
             return Err(format!("chord gap_deg must be finite, got {gap_deg}"));
         }
@@ -433,7 +433,7 @@ pub unsafe extern "C" fn plotato_add_parallel_coords(
     curved: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n_cols < 2 {
             return Err(format!(
                 "parallel_coords requires at least 2 columns, got {n_cols}"
@@ -504,7 +504,7 @@ pub unsafe extern "C" fn plotato_add_radar(
     fill_alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !fill_alpha.is_finite() {
             return Err(format!("radar fill_alpha must be finite, got {fill_alpha}"));
         }
@@ -580,7 +580,7 @@ pub unsafe extern "C" fn plotato_add_fixed_points(
     marker_size: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !marker_size.is_finite() {
             return Err(format!(
                 "fixed_points marker_size must be finite, got {marker_size}"
@@ -644,7 +644,7 @@ pub unsafe extern "C" fn plotato_add_bifurcation(
     mark_bifurcations: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!(
                 "bifurcation linewidth must be finite, got {linewidth}"
@@ -695,7 +695,7 @@ pub unsafe extern "C" fn plotato_add_trajectory(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!(
                 "trajectory linewidth must be finite, got {linewidth}"
@@ -740,7 +740,7 @@ pub unsafe extern "C" fn plotato_set_basemap(
     preset: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let preset_name = unsafe { cstr_nonempty(preset, "preset") }?
             .ok_or_else(|| "basemap preset must be non-null and non-empty".to_string())?;
         let parsed = BasemapPreset::from_name(&preset_name).map_err(|e| e.to_string())?;
@@ -770,7 +770,7 @@ pub unsafe extern "C" fn plotato_add_country_choropleth(
     missing_color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if vmin.is_infinite() || vmax.is_infinite() {
             return Err(format!(
                 "choropleth vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
@@ -830,7 +830,7 @@ pub unsafe extern "C" fn plotato_add_geojson_choropleth(
     missing_color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if vmin.is_infinite() || vmax.is_infinite() {
             return Err(format!(
                 "choropleth vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
@@ -898,7 +898,7 @@ pub unsafe extern "C" fn plotato_add_geo_raster(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if vmin.is_infinite() || vmax.is_infinite() {
             return Err(format!(
                 "geo_raster vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
@@ -966,7 +966,7 @@ pub unsafe extern "C" fn plotato_add_great_circle(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !linewidth.is_finite() {
             return Err(format!(
                 "great_circle linewidth must be finite, got {linewidth}"
@@ -1014,7 +1014,7 @@ pub unsafe extern "C" fn plotato_add_tissot(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let lon_vec = unsafe { copy_f64_slice(lons, n, "lons") }?;
         let lat_vec = unsafe { copy_f64_slice(lats, n, "lats") }?;
         let col_str = unsafe { cstr_nonempty(color, "color") }?;
@@ -1053,7 +1053,7 @@ pub unsafe extern "C" fn plotato_add_north_arrow(
     label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !x_frac.is_finite() || !y_frac.is_finite() || !size_frac.is_finite() {
             return Err("north_arrow x_frac, y_frac, and size_frac must be finite".to_string());
         }
@@ -1095,7 +1095,7 @@ pub unsafe extern "C" fn plotato_add_geo_scalebar(
     units: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !x_frac.is_finite() || !y_frac.is_finite() || length_km.is_infinite() {
             return Err(
                 "geo_scalebar x_frac/y_frac must be finite and length_km must not be infinite"

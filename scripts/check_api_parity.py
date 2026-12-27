@@ -9,6 +9,7 @@ genuinely language-specific helpers.
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from collections.abc import Callable
@@ -113,7 +114,7 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
     "ternary_tie_line": ("tie_line", "plotato_add_tie_line", "tie_line!"),
     "molecule2d": ("molecule2d", "plotato_add_molecule2d_preset", "molecule2d!"),
     "stat_brackets": ("stat_annotate", "plotato_add_stat_bracket", "stat_bracket!"),
-    "dendrogram": ("dendrogram", "plotato_add_dendrogram", "dendrogram!"),
+    "dendrogram": ("clustermap", "plotato_add_dendrogram", "dendrogram!"),
     "kaplan_meier": ("kaplan_meier", "plotato_add_kaplan_meier", "kaplan_meier!"),
     "risk_table": ("kaplan_meier", "plotato_add_risk_table", "risk_table!"),
     "dose_response": ("dose_response", "plotato_add_dose_response", "dose_response!"),
@@ -156,7 +157,7 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
 # Language-specific Rust helpers that intentionally do not need 1:1 FFI/Julia mirrors.
 RUST_ONLY_EXEMPT: dict[str, str] = {}
 
-# Core figure/accessibility parity entries outside `crates/plotato/src/sci.rs`
+# Core figure/accessibility/streaming/grammar parity entries outside `crates/plotato/src/sci.rs`
 # mapped as `rust_symbol -> (python_symbol, c_ffi_fn, julia_fn)`.
 CORE_PARITY_MAP: dict[str, tuple[str, str, str]] = {
     "Figure::check": ("check", "plotato_figure_check_json", "check_figure"),
@@ -167,7 +168,136 @@ CORE_PARITY_MAP: dict[str, tuple[str, str, str]] = {
         "plotato_figure_apply_patch",
         "apply_patch!",
     ),
+    "StreamPlot::add_stream": (
+        "stream_plot",
+        "plotato_add_stream_line",
+        "stream_line!",
+    ),
+    "StreamPlot::push": ("append", "plotato_stream_push", "stream_push!"),
+    "StreamPlot::push_batch": (
+        "extend",
+        "plotato_stream_push_batch",
+        "stream_push_batch!",
+    ),
+    "StreamPlot::clear_stream": ("clear", "plotato_stream_clear", "stream_clear!"),
+    "StreamPlot::sync": ("flush", "plotato_stream_sync", "stream_sync!"),
+    "StreamPlot::take_frame_deltas_json": (
+        "frame_delta_json",
+        "plotato_stream_frame_delta_json",
+        "stream_frame_delta_json",
+    ),
+    "Grammar::new": ("grammar", "plotato_grammar_build_figure", "Grammar"),
+    "Grammar::render": ("render", "plotato_render_grammar_spec", "render_grammar_spec"),
 }
+
+# Explicit inventory of C99 FFI exports not yet wrapped in `r/src/plotato_r.c`.
+# Adding a new C99 FFI export requires either wiring it in R or explicitly listing it here.
+R_UNSUPPORTED_EXEMPT: frozenset[str] = frozenset(
+    {
+        "plotato_add_adjusted_labels",
+        "plotato_add_arrhenius",
+        "plotato_add_bar",
+        "plotato_add_beeswarm",
+        "plotato_add_bifurcation",
+        "plotato_add_bland_altman",
+        "plotato_add_bode_magnitude",
+        "plotato_add_bode_phase",
+        "plotato_add_card",
+        "plotato_add_chord",
+        "plotato_add_circos_ideogram",
+        "plotato_add_country_choropleth",
+        "plotato_add_curved_quiver",
+        "plotato_add_cyclic_voltammetry",
+        "plotato_add_cytometry_gate",
+        "plotato_add_datashade_categorical",
+        "plotato_add_datashade_lines",
+        "plotato_add_datashade_points",
+        "plotato_add_dendrogram",
+        "plotato_add_dose_response",
+        "plotato_add_energy_diagram",
+        "plotato_add_fixed_points",
+        "plotato_add_forest",
+        "plotato_add_gene_track",
+        "plotato_add_geo_raster",
+        "plotato_add_geo_scalebar",
+        "plotato_add_geojson_choropleth",
+        "plotato_add_great_circle",
+        "plotato_add_grouped_boxplot",
+        "plotato_add_grouped_violin",
+        "plotato_add_heatmap",
+        "plotato_add_ipf_triangle",
+        "plotato_add_ir_spectrum",
+        "plotato_add_kaplan_meier",
+        "plotato_add_line",
+        "plotato_add_manhattan",
+        "plotato_add_miami",
+        "plotato_add_molecule2d_preset",
+        "plotato_add_ms_mirror",
+        "plotato_add_nmr_spectrum",
+        "plotato_add_north_arrow",
+        "plotato_add_nyquist",
+        "plotato_add_oncoprint",
+        "plotato_add_parallel_coords",
+        "plotato_add_phylo_tree",
+        "plotato_add_poincare_geodesics",
+        "plotato_add_poincare_grid",
+        "plotato_add_poincare_nodes",
+        "plotato_add_qqplot",
+        "plotato_add_quaternary_frame",
+        "plotato_add_quaternary_line",
+        "plotato_add_quaternary_scatter",
+        "plotato_add_radar",
+        "plotato_add_raincloud",
+        "plotato_add_ramachandran",
+        "plotato_add_ridgeline",
+        "plotato_add_risk_table",
+        "plotato_add_sankey",
+        "plotato_add_scatter",
+        "plotato_add_scrna_dotplot",
+        "plotato_add_seqlogo",
+        "plotato_add_series_colorbar",
+        "plotato_add_skewt_grid",
+        "plotato_add_skewt_sounding",
+        "plotato_add_smith_grid",
+        "plotato_add_smith_impedance",
+        "plotato_add_stat_bracket",
+        "plotato_add_stereonet_grid",
+        "plotato_add_stereonet_planes",
+        "plotato_add_stereonet_poles",
+        "plotato_add_stereonet_small_circle",
+        "plotato_add_stream_line",
+        "plotato_add_swimmer",
+        "plotato_add_ternary_scatter",
+        "plotato_add_tie_line",
+        "plotato_add_tissot",
+        "plotato_add_trajectory",
+        "plotato_add_treemap",
+        "plotato_add_upset",
+        "plotato_add_upset_bars",
+        "plotato_add_upset_matrix",
+        "plotato_add_upset_set_sizes",
+        "plotato_add_volcano",
+        "plotato_add_waterfall",
+        "plotato_compose_grid",
+        "plotato_configure_broken_axes",
+        "plotato_figure_axes_at_cell",
+        "plotato_grammar_build_figure",
+        "plotato_hierarchical_cluster_order",
+        "plotato_mann_whitney_u_pvalue",
+        "plotato_render_grammar_spec",
+        "plotato_set_axes_date_format",
+        "plotato_set_axes_geo",
+        "plotato_set_basemap",
+        "plotato_set_ternary",
+        "plotato_simulate_cvd_rgb",
+        "plotato_stream_clear",
+        "plotato_stream_frame_delta_json",
+        "plotato_stream_push",
+        "plotato_stream_push_batch",
+        "plotato_stream_sync",
+        "plotato_welch_ttest_pvalue",
+    }
+)
 
 
 def _count_params(arg_list: str, *, is_c: bool) -> int:
@@ -560,14 +690,67 @@ def _extract_ffi_exports_dir(ffi_src_dir: Path) -> dict[str, int]:
     return exports
 
 
+def _collect_python_defined_symbols(pkg_dir: Path) -> set[str]:
+    """Collect real AST-defined Python function, class, method, and re-exported names."""
+    symbols: set[str] = set()
+    for py_path in sorted(pkg_dir.rglob("*.py")):
+        tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                symbols.add(node.name)
+            elif isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.name != "*":
+                        symbols.add(alias.asname or alias.name)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        symbols.add(target.id)
+                        if target.id == "_LAZY_IMPORTS" and isinstance(
+                            node.value, ast.Dict
+                        ):
+                            for key in node.value.keys:
+                                if isinstance(key, ast.Constant) and isinstance(
+                                    key.value, str
+                                ):
+                                    symbols.add(key.value)
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                symbols.add(node.target.id)
+    return symbols
+
+
+def _load_python_runtime_containers() -> list[object] | None:
+    """Import ``plotato`` and return public API containers for runtime ``hasattr`` checks."""
+    try:
+        import plotato
+        from plotato import Axes, Figure, Grammar, StreamPlot, bio, chem, cvd, sci_proj
+
+        return [plotato, Axes, Figure, Grammar, StreamPlot, bio, chem, cvd, sci_proj]
+    except Exception:
+        return None
+
+
+def _extract_julia_defined_fns(julia_jl: str) -> set[str]:
+    """Extract Julia function and struct names after stripping docstrings and `#` comments."""
+    no_docs = re.sub(r'""".*?"""', "", julia_jl, flags=re.DOTALL)
+    no_comments = re.sub(r"#[^\n]*", "", no_docs)
+    return (
+        set(re.findall(r"\bfunction\s+([a-zA-Z0-9_!]+)\s*\(", no_comments))
+        | set(re.findall(r"(?m)^([a-zA-Z0-9_!]+)\s*\(", no_comments))
+        | set(
+            re.findall(
+                r"(?m)^\s*(?:mutable\s+)?struct\s+([a-zA-Z0-9_!]+)\b", no_comments
+            )
+        )
+    )
+
+
 def main() -> int:
     sci_rs = (REPO_ROOT / "crates/plotato/src/sci.rs").read_text(encoding="utf-8")
     ffi_src_dir = REPO_ROOT / "crates/plotato-ffi/src"
     plotato_h = (REPO_ROOT / "include/plotato.h").read_text(encoding="utf-8")
     julia_jl = read_julia_source(REPO_ROOT / "julia/src/Plotato.jl")
-    py_init = (REPO_ROOT / "python/plotato/__init__.py").read_text(encoding="utf-8")
-    py_axes = (REPO_ROOT / "python/plotato/axes.py").read_text(encoding="utf-8")
-    py_geo = (REPO_ROOT / "python/plotato/figure.py").read_text(encoding="utf-8")
+    r_c = (REPO_ROOT / "r/src/plotato_r.c").read_text(encoding="utf-8")
 
     # Strip #[cfg(test)] block from sci.rs before scanning pub fns.
     sci_prod = sci_rs.split("#[cfg(test)]")[0]
@@ -576,30 +759,22 @@ def main() -> int:
     ffi_fns = set(ffi_exports)
     header_decls = _extract_header_declarations(plotato_h)
     header_fns = set(header_decls)
-    julia_fns = set(re.findall(r"\bfunction\s+([a-zA-Z0-9_!]+)\s*\(", julia_jl)) | set(
-        re.findall(r"(?m)^([a-zA-Z0-9_!]+)\s*\(", julia_jl)
-    )
-    py_corpus = "\n".join(
-        [
-            py_init,
-            py_axes,
-            py_geo,
-            (REPO_ROOT / "python/plotato/cvd.py").read_text(encoding="utf-8"),
-            *[
-                p.read_text(encoding="utf-8")
-                for pattern in ("_axes_*.py", "_figure_*.py")
-                for p in sorted((REPO_ROOT / "python/plotato").glob(pattern))
-            ],
-            *[
-                p.read_text(encoding="utf-8")
-                for sub in ("sci_proj", "chem", "bio")
-                for p in (REPO_ROOT / "python/plotato" / sub).glob("*.py")
-            ],
-        ]
-    )
+    julia_fns = _extract_julia_defined_fns(julia_jl)
+    py_ast_symbols = _collect_python_defined_symbols(REPO_ROOT / "python/plotato")
+    py_runtime_containers = _load_python_runtime_containers()
+
+    def _has_python_symbol(sym: str) -> bool:
+        if sym not in py_ast_symbols:
+            return False
+        if py_runtime_containers is not None:
+            return any(hasattr(obj, sym) for obj in py_runtime_containers)
+        return True
+
     rust_core_corpus = "\n".join(
         [
             (REPO_ROOT / "crates/plotato/src/figure.rs").read_text(encoding="utf-8"),
+            (REPO_ROOT / "crates/plotato/src/streaming.rs").read_text(encoding="utf-8"),
+            (REPO_ROOT / "crates/plotato/src/grammar.rs").read_text(encoding="utf-8"),
             (REPO_ROOT / "crates/plotato-style/src/cvd.rs").read_text(encoding="utf-8"),
         ]
     )
@@ -633,12 +808,9 @@ def main() -> int:
             )
             continue
         py_sym, c_fn, jl_fn = SCI_PARITY_MAP[fn]
-        if not re.search(
-            rf"\b(?:def|class)\s+{re.escape(py_sym)}\b|\b{re.escape(py_sym)}\b",
-            py_corpus,
-        ):
+        if not _has_python_symbol(py_sym):
             errors.append(
-                f"Python symbol `{py_sym}` (for Rust `sci::{fn}`) not found in python/plotato/"
+                f"Python symbol `{py_sym}` (for Rust `sci::{fn}`) not defined/exposed in python/plotato/"
             )
         if c_fn not in ffi_fns:
             errors.append(
@@ -655,14 +827,11 @@ def main() -> int:
             rf"\bpub\s+fn\s+{re.escape(rust_fn_name)}\b", rust_core_corpus
         ):
             errors.append(
-                f"Rust symbol `{rust_sym}` not found in crates/plotato/src/figure.rs or crates/plotato-style/src/cvd.rs"
+                f"Rust symbol `{rust_sym}` not found in crates/plotato/src/{{figure,streaming,grammar}}.rs or crates/plotato-style/src/cvd.rs"
             )
-        if not re.search(
-            rf"\b(?:def|class)\s+{re.escape(py_sym)}\b|\b{re.escape(py_sym)}\b",
-            py_corpus,
-        ):
+        if not _has_python_symbol(py_sym):
             errors.append(
-                f"Python symbol `{py_sym}` (for Rust `{rust_sym}`) not found in python/plotato/"
+                f"Python symbol `{py_sym}` (for Rust `{rust_sym}`) not defined/exposed in python/plotato/"
             )
         if c_fn not in ffi_fns:
             errors.append(
@@ -673,7 +842,8 @@ def main() -> int:
                 f"Julia function `{jl_fn}` (for Rust `{rust_sym}`) not found in julia/src/"
             )
 
-    # Ensure every C99 FFI export also has a Julia caller.
+    # Ensure every C99 FFI export also has a Julia caller (strip comments first).
+    julia_no_comments = re.sub(r"#[^\n]*", "", julia_jl)
     ffi_checked_fns = sorted(
         f
         for f in ffi_fns
@@ -681,8 +851,29 @@ def main() -> int:
         and f not in {"plotato_free_buffer", "plotato_figure_free"}
     )
     for c_fn in ffi_checked_fns:
-        if c_fn not in julia_jl:
+        if not re.search(rf"\b{re.escape(c_fn)}\b", julia_no_comments):
             errors.append(f"C99 FFI `{c_fn}` is never called in julia/src/")
+
+    # Ensure every C99 FFI export is either called in R (`r/src/plotato_r.c`) or
+    # explicitly tracked in `R_UNSUPPORTED_EXEMPT` so coverage gaps remain deliberate.
+    r_no_comments = re.sub(r"/\*.*?\*/", "", r_c, flags=re.DOTALL)
+    r_no_comments = re.sub(r"//[^\n]*", "", r_no_comments)
+    r_called_fns = {
+        m.group(1)
+        for m in re.finditer(r"\b(plotato_[a-zA-Z0-9_]+)\s*\(", r_no_comments)
+    } & ffi_fns
+    for c_fn in sorted(ffi_fns - r_called_fns - R_UNSUPPORTED_EXEMPT):
+        errors.append(
+            f"C99 FFI `{c_fn}` is neither wrapped in r/src/plotato_r.c nor listed in R_UNSUPPORTED_EXEMPT"
+        )
+    for c_fn in sorted(R_UNSUPPORTED_EXEMPT & r_called_fns):
+        errors.append(
+            f"C99 FFI `{c_fn}` is now wrapped in r/src/plotato_r.c; remove it from R_UNSUPPORTED_EXEMPT"
+        )
+    for c_fn in sorted(R_UNSUPPORTED_EXEMPT - ffi_fns):
+        errors.append(
+            f"Stale entry `{c_fn}` in R_UNSUPPORTED_EXEMPT is not exported by crates/plotato-ffi/src/"
+        )
 
     if errors:
         print("4-language API parity check FAILED:", file=sys.stderr)
@@ -690,9 +881,14 @@ def main() -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
+    runtime_note = (
+        "AST + runtime hasattr" if py_runtime_containers is not None else "AST-only"
+    )
     print(
-        f"4-language API parity check PASSED: {len(rust_fns)} Rust sci methods, "
-        f"{len(ffi_fns)} C99 FFI exports ({len(header_fns)} declared in include/plotato.h), "
+        f"4-language API parity check PASSED ({runtime_note}): {len(rust_fns)} Rust sci methods, "
+        f"{len(CORE_PARITY_MAP)} core/streaming/grammar entries, "
+        f"{len(ffi_fns)} C99 FFI exports ({len(header_fns)} declared in include/plotato.h, "
+        f"{len(r_called_fns)} wrapped in R + {len(R_UNSUPPORTED_EXEMPT)} explicitly exempt), "
         f"all matched across Python, Rust, C99, and Julia."
     )
     return 0

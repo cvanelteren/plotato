@@ -160,42 +160,9 @@ def spacer() -> Spacer:
 
 def _collect_fig_axes_all(fig: Figure) -> list[Axes]:
     """Collect all Python `Axes` handles currently attached to `fig` (including panels/twins/insets)."""
-    out: list[Axes] = []
-    seen: set[int] = set()
+    from ._spec_tree import iter_live_axes
 
-    def _visit(ax_obj: Any) -> None:
-        if ax_obj is None or id(ax_obj) in seen:
-            return
-        seen.add(id(ax_obj))
-        out.append(ax_obj)
-        pdict = getattr(ax_obj, "_panel_dict", None)
-        if isinstance(pdict, dict):
-            for plist in pdict.values():
-                for pax in plist:
-                    _visit(pax)
-        for child_attr in (
-            "_insets",
-            "_panels",
-            "_twins",
-            "_twin_axes",
-            "_extra_twins",
-        ):
-            children = getattr(ax_obj, child_attr, None)
-            if isinstance(children, (list, tuple)):
-                for ch in children:
-                    _visit(ch)
-
-    for ax in fig._axes:
-        _visit(ax)
-    for ax in getattr(fig, "_fancy_arrow_axes", None) or ():
-        _visit(ax)
-    for ax in getattr(fig, "_custom_arrow_axes", None) or ():
-        _visit(ax)
-    for ax in getattr(fig, "_transformed_patch_axes", None) or ():
-        _visit(ax)
-    for ax in getattr(fig, "_blended_annotation_axes", None) or ():
-        _visit(ax)
-    return out
+    return iter_live_axes(fig)
 
 
 def _prepare_leaf(fig: Figure) -> FigureHandle:

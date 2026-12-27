@@ -72,23 +72,6 @@ def _assert_all_outputs(fig: uplt.Figure, *, dpi: int = 72) -> tuple[str, bytes,
     return svg, png, pdf
 
 
-@pytest.fixture(autouse=True)
-def _restore_rc_and_backend():
-    prev_backend = uplt.get_backend()
-    uplt.rc.reset()
-    uplt.set_backend("wgpu")
-    uplt.rc._explicit.discard("backend")
-    try:
-        yield
-    finally:
-        uplt.rc.reset()
-        if prev_backend in uplt.list_backends():
-            uplt.set_backend(prev_backend)
-        else:
-            uplt.set_backend("wgpu")
-        uplt.rc._explicit.discard("backend")
-
-
 # ---------------------------------------------------------------------------
 # 1. Colors, Colormaps & Cycles
 # ---------------------------------------------------------------------------

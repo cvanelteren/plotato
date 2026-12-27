@@ -1248,41 +1248,9 @@ class _FigureExportMixin:
         _captured: list[int] | None = None,
     ) -> FigureHandle:
         """Return a detached `FigureHandle` with deferred guides flushed WITHOUT mutating `self`."""
-        all_axes: list[Axes] = []
-        seen: set[int] = set()
+        from ._spec_tree import iter_live_axes
 
-        def _visit(ax_obj: Any) -> None:
-            if ax_obj is None or id(ax_obj) in seen:
-                return
-            seen.add(id(ax_obj))
-            all_axes.append(ax_obj)
-            pdict = getattr(ax_obj, "_panel_dict", None)
-            if isinstance(pdict, dict):
-                for plist in pdict.values():
-                    for pax in plist:
-                        _visit(pax)
-            for child_attr in (
-                "_insets",
-                "_panels",
-                "_twins",
-                "_twin_axes",
-                "_extra_twins",
-            ):
-                children = getattr(ax_obj, child_attr, None)
-                if isinstance(children, (list, tuple)):
-                    for ch in children:
-                        _visit(ch)
-
-        for ax in self._axes:
-            _visit(ax)
-        for ax in getattr(self, "_fancy_arrow_axes", None) or ():
-            _visit(ax)
-        for ax in getattr(self, "_custom_arrow_axes", None) or ():
-            _visit(ax)
-        for ax in getattr(self, "_transformed_patch_axes", None) or ():
-            _visit(ax)
-        for ax in getattr(self, "_blended_annotation_axes", None) or ():
-            _visit(ax)
+        all_axes: list[Axes] = iter_live_axes(self)
 
         orig_handle = self._handle
         tmp_handle = orig_handle.clone_handle()

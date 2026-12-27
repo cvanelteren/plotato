@@ -19,9 +19,10 @@ function stream_line!(
 )::UInt64
     fig = ax.fig
     win_val = window === nothing ? NaN : Float64(window)
+    fn = _req_opt_sym(:plotato_add_stream_line, "stream_line!")
     sid = GC.@preserve fig begin
         ccall(
-            _sym(:plotato_add_stream_line),
+            fn,
             UInt64,
             (
                 Ptr{Cvoid},
@@ -55,9 +56,10 @@ end
 Push a single `(x, y)` sample into `stream_id` with zero heap allocation.
 """
 function stream_push!(fig::Figure, stream_id::Integer, x::Real, y::Real)::Figure
+    fn = _req_opt_sym(:plotato_stream_push, "stream_push!")
     rc = GC.@preserve fig begin
         ccall(
-            _sym(:plotato_stream_push),
+            fn,
             Int32,
             (Ptr{Cvoid}, UInt64, Cdouble, Cdouble),
             fig,
@@ -85,9 +87,10 @@ function stream_push_batch!(
         throw(DimensionMismatch("xs length ($(length(xs))) != ys length ($(length(ys)))"))
     xv = _as_f64_vector(xs)
     yv = _as_f64_vector(ys)
+    fn = _req_opt_sym(:plotato_stream_push_batch, "stream_push_batch!")
     rc = GC.@preserve fig xv yv begin
         ccall(
-            _sym(:plotato_stream_push_batch),
+            fn,
             Int32,
             (Ptr{Cvoid}, UInt64, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t),
             fig,
@@ -107,9 +110,10 @@ end
 Clear buffered telemetry samples for `stream_id` while retaining ring-buffer capacity.
 """
 function stream_clear!(fig::Figure, stream_id::Integer)::Figure
+    fn = _req_opt_sym(:plotato_stream_clear, "stream_clear!")
     rc = GC.@preserve fig begin
         ccall(
-            _sym(:plotato_stream_clear),
+            fn,
             Int32,
             (Ptr{Cvoid}, UInt64),
             fig,
@@ -126,9 +130,10 @@ end
 Sync all dirty streams into `fig`. Returns `true` if axis layout bounds changed.
 """
 function stream_sync!(fig::Figure; target_points::Integer = 0)::Bool
+    fn = _req_opt_sym(:plotato_stream_sync, "stream_sync!")
     rc = GC.@preserve fig begin
         ccall(
-            _sym(:plotato_stream_sync),
+            fn,
             Int32,
             (Ptr{Cvoid}, Csize_t),
             fig,
@@ -145,9 +150,10 @@ end
 Sync dirty streams into `fig` and return a JSON `StreamDeltaBatch` payload for live viewers.
 """
 function stream_frame_delta_json(fig::Figure; target_points::Integer = 0)::String
+    fn = _req_opt_sym(:plotato_stream_frame_delta_json, "stream_frame_delta_json")
     buf = GC.@preserve fig begin
         ccall(
-            _sym(:plotato_stream_frame_delta_json),
+            fn,
             PlotatoBuffer,
             (Ptr{Cvoid}, Csize_t),
             fig,

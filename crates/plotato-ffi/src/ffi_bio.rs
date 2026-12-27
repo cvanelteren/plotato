@@ -70,7 +70,7 @@ pub unsafe extern "C" fn plotato_add_stat_bracket(
     pvalue: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !x1.is_finite() || !x2.is_finite() || y.is_infinite() || pvalue.is_infinite() {
             return Err(
                 "stat_bracket x1/x2 must be finite and y/pvalue must not be infinite".to_string(),
@@ -111,7 +111,7 @@ pub unsafe extern "C" fn plotato_add_kaplan_meier(
     show_pvalue: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let lens =
             unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
         let total_len: usize = lens
@@ -171,7 +171,7 @@ pub unsafe extern "C" fn plotato_add_dose_response(
     show_replicates: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let lens =
             unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
         let total_len: usize = lens
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn plotato_add_manhattan(
     suggestive_p: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if genome_wide_p.is_infinite() || suggestive_p.is_infinite() {
             return Err("manhattan p-value thresholds must be finite or NaN".to_string());
         }
@@ -271,7 +271,7 @@ pub unsafe extern "C" fn plotato_add_phylo_tree(
     show_support: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let nwk = unsafe { cstr_nonempty(newick, "newick") }?
             .ok_or_else(|| "newick must be non-null and non-empty".to_string())?;
         let layout_str = unsafe { cstr_nonempty(layout, "layout") }?
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn plotato_add_seqlogo(
     sample_size: usize,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let alpha_str =
             unsafe { cstr_nonempty(alphabet, "alphabet") }?.unwrap_or_else(|| "dna".to_string());
         let seq_alpha = match alpha_str.trim().to_ascii_lowercase().as_str() {
@@ -396,7 +396,7 @@ pub unsafe extern "C" fn plotato_add_dendrogram(
     leaf_order_out: *mut usize,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if linewidth.is_infinite() {
             return Err("linewidth must be finite or NaN".to_string());
         }
@@ -454,7 +454,7 @@ pub unsafe extern "C" fn plotato_add_risk_table(
     colors: *const *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n_groups > 0 && group_names.is_null() {
             return Err("null pointer for `group_names`".to_string());
         }
@@ -521,7 +521,7 @@ pub unsafe extern "C" fn plotato_add_miami(
     bottom_label: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if genome_wide_p.is_infinite() || suggestive_p.is_infinite() {
             return Err("miami p-value thresholds must be finite or NaN".to_string());
         }
@@ -617,7 +617,7 @@ pub unsafe extern "C" fn plotato_add_scrna_dotplot(
     gene_label_rotation: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if vmin.is_infinite()
             || vmax.is_infinite()
             || min_dot_size.is_infinite()
@@ -704,7 +704,7 @@ unsafe fn add_upset_panel_impl(
     panel: u8,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n_sets > 0 && set_names.is_null() {
             return Err("null pointer for `set_names`".to_string());
         }
@@ -848,7 +848,7 @@ pub unsafe extern "C" fn plotato_add_upset(
     show_counts: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n_sets > 0 && set_names.is_null() {
             return Err("null pointer for `set_names`".to_string());
         }
@@ -896,7 +896,7 @@ pub unsafe extern "C" fn plotato_add_gene_track(
     spec_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let raw = unsafe { cstr_nonempty(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-null and non-empty".to_string())?;
         let root = mini_json::parse(&raw)?;
@@ -1040,7 +1040,7 @@ pub unsafe extern "C" fn plotato_add_waterfall(
     show_legend: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if pd_threshold.is_infinite() || pr_threshold.is_infinite() {
             return Err("waterfall thresholds must be finite or NaN".to_string());
         }
@@ -1098,7 +1098,7 @@ pub unsafe extern "C" fn plotato_add_swimmer(
     spec_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let raw = unsafe { cstr_nonempty(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-null and non-empty".to_string())?;
         let root = mini_json::parse(&raw)?;
@@ -1196,7 +1196,7 @@ pub unsafe extern "C" fn plotato_add_oncoprint(
     spec_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let raw = unsafe { cstr_nonempty(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-null and non-empty".to_string())?;
         let root = mini_json::parse(&raw)?;
@@ -1302,7 +1302,7 @@ pub unsafe extern "C" fn plotato_add_ramachandran(
     show_legend: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let vphi = unsafe { copy_f64_slice(phi, n, "phi") }?;
         let vpsi = unsafe { copy_f64_slice(psi, n, "psi") }?;
         let lbls = if labels.is_null() {
@@ -1344,7 +1344,7 @@ pub unsafe extern "C" fn plotato_add_circos_ideogram(
     spec_json: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let raw = unsafe { cstr_nonempty(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-null and non-empty".to_string())?;
         let root = mini_json::parse(&raw)?;
@@ -1589,7 +1589,7 @@ pub unsafe extern "C" fn plotato_add_cytometry_gate(
     gate_color: *const c_char,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let vx = unsafe { copy_f64_slice(x, n, "x") }?;
         let vy = unsafe { copy_f64_slice(y, n, "y") }?;
         let gx = unsafe { copy_f64_slice(gate_x, n_gate, "gate_x") }?;

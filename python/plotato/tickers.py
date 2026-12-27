@@ -1389,24 +1389,7 @@ def _import_cftime() -> Any:
         return None
 
 
-def _is_cftime_obj(obj: Any) -> bool:
-    """Return True if `obj` is a `cftime.datetime`-like object (not stdlib datetime/date)."""
-    if obj is None or isinstance(
-        obj, (bool, int, float, str, bytes, _dt.date, _dt.datetime, np.datetime64)
-    ):
-        return False
-    if obj is np.ma.masked:
-        return False
-    mod = getattr(type(obj), "__module__", "")
-    if mod.startswith("cftime"):
-        return hasattr(obj, "year") and hasattr(obj, "month") and hasattr(obj, "day")
-    return (
-        hasattr(obj, "calendar")
-        and hasattr(obj, "year")
-        and hasattr(obj, "month")
-        and hasattr(obj, "day")
-        and hasattr(obj, "strftime")
-    )
+from .data import _is_cftime_scalar as _is_cftime_obj
 
 
 _UNAMBIGUOUS_STRFTIME_RE = re.compile(r"%(?:[-#])?[YymbBHIMSpAjJZzFT]")

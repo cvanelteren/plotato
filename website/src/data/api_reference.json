@@ -14269,12 +14269,12 @@
         "kind": "function",
         "signature": "plt.use_style(style)",
         "full_signature": "plt.use_style(style)",
-        "desc": "Set the active global Plotato theme (`rc['theme']`) or apply an rc style dict/list.",
-        "full_desc": "Set the active global Plotato theme (`rc['theme']`).\n\nApply a named Plotato theme globally by updating `rc['theme']`. Subsequent figures inherit the theme's colors, typography, and grid defaults.",
+        "desc": "Set the active global Plotato theme (`rc['theme']`) or apply an rc style dict, JSON file, or list.",
+        "full_desc": "Set the active global Plotato theme (`rc['theme']`) or apply an rc style dict, JSON file, or list.\n\nWhen `style` is a `Path` or string, `use_style` checks in order:\n1. Existing `.json` file path (applying its `rc` sub-dict if present, else the top-level dict).\n2. `<dir>/<name>.json` inside `$PLOTATO_STYLE_DIR` (if set) or\n   `$XDG_CONFIG_HOME/plotato/styles/` (falling back to `~/.config/plotato/styles/`).\n3. Built-in Plotato theme names via `rc['theme'] = str(style)`.",
         "params": [
           {
             "name": "style",
-            "type": "str | Mapping[str, Any] | Sequence[Any]",
+            "type": "str | os.PathLike[str] | Mapping[str, Any] |...",
             "default": "",
             "desc": "Name of the built-in Plotato style theme to activate."
           }

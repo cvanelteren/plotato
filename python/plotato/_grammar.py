@@ -24,17 +24,7 @@ from .figure import Figure
 __all__ = ["Grammar", "grammar"]
 
 
-def _unwrap_data(data: Any) -> Any:
-    """Recursively unwrap Narwhals containers to their native tabular object."""
-    seen: set[int] = set()
-    cur = data
-    while _data._is_narwhals_object(cur) and id(cur) not in seen:
-        seen.add(id(cur))
-        nxt = cur.to_native()
-        if nxt is cur:
-            break
-        cur = nxt
-    return cur
+_unwrap_data = _data.unwrap_data
 
 
 def _has_arrow_c_stream(obj: Any) -> bool:

@@ -32,7 +32,8 @@ class TestFigureFacecolor:
             fn = getattr(Figure, name)
             assert fn.__module__ == "plotato.figure"
             assert fn.__qualname__ == f"Figure.{name}"
-            assert fn.__code__.co_qualname == f"Figure.{name}"
+            if hasattr(fn.__code__, "co_qualname"):
+                assert fn.__code__.co_qualname == f"Figure.{name}"
             hints = typing.get_type_hints(fn)
             assert "return" in hints
             src = inspect.getsource(fn)

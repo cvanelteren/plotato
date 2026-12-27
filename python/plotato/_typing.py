@@ -302,6 +302,9 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     """Additional ``Axes.format(...)`` keyword options accepted via ``**extra_format_kwargs``."""
 
     suptitle: str | None
+    suptitlesize: float | str | None
+    suptitleweight: str | None
+    suptitlepad: float | str | None
     ctitle: str | None
     titlesize: float | str | None
     titleweight: str | None
@@ -315,31 +318,29 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     abcsize: float | str | None
     abcweight: str | None
     abccolor: str | None
-    xticklabelpad: float | str | None
-    yticklabelpad: float | str | None
     labelpad: float | str | None
     xlabelpad: float | str | None
     ylabelpad: float | str | None
-    xlabelweight: str | None
-    ylabelweight: str | None
+    xlabel_rotation: float | str | None
+    ylabel_rotation: float | str | None
     tickcolor: str | None
     xtickcolor: str | None
     ytickcolor: str | None
     ticklabelcolor: str | None
     xticklabelcolor: str | None
     yticklabelcolor: str | None
-    tickpad: float | str | None
-    xtickpad: float | str | None
-    ytickpad: float | str | None
+    tickwidthratio: float | None
+    xtickwidthratio: float | None
+    ytickwidthratio: float | None
+    fc: str | None
     edgecolor: str | None
+    axeslinewidth: float | str | None
     lw: float | str | None
-    alpha: float | None
-    reso: str | None
-    resolution: str | None
     latmax: float | None
     latmin: float | None
     lonmax: float | None
     lonmin: float | None
+    std_max: float | None
     text_mode: Literal["mathtext", "typst", "plain"] | str | None
     typst_preamble: str | None
 
@@ -429,14 +430,17 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     tickwidth: float | str | None
     xtickwidth: float | str | None
     ytickwidth: float | str | None
+    tickwidthratio: float | None
+    xtickwidthratio: float | None
+    ytickwidthratio: float | None
     tickminor: bool | None
     xtickminor: bool | None
     ytickminor: bool | None
-    xticklabelpad: float | str | None
-    yticklabelpad: float | str | None
     labelpad: float | str | None
     xlabelpad: float | str | None
     ylabelpad: float | str | None
+    xlabel_rotation: float | str | None
+    ylabel_rotation: float | str | None
     # Grid & spines
     grid: bool | None
     xgrid: bool | None
@@ -457,8 +461,10 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     yspineloc: Any
     # Appearance & geometry
     facecolor: str | None
+    fc: str | None
     edgecolor: str | None
     linewidth: float | str | None
+    axeslinewidth: float | str | None
     lw: float | str | None
     aspect: Literal["auto", "equal"] | float | str | None
     margin: float | None
@@ -474,8 +480,6 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     xlabelsize: float | str | None
     ylabelsize: float | str | None
     labelweight: str | None
-    xlabelweight: str | None
-    ylabelweight: str | None
     labelcolor: str | None
     xlabelcolor: str | None
     ylabelcolor: str | None
@@ -496,6 +500,7 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     rlim: tuple[float, float] | None
     rmin: float | None
     rmax: float | None
+    std_max: float | None
     r0: float | None
     rlines: Any
     rlabelpos: float | None
@@ -516,6 +521,10 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     center_lon: float | None
     lonlim: tuple[float, float] | None
     latlim: tuple[float, float] | None
+    lonmin: float | None
+    lonmax: float | None
+    latmin: float | None
+    latmax: float | None
     boundinglat: float | None
     extent: Sequence[float] | None
     lonlines: Any

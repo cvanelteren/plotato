@@ -52,30 +52,14 @@ class CardHandle:
 
 def _find_axes_layout(layout: dict[str, Any], axes_id: int) -> dict[str, Any] | None:
     """Recursively locate the layout entry for ``axes_id`` in ``layout_json()``."""
+    from ._spec_tree import find_axes_layout
 
-    def _search(node: Any) -> dict[str, Any] | None:
-        if isinstance(node, dict):
-            if node.get("axes_id") == axes_id and "plot_box" in node:
-                return node
-            for key in ("axes", "panels", "insets", "secondary_axes"):
-                child = node.get(key)
-                if isinstance(child, list):
-                    for item in child:
-                        found = _search(item)
-                        if found is not None:
-                            return found
-                elif isinstance(child, dict):
-                    found = _search(child)
-                    if found is not None:
-                        return found
-        elif isinstance(node, list):
-            for item in node:
-                found = _search(item)
-                if found is not None:
-                    return found
-        return None
-
-    return _search(layout)
+    return find_axes_layout(
+        layout,
+        axes_id,
+        inherit_host_plot_box=True,
+        require_plot_box=True,
+    )
 
 
 _LAYOUT_ERRORS = (

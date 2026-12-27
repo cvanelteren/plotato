@@ -723,10 +723,12 @@ def _read_layout_dict(handle: Any) -> dict[str, Any] | None:
 
 
 def _find_axes_layout_entry(ax: Axes) -> dict[str, Any] | None:
+    from .._spec_tree import find_axes_layout
+
     layout = _read_layout_dict(ax._handle)
     if layout is None:
         return None
-    return next((e for e in layout.get("axes", []) if e.get("axes_id") == ax._id), None)
+    return find_axes_layout(layout, int(ax._id), normalize_twin_bounds=True)
 
 
 def _resolve_risk_eval_times(

@@ -10,7 +10,7 @@ use crate::*;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_svg(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let svg = plotato_export_svg::render_svg(&fig.spec).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(svg))
     })
@@ -25,7 +25,7 @@ pub unsafe extern "C" fn plotato_render_svg(fig: *const PlotatoFigure) -> Plotat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         if !dpi.is_finite() || dpi < 0.0 {
             return Err(format!("invalid dpi: {dpi}"));
         }
@@ -57,7 +57,7 @@ pub unsafe extern "C" fn plotato_render_png_cpu(
     dpi: f64,
 ) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         if !dpi.is_finite() || dpi < 0.0 {
             return Err(format!("invalid dpi: {dpi}"));
         }
@@ -74,7 +74,7 @@ pub unsafe extern "C" fn plotato_render_png_cpu(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_pdf(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let pdf = plotato_export_pdf::render_pdf(&fig.spec).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(pdf))
     })
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn plotato_render_pdf(fig: *const PlotatoFigure) -> Plotat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let html = plotato_wasm::render_interactive_html(&fig.spec).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(html))
     })
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> Plota
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_embed_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let html = plotato_wasm::render_embed_html(&fig.spec).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(html))
     })
@@ -179,7 +179,7 @@ pub unsafe extern "C" fn plotato_apply_journal_preset(
     aspect: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         let name_str = unsafe { cstr_nonempty(name, "name") }?
             .ok_or_else(|| "journal preset name must be non-empty".to_string())?;
         let preset = JournalPreset::from_name(&name_str).ok_or_else(|| {
@@ -261,7 +261,7 @@ pub unsafe extern "C" fn plotato_add_adjusted_labels(
     clamp_to_box: i32,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if n == 0 {
             return Ok(());
         }
@@ -579,7 +579,7 @@ pub unsafe extern "C" fn plotato_figure_axes_at_cell(
     col: u32,
 ) -> i32 {
     run_count(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let r = row as usize;
         let c = col as usize;
         if r >= fig.spec.grid.nrows || c >= fig.spec.grid.ncols {
@@ -618,7 +618,7 @@ pub unsafe extern "C" fn plotato_figure_check_json(
     min_font_pt: f64,
 ) -> *mut c_char {
     run_ptr(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         let journal_opt = if journal.is_null() {
             None
         } else {
@@ -695,7 +695,7 @@ pub unsafe extern "C" fn plotato_figure_to_cvd_png(
         }
     }
     run_ptr(|| {
-        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig(fig) }?;
         if out_len.is_null() {
             return Err("out_len pointer is null".to_string());
         }
@@ -806,7 +806,7 @@ unsafe fn add_datashade_common(
     lines: bool,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !alpha.is_finite() {
             return Err(format!("datashade alpha must be finite, got {alpha}"));
         }
@@ -951,7 +951,7 @@ pub unsafe extern "C" fn plotato_add_datashade_categorical(
     alpha: f64,
 ) -> i32 {
     run_status(|| {
-        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let fig = unsafe { with_fig_mut(fig) }?;
         if !alpha.is_finite() {
             return Err(format!("datashade alpha must be finite, got {alpha}"));
         }

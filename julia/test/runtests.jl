@@ -1350,3 +1350,16 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
     free!(fig)
 end
+
+@testset "Plotato.jl zero-copy Float64 vectors" begin
+    v = [1.0, 2.5, 4.0]
+    vals, is_dt = Plotato._as_f64_axis(v)
+    @test vals === v
+    @test !is_dt
+    @test Plotato._as_f64_vector(v) === v
+
+    vi = [1, 2, 3]
+    vals_i, is_dt_i = Plotato._as_f64_axis(vi)
+    @test vals_i == [1.0, 2.0, 3.0]
+    @test !is_dt_i
+end

@@ -18,29 +18,7 @@ from plotato.bio import (
     swimmer,
     waterfall,
 )
-
-
-def _assert_all_backends(
-    fig: plt.Figure,
-    expected_svg_substrings: tuple[str, ...] = (),
-) -> None:
-    """Render ``fig`` across SVG, PDF, and CPU PNG backends and assert valid output."""
-    svg = fig.to_svg()
-    pdf = fig.to_pdf()
-    png = fig.to_png(dpi=96.0, backend="cpu")
-
-    assert isinstance(svg, str)
-    assert "<svg" in svg and "</svg>" in svg
-    for snippet in expected_svg_substrings:
-        assert snippet in svg
-
-    assert isinstance(pdf, (bytes, bytearray))
-    assert pdf.startswith(b"%PDF-")
-    assert len(pdf) > 300
-
-    assert isinstance(png, (bytes, bytearray))
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(png) > 300
+from _helpers import _assert_all_backends
 
 
 # ============================================================================

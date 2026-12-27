@@ -530,10 +530,8 @@ class _AxesFormatMixin:
         >>> fig, ax = plt.subplots(); ax.plot(x, y)
         >>> ax.format(title="Signal", xlabel="Time (s)", xlim=(0, 10), grid=True)
         """
-        # Validate unit-bearing extra kwargs (e.g., xticklabelpad, labelpad, xlabelpad) so invalid objects raise TypeError
+        # Validate unit-bearing extra kwargs (e.g., labelpad, xlabelpad, ylabelpad) so invalid objects raise TypeError
         for _pad_key in (
-            "xticklabelpad",
-            "yticklabelpad",
             "labelpad",
             "xlabelpad",
             "ylabelpad",
@@ -574,11 +572,31 @@ class _AxesFormatMixin:
             self._format_meta["yminorlocator"] = yminorlocator
             self._minorlocator = yminorlocator
         if extra_format_kwargs:
+            from ._typing import AxesExtraFormatKwargs as _AxesExtraFormatKwargs
+
+            _known_extra = _AxesExtraFormatKwargs.__annotations__
             for ek, ev in extra_format_kwargs.items():
+                if ek not in _known_extra:
+                    from .deprecations import warn_deprecated as _warn_deprecated
+
+                    _warn_deprecated(
+                        f"unknown Axes.format() keyword argument {ek!r}",
+                        since="0.7",
+                        remove_in="0.8",
+                        stacklevel=2,
+                    )
                 self._format_meta[ek] = ev
 
         # Resolve title and titleloc
-        eff_title = title if title is not None else centertitle
+        eff_title = (
+            title
+            if title is not None
+            else (
+                centertitle
+                if centertitle is not None
+                else extra_format_kwargs.get("ctitle")
+            )
+        )
         eff_title_align = title_align
         eff_ltitle = ltitle if ltitle is not None else lefttitle
         eff_rtitle = rtitle if rtitle is not None else righttitle
@@ -846,6 +864,40 @@ class _AxesFormatMixin:
         gy = ygrid if ygrid is not None else (grid if grid is not None else rgrid)
         gmx = xgridminor if xgridminor is not None else gridminor
         gmy = ygridminor if ygridminor is not None else gridminor
+        _gridwhich = extra_format_kwargs.get("gridwhich")
+        if _gridwhich is not None:
+            _gw = str(_gridwhich).strip().lower()
+            if _gw == "major":
+                if gx is None:
+                    gx = True
+                if gy is None:
+                    gy = True
+                if gmx is None:
+                    gmx = False
+                if gmy is None:
+                    gmy = False
+            elif _gw == "minor":
+                if gx is None:
+                    gx = False
+                if gy is None:
+                    gy = False
+                if gmx is None:
+                    gmx = True
+                if gmy is None:
+                    gmy = True
+            elif _gw == "both":
+                if gx is None:
+                    gx = True
+                if gy is None:
+                    gy = True
+                if gmx is None:
+                    gmx = True
+                if gmy is None:
+                    gmy = True
+            else:
+                raise ValueError(
+                    f"Unknown gridwhich {_gridwhich!r}; expected one of 'major', 'minor', 'both'"
+                )
         eff_minor = tickminor if tickminor is not None else minor
         mx = (
             xminor
@@ -1122,6 +1174,20 @@ class _AxesFormatMixin:
         eff_latlim: tuple[float, float] | None = (
             (float(latlim[0]), float(latlim[1])) if latlim is not None else None
         )
+        _lonmin = extra_format_kwargs.get("lonmin")
+        _lonmax = extra_format_kwargs.get("lonmax")
+        if eff_lonlim is None and (_lonmin is not None or _lonmax is not None):
+            eff_lonlim = (
+                float(_lonmin) if _lonmin is not None else -180.0,
+                float(_lonmax) if _lonmax is not None else 180.0,
+            )
+        _latmin = extra_format_kwargs.get("latmin")
+        _latmax = extra_format_kwargs.get("latmax")
+        if eff_latlim is None and (_latmin is not None or _latmax is not None):
+            eff_latlim = (
+                float(_latmin) if _latmin is not None else -90.0,
+                float(_latmax) if _latmax is not None else 90.0,
+            )
         if extent is not None and len(extent) == 4:
             if eff_lonlim is None:
                 eff_lonlim = (float(extent[0]), float(extent[1]))
@@ -1207,6 +1273,7 @@ class _AxesFormatMixin:
         eff_corr_ticks = _parse_taylor_corr_ticks(
             corr_ticks if corr_ticks is not None else corrlocator
         )
+        _std_max = extra_format_kwargs.get("std_max")
         has_taylor_kwargs = any(
             v is not None
             for v in (
@@ -1216,6 +1283,7 @@ class _AxesFormatMixin:
                 rlim,
                 rmin,
                 rmax,
+                _std_max,
                 eff_corr_ticks,
                 thetaunit,
                 corrlabel,
@@ -1234,6 +1302,8 @@ class _AxesFormatMixin:
                     new_std_max = float(rlim[1])
                 elif rmax is not None:
                     new_std_max = float(rmax)
+                elif _std_max is not None:
+                    new_std_max = float(_std_max)
                 self._handle.configure_taylor(
                     self._id,
                     quadrant=eff_quadrant,
@@ -1564,13 +1634,19 @@ class _AxesFormatMixin:
                 eff_yticklabels = fmt_y_obj.format_ticks(y_vals)
 
         eff_abc: str | None = None
+        _abcstyle = extra_format_kwargs.get("abcstyle")
         if abc is False:
             eff_abc = ""
         elif abc is True:
-            rc_abc = rc["abc"]
-            eff_abc = str(rc_abc) if isinstance(rc_abc, str) and rc_abc else "a."
+            if _abcstyle is not None:
+                eff_abc = str(_abcstyle)
+            else:
+                rc_abc = rc["abc"]
+                eff_abc = str(rc_abc) if isinstance(rc_abc, str) and rc_abc else "a."
         elif abc is not None:
             eff_abc = str(abc)
+        elif _abcstyle is not None:
+            eff_abc = str(_abcstyle)
 
         # Unpack tuple/list title (e.g. from SubplotGrid.format(title=("A", "B")))
         if isinstance(eff_title, (tuple, list)):
@@ -1730,6 +1806,27 @@ class _AxesFormatMixin:
             eff_label_pad_y = eff_label_pad
         eff_abc_size = _coerce_fontsize_pt(extra_format_kwargs.get("abcsize"))
         eff_abc_color = _coerce_single_color(extra_format_kwargs.get("abccolor"))
+        eff_tick_color = _coerce_single_color(extra_format_kwargs.get("tickcolor"))
+        eff_xtick_color = _coerce_single_color(extra_format_kwargs.get("xtickcolor"))
+        if eff_xtick_color is None:
+            eff_xtick_color = eff_tick_color
+        eff_ytick_color = _coerce_single_color(extra_format_kwargs.get("ytickcolor"))
+        if eff_ytick_color is None:
+            eff_ytick_color = eff_tick_color
+        eff_ticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("ticklabelcolor")
+        )
+        eff_xticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("xticklabelcolor")
+        )
+        if eff_xticklabel_color is None:
+            eff_xticklabel_color = eff_ticklabel_color
+        eff_yticklabel_color = _coerce_single_color(
+            extra_format_kwargs.get("yticklabelcolor")
+        )
+        if eff_yticklabel_color is None:
+            eff_yticklabel_color = eff_ticklabel_color
+        eff_edgecolor = _coerce_single_color(extra_format_kwargs.get("edgecolor"))
         eff_spine_lw_raw = (
             eff_axes_lw_pt
             if eff_axes_lw_pt is not None
@@ -1903,8 +2000,18 @@ class _AxesFormatMixin:
             abc_size=eff_abc_size,
             abc_color=eff_abc_color,
             spine_linewidth=eff_spine_lw,
+            spine_color_bottom=eff_edgecolor,
+            spine_color_top=eff_edgecolor,
+            spine_color_left=eff_edgecolor,
+            spine_color_right=eff_edgecolor,
+            tick_color_x=eff_xtick_color,
+            tick_color_y=eff_ytick_color,
+            tick_label_color_x=eff_xticklabel_color,
+            tick_label_color_y=eff_yticklabel_color,
         )
         self._handle.format_axes(self._id, **_fmt_call_kw)
+        if resolved_norm is not None:
+            self._record_color_norm_kind(resolved_norm)
 
         if pending_spine_offsets:
             for _oside, _afrac, _opt in pending_spine_offsets:

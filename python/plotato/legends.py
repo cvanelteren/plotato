@@ -74,55 +74,8 @@ _GEO_SHORTHANDS = frozenset(
 )
 
 
-def _normalize_loc(loc: str | None, default: str = "ur") -> str:
-    if loc is None:
-        return default
-    key = str(loc).strip().lower()
-    aliases = {
-        "upper right": "ur",
-        "upper_right": "ur",
-        "upper-right": "ur",
-        "best": "ur",
-        "upper left": "ul",
-        "upper_left": "ul",
-        "upper-left": "ul",
-        "lower left": "ll",
-        "lower_left": "ll",
-        "lower-left": "ll",
-        "lower right": "lr",
-        "lower_right": "lr",
-        "lower-right": "lr",
-        "upper center": "uc",
-        "upper_center": "uc",
-        "upper-center": "uc",
-        "lower center": "lc",
-        "lower_center": "lc",
-        "lower-center": "lc",
-        "center left": "cl",
-        "center_left": "cl",
-        "center-left": "cl",
-        "center right": "cr",
-        "center_right": "cr",
-        "center-right": "cr",
-        "center": "c",
-        "top": "t",
-        "outer top": "t",
-        "outer_top": "t",
-        "outer-top": "t",
-        "bottom": "b",
-        "outer bottom": "b",
-        "outer_bottom": "b",
-        "outer-bottom": "b",
-        "left": "l",
-        "outer left": "l",
-        "outer_left": "l",
-        "outer-left": "l",
-        "right": "r",
-        "outer right": "r",
-        "outer_right": "r",
-        "outer-right": "r",
-    }
-    return aliases.get(key, key)
+from ._axes_helpers import _normalize_guide_loc as _normalize_loc
+from ._spec_tree import find_axes_spec as _find_axes_spec_by_id
 
 
 def _resolve_country_geometry(code: str) -> Any:
@@ -2213,39 +2166,6 @@ def _extract_mappable_color(
         except Exception:
             pass
     return "#1f77b4"
-
-
-def _find_axes_spec_by_id(
-    spec_doc: Mapping[str, Any], axes_id: int
-) -> Mapping[str, Any] | None:
-    """Recursively locate an `AxesSpec` dict by `id` (including twins, panels, and insets)."""
-
-    def _walk(ax_d: Any) -> Mapping[str, Any] | None:
-        if not isinstance(ax_d, Mapping):
-            return None
-        if int(ax_d.get("id", -1)) == axes_id:
-            return ax_d
-        for twin_k in ("twin_x", "twin_y"):
-            found = _walk(ax_d.get(twin_k))
-            if found is not None:
-                return found
-        for p in ax_d.get("panels", ()):
-            if isinstance(p, Mapping):
-                found = _walk(p.get("axes"))
-                if found is not None:
-                    return found
-        for ins in ax_d.get("insets", ()):
-            if isinstance(ins, Mapping):
-                found = _walk(ins.get("axes"))
-                if found is not None:
-                    return found
-        return None
-
-    for ax_d in spec_doc.get("axes", ()):
-        found = _walk(ax_d)
-        if found is not None:
-            return found
-    return None
 
 
 _HATCH_NAME_TO_SYMBOL = {

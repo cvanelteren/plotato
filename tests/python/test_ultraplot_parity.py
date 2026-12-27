@@ -11,14 +11,7 @@ import pytest
 import plotato as mp
 from plotato import Axes, AxesGrid, Colormap, Cycle, Figure, rc, scale_luminance
 from plotato.wcs import WcsCoordsProxy, WcsOverlayProxy, WcsTransform, _to_deg
-
-
-def _assert_valid_svg(svg: str) -> ET.Element:
-    assert isinstance(svg, str)
-    assert svg.startswith("<svg ")
-    root = ET.fromstring(svg)
-    assert root.tag.endswith("svg")
-    return root
+from _helpers import _assert_valid_svg
 
 
 # ---------------------------------------------------------------------------

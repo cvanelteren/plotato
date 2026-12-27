@@ -13,6 +13,7 @@ from PIL import Image
 
 import plotato as plt
 from plotato._plotato import FigureHandle
+from _helpers import _assert_valid_pdf, _assert_valid_svg
 
 
 ALL_15_PROJECTIONS: tuple[str, ...] = (
@@ -104,22 +105,6 @@ def _axes_layout(handle: FigureHandle, axes_id: int = 0) -> dict[str, Any]:
         if int(ax["axes_id"]) == axes_id:
             return ax
     raise AssertionError(f"Axes layout {axes_id} not found")
-
-
-def _assert_valid_svg(svg: str, *, min_len: int = 1000) -> None:
-    assert isinstance(svg, str)
-    assert "<svg" in svg
-    assert "</svg>" in svg
-    assert "<path" in svg or "<polygon" in svg or "<rect" in svg
-    assert len(svg) > min_len
-    assert "NaN" not in svg
-    assert "inf" not in svg.lower().replace("info", "")
-
-
-def _assert_valid_pdf(pdf_bytes: bytes, *, min_len: int = 1000) -> None:
-    assert isinstance(pdf_bytes, (bytes, bytearray))
-    assert pdf_bytes.startswith(b"%PDF-")
-    assert len(pdf_bytes) > min_len
 
 
 def _assert_valid_wgpu_png(

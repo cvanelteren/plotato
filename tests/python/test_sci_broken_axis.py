@@ -11,27 +11,7 @@ import pytest
 import plotato as plt
 from plotato._plotato import compute_segment_ratios_py, split_xy_segments
 from plotato.sci_proj.broken_axis import AxisSegment
-
-
-def _assert_valid_svg(svg: str, *, expected_text: str | None = None) -> None:
-    assert isinstance(svg, str)
-    assert "<svg" in svg
-    assert "</svg>" in svg
-    assert len(svg) > 400
-    if expected_text is not None:
-        assert expected_text in svg
-
-
-def _assert_valid_pdf(pdf_bytes: bytes) -> None:
-    assert isinstance(pdf_bytes, (bytes, bytearray))
-    assert pdf_bytes.startswith(b"%PDF-")
-    assert len(pdf_bytes) > 500
-
-
-def _assert_valid_png(png_bytes: bytes) -> None:
-    assert isinstance(png_bytes, (bytes, bytearray))
-    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-    assert len(png_bytes) > 500
+from _helpers import _assert_valid_pdf, _assert_valid_png, _assert_valid_svg
 
 
 def test_ascending_broken_x_axes_three_segments_spines_ratios_and_slashes() -> None:

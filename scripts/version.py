@@ -7,12 +7,15 @@ Keeps all workspace manifests, package metadata, and citation files in sync:
   - Cargo.lock (optional --check-lock verification / automatic refresh on bump)
   - pyproject.toml ([project].version)
   - julia/Project.toml (version)
+  - r/DESCRIPTION (Version)
+  - packages/plotato-wasm/package.json (version)
   - CITATION.cff (version and date-released)
   - website/package.json (version)
   - README.md (BibTeX citation synced from CITATION.cff)
 
 Usage:
   python3 scripts/version.py check [--tag v0.4.0] [--check-lock]
+  python3 scripts/version.py --check [--tag v0.4.0] [--check-lock]
   python3 scripts/version.py bump 0.5.0 [--date YYYY-MM-DD] [--no-lock]
 """
 
@@ -24,8 +27,12 @@ import json
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 fallback
+    import tomli as tomllib  # type: ignore[no-redef]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -93,6 +100,22 @@ def collect_versions(root: Path) -> list[tuple[str, str]]:
     julia_data = tomllib.loads(julia_path.read_text(encoding="utf-8"))
     entries.append(
         ("julia/Project.toml", str(julia_data.get("version") or "<missing>"))
+    )
+
+    r_desc_path = root / "r" / "DESCRIPTION"
+    r_desc_text = r_desc_path.read_text(encoding="utf-8")
+    r_match = re.search(r"^Version:\s*([^\s#]+)\s*$", r_desc_text, flags=re.MULTILINE)
+    entries.append(
+        ("r/DESCRIPTION", r_match.group(1).strip() if r_match else "<missing>")
+    )
+
+    wasm_pkg_path = root / "packages" / "plotato-wasm" / "package.json"
+    wasm_pkg_json = json.loads(wasm_pkg_path.read_text(encoding="utf-8"))
+    entries.append(
+        (
+            "packages/plotato-wasm/package.json",
+            str(wasm_pkg_json.get("version") or "<missing>"),
+        )
     )
 
     cff_path = root / "CITATION.cff"
@@ -253,6 +276,28 @@ def bump_versions(
     )
     julia_path.write_text(julia_text, encoding="utf-8")
 
+    # 3b. r/DESCRIPTION
+    r_desc_path = root / "r" / "DESCRIPTION"
+    r_desc_text = r_desc_path.read_text(encoding="utf-8")
+    r_desc_text = _replace_once(
+        r_desc_text,
+        r"^(Version:\s*)[^\s#]+(\s*)$",
+        rf"\g<1>{ver}\g<2>",
+        "r/DESCRIPTION Version",
+    )
+    r_desc_path.write_text(r_desc_text, encoding="utf-8")
+
+    # 3c. packages/plotato-wasm/package.json
+    wasm_pkg_path = root / "packages" / "plotato-wasm" / "package.json"
+    wasm_pkg_text = wasm_pkg_path.read_text(encoding="utf-8")
+    wasm_pkg_text = _replace_once(
+        wasm_pkg_text,
+        r'^(\s*"version"\s*:\s*")[^"]+(")',
+        rf"\g<1>{ver}\g<2>",
+        "packages/plotato-wasm/package.json version",
+    )
+    wasm_pkg_path.write_text(wasm_pkg_text, encoding="utf-8")
+
     # 4. CITATION.cff
     cff_path = root / "CITATION.cff"
     cff_text = cff_path.read_text(encoding="utf-8")
@@ -353,7 +398,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Do not refresh Cargo.lock via cargo metadata.",
     )
 
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--check" in raw_argv and "check" not in raw_argv and "bump" not in raw_argv:
+        raw_argv = ["check" if tok == "--check" else tok for tok in raw_argv]
+
+    args = parser.parse_args(raw_argv)
     root = args.root.resolve()
 
     if args.command == "check":
