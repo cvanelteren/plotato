@@ -59,6 +59,8 @@ pub(super) fn render_axes_globe3d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
+    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "pdf")
+        .map_err(|e| PdfError::Generation(e.to_string()))?;
     let pb = ax_layout.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     fill_rect(surface, pb, bg);
@@ -378,6 +380,8 @@ pub(super) fn render_axes_3d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
+    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "pdf")
+        .map_err(|e| PdfError::Generation(e.to_string()))?;
     let pb = ax_layout.plot_box;
     let z_bounds = ax_layout.z_bounds.unwrap_or((-1.0, 1.0));
 

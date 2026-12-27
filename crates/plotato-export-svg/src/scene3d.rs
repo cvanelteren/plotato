@@ -132,6 +132,7 @@ pub fn render_axes_3d(
     theme: &Theme,
     clip_id: &str,
 ) -> Result<(), SvgError> {
+    plotato_core::scene3d::ensure_no_unimplemented_layers(&ax.series, "svg")?;
     let pb = al.plot_box;
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let _ = write!(

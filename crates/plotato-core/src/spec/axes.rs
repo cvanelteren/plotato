@@ -919,6 +919,20 @@ impl AxesSpec {
         for series in &self.series {
             validate_series(series)?;
         }
+        if let Some(opts) = &self.config.scene3d {
+            opts.validate()?;
+            if opts.rasterize == RasterPolicy::Never
+                && self
+                    .series
+                    .iter()
+                    .any(|s| matches!(s, SeriesSpec::Layer(l) if matches!(l.as_ref(), LayerSpec::Volume(_))))
+            {
+                return Err(CoreError::InvalidSpec(format!(
+                    "axes {} Scene3DOptions rasterize=Never is not supported for volume layers",
+                    self.id
+                )));
+            }
+        }
         for panel in &self.panels {
             panel.axes.validate()?;
         }
@@ -1301,6 +1315,9 @@ pub struct AxesConfig {
     /// or last-host `delaxes` (excluded from public `Figure.axes` on JSON round-trip).
     #[serde(default, skip_serializing_if = "is_false")]
     pub internal_backing_canvas: bool,
+    /// Optional 3D layer lighting and static export rasterization options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene3d: Option<Scene3DOptions>,
 }
 
 impl Default for AxesConfig {
@@ -1432,6 +1449,7 @@ impl Default for AxesConfig {
             frame_on: true,
             axisbelow: AxisBelow::Below,
             internal_backing_canvas: false,
+            scene3d: None,
         }
     }
 }

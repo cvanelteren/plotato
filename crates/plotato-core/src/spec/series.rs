@@ -721,6 +721,8 @@ pub enum SeriesSpec {
         #[serde(default)]
         zorder: i32,
     },
+    /// Unified 3D and multidimensional layer specification (meshes, points, volumes, isosurfaces, cubes).
+    Layer(Box<LayerSpec>),
 }
 
 impl SeriesSpec {
@@ -751,6 +753,7 @@ impl SeriesSpec {
             | Self::TriColor { label, .. }
             | Self::TriContour { label, .. }
             | Self::DisplayList { label, .. } => label.as_deref(),
+            Self::Layer(l) => l.label(),
             Self::Pie { .. } => None,
         }
     }
@@ -1047,6 +1050,7 @@ impl SeriesSpec {
                     source: None,
                 })
             }
+            Self::Layer(l) => l.legend_entry(),
             Self::Image { .. }
             | Self::QuadMesh { .. }
             | Self::GeoMesh { .. }

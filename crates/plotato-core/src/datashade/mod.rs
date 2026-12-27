@@ -18,10 +18,12 @@ use std::str::FromStr;
 
 mod aggregate;
 mod attach;
+pub mod binner;
 mod shade;
 
 pub use aggregate::*;
 pub use attach::*;
+pub use binner::{FixedPointJob, PointBinner};
 pub use shade::*;
 
 /// Minimum allowed raster dimension (pixels).

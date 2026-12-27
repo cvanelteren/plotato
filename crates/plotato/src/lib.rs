@@ -28,6 +28,7 @@ pub mod grammar;
 mod group;
 mod index;
 pub mod interactive;
+pub mod layers;
 #[cfg(feature = "polars")]
 mod polars_ext;
 pub mod recipe;

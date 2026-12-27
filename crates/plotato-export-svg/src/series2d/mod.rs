@@ -671,6 +671,11 @@ pub fn render_series_2d(
                 hatches,
             )?;
         }
+        SeriesSpec::Layer(l) => {
+            return Err(SvgError::Core(
+                plotato_core::scene3d::unsupported_layer_error(l, "svg"),
+            ));
+        }
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }

@@ -2569,6 +2569,7 @@ fn strip_series_meta(ser: &SeriesSpec) -> SeriesSpec {
             legend_color: *legend_color,
             zorder: *zorder,
         },
+        SeriesSpec::Layer(l) => SeriesSpec::Layer(l.clone()),
     }
 }
 

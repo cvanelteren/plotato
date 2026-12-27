@@ -306,6 +306,11 @@ pub(crate) fn tessellate_axes_globe3d(
                     *alpha,
                 );
             }
+            SeriesSpec::Layer(l) => {
+                return Err(WgpuError::Device(
+                    plotato_core::scene3d::unsupported_layer_error(l, "wgpu-globe3d").to_string(),
+                ));
+            }
             SeriesSpec::Scatter3D {
                 x,
                 y,
