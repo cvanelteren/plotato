@@ -196,7 +196,7 @@ fn gaussian_solve<R: AsMut<[f64]>>(a: &mut [R], b: &mut [f64], rel_tol: f64) -> 
 }
 
 /// Solve a small dense linear system `a * x = b` via Gaussian elimination with partial pivoting.
-#[allow(dead_code)]
+#[cfg(test)]
 fn solve_linear_system(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
     gaussian_solve(&mut a, &mut b, 1e-11).map(|()| b)
 }
