@@ -10,6 +10,10 @@
 //! - [`InputCrs::PolarStereographic`]: General WGS84 ellipsoidal Polar Stereographic covering
 //!   `EPSG:3413` (NSIDC North: `lon0 = -45°`, `lat_ts = 70°`) and `EPSG:3031` (Antarctic South:
 //!   `lon0 = 0°`, `lat_ts = -71°`)
+//! - [`InputCrs::LambertAzimuthalEqualArea`]: WGS84 ellipsoidal LAEA (e.g. `EPSG:3035` Europe)
+//! - [`InputCrs::AlbersEqualArea`]: WGS84 ellipsoidal Albers Equal-Area Conic (e.g. `EPSG:5070` CONUS)
+//! - [`InputCrs::LambertConformalConic`]: WGS84 ellipsoidal LCC 1SP/2SP (e.g. `EPSG:2154`, `EPSG:3347`)
+//! - [`InputCrs::TransverseMercator`]: WGS84 ellipsoidal general Transverse Mercator (e.g. `EPSG:27700`)
 
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
@@ -78,6 +82,40 @@ pub enum InputCrs {
         south: bool,
         central_meridian: f64,
         standard_parallel: f64,
+    },
+    /// WGS84 ellipsoidal Lambert Azimuthal Equal-Area (e.g. `EPSG:3035` ETRS89-LAEA Europe).
+    LambertAzimuthalEqualArea {
+        lon0: f64,
+        lat0: f64,
+        false_easting: f64,
+        false_northing: f64,
+    },
+    /// WGS84 ellipsoidal Albers Equal-Area Conic (e.g. `EPSG:5070` CONUS Albers).
+    AlbersEqualArea {
+        lon0: f64,
+        lat0: f64,
+        lat1: f64,
+        lat2: f64,
+        false_easting: f64,
+        false_northing: f64,
+    },
+    /// WGS84 ellipsoidal Lambert Conformal Conic 1SP/2SP (e.g. `EPSG:2154`, `EPSG:3347`).
+    LambertConformalConic {
+        lon0: f64,
+        lat0: f64,
+        lat1: f64,
+        lat2: f64,
+        k0: f64,
+        false_easting: f64,
+        false_northing: f64,
+    },
+    /// WGS84 ellipsoidal general Transverse Mercator (e.g. `EPSG:27700` British National Grid).
+    TransverseMercator {
+        lon0: f64,
+        lat0: f64,
+        k0: f64,
+        false_easting: f64,
+        false_northing: f64,
     },
 }
 
@@ -251,6 +289,55 @@ impl InputCrs {
         standard_parallel: -71.0,
     };
 
+    /// ETRS89-LAEA Europe (`EPSG:3035`).
+    pub const EPSG_3035: Self = Self::LambertAzimuthalEqualArea {
+        lon0: 10.0,
+        lat0: 52.0,
+        false_easting: 4_321_000.0,
+        false_northing: 3_210_000.0,
+    };
+
+    /// NAD83 / Conus Albers (`EPSG:5070`).
+    pub const EPSG_5070: Self = Self::AlbersEqualArea {
+        lon0: -96.0,
+        lat0: 23.0,
+        lat1: 29.5,
+        lat2: 45.5,
+        false_easting: 0.0,
+        false_northing: 0.0,
+    };
+
+    /// RGF93 / Lambert-93 France (`EPSG:2154`).
+    pub const EPSG_2154: Self = Self::LambertConformalConic {
+        lon0: 3.0,
+        lat0: 46.5,
+        lat1: 44.0,
+        lat2: 49.0,
+        k0: 1.0,
+        false_easting: 700_000.0,
+        false_northing: 6_600_000.0,
+    };
+
+    /// NAD83 / Statistics Canada Lambert (`EPSG:3347`).
+    pub const EPSG_3347: Self = Self::LambertConformalConic {
+        lon0: -91.866_666_666_666_66,
+        lat0: 63.390_675,
+        lat1: 49.0,
+        lat2: 77.0,
+        k0: 1.0,
+        false_easting: 6_200_000.0,
+        false_northing: 3_000_000.0,
+    };
+
+    /// OSGB36 / British National Grid (`EPSG:27700`, evaluated on WGS84 ellipsoid).
+    pub const EPSG_27700: Self = Self::TransverseMercator {
+        lon0: -2.0,
+        lat0: 49.0,
+        k0: 0.999_601_271_7,
+        false_easting: 400_000.0,
+        false_northing: -100_000.0,
+    };
+
     /// Construct a built-in [`InputCrs`] from an EPSG authority code.
     ///
     /// Returns `None` for unsupported/exotic EPSG codes so callers can fall back to `pyproj`
@@ -271,13 +358,31 @@ impl InputCrs {
             }),
             3413 => Some(Self::EPSG_3413),
             3031 => Some(Self::EPSG_3031),
+            3035 => Some(Self::EPSG_3035),
+            5070 => Some(Self::EPSG_5070),
+            2154 => Some(Self::EPSG_2154),
+            3347 => Some(Self::EPSG_3347),
+            27700 => Some(Self::EPSG_27700),
             _ => None,
         }
     }
 
+    /// Parse an ESRI or OGC WKT1 / WKT2 CRS definition string into a built-in [`InputCrs`].
+    ///
+    /// Recognizes top-level `AUTHORITY`/`ID` EPSG codes as well as `PROJECTION` / `METHOD`
+    /// and `PARAMETER` blocks for LAEA, Albers Equal-Area, Lambert Conformal Conic (1SP/2SP),
+    /// Transverse Mercator / UTM, Web Mercator, Polar Stereographic, and geographic WGS84.
+    pub fn from_wkt(wkt: &str) -> Option<Self> {
+        let trimmed = wkt.trim();
+        if trimmed.is_empty() || !trimmed.contains('[') || !trimmed.contains(']') {
+            return None;
+        }
+        parse_wkt_crs(trimmed)
+    }
+
     /// Parse a CRS string (EPSG code, WKT1/WKT2, PROJ4 string, or short alias) into a built-in [`InputCrs`].
     ///
-    /// Strictly returns `None` for unknown projected CRSs (such as `EPSG:2154`, `EPSG:5070`,
+    /// Strictly returns `None` for unknown projected CRSs (such as `EPSG:2056`,
     /// `rotated_latitude_longitude`, or malformed/unknown `PROJCS`/`PROJCRS` WKT strings)
     /// rather than falsely matching [`InputCrs::Geographic`].
     pub fn parse(crs_str: &str) -> Option<Self> {
@@ -287,7 +392,7 @@ impl InputCrs {
         }
         let low = trimmed.to_ascii_lowercase();
 
-        // 1. Canonical internal Polar Stereographic format: POLAR_STEREO:N:-45:70
+        // 1. Canonical internal formats: POLAR_STEREO / LAEA / AEA / LCC / TMERC
         if let Some(rest) = trimmed
             .strip_prefix("POLAR_STEREO:")
             .or_else(|| trimmed.strip_prefix("polar_stereo:"))
@@ -299,8 +404,8 @@ impl InputCrs {
                     "N" | "NORTH" => false,
                     _ => return None,
                 };
-                let cm: f64 = parts[1].trim().parse().ok()?;
-                let sp: f64 = parts[2].trim().parse().ok()?;
+                let cm = parse_finite_f64(parts[1])?;
+                let sp = parse_finite_f64(parts[2])?;
                 let crs = Self::PolarStereographic {
                     south,
                     central_meridian: cm,
@@ -310,10 +415,80 @@ impl InputCrs {
             }
             return None;
         }
+        if let Some(rest) = trimmed
+            .strip_prefix("LAEA:")
+            .or_else(|| trimmed.strip_prefix("laea:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 4 {
+                let crs = Self::LambertAzimuthalEqualArea {
+                    lon0: parse_finite_f64(parts[0])?,
+                    lat0: parse_finite_f64(parts[1])?,
+                    false_easting: parse_finite_f64(parts[2])?,
+                    false_northing: parse_finite_f64(parts[3])?,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("AEA:")
+            .or_else(|| trimmed.strip_prefix("aea:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 6 {
+                let crs = Self::AlbersEqualArea {
+                    lon0: parse_finite_f64(parts[0])?,
+                    lat0: parse_finite_f64(parts[1])?,
+                    lat1: parse_finite_f64(parts[2])?,
+                    lat2: parse_finite_f64(parts[3])?,
+                    false_easting: parse_finite_f64(parts[4])?,
+                    false_northing: parse_finite_f64(parts[5])?,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("LCC:")
+            .or_else(|| trimmed.strip_prefix("lcc:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 7 {
+                let crs = Self::LambertConformalConic {
+                    lon0: parse_finite_f64(parts[0])?,
+                    lat0: parse_finite_f64(parts[1])?,
+                    lat1: parse_finite_f64(parts[2])?,
+                    lat2: parse_finite_f64(parts[3])?,
+                    k0: parse_finite_f64(parts[4])?,
+                    false_easting: parse_finite_f64(parts[5])?,
+                    false_northing: parse_finite_f64(parts[6])?,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("TMERC:")
+            .or_else(|| trimmed.strip_prefix("tmerc:"))
+        {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if parts.len() == 5 {
+                let crs = Self::TransverseMercator {
+                    lon0: parse_finite_f64(parts[0])?,
+                    lat0: parse_finite_f64(parts[1])?,
+                    k0: parse_finite_f64(parts[2])?,
+                    false_easting: parse_finite_f64(parts[3])?,
+                    false_northing: parse_finite_f64(parts[4])?,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+            return None;
+        }
 
         // 2. WKT1 / WKT2 strings (contain `[` and `]`)
         if trimmed.contains('[') && trimmed.contains(']') {
-            return parse_wkt_crs(trimmed);
+            return Self::from_wkt(trimmed);
         }
 
         // 3. PROJ4 strings (contain `+proj=`)
@@ -382,6 +557,74 @@ impl InputCrs {
                         standard_parallel > 0.0
                     })
             }
+            Self::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting,
+                false_northing,
+            } => {
+                lon0.is_finite()
+                    && lat0.is_finite()
+                    && lat0.abs() <= 90.0
+                    && false_easting.is_finite()
+                    && false_northing.is_finite()
+            }
+            Self::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            } => {
+                lon0.is_finite()
+                    && lat0.is_finite()
+                    && lat1.is_finite()
+                    && lat2.is_finite()
+                    && lat0.abs() <= 90.0
+                    && lat1.abs() < 90.0
+                    && lat2.abs() < 90.0
+                    && (lat1 + lat2).abs() > 1e-6
+                    && false_easting.is_finite()
+                    && false_northing.is_finite()
+            }
+            Self::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                lon0.is_finite()
+                    && lat0.is_finite()
+                    && lat1.is_finite()
+                    && lat2.is_finite()
+                    && k0.is_finite()
+                    && k0 > 0.0
+                    && lat0.abs() <= 90.0
+                    && lat1.abs() < 90.0
+                    && lat2.abs() < 90.0
+                    && (lat1 + lat2).abs() > 1e-6
+                    && false_easting.is_finite()
+                    && false_northing.is_finite()
+            }
+            Self::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                lon0.is_finite()
+                    && lat0.is_finite()
+                    && lat0.abs() <= 90.0
+                    && k0.is_finite()
+                    && k0 > 0.0
+                    && false_easting.is_finite()
+                    && false_northing.is_finite()
+            }
         }
     }
 
@@ -424,6 +667,97 @@ impl InputCrs {
                     format!("POLAR_STEREO:{hemi}:{central_meridian:.9}:{standard_parallel:.9}")
                 }
             }
+            Self::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting,
+                false_northing,
+            } => {
+                if (lon0 - 10.0).abs() < 1e-9
+                    && (lat0 - 52.0).abs() < 1e-9
+                    && (false_easting - 4_321_000.0).abs() < 1e-6
+                    && (false_northing - 3_210_000.0).abs() < 1e-6
+                {
+                    "EPSG:3035".to_string()
+                } else {
+                    format!("LAEA:{lon0:.9}:{lat0:.9}:{false_easting:.6}:{false_northing:.6}")
+                }
+            }
+            Self::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            } => {
+                if (lon0 - (-96.0)).abs() < 1e-9
+                    && (lat0 - 23.0).abs() < 1e-9
+                    && (((lat1 - 29.5).abs() < 1e-9 && (lat2 - 45.5).abs() < 1e-9)
+                        || ((lat1 - 45.5).abs() < 1e-9 && (lat2 - 29.5).abs() < 1e-9))
+                    && false_easting.abs() < 1e-6
+                    && false_northing.abs() < 1e-6
+                {
+                    "EPSG:5070".to_string()
+                } else {
+                    format!(
+                        "AEA:{lon0:.9}:{lat0:.9}:{lat1:.9}:{lat2:.9}:{false_easting:.6}:{false_northing:.6}"
+                    )
+                }
+            }
+            Self::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                if (lon0 - 3.0).abs() < 1e-9
+                    && (lat0 - 46.5).abs() < 1e-9
+                    && (((lat1 - 44.0).abs() < 1e-9 && (lat2 - 49.0).abs() < 1e-9)
+                        || ((lat1 - 49.0).abs() < 1e-9 && (lat2 - 44.0).abs() < 1e-9))
+                    && (k0 - 1.0).abs() < 1e-9
+                    && (false_easting - 700_000.0).abs() < 1e-6
+                    && (false_northing - 6_600_000.0).abs() < 1e-6
+                {
+                    "EPSG:2154".to_string()
+                } else if (lon0 - (-91.866_666_666_666_66)).abs() < 1e-7
+                    && (lat0 - 63.390_675).abs() < 1e-7
+                    && (((lat1 - 49.0).abs() < 1e-9 && (lat2 - 77.0).abs() < 1e-9)
+                        || ((lat1 - 77.0).abs() < 1e-9 && (lat2 - 49.0).abs() < 1e-9))
+                    && (k0 - 1.0).abs() < 1e-9
+                    && (false_easting - 6_200_000.0).abs() < 1e-6
+                    && (false_northing - 3_000_000.0).abs() < 1e-6
+                {
+                    "EPSG:3347".to_string()
+                } else {
+                    format!(
+                        "LCC:{lon0:.9}:{lat0:.9}:{lat1:.9}:{lat2:.9}:{k0:.10}:{false_easting:.6}:{false_northing:.6}"
+                    )
+                }
+            }
+            Self::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                if (lon0 - (-2.0)).abs() < 1e-9
+                    && (lat0 - 49.0).abs() < 1e-9
+                    && (k0 - 0.999_601_271_7).abs() < 1e-10
+                    && (false_easting - 400_000.0).abs() < 1e-6
+                    && (false_northing - (-100_000.0)).abs() < 1e-6
+                {
+                    "EPSG:27700".to_string()
+                } else {
+                    format!(
+                        "TMERC:{lon0:.9}:{lat0:.9}:{k0:.10}:{false_easting:.6}:{false_northing:.6}"
+                    )
+                }
+            }
         }
     }
 
@@ -446,6 +780,66 @@ impl InputCrs {
                 south.hash(hasher);
                 canonical_f64_bits(central_meridian).hash(hasher);
                 canonical_f64_bits(standard_parallel).hash(hasher);
+            }
+            Self::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting,
+                false_northing,
+            } => {
+                4u8.hash(hasher);
+                canonical_f64_bits(lon0).hash(hasher);
+                canonical_f64_bits(lat0).hash(hasher);
+                canonical_f64_bits(false_easting).hash(hasher);
+                canonical_f64_bits(false_northing).hash(hasher);
+            }
+            Self::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            } => {
+                5u8.hash(hasher);
+                canonical_f64_bits(lon0).hash(hasher);
+                canonical_f64_bits(lat0).hash(hasher);
+                canonical_f64_bits(lat1).hash(hasher);
+                canonical_f64_bits(lat2).hash(hasher);
+                canonical_f64_bits(false_easting).hash(hasher);
+                canonical_f64_bits(false_northing).hash(hasher);
+            }
+            Self::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                6u8.hash(hasher);
+                canonical_f64_bits(lon0).hash(hasher);
+                canonical_f64_bits(lat0).hash(hasher);
+                canonical_f64_bits(lat1).hash(hasher);
+                canonical_f64_bits(lat2).hash(hasher);
+                canonical_f64_bits(k0).hash(hasher);
+                canonical_f64_bits(false_easting).hash(hasher);
+                canonical_f64_bits(false_northing).hash(hasher);
+            }
+            Self::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            } => {
+                7u8.hash(hasher);
+                canonical_f64_bits(lon0).hash(hasher);
+                canonical_f64_bits(lat0).hash(hasher);
+                canonical_f64_bits(k0).hash(hasher);
+                canonical_f64_bits(false_easting).hash(hasher);
+                canonical_f64_bits(false_northing).hash(hasher);
             }
         }
     }
@@ -474,6 +868,63 @@ impl InputCrs {
                 central_meridian,
                 standard_parallel,
             } => polar_stereo_forward(lon_deg, lat_c, south, central_meridian, standard_parallel),
+            Self::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting,
+                false_northing,
+            } => laea_forward(lon_deg, lat_c, lon0, lat0, false_easting, false_northing),
+            Self::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            } => albers_forward(
+                lon_deg,
+                lat_c,
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            ),
+            Self::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            } => lcc_forward(
+                lon_deg,
+                lat_c,
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            ),
+            Self::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            } => tmerc_forward(
+                lon_deg,
+                lat_c,
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            ),
         }
     }
 
@@ -507,6 +958,46 @@ impl InputCrs {
                 central_meridian,
                 standard_parallel,
             } => polar_stereo_inverse(x, y, south, central_meridian, standard_parallel),
+            Self::LambertAzimuthalEqualArea {
+                lon0,
+                lat0,
+                false_easting,
+                false_northing,
+            } => laea_inverse(x, y, lon0, lat0, false_easting, false_northing),
+            Self::AlbersEqualArea {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                false_easting,
+                false_northing,
+            } => albers_inverse(x, y, lon0, lat0, lat1, lat2, false_easting, false_northing),
+            Self::LambertConformalConic {
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            } => lcc_inverse(
+                x,
+                y,
+                lon0,
+                lat0,
+                lat1,
+                lat2,
+                k0,
+                false_easting,
+                false_northing,
+            ),
+            Self::TransverseMercator {
+                lon0,
+                lat0,
+                k0,
+                false_easting,
+                false_northing,
+            } => tmerc_inverse(x, y, lon0, lat0, k0, false_easting, false_northing),
         }
     }
 
@@ -592,6 +1083,62 @@ fn utm_forward(lon_deg: f64, lat_deg: f64, zone: u8, south: bool) -> Option<(f64
         return None;
     }
     let lon0_deg = (zone as f64) * 6.0 - 183.0;
+    let n0 = if south { UTM_N0_SOUTH } else { 0.0 };
+    tmerc_forward(lon_deg, lat_deg, lon0_deg, 0.0, UTM_K0, UTM_E0, n0)
+}
+
+/// WGS84 ellipsoidal Transverse Mercator (UTM) inverse via Karney (2011) / Krüger 6th-order series.
+#[inline]
+fn utm_inverse(easting: f64, northing: f64, zone: u8, south: bool) -> Option<(f64, f64)> {
+    if !(1..=60).contains(&zone) {
+        return None;
+    }
+    let lon0_deg = (zone as f64) * 6.0 - 183.0;
+    let n0 = if south { UTM_N0_SOUTH } else { 0.0 };
+    tmerc_inverse(easting, northing, lon0_deg, 0.0, UTM_K0, UTM_E0, n0)
+}
+
+/// Rectifying-arc `xi_0 = M(lat0) / A_rect` along the central meridian for general Transverse Mercator.
+#[inline]
+fn tmerc_meridian_xi(lat0_deg: f64) -> f64 {
+    if lat0_deg.abs() < 1e-14 {
+        return 0.0;
+    }
+    if lat0_deg.abs() >= 90.0 - 1e-12 {
+        return lat0_deg.signum() * FRAC_PI_2;
+    }
+    let phi0 = lat0_deg.to_radians();
+    let tau = phi0.tan();
+    let tau_hypot = (1.0 + tau * tau).sqrt();
+    let sigma = (WGS84_E * (WGS84_E * tau / tau_hypot).atanh()).sinh();
+    let tau_p = tau * (1.0 + sigma * sigma).sqrt() - sigma * tau_hypot;
+    let xi0_p = tau_p.atan();
+    let (d_xi0, _) = clenshaw_sin_complex(&UTM_CONST.alpha, xi0_p, 0.0);
+    xi0_p + d_xi0
+}
+
+/// General WGS84 ellipsoidal Transverse Mercator forward via Karney (2011) 6th-order series.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn tmerc_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    k0: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite()
+        || !lat0_deg.is_finite()
+        || lat0_deg.abs() > 90.0
+        || !k0.is_finite()
+        || k0 <= 0.0
+        || !false_easting.is_finite()
+        || !false_northing.is_finite()
+    {
+        return None;
+    }
     let dlon_deg = wrap_lon_180(lon_deg - lon0_deg);
     if dlon_deg.abs() > UTM_MAX_DLON_DEG {
         return None;
@@ -617,23 +1164,39 @@ fn utm_forward(lon_deg: f64, lat_deg: f64, zone: u8, south: bool) -> Option<(f64
     let xi = xi_p + d_xi;
     let eta = eta_p + d_eta;
 
-    let n0 = if south { UTM_N0_SOUTH } else { 0.0 };
-    let scale = UTM_K0 * UTM_CONST.a_rect;
-    let easting = UTM_E0 + scale * eta;
-    let northing = n0 + scale * xi;
+    let xi_0 = tmerc_meridian_xi(lat0_deg);
+    let scale = k0 * UTM_CONST.a_rect;
+    let easting = false_easting + scale * eta;
+    let northing = false_northing + scale * (xi - xi_0);
     (easting.is_finite() && northing.is_finite()).then_some((easting, northing))
 }
 
-/// WGS84 ellipsoidal Transverse Mercator (UTM) inverse via Karney (2011) / Krüger 6th-order series.
+/// General WGS84 ellipsoidal Transverse Mercator inverse via Karney (2011) 6th-order series.
 #[inline]
-fn utm_inverse(easting: f64, northing: f64, zone: u8, south: bool) -> Option<(f64, f64)> {
-    if !(1..=60).contains(&zone) {
+#[allow(clippy::too_many_arguments)]
+fn tmerc_inverse(
+    easting: f64,
+    northing: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    k0: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite()
+        || !lat0_deg.is_finite()
+        || lat0_deg.abs() > 90.0
+        || !k0.is_finite()
+        || k0 <= 0.0
+        || !false_easting.is_finite()
+        || !false_northing.is_finite()
+    {
         return None;
     }
-    let n0 = if south { UTM_N0_SOUTH } else { 0.0 };
-    let scale = UTM_K0 * UTM_CONST.a_rect;
-    let xi = (northing - n0) / scale;
-    let eta = (easting - UTM_E0) / scale;
+    let scale = k0 * UTM_CONST.a_rect;
+    let xi_0 = tmerc_meridian_xi(lat0_deg);
+    let xi = (northing - false_northing) / scale + xi_0;
+    let eta = (easting - false_easting) / scale;
 
     // Reject extreme out-of-domain coordinates where cosh(2*eta) would overflow.
     if eta.abs() > 5.0 || xi.abs() > PI {
@@ -648,7 +1211,6 @@ fn utm_inverse(easting: f64, northing: f64, zone: u8, south: bool) -> Option<(f6
     let sinh_etap = eta_p.sinh();
     let denom = sinh_etap.hypot(cos_xip);
 
-    let lon0_deg = (zone as f64) * 6.0 - 183.0;
     let dlam = sinh_etap.atan2(cos_xip);
     let lon_deg = wrap_lon_180(lon0_deg + dlam.to_degrees());
 
@@ -660,6 +1222,475 @@ fn utm_inverse(easting: f64, northing: f64, zone: u8, south: bool) -> Option<(f6
     };
 
     (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
+/// Ellipsoidal authalic `q(phi)` on WGS84 (Snyder eq. 3-12).
+#[inline]
+fn authalic_q(phi: f64) -> f64 {
+    let sin_phi = phi.sin();
+    let e_sin = WGS84_E * sin_phi;
+    (1.0 - WGS84_E2) * (sin_phi / (1.0 - e_sin * e_sin) + e_sin.atanh() / WGS84_E)
+}
+
+/// Ellipsoidal polar authalic `q_p = q(pi / 2)` on WGS84.
+#[inline]
+fn authalic_qp() -> f64 {
+    1.0 + ((1.0 - WGS84_E2) / WGS84_E) * WGS84_E.atanh()
+}
+
+/// Invert authalic `q` to geodetic latitude `phi` (radians) on WGS84 via Snyder series + Newton refinement.
+#[inline]
+fn authalic_q_to_lat(q: f64) -> f64 {
+    let qp = authalic_qp();
+    let sin_beta = (q / qp).clamp(-1.0, 1.0);
+    if sin_beta.abs() >= 1.0 - 1e-15 {
+        return sin_beta.signum() * FRAC_PI_2;
+    }
+    let beta = sin_beta.asin();
+    const E2: f64 = WGS84_E2;
+    const E4: f64 = E2 * E2;
+    const E6: f64 = E4 * E2;
+    let mut phi = beta
+        + (E2 / 3.0 + 31.0 * E4 / 180.0 + 517.0 * E6 / 5040.0) * (2.0 * beta).sin()
+        + (23.0 * E4 / 360.0 + 251.0 * E6 / 3780.0) * (4.0 * beta).sin()
+        + (761.0 * E6 / 45_360.0) * (6.0 * beta).sin();
+
+    // 2 Newton-Raphson iterations for full IEEE-754 double precision
+    for _ in 0..2 {
+        let (sin_p, cos_p) = phi.sin_cos();
+        if cos_p.abs() < 1e-12 {
+            break;
+        }
+        let one_m_e2s2 = 1.0 - WGS84_E2 * sin_p * sin_p;
+        let dq = 2.0 * (1.0 - WGS84_E2) * cos_p / (one_m_e2s2 * one_m_e2s2);
+        let err = authalic_q(phi) - q;
+        phi = (phi - err / dq).clamp(-FRAC_PI_2, FRAC_PI_2);
+    }
+    phi
+}
+
+/// WGS84 ellipsoidal Lambert Azimuthal Equal-Area forward (Snyder pp. 187-190).
+#[inline]
+fn laea_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite()
+        || !lat0_deg.is_finite()
+        || lat0_deg.abs() > 90.0
+        || !false_easting.is_finite()
+        || !false_northing.is_finite()
+    {
+        return None;
+    }
+    let phi = lat_deg.to_radians();
+    let phi0 = lat0_deg.to_radians();
+    let dlam = wrap_lon_180(lon_deg - lon0_deg).to_radians();
+    let (sin_dlam, cos_dlam) = dlam.sin_cos();
+    let qp = authalic_qp();
+    let q = authalic_q(phi);
+
+    // Polar aspects
+    if phi0.abs() >= FRAC_PI_2 - 1e-10 {
+        let is_north = phi0 > 0.0;
+        let diff = if is_north { qp - q } else { qp + q };
+        if diff < -1e-12 {
+            return None;
+        }
+        let rho = WGS84_A * diff.max(0.0).sqrt();
+        let x = false_easting + rho * sin_dlam;
+        let y = if is_north {
+            false_northing - rho * cos_dlam
+        } else {
+            false_northing + rho * cos_dlam
+        };
+        return (x.is_finite() && y.is_finite()).then_some((x, y));
+    }
+
+    // Oblique / equatorial aspect
+    let rq = WGS84_A * (0.5 * qp).sqrt();
+    let sin_b1 = (authalic_q(phi0) / qp).clamp(-1.0, 1.0);
+    let cos_b1 = (1.0 - sin_b1 * sin_b1).max(0.0).sqrt();
+    let sin_b = (q / qp).clamp(-1.0, 1.0);
+    let cos_b = (1.0 - sin_b * sin_b).max(0.0).sqrt();
+    let m1 = polar_stereo_m(phi0);
+    let d_param = WGS84_A * m1 / (rq * cos_b1);
+    let denom = 1.0 + sin_b1 * sin_b + cos_b1 * cos_b * cos_dlam;
+    if denom <= 1e-15 {
+        return None;
+    }
+    let b_scale = rq * (2.0 / denom).sqrt();
+    let x = false_easting + b_scale * d_param * cos_b * sin_dlam;
+    let y = false_northing + (b_scale / d_param) * (cos_b1 * sin_b - sin_b1 * cos_b * cos_dlam);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
+/// WGS84 ellipsoidal Lambert Azimuthal Equal-Area inverse (Snyder pp. 187-190).
+#[inline]
+fn laea_inverse(
+    x: f64,
+    y: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite()
+        || !lat0_deg.is_finite()
+        || lat0_deg.abs() > 90.0
+        || !false_easting.is_finite()
+        || !false_northing.is_finite()
+    {
+        return None;
+    }
+    let dx = x - false_easting;
+    let dy = y - false_northing;
+    let phi0 = lat0_deg.to_radians();
+    let qp = authalic_qp();
+    let rq = WGS84_A * (0.5 * qp).sqrt();
+
+    if phi0.abs() >= FRAC_PI_2 - 1e-10 {
+        let is_north = phi0 > 0.0;
+        let rho = dx.hypot(dy);
+        if rho > 2.0 * rq + 1e-6 {
+            return None;
+        }
+        let q = if is_north {
+            qp - (rho * rho) / (WGS84_A * WGS84_A)
+        } else {
+            -qp + (rho * rho) / (WGS84_A * WGS84_A)
+        };
+        let phi = authalic_q_to_lat(q.clamp(-qp, qp));
+        let dlam = if rho < 1e-12 {
+            0.0
+        } else if is_north {
+            dx.atan2(-dy)
+        } else {
+            dx.atan2(dy)
+        };
+        let lon_deg = wrap_lon_180(lon0_deg + dlam.to_degrees());
+        let lat_deg = phi.to_degrees();
+        return (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg));
+    }
+
+    let sin_b1 = (authalic_q(phi0) / qp).clamp(-1.0, 1.0);
+    let cos_b1 = (1.0 - sin_b1 * sin_b1).max(0.0).sqrt();
+    let m1 = polar_stereo_m(phi0);
+    let d_param = WGS84_A * m1 / (rq * cos_b1);
+    let rho = (dx / d_param).hypot(d_param * dy);
+    if rho > 2.0 * rq + 1e-6 {
+        return None;
+    }
+    if rho < 1e-12 {
+        return Some((wrap_lon_180(lon0_deg), lat0_deg));
+    }
+    let ce = 2.0 * (rho / (2.0 * rq)).clamp(-1.0, 1.0).asin();
+    let (sin_ce, cos_ce) = ce.sin_cos();
+    let sin_b = (cos_ce * sin_b1 + (d_param * dy * sin_ce * cos_b1) / rho).clamp(-1.0, 1.0);
+    let phi = authalic_q_to_lat(qp * sin_b);
+    let dlam = (dx * sin_ce)
+        .atan2(d_param * rho * cos_b1 * cos_ce - d_param * d_param * dy * sin_b1 * sin_ce);
+    let lon_deg = wrap_lon_180(lon0_deg + dlam.to_degrees());
+    let lat_deg = phi.to_degrees();
+    (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
+/// Precompute Albers Equal-Area Conic constants `(n, c_const, rho0)`.
+#[inline]
+fn albers_constants(lat0_deg: f64, lat1_deg: f64, lat2_deg: f64) -> Option<(f64, f64, f64)> {
+    if !lat0_deg.is_finite()
+        || !lat1_deg.is_finite()
+        || !lat2_deg.is_finite()
+        || lat0_deg.abs() > 90.0
+        || lat1_deg.abs() >= 90.0
+        || lat2_deg.abs() >= 90.0
+    {
+        return None;
+    }
+    let phi0 = lat0_deg.to_radians();
+    let phi1 = lat1_deg.to_radians();
+    let phi2 = lat2_deg.to_radians();
+    let m1 = polar_stereo_m(phi1);
+    let q1 = authalic_q(phi1);
+    let n = if (phi1 - phi2).abs() < 1e-10 {
+        phi1.sin()
+    } else {
+        let m2 = polar_stereo_m(phi2);
+        let q2 = authalic_q(phi2);
+        let denom = q2 - q1;
+        if denom.abs() < 1e-15 {
+            return None;
+        }
+        (m1 * m1 - m2 * m2) / denom
+    };
+    if !n.is_finite() || n.abs() < 1e-12 {
+        return None;
+    }
+    let c_const = m1 * m1 + n * q1;
+    let rad0 = c_const - n * authalic_q(phi0);
+    if rad0 < -1e-12 {
+        return None;
+    }
+    let rho0 = (WGS84_A / n) * rad0.max(0.0).sqrt();
+    Some((n, c_const, rho0))
+}
+
+/// WGS84 ellipsoidal Albers Equal-Area Conic forward (Snyder pp. 101-102).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn albers_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    lat1_deg: f64,
+    lat2_deg: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
+        return None;
+    }
+    let (n, c_const, rho0) = albers_constants(lat0_deg, lat1_deg, lat2_deg)?;
+    let q = authalic_q(lat_deg.to_radians());
+    let rad = c_const - n * q;
+    if rad < -1e-12 {
+        return None;
+    }
+    let rho = (WGS84_A / n) * rad.max(0.0).sqrt();
+    let theta = n * wrap_lon_180(lon_deg - lon0_deg).to_radians();
+    let (sin_t, cos_t) = theta.sin_cos();
+    let x = false_easting + rho * sin_t;
+    let y = false_northing + rho0 - rho * cos_t;
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
+/// WGS84 ellipsoidal Albers Equal-Area Conic inverse (Snyder pp. 101-102).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn albers_inverse(
+    x: f64,
+    y: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    lat1_deg: f64,
+    lat2_deg: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
+        return None;
+    }
+    let (n, c_const, rho0) = albers_constants(lat0_deg, lat1_deg, lat2_deg)?;
+    let dx = x - false_easting;
+    let dy = rho0 - (y - false_northing);
+    let rho = dx.hypot(dy);
+    let theta = if n >= 0.0 {
+        dx.atan2(dy)
+    } else {
+        (-dx).atan2(-dy)
+    };
+    let qp = authalic_qp();
+    let rho_n_a = rho * n / WGS84_A;
+    let q = (c_const - rho_n_a * rho_n_a) / n;
+    if q.abs() > qp + 1e-6 {
+        return None;
+    }
+    let phi = authalic_q_to_lat(q.clamp(-qp, qp));
+    let lon_deg = wrap_lon_180(lon0_deg + (theta / n).to_degrees());
+    let lat_deg = phi.to_degrees();
+    (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
+/// Precompute Lambert Conformal Conic constants `(n, f_const, rho0)`.
+#[inline]
+fn lcc_constants(lat0_deg: f64, lat1_deg: f64, lat2_deg: f64, k0: f64) -> Option<(f64, f64, f64)> {
+    if !lat0_deg.is_finite()
+        || !lat1_deg.is_finite()
+        || !lat2_deg.is_finite()
+        || !k0.is_finite()
+        || k0 <= 0.0
+        || lat0_deg.abs() > 90.0
+        || lat1_deg.abs() >= 90.0
+        || lat2_deg.abs() >= 90.0
+    {
+        return None;
+    }
+    let phi0 = lat0_deg.to_radians();
+    let phi1 = lat1_deg.to_radians();
+    let phi2 = lat2_deg.to_radians();
+    let m1 = polar_stereo_m(phi1);
+    let t1 = polar_stereo_t(phi1);
+    let n = if (phi1 - phi2).abs() < 1e-10 {
+        phi1.sin()
+    } else {
+        let m2 = polar_stereo_m(phi2);
+        let t2 = polar_stereo_t(phi2);
+        let denom = t1.ln() - t2.ln();
+        if denom.abs() < 1e-15 {
+            return None;
+        }
+        (m1.ln() - m2.ln()) / denom
+    };
+    if !n.is_finite() || n.abs() < 1e-12 {
+        return None;
+    }
+    let f_const = k0 * m1 / (n * t1.powf(n));
+    if !f_const.is_finite() {
+        return None;
+    }
+    let rho0 = if phi0.abs() >= FRAC_PI_2 - 1e-12 {
+        0.0
+    } else {
+        WGS84_A * f_const * polar_stereo_t(phi0).powf(n)
+    };
+    Some((n, f_const, rho0))
+}
+
+/// WGS84 ellipsoidal Lambert Conformal Conic (1SP / 2SP) forward (Snyder pp. 107-109).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn lcc_forward(
+    lon_deg: f64,
+    lat_deg: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    lat1_deg: f64,
+    lat2_deg: f64,
+    k0: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
+        return None;
+    }
+    let (n, f_const, rho0) = lcc_constants(lat0_deg, lat1_deg, lat2_deg, k0)?;
+    let phi = lat_deg.to_radians();
+    // Reject antipodal pole singularity
+    if (n > 0.0 && phi <= -FRAC_PI_2 + 1e-6) || (n < 0.0 && phi >= FRAC_PI_2 - 1e-6) {
+        return None;
+    }
+    let rho = if (n > 0.0 && phi >= FRAC_PI_2 - 1e-12) || (n < 0.0 && phi <= -FRAC_PI_2 + 1e-12) {
+        0.0
+    } else {
+        WGS84_A * f_const * polar_stereo_t(phi).powf(n)
+    };
+    let theta = n * wrap_lon_180(lon_deg - lon0_deg).to_radians();
+    let (sin_t, cos_t) = theta.sin_cos();
+    let x = false_easting + rho * sin_t;
+    let y = false_northing + rho0 - rho * cos_t;
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
+/// WGS84 ellipsoidal Lambert Conformal Conic (1SP / 2SP) inverse (Snyder pp. 107-109).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn lcc_inverse(
+    x: f64,
+    y: f64,
+    lon0_deg: f64,
+    lat0_deg: f64,
+    lat1_deg: f64,
+    lat2_deg: f64,
+    k0: f64,
+    false_easting: f64,
+    false_northing: f64,
+) -> Option<(f64, f64)> {
+    if !lon0_deg.is_finite() || !false_easting.is_finite() || !false_northing.is_finite() {
+        return None;
+    }
+    let (n, f_const, rho0) = lcc_constants(lat0_deg, lat1_deg, lat2_deg, k0)?;
+    let dx = x - false_easting;
+    let dy = rho0 - (y - false_northing);
+    let rho_mag = dx.hypot(dy);
+    if rho_mag < 1e-12 {
+        return Some((wrap_lon_180(lon0_deg), n.signum() * 90.0));
+    }
+    let rho = n.signum() * rho_mag;
+    let theta = if n >= 0.0 {
+        dx.atan2(dy)
+    } else {
+        (-dx).atan2(-dy)
+    };
+    let ratio = rho / (WGS84_A * f_const);
+    if ratio <= 0.0 || !ratio.is_finite() {
+        return None;
+    }
+    let t_val = ratio.powf(1.0 / n);
+    let chi = FRAC_PI_2 - 2.0 * t_val.atan();
+    let mut phi = conformal_to_geodetic_lat(chi);
+    for _ in 0..2 {
+        let e_sin = WGS84_E * phi.sin();
+        let factor = ((1.0 - e_sin) / (1.0 + e_sin)).powf(0.5 * WGS84_E);
+        phi = FRAC_PI_2 - 2.0 * (t_val * factor).atan();
+    }
+    let lon_deg = wrap_lon_180(lon0_deg + (theta / n).to_degrees());
+    let lat_deg = phi.to_degrees();
+    (lon_deg.is_finite() && lat_deg.is_finite()).then_some((lon_deg, lat_deg))
+}
+
+/// Recursively inverse-project every `[x, y]` coordinate in a GeoJSON geometry object
+/// from `crs` into WGS84 `[lon, lat]` degrees.
+pub(crate) fn inverse_project_geojson_geometry(
+    crs: &InputCrs,
+    geom: &mut serde_json::Value,
+) -> Result<(), String> {
+    use serde_json::Value;
+    if crs.is_geographic() || geom.is_null() {
+        return Ok(());
+    }
+    let Some(obj) = geom.as_object_mut() else {
+        return Ok(());
+    };
+    let gtype = obj
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if gtype == "GeometryCollection" {
+        if let Some(Value::Array(geoms)) = obj.get_mut("geometries") {
+            for child in geoms {
+                inverse_project_geojson_geometry(crs, child)?;
+            }
+        }
+        return Ok(());
+    }
+    if let Some(coords) = obj.get_mut("coordinates") {
+        inverse_project_coord_tree(crs, coords)?;
+    }
+    Ok(())
+}
+
+fn inverse_project_coord_tree(crs: &InputCrs, node: &mut serde_json::Value) -> Result<(), String> {
+    use serde_json::Value;
+    let Some(arr) = node.as_array_mut() else {
+        return Ok(());
+    };
+    if arr.len() >= 2 && arr[0].is_number() && arr[1].is_number() {
+        let x = arr[0]
+            .as_f64()
+            .ok_or_else(|| "non-numeric X coordinate".to_string())?;
+        let y = arr[1]
+            .as_f64()
+            .ok_or_else(|| "non-numeric Y coordinate".to_string())?;
+        let (lon, lat) = crs.inverse(x, y).ok_or_else(|| {
+            format!(
+                "failed to inverse-project ({x}, {y}) from {}",
+                crs.canonical_name()
+            )
+        })?;
+        arr[0] = Value::from(lon);
+        arr[1] = Value::from(lat);
+    } else {
+        for item in arr {
+            inverse_project_coord_tree(crs, item)?;
+        }
+    }
+    Ok(())
 }
 
 /// WGS84 ellipsoidal Polar Stereographic forward (`EPSG:3413`, `EPSG:3031`, and general).
@@ -847,10 +1878,11 @@ fn extract_top_level_wkt_epsg(children: &[&str]) -> Option<u32> {
         };
         if kw.eq_ignore_ascii_case("AUTHORITY") || kw.eq_ignore_ascii_case("ID") {
             let args = split_wkt_children(body);
-            if args.len() >= 2 && unquote_wkt(args[0]).eq_ignore_ascii_case("EPSG") {
-                if let Some(code) = parse_ascii_u32(unquote_wkt(args[1])) {
-                    return Some(code);
-                }
+            if args.len() >= 2
+                && unquote_wkt(args[0]).eq_ignore_ascii_case("EPSG")
+                && let Some(code) = parse_ascii_u32(unquote_wkt(args[1]))
+            {
+                return Some(code);
             }
         }
     }
@@ -896,8 +1928,63 @@ fn wkt_datum_is_wgs84_compatible(wkt_low: &str) -> bool {
         || wkt_low.contains("world geodetic system 1984")
         || wkt_low.contains("grs 1980")
         || wkt_low.contains("grs_1980")
+        || wkt_low.contains("grs80")
         || wkt_low.contains("nad83")
+        || wkt_low.contains("north_american_datum_1983")
+        || wkt_low.contains("north_american_1983")
         || wkt_low.contains("etrs89")
+        || wkt_low.contains("etrs_1989")
+        || wkt_low.contains("european_terrestrial_reference_system_1989")
+        || wkt_low.contains("rgf93")
+        || wkt_low.contains("rgf_1993")
+        || wkt_low.contains("reseau_geodesique_francais_1993")
+        || wkt_low.contains("osgb_1936")
+        || wkt_low.contains("osgb36")
+        || wkt_low.contains("british_national_grid")
+}
+
+/// Extract projection method name from WKT1 `PROJECTION["..."]` or WKT2 `CONVERSION[..., METHOD["..."]]`.
+fn extract_wkt_projection_name(children: &[&str]) -> Option<String> {
+    for child in children {
+        let Some((kw, body)) = split_wkt_outer(child) else {
+            continue;
+        };
+        if kw.eq_ignore_ascii_case("PROJECTION") || kw.eq_ignore_ascii_case("METHOD") {
+            let args = split_wkt_children(body);
+            if let Some(first) = args.first() {
+                return Some(unquote_wkt(first).to_ascii_lowercase());
+            }
+        } else if kw.eq_ignore_ascii_case("CONVERSION") {
+            let sub = split_wkt_children(body);
+            if let Some(name) = extract_wkt_projection_name(&sub) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
+/// Verify top-level projected linear `UNIT[...]` / `LENGTHUNIT[...]` is meters (when present).
+fn wkt_linear_unit_is_meters(children: &[&str]) -> bool {
+    for child in children {
+        let Some((kw, body)) = split_wkt_outer(child) else {
+            continue;
+        };
+        if kw.eq_ignore_ascii_case("UNIT") || kw.eq_ignore_ascii_case("LENGTHUNIT") {
+            let args = split_wkt_children(body);
+            if args.len() >= 2
+                && let Some(factor) = parse_finite_f64(unquote_wkt(args[1]))
+            {
+                return (factor - 1.0).abs() < 1e-6;
+            }
+        } else if kw.eq_ignore_ascii_case("CS") {
+            let sub = split_wkt_children(body);
+            if !wkt_linear_unit_is_meters(&sub) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn parse_utm_from_title(title_low: &str) -> Option<InputCrs> {
@@ -963,23 +2050,187 @@ fn parse_wkt_crs(wkt: &str) -> Option<InputCrs> {
             return InputCrs::from_epsg(code);
         }
 
+        if !wkt_linear_unit_is_meters(&children) {
+            return None;
+        }
+
+        let proj_name = extract_wkt_projection_name(&children).unwrap_or_default();
+
         // 2. Web Mercator WKT without EPSG code
         if title_low.contains("pseudo-mercator")
             || title_low.contains("pseudo mercator")
             || title_low.contains("web mercator")
+            || proj_name.contains("popular visualisation pseudo mercator")
+            || proj_name.contains("mercator_auxiliary_sphere")
             || wkt_low.contains("popular visualisation pseudo mercator")
             || wkt_low.contains("mercator_auxiliary_sphere")
         {
             return Some(InputCrs::WebMercator);
         }
 
-        // 3. WGS84 UTM by title or Transverse_Mercator parameters
+        // 3. Parse parameterized projections on WGS84-compatible datums
         if wkt_datum_is_wgs84_compatible(&wkt_low) {
             let params = extract_wkt_parameters(&children)?;
+            let fe = find_wkt_param(
+                &params,
+                &[
+                    "false_easting",
+                    "false easting",
+                    "easting at false origin",
+                    "easting at projection centre",
+                ],
+            )
+            .unwrap_or(0.0);
+            let fn_val = find_wkt_param(
+                &params,
+                &[
+                    "false_northing",
+                    "false northing",
+                    "northing at false origin",
+                    "northing at projection centre",
+                ],
+            )
+            .unwrap_or(0.0);
+
+            // 3a. Lambert Azimuthal Equal-Area (e.g. EPSG:3035)
+            if proj_name.contains("lambert_azimuthal_equal_area")
+                || proj_name.contains("lambert azimuthal equal area")
+                || wkt_low.contains("lambert_azimuthal_equal_area")
+                || wkt_low.contains("lambert azimuthal equal area")
+            {
+                let lat0 = find_wkt_param(
+                    &params,
+                    &[
+                        "latitude_of_center",
+                        "latitude_of_origin",
+                        "latitude of natural origin",
+                        "latitude of projection centre",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let lon0 = find_wkt_param(
+                    &params,
+                    &[
+                        "longitude_of_center",
+                        "central_meridian",
+                        "longitude of natural origin",
+                        "longitude of projection centre",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let crs = InputCrs::LambertAzimuthalEqualArea {
+                    lon0,
+                    lat0,
+                    false_easting: fe,
+                    false_northing: fn_val,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+
+            // 3b. Albers Equal-Area Conic (e.g. EPSG:5070)
+            if proj_name.contains("albers")
+                || wkt_low.contains("albers_conic_equal_area")
+                || wkt_low.contains("albers_equal_area")
+                || wkt_low.contains("albers equal area")
+            {
+                let lat1 = find_wkt_param(
+                    &params,
+                    &["standard_parallel_1", "latitude of 1st standard parallel"],
+                )?;
+                let lat2 = find_wkt_param(
+                    &params,
+                    &["standard_parallel_2", "latitude of 2nd standard parallel"],
+                )
+                .unwrap_or(lat1);
+                let lat0 = find_wkt_param(
+                    &params,
+                    &[
+                        "latitude_of_center",
+                        "latitude_of_origin",
+                        "latitude of false origin",
+                        "latitude of natural origin",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let lon0 = find_wkt_param(
+                    &params,
+                    &[
+                        "longitude_of_center",
+                        "central_meridian",
+                        "longitude of false origin",
+                        "longitude of natural origin",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let crs = InputCrs::AlbersEqualArea {
+                    lon0,
+                    lat0,
+                    lat1,
+                    lat2,
+                    false_easting: fe,
+                    false_northing: fn_val,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+
+            // 3c. Lambert Conformal Conic 1SP/2SP (e.g. EPSG:2154, EPSG:3347)
+            if proj_name.contains("lambert_conformal_conic")
+                || proj_name.contains("lambert conic conformal")
+                || wkt_low.contains("lambert_conformal_conic")
+                || wkt_low.contains("lambert conic conformal")
+            {
+                let lat0 = find_wkt_param(
+                    &params,
+                    &[
+                        "latitude_of_origin",
+                        "latitude of false origin",
+                        "latitude of natural origin",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let lon0 = find_wkt_param(
+                    &params,
+                    &[
+                        "central_meridian",
+                        "longitude of false origin",
+                        "longitude of natural origin",
+                    ],
+                )
+                .unwrap_or(0.0);
+                let lat1 = find_wkt_param(
+                    &params,
+                    &["standard_parallel_1", "latitude of 1st standard parallel"],
+                )
+                .unwrap_or(lat0);
+                let lat2 = find_wkt_param(
+                    &params,
+                    &["standard_parallel_2", "latitude of 2nd standard parallel"],
+                )
+                .unwrap_or(lat1);
+                let k0 =
+                    find_wkt_param(&params, &["scale_factor", "scale factor at natural origin"])
+                        .unwrap_or(1.0);
+                let crs = InputCrs::LambertConformalConic {
+                    lon0,
+                    lat0,
+                    lat1,
+                    lat2,
+                    k0,
+                    false_easting: fe,
+                    false_northing: fn_val,
+                };
+                return crs.is_valid().then_some(crs);
+            }
+
+            // 3d. UTM by title or general Transverse Mercator (e.g. EPSG:27700)
             if let Some(utm) = parse_utm_from_title(&title_low) {
                 return Some(utm);
             }
-            if wkt_low.contains("transverse_mercator") || wkt_low.contains("transverse mercator") {
+            if proj_name.contains("transverse_mercator")
+                || proj_name.contains("transverse mercator")
+                || wkt_low.contains("transverse_mercator")
+                || wkt_low.contains("transverse mercator")
+            {
                 let lat0 = find_wkt_param(
                     &params,
                     &["latitude_of_origin", "latitude of natural origin"],
@@ -988,53 +2239,58 @@ fn parse_wkt_crs(wkt: &str) -> Option<InputCrs> {
                 let lon0 = find_wkt_param(
                     &params,
                     &["central_meridian", "longitude of natural origin"],
-                );
+                )
+                .unwrap_or(0.0);
                 let k0 =
                     find_wkt_param(&params, &["scale_factor", "scale factor at natural origin"])
                         .unwrap_or(1.0);
-                let fe =
-                    find_wkt_param(&params, &["false_easting", "false easting"]).unwrap_or(0.0);
-                let fn_val =
-                    find_wkt_param(&params, &["false_northing", "false northing"]).unwrap_or(0.0);
                 if lat0.abs() < 1e-9
                     && (k0 - UTM_K0).abs() < 1e-7
                     && (fe - UTM_E0).abs() < 1e-3
                     && (fn_val.abs() < 1e-3 || (fn_val - UTM_N0_SOUTH).abs() < 1e-3)
                 {
-                    if let Some(cm) = lon0 {
-                        let z_f = (cm + 183.0) / 6.0;
-                        let z_r = z_f.round();
-                        if (z_f - z_r).abs() < 1e-6 && (1.0..=60.0).contains(&z_r) {
-                            return Some(InputCrs::Utm {
-                                zone: z_r as u8,
-                                south: fn_val > 1_000_000.0,
-                            });
-                        }
+                    let z_f = (lon0 + 183.0) / 6.0;
+                    let z_r = z_f.round();
+                    if (z_f - z_r).abs() < 1e-6 && (1.0..=60.0).contains(&z_r) {
+                        return Some(InputCrs::Utm {
+                            zone: z_r as u8,
+                            south: fn_val > 1_000_000.0,
+                        });
                     }
                 }
+                let crs = InputCrs::TransverseMercator {
+                    lon0,
+                    lat0,
+                    k0,
+                    false_easting: fe,
+                    false_northing: fn_val,
+                };
+                return crs.is_valid().then_some(crs);
             }
 
-            // 4. Polar Stereographic WKT
+            // 3e. Polar Stereographic WKT
             if title_low.contains("nsidc sea ice polar stereographic north") {
                 return Some(InputCrs::EPSG_3413);
             }
             if title_low.contains("antarctic polar stereographic") {
                 return Some(InputCrs::EPSG_3031);
             }
-            if wkt_low.contains("polar_stereographic") || wkt_low.contains("polar stereographic") {
-                let fe =
-                    find_wkt_param(&params, &["false_easting", "false easting"]).unwrap_or(0.0);
-                let fn_val =
-                    find_wkt_param(&params, &["false_northing", "false northing"]).unwrap_or(0.0);
+            if proj_name.contains("polar_stereographic")
+                || proj_name.contains("polar stereographic")
+                || proj_name.contains("stereographic_north_pole")
+                || proj_name.contains("stereographic_south_pole")
+                || wkt_low.contains("polar_stereographic")
+                || wkt_low.contains("polar stereographic")
+            {
                 let k0 =
                     find_wkt_param(&params, &["scale_factor", "scale factor at natural origin"]);
                 if fe.abs() > 1e-3 || fn_val.abs() > 1e-3 {
                     return None;
                 }
-                if let Some(k) = k0 {
-                    if (k - 1.0).abs() > 1e-9 {
-                        return None;
-                    }
+                if let Some(k) = k0
+                    && (k - 1.0).abs() > 1e-9
+                {
+                    return None;
                 }
                 let cm = find_wkt_param(
                     &params,
@@ -1075,6 +2331,8 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
     let mut zone: Option<u8> = None;
     let mut south = false;
     let mut lat_0: Option<f64> = None;
+    let mut lat_1: Option<f64> = None;
+    let mut lat_2: Option<f64> = None;
     let mut lat_ts: Option<f64> = None;
     let mut lon_0: f64 = 0.0;
     let mut x_0: f64 = 0.0;
@@ -1108,6 +2366,8 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
                     zone = Some(z as u8);
                 }
                 "lat_0" => lat_0 = Some(parse_finite_f64(&vl)?),
+                "lat_1" => lat_1 = Some(parse_finite_f64(&vl)?),
+                "lat_2" => lat_2 = Some(parse_finite_f64(&vl)?),
                 "lat_ts" => lat_ts = Some(parse_finite_f64(&vl)?),
                 "lon_0" => lon_0 = parse_finite_f64(&vl)?,
                 "x_0" => x_0 = parse_finite_f64(&vl)?,
@@ -1138,11 +2398,7 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
                         has_flattening_or_shift = true;
                     }
                 }
-                "units" => {
-                    if vl != "m" {
-                        return None;
-                    }
-                }
+                "units" if vl != "m" => return None,
                 _ => {}
             }
         } else if tok.eq_ignore_ascii_case("south") {
@@ -1167,10 +2423,10 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
             if !datum_ok || custom_radii || x_0.abs() > 1e-3 || y_0.abs() > 1e-3 {
                 return None;
             }
-            if let Some(k) = k_0 {
-                if (k - UTM_K0).abs() > 1e-7 {
-                    return None;
-                }
+            if let Some(k) = k_0
+                && (k - UTM_K0).abs() > 1e-7
+            {
+                return None;
             }
             let z = zone?;
             (1..=60)
@@ -1183,15 +2439,15 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
             if x_0.abs() > 1e-3 || y_0.abs() > 1e-3 || lon_0.abs() > 1e-9 {
                 return None;
             }
-            if let Some(lts) = lat_ts {
-                if lts.abs() > 1e-9 {
-                    return None;
-                }
+            if let Some(lts) = lat_ts
+                && lts.abs() > 1e-9
+            {
+                return None;
             }
-            if let Some(k) = k_0 {
-                if (k - 1.0).abs() > 1e-9 {
-                    return None;
-                }
+            if let Some(k) = k_0
+                && (k - 1.0).abs() > 1e-9
+            {
+                return None;
             }
             let explicit_wgs84_sphere = match (a_param, b_param, r_param) {
                 (Some(a), Some(b), None) => (a - WGS84_A).abs() < 1.0 && (b - WGS84_A).abs() < 1.0,
@@ -1208,10 +2464,10 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
                 return None;
             }
             // Reject non-unit scale factor (e.g. UPS `+k=0.994`) so it delegates cleanly to pyproj!
-            if let Some(k) = k_0 {
-                if (k - 1.0).abs() > 1e-9 {
-                    return None;
-                }
+            if let Some(k) = k_0
+                && (k - 1.0).abs() > 1e-9
+            {
+                return None;
             }
             let l0 = lat_0?;
             if (l0.abs() - 90.0).abs() > 1e-6 {
@@ -1223,6 +2479,65 @@ fn parse_proj4_crs(proj_str: &str) -> Option<InputCrs> {
                 south: is_south,
                 central_meridian: lon_0,
                 standard_parallel: sp,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "laea" => {
+            if !datum_ok || custom_radii {
+                return None;
+            }
+            let crs = InputCrs::LambertAzimuthalEqualArea {
+                lon0: lon_0,
+                lat0: lat_0.unwrap_or(0.0),
+                false_easting: x_0,
+                false_northing: y_0,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "aea" => {
+            if !datum_ok || custom_radii {
+                return None;
+            }
+            let l1 = lat_1?;
+            let l2 = lat_2.unwrap_or(l1);
+            let crs = InputCrs::AlbersEqualArea {
+                lon0: lon_0,
+                lat0: lat_0.unwrap_or(0.0),
+                lat1: l1,
+                lat2: l2,
+                false_easting: x_0,
+                false_northing: y_0,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "lcc" => {
+            if !datum_ok || custom_radii {
+                return None;
+            }
+            let l0 = lat_0.unwrap_or(0.0);
+            let l1 = lat_1.unwrap_or(l0);
+            let l2 = lat_2.unwrap_or(l1);
+            let crs = InputCrs::LambertConformalConic {
+                lon0: lon_0,
+                lat0: l0,
+                lat1: l1,
+                lat2: l2,
+                k0: k_0.unwrap_or(1.0),
+                false_easting: x_0,
+                false_northing: y_0,
+            };
+            crs.is_valid().then_some(crs)
+        }
+        "tmerc" => {
+            if !datum_ok || custom_radii {
+                return None;
+            }
+            let crs = InputCrs::TransverseMercator {
+                lon0: lon_0,
+                lat0: lat_0.unwrap_or(0.0),
+                k0: k_0.unwrap_or(1.0),
+                false_easting: x_0,
+                false_northing: y_0,
             };
             crs.is_valid().then_some(crs)
         }
@@ -1317,6 +2632,78 @@ mod tests {
                 -90.0,
                 0.0,
                 0.0,
+            ),
+            (
+                "Brussels (EPSG:3035 LAEA Europe)",
+                InputCrs::from_epsg(3035).unwrap(),
+                4.3517,
+                50.8503,
+                3_923_672.021_212,
+                3_097_434.536_659,
+            ),
+            (
+                "Amsterdam (EPSG:3035 LAEA Europe)",
+                InputCrs::from_epsg(3035).unwrap(),
+                4.9041,
+                52.3676,
+                3_974_221.271_532,
+                3_263_047.394_556,
+            ),
+            (
+                "Kansas (EPSG:5070 CONUS Albers)",
+                InputCrs::from_epsg(5070).unwrap(),
+                -98.4842,
+                39.0119,
+                -213_089.885_977,
+                1_779_029.171_275,
+            ),
+            (
+                "New York (EPSG:5070 CONUS Albers)",
+                InputCrs::from_epsg(5070).unwrap(),
+                -74.0060,
+                40.7128,
+                1_826_303.968_843,
+                2_179_112.026_635,
+            ),
+            (
+                "Paris (EPSG:2154 Lambert-93)",
+                InputCrs::from_epsg(2154).unwrap(),
+                2.3522,
+                48.8566,
+                652_469.022_710,
+                6_862_035.259_422,
+            ),
+            (
+                "Ottawa (EPSG:3347 Statistics Canada Lambert)",
+                InputCrs::from_epsg(3347).unwrap(),
+                -75.6972,
+                45.4215,
+                7_471_241.788_502,
+                1_190_644.009_620,
+            ),
+            (
+                "London (EPSG:27700 BNG WGS84)",
+                InputCrs::from_epsg(27700).unwrap(),
+                -0.127758,
+                51.507351,
+                529_931.517_389,
+                180_453.080_139,
+            ),
+            (
+                "Chicago (LCC-1SP with k0)",
+                InputCrs::LambertConformalConic {
+                    lon0: -90.0,
+                    lat0: 45.0,
+                    lat1: 45.0,
+                    lat2: 45.0,
+                    k0: 0.9999,
+                    false_easting: 500_000.0,
+                    false_northing: 100_000.0,
+                },
+                -87.6298,
+                41.8781,
+                696_985.692_411,
+                -244_100.082_108,
             ),
         ];
 
@@ -1416,16 +2803,41 @@ mod tests {
         let wkt2_3031 = r#"PROJCRS["WGS 84 / Antarctic Polar Stereographic",BASEGEOGCRS["WGS 84",ID["EPSG",4326]],ID["EPSG",3031]]"#;
         assert_eq!(InputCrs::parse(wkt2_3031), Some(InputCrs::EPSG_3031));
 
-        // Unknown projected WKT containing nested GEOGCS["WGS 84", AUTHORITY["EPSG","4326"]] MUST return None!
+        // Built-in regional projected EPSG codes
+        assert_eq!(InputCrs::parse("EPSG:3035"), Some(InputCrs::EPSG_3035));
+        assert_eq!(InputCrs::parse("EPSG:5070"), Some(InputCrs::EPSG_5070));
+        assert_eq!(InputCrs::parse("EPSG:2154"), Some(InputCrs::EPSG_2154));
+        assert_eq!(InputCrs::parse("EPSG:3347"), Some(InputCrs::EPSG_3347));
+        assert_eq!(InputCrs::parse("EPSG:27700"), Some(InputCrs::EPSG_27700));
+
+        // WKT1 with EPSG:2154 parses to Lambert-93
         let lcc_wkt = r#"PROJCS["RGF93 / Lambert-93",GEOGCS["WGS 84",DATUM["WGS_1984"],AUTHORITY["EPSG","4326"]],PROJECTION["Lambert_Conformal_Conic_2SP"],AUTHORITY["EPSG","2154"]]"#;
-        assert_eq!(InputCrs::parse(lcc_wkt), None);
+        assert_eq!(InputCrs::from_wkt(lcc_wkt), Some(InputCrs::EPSG_2154));
+
+        // Unknown projected WKT containing nested GEOGCS["WGS 84", AUTHORITY["EPSG","4326"]] MUST return None!
+        let swiss_wkt = r#"PROJCS["CH1903+ / LV95",GEOGCS["WGS 84",DATUM["WGS_1984"],AUTHORITY["EPSG","4326"]],PROJECTION["Hotine_Oblique_Mercator_Azimuth_Center"],AUTHORITY["EPSG","2056"]]"#;
+        assert_eq!(InputCrs::parse(swiss_wkt), None);
 
         // Unknown projected EPSG codes and CF rotated pole MUST return None!
-        assert_eq!(InputCrs::parse("EPSG:2154"), None);
-        assert_eq!(InputCrs::parse("EPSG:5070"), None);
         assert_eq!(InputCrs::parse("EPSG:2056"), None);
         assert_eq!(InputCrs::parse("rotated_latitude_longitude"), None);
         assert_eq!(InputCrs::parse(""), None);
+
+        // Parameterized ESRI/OGC WKT1/WKT2 parsing without top-level EPSG code
+        let laea_prj = r#"PROJCS["ETRS89_LAEA_Europe",GEOGCS["GCS_ETRS_1989",DATUM["D_ETRS_1989",SPHEROID["GRS_1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]],PROJECTION["Lambert_Azimuthal_Equal_Area"],PARAMETER["latitude_of_center",52],PARAMETER["longitude_of_center",10],PARAMETER["false_easting",4321000],PARAMETER["false_northing",3210000],UNIT["Meter",1]]"#;
+        assert_eq!(InputCrs::from_wkt(laea_prj), Some(InputCrs::EPSG_3035));
+
+        let albers_prj = r#"PROJCS["NAD_1983_Contiguous_USA_Albers",GEOGCS["GCS_North_American_1983",DATUM["D_North_American_1983",SPHEROID["GRS_1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]],PROJECTION["Albers"],PARAMETER["standard_parallel_1",29.5],PARAMETER["standard_parallel_2",45.5],PARAMETER["latitude_of_center",23],PARAMETER["longitude_of_center",-96],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["Meter",1]]"#;
+        assert_eq!(InputCrs::from_wkt(albers_prj), Some(InputCrs::EPSG_5070));
+
+        let lcc_param_prj = r#"PROJCS["RGF93_Lambert_93",GEOGCS["GCS_RGF_1993",DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["standard_parallel_1",44],PARAMETER["standard_parallel_2",49],PARAMETER["latitude_of_origin",46.5],PARAMETER["central_meridian",3],PARAMETER["false_easting",700000],PARAMETER["false_northing",6600000],UNIT["Meter",1]]"#;
+        assert_eq!(InputCrs::from_wkt(lcc_param_prj), Some(InputCrs::EPSG_2154));
+
+        let bng_prj = r#"PROJCS["British_National_Grid",GEOGCS["GCS_OSGB_1936",DATUM["D_OSGB_1936",SPHEROID["Airy_1830",6377563.396,299.3249646]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",49],PARAMETER["central_meridian",-2],PARAMETER["scale_factor",0.9996012717],PARAMETER["false_easting",400000],PARAMETER["false_northing",-100000],UNIT["Meter",1]]"#;
+        assert_eq!(InputCrs::from_wkt(bng_prj), Some(InputCrs::EPSG_27700));
+
+        let geog_prj = r#"GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]]"#;
+        assert_eq!(InputCrs::from_wkt(geog_prj), Some(InputCrs::Geographic));
 
         // PROJ4 strings
         assert_eq!(
@@ -1454,19 +2866,78 @@ mod tests {
             ),
             Some(InputCrs::EPSG_3413)
         );
-        // PROJ4 with non-zero false easting or unsupported projection returns None
+        // PROJ4 with non-zero false easting for polar stereo still returns None
         assert_eq!(
             InputCrs::parse(
                 "+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +x_0=100000 +y_0=0 +datum=WGS84"
             ),
             None
         );
+        // PROJ4 LCC / LAEA / Albers / Transverse Mercator now supported
         assert_eq!(
             InputCrs::parse(
-                "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000"
+                "+proj=lcc +lat_1=44 +lat_2=49 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +datum=WGS84 +units=m"
             ),
-            None
+            Some(InputCrs::EPSG_2154)
         );
+        assert_eq!(
+            InputCrs::parse(
+                "+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +datum=WGS84 +units=m"
+            ),
+            Some(InputCrs::EPSG_3035)
+        );
+        assert_eq!(
+            InputCrs::parse(
+                "+proj=aea +lat_0=23 +lon_0=-96 +lat_1=29.5 +lat_2=45.5 +x_0=0 +y_0=0 +datum=WGS84 +units=m"
+            ),
+            Some(InputCrs::EPSG_5070)
+        );
+
+        // Canonical roundtrip for all new CRS variants
+        for crs in [
+            InputCrs::EPSG_3035,
+            InputCrs::EPSG_5070,
+            InputCrs::EPSG_2154,
+            InputCrs::EPSG_3347,
+            InputCrs::EPSG_27700,
+            InputCrs::LambertAzimuthalEqualArea {
+                lon0: 20.0,
+                lat0: 45.0,
+                false_easting: 1_000_000.0,
+                false_northing: 500_000.0,
+            },
+            InputCrs::AlbersEqualArea {
+                lon0: -100.0,
+                lat0: 40.0,
+                lat1: 30.0,
+                lat2: 50.0,
+                false_easting: 100_000.0,
+                false_northing: 200_000.0,
+            },
+            InputCrs::LambertConformalConic {
+                lon0: -90.0,
+                lat0: 40.0,
+                lat1: 33.0,
+                lat2: 45.0,
+                k0: 1.0,
+                false_easting: 0.0,
+                false_northing: 0.0,
+            },
+            InputCrs::TransverseMercator {
+                lon0: 15.0,
+                lat0: 50.0,
+                k0: 0.9996,
+                false_easting: 500_000.0,
+                false_northing: 0.0,
+            },
+        ] {
+            let name = crs.canonical_name();
+            assert_eq!(
+                InputCrs::parse(&name),
+                Some(crs),
+                "canonical roundtrip failed for {name}"
+            );
+        }
 
         // Canonical roundtrip for custom Polar Stereographic
         let custom_ps = InputCrs::PolarStereographic {
@@ -1519,5 +2990,101 @@ mod tests {
         let json = serde_json::to_string(&crs).unwrap();
         let parsed: InputCrs = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, crs);
+    }
+
+    #[test]
+    fn roundtrips_all_regional_projected_crs_variants() {
+        let test_sets: &[(InputCrs, &[(f64, f64)])] = &[
+            (
+                InputCrs::EPSG_3035,
+                &[(-9.14, 38.72), (10.0, 52.0), (24.94, 60.17), (12.50, 41.90)],
+            ),
+            (
+                InputCrs::LambertAzimuthalEqualArea {
+                    lon0: 0.0,
+                    lat0: 90.0,
+                    false_easting: 0.0,
+                    false_northing: 0.0,
+                },
+                &[(0.0, 90.0), (45.0, 75.0), (-120.0, 60.0)],
+            ),
+            (
+                InputCrs::LambertAzimuthalEqualArea {
+                    lon0: 0.0,
+                    lat0: -90.0,
+                    false_easting: 0.0,
+                    false_northing: 0.0,
+                },
+                &[(0.0, -90.0), (150.0, -70.0), (-60.0, -55.0)],
+            ),
+            (
+                InputCrs::EPSG_5070,
+                &[
+                    (-122.42, 37.77),
+                    (-96.0, 23.0),
+                    (-71.06, 42.36),
+                    (-80.19, 25.76),
+                ],
+            ),
+            (
+                // Southern hemisphere Albers (e.g. Australia)
+                InputCrs::AlbersEqualArea {
+                    lon0: 132.0,
+                    lat0: 0.0,
+                    lat1: -18.0,
+                    lat2: -36.0,
+                    false_easting: 0.0,
+                    false_northing: 0.0,
+                },
+                &[(151.21, -33.86), (115.86, -31.95), (130.84, -12.46)],
+            ),
+            (
+                InputCrs::EPSG_2154,
+                &[(-4.49, 48.39), (3.0, 46.5), (7.75, 48.58), (5.37, 43.30)],
+            ),
+            (
+                InputCrs::EPSG_3347,
+                &[(-123.12, 49.28), (-91.87, 63.39), (-63.57, 44.65)],
+            ),
+            (
+                // Southern hemisphere LCC
+                InputCrs::LambertConformalConic {
+                    lon0: 145.0,
+                    lat0: -37.0,
+                    lat1: -36.0,
+                    lat2: -38.0,
+                    k0: 1.0,
+                    false_easting: 2_500_000.0,
+                    false_northing: 2_500_000.0,
+                },
+                &[(144.96, -37.81), (149.13, -35.28)],
+            ),
+            (
+                InputCrs::EPSG_27700,
+                &[(-5.0, 50.1), (-2.0, 49.0), (-3.19, 55.95), (1.30, 52.63)],
+            ),
+        ];
+
+        for &(crs, pts) in test_sets {
+            assert!(crs.is_valid(), "CRS {:?} should be valid", crs);
+            for &(lon, lat) in pts {
+                let (x, y) = crs
+                    .forward(lon, lat)
+                    .unwrap_or_else(|| panic!("forward failed for {crs:?} at ({lon}, {lat})"));
+                let (rt_lon, rt_lat) = crs
+                    .inverse(x, y)
+                    .unwrap_or_else(|| panic!("inverse failed for {crs:?} at ({x}, {y})"));
+                assert!(
+                    (rt_lat - lat).abs() < 1e-6,
+                    "lat roundtrip failed for {crs:?}: got {rt_lat}, expected {lat}"
+                );
+                if lat.abs() < 89.999 {
+                    assert!(
+                        wrap_lon_180(rt_lon - lon).abs() < 1e-6,
+                        "lon roundtrip failed for {crs:?}: got {rt_lon}, expected {lon}"
+                    );
+                }
+            }
+        }
     }
 }

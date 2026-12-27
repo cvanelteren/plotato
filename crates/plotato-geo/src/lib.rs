@@ -9,6 +9,7 @@ pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
 pub mod geojson;
+pub mod geopackage;
 pub mod geotiff;
 pub mod globe;
 pub mod hillshade;
@@ -18,6 +19,8 @@ pub mod mesh;
 pub mod natural_earth;
 pub mod projections;
 pub mod raster;
+pub mod shapefile;
+pub mod tiff_encode;
 pub mod topojson;
 pub mod vectors;
 pub mod wcs;
@@ -43,6 +46,7 @@ pub use geodesic::{
     tissot_circle,
 };
 pub use geojson::{GeoJsonFeature, parse_geojson_features};
+pub use geopackage::{list_geopackage_layers, read_geopackage_bytes, read_geopackage_file};
 pub use geotiff::{
     GeoTiffData, GeoTiffRaster, encode_geotiff_f32_bytes, read_geotiff_bytes, read_geotiff_file,
 };
@@ -81,6 +85,10 @@ pub use raster::{
     GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
+};
+pub use shapefile::{parse_shapefile_features, read_shapefile_bytes, read_shapefile_file};
+pub use tiff_encode::{
+    TiffCompression, TiffEncodeOptions, encode_rgb_tiff_bytes, encode_rgba_tiff_bytes,
 };
 pub use topojson::{
     parse_geo_features_auto, parse_topojson_features, topojson_object_names, topojson_to_geojson,
