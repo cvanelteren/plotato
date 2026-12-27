@@ -5,15 +5,40 @@
 """
     Spacer
 
-Empty placeholder cell for patchwork figure composition. Construct with [`spacer()`](@ref).
+Empty placeholder cell for patchwork figure composition. Construct with
+[`spacer()`](@ref) and combine with figures via `|`, `/`, [`compose_h`](@ref),
+[`compose_v`](@ref), or [`compose`](@ref).
+
+# Examples
+```julia
+using Plotato
+
+fig1, ax1 = subplots(1, 1; figsize=(3.5, 2.8))
+t = range(0.0, 6.0, length=60)
+plot!(ax1, t, sin.(t); color="#1b6ca8")
+plate = compose([fig1 spacer()]; width_ratios=[2.0, 1.0])
+```
 """
 struct Spacer end
 
 """
     spacer() -> Spacer
 
-Create an empty spacer cell for patchwork figure composition (`spacer() | fig`,
-`fig / spacer()`, or inside `compose(...)`).
+Create an empty [`Spacer`](@ref) placeholder cell for patchwork figure
+composition (`spacer() | fig`, `fig / spacer()`, or inside [`compose`](@ref)).
+
+# Returns
+- `Spacer`: Empty layout placeholder cell.
+
+# Examples
+```julia
+using Plotato
+
+fig_a, ax_a = subplots(1, 1; figsize=(3.6, 2.8))
+x = range(0.0, 5.0, length=60)
+plot!(ax_a, x, exp.(-0.4 .* x); color="#2b5b84")
+plate = fig_a | spacer()
+```
 """
 spacer() = Spacer()
 
@@ -68,8 +93,30 @@ end
 """
     compose_h(figs; width_ratios=nothing) -> Figure
 
-Compose figures horizontally (`figs[1] | figs[2] | ...`), non-destructively.
-Elements may be [`Figure`](@ref), [`Spacer`](@ref), or `nothing`.
+Compose a sequence of figures horizontally (`figs[1] | figs[2] | ...`) without
+mutating the input figures. Elements may be [`Figure`](@ref), [`Spacer`](@ref),
+or `nothing`.
+
+# Arguments
+- `figs::AbstractVector`: Non-empty vector of figures or spacers arranged left to right.
+
+# Keywords
+- `width_ratios`: Optional positive relative column width weights matching `length(figs)` (default `nothing`).
+
+# Returns
+- `Figure`: Newly composed multi-panel figure.
+
+# Examples
+```julia
+using Plotato
+
+f1, a1 = subplots(1, 1; figsize=(3.6, 3.0))
+f2, a2 = subplots(1, 1; figsize=(3.6, 3.0))
+t = range(0.0, 8.0, length=80)
+plot!(a1, t, sin.(t); color="#1b6ca8")
+plot!(a2, t, cos.(t); color="#d95f02")
+combined = compose_h([f1, f2]; width_ratios=[1.4, 1.0])
+```
 """
 function compose_h(figs::AbstractVector; width_ratios = nothing)::Figure
     isempty(figs) && throw(ArgumentError("compose_h requires at least one figure"))
@@ -98,8 +145,30 @@ end
 """
     compose_v(figs; height_ratios=nothing) -> Figure
 
-Compose figures vertically (`figs[1] / figs[2] / ...`), non-destructively.
-Elements may be [`Figure`](@ref), [`Spacer`](@ref), or `nothing`.
+Compose a sequence of figures vertically (`figs[1] / figs[2] / ...`) without
+mutating the input figures. Elements may be [`Figure`](@ref), [`Spacer`](@ref),
+or `nothing`.
+
+# Arguments
+- `figs::AbstractVector`: Non-empty vector of figures or spacers stacked top to bottom.
+
+# Keywords
+- `height_ratios`: Optional positive relative row height weights matching `length(figs)` (default `nothing`).
+
+# Returns
+- `Figure`: Newly composed vertically stacked figure.
+
+# Examples
+```julia
+using Plotato
+
+f_top, a_top = subplots(1, 1; figsize=(5.2, 2.6))
+f_bot, a_bot = subplots(1, 1; figsize=(5.2, 2.0))
+t = range(0.0, 10.0, length=100)
+plot!(a_top, t, sin.(t); color="#1b6ca8")
+plot!(a_bot, t, 0.2 .* cos.(3.0 .* t); color="#c0392b")
+stacked = compose_v([f_top, f_bot]; height_ratios=[2.0, 1.0])
+```
 """
 function compose_v(figs::AbstractVector; height_ratios = nothing)::Figure
     isempty(figs) && throw(ArgumentError("compose_v requires at least one figure"))
@@ -198,8 +267,34 @@ end
 """
     compose(grid; width_ratios=nothing, height_ratios=nothing, abc=nothing, suptitle=nothing, collect_legends=nothing) -> Figure
 
-Compose a 2D `Matrix` of figures/spacers, a `Vector` of row vectors (including jagged rows),
-or a 1D `Vector` of figures into a unified publication plate.
+Compose a 2D `Matrix` of figures/spacers, a `Vector` of row vectors (including
+jagged rows), or a 1D `Vector` of figures into a unified publication plate with
+optional panel lettering and shared legend collection.
+
+# Arguments
+- `grid::AbstractMatrix`: 2D grid (or nested row vector / 1D vector) of [`Figure`](@ref), [`Spacer`](@ref), or `nothing` cells.
+
+# Keywords
+- `width_ratios`: Optional positive relative column width weights (default `nothing`).
+- `height_ratios`: Optional positive relative row height weights (default `nothing`).
+- `abc`: Automatic subplot tag format (`true` / `"a"`, `"A"`, `"(a)"`, or `nothing` to disable).
+- `suptitle`: Optional figure-wide super-title string (default `nothing`).
+- `collect_legends`: Collect panel legends onto a shared edge (`true` / `"bottom"`, `"right"`, `"top"`, or `nothing`).
+
+# Returns
+- `Figure`: Newly composed publication plate figure.
+
+# Examples
+```julia
+using Plotato
+
+f1, a1 = subplots(1, 1; figsize=(3.4, 2.8))
+f2, a2 = subplots(1, 1; figsize=(3.4, 2.8))
+x = range(0.0, 6.0, length=80)
+plot!(a1, x, exp.(-0.3 .* x); label="Control", color="#1b6ca8")
+plot!(a2, x, exp.(-0.6 .* x); label="Treated", color="#d95f02")
+plate = compose([f1 f2]; width_ratios=[1.0, 1.0], abc="A", suptitle="Kinetic Plate", collect_legends="bottom")
+```
 """
 function compose(
     grid::AbstractMatrix;
@@ -369,8 +464,29 @@ end
     simulate_cvd(r, g, b; kind="deuteranopia", severity=1.0) -> NTuple{3, UInt8}
     simulate_cvd((r, g, b); kind="deuteranopia", severity=1.0) -> NTuple{3, UInt8}
 
-Simulate how an sRGB `(r, g, b)` color (`0..255`) appears under Color Vision Deficiency
-(`"protanopia"`, `"deuteranopia"`, `"tritanopia"`, or `"achromatopsia"`) at `severity in [0, 1]`.
+Simulate how an 8-bit sRGB color `(r, g, b)` appears under Color Vision
+Deficiency using physiologically calibrated Machado/Brettel matrices.
+
+# Arguments
+- `r::Integer`: Red channel intensity in `0..255`.
+- `g::Integer`: Green channel intensity in `0..255`.
+- `b::Integer`: Blue channel intensity in `0..255`.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "deuteranopia"`: CVD condition (`"protanopia"`, `"deuteranopia"`, `"tritanopia"`, or `"achromatopsia"`).
+- `severity::Real = 1.0`: Deficiency severity in `[0.0, 1.0]` (`1.0` = full dichromacy).
+
+# Returns
+- `NTuple{3, UInt8}`: Simulated `(r_out, g_out, b_out)` sRGB triplet.
+
+# Examples
+```julia
+using Plotato
+
+red_sim = simulate_cvd(214, 39, 40; kind="deuteranopia", severity=1.0)
+green_sim = simulate_cvd(44, 160, 44; kind="deuteranopia", severity=1.0)
+println("Deuteranopia RGB: red=", red_sim, " green=", green_sim)
+```
 """
 function simulate_cvd(
     r::Integer,
@@ -417,8 +533,32 @@ end
 """
     check_figure(fig::Figure; journal=nothing, cvd=true, min_font_pt=nothing) -> String
 
-Run Plotato's pure-Rust publication & accessibility linter on `fig` and return the
-structured JSON `CheckReport`.
+Run Plotato's pure-Rust publication and accessibility QA linter on `fig` and
+return a structured JSON `CheckReport` detailing typography, overlap, contrast,
+and CVD palette diagnostics.
+
+# Arguments
+- `fig::Figure`: Plotato figure to audit.
+
+# Keywords
+- `journal::Union{Nothing, AbstractString, Symbol} = nothing`: Optional journal guideline profile (`"nature"`, `"science"`, `"ieee"`, `"pnas"`).
+- `cvd::Bool = true`: Audit series palette distinguishability under protanopia, deuteranopia, and tritanopia.
+- `min_font_pt::Union{Nothing, Real} = nothing`: Optional minimum allowed font size in points.
+
+# Returns
+- `String`: JSON-encoded `CheckReport` containing issue severities and recommendations.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(3.5, 2.6), dpi=300.0)
+x = range(0.0, 10.0, length=80)
+plot!(ax, x, sin.(x); color="#1b6ca8", label="Series A")
+plot!(ax, x, cos.(x); color="#d95f02", label="Series B")
+format!(ax; title="QA Checked Panel", xlabel="Time (s)", ylabel="Signal (AU)")
+report_json = check_figure(fig; journal="nature", cvd=true, min_font_pt=6.0)
+```
 """
 function check_figure(
     fig::Figure;
@@ -455,8 +595,31 @@ end
 """
     to_cvd_png(fig::Figure; kind="deuteranopia", severity=1.0, dpi=nothing) -> Vector{UInt8}
 
-Render `fig` to PNG bytes with physiologically accurate Color Vision Deficiency simulation
-applied directly to the rasterized RGBA pixels.
+Render `fig` to RGBA8 PNG bytes with physiologically accurate Color Vision
+Deficiency simulation applied directly to the rasterized image.
+
+# Arguments
+- `fig::Figure`: Plotato figure to rasterize and simulate.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "deuteranopia"`: Deficiency type (`"protanopia"`, `"deuteranopia"`, `"tritanopia"`, or `"achromatopsia"`).
+- `severity::Real = 1.0`: Simulation strength in `[0.0, 1.0]`.
+- `dpi::Union{Nothing, Real} = nothing`: Optional output resolution in DPI (`nothing` uses `fig.dpi`).
+
+# Returns
+- `Vector{UInt8}`: CVD-simulated PNG image bytes.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 3.4))
+x = range(0.0, 6.0, length=80)
+plot!(ax, x, sin.(x); color="#0072B2", label="Okabe-Ito Blue")
+plot!(ax, x, cos.(x); color="#D55E00", label="Okabe-Ito Vermillion")
+format!(ax; title="CVD-Safe Palette Verification", xlabel="x", ylabel="y")
+png_bytes = to_cvd_png(fig; kind="deuteranopia", severity=1.0, dpi=150.0)
+```
 """
 function to_cvd_png(
     fig::Figure;
@@ -506,7 +669,31 @@ end
 """
     save_cvd_png(fig::Figure, path::AbstractString; kind="deuteranopia", severity=1.0, dpi=nothing) -> String
 
-Render `fig` under CVD simulation and write the PNG bytes to `path`.
+Render `fig` under Color Vision Deficiency simulation and write the resulting
+PNG bytes to `path`.
+
+# Arguments
+- `fig::Figure`: Plotato figure to simulate and export.
+- `path::AbstractString`: Output PNG file path.
+
+# Keywords
+- `kind::Union{AbstractString, Symbol} = "deuteranopia"`: Deficiency type (`"protanopia"`, `"deuteranopia"`, `"tritanopia"`, or `"achromatopsia"`).
+- `severity::Real = 1.0`: Simulation strength in `[0.0, 1.0]`.
+- `dpi::Union{Nothing, Real} = nothing`: Optional output resolution in DPI (`nothing` uses `fig.dpi`).
+
+# Returns
+- `String`: The written output file path.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 3.4))
+x = range(0.0, 8.0, length=90)
+plot!(ax, x, exp.(-0.2 .* x); color="#0072B2", label="Group A")
+plot!(ax, x, exp.(-0.5 .* x); color="#E69F00", label="Group B")
+out = save_cvd_png(fig, joinpath(tempdir(), "deutan_preview.png"); kind="deuteranopia", dpi=150.0)
+```
 """
 function save_cvd_png(
     fig::Figure,

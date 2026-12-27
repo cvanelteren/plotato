@@ -325,6 +325,49 @@ mutable struct Grammar
     theme::Dict{String, Any}
 end
 
+"""
+    Grammar(data; x=nothing, y=nothing, color=nothing, hue=nothing, size=nothing, shape=nothing, group=nothing, ymin=nothing, ymax=nothing, label=nothing) -> Grammar
+
+Construct a declarative grammar-of-graphics plot specification over a
+`Tables.jl`-compatible table, `NamedTuple` of vectors, row table, or `Dict`.
+Pipe the returned `Grammar` through `geom_*`, [`facet_wrap`](@ref),
+[`facet_grid`](@ref), [`grammar_labs`](@ref), and [`grammar_theme`](@ref), then
+compile with [`build_figure`](@ref).
+
+# Arguments
+- `data`: Tabular dataset (`NamedTuple` of column vectors, `DataFrame`, `Tables.jl` table, or `Dict`).
+
+# Keywords
+- `x`: Column name (`Symbol` or `String`) mapped to horizontal position (default `nothing`).
+- `y`: Column name mapped to vertical position (default `nothing`).
+- `color`: Column name mapped to stroke/fill color grouping (default `nothing`).
+- `hue`: Alias for `color` when `color` is `nothing`.
+- `size`: Column name mapped to marker size (default `nothing`).
+- `shape`: Column name mapped to marker glyph shape (default `nothing`).
+- `group`: Column name defining discrete line/ribbon groups (default `nothing`).
+- `ymin`: Lower bound column name for `geom_ribbon` (default `nothing`).
+- `ymax`: Upper bound column name for `geom_ribbon` (default `nothing`).
+- `label`: Column name providing point text labels (default `nothing`).
+
+# Returns
+- `Grammar`: Immutable-style grammar specification ready for `|>` layer piping.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    dose = [0.5, 1.0, 2.0, 4.0, 0.5, 1.0, 2.0, 4.0],
+    response = [12.0, 24.5, 48.0, 74.2, 9.5, 18.0, 34.5, 58.1],
+    cohort = ["WT", "WT", "WT", "WT", "KO", "KO", "KO", "KO"],
+)
+g = Grammar(tbl; x=:dose, y=:response, color=:cohort) |>
+    geom_point(; size=38.0) |>
+    geom_smooth(; method="ols", se=true) |>
+    grammar_labs(; title="Dose Scaling", xlabel="Dose (mg/kg)", ylabel="Activity (%)")
+fig = build_figure(g)
+```
+"""
 function Grammar(
     data;
     x = nothing,
@@ -378,6 +421,33 @@ function _push_layer(g::Grammar, layer::Dict{String, Any})::Grammar
     return out
 end
 
+"""
+    geom_point(; size=nothing, marker=nothing, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding scatter points mapped to
+the grammar's `x` and `y` aesthetics.
+
+# Keywords
+- `size`: Fixed marker area in `pt^2` overriding theme default (default `nothing`).
+- `marker`: Marker shape glyph (`"o"`, `"s"`, `"^"`, `"d"`; default `nothing`).
+- `alpha`: Marker opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed hex/CSS color overriding palette cycling (default `nothing`).
+- `label`: Explicit legend entry label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a point layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (temp = [280.0, 300.0, 320.0, 340.0], pressure = [1.02, 1.15, 1.29, 1.44])
+g = Grammar(tbl; x=:temp, y=:pressure) |>
+    geom_point(; size=44.0, color="#1b6ca8", alpha=0.9) |>
+    grammar_labs(; title="Isochoric Gas Measurements", xlabel="Temperature (K)", ylabel="Pressure (atm)")
+fig = build_figure(g)
+```
+"""
 geom_point(; size = nothing, marker = nothing, alpha = nothing, color = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -391,6 +461,35 @@ geom_point(; size = nothing, marker = nothing, alpha = nothing, color = nothing,
         ),
     )
 
+"""
+    geom_line(; linewidth=nothing, linestyle=nothing, marker=nothing, alpha=nothing, color=nothing, sort_x=false, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding connected line traces per
+color/group aesthetic.
+
+# Keywords
+- `linewidth`: Line stroke width in points (default `nothing`).
+- `linestyle`: Dash pattern (`"solid"`, `"dashed"`, `"dotted"`, `"dashdot"`; default `nothing`).
+- `marker`: Optional vertex marker glyph (default `nothing`).
+- `alpha`: Line opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed line color override (default `nothing`).
+- `sort_x`: Sort observations by ascending `x` within each group before connecting (default `false`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a line layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (t = collect(range(0.0, 6.0, length=40)), y = exp.(-0.4 .* range(0.0, 6.0, length=40)))
+g = Grammar(tbl; x=:t, y=:y) |>
+    geom_line(; linewidth=1.8, color="#2b5b84", sort_x=true) |>
+    grammar_labs(; title="Exponential Relaxation", xlabel="Time (s)", ylabel="Signal (AU)")
+fig = build_figure(g)
+```
+"""
 geom_line(; linewidth = nothing, linestyle = nothing, marker = nothing, alpha = nothing, color = nothing, sort_x = false, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -406,6 +505,34 @@ geom_line(; linewidth = nothing, linestyle = nothing, marker = nothing, alpha = 
         ),
     )
 
+"""
+    geom_bar(; width=nothing, position="identity", horizontal=false, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding categorical or binned bar
+geometry.
+
+# Keywords
+- `width`: Bar width in data units (`nothing` chooses automatic spacing).
+- `position`: Multi-group bar arrangement (`"identity"`, `"dodge"`, `"stack"`; default `"identity"`).
+- `horizontal`: Orient bars horizontally when `true` (default `false`).
+- `alpha`: Bar fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed bar fill color override (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a bar layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (site = ["North", "South", "East", "West"], yield_t = [4.2, 5.1, 3.8, 4.9])
+g = Grammar(tbl; x=:site, y=:yield_t) |>
+    geom_bar(; width=0.6, color="#1b9e77", alpha=0.9) |>
+    grammar_labs(; title="Field Trial Yield", xlabel="Station", ylabel="Yield (t/ha)")
+fig = build_figure(g)
+```
+"""
 geom_bar(; width = nothing, position = "identity", horizontal = false, alpha = nothing, color = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -420,6 +547,34 @@ geom_bar(; width = nothing, position = "identity", horizontal = false, alpha = n
         ),
     )
 
+"""
+    geom_area(; position="identity", alpha=nothing, color=nothing, outline=true, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform filling the area between `y` and
+zero (or stacking across groups when `position="stack"`).
+
+# Keywords
+- `position`: Multi-group arrangement (`"identity"` or `"stack"`; default `"identity"`).
+- `alpha`: Fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed fill color override (default `nothing`).
+- `outline`: Stroke the upper boundary contour when `true` (default `true`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending an area layer.
+
+# Examples
+```julia
+using Plotato
+
+hrs = collect(0.0:2.0:22.0)
+tbl = (hour = hrs, solar_mw = max.(0.0, 120.0 .* sin.((hrs .- 6.0) .* (pi / 12.0))))
+g = Grammar(tbl; x=:hour, y=:solar_mw) |>
+    geom_area(; alpha=0.45, color="#e69f00", outline=true) |>
+    grammar_labs(; title="Diurnal Solar Generation", xlabel="Hour", ylabel="Power (MW)")
+fig = build_figure(g)
+```
+"""
 geom_area(; position = "identity", alpha = nothing, color = nothing, outline = true, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -433,6 +588,34 @@ geom_area(; position = "identity", alpha = nothing, color = nothing, outline = t
         ),
     )
 
+"""
+    geom_ribbon(; alpha=nothing, color=nothing, edgecolor=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform shading an uncertainty band
+between the grammar's `ymin` and `ymax` aesthetics along `x`.
+
+# Keywords
+- `alpha`: Band fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fill color override (default `nothing`).
+- `edgecolor`: Optional boundary stroke color (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a ribbon layer.
+
+# Examples
+```julia
+using Plotato
+
+t = collect(range(0.0, 10.0, length=40))
+mu = 2.0 .* (1.0 .- exp.(-0.3 .* t))
+tbl = (t = t, y = mu, lo = mu .- 0.18, hi = mu .+ 0.18)
+g = Grammar(tbl; x=:t, y=:y, ymin=:lo, ymax=:hi) |>
+    geom_ribbon(; alpha=0.25, color="#1b6ca8") |>
+    geom_line(; linewidth=1.8, color="#1b6ca8")
+fig = build_figure(g)
+```
+"""
 geom_ribbon(; alpha = nothing, color = nothing, edgecolor = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -445,6 +628,34 @@ geom_ribbon(; alpha = nothing, color = nothing, edgecolor = nothing, label = not
         ),
     )
 
+"""
+    geom_hist(; bins=0, density=false, cumulative=false, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform computing a 1D histogram over the
+grammar's `x` aesthetic.
+
+# Keywords
+- `bins::Integer = 0`: Number of histogram bins (`0` selects an automatic bin rule).
+- `density::Bool = false`: Normalize heights to probability density when `true`.
+- `cumulative::Bool = false`: Plot cumulative bin totals when `true`.
+- `alpha`: Fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed fill color override (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a histogram layer.
+
+# Examples
+```julia
+using Plotato
+
+vals = [10.0 + 1.8 * sin(0.7 * i) + 0.6 * cos(1.9 * i) for i in 1:120]
+g = Grammar((energy = vals,); x=:energy) |>
+    geom_hist(; bins=18, density=true, color="#2b5b84", alpha=0.8) |>
+    grammar_labs(; title="Detector Energy Resolution", xlabel="Energy (MeV)", ylabel="Density")
+fig = build_figure(g)
+```
+"""
 geom_hist(; bins::Integer = 0, density::Bool = false, cumulative::Bool = false, alpha = nothing, color = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -459,6 +670,37 @@ geom_hist(; bins::Integer = 0, density::Bool = false, cumulative::Bool = false, 
         ),
     )
 
+"""
+    geom_box(; width=nothing, show_fliers=true, show_means=false, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding quartile box-and-whisker
+summaries grouped by the `x` aesthetic.
+
+# Keywords
+- `width`: Box width in category units (default `nothing`).
+- `show_fliers::Bool = true`: Display outlier points beyond 1.5x IQR whiskers.
+- `show_means::Bool = false`: Overlay sample mean markers inside each box.
+- `alpha`: Box fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed box color override (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a boxplot layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    group = vcat(fill("Control", 12), fill("Drug", 12)),
+    score = vcat([5.0 + 0.5 * sin(i) for i in 1:12], [7.2 + 0.6 * cos(i) for i in 1:12]),
+)
+g = Grammar(tbl; x=:group, y=:score) |>
+    geom_box(; show_means=true, alpha=0.75) |>
+    grammar_labs(; title="Assay Score Summary", xlabel="Cohort", ylabel="Score")
+fig = build_figure(g)
+```
+"""
 geom_box(; width = nothing, show_fliers::Bool = true, show_means::Bool = false, alpha = nothing, color = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -473,6 +715,37 @@ geom_box(; width = nothing, show_fliers::Bool = true, show_means::Bool = false, 
         ),
     )
 
+"""
+    geom_violin(; width=nothing, show_box=true, show_median=true, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding mirrored kernel-density
+violin distributions grouped by the `x` aesthetic.
+
+# Keywords
+- `width`: Maximum half-violin width in category units (default `nothing`).
+- `show_box::Bool = true`: Draw an inner interquartile range box.
+- `show_median::Bool = true`: Mark each group median inside the violin.
+- `alpha`: Violin fill opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed fill color override (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a violin layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    cell = vcat(fill("Neuron", 20), fill("Glia", 20)),
+    rate = vcat([14.0 + 3.2 * sin(0.8 * i) for i in 1:20], [5.5 + 1.4 * cos(0.9 * i) for i in 1:20]),
+)
+g = Grammar(tbl; x=:cell, y=:rate) |>
+    geom_violin(; show_box=true, show_median=true, alpha=0.7) |>
+    grammar_labs(; title="Spontaneous Firing Rates", xlabel="Cell type", ylabel="Rate (Hz)")
+fig = build_figure(g)
+```
+"""
 geom_violin(; width = nothing, show_box::Bool = true, show_median::Bool = true, alpha = nothing, color = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -487,6 +760,38 @@ geom_violin(; width = nothing, show_box::Bool = true, show_median::Bool = true, 
         ),
     )
 
+"""
+    geom_smooth(; method="ols", span=0.75, window=5, se=true, linewidth=nothing, alpha=nothing, color=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform fitting and plotting a regression
+or smoothing trend (`"ols"`, `"loess"`, or `"rolling"`) with an optional
+confidence envelope.
+
+# Keywords
+- `method`: Smoother kernel: `"ols"` linear regression, `"loess"` local polynomial regression, or `"rolling"` moving average (default `"ols"`).
+- `span::Real = 0.75`: Neighborhood fraction in `(0, 1]` used when `method="loess"`.
+- `window::Integer = 5`: Window length in samples used when `method="rolling"`.
+- `se::Bool = true`: Shade the 95% confidence band around the fitted curve when `true`.
+- `linewidth`: Fitted curve line width in points (default `nothing`).
+- `alpha`: Confidence band opacity in `[0.0, 1.0]` (default `nothing`).
+- `color`: Fixed curve color override (default `nothing`).
+- `label`: Explicit legend label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a smoothing layer.
+
+# Examples
+```julia
+using Plotato
+
+xs = collect(range(0.0, 10.0, length=35))
+ys = 1.6 .* xs .+ 2.5 .* sin.(0.6 .* xs)
+g = Grammar((x = xs, y = ys); x=:x, y=:y) |>
+    geom_point(; size=28.0) |>
+    geom_smooth(; method="loess", span=0.65, se=true, color="#c0392b")
+fig = build_figure(g)
+```
+"""
 function geom_smooth(; method = "ols", span::Real = 0.75, window::Integer = 5, se::Bool = true, linewidth = nothing, alpha = nothing, color = nothing, label = nothing)
     m = lowercase(String(method))
     method_dict = if m == "loess"
@@ -510,6 +815,36 @@ function geom_smooth(; method = "ols", span::Real = 0.75, window::Integer = 5, s
     )
 end
 
+"""
+    geom_hline(yintercept::Real; color=nothing, linewidth=nothing, linestyle=nothing, alpha=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding a horizontal reference line
+across every panel at `y = yintercept`.
+
+# Arguments
+- `yintercept::Real`: Vertical coordinate of the horizontal reference line.
+
+# Keywords
+- `color`: Reference line color override (default `nothing`).
+- `linewidth`: Stroke width in points (default `nothing`).
+- `linestyle`: Dash style (`"solid"`, `"dashed"`, `"dotted"`; default `nothing`).
+- `alpha`: Opacity in `[0.0, 1.0]` (default `nothing`).
+- `label`: Optional legend entry label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a horizontal guide layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (day = collect(1.0:10.0), score = [0.2, 0.5, 0.8, 1.3, 1.6, 1.4, 1.9, 2.2, 2.1, 2.5])
+g = Grammar(tbl; x=:day, y=:score) |>
+    geom_line(; color="#1b6ca8") |>
+    geom_hline(1.5; color="#c0392b", linestyle="dashed", label="Threshold")
+fig = build_figure(g)
+```
+"""
 geom_hline(yintercept::Real; color = nothing, linewidth = nothing, linestyle = nothing, alpha = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -524,6 +859,36 @@ geom_hline(yintercept::Real; color = nothing, linewidth = nothing, linestyle = n
         ),
     )
 
+"""
+    geom_vline(xintercept::Real; color=nothing, linewidth=nothing, linestyle=nothing, alpha=nothing, label=nothing)
+
+Return a `Grammar -> Grammar` layer transform adding a vertical reference line
+across every panel at `x = xintercept`.
+
+# Arguments
+- `xintercept::Real`: Horizontal coordinate of the vertical reference line.
+
+# Keywords
+- `color`: Reference line color override (default `nothing`).
+- `linewidth`: Stroke width in points (default `nothing`).
+- `linestyle`: Dash style (`"solid"`, `"dashed"`, `"dotted"`; default `nothing`).
+- `alpha`: Opacity in `[0.0, 1.0]` (default `nothing`).
+- `label`: Optional legend entry label (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` appending a vertical guide layer.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (t = collect(0.0:1.0:12.0), y = [0.1, 0.1, 0.2, 0.2, 0.8, 1.5, 2.1, 2.4, 2.5, 2.5, 2.4, 2.4, 2.3])
+g = Grammar(tbl; x=:t, y=:y) |>
+    geom_line(; color="#2b5b84") |>
+    geom_vline(4.0; color="#d95f02", linestyle="dashed", label="Stimulus onset")
+fig = build_figure(g)
+```
+"""
 geom_vline(xintercept::Real; color = nothing, linewidth = nothing, linestyle = nothing, alpha = nothing, label = nothing) =
     g::Grammar -> _push_layer(
         g,
@@ -539,9 +904,36 @@ geom_vline(xintercept::Real; color = nothing, linewidth = nothing, linestyle = n
     )
 
 """
-    facet_grid(; rows=nothing, cols=nothing, share_x=true, share_y=true, margin_titles=nothing)
+    facet_grid(; rows=nothing, cols=nothing, share_x=true, share_y=true, row_order=nothing, col_order=nothing, margin_titles=nothing)
 
-Return a `Grammar -> Grammar` transform configuring a 2D `FacetGrid` layout.
+Return a `Grammar -> Grammar` transform splitting data into a 2D matrix of
+small-multiple panels indexed by categorical `rows` and/or `cols` variables.
+
+# Keywords
+- `rows`: Optional column name defining facet grid rows (default `nothing`).
+- `cols`: Optional column name defining facet grid columns (default `nothing`).
+- `share_x::Bool = true`: Share X-axis limits across columns when `true`.
+- `share_y::Bool = true`: Share Y-axis limits across rows when `true`.
+- `row_order`: Optional explicit ordering of row facet levels (default `nothing`).
+- `col_order`: Optional explicit ordering of column facet levels (default `nothing`).
+- `margin_titles`: Place row/column strip titles on outer margins (`nothing` enables automatically for 2D grids).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` configuring grid faceting.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    x = [1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 3.0],
+    y = [1.1, 2.0, 3.2, 1.4, 2.6, 3.8, 0.9, 1.5, 2.2, 1.2, 2.1, 2.9],
+    drug = ["A", "A", "A", "A", "A", "A", "B", "B", "B", "B", "B", "B"],
+    sex = ["F", "F", "F", "M", "M", "M", "F", "F", "F", "M", "M", "M"],
+)
+g = Grammar(tbl; x=:x, y=:y) |> geom_point() |> facet_grid(; rows=:drug, cols=:sex)
+fig = build_figure(g)
+```
 """
 function facet_grid(;
     rows = nothing,
@@ -572,7 +964,32 @@ end
 """
     facet_wrap(by; ncol=nothing, scales="fixed", order=nothing)
 
-Return a `Grammar -> Grammar` transform configuring a wrapped 1D facet layout.
+Return a `Grammar -> Grammar` transform wrapping a single categorical faceting
+variable `by` into a compact multi-panel grid.
+
+# Arguments
+- `by`: Column name (`Symbol` or `String`) partitioning observations into facet panels.
+
+# Keywords
+- `ncol`: Maximum number of panel columns (`nothing` chooses a balanced layout).
+- `scales`: Axis sharing mode (`"fixed"`, `"free"`, `"free_x"`, or `"free_y"`; default `"fixed"`).
+- `order`: Optional explicit ordering of facet level labels (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` configuring wrapped faceting.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    t = repeat([1.0, 2.0, 3.0, 4.0], 3),
+    val = [1.2, 2.1, 2.9, 3.8, 0.8, 1.5, 2.2, 2.7, 1.5, 2.8, 3.9, 4.7],
+    site = vcat(fill("Lab 1", 4), fill("Lab 2", 4), fill("Lab 3", 4)),
+)
+g = Grammar(tbl; x=:t, y=:val) |> geom_line() |> geom_point() |> facet_wrap(:site; ncol=3, scales="fixed")
+fig = build_figure(g)
+```
 """
 function facet_wrap(
     by;
@@ -593,6 +1010,33 @@ function facet_wrap(
     end
 end
 
+"""
+    grammar_labs(; title=nothing, xlabel=nothing, ylabel=nothing, color=nothing, shape=nothing)
+
+Return a `Grammar -> Grammar` transform setting figure/panel titles, axis
+labels, and legend headings.
+
+# Keywords
+- `title`: Plot or super-title text (default `nothing`).
+- `xlabel`: Horizontal axis label (default `nothing`).
+- `ylabel`: Vertical axis label (default `nothing`).
+- `color`: Legend heading for the `color` aesthetic (default `nothing`).
+- `shape`: Legend heading for the `shape` aesthetic (default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` updating grammar labels.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (conc = [0.5, 1.0, 2.0, 4.0], rate = [0.22, 0.39, 0.61, 0.79])
+g = Grammar(tbl; x=:conc, y=:rate) |>
+    geom_point(; size=40.0) |>
+    grammar_labs(; title="Enzyme Kinetics", xlabel="Substrate (mM)", ylabel="Velocity (uM/s)")
+fig = build_figure(g)
+```
+"""
 function grammar_labs(; title = nothing, xlabel = nothing, ylabel = nothing, color = nothing, shape = nothing)
     return function (g::Grammar)
         out = _clone_grammar(g)
@@ -605,6 +1049,34 @@ function grammar_labs(; title = nothing, xlabel = nothing, ylabel = nothing, col
     end
 end
 
+"""
+    grammar_theme(; name=nothing, grid=nothing, dpi=nothing, legend_loc=nothing, show_legend=nothing, abc=nothing)
+
+Return a `Grammar -> Grammar` transform configuring visual theme, gridlines,
+DPI, legend layout, and subplot panel lettering.
+
+# Keywords
+- `name`: Built-in theme name (e.g. `"publication"`, `"nature"`, `"dark"`; default `nothing`).
+- `grid`: Toggle major background gridlines (`true` / `false`; default `nothing`).
+- `dpi`: Raster resolution in dots per inch (default `nothing`).
+- `legend_loc`: Legend placement specifier (e.g. `"upper right"`, `"outer right"`; default `nothing`).
+- `show_legend`: Show or hide the automatic legend (`true` / `false`; default `nothing`).
+- `abc`: Panel label format for multi-panel facets (e.g. `"a"`, `"A"`, `"(a)"`; default `nothing`).
+
+# Returns
+- `Function`: Callable `g::Grammar -> Grammar` updating theme properties.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (x = [1.0, 2.0, 3.0, 4.0], y = [2.1, 3.4, 4.2, 5.6], grp = ["A", "A", "B", "B"])
+g = Grammar(tbl; x=:x, y=:y, color=:grp) |>
+    geom_point() |>
+    grammar_theme(; name="publication", grid=true, dpi=200.0, legend_loc="upper left")
+fig = build_figure(g)
+```
+"""
 function grammar_theme(; name = nothing, grid = nothing, dpi = nothing, legend_loc = nothing, show_legend = nothing, abc = nothing)
     return function (g::Grammar)
         out = _clone_grammar(g)
@@ -618,6 +1090,29 @@ function grammar_theme(; name = nothing, grid = nothing, dpi = nothing, legend_l
     end
 end
 
+"""
+    grammar_spec_json(g::Grammar) -> String
+
+Serialize a [`Grammar`](@ref) specification's aesthetics, layers, faceting,
+scales, labels, and theme into a portable JSON string for inspection or
+[`render_grammar_spec`](@ref).
+
+# Arguments
+- `g::Grammar`: Grammar specification to serialize.
+
+# Returns
+- `String`: JSON string representing the declarative grammar specification.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (x = [1.0, 2.0, 3.0, 4.0], y = [1.4, 2.8, 3.9, 5.1])
+g = Grammar(tbl; x=:x, y=:y) |> geom_point() |> geom_smooth(; method="ols")
+spec_str = grammar_spec_json(g)
+println("Spec length (bytes): ", sizeof(spec_str))
+```
+"""
 function grammar_spec_json(g::Grammar)::String
     payload = Dict{String, Any}(
         "aes" => g.aes,
@@ -633,7 +1128,28 @@ end
 """
     build_figure(g::Grammar) -> Figure
 
-Compile `g` through Plotato's shared Rust `plotato-grammar` engine and return an owned [`Figure`](@ref).
+Compile a [`Grammar`](@ref) specification and its bound table through Plotato's
+shared pure-Rust `plotato-grammar` engine and return an owned [`Figure`](@ref).
+
+# Arguments
+- `g::Grammar`: Declarative grammar specification with data and at least one layer.
+
+# Returns
+- `Figure`: Compiled Plotato figure ready for further edits or export.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (
+    x = [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0],
+    y = [1.0, 1.8, 2.9, 4.1, 0.7, 1.3, 2.0, 2.8],
+    arm = ["A", "A", "A", "A", "B", "B", "B", "B"],
+)
+g = Grammar(tbl; x=:x, y=:y, color=:arm) |> geom_point() |> geom_line()
+fig = build_figure(g)
+svg = to_svg(fig)
+```
 """
 function build_figure(g::Grammar)::Figure
     spec_json = grammar_spec_json(g)
@@ -653,7 +1169,29 @@ end
 """
     render_grammar_spec(spec_json::AbstractString, data=nothing; format="svg", dpi=0.0) -> Vector{UInt8}
 
-Compile and render a JSON grammar spec and optional table directly through `plotato_render_grammar_spec`.
+Compile a portable JSON grammar spec together with an optional table and render
+directly to output bytes via `plotato_render_grammar_spec`.
+
+# Arguments
+- `spec_json::AbstractString`: JSON grammar specification (such as from [`grammar_spec_json`](@ref)).
+- `data`: Optional tabular dataset providing columns referenced in `spec_json` (default `nothing`).
+
+# Keywords
+- `format::AbstractString = "svg"`: Output format (`"svg"`, `"png"`, `"pdf"`, or `"html"`).
+- `dpi::Real = 0.0`: Raster DPI for `"png"` output (`0.0` uses spec/default DPI).
+
+# Returns
+- `Vector{UInt8}`: Encoded output artifact bytes.
+
+# Examples
+```julia
+using Plotato
+
+tbl = (x = [1.0, 2.0, 3.0, 4.0], y = [2.2, 3.5, 4.9, 6.0])
+g = Grammar(tbl; x=:x, y=:y) |> geom_point() |> geom_line()
+spec_json = grammar_spec_json(g)
+svg_bytes = render_grammar_spec(spec_json, tbl; format="svg", dpi=150.0)
+```
 """
 function render_grammar_spec(
     spec_json::AbstractString,

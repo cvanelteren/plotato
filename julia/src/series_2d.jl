@@ -1,8 +1,36 @@
 """
     heatmap!(ax::Axes, z::AbstractMatrix{<:Real}; cmap=nothing, vmin=nothing, vmax=nothing, extent=nothing, origin_lower=false, interpolation=nothing) -> Axes
 
-Add a 2D heatmap to `ax`. Julia's column-major matrix `z` is converted to the
-row-major layout expected by `plotato_add_heatmap` / `plotato_add_heatmap_styled`.
+Render a 2D scalar matrix `z` as a colormapped heatmap on `ax`. Julia's
+column-major matrix is converted automatically to row-major layout for the C ABI.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `z::AbstractMatrix{<:Real}`: Non-empty 2D scalar matrix of shape `(nrows, ncols)`.
+
+# Keywords
+- `cmap::Union{Nothing, AbstractString} = nothing`: Colormap name (e.g. `"viridis"`, `"inferno"`, `"RdBu_r"`).
+- `vmin::Union{Nothing, Real} = nothing`: Lower scalar normalization bound (`nothing` auto-scales to `minimum(z)`).
+- `vmax::Union{Nothing, Real} = nothing`: Upper scalar normalization bound (`nothing` auto-scales to `maximum(z)`).
+- `extent = nothing`: Optional 4-element `(xmin, xmax, ymin, ymax)` physical coordinate extent.
+- `origin_lower::Bool = false`: Place row 1 at the bottom (`true`) instead of top (`false`).
+- `interpolation::Union{Nothing, AbstractString} = nothing`: Resampling mode (`"nearest"` or `"bilinear"`).
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 4.2))
+xs = range(-3.0, 3.0, length=48)
+ys = range(-2.5, 2.5, length=40)
+field = [exp(-(x^2 + y^2)) * cos(2.0 * x) for y in ys, x in xs]
+heatmap!(ax, field; cmap="RdBu_r", vmin=-1.0, vmax=1.0, extent=(-3.0, 3.0, -2.5, 2.5), origin_lower=true)
+series_colorbar!(ax; label="Amplitude (AU)")
+format!(ax; title="Gabor Wave Packet", xlabel="x (mm)", ylabel="y (mm)")
+```
 """
 function heatmap!(
     ax::Axes,
@@ -82,9 +110,36 @@ end
 """
     contour!(ax::Axes, x, y, z::AbstractMatrix{<:Real}; levels=nothing, filled=false, extend=nothing, cmap=nothing, alpha=1.0) -> Axes
 
-Add line (`filled=false`) or filled (`filled=true`) contours to `ax`.
-`size(z)` must equal `(length(y), length(x))`. `levels` may be `nothing` (auto 8),
-an `Integer` count, or a vector of explicit level values.
+Add iso-value contour lines (`filled=false`) or filled contour bands
+(`filled=true`) to `ax` for a 2D scalar field `z` defined on `(x, y)`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Monotonic X coordinate vector of length `size(z, 2)`.
+- `y::AbstractVector{<:Real}`: Monotonic Y coordinate vector of length `size(z, 1)`.
+- `z::AbstractMatrix{<:Real}`: 2D scalar field of size `(length(y), length(x))`.
+
+# Keywords
+- `levels::Union{Nothing, Integer, AbstractVector{<:Real}} = nothing`: Contour level specification: `nothing` (auto 8 levels), an integer count, or explicit threshold vector.
+- `filled::Bool = false`: Render filled contour polygons when `true`, or isolines when `false`.
+- `extend::Union{Nothing, AbstractString} = nothing`: Out-of-range coloring behavior (`"neither"`, `"min"`, `"max"`, `"both"`).
+- `cmap::Union{Nothing, AbstractString} = nothing`: Colormap name for contour levels.
+- `alpha::Real = 1.0`: Opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 4.2))
+xs = range(-2.0, 2.0, length=50)
+ys = range(-2.0, 2.0, length=50)
+psi = [x^2 - y^2 + 0.3 * sin(3.0 * x) for y in ys, x in xs]
+contour!(ax, xs, ys, psi; levels=10, cmap="viridis", alpha=0.95)
+format!(ax; title="Streamfunction Isolines", xlabel="x (m)", ylabel="y (m)")
+```
 """
 function contour!(
     ax::Axes,
@@ -154,7 +209,35 @@ end
 """
     contourf!(ax::Axes, x, y, z::AbstractMatrix{<:Real}; levels=nothing, extend=nothing, cmap=nothing, alpha=1.0) -> Axes
 
-Add filled contours to `ax` (shorthand for `contour!(...; filled=true)`).
+Add filled contour bands to `ax` (shorthand for `contour!(...; filled=true)`).
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Monotonic X coordinate vector of length `size(z, 2)`.
+- `y::AbstractVector{<:Real}`: Monotonic Y coordinate vector of length `size(z, 1)`.
+- `z::AbstractMatrix{<:Real}`: 2D scalar field of size `(length(y), length(x))`.
+
+# Keywords
+- `levels::Union{Nothing, Integer, AbstractVector{<:Real}} = nothing`: Level count, explicit sorted thresholds, or `nothing` for automatic levels.
+- `extend::Union{Nothing, AbstractString} = nothing`: Out-of-range extension mode (`"neither"`, `"min"`, `"max"`, `"both"`).
+- `cmap::Union{Nothing, AbstractString} = nothing`: Colormap name (e.g. `"magma"`, `"cividis"`, `"coolwarm"`).
+- `alpha::Real = 1.0`: Band opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 4.2))
+xs = range(-3.0, 3.0, length=60)
+ys = range(-2.5, 2.5, length=50)
+potential = [exp(-0.5 * ((x - 0.8)^2 + y^2)) - 0.8 * exp(-0.6 * ((x + 0.9)^2 + y^2)) for y in ys, x in xs]
+contourf!(ax, xs, ys, potential; levels=14, extend="both", cmap="RdBu_r")
+series_colorbar!(ax; label="Dipole potential (V)")
+format!(ax; title="Electric Dipole Field", xlabel="x (cm)", ylabel="y (cm)")
+```
 """
 function contourf!(
     ax::Axes,
@@ -182,8 +265,35 @@ end
 """
     curved_quiver!(ax::Axes, x, y, u, v; density=1.2, cmap=nothing) -> Axes
 
-Add curved streamline vector arrows (RK4 integration) to `ax`. Column-major Julia
-matrices `u` and `v` of size `(length(y), length(x))` are converted to row-major order.
+Add curved streamline vector arrows integrated via 4th-order Runge-Kutta (RK4)
+over the 2D velocity field `(u, v)` on grid `(x, y)`.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: X grid coordinate vector of length `size(u, 2)`.
+- `y::AbstractVector{<:Real}`: Y grid coordinate vector of length `size(u, 1)`.
+- `u::AbstractMatrix{<:Real}`: Horizontal velocity component matrix of size `(length(y), length(x))`.
+- `v::AbstractMatrix{<:Real}`: Vertical velocity component matrix of size `(length(y), length(x))`.
+
+# Keywords
+- `density::Real = 1.2`: Streamline seeding density factor (`> 0.0`).
+- `cmap::Union{Nothing, AbstractString} = nothing`: Optional colormap for coloring arrows by vector speed.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 4.4))
+xs = range(-2.0, 2.0, length=24)
+ys = range(-2.0, 2.0, length=24)
+u = [-y - 0.25 * x for y in ys, x in xs]
+v = [x - 0.25 * y for y in ys, x in xs]
+curved_quiver!(ax, xs, ys, u, v; density=1.3, cmap="viridis")
+format!(ax; title="Damped Vortex Flow", xlabel="x (m)", ylabel="y (m)")
+```
 """
 function curved_quiver!(
     ax::Axes,
@@ -235,26 +345,46 @@ function curved_quiver!(
 end
 
 """
-    datashade!(
-        ax::Axes,
-        x::AbstractVector{<:Real},
-        y::AbstractVector{<:Real};
-        values=nothing,
-        categories=nothing,
-        color_key=nothing,
-        nx=600,
-        ny=400,
-        agg="count",
-        how="eq_hist",
-        cmap="viridis",
-        spread=0,
-        dynspread=false,
-        alpha=1.0,
-    ) -> Axes
+    datashade!(ax::Axes, x, y; values=nothing, categories=nothing, color_key=nothing, nx=600, ny=400, agg="count", how="eq_hist", cmap="viridis", spread=0, dynspread=false, alpha=1.0) -> Axes
 
-Aggregate and shade a large 2D point cloud `(x, y)` (with optional `values` or
-categorical `categories` + `color_key`) onto a transparent-background RGBA raster layer
-using Plotato's pure-Rust Datashader engine.
+Aggregate and shade a high-density 2D point cloud `(x, y)` (optionally weighted
+by `values` or split by `categories` + `color_key`) onto a transparent-background
+RGBA raster layer via Plotato's pure-Rust Datashader engine.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal point coordinates.
+- `y::AbstractVector{<:Real}`: Vertical point coordinates matching `length(x)`.
+
+# Keywords
+- `values::Union{Nothing, AbstractVector{<:Real}} = nothing`: Optional per-point scalar values for `"mean"`, `"sum"`, `"min"`, or `"max"` reductions.
+- `categories::Union{Nothing, AbstractVector} = nothing`: Optional per-point category labels (dispatches to [`datashade_categorical!`](@ref)).
+- `color_key = nothing`: Optional palette vector or `Dict{label, color}` used with `categories`.
+- `nx::Integer = 600`: Raster grid width in pixels.
+- `ny::Integer = 400`: Raster grid height in pixels.
+- `agg::AbstractString = "count"`: Aggregation kernel (`"count"`, `"sum"`, `"mean"`, `"min"`, `"max"`, `"any"`).
+- `how::AbstractString = "eq_hist"`: Tone-mapping transfer function (`"eq_hist"`, `"log"`, `"cbrt"`, `"linear"`).
+- `cmap::AbstractString = "viridis"`: Colormap applied to the aggregated raster.
+- `spread::Integer = 0`: Fixed pixel dilation radius for sparse regions (`0` disables spreading).
+- `dynspread::Bool = false`: Enable adaptive pixel spreading when `true`.
+- `alpha::Real = 1.0`: Global raster layer opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 4.2))
+n = 25_000
+theta = range(0.0, 24pi, length=n)
+r = sqrt.(range(0.05, 1.0, length=n))
+xs = r .* cos.(theta) .+ 0.04 .* sin.(13.0 .* theta)
+ys = r .* sin.(theta) .+ 0.04 .* cos.(17.0 .* theta)
+datashade!(ax, xs, ys; nx=420, ny=320, how="eq_hist", cmap="inferno")
+format!(ax; title="Phase-Space Density (25k Samples)", xlabel="q (rad)", ylabel="p (rad/s)")
+```
 """
 function datashade!(
     ax::Axes,
@@ -341,23 +471,43 @@ function datashade!(
 end
 
 """
-    datashade_categorical!(
-        ax::Axes,
-        x::AbstractVector{<:Real},
-        y::AbstractVector{<:Real},
-        categories::AbstractVector;
-        color_key=nothing,
-        nx=600,
-        ny=400,
-        how="eq_hist",
-        spread=0,
-        dynspread=false,
-        alpha=1.0,
-    ) -> Axes
+    datashade_categorical!(ax::Axes, x, y, categories; color_key=nothing, nx=600, ny=400, how="eq_hist", spread=0, dynspread=false, alpha=1.0) -> Axes
 
-Aggregate and shade a categorical 2D point cloud `(x, y, categories)` with per-category
-colors (`color_key` as a vector of color strings or `Dict{label, color_str}`) onto a
-transparent-background RGBA raster layer.
+Aggregate and shade a multi-class 2D point cloud `(x, y, categories)` by blending
+per-category density channels onto a transparent-background RGBA raster layer.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal point coordinates.
+- `y::AbstractVector{<:Real}`: Vertical point coordinates matching `length(x)`.
+- `categories::AbstractVector`: Per-point class labels (strings, symbols, or 0-based integers).
+
+# Keywords
+- `color_key = nothing`: Vector of hex/CSS color strings or `Dict{label, color_str}` mapping each category to its display color.
+- `nx::Integer = 600`: Raster grid width in pixels.
+- `ny::Integer = 400`: Raster grid height in pixels.
+- `how::AbstractString = "eq_hist"`: Density stretch transfer function (`"eq_hist"`, `"log"`, `"cbrt"`, `"linear"`).
+- `spread::Integer = 0`: Fixed pixel dilation radius (`0` disables spreading).
+- `dynspread::Bool = false`: Enable adaptive sparse-pixel dilation when `true`.
+- `alpha::Real = 1.0`: Global raster layer opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.8, 4.2))
+n = 6000
+t = range(0.0, 20pi, length=n)
+xs = vcat(cos.(t) .- 1.2, 0.8 .* cos.(t) .+ 1.2)
+ys = vcat(sin.(t) .+ 0.3, 0.9 .* sin.(t) .- 0.3)
+cats = vcat(fill("T-cell", n), fill("B-cell", n))
+cmap = Dict("T-cell" => "#1b6ca8", "B-cell" => "#d95f02")
+datashade_categorical!(ax, xs, ys, cats; color_key=cmap, nx=360, ny=280, how="log")
+format!(ax; title="Single-Cell UMAP Density", xlabel="UMAP 1", ylabel="UMAP 2")
+```
 """
 function datashade_categorical!(
     ax::Axes,
@@ -460,23 +610,46 @@ function datashade_categorical!(
 end
 
 """
-    datashade_lines!(
-        ax::Axes,
-        x::AbstractVector{<:Real},
-        y::AbstractVector{<:Real};
-        values=nothing,
-        nx=600,
-        ny=400,
-        agg="count",
-        how="eq_hist",
-        cmap="viridis",
-        spread=0,
-        dynspread=false,
-        alpha=1.0,
-    ) -> Axes
+    datashade_lines!(ax::Axes, x, y; values=nothing, nx=600, ny=400, agg="count", how="eq_hist", cmap="viridis", spread=0, dynspread=false, alpha=1.0) -> Axes
 
-Rasterize and shade large 2D polylines `(x, y)` (splitting cleanly on `NaN`/`Inf`)
-onto a transparent-background RGBA raster layer using Plotato's pure-Rust Datashader engine.
+Rasterize and density-shade large 2D polylines `(x, y)` (splitting trajectories
+cleanly at `NaN`/`Inf` separators) onto a transparent-background RGBA raster layer.
+
+# Arguments
+- `ax::Axes`: Target subplot axes.
+- `x::AbstractVector{<:Real}`: Horizontal polyline vertex coordinates (`NaN` breaks segments).
+- `y::AbstractVector{<:Real}`: Vertical polyline vertex coordinates matching `length(x)`.
+
+# Keywords
+- `values::Union{Nothing, AbstractVector{<:Real}} = nothing`: Optional per-vertex scalar values for weighted aggregations.
+- `nx::Integer = 600`: Raster grid width in pixels.
+- `ny::Integer = 400`: Raster grid height in pixels.
+- `agg::AbstractString = "count"`: Line raster reduction (`"count"`, `"sum"`, `"mean"`, `"min"`, `"max"`, `"any"`).
+- `how::AbstractString = "eq_hist"`: Density tone-mapping curve (`"eq_hist"`, `"log"`, `"cbrt"`, `"linear"`).
+- `cmap::AbstractString = "viridis"`: Colormap applied to line-density pixels.
+- `spread::Integer = 0`: Pixel dilation radius (`0` disables spreading).
+- `dynspread::Bool = false`: Enable adaptive pixel dilation when `true`.
+- `alpha::Real = 1.0`: Global raster layer opacity in `[0.0, 1.0]`.
+
+# Returns
+- `Axes`: The mutated `ax` handle.
+
+# Examples
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(6.0, 3.8))
+xs = Float64[]
+ys = Float64[]
+ts = range(0.0, 10.0, length=120)
+for k in 1:40
+    append!(xs, ts)
+    append!(ys, sin.(ts .+ 0.08 * k) .* exp.(-0.08 .* ts) .+ 0.03 * k)
+    push!(xs, NaN); push!(ys, NaN)
+end
+datashade_lines!(ax, xs, ys; nx=420, ny=280, how="log", cmap="magma")
+format!(ax; title="Ensemble Trajectory Bundle", xlabel="Time (s)", ylabel="State x(t)")
+```
 """
 function datashade_lines!(
     ax::Axes,

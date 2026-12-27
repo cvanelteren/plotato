@@ -49,7 +49,21 @@ end
 """
     library_path() -> String
 
-Return the resolved path to `libplotato_ffi`.
+Return the resolved filesystem path to the `libplotato_ffi` shared library
+selected from `PLOTATO_LIB`, local Cargo build targets, or `plotato_ffi_jll`.
+
+# Returns
+- `String`: Absolute path or dynamic loader name for `libplotato_ffi`.
+
+# Examples
+```julia
+using Plotato
+
+lib = library_path()
+println("Loaded Plotato FFI library: ", lib)
+fig, ax = subplots(1, 1; figsize=(5.0, 3.2))
+plot!(ax, range(0.0, 4.0, length=80), exp.(-range(0.0, 4.0, length=80)))
+```
 """
 function library_path()::String
     lock(_LIB_LOCK) do
@@ -67,9 +81,29 @@ function library_path()::String
 end
 
 """
-    set_library!(path::AbstractString)
+    set_library!(path::AbstractString) -> AbstractString
 
-Override the shared library path used by `Plotato` before making FFI calls.
+Override the `libplotato_ffi` shared library path used by `Plotato` before
+creating figures or calling FFI routines. Clears cached symbol pointers and
+retires any previously opened handle safely.
+
+# Arguments
+- `path::AbstractString`: Path or soname of the compiled `libplotato_ffi` shared library.
+
+# Returns
+- `AbstractString`: The `path` argument that was registered.
+
+# Examples
+```julia
+using Plotato
+
+custom_lib = library_path()
+set_library!(custom_lib)
+fig, ax = subplots(1, 1; figsize=(5.5, 3.4), dpi=150.0)
+t = range(0.0, 10.0, length=120)
+plot!(ax, t, exp.(-0.2 .* t) .* cos.(2.0 .* t); label="Damped mode")
+format!(ax; title="Oscillator Decay", xlabel="Time (s)", ylabel="Amplitude (mV)")
+```
 """
 function set_library!(path::AbstractString)
     lock(_LIB_LOCK) do
