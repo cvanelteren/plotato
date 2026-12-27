@@ -37,14 +37,44 @@ if [ -z "${LIB_DIR}" ] && [ -f "../crates/plotato-ffi/Cargo.toml" ] && command -
   fi
 fi
 
+if [ -z "${LIB_DIR}" ]; then
+  if [ -n "${R_UNIVERSE:-}" ] || [ "${PLOTATO_DOWNLOAD_LIB:-0}" = "1" ]; then
+    if command -v curl >/dev/null 2>&1 && [ -f "DESCRIPTION" ]; then
+      PKG_VER="$(sed -n 's/^Version:[[:space:]]*//p' DESCRIPTION | head -n 1 | tr -d '\r')"
+      if [ -n "${PKG_VER}" ]; then
+        ASSET_URL="https://github.com/cvanelteren/plotato/releases/download/v${PKG_VER}/plotato-ffi-v${PKG_VER}-windows-x86_64.zip"
+        mkdir -p src/lib
+        if curl -fsSL "${ASSET_URL}" -o src/lib/plotato-ffi.zip 2>/dev/null; then
+          unzip -oq src/lib/plotato-ffi.zip -d src/lib
+          rm -f src/lib/plotato-ffi.zip
+          if [ -f "src/lib/plotato_ffi.dll" ] || [ -f "src/lib/plotato_ffi.dll.lib" ]; then
+            LIB_DIR="src/lib"
+          fi
+        else
+          rm -f src/lib/plotato-ffi.zip
+        fi
+      fi
+    fi
+  fi
+fi
+
 if [ -n "${INC_DIR}" ]; then
   PKG_CPPFLAGS="-I\"${INC_DIR}\""
 fi
 
 if [ -n "${LIB_DIR}" ]; then
+  if [ -n "${R_UNIVERSE:-}" ] || [ "${PLOTATO_R_BUNDLE_LIB:-0}" = "1" ]; then
+    mkdir -p src/lib
+    for f in plotato_ffi.dll plotato_ffi.dll.lib libplotato_ffi.dll.a; do
+      if [ -f "${LIB_DIR}/${f}" ] && [ "${LIB_DIR}" != "src/lib" ]; then
+        cp "${LIB_DIR}/${f}" "src/lib/"
+      fi
+    done
+    LIB_DIR="src/lib"
+  fi
   PKG_LIBS="-L\"${LIB_DIR}\" -lplotato_ffi"
 else
-  echo "ERROR: Could not locate libplotato_ffi on Windows. Set PLOTATO_LIB_DIR." >&2
+  echo "ERROR: Could not locate libplotato_ffi on Windows. Set PLOTATO_LIB_DIR or PLOTATO_DOWNLOAD_LIB=1." >&2
   exit 1
 fi
 
