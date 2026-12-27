@@ -1754,7 +1754,7 @@ pub fn encode_geotiff_f32_bytes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
