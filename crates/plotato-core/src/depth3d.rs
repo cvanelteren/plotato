@@ -7,6 +7,7 @@ const PLANE_EPS: f32 = 1e-5;
 const OVERLAP_EPS: f32 = 1e-5;
 const MAX_SPLITS_PER_TRI: u8 = 6;
 const MAX_TOTAL_TRIS: usize = 48_000;
+const MAX_RETAINED_SCRATCH_CAP: usize = 256;
 
 /// Axis-aligned bounding box in normalized 3D coordinates.
 #[derive(Debug, Clone, Copy)]
@@ -150,8 +151,14 @@ fn plane_crossing_interval(v: [Vec3; 3], d: [f32; 3], axis: Vec3) -> Option<(f32
 }
 
 /// Split triangle `v` along the plane where vertices have signed distances `d` (at least one
-/// positive and one negative). Produces 2 or 3 non-degenerate sub-triangles preserving winding.
-fn split_tri_by_distances(v: [Vec3; 3], d: [f32; 3]) -> Vec<[Vec3; 3]> {
+/// positive and one negative). Appends 1, 2, or 3 non-degenerate sub-triangles preserving winding
+/// directly into `out` with `next_depth`.
+fn push_split_tri_by_distances(
+    v: [Vec3; 3],
+    d: [f32; 3],
+    next_depth: u8,
+    out: &mut Vec<([Vec3; 3], u8)>,
+) {
     let classify = |val: f32| -> i8 {
         if val > PLANE_EPS {
             1
@@ -171,9 +178,12 @@ fn split_tri_by_distances(v: [Vec3; 3], d: [f32; 3]) -> Vec<[Vec3; 3]> {
             if s[i] * s[j] < 0 {
                 let t = d[i] / (d[i] - d[j]);
                 let m = v[i].lerp(v[j], t);
-                return vec![[v[k], v[i], m], [v[k], m, v[j]]];
+                out.push(([v[k], v[i], m], next_depth));
+                out.push(([v[k], m, v[j]], next_depth));
+            } else {
+                out.push((v, next_depth));
             }
-            return vec![v];
+            return;
         }
     }
 
@@ -193,7 +203,9 @@ fn split_tri_by_distances(v: [Vec3; 3], d: [f32; 3]) -> Vec<[Vec3; 3]> {
     let pi = v[lone].lerp(v[i], ti);
     let pj = v[lone].lerp(v[j], tj);
 
-    vec![[v[lone], pi, pj], [pi, v[i], v[j]], [pi, v[j], pj]]
+    out.push(([v[lone], pi, pj], next_depth));
+    out.push(([pi, v[i], v[j]], next_depth));
+    out.push(([pi, v[j], pj], next_depth));
 }
 
 /// Split intersecting 3D triangles from different `series_id` groups along their exact 3D
@@ -244,7 +256,9 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
         .collect();
 
     let mut out: Vec<DepthTri3D<M>> = Vec::with_capacity(tris.len());
+    let mut candidate_indices: Vec<usize> = Vec::new();
     let mut queue: Vec<([Vec3; 3], u8)> = Vec::new();
+    let mut next_queue: Vec<([Vec3; 3], u8)> = Vec::new();
 
     for tri in tris {
         if out.len() >= MAX_TOTAL_TRIS {
@@ -253,7 +267,7 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
         }
         let tri_bb = Aabb3::from_tri(tri.verts);
         // Gather only candidate cutters from OTHER series whose AABB overlaps this triangle.
-        let mut candidate_indices: Vec<usize> = Vec::new();
+        candidate_indices.clear();
         for (c_idx, &(_, c_sid, c_bb)) in cutters.iter().enumerate() {
             if c_sid != tri.series_id && tri_bb.overlaps(c_bb) {
                 candidate_indices.push(c_idx);
@@ -272,20 +286,18 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
                 break;
             }
             let (c_verts, _, c_bb) = cutters[c_idx];
-            let mut next_queue: Vec<([Vec3; 3], u8)> = Vec::with_capacity(queue.len());
+            next_queue.clear();
             for (frag, depth) in queue.drain(..) {
                 if depth < MAX_SPLITS_PER_TRI
                     && Aabb3::from_tri(frag).overlaps(c_bb)
                     && let Some(dists) = crossing_signed_distances(frag, c_verts)
                 {
-                    for sub in split_tri_by_distances(frag, dists) {
-                        next_queue.push((sub, depth + 1));
-                    }
+                    push_split_tri_by_distances(frag, dists, depth + 1, &mut next_queue);
                 } else {
                     next_queue.push((frag, depth));
                 }
             }
-            queue = next_queue;
+            std::mem::swap(&mut queue, &mut next_queue);
         }
 
         for (frag, _) in queue.drain(..) {
@@ -294,6 +306,18 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
                 series_id: tri.series_id,
                 meta: tri.meta.clone(),
             });
+        }
+
+        if candidate_indices.capacity() > MAX_RETAINED_SCRATCH_CAP {
+            candidate_indices.clear();
+            candidate_indices.shrink_to(MAX_RETAINED_SCRATCH_CAP);
+        }
+        if queue.capacity() > MAX_RETAINED_SCRATCH_CAP {
+            queue.shrink_to(MAX_RETAINED_SCRATCH_CAP);
+        }
+        if next_queue.capacity() > MAX_RETAINED_SCRATCH_CAP {
+            next_queue.clear();
+            next_queue.shrink_to(MAX_RETAINED_SCRATCH_CAP);
         }
     }
 
@@ -505,5 +529,57 @@ mod tests {
         assert_eq!(segs.len(), 2);
         assert!((segs[0].1.z).abs() < 1e-4);
         assert!((segs[1].0.z).abs() < 1e-4);
+    }
+
+    #[test]
+    fn multi_cutter_splitting_is_deterministic_across_large_overlap_sets() {
+        // One large horizontal triangle (series 0) overlapped by > MAX_RETAINED_SCRATCH_CAP
+        // vertical triangles (series 1), followed by an unsplit triangle (series 2) to exercise
+        // scratch reuse and capacity shrinking.
+        let mut tris = Vec::with_capacity(305);
+        tris.push(DepthTri3D {
+            verts: [
+                Vec3::new(-1.0, -1.0, 0.0),
+                Vec3::new(1.0, -1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            series_id: 0,
+            meta: 0u32,
+        });
+        for k in 0..300u32 {
+            let x = -0.6 + 1.2 * (k as f32 / 299.0);
+            tris.push(DepthTri3D {
+                verts: [
+                    Vec3::new(x, -0.5, -0.3),
+                    Vec3::new(x, 0.5, -0.3),
+                    Vec3::new(x, 0.0, 0.3),
+                ],
+                series_id: 1,
+                meta: k + 1,
+            });
+        }
+        tris.push(DepthTri3D {
+            verts: [
+                Vec3::new(5.0, 5.0, 0.0),
+                Vec3::new(6.0, 5.0, 0.0),
+                Vec3::new(5.0, 6.0, 0.0),
+            ],
+            series_id: 2,
+            meta: 999,
+        });
+
+        let baseline = split_intersecting_triangles_3d(tris.clone());
+        let repeat = split_intersecting_triangles_3d(tris);
+        assert_eq!(baseline.len(), repeat.len());
+        assert!(baseline.len() > 302);
+        for (a, b) in baseline.iter().zip(repeat.iter()) {
+            assert_eq!(a.series_id, b.series_id);
+            assert_eq!(a.meta, b.meta);
+            assert_eq!(a.verts, b.verts);
+        }
+        // Unrelated series 2 triangle stays intact at the end.
+        let last = baseline.last().unwrap();
+        assert_eq!(last.series_id, 2);
+        assert_eq!(last.meta, 999);
     }
 }
