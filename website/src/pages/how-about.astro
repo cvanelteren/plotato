@@ -119,6 +119,7 @@ spec_json = fig.to_json()`;
   title="Integrations"
   seoTitle="Seaborn, Cartopy, Astropy & Typst Integrations | Plotato"
   description="Use Plotato alongside Seaborn, replace Cartopy with pure-Rust projections, render Astropy WCS sky coordinates with beams and scalebars, and export native Typst math and interactive HTML."
+  lead="Pair Plotato with Seaborn, Astropy WCS, Matplotlib figures, LaTeX, Typst, and standalone HTML."
   keywords="seaborn plotato, cartopy replacement python, astropy wcs plotting, typst matplotlib alternative, latex scientific plots"
   section="Guide"
   tone="guide"
@@ -156,9 +157,9 @@ spec_json = fig.to_json()`;
   <Code code={cartopyCode} lang="python" theme="github-dark-dimmed" />
 
   <p>
-    The Rust crate <code>plotato-geo</code> includes 42 projections and Natural Earth data
-    for coastlines, land, oceans, borders, lakes and rivers. It splits polygons at ±180°
-    longitude and clips them at the horizon on a globe.
+    <code>plotato-geo</code> bundles 51 projections and Natural Earth coastlines, land, oceans,
+    borders, lakes, and rivers. It splits polygons at ±180° longitude and clips them at the
+    horizon on globes.
   </p>
   <p>
     In the <a href={withBase("/benchmarks#full-matrix")}>Robinson map benchmark</a>,

@@ -13,6 +13,7 @@ interface Props {
   title: string;
   seoTitle?: string;
   description?: string;
+  lead?: string;
   ogImage?: string;
   ogImageAlt?: string;
   ogType?: "website" | "article";
@@ -28,16 +29,18 @@ const {
   title,
   seoTitle,
   description,
+  lead,
   ogImage = "/images/showcase_sci_projections.png",
   ogImageAlt,
   ogType = "article",
   keywords,
   jsonLd,
-  section,
   tone: toneProp,
   headings = [],
   wide = false,
 } = Astro.props;
+
+const visibleLead = lead ?? description;
 
 const current = stripBase(Astro.url.pathname);
 const tone = toneProp ?? getSectionTone(current);
@@ -123,7 +126,7 @@ const mergedJsonLd = [techArticleLd, breadcrumbLd, ...extraJsonLd];
   seoTitle={seoTitle}
   description={description}
   ogImage={ogImage}
-  ogImageAlt={ogImageAlt ?? `${title} — Plotato scientific plotting documentation`}
+  ogImageAlt={ogImageAlt ?? `${title} | Plotato documentation`}
   ogType={ogType}
   keywords={keywords}
   jsonLd={mergedJsonLd}
@@ -134,9 +137,8 @@ const mergedJsonLd = [techArticleLd, breadcrumbLd, ...extraJsonLd];
     <div class:list={["plt-docs-body", { "is-wide": wide }]}>
       <main class="plt-docs-main">
         <header class="plt-doc-header">
-          {section && <span class="plt-doc-crumb">{section}</span>}
           <h1 class="plt-doc-title">{title}</h1>
-          {description && <p class="plt-doc-lead">{description}</p>}
+          {visibleLead && <p class="plt-doc-lead">{visibleLead}</p>}
         </header>
 
         <article class="plt-prose">
@@ -206,31 +208,24 @@ const mergedJsonLd = [techArticleLd, breadcrumbLd, ...extraJsonLd];
   }
 
   .plt-doc-header {
-    margin-bottom: 1.75rem;
-  }
-
-  .plt-doc-crumb {
-    display: block;
-    margin-bottom: 0.55rem;
-    font-size: var(--text-sm);
-    color: var(--ink-muted);
+    margin-bottom: 1.5rem;
   }
 
   .plt-doc-title {
     font-family: var(--font-serif);
-    font-size: clamp(2.15rem, 3.6vw, 2.95rem);
+    font-size: clamp(2.1rem, 3.4vw, 2.75rem);
     font-weight: 400;
     letter-spacing: -0.02em;
-    line-height: 1.06;
+    line-height: 1.08;
     color: var(--ink);
     margin: 0;
   }
 
   .plt-doc-lead {
-    margin: 0.65rem 0 0;
-    max-width: 46rem;
-    font-size: 1.07rem;
-    line-height: 1.62;
+    margin: 0.55rem 0 0;
+    max-width: 44rem;
+    font-size: 1.02rem;
+    line-height: 1.58;
     color: var(--ink-muted);
   }
 

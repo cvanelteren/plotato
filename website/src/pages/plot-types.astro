@@ -16,6 +16,7 @@ const headings = [
   title="Plot catalog"
   seoTitle="Python Plot Catalog (45+ Native Rust Plot Types) | Plotato"
   description="Browse 45+ scientific plot types rendered natively in Rust by Plotato: volcano, forest, Q-Q, raincloud, ridgeline, beeswarm, chord, Sankey, treemap, phylogeny, contours, and maps."
+  lead="All native Rust plotting methods and projections rendered as SVGs. Filter by category or copy a Python call."
   keywords="python plot types, scientific plot catalog, raincloud plot python, ridgeline plot python, volcano plot python, forest plot python, sankey chord python"
   section="Guide"
   tone="guide"
@@ -84,57 +85,55 @@ const headings = [
   <section class="plt-editorial plt-wide" id="editorial-showcase">
     <h2>Editorial &amp; classic gallery</h2>
     <p>
-      Full publication-scale compositions built exclusively with Plotato's native Rust SVG backend — zero
-      post-processing. See also the dedicated <a href={withBase("/dynamical-systems")}>Dynamical systems</a>
-      guide for bifurcation diagrams, fixed-point stability markers, and arrowed phase trajectories.
+      Multi-panel compositions exported directly from Plotato's Rust SVG backend without
+      post-processing. See the <a href={withBase("/showcase")}>Showcase</a> for twelve 240 DPI
+      domain plates or <a href={withBase("/dynamical-systems")}>Dynamical systems</a> for
+      bifurcation diagrams and phase portraits.
     </p>
 
     <div class="plt-editorial-grid">
-      <figure class="plt-editorial-card plt-editorial-full">
-        <a href={withBase("/generated/tufte_minard_1812.svg")} target="_blank" rel="noopener">
+      <figure class="plt-editorial-plate">
+        <a href={withBase("/generated/tufte_minard_1812.svg")} target="_blank" rel="noopener" class="plt-editorial-mat">
           <img
             src={withBase("/generated/tufte_minard_1812.svg")}
             alt="Charles Joseph Minard's 1869 Carte Figurative recreated in Plotato"
             loading="lazy"
             decoding="async"
+            class="plt-editorial-img"
           />
         </a>
-        <figcaption>
-          <strong>Minard's 1869 <em>Carte Figurative</em></strong> — Six data variables (troop strength, longitude,
-          latitude, march direction, winter temperature in °Réaumur, and dates) composed with proportional polygon
-          ribbons, shared-x multi-panel layout, and native Tufte spine clipping (<code>xbounds</code> / <code>ybounds</code>).
+        <figcaption class="plt-editorial-caption">
+          <span>Minard's 1869 <em>Carte Figurative</em>: six variables composed with proportional ribbons, shared-x panels, and native <code>xbounds</code>/<code>ybounds</code> spine clipping.</span>
         </figcaption>
       </figure>
 
-      <figure class="plt-editorial-card plt-editorial-full">
-        <a href={withBase("/generated/tufte_classics_trio.svg")} target="_blank" rel="noopener">
+      <figure class="plt-editorial-plate">
+        <a href={withBase("/generated/tufte_classics_trio.svg")} target="_blank" rel="noopener" class="plt-editorial-mat">
           <img
             src={withBase("/generated/tufte_classics_trio.svg")}
             alt="Edward Tufte classics recreated in Plotato: range-frame scatter, slopegraph, and clinical sparklines"
             loading="lazy"
             decoding="async"
+            class="plt-editorial-img"
           />
         </a>
-        <figcaption>
-          <strong>Edward Tufte classics trio</strong> — Range-frame scatter with marginal rug (native
-          <code>xbounds</code> / <code>ybounds</code>), cancer survival slopegraph, and clinical sparklines with IQR
-          reference bands and extrema markers.
+        <figcaption class="plt-editorial-caption">
+          <span>Tufte classics trio: range-frame scatter with rug, survival slopegraph, and clinical sparklines with IQR bands.</span>
         </figcaption>
       </figure>
 
-      <figure class="plt-editorial-card plt-editorial-full">
-        <a href={withBase("/generated/half_split_violin.svg")} target="_blank" rel="noopener">
+      <figure class="plt-editorial-plate">
+        <a href={withBase("/generated/half_split_violin.svg")} target="_blank" rel="noopener" class="plt-editorial-mat">
           <img
             src={withBase("/generated/half_split_violin.svg")}
             alt="Native Rust half violins and paired split violins rendered in Plotato"
             loading="lazy"
             decoding="async"
+            class="plt-editorial-img"
           />
         </a>
-        <figcaption>
-          <strong>Native half &amp; paired split violins</strong> — Single-sided KDE densities
-          (<code>side="low" | "high"</code>) paired with jittered observations, and back-to-back paired comparisons
-          (<code>hue=..., split=True</code>) across SVG, PDF, and WGPU backends.
+        <figcaption class="plt-editorial-caption">
+          <span>Half violins (<code>side="low" | "high"</code>) with jittered points and paired split violins (<code>hue=..., split=True</code>).</span>
         </figcaption>
       </figure>
     </div>

@@ -279,27 +279,41 @@ int main(void) {
 <DocsLayout
   title="Maps & geospatial"
   seoTitle="Python Maps Without Cartopy | 51+ Geo Projections in Rust"
-  description="Build publication maps in Python without Cartopy, GEOS, or PROJ. Plotato bundles 51+ pure-Rust geographic projections, 177 Natural Earth countries, GeoJSON choropleths, great-circle routes, Tissot ellipses, and hawkeye insets."
-  ogImage="/images/showcase_geo_extended.png"
-  ogImageAlt="Pure-Rust geographic projections rendered by Plotato: HEALPix, Spilhaus, Oblique Mercator, Natural Earth, Wagner IV, and Bonne"
+  description="Build maps in Python without Cartopy, GEOS, or PROJ. Plotato bundles 51 pure-Rust geographic projections, 177 Natural Earth countries, GeoJSON choropleths, great-circle routes, Tissot ellipses, and hawkeye insets."
+  lead="Pure-Rust cartography with 51 map projections, 177 bundled Natural Earth countries, GeoJSON choropleths, and spherical geodesics. No Cartopy, GEOS, or PROJ."
+  ogImage="/images/showcase/cartography-spatial.png"
+  ogImageAlt="Two-panel cartography figure with a 3x3 bivariate choropleth map and Dorling area cartogram rendered at 240 DPI by Plotato"
   keywords="python maps without cartopy, cartopy alternative, geojson choropleth python, natural earth python, robinson projection rust, great circle map python"
   section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/cartography-spatial")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/cartography-spatial.png")}
+        alt="Two-panel cartography and spatial data science figure with a 3x3 bivariate choropleth map with diamond legend and European inset zoom next to a Dorling area cartogram rendered by Plotato"
+        width="1596"
+        height="845"
+        loading="eager"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>3×3 bivariate choropleth with European inset zoom next to a pure-Rust Dorling cartogram (240 DPI).</span>
+      <a href={withBase("/showcase/cartography-spatial")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <h2 id="overview">Pure-Rust cartography without Cartopy</h2>
   <p>
-    Plotato builds geographic maps directly in <code>plotato-geo</code> and{" "}
-    <code>plotato-core</code>. You do not need Cartopy, GEOS, PROJ, or external shapefile
-    downloads. The crate includes 42 map projections, 177 bundled Natural Earth 110m country
-    polygons in a 44 KiB compressed payload, upgraded international borders, rivers, lakes,
-    pure-Rust GeoJSON parsing, and spherical geodesic math.
-  </p>
-  <p>
-    Every cartographic primitive compiles into shared <code>PatchSpec</code>,{" "}
-    <code>SeriesSpec</code>, and <code>InsetSpec</code> nodes. Because the geometry stays in the
-    shared spec layer, SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML render identically.
+    Plotato builds geographic maps in <code>plotato-geo</code> and <code>plotato-core</code>
+    without external GIS dependencies. The crate bundles 51 map projections, 177 Natural Earth
+    110m country polygons (44 KiB compressed), borders, rivers, lakes, a pure-Rust GeoJSON
+    parser, and spherical geodesic math. SVG, PDF, WGPU, CPU PNG, Typst, and HTML render the same
+    geometry.
   </p>
 
   <div class="plt-table-wrap">
@@ -315,7 +329,7 @@ int main(void) {
         <tr>
           <td>Map projections</td>
           <td><code>plotato-geo</code></td>
-          <td>42 pure-Rust projections (Robinson, Equal Earth, Mollweide, Orthographic, Polar, Conic, and 3D Globe)</td>
+          <td>51 pure-Rust projections (Robinson, Equal Earth, Mollweide, Orthographic, Polar, Conic, HEALPix, Spilhaus, and 3D Globe)</td>
         </tr>
         <tr>
           <td>Country choropleths</td>
@@ -356,18 +370,18 @@ int main(void) {
     antimeridian, and returns the exact <code>haversine_km</code> distance.
   </p>
 
-  <figure class="plt-geo-plate plt-wide">
-    <img
-      src={withBase("/generated/geo_choropleth_routes.svg")}
-      alt="Global Robinson country choropleth with antimeridian-safe trans-oceanic great-circle routes alongside a pure-Rust GeoJSON choropleth"
-      loading="lazy"
-      decoding="async"
-      class="plt-geo-svg"
-    />
-    <figcaption class="plt-geo-caption">
-      <strong>Choropleths and spherical routes:</strong> bundled 177-country Natural Earth
-      choropleth with antimeridian-safe <code>ax.great_circle(...)</code> arcs (left) paired with a
-      pure-Rust GeoJSON choropleth (right).
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/generated/geo_choropleth_routes.svg")}
+        alt="Global Robinson country choropleth with antimeridian-safe trans-oceanic great-circle routes alongside a pure-Rust GeoJSON choropleth"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Bundled 177-country choropleth with antimeridian-safe <code>ax.great_circle()</code> arcs alongside a GeoJSON choropleth.</span>
     </figcaption>
   </figure>
 
@@ -376,31 +390,29 @@ int main(void) {
   <h2 id="basemaps-tissot">Basemap presets, Tissot indicatrices, and map overlays</h2>
   <p>
     Call <code>ax.basemap(preset)</code> or pass <code>basemap="..."</code> in{" "}
-    <code>ax.format()</code> to coordinate land, ocean, coastlines, borders, lakes, rivers,
-    graticules, and frame colors in one step. Six built-in presets cover print atlases, dark
-    dashboards, clean publications, editorial themes, oceanography, and blueprint plates.
+    <code>ax.format()</code> to set land, ocean, coastlines, borders, lakes, rivers, and graticule
+    colors together. Six built-in presets cover atlases, dark themes, light print maps, ocean
+    views, and blueprints.
   </p>
   <p>
-    To inspect projection distortion, call <code>ax.tissot(lons, lats, radius_km=...)</code>. Each
-    circle uses true geodesic radii, splits across the map cut meridian, and skips back-hemisphere
-    points on orthographic globes. Finish maps with <code>ax.geo_scalebar()</code> and{" "}
-    <code>ax.north_arrow()</code>. Both overlays adapt contrast automatically to light or dark
-    basemaps and keep a fixed 1:1 aspect ratio under any projection.
+    Inspect projection distortion with <code>ax.tissot(lons, lats, radius_km=...)</code>. Each
+    circle uses true geodesic radii and splits cleanly across the cut meridian. Add{" "}
+    <code>ax.geo_scalebar()</code> and <code>ax.north_arrow()</code> for 1:1 overlays that adapt
+    contrast to light or dark basemaps.
   </p>
 
-  <figure class="plt-geo-plate plt-wide">
-    <img
-      src={withBase("/generated/geo_basemaps_tissot.svg")}
-      alt="Six built-in Plotato cartographic basemap presets with Tissot indicatrices, latitude-aware geodesic scalebars, and two-tone north arrows"
-      loading="lazy"
-      decoding="async"
-      class="plt-geo-svg"
-    />
-    <figcaption class="plt-geo-caption">
-      <strong>Six basemap presets and overlays:</strong> <code>physical</code>, <code>dark</code>,{" "}
-      <code>minimal</code>, <code>voyager</code>, <code>ocean</code>, and <code>blueprint</code>{" "}
-      with <code>ax.tissot(...)</code> ellipses, <code>ax.geo_scalebar()</code>, and{" "}
-      <code>ax.north_arrow()</code>.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/generated/geo_basemaps_tissot.svg")}
+        alt="Six built-in Plotato cartographic basemap presets with Tissot indicatrices, latitude-aware geodesic scalebars, and two-tone north arrows"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Six basemap presets (<code>physical</code>, <code>dark</code>, <code>minimal</code>, <code>voyager</code>, <code>ocean</code>, <code>blueprint</code>) with Tissot ellipses, scalebars, and north arrows.</span>
     </figcaption>
   </figure>
 
@@ -408,23 +420,23 @@ int main(void) {
 
   <h2 id="hawkeye">Regional hawkeye locator insets</h2>
   <p>
-    Call <code>ax.hawkeye(extent, proj="ortho")</code> to place a geographic locator globe or overview
-    inset inside a regional map. Pass a 4-tuple <code>(lon0, lon1, lat0, lat1)</code> to outline the
-    study region, or a 2-tuple <code>(lon, lat)</code> to mark a site with optional leader lines.
+    Call <code>ax.hawkeye(extent, proj="ortho")</code> to place a locator globe or overview inset
+    inside a regional map. Pass a 4-tuple <code>(lon0, lon1, lat0, lat1)</code> to outline a
+    region, or a 2-tuple <code>(lon, lat)</code> to mark a site.
   </p>
 
-  <figure class="plt-geo-plate plt-wide">
-    <img
-      src={withBase("/generated/geo_hawkeye_europe.svg")}
-      alt="Regional European map with an orthographic hawkeye locator globe in the upper-left corner"
-      loading="lazy"
-      decoding="async"
-      class="plt-geo-svg"
-    />
-    <figcaption class="plt-geo-caption">
-      <strong>Regional map with hawkeye locator globe:</strong> Mercator country choropleth, great-circle
-      corridors, geodesic scalebar, north arrow, and an orthographic <code>ax.hawkeye(...)</code> globe
-      framing the European extent.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/generated/geo_hawkeye_europe.svg")}
+        alt="Regional European map with an orthographic hawkeye locator globe in the upper-left corner"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Regional Mercator choropleth with great-circle routes, scalebar, north arrow, and an orthographic <code>ax.hawkeye()</code> globe.</span>
     </figcaption>
   </figure>
 

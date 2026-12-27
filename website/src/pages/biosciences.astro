@@ -375,27 +375,41 @@ fig.save("logicle_axes.svg")`;
 <DocsLayout
   title="Biosciences"
   seoTitle="Fast Clustermap, Manhattan, Kaplan-Meier, OncoPrint & Circos in Python"
-  description="Pure-Rust Python plotting for bioinformatics and clinical research: hierarchical clustermaps, Kaplan-Meier survival (Lifelines alternative), 4PL dose-response, GWAS Manhattan/Miami, scRNA-seq dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Ramachandran, Circos, and Logicle cytometry."
-  ogImage="/images/showcase_bio_genomics.png"
-  ogImageAlt="Plotato biosciences showcase: GWAS Manhattan plot, scRNA-seq dotplot, circular phylogeny, gene and Sashimi track, sequence logo, and clustered expression heatmap"
+  description="Pure-Rust Python plotting for bioinformatics and clinical research: hierarchical clustermaps, Kaplan-Meier survival, 4PL dose-response, GWAS Manhattan/Miami, scRNA-seq dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Ramachandran, Circos, and Logicle cytometry."
+  lead="Pure-Rust bioinformatics and clinical plotting: Kaplan-Meier survival, volcano, clustermaps, 4PL dose-response, GWAS Manhattan, phylogenies, OncoPrint, and Logicle cytometry."
+  ogImage="/images/showcase/biosciences-clinical.png"
+  ogImageAlt="Two-panel biosciences and clinical figure with Kaplan-Meier survival curves and a differential expression volcano plot rendered at 240 DPI by Plotato"
   keywords="fast clustermap python, seaborn clustermap alternative, manhattan plot python, kaplan meier python, lifelines alternative, oncoprint python, circos python, logicle cytometry python, statannotations alternative"
   section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
+  <figure class="plt-editorial-plate plt-wide">
+    <a href={withBase("/showcase/biosciences-clinical")} class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase/biosciences-clinical.png")}
+        alt="Two-panel biosciences and clinical oncology figure with Kaplan-Meier survival curves, confidence bands, and risk table alongside a differential gene expression volcano plot rendered by Plotato"
+        width="1584"
+        height="876"
+        loading="eager"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </a>
+    <figcaption class="plt-editorial-caption">
+      <span>Kaplan-Meier survival curves with 95% confidence bands and log-rank test alongside a differential expression volcano plot (240 DPI).</span>
+      <a href={withBase("/showcase/biosciences-clinical")} class="plt-editorial-code-link">View code &rarr;</a>
+    </figcaption>
+  </figure>
+
   <h2 id="overview">Pure-Rust biosciences in Plotato</h2>
   <p>
-    Plotato implements its biosciences functions in <code>plotato-core</code> and exposes them via{" "}
-    <code>plotato.bio</code>, top-level calls (<code>plt.clustermap</code>,{" "}
-    <code>plt.kaplan_meier</code>, <code>plt.upset</code>), and <code>Axes</code> methods. You do
-    not need SciPy, lifelines, statannotations, or ETE for test statistics, hierarchical linkages,
-    survival intervals, or Newick tree layouts.
-  </p>
-  <p>
-    Each method writes standard <code>SeriesSpec</code>, <code>PatchSpec</code>, and{" "}
-    <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>. SVG, PDF, WGPU, CPU PNG, Typst,
-    and interactive HTML render the same coordinates and labels.
+    Plotato computes statistical tests, hierarchical linkages, survival curves, and Newick tree
+    layouts in <code>plotato-core</code> and exposes them through <code>plotato.bio</code>,
+    top-level helpers (<code>plt.clustermap</code>, <code>plt.kaplan_meier</code>,{" "}
+    <code>plt.upset</code>), and <code>Axes</code> methods. No SciPy, lifelines, statannotations,
+    or ETE required.
   </p>
 
   <div class="plt-table-wrap">
@@ -442,18 +456,18 @@ fig.save("logicle_axes.svg")`;
     </table>
   </div>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <img
-      src={withBase("/images/showcase_bio_genomics.png")}
-      alt="Plotato biosciences genomics showcase: GWAS Manhattan plot, scRNA-seq marker dotplot, circular phylogenetic tree, gene and Sashimi splice track, CTCF sequence logo, and hierarchically clustered expression"
-      loading="lazy"
-      decoding="async"
-      class="plt-showcase-img"
-    />
-    <figcaption class="plt-showcase-caption">
-      Genomics, phylogeny, and clustering: (a) GWAS Manhattan plot, (b) scRNA-seq marker dotplot,
-      (c) circular phylogenetic tree with clade highlights, (d) gene and Sashimi splice track,
-      (e) CTCF sequence logo, and (f) clustered expression heatmap.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase_bio_genomics.png")}
+        alt="Plotato biosciences genomics showcase: GWAS Manhattan plot, scRNA-seq marker dotplot, circular phylogenetic tree, gene and Sashimi splice track, CTCF sequence logo, and hierarchically clustered expression"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>GWAS Manhattan, scRNA-seq dotplot, circular phylogeny, gene and Sashimi track, CTCF sequence logo, and clustered expression heatmap.</span>
     </figcaption>
   </figure>
 
@@ -489,19 +503,18 @@ fig.save("logicle_axes.svg")`;
     order.
   </p>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <div class="plt-showcase-well">
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
       <img
         src={withBase("/images/showcase_bio_clustermap.png")}
         alt="Hierarchical gene expression clustermap with row and column dendrograms, module and subtype color tracks, annotated z-scores, and colorbar"
         loading="lazy"
         decoding="async"
-        class="plt-showcase-img plt-showcase-img-compact"
+        class="plt-editorial-img plt-editorial-img-compact"
       />
     </div>
-    <figcaption class="plt-showcase-caption">
-      Hierarchical clustermap with Ward linkage, categorical module and subtype bars, cell z-score
-      labels, and an aligned colorbar.
+    <figcaption class="plt-editorial-caption">
+      <span>Ward-linkage clustermap with module and subtype tracks, cell z-score annotations, and aligned colorbar.</span>
     </figcaption>
   </figure>
 
@@ -609,19 +622,18 @@ fig.save("logicle_axes.svg")`;
     </li>
   </ul>
 
-  <figure class="plt-showcase-plate plt-wide">
-    <img
-      src={withBase("/images/showcase_bio_clinical.png")}
-      alt="Plotato clinical and biostatistics showcase: Kaplan-Meier survival curve, 4PL Hill dose-response, grouped box and beeswarm significance brackets, OncoPrint comutation matrix, Ramachandran torsion basins, Circos synteny, and Logicle cytometry gate"
-      loading="lazy"
-      decoding="async"
-      class="plt-showcase-img"
-    />
-    <figcaption class="plt-showcase-caption">
-      Clinical, structural, and cytometry plots: (a) Kaplan-Meier survival, (b) 4PL Hill
-      dose-response, (c) grouped box and beeswarm with Mann-Whitney brackets, (d) OncoPrint
-      comutation matrix, (e) Ramachandran torsion basins, (f) Circos synteny, and (g) Logicle flow
-      cytometry gate.
+  <figure class="plt-editorial-plate plt-wide">
+    <div class="plt-editorial-mat">
+      <img
+        src={withBase("/images/showcase_bio_clinical.png")}
+        alt="Plotato clinical and biostatistics showcase: Kaplan-Meier survival curve, 4PL Hill dose-response, grouped box and beeswarm significance brackets, OncoPrint comutation matrix, Ramachandran torsion basins, Circos synteny, and Logicle cytometry gate"
+        loading="lazy"
+        decoding="async"
+        class="plt-editorial-img"
+      />
+    </div>
+    <figcaption class="plt-editorial-caption">
+      <span>Kaplan-Meier survival, 4PL dose-response, Mann-Whitney brackets, OncoPrint, Ramachandran basins, Circos synteny, and Logicle cytometry gate.</span>
     </figcaption>
   </figure>
 
