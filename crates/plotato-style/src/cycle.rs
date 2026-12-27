@@ -39,11 +39,12 @@ impl ColorCycle {
     }
 
     pub fn nature_minimal() -> Self {
-        Self::by_name("nature_minimal").expect("builtin cycle")
+        Self::by_name("nature_minimal")
+            .unwrap_or_else(|_| Self::new("nature_minimal", vec![Color::BLACK]))
     }
 
     pub fn colorblind() -> Self {
-        Self::by_name("colorblind").expect("builtin cycle")
+        Self::by_name("colorblind").unwrap_or_else(|_| Self::new("colorblind", vec![Color::BLACK]))
     }
 
     pub fn by_name(name: &str) -> Result<Self, StyleError> {

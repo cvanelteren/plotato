@@ -11,6 +11,10 @@ use crate::*;
 /// for the default downsampling budget (`2048`).
 ///
 /// Returns a non-zero `stream_id` on success, or `0` on error (check `plotato_last_error()`).
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null C string pointer (`label`, `color`, `downsample`) must point to a valid NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_add_stream_line(
     fig: *mut PlotatoFigure,
@@ -79,6 +83,9 @@ pub unsafe extern "C" fn plotato_add_stream_line(
 /// Push a single `(x, y)` sample into `stream_id` with zero heap allocation.
 ///
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_push(
     fig: *mut PlotatoFigure,
@@ -95,6 +102,10 @@ pub unsafe extern "C" fn plotato_stream_push(
 /// Push `n` `(xs[i], ys[i])` samples into `stream_id` using zero-copy slice access when aligned.
 ///
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
+/// - Any non-null input slice pointer (`xs`, `ys`) must point to readable memory covering its corresponding length/dimension count.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_push_batch(
     fig: *mut PlotatoFigure,
@@ -138,6 +149,9 @@ pub unsafe extern "C" fn plotato_stream_push_batch(
 /// Clear all buffered telemetry samples for `stream_id` while retaining ring-buffer capacity.
 ///
 /// Returns `0` on success, `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_clear(fig: *mut PlotatoFigure, stream_id: u64) -> i32 {
     run_status(|| {
@@ -153,6 +167,9 @@ pub unsafe extern "C" fn plotato_stream_clear(fig: *mut PlotatoFigure, stream_id
 /// Pass `target_points = 0` to use each stream's configured downsampling budget.
 /// Returns `1` if any axes bounds changed (layout dirty), `0` if synced without layout
 /// change (or nothing dirty), or `-1` on error.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_sync(fig: *mut PlotatoFigure, target_points: usize) -> i32 {
     run_count(|| {
@@ -171,6 +188,9 @@ pub unsafe extern "C" fn plotato_stream_sync(fig: *mut PlotatoFigure, target_poi
 ///
 /// Pass `target_points = 0` to use each stream's configured downsampling budget.
 /// Release the returned buffer with `plotato_free_buffer`.
+///
+/// # Safety
+/// - `fig` must be a valid, uniquely borrowed handle returned by `plotato_figure_new` (or null, in which case an error is reported).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_stream_frame_delta_json(
     fig: *mut PlotatoFigure,

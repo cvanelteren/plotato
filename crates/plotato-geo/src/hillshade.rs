@@ -635,10 +635,9 @@ pub fn blend_rgba(
     let max_sat = light.hsv_max_sat.clamp(0.0, 1.0);
 
     let mut out = vec![0u8; expected_bytes];
-    for idx in 0..total {
+    for (idx, &raw_i) in intensity.iter().enumerate().take(total) {
         let base = idx * 4;
         let a = base_rgba[base + 3];
-        let raw_i = intensity[idx];
         if a == 0 || !raw_i.is_finite() {
             continue;
         }

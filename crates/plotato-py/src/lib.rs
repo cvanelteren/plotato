@@ -282,7 +282,6 @@ fn journal_preset_info(
         .validate_dimensions(columns, aspect, 1.0)
         .map_err(pyo3::exceptions::PyValueError::new_err)?;
     let eff_aspect = aspect.unwrap_or(preset.default_aspect);
-
     let d = PyDict::new(py);
     d.set_item("name", preset.name)?;
     d.set_item("display_name", preset.display_name)?;
@@ -495,6 +494,7 @@ fn compute_hillshade_py<'py>(
 ///     ``(dz_dx, dz_dy, slope_rad, aspect_rad)`` 2D float64 arrays.
 #[pyfunction]
 #[pyo3(signature = (elevation, dx = 1.0, dy = 1.0, origin_lower = false))]
+#[allow(clippy::type_complexity)]
 fn horn_gradient_py<'py>(
     py: Python<'py>,
     elevation: &Bound<'_, PyAny>,
@@ -606,11 +606,13 @@ fn blend_hillshade_rgba_py<'py>(
             }
         }
     }
-    let mut ls = plotato_geo::LightSource::default();
-    ls.hsv_min_val = hsv_min_val;
-    ls.hsv_max_val = hsv_max_val;
-    ls.hsv_min_sat = hsv_min_sat;
-    ls.hsv_max_sat = hsv_max_sat;
+    let ls = plotato_geo::LightSource {
+        hsv_min_val,
+        hsv_max_val,
+        hsv_min_sat,
+        hsv_max_sat,
+        ..plotato_geo::LightSource::default()
+    };
     let out = py
         .detach(|| plotato_geo::blend_rgba(&flat, &inten, h, w, mode, fraction, &ls))
         .map_err(PyValueError::new_err)?;
@@ -738,7 +740,6 @@ fn shade_elevation_rgba_py<'py>(
     ls.hsv_max_val = hsv_max_val;
     ls.hsv_min_sat = hsv_min_sat;
     ls.hsv_max_sat = hsv_max_sat;
-
     let (rgba, _, _, _) = py
         .detach(|| {
             plotato_core::shade_elevation_rgba(
@@ -2024,6 +2025,7 @@ fn compute_dodged_positions(n_categories: usize, n_hues: usize, group_width: f64
 ///     Tuples ``(orig_index, rx, ry, rw, rh)`` for each non-zero tile.
 #[pyfunction]
 #[pyo3(signature = (values, x = 0.0, y = 0.0, w = 1.0, h = 1.0))]
+#[allow(clippy::type_complexity)]
 fn squarify_treemap(
     values: &Bound<'_, PyAny>,
     x: f64,
@@ -2865,11 +2867,9 @@ fn simulate_cvd_array_py<'py>(
         if c == 4 {
             simulate_cvd_rgba_buffer(&mut flat, cvd, sev);
         } else if sev > 0.0 {
-            for px in flat.chunks_exact_mut(3) {
-                let out = simulate_cvd_rgb([px[0], px[1], px[2]], cvd, sev);
-                px[0] = out[0];
-                px[1] = out[1];
-                px[2] = out[2];
+            for px in flat.as_chunks_mut::<3>().0 {
+                let out = simulate_cvd_rgb(*px, cvd, sev);
+                *px = out;
             }
         }
     });

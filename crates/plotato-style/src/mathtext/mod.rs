@@ -207,7 +207,9 @@ pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
             continue;
         }
 
-        let ch = input[i..].chars().next().unwrap();
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
         push_run_char(&mut runs, MathRunStyle::Normal, false, false, ch);
         i += ch.len_utf8();
     }
@@ -225,41 +227,29 @@ pub fn parse_mathtext_lines(input: &str) -> Vec<Vec<MathRun>> {
     for run in runs {
         if !run.text.contains('\n') {
             let trimmed = run.text.trim_end_matches('\r');
-            if !trimmed.is_empty() {
-                push_run(
-                    lines.last_mut().unwrap(),
-                    run.style,
-                    run.italic,
-                    run.in_math,
-                    trimmed,
-                );
+            if !trimmed.is_empty()
+                && let Some(cur_line) = lines.last_mut()
+            {
+                push_run(cur_line, run.style, run.italic, run.in_math, trimmed);
             }
             continue;
         }
         let mut parts = run.text.split('\n');
         if let Some(first) = parts.next() {
             let clean = first.trim_end_matches('\r');
-            if !clean.is_empty() {
-                push_run(
-                    lines.last_mut().unwrap(),
-                    run.style,
-                    run.italic,
-                    run.in_math,
-                    clean,
-                );
+            if !clean.is_empty()
+                && let Some(cur_line) = lines.last_mut()
+            {
+                push_run(cur_line, run.style, run.italic, run.in_math, clean);
             }
         }
         for part in parts {
             lines.push(Vec::new());
             let clean = part.trim_end_matches('\r');
-            if !clean.is_empty() {
-                push_run(
-                    lines.last_mut().unwrap(),
-                    run.style,
-                    run.italic,
-                    run.in_math,
-                    clean,
-                );
+            if !clean.is_empty()
+                && let Some(cur_line) = lines.last_mut()
+            {
+                push_run(cur_line, run.style, run.italic, run.in_math, clean);
             }
         }
     }
@@ -332,7 +322,9 @@ pub fn format_mathtext(input: &str) -> String {
             continue;
         }
 
-        let ch = input[i..].chars().next().unwrap();
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -347,8 +339,7 @@ pub(crate) fn find_closing_dollar(s: &str) -> Option<usize> {
     while i < bytes.len() {
         if bytes[i] == b'\\' {
             // Skip escaped character (handles `\$` and `\\` safely).
-            if i + 1 < bytes.len() {
-                let next_ch = s[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = s.get(i + 1..).and_then(|t| t.chars().next()) {
                 i += 1 + next_ch.len_utf8();
             } else {
                 i += 1;
@@ -358,7 +349,9 @@ pub(crate) fn find_closing_dollar(s: &str) -> Option<usize> {
         if bytes[i] == b'$' {
             return Some(i);
         }
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     None
@@ -370,8 +363,7 @@ pub(crate) fn find_closing_double_dollar(s: &str) -> Option<usize> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'\\' {
-            if i + 1 < bytes.len() {
-                let next_ch = s[i + 1..].chars().next().unwrap();
+            if let Some(next_ch) = s.get(i + 1..).and_then(|t| t.chars().next()) {
                 i += 1 + next_ch.len_utf8();
             } else {
                 i += 1;
@@ -381,7 +373,9 @@ pub(crate) fn find_closing_double_dollar(s: &str) -> Option<usize> {
         if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
             return Some(i);
         }
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
         i += ch.len_utf8();
     }
     None

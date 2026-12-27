@@ -397,7 +397,7 @@ impl YRangeTracker {
                     if changed {
                         self.current = Some(next);
                     }
-                    return (self.current.unwrap(), changed);
+                    return (self.current.unwrap_or(next), changed);
                 }
 
                 let cur_span = (cur_hi - cur_lo).max(1e-12);
@@ -425,7 +425,7 @@ impl YRangeTracker {
                 if changed {
                     self.current = Some(next);
                 }
-                (self.current.unwrap(), changed)
+                (self.current.unwrap_or(next), changed)
             }
         }
     }
@@ -1710,6 +1710,7 @@ pub struct RegistrySyncReport {
 
 /// Registry managing all active [`StreamSeries`] bound to a figure with per-axes dirty tracking.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[allow(clippy::type_complexity)]
 pub struct StreamRegistry {
     streams: Vec<StreamSeries>,
     next_stream_id: u64,
@@ -1717,7 +1718,6 @@ pub struct StreamRegistry {
     axes_state: BTreeMap<usize, AxesStreamState>,
     applied_axes_bounds: BTreeMap<usize, ((f64, f64), (f64, f64))>,
 }
-
 impl StreamRegistry {
     /// Create an empty [`StreamRegistry`].
     pub fn new() -> Self {

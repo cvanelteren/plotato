@@ -530,7 +530,9 @@ pub fn compose_grid(
             None => None,
         };
         if cells.len() == 1 && row_ratios.is_none() {
-            row_nodes.push(cells.into_iter().next().expect("single cell"));
+            if let Some(single_cell) = cells.into_iter().next() {
+                row_nodes.push(single_cell);
+            }
         } else {
             row_nodes.push(ComposeNode::HStack {
                 children: cells,
@@ -539,8 +541,10 @@ pub fn compose_grid(
         }
     }
 
-    if row_nodes.len() == 1 && height_ratios.is_none() {
-        let single = row_nodes.into_iter().next().expect("single row");
+    if row_nodes.len() == 1
+        && height_ratios.is_none()
+        && let Some(single) = row_nodes.pop()
+    {
         compose_specs(&single, opts)
     } else {
         let root = ComposeNode::VStack {

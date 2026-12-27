@@ -607,8 +607,7 @@ fn shade_grid_inner(
     });
 
     let alpha_span = 1.0 - eff_min_alpha;
-    for i in 0..n_cells {
-        let t = norm[i];
+    for (i, &t) in norm.iter().enumerate().take(n_cells) {
         if t.is_finite() {
             let lut_idx = ((t * 255.0).round() as usize).min(255);
             let [r, g, b, ca] = lut[lut_idx];

@@ -88,6 +88,7 @@ fn annular_sector_polygon(
     pts
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_annotation(
     ax: &mut AxesSpec,
     text: String,
@@ -837,11 +838,7 @@ pub fn apply_parallel_coords(
         });
 
         if cfg.show_bounds {
-            let (lbl_lo, lbl_hi) = if cfg.normalize {
-                (cmin, cmax)
-            } else {
-                (cmin, cmax)
-            };
+            let (lbl_lo, lbl_hi) = (cmin, cmax);
             push_annotation(
                 ax,
                 format_compact_value(lbl_lo),
@@ -1161,7 +1158,7 @@ pub fn apply_radar(
         } else {
             (0..n_vars).map(|j| [cos_a[j], sin_a[j]]).collect()
         };
-        let bg_alpha = (bg.a as f32).min(0.28);
+        let bg_alpha = bg.a.min(0.28);
         ax.patches.push(PatchSpec::Polygon {
             points: bg_pts,
             facecolor: bg,

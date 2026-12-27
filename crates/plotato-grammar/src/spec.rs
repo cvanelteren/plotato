@@ -111,10 +111,11 @@ pub enum Position {
 }
 
 /// Statistical smoother algorithm for `geom_smooth`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SmoothMethod {
     /// Ordinary least-squares linear regression.
+    #[default]
     Ols,
     /// Tricube-weighted local linear regression (LOESS).
     Loess {
@@ -134,12 +135,6 @@ fn default_loess_span() -> f64 {
 
 fn default_rolling_window() -> usize {
     5
-}
-
-impl Default for SmoothMethod {
-    fn default() -> Self {
-        Self::Ols
-    }
 }
 
 /// Geometric mark specification for a single grammar layer.

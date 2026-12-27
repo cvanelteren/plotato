@@ -466,7 +466,7 @@ pub fn rasterize_scene_with_threads(
                         let mut scratch = TileScratch::new();
                         loop {
                             let next = {
-                                let mut guard = work_ref.lock().unwrap();
+                                let mut guard = work_ref.lock().unwrap_or_else(|e| e.into_inner());
                                 guard.next()
                             };
                             let Some((ty, band)) = next else {

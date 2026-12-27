@@ -1311,7 +1311,7 @@ pub fn compute_geo_streamlines(
     // Estimate typical angular step in radians corresponding to ~0.35 of a mask cell.
     let base_ds_rad =
         ((0.35 * cell_size_map / full_span) * std::f64::consts::PI * 2.0).clamp(0.0025, 0.045);
-    let max_steps = (mask_w.max(mask_h) * 10).max(500).min(2400);
+    let max_steps = (mask_w.max(mask_h) * 10).clamp(500, 2400);
 
     let unit_dir_3d = |p: [f64; 3], dir_sign: f64| -> Option<([f64; 3], f64, Option<f64>)> {
         let (vt, spd, lw) = sample_vel3d(p)?;

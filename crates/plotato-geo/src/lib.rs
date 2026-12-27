@@ -1,5 +1,6 @@
 //! Pure-Rust geographic map projections, bundled world coastlines, countries, borders, rivers, lakes, GeoJSON, graticules, and 3D globe geometry.
 
+pub(crate) mod bytes;
 pub mod clip;
 pub mod coastlines;
 pub mod countries;

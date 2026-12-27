@@ -36,23 +36,19 @@ fn decode_countries(bytes: &[u8]) -> Vec<CountryRecord> {
     let mut offset = 8usize;
     let mut records = Vec::with_capacity(count);
     for _ in 0..count {
-        let iso_a3 = std::str::from_utf8(&bytes[offset..offset + 3])
-            .expect("valid ASCII iso_a3")
+        let iso_a3 = String::from_utf8_lossy(&bytes[offset..offset + 3])
             .trim()
             .to_string();
         offset += 3;
 
-        let iso_a2 = std::str::from_utf8(&bytes[offset..offset + 2])
-            .expect("valid ASCII iso_a2")
+        let iso_a2 = String::from_utf8_lossy(&bytes[offset..offset + 2])
             .trim()
             .to_string();
         offset += 2;
 
         let name_len = bytes[offset] as usize;
         offset += 1;
-        let name = std::str::from_utf8(&bytes[offset..offset + name_len])
-            .expect("valid UTF-8 country name")
-            .to_string();
+        let name = String::from_utf8_lossy(&bytes[offset..offset + name_len]).into_owned();
         offset += name_len;
 
         let ring_count = u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize;
@@ -163,13 +159,13 @@ pub fn find_country(query: &str) -> Option<&'static CountryRecord> {
         {
             return Some(rec);
         }
-    } else if trimmed.len() == 2 && trimmed.is_ascii() {
-        if let Some(rec) = countries
+    } else if trimmed.len() == 2
+        && trimmed.is_ascii()
+        && let Some(rec) = countries
             .iter()
             .find(|c| !c.iso_a2.is_empty() && c.iso_a2.eq_ignore_ascii_case(trimmed))
-        {
-            return Some(rec);
-        }
+    {
+        return Some(rec);
     }
 
     // 2. Direct case-insensitive match on canonical Natural Earth NAME.

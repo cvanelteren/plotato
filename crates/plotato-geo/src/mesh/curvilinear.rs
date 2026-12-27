@@ -197,11 +197,7 @@ pub fn quad_is_valid_projected(pts: [[f64; 2]; 4], jump_x: f64, jump_y: f64) -> 
 
     // Reject self-intersecting bowtie quads (both triangles have substantial opposite winding).
     let bowtie_tol = 1e-10 * diag2 * diag2;
-    if a1 * a2 < -bowtie_tol {
-        return false;
-    }
-
-    true
+    a1 * a2 >= -bowtie_tol
 }
 
 /// Checks if a geographic quad straddles an interrupted-projection lobe cut (Goode / HEALPix).

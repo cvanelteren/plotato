@@ -1396,8 +1396,8 @@ fn curved_geo_edge_labels_zero_overlap_and_cardinal_priority() {
     use plotato_core::GeoLabelSides;
     use plotato_geo::GeoProjection;
 
-    let cases: &[(
-        &str,
+    type GeoLabelCase<'a> = (
+        &'a str,
         GeoProjection,
         Option<(f64, f64)>,
         Option<(f64, f64)>,
@@ -1407,7 +1407,8 @@ fn curved_geo_edge_labels_zero_overlap_and_cardinal_priority() {
         f64,
         GeoLabelSides,
         GeoLabelSides,
-    )] = &[
+    );
+    let cases: &[GeoLabelCase<'_>] = &[
         (
             "robinson_global_dense",
             GeoProjection::Robinson,

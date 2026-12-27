@@ -154,7 +154,6 @@ impl PhyloTree {
         if !node_ids.iter().copied().all(is_reachable) {
             return None;
         }
-
         let path_to_root = |mut cur: usize| -> Vec<usize> {
             let mut path = Vec::new();
             loop {
@@ -167,7 +166,6 @@ impl PhyloTree {
             path.reverse();
             path
         };
-
         let mut common = path_to_root(node_ids[0]);
         for &id in &node_ids[1..] {
             let p = path_to_root(id);
@@ -427,7 +425,9 @@ impl<'a> NewickParser<'a> {
                     }
                     Some(b')') => {
                         self.pos += 1;
-                        let closed_id = open_parents.pop().unwrap();
+                        let closed_id = open_parents
+                            .pop()
+                            .ok_or_else(|| self.err("unmatched ')' in Newick tree"))?;
                         self.parse_node_suffix(closed_id, true)?;
                         finished_id = closed_id;
                     }
@@ -821,6 +821,7 @@ impl<'a> PhyloPainter<'a> {
         align: TextAlign,
         valign: TextVAlign,
     ) -> &mut AnnotationSpec {
+        let idx = self.ax.annotations.len();
         self.ax.annotations.push(AnnotationSpec {
             text,
             x,
@@ -843,9 +844,8 @@ impl<'a> PhyloPainter<'a> {
             italic: false,
             clip_on: None,
         });
-        self.ax.annotations.last_mut().unwrap()
+        &mut self.ax.annotations[idx]
     }
-
     fn support_badges(
         &mut self,
         tree: &PhyloTree,

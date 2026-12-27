@@ -931,7 +931,7 @@ mod tests {
         assert_eq!(LAMBERT_CYLINDRICAL_STD_PARALLEL_DEG, 0.0);
         assert_eq!(HOBO_DYER_STD_PARALLEL_DEG, 37.5);
         assert_eq!(EUROPP_UTM_ZONE, 32);
-        assert!(!EUROPP_UTM_SOUTHERN);
+        const { assert!(!EUROPP_UTM_SOUTHERN) };
         assert_eq!(OSGB_CENTER_LON_DEG, -2.0);
         assert_eq!(OSGB_CENTER_LAT_DEG, 49.0);
         assert_eq!(OSGB_SCALE_FACTOR, 0.999_601_271_7);

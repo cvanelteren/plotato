@@ -171,11 +171,9 @@ fn lonlat_to_fractional_rc(
         return None;
     }
     let lat_c = lat.clamp(lat_lo, lat_hi);
-
     let lon_lo = extent.lon_min.min(extent.lon_max);
     let lon_hi = extent.lon_min.max(extent.lon_max);
     let lon_w = wrap_lon_into_range(lon, lon_lo, lon_hi)?;
-
     let frac_x = (lon_w - extent.lon_min) / (extent.lon_max - extent.lon_min);
     let frac_y = (extent.lat_max - lat_c) / (extent.lat_max - extent.lat_min);
     if !frac_x.is_finite() || !frac_y.is_finite() {
@@ -190,6 +188,7 @@ fn lonlat_to_fractional_rc(
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn sample_scalar(
     src: &[f64],
     src_rows: usize,
@@ -408,18 +407,18 @@ fn within_target_domain(
             GeoProjection::NorthPolarStereo { .. }
             | GeoProjection::NorthPolarAeqd { .. }
             | GeoProjection::NorthPolarLaea { .. }
-            | GeoProjection::NorthPolarGnomonic { .. } => {
-                if lat < blat - EPS {
-                    return false;
-                }
+            | GeoProjection::NorthPolarGnomonic { .. }
+                if lat < blat - EPS =>
+            {
+                return false;
             }
             GeoProjection::SouthPolarStereo { .. }
             | GeoProjection::SouthPolarAeqd { .. }
             | GeoProjection::SouthPolarLaea { .. }
-            | GeoProjection::SouthPolarGnomonic { .. } => {
-                if lat > blat + EPS {
-                    return false;
-                }
+            | GeoProjection::SouthPolarGnomonic { .. }
+                if lat > blat + EPS =>
+            {
+                return false;
             }
             _ => {}
         }
@@ -702,13 +701,14 @@ pub fn source_raster_wgs84_bounds(
         let row = r_frac * (src_rows as f64);
         let sx = gt[0] + col * gt[1] + row * gt[2];
         let sy = gt[3] + col * gt[4] + row * gt[5];
-        if let Some((lon, lat)) = source_crs.inverse(sx, sy) {
-            if lon.is_finite() && lat.is_finite() {
-                lon_min = lon_min.min(lon);
-                lon_max = lon_max.max(lon);
-                lat_min = lat_min.min(lat);
-                lat_max = lat_max.max(lat);
-            }
+        if let Some((lon, lat)) = source_crs.inverse(sx, sy)
+            && lon.is_finite()
+            && lat.is_finite()
+        {
+            lon_min = lon_min.min(lon);
+            lon_max = lon_max.max(lon);
+            lat_min = lat_min.min(lat);
+            lat_max = lat_max.max(lat);
         }
     };
 
@@ -730,15 +730,15 @@ pub fn source_raster_wgs84_bounds(
     // (e.g. rotated/skewed EPSG:3413 or EPSG:3031) never truncate the polar cap on ordinary axes.
     if let Some(inv) = AffineInverse::from_gdal(gt, source_crs.is_geographic(), src_cols) {
         for pole_lat in [90.0_f64, -90.0_f64] {
-            if let Some((px, py)) = source_crs.forward(0.0, pole_lat) {
-                if inv.xy_to_uv(px, py, src_rows, src_cols).is_some() {
-                    lon_min = -180.0;
-                    lon_max = 180.0;
-                    if pole_lat > 0.0 {
-                        lat_max = 90.0;
-                    } else {
-                        lat_min = -90.0;
-                    }
+            if let Some((px, py)) = source_crs.forward(0.0, pole_lat)
+                && inv.xy_to_uv(px, py, src_rows, src_cols).is_some()
+            {
+                lon_min = -180.0;
+                lon_max = 180.0;
+                if pole_lat > 0.0 {
+                    lat_max = 90.0;
+                } else {
+                    lat_min = -90.0;
                 }
             }
         }
@@ -1819,8 +1819,8 @@ mod tests {
         let extent = GeoRasterExtent::new(170.0 * k, 190.0 * k, -10.0 * k, 10.0 * k);
         let src_scalar = vec![7.5_f64; 20 * 20];
         let mut src_rgba = vec![0u8; 20 * 20 * 4];
-        for px in src_rgba.chunks_exact_mut(4) {
-            px.copy_from_slice(&[10, 200, 30, 255]);
+        for px in src_rgba.as_chunks_mut::<4>().0 {
+            *px = [10, 200, 30, 255];
         }
 
         for center_lon in [0.0_f64, 180.0_f64] {

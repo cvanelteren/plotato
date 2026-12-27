@@ -102,13 +102,13 @@ fn build_sci_projections_suite() -> Figure {
     fig.axes(0)
         .stereonet_grid(&StereonetConfig::default())
         .stereonet_planes(
-            &[35.0, 145.0, 255.0],
-            &[40.0, 62.0, 48.0],
+            [35.0, 145.0, 255.0],
+            [40.0, 62.0, 48.0],
             &StereonetPlanesConfig::default(),
         )
         .stereonet_plane_poles(
-            &[35.0, 145.0, 255.0],
-            &[40.0, 62.0, 48.0],
+            [35.0, 145.0, 255.0],
+            [40.0, 62.0, 48.0],
             &StereonetPolesConfig::default(),
         )
         .stereonet_small_circle(120.0, 35.0, 20.0, &StereonetPlanesConfig::default())
@@ -120,8 +120,8 @@ fn build_sci_projections_suite() -> Figure {
         .title("Smith Chart");
     fig.axes(1)
         .smith_impedance(
-            &[15.0, 32.0, 50.0, 78.0, 130.0],
-            &[-45.0, -18.0, 0.0, 28.0, 52.0],
+            [15.0, 32.0, 50.0, 78.0, 130.0],
+            [-45.0, -18.0, 0.0, 28.0, 52.0],
             50.0,
             &SmithImpedanceConfig {
                 label: Some("S11".to_string()),
@@ -136,8 +136,8 @@ fn build_sci_projections_suite() -> Figure {
         .title("Skew-T Log-P");
     fig.axes(2)
         .skewt_sounding(
-            &[1000.0, 925.0, 850.0, 700.0, 500.0, 300.0, 200.0],
-            &[28.0, 22.0, 16.0, 5.0, -14.0, -39.0, -54.0],
+            [1000.0, 925.0, 850.0, 700.0, 500.0, 300.0, 200.0],
+            [28.0, 22.0, 16.0, 5.0, -14.0, -39.0, -54.0],
             Some(&[21.0, 17.0, 12.0, -2.0, -24.0, -48.0, -62.0]),
             &SkewTSoundingConfig::default(),
         )
@@ -165,19 +165,19 @@ fn build_sci_projections_suite() -> Figure {
         .title("Quaternary Phase");
     fig.axes(4)
         .quaternary_scatter(
-            &[0.60, 0.25, 0.15, 0.35, 0.10, 0.45],
-            &[0.20, 0.45, 0.25, 0.25, 0.15, 0.20],
-            &[0.10, 0.20, 0.45, 0.20, 0.35, 0.20],
-            &[0.10, 0.10, 0.15, 0.20, 0.40, 0.15],
+            [0.60, 0.25, 0.15, 0.35, 0.10, 0.45],
+            [0.20, 0.45, 0.25, 0.25, 0.15, 0.20],
+            [0.10, 0.20, 0.45, 0.20, 0.35, 0.20],
+            [0.10, 0.10, 0.15, 0.20, 0.40, 0.15],
             &QuaternaryScatterConfig::default(),
         )
         .expect("quaternary scatter");
     fig.axes(4)
         .quaternary_line(
-            &[0.70, 0.40, 0.15],
-            &[0.10, 0.30, 0.45],
-            &[0.10, 0.20, 0.25],
-            &[0.10, 0.10, 0.15],
+            [0.70, 0.40, 0.15],
+            [0.10, 0.30, 0.45],
+            [0.10, 0.20, 0.25],
+            [0.10, 0.10, 0.15],
             &QuaternaryLineConfig::default(),
         )
         .expect("quaternary line");
@@ -259,7 +259,7 @@ fn build_chemistry_suite() -> Figure {
     let r_mz = [55.05, 77.04, 91.05, 105.03, 120.02, 138.07, 152.08];
     let r_int = [25.0, 58.0, 96.0, 78.0, 30.0, 21.0, 85.0];
     fig.axes_by_id(ms_id)
-        .ms_mirror(&q_mz, &q_int, &r_mz, &r_int, &MsMirrorConfig::default())
+        .ms_mirror(q_mz, q_int, r_mz, r_int, &MsMirrorConfig::default())
         .expect("ms mirror");
 
     // 2: Cyclic voltammetry (top inset) + EIS Nyquist (bottom inset)
@@ -411,7 +411,7 @@ fn build_biosciences_suite() -> Figure {
     ];
     fig.axes_by_id(logo_id)
         .seqlogo(
-            &pwm,
+            pwm,
             6,
             &SeqLogoConfig {
                 alphabet: SeqAlphabet::Dna,
@@ -642,7 +642,7 @@ pub fn build_cases() -> Vec<(&'static str, Figure)> {
         .abc("A.");
     f_multi
         .axes(0)
-        .bar(&[1.0, 2.0, 3.0, 4.0], &[2.5, 4.1, 3.3, 5.2], Some("Series"))
+        .bar([1.0, 2.0, 3.0, 4.0], [2.5, 4.1, 3.3, 5.2], Some("Series"))
         .title("Bars")
         .xlabel("Category")
         .ylabel("Value");

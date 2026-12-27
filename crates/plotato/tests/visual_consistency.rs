@@ -206,7 +206,7 @@ fn rust_sci_suites_render_cpu_png_non_empty() {
         let mut sum = 0.0_f64;
         let mut sum_sq = 0.0_f64;
         let mut distinct_rgb: HashSet<[u8; 3]> = HashSet::new();
-        for px in rgba.pixels.chunks_exact(4) {
+        for px in rgba.pixels.as_chunks::<4>().0 {
             let luma =
                 0.2126 * f64::from(px[0]) + 0.7152 * f64::from(px[1]) + 0.0722 * f64::from(px[2]);
             sum += luma;

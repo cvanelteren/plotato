@@ -2,6 +2,7 @@ use super::*;
 
 /// Coordinate system and projection mode for a single [`AxesSpec`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum AxesProjection {
     Cartesian2D,
     ThreeD(Camera3D),
@@ -169,7 +170,6 @@ impl BasemapPreset {
             ))),
         }
     }
-
     /// Return the canonical lowercase preset name.
     pub fn canonical_name(self) -> &'static str {
         match self {
@@ -982,13 +982,13 @@ impl AxesSpec {
                         )));
                     }
                 }
-                ScaleKind::Asinh { linear_width } => {
-                    if !linear_width.is_finite() || *linear_width <= 0.0 {
-                        return Err(CoreError::InvalidSpec(format!(
-                            "axes {} Asinh {axis_name}scale linear_width must be finite and positive, got {linear_width}",
-                            self.id
-                        )));
-                    }
+                ScaleKind::Asinh { linear_width }
+                    if !linear_width.is_finite() || *linear_width <= 0.0 =>
+                {
+                    return Err(CoreError::InvalidSpec(format!(
+                        "axes {} Asinh {axis_name}scale linear_width must be finite and positive, got {linear_width}",
+                        self.id
+                    )));
                 }
                 _ => {}
             }

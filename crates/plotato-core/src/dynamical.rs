@@ -542,9 +542,7 @@ pub fn apply_bifurcation(
         } else if st == cur_stable {
             cur_x.push(xv);
             cur_y.push(yv);
-        } else {
-            let prev_x = *cur_x.last().unwrap();
-            let prev_y = *cur_y.last().unwrap();
+        } else if let (Some(&prev_x), Some(&prev_y)) = (cur_x.last(), cur_y.last()) {
             let mx = 0.5 * (prev_x + xv);
             let my = 0.5 * (prev_y + yv);
 
@@ -750,7 +748,8 @@ pub fn apply_trajectory(
     let yscale = ax.config.yscale.clone();
 
     // Split on NaN / non-finite points into contiguous finite segments.
-    let mut segments: Vec<(Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>)> = Vec::new();
+    type FiniteSegment = (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>);
+    let mut segments: Vec<FiniteSegment> = Vec::new();
     let mut cur_x = Vec::new();
     let mut cur_y = Vec::new();
     let mut cur_tx = Vec::new();

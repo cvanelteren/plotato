@@ -410,7 +410,6 @@ impl FigureHandle {
             }
             None => None,
         };
-
         let ax = self.axes_mut(axes_id)?;
         let n_series = ax.series.len();
         let ser = ax.series.get_mut(series_idx).ok_or_else(|| {
@@ -418,7 +417,6 @@ impl FigureHandle {
                 "series_idx {series_idx} out of range for axes {axes_id} (has {n_series} series)"
             ))
         })?;
-
         match ser {
             SeriesSpec::Line { x: sx, y: sy, .. } | SeriesSpec::Stem { x: sx, y: sy, .. } => {
                 if z_data.is_some() {
@@ -1443,6 +1441,7 @@ impl FigureHandle {
         Ok(changed)
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn set_scatter_facecolors(
         &mut self,
         axes_id: usize,
@@ -1548,7 +1547,8 @@ impl FigureHandle {
             return Ok(None);
         }
 
-        let mut groups: Vec<((u8, u8, u8, u8), Color, Vec<usize>)> = Vec::new();
+        type ColorGroup = ((u8, u8, u8, u8), Color, Vec<usize>);
+        let mut groups: Vec<ColorGroup> = Vec::new();
         let mut group_pos: HashMap<(u8, u8, u8, u8), usize> = HashMap::new();
         for (i, &tup) in rgba.iter().enumerate() {
             let k = quantize(tup.0, tup.1, tup.2, tup.3);
@@ -2200,7 +2200,7 @@ fn strip_series_meta(ser: &SeriesSpec) -> SeriesSpec {
             alpha: *alpha,
             label: label.clone(),
             zorder: *zorder,
-            source_crs: source_crs.clone(),
+            source_crs: *source_crs,
             affine: *affine,
         },
         SeriesSpec::QuadMesh {

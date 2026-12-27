@@ -327,7 +327,7 @@ pub fn apply_raincloud(
                     };
                     pts.push(make_pt(gx, c_base + h));
                 }
-                pts.push(make_pt(*grid.last().unwrap(), c_base));
+                pts.push(make_pt(grid.last().copied().unwrap_or(grid[0]), c_base));
                 ax.patches.push(PatchSpec::Polygon {
                     points: pts,
                     facecolor: color,

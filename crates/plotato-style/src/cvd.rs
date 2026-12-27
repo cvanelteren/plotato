@@ -508,12 +508,12 @@ pub fn try_simulate_cvd_rgb_f64(
 /// `severity <= 0.0`, and leaves malformed buffers whose length is not a multiple of 4
 /// completely untouched. For strict error reporting, prefer [`try_simulate_cvd_rgba_buffer`].
 pub fn simulate_cvd_rgba_buffer(rgba: &mut [u8], cvd: CvdType, severity: f64) {
-    if !severity.is_finite() || severity <= 0.0 || rgba.len() % 4 != 0 {
+    if !severity.is_finite() || severity <= 0.0 || !rgba.len().is_multiple_of(4) {
         return;
     }
     let m = cvd_linear_matrix(cvd, severity);
     let lut = srgb_u8_lut();
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         if px[3] == 0 {
             continue;
         }
@@ -532,7 +532,7 @@ pub fn try_simulate_cvd_rgba_buffer(
     severity: f64,
 ) -> Result<(), String> {
     let s = validate_severity(severity)?;
-    if rgba.len() % 4 != 0 {
+    if !rgba.len().is_multiple_of(4) {
         return Err(format!(
             "RGBA buffer length ({}) must be a multiple of 4",
             rgba.len()

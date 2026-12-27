@@ -13,27 +13,54 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 #[inline]
+fn read_array<const N: usize>(buf: &[u8], off: usize, what: &str) -> Result<[u8; N], String> {
+    let end = off
+        .checked_add(N)
+        .ok_or_else(|| format!("Shapefile offset overflow reading {what}"))?;
+    buf.get(off..end)
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| format!("truncated {what}"))
+}
+
+#[inline]
+fn read_u16_le(buf: &[u8], off: usize) -> Result<u16, String> {
+    Ok(u16::from_le_bytes(read_array::<2>(
+        buf,
+        off,
+        "Shapefile little-endian u16",
+    )?))
+}
+
+#[inline]
+fn read_u32_le(buf: &[u8], off: usize) -> Result<u32, String> {
+    Ok(u32::from_le_bytes(read_array::<4>(
+        buf,
+        off,
+        "Shapefile little-endian u32",
+    )?))
+}
+
+#[inline]
 fn read_i32_be(buf: &[u8], off: usize) -> Result<i32, String> {
-    if off.checked_add(4).is_none_or(|end| end > buf.len()) {
-        return Err("truncated Shapefile big-endian i32".to_string());
-    }
-    Ok(i32::from_be_bytes(buf[off..off + 4].try_into().unwrap()))
+    Ok(i32::from_be_bytes(read_array::<4>(
+        buf,
+        off,
+        "Shapefile big-endian i32",
+    )?))
 }
 
 #[inline]
 fn read_i32_le(buf: &[u8], off: usize) -> Result<i32, String> {
-    if off.checked_add(4).is_none_or(|end| end > buf.len()) {
-        return Err("truncated Shapefile little-endian i32".to_string());
-    }
-    Ok(i32::from_le_bytes(buf[off..off + 4].try_into().unwrap()))
+    Ok(i32::from_le_bytes(read_array::<4>(
+        buf,
+        off,
+        "Shapefile little-endian i32",
+    )?))
 }
 
 #[inline]
 fn read_f64_le(buf: &[u8], off: usize) -> Result<f64, String> {
-    if off.checked_add(8).is_none_or(|end| end > buf.len()) {
-        return Err("truncated Shapefile little-endian f64".to_string());
-    }
-    let val = f64::from_le_bytes(buf[off..off + 8].try_into().unwrap());
+    let val = f64::from_le_bytes(read_array::<8>(buf, off, "Shapefile little-endian f64")?);
     if !val.is_finite() {
         return Err("Shapefile coordinate must be finite".to_string());
     }
@@ -238,10 +265,12 @@ fn build_polygon_geojson(parts: Vec<Vec<(f64, f64)>>) -> Value {
         polygons.push(Value::Array(poly_rings));
     }
 
-    if polygons.len() == 1 {
+    if polygons.len() == 1
+        && let Some(coords) = polygons.pop()
+    {
         json!({
             "type": "Polygon",
-            "coordinates": polygons.pop().unwrap()
+            "coordinates": coords
         })
     } else {
         json!({
@@ -331,9 +360,9 @@ fn parse_dbf_records(dbf: &[u8]) -> Result<Vec<Option<Map<String, Value>>>, Stri
     if dbf.len() < 32 {
         return Err("truncated dBase (.dbf) header".to_string());
     }
-    let num_records = u32::from_le_bytes(dbf[4..8].try_into().unwrap()) as usize;
-    let header_len = u16::from_le_bytes(dbf[8..10].try_into().unwrap()) as usize;
-    let record_len = u16::from_le_bytes(dbf[10..12].try_into().unwrap()) as usize;
+    let num_records = read_u32_le(dbf, 4)? as usize;
+    let header_len = read_u16_le(dbf, 8)? as usize;
+    let record_len = read_u16_le(dbf, 10)? as usize;
     if header_len < 32 || header_len > dbf.len() {
         return Err(format!(
             "invalid dBase (.dbf) header length {header_len} (file len {})",
@@ -444,17 +473,21 @@ fn parse_dbf_records(dbf: &[u8]) -> Result<Vec<Option<Map<String, Value>>>, Stri
                         Value::String(t.to_string())
                     }
                 }
-                b'I' if raw.len() == 4 => {
-                    json!(i32::from_le_bytes(raw.try_into().unwrap()))
-                }
-                b'O' | b'B' if raw.len() == 8 => {
-                    let fv = f64::from_le_bytes(raw.try_into().unwrap());
-                    if fv.is_finite() {
-                        json!(fv)
-                    } else {
-                        Value::Null
+                b'I' => match <[u8; 4]>::try_from(raw) {
+                    Ok(arr) => json!(i32::from_le_bytes(arr)),
+                    Err(_) => Value::Null,
+                },
+                b'O' | b'B' => match <[u8; 8]>::try_from(raw) {
+                    Ok(arr) => {
+                        let fv = f64::from_le_bytes(arr);
+                        if fv.is_finite() {
+                            json!(fv)
+                        } else {
+                            Value::Null
+                        }
                     }
-                }
+                    Err(_) => Value::Null,
+                },
                 _ => Value::String(
                     String::from_utf8_lossy(raw)
                         .trim_matches([' ', '\0'])
@@ -500,7 +533,14 @@ pub fn read_shapefile_bytes(
             "unsupported ESRI Shapefile version {version} (expected 1000)"
         ));
     }
-    let end_offset = ((file_len_words as usize).saturating_mul(2)).min(shp.len());
+    let expected_bytes = (file_len_words as usize).saturating_mul(2);
+    if expected_bytes > shp.len() {
+        return Err(format!(
+            "truncated Shapefile: header declares {expected_bytes} bytes, got {}",
+            shp.len()
+        ));
+    }
+    let end_offset = expected_bytes;
 
     let dbf_rows = match dbf {
         Some(bytes) => Some(parse_dbf_records(bytes)?),
@@ -833,5 +873,23 @@ mod tests {
             .unwrap();
         assert!((ucoords[0].as_f64().unwrap() - 2.294481).abs() < 1e-6);
         assert!((ucoords[1].as_f64().unwrap() - 48.858370).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rejects_truncated_or_corrupt_shapefile_and_dbf_without_panic() {
+        let valid_shp = build_shp(1, &[rec_point(10.0, 20.0)]);
+        for cut in [0, 4, 24, 99, 104, 112, valid_shp.len() - 1] {
+            assert!(
+                read_shapefile_bytes(&valid_shp[..cut], None, None).is_err(),
+                "expected Err on Shapefile truncated to {cut} bytes"
+            );
+        }
+        // Truncated .dbf paired with valid .shp must return Err cleanly.
+        assert!(read_shapefile_bytes(&valid_shp, Some(&[0u8; 10]), None).is_err());
+        let mut bad_dbf = vec![0u8; 36];
+        bad_dbf[4..8].copy_from_slice(&1_u32.to_le_bytes());
+        bad_dbf[8..10].copy_from_slice(&32_u16.to_le_bytes());
+        bad_dbf[10..12].copy_from_slice(&16_u16.to_le_bytes());
+        assert!(read_shapefile_bytes(&valid_shp, Some(&bad_dbf), None).is_err());
     }
 }

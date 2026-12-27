@@ -133,7 +133,7 @@ fn split_at_cut_meridian(lons: &[f64], lats: &[f64], center_lon: f64) -> Vec<Vec
     let mut unwrapped = Vec::with_capacity(m);
     unwrapped.push(shifted[0]);
     for &(lon, lat) in &shifted[1..] {
-        let prev = unwrapped.last().unwrap().0;
+        let prev = unwrapped.last().map_or(lon, |p| p.0);
         let mut u = lon;
         while u - prev > 180.0 {
             u -= 360.0;
@@ -388,6 +388,9 @@ pub fn project_spherical_cell(
     }
 }
 
+/// CSR cell polygon representation `(cell_lons, cell_lats, cell_offsets, cell_values)`.
+pub type TriMeshCells = (Vec<f64>, Vec<f64>, Vec<usize>, Vec<f64>);
+
 /// Convert a triangular spherical mesh `(lons, lats, triangles, values)` (e.g. ICON atmosphere/ocean
 /// icosahedral grids) into flat CSR cell polygons `(cell_lons, cell_lats, cell_offsets, cell_values)`.
 ///
@@ -398,7 +401,7 @@ pub fn tri_mesh_to_cells(
     lats: &[f64],
     triangles: &[[u32; 3]],
     values: &[f64],
-) -> Option<(Vec<f64>, Vec<f64>, Vec<usize>, Vec<f64>)> {
+) -> Option<TriMeshCells> {
     let n_verts = lons.len();
     if n_verts != lats.len() || triangles.is_empty() {
         return None;

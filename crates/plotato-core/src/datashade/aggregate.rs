@@ -318,7 +318,7 @@ pub fn aggregate_points(
                 .collect()
         }
         DatashadeAgg::Sum => {
-            let vals = vals_opt.expect("validated values for Sum");
+            let vals = vals_opt.ok_or_else(|| CoreError::InvalidSpec("Sum needs values".into()))?;
             let mut sums = vec![0.0_f64; n_cells];
             for ((&xi, &yi), &vi) in x.iter().zip(y.iter()).zip(vals.iter()) {
                 if vi.is_finite()
@@ -337,7 +337,8 @@ pub fn aggregate_points(
             sums
         }
         DatashadeAgg::Mean => {
-            let vals = vals_opt.expect("validated values for Mean");
+            let vals =
+                vals_opt.ok_or_else(|| CoreError::InvalidSpec("Mean needs values".into()))?;
             let mut mean = vec![0.0_f64; n_cells];
             for ((&xi, &yi), &vi) in x.iter().zip(y.iter()).zip(vals.iter()) {
                 if vi.is_finite()
@@ -357,7 +358,7 @@ pub fn aggregate_points(
             mean
         }
         DatashadeAgg::Min => {
-            let vals = vals_opt.expect("validated values for Min");
+            let vals = vals_opt.ok_or_else(|| CoreError::InvalidSpec("Min needs values".into()))?;
             let mut mins = vec![f64::INFINITY; n_cells];
             for ((&xi, &yi), &vi) in x.iter().zip(y.iter()).zip(vals.iter()) {
                 if vi.is_finite()
@@ -378,7 +379,7 @@ pub fn aggregate_points(
             mins
         }
         DatashadeAgg::Max => {
-            let vals = vals_opt.expect("validated values for Max");
+            let vals = vals_opt.ok_or_else(|| CoreError::InvalidSpec("Max needs values".into()))?;
             let mut maxs = vec![f64::NEG_INFINITY; n_cells];
             for ((&xi, &yi), &vi) in x.iter().zip(y.iter()).zip(vals.iter()) {
                 if vi.is_finite()
@@ -399,7 +400,7 @@ pub fn aggregate_points(
             maxs
         }
         DatashadeAgg::Std => {
-            let vals = vals_opt.expect("validated values for Std");
+            let vals = vals_opt.ok_or_else(|| CoreError::InvalidSpec("Std needs values".into()))?;
             // Welford online variance algorithm (numerically stable for 1e9 + tiny).
             let mut mean = vec![0.0_f64; n_cells];
             let mut m2 = vec![0.0_f64; n_cells];
@@ -443,9 +444,8 @@ pub fn aggregate_points(
 }
 
 /// Liang-Barsky parametric segment clipping against `[xmin, xmax] × [ymin, ymax]`.
-///
-/// Returns `Some((cx0, cy0, cx1, cy1, t0, t1))` when the segment intersects the box.
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn liang_barsky_clip(
     x0: f64,
     y0: f64,

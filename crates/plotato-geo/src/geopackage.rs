@@ -80,6 +80,8 @@ struct SqliteReader<'a> {
     text_encoding: u32,
 }
 
+use crate::bytes::{read_f64_be, read_i32_be, read_i32_le, read_i64_be, read_u32_be};
+
 impl<'a> SqliteReader<'a> {
     fn open(data: &'a [u8]) -> Result<Self, String> {
         if data.len() < 100 {
@@ -164,8 +166,7 @@ impl<'a> SqliteReader<'a> {
                         "truncated SQLite3 interior page header on page {page_no}"
                     ));
                 }
-                let right_child =
-                    u32::from_be_bytes(page[hdr_off + 8..hdr_off + 12].try_into().unwrap());
+                let right_child = read_u32_be(page, hdr_off + 8, "SQLite3 interior right child")?;
                 let ptr_base = hdr_off + 12;
                 let ptr_end = ptr_base
                     .checked_add(cell_count.checked_mul(2).ok_or("cell pointer overflow")?)
@@ -184,8 +185,7 @@ impl<'a> SqliteReader<'a> {
                             "invalid SQLite3 interior cell offset {cell_off} on page {page_no}"
                         ));
                     }
-                    let left_child =
-                        u32::from_be_bytes(page[cell_off..cell_off + 4].try_into().unwrap());
+                    let left_child = read_u32_be(page, cell_off, "SQLite3 interior left child")?;
                     self.scan_table_page(left_child, visited, out)?;
                 }
                 self.scan_table_page(right_child, visited, out)?;
@@ -243,11 +243,8 @@ impl<'a> SqliteReader<'a> {
                         }
                         let mut full = Vec::with_capacity(p_len);
                         full.extend_from_slice(&page[pos2..pos2 + local_len]);
-                        let mut ov_page = u32::from_be_bytes(
-                            page[pos2 + local_len..pos2 + local_len + 4]
-                                .try_into()
-                                .unwrap(),
-                        );
+                        let mut ov_page =
+                            read_u32_be(page, pos2 + local_len, "SQLite3 overflow page number")?;
                         let mut steps = 0usize;
                         while full.len() < p_len {
                             if ov_page == 0 {
@@ -258,7 +255,7 @@ impl<'a> SqliteReader<'a> {
                                 return Err("cycle detected in SQLite3 overflow chain".to_string());
                             }
                             let ov = self.page(ov_page)?;
-                            let next_ov = u32::from_be_bytes(ov[0..4].try_into().unwrap());
+                            let next_ov = read_u32_be(ov, 0, "SQLite3 next overflow page")?;
                             let take = (p_len - full.len()).min(u - 4);
                             full.extend_from_slice(&ov[4..4 + take]);
                             ov_page = next_ov;
@@ -366,10 +363,7 @@ fn decode_record(payload: &[u8], text_encoding: u32) -> Result<Vec<SqliteValue>,
                 SqliteValue::Int((raw >> 8) as i64)
             }
             4 => {
-                if pos + 4 > payload.len() {
-                    return Err("truncated SQLite3 i32 value".to_string());
-                }
-                let v = i32::from_be_bytes(payload[pos..pos + 4].try_into().unwrap()) as i64;
+                let v = read_i32_be(payload, pos, "SQLite3 i32 value")? as i64;
                 pos += 4;
                 SqliteValue::Int(v)
             }
@@ -384,18 +378,12 @@ fn decode_record(payload: &[u8], text_encoding: u32) -> Result<Vec<SqliteValue>,
                 SqliteValue::Int(v)
             }
             6 => {
-                if pos + 8 > payload.len() {
-                    return Err("truncated SQLite3 i64 value".to_string());
-                }
-                let v = i64::from_be_bytes(payload[pos..pos + 8].try_into().unwrap());
+                let v = read_i64_be(payload, pos, "SQLite3 i64 value")?;
                 pos += 8;
                 SqliteValue::Int(v)
             }
             7 => {
-                if pos + 8 > payload.len() {
-                    return Err("truncated SQLite3 f64 value".to_string());
-                }
-                let v = f64::from_be_bytes(payload[pos..pos + 8].try_into().unwrap());
+                let v = read_f64_be(payload, pos, "SQLite3 f64 value")?;
                 pos += 8;
                 SqliteValue::Float(v)
             }
@@ -658,9 +646,9 @@ fn decode_gpkg_geometry(blob: &[u8]) -> Result<(i32, Value), String> {
     let is_empty = (flags & 0x10) != 0;
 
     let srid = if little_endian {
-        i32::from_le_bytes(blob[4..8].try_into().unwrap())
+        read_i32_le(blob, 4, "GeoPackage Binary SRID")?
     } else {
-        i32::from_be_bytes(blob[4..8].try_into().unwrap())
+        read_i32_be(blob, 4, "GeoPackage Binary SRID")?
     };
 
     let env_bytes = match envelope_code {
@@ -1123,5 +1111,13 @@ mod tests {
         assert!(list_geopackage_layers(b"not sqlite").is_err());
         let gpkg = sample_gpkg_bytes();
         assert!(read_geopackage_bytes(&gpkg, Some("nonexistent_layer")).is_err());
+        // Truncated valid SQLite3/GeoPackage payloads must return Err, never panic.
+        for cut in [0, 16, 64, 100, 128, 512, gpkg.len() / 2] {
+            let truncated = &gpkg[..cut.min(gpkg.len())];
+            assert!(read_geopackage_bytes(truncated, None).is_err());
+        }
+        let mut corrupt = gpkg.clone();
+        corrupt[100] = 0xFF; // invalid B-tree page type
+        assert!(read_geopackage_bytes(&corrupt, None).is_err());
     }
 }

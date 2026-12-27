@@ -7,18 +7,35 @@ use std::sync::OnceLock;
 
 static NE_110M_LAND_BYTES: &[u8] = include_bytes!("../data/ne_110m_land.bin");
 
+fn read_u32_le_checked(bytes: &[u8], offset: usize) -> Option<u32> {
+    let chunk: [u8; 4] = bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?;
+    Some(u32::from_le_bytes(chunk))
+}
+
+fn read_i16_le_checked(bytes: &[u8], offset: usize) -> Option<i16> {
+    let chunk: [u8; 2] = bytes.get(offset..offset.checked_add(2)?)?.try_into().ok()?;
+    Some(i16::from_le_bytes(chunk))
+}
+
 pub(crate) fn decode_polygons(bytes: &[u8]) -> &'static [&'static [(f64, f64)]] {
-    assert!(bytes.len() >= 4, "invalid packed geo polygon buffer");
-    let count = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
+    let Some(count) = read_u32_le_checked(bytes, 0).map(|c| c as usize) else {
+        return &[];
+    };
     let mut offset = 4usize;
     let mut slices: Vec<&'static [(f64, f64)]> = Vec::with_capacity(count);
     for _ in 0..count {
-        let n_pts = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+        let Some(n_pts) = read_u32_le_checked(bytes, offset).map(|n| n as usize) else {
+            break;
+        };
         offset += 4;
         let mut pts: Vec<(f64, f64)> = Vec::with_capacity(n_pts);
         for _ in 0..n_pts {
-            let ilon = i16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap());
-            let ilat = i16::from_le_bytes(bytes[offset + 2..offset + 4].try_into().unwrap());
+            let (Some(ilon), Some(ilat)) = (
+                read_i16_le_checked(bytes, offset),
+                read_i16_le_checked(bytes, offset + 2),
+            ) else {
+                break;
+            };
             offset += 4;
             pts.push((ilon as f64 / 100.0, ilat as f64 / 100.0));
         }

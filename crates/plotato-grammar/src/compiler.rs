@@ -88,11 +88,9 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
             "grammar specification requires at least one geom layer".to_string(),
         ));
     }
-
     let theme = resolve_theme(spec.theme.name.as_deref())?;
     let scales = resolve_global_scales(table, spec, &theme)?;
     let facet_layout = resolve_facets(table, &spec.facet)?;
-
     let mut fig = FigureSpec::subplots(facet_layout.nrows, facet_layout.ncols);
     fig.theme = theme.clone();
     fig.grid.inner_pad_pt = theme.inner_pad_em * theme.font_size;
@@ -103,7 +101,6 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
     fig.grid.span_y = facet_layout.share_y != ShareMode::None;
     fig.grid.top_labels = facet_layout.top_labels;
     fig.grid.right_labels = facet_layout.right_labels;
-
     if let Some(ref_w) = spec.theme.ref_width_in {
         if !ref_w.is_finite() || ref_w <= 0.0 {
             return Err(GrammarError::InvalidSpec(format!(
@@ -1423,12 +1420,14 @@ fn compile_layer(
             color,
             edgecolor,
         } => {
-            let val_name = aes.x.as_deref().or(aes.y.as_deref()).ok_or_else(|| {
-                GrammarError::MissingAesthetic {
-                    aes: "x",
-                    geom: "hist",
-                }
-            })?;
+            let val_name =
+                aes.x
+                    .as_deref()
+                    .or(aes.y.as_deref())
+                    .ok_or(GrammarError::MissingAesthetic {
+                        aes: "x",
+                        geom: "hist",
+                    })?;
             let val_col = table.require_column(val_name)?;
             let global_range = val_col.finite_bounds();
             let fixed_color = parse_opt_color(color.as_deref(), theme);
@@ -1596,7 +1595,7 @@ fn compile_layer(
                     }
                     let groups: Vec<BoxGroupData> = cats
                         .iter()
-                        .zip(buckets.into_iter())
+                        .zip(buckets)
                         .map(|(label, values)| BoxGroupData {
                             label: Some(label.clone()),
                             values,
@@ -1741,7 +1740,7 @@ fn compile_layer(
                     }
                     let groups: Vec<ViolinGroupData> = cats
                         .iter()
-                        .zip(buckets.into_iter())
+                        .zip(buckets)
                         .map(|(label, values)| ViolinGroupData {
                             label: Some(label.clone()),
                             values,
@@ -2099,8 +2098,8 @@ fn partition_color_shape_groups(
         }]);
     }
 
-    let mut order: Vec<(Option<String>, Option<String>, Option<String>)> = Vec::new();
-    let mut map: HashMap<(Option<String>, Option<String>, Option<String>), usize> = HashMap::new();
+    let mut order = Vec::new();
+    let mut map: HashMap<_, usize> = HashMap::new();
     let mut parts: Vec<GroupPartition> = Vec::new();
 
     for &r in row_indices {
@@ -2146,11 +2145,12 @@ fn partition_color_shape_groups(
     Ok(parts)
 }
 
+type ColorGroupRows = (Option<String>, Vec<usize>);
 fn partition_color_groups(
     table: &Table,
     row_indices: &[usize],
     color_mode: &ColorMode,
-) -> Result<Vec<(Option<String>, Vec<usize>)>, GrammarError> {
+) -> Result<Vec<ColorGroupRows>, GrammarError> {
     let ColorMode::Categorical { col, levels, .. } = color_mode else {
         return Ok(vec![(None, row_indices.to_vec())]);
     };
@@ -2169,7 +2169,7 @@ fn partition_color_groups(
         }
     }
     let mut out = Vec::with_capacity(levels.len());
-    for (lvl, rows) in levels.iter().zip(buckets.into_iter()) {
+    for (lvl, rows) in levels.iter().zip(buckets) {
         if !rows.is_empty() {
             out.push((Some(lvl.clone()), rows));
         }

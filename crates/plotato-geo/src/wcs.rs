@@ -511,13 +511,13 @@ impl CelestialFrame {
 
 /// Hipparcos / IAU / Astropy standard ICRS → Galactic 3×3 orthogonal rotation matrix.
 const R_ICRS_TO_GAL: [[f64; 3]; 3] = [
+    [-0.0548755604162154, -0.873437090234885, -0.4838350155487132],
     [
-        -0.0548755604162154,
-        -0.8734370902348850,
-        -0.4838350155487132,
+        0.4941094278755837,
+        -0.4448296299600112,
+        0.746_982_244_497_219,
     ],
-    [0.4941094278755837, -0.4448296299600112, 0.7469822444972189],
-    [-0.8676661490190047, -0.1980763734312015, 0.4559837761750669],
+    [-0.8676661490190047, -0.1980763734312015, 0.455983776175067],
 ];
 
 /// Mean obliquity of the ecliptic at J2000.0 (degrees, IAU 2006 / Astropy).
@@ -1273,7 +1273,7 @@ fn choose_astro_step_deg(span_deg: f64, is_ra: bool, target: usize) -> f64 {
             return s;
         }
     }
-    *table.last().unwrap()
+    table.last().copied().unwrap_or(45.0)
 }
 
 /// Compute curved celestial gridlines and spine-intersected ticks for the primary WCS frame.

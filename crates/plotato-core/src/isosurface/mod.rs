@@ -376,16 +376,21 @@ pub fn extract_isosurface_mesh_with_threads(
                     cur += len;
                 }
             }
-            std::thread::scope(|scope| {
+            let slabs_res: Result<Vec<_>, CoreError> = std::thread::scope(|scope| {
                 let handles: Vec<_> = ranges
                     .into_iter()
                     .map(|(z0, z1)| scope.spawn(move || extract_slab(grid, level, z0, z1)))
                     .collect();
                 handles
                     .into_iter()
-                    .map(|h| h.join().expect("isosurface slab worker panicked"))
+                    .map(|h| {
+                        h.join().map_err(|_| {
+                            CoreError::InvalidSpec("isosurface slab worker panicked".to_string())
+                        })
+                    })
                     .collect()
-            })
+            });
+            slabs_res?
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -393,8 +398,10 @@ pub fn extract_isosurface_mesh_with_threads(
         }
     };
 
-    if slabs.len() == 1 {
-        let mut s = slabs.into_iter().next().unwrap();
+    let mut slabs = slabs;
+    if slabs.len() == 1
+        && let Some(mut s) = slabs.pop()
+    {
         fill_degenerate_normals(&s.positions, &mut s.normals, &s.indices);
         return Ok(IsosurfaceMesh {
             positions: s.positions,

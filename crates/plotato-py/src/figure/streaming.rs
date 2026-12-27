@@ -345,6 +345,7 @@ impl FigureHandle {
             .ok_or_else(|| PyValueError::new_err(format!("unknown stream id {stream_id}")))
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn stream_window_bounds(
         &mut self,
         stream_id: u64,
@@ -395,10 +396,9 @@ impl FigureHandle {
         }
         self.ensure_stream_layout(target_points)?;
         let spec = &self.spec;
-        let layout = self
-            .cached_stream_layout
-            .as_ref()
-            .expect("cached_stream_layout populated");
+        let layout = self.cached_stream_layout.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("cached stream layout was not populated after sync")
+        })?;
         let img = py
             .detach(|| {
                 plotato_render_wgpu::render_rgba_cpu_with_layout(spec, layout, eff_dpi)
@@ -423,10 +423,9 @@ impl FigureHandle {
         }
         self.ensure_stream_layout(target_points)?;
         let spec = &self.spec;
-        let layout = self
-            .cached_stream_layout
-            .as_ref()
-            .expect("cached_stream_layout populated");
+        let layout = self.cached_stream_layout.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("cached stream layout was not populated after sync")
+        })?;
         let bytes = py
             .detach(|| {
                 plotato_render_wgpu::render_png_cpu_with_layout(spec, layout, eff_dpi)
@@ -444,10 +443,9 @@ impl FigureHandle {
     ) -> PyResult<String> {
         self.ensure_stream_layout(target_points)?;
         let spec = &self.spec;
-        let layout = self
-            .cached_stream_layout
-            .as_ref()
-            .expect("cached_stream_layout populated");
+        let layout = self.cached_stream_layout.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("cached stream layout was not populated after sync")
+        })?;
         py.detach(|| {
             plotato_export_svg::render_svg_with_layout(spec, layout).map_err(|e| e.to_string())
         })
