@@ -220,7 +220,7 @@ def bump_versions(
         "Cargo.toml [workspace.package].version",
     )
     cargo_text, dep_count = re.subn(
-        r'^([A-Za-z0-9_-]+\s*=\s*\{\s*version\s*=\s*")[^"]+("\s*,\s*path\s*=\s*"crates/[^"]+"\s*\})',
+        r'^([A-Za-z0-9_-]+\s*=\s*\{\s*version\s*=\s*")[^"]+("\s*,\s*path\s*=\s*"crates/[^"]+"[^}]*\})',
         rf"\g<1>{ver}\g<2>",
         cargo_text,
         flags=re.MULTILINE,

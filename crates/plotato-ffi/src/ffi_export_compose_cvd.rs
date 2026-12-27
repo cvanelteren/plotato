@@ -30,6 +30,7 @@ pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64)
             return Err(format!("invalid dpi: {dpi}"));
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        #[cfg(feature = "wgpu")]
         let png = match plotato_render_wgpu::render_png(&fig.spec, effective_dpi) {
             Ok(bytes) => bytes,
             Err(
@@ -39,6 +40,9 @@ pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64)
                 .map_err(|e| e.to_string())?,
             Err(e) => return Err(e.to_string()),
         };
+        #[cfg(not(feature = "wgpu"))]
+        let png = plotato_render_wgpu::render_png_cpu(&fig.spec, effective_dpi)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(png))
     })
 }

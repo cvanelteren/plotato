@@ -3,6 +3,8 @@
 use super::FigureHandle;
 use super::helpers::prelude::*;
 use super::helpers::*;
+#[cfg(feature = "wgpu")]
+use plotato_core::RenderOptions;
 
 impl FigureHandle {
     pub(super) fn impl_to_svg_with_backend(
@@ -60,6 +62,7 @@ impl FigureHandle {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
         let spec = &self.spec;
+        #[cfg(feature = "wgpu")]
         let (opts, allow_cpu_fallback) = match backend {
             None => (RenderOptions::quality(eff_dpi), true),
             Some(b) => match parse_backend_kind(b)? {
@@ -91,6 +94,7 @@ impl FigureHandle {
                 }
             },
         };
+        #[cfg(feature = "wgpu")]
         let bytes = py
             .detach(|| {
                 if allow_cpu_fallback {
@@ -102,6 +106,38 @@ impl FigureHandle {
                 }
             })
             .map_err(PyRuntimeError::new_err)?;
+        #[cfg(not(feature = "wgpu"))]
+        let bytes = match backend {
+            None => py
+                .detach(|| {
+                    plotato_render_wgpu::render_png_cpu(spec, eff_dpi).map_err(|e| e.to_string())
+                })
+                .map_err(PyRuntimeError::new_err)?,
+            Some(b) => match parse_backend_kind(b)? {
+                BackendKind::Typst => py
+                    .detach(|| {
+                        plotato_export_typst::compile_typst_png(spec, eff_dpi)
+                            .map_err(|e| e.to_string())
+                    })
+                    .map_err(PyRuntimeError::new_err)?,
+                BackendKind::Cpu | BackendKind::Auto => py
+                    .detach(|| {
+                        plotato_render_wgpu::render_png_cpu(spec, eff_dpi)
+                            .map_err(|e| e.to_string())
+                    })
+                    .map_err(PyRuntimeError::new_err)?,
+                BackendKind::WgpuFast | BackendKind::WgpuQuality => {
+                    return Err(PyRuntimeError::new_err(format!(
+                        "backend '{b}' requires the `wgpu` feature; rebuild with `wgpu` enabled or use backend='cpu'"
+                    )));
+                }
+                other => {
+                    return Err(PyValueError::new_err(format!(
+                        "backend '{b}' ({other:?}) does not produce raster PNG bytes"
+                    )));
+                }
+            },
+        };
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
@@ -117,34 +153,60 @@ impl FigureHandle {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
         let spec = &self.spec;
-        let (use_cpu, allow_cpu_fallback) = match backend {
-            None => (false, true),
-            Some(b) => match parse_backend_kind(b)? {
-                BackendKind::Cpu => (true, true),
-                BackendKind::Auto => (false, true),
-                BackendKind::WgpuFast | BackendKind::WgpuQuality => (false, false),
-                _ => (false, true),
-            },
+        #[cfg(feature = "wgpu")]
+        let img = {
+            let (use_cpu, allow_cpu_fallback) = match backend {
+                None => (false, true),
+                Some(b) => match parse_backend_kind(b)? {
+                    BackendKind::Cpu => (true, true),
+                    BackendKind::Auto => (false, true),
+                    BackendKind::WgpuFast | BackendKind::WgpuQuality => (false, false),
+                    _ => (false, true),
+                },
+            };
+            if use_cpu {
+                py.detach(|| {
+                    plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi).map_err(|e| e.to_string())
+                })
+                .map_err(PyRuntimeError::new_err)?
+            } else {
+                let opts = if fast.unwrap_or(true) {
+                    RenderOptions::fast(eff_dpi)
+                } else {
+                    RenderOptions::quality(eff_dpi)
+                };
+                py.detach(|| {
+                    if allow_cpu_fallback {
+                        plotato_render_wgpu::render_rgba_auto_with_options(spec, &opts)
+                            .map_err(|e| e.to_string())
+                    } else {
+                        plotato_render_wgpu::render_rgba_with_options(spec, &opts)
+                            .map_err(|e| e.to_string())
+                    }
+                })
+                .map_err(PyRuntimeError::new_err)?
+            }
         };
-        let img = if use_cpu {
+        #[cfg(not(feature = "wgpu"))]
+        let img = {
+            let _ = fast;
+            if let Some(b) = backend {
+                match parse_backend_kind(b)? {
+                    BackendKind::Cpu | BackendKind::Auto => {}
+                    BackendKind::WgpuFast | BackendKind::WgpuQuality => {
+                        return Err(PyRuntimeError::new_err(format!(
+                            "backend '{b}' requires the `wgpu` feature; rebuild with `wgpu` enabled or use backend='cpu'"
+                        )));
+                    }
+                    other => {
+                        return Err(PyValueError::new_err(format!(
+                            "backend '{b}' ({other:?}) does not produce raster RGBA pixels"
+                        )));
+                    }
+                }
+            }
             py.detach(|| {
                 plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi).map_err(|e| e.to_string())
-            })
-            .map_err(PyRuntimeError::new_err)?
-        } else {
-            let opts = if fast.unwrap_or(true) {
-                RenderOptions::fast(eff_dpi)
-            } else {
-                RenderOptions::quality(eff_dpi)
-            };
-            py.detach(|| {
-                if allow_cpu_fallback {
-                    plotato_render_wgpu::render_rgba_auto_with_options(spec, &opts)
-                        .map_err(|e| e.to_string())
-                } else {
-                    plotato_render_wgpu::render_rgba_with_options(spec, &opts)
-                        .map_err(|e| e.to_string())
-                }
             })
             .map_err(PyRuntimeError::new_err)?
         };

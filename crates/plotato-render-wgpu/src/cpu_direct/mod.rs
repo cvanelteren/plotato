@@ -31,6 +31,7 @@ use resvg::tiny_skia::{Mask, Pixmap};
 use crate::text::TextLabel;
 use crate::{RgbaImage, WgpuError};
 
+#[cfg(feature = "wgpu")]
 pub(crate) use series_2d::downsample_rgba_coverage;
 
 use axes::render_axes_direct;

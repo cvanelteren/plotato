@@ -531,7 +531,8 @@ impl Figure {
     }
 
     /// Render this figure to RGBA8 PNG bytes at `dpi` via `wgpu`, automatically falling back
-    /// to the pure-Rust CPU rasterizer when no suitable GPU adapter is available.
+    /// to the pure-Rust CPU rasterizer when no suitable GPU adapter is available (or when
+    /// compiled without the `wgpu` feature).
     pub fn to_png(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
         let opts = plotato_core::RenderOptions::quality(dpi);
         Ok(plotato_render_wgpu::render_png_auto_with_options(
