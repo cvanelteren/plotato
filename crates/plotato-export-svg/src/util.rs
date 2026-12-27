@@ -1030,17 +1030,6 @@ pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: 
     write_svg_text_body_with_linespacing_styled(out, raw_text, x, font_size, None, false);
 }
 
-#[allow(dead_code)]
-pub fn write_svg_text_body_with_linespacing(
-    out: &mut String,
-    raw_text: &str,
-    x: f64,
-    font_size: f64,
-    linespacing: Option<f64>,
-) {
-    write_svg_text_body_with_linespacing_styled(out, raw_text, x, font_size, linespacing, false);
-}
-
 pub fn write_svg_text_body_with_linespacing_styled(
     out: &mut String,
     raw_text: &str,
