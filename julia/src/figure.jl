@@ -414,6 +414,57 @@ function to_png_cpu(fig::Figure; dpi::Real = 0.0)::Vector{UInt8}
 end
 
 """
+    to_tiff(fig::Figure; dpi=0.0, compression="lzw", alpha=false) -> Vector{UInt8}
+
+Render `fig` to publication lossless TIFF bytes at `dpi` (`0.0` uses the figure's
+configured DPI) with `compression` (`"lzw"`, `"deflate"`, or `"none"`) and optional
+alpha channel (`alpha=false` emits 3-channel RGB8 for journal submission).
+"""
+function to_tiff(
+    fig::Figure;
+    dpi::Real = 0.0,
+    compression::Union{AbstractString, Nothing} = "lzw",
+    alpha::Bool = false,
+)::Vector{UInt8}
+    comp = compression === nothing ? C_NULL : String(compression)
+    buf = GC.@preserve fig comp ccall(
+        _sym(:plotato_render_tiff),
+        PlotatoBuffer,
+        (Ptr{Cvoid}, Cdouble, Cstring, Bool),
+        fig,
+        Float64(dpi),
+        comp === C_NULL ? C_NULL : Base.unsafe_convert(Cstring, comp),
+        alpha,
+    )
+    return _take_bytes(buf)
+end
+
+"""
+    to_tiff_cpu(fig::Figure; dpi=0.0, compression="lzw", alpha=false) -> Vector{UInt8}
+
+Render `fig` to publication lossless TIFF bytes via the pure-Rust CPU rasterizer
+at `dpi` (`0.0` uses the figure's configured DPI), without initializing a GPU context.
+"""
+function to_tiff_cpu(
+    fig::Figure;
+    dpi::Real = 0.0,
+    compression::Union{AbstractString, Nothing} = "lzw",
+    alpha::Bool = false,
+)::Vector{UInt8}
+    comp = compression === nothing ? C_NULL : String(compression)
+    buf = GC.@preserve fig comp ccall(
+        _sym(:plotato_render_tiff_cpu),
+        PlotatoBuffer,
+        (Ptr{Cvoid}, Cdouble, Cstring, Bool),
+        fig,
+        Float64(dpi),
+        comp === C_NULL ? C_NULL : Base.unsafe_convert(Cstring, comp),
+        alpha,
+    )
+    return _take_bytes(buf)
+end
+
+"""
     to_pdf(fig::Figure) -> Vector{UInt8}
 
 Render `fig` to publication vector PDF bytes.
@@ -461,17 +512,25 @@ function to_embed_html(fig::Figure)::String
 end
 
 """
-    savefig(fig::Figure, path::AbstractString; dpi=0.0) -> String
+    savefig(fig::Figure, path::AbstractString; dpi=0.0, compression="lzw", alpha=false) -> String
 
 Render and write `fig` to `path`, dispatching automatically on extension
-(`.svg`, `.png`, `.pdf`, `.html`/`.htm`, `.json`). Returns `path`.
+(`.svg`, `.png`, `.tif`/`.tiff`, `.pdf`, `.html`/`.htm`, `.json`). Returns `path`.
 """
-function savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)::String
+function savefig(
+    fig::Figure,
+    path::AbstractString;
+    dpi::Real = 0.0,
+    compression::Union{AbstractString, Nothing} = "lzw",
+    alpha::Bool = false,
+)::String
     ext = lowercase(splitext(path)[2])
     if ext == ".svg"
         write(path, to_svg(fig))
     elseif ext == ".png"
         write(path, to_png(fig; dpi = dpi))
+    elseif ext == ".tif" || ext == ".tiff"
+        write(path, to_tiff(fig; dpi = dpi, compression = compression, alpha = alpha))
     elseif ext == ".pdf"
         write(path, to_pdf(fig))
     elseif ext == ".html" || ext == ".htm"
@@ -482,7 +541,7 @@ function savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)::String
         throw(
             ArgumentError(
                 "Unsupported Plotato export extension `$ext` for `$path` " *
-                "(expected .svg, .png, .pdf, .html, or .json)",
+                "(expected .svg, .png, .tif, .tiff, .pdf, .html, or .json)",
             ),
         )
     end

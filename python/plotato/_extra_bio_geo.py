@@ -546,16 +546,19 @@ def choropleth(
     label: str | None = None,
     *,
     country: bool = False,
+    layer: str | None = None,
+    crs: Any = None,
     missing_kw: Mapping[str, Any] | None = None,
     colorbar_kw: Mapping[str, Any] | None = None,
     zorder: int | None = None,
     linewidth: float | None = None,
 ) -> Mappable:
-    """Plot a choropleth map from country codes, GeoJSON, GeoDataFrame, or polygon rings.
+    """Plot a choropleth map from country codes, GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, GeoDataFrame, or polygon rings.
 
-    When ``country=True`` or when ``geometries`` is a GeoJSON string/path with a
-    property name in ``values``, rendering executes directly in Plotato's pure-Rust
-    cartographic engine (zero Cartopy/Shapely dependency).
+    When ``country=True`` or when ``geometries`` is a GeoJSON/Shapefile/GeoPackage/
+    GeoParquet/TopoJSON string or path with a property name in ``values``, rendering
+    executes directly in Plotato's pure-Rust cartographic engine (zero Cartopy/Shapely
+    dependency).
     """
     cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
     cmap_name = cm.to_plotato_name()
@@ -610,30 +613,52 @@ def choropleth(
         )
         return _finalize_choropleth(dmin, dmax)
 
-    if isinstance(geometries, (str, Path)) and isinstance(values, str):
-        if isinstance(geometries, Path):
-            geojson_text = geometries.read_text(encoding="utf-8")
-        elif geometries.lstrip().startswith("{"):
-            geojson_text = geometries
-        elif geometries.lower().endswith((".geojson", ".json")):
-            geojson_text = Path(geometries).read_text(encoding="utf-8")
-        else:
-            geojson_text = geometries
-        dmin, dmax = ax._handle.add_geojson_choropleth(
-            ax._id,
-            geojson_text,
-            values,
-            colormap=cmap_name,
-            vmin=float(vmin) if vmin is not None else None,
-            vmax=float(vmax) if vmax is not None else None,
-            edgecolor=str(edgecolor) if edgecolor is not None else None,
-            edgewidth=eff_edgewidth,
-            alpha=float(alpha) if alpha is not None else None,
-            missing_color=miss_color,
-            missing_alpha=miss_alpha,
-            zorder=int(zorder) if zorder is not None else None,
+    if isinstance(geometries, (str, Path)):
+        import json as _json
+
+        s_geom = str(geometries)
+        is_inline_json = isinstance(geometries, str) and s_geom.lstrip().startswith("{")
+        suffix = "" if is_inline_json else Path(geometries).suffix.lower()
+        is_vector_file = suffix in (
+            ".shp",
+            ".gpkg",
+            ".parquet",
+            ".geoparquet",
+            ".topojson",
         )
-        return _finalize_choropleth(dmin, dmax)
+        if isinstance(values, str):
+            if is_vector_file or (crs is not None and suffix in (".geojson", ".json")):
+                from . import geo_io as _geo_io
+
+                fc = _geo_io.load_geo_vector(geometries, layer=layer, crs=crs)
+                geojson_text = _json.dumps(fc)
+            elif isinstance(geometries, Path):
+                geojson_text = geometries.read_text(encoding="utf-8")
+            elif is_inline_json:
+                geojson_text = geometries
+            elif suffix in (".geojson", ".json"):
+                geojson_text = Path(geometries).read_text(encoding="utf-8")
+            else:
+                geojson_text = geometries
+            dmin, dmax = ax._handle.add_geojson_choropleth(
+                ax._id,
+                geojson_text,
+                values,
+                colormap=cmap_name,
+                vmin=float(vmin) if vmin is not None else None,
+                vmax=float(vmax) if vmax is not None else None,
+                edgecolor=str(edgecolor) if edgecolor is not None else None,
+                edgewidth=eff_edgewidth,
+                alpha=float(alpha) if alpha is not None else None,
+                missing_color=miss_color,
+                missing_alpha=miss_alpha,
+                zorder=int(zorder) if zorder is not None else None,
+            )
+            return _finalize_choropleth(dmin, dmax)
+        if is_vector_file or suffix in (".geojson", ".json") or is_inline_json:
+            from . import geo_io as _geo_io
+
+            geometries = _geo_io.load_geo_vector(geometries, layer=layer, crs=crs)
 
     geom_list: list[Any]
     raw_vals: Any = values

@@ -6,6 +6,22 @@ use super::helpers::*;
 #[cfg(feature = "wgpu")]
 use plotato_core::RenderOptions;
 
+pub(crate) fn parse_tiff_compression(
+    compression: Option<&str>,
+) -> PyResult<plotato_geo::TiffCompression> {
+    match compression {
+        None => Ok(plotato_geo::TiffCompression::Lzw),
+        Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "lzw" => Ok(plotato_geo::TiffCompression::Lzw),
+            "deflate" | "zlib" => Ok(plotato_geo::TiffCompression::Deflate),
+            "none" | "uncompressed" => Ok(plotato_geo::TiffCompression::None),
+            other => Err(PyValueError::new_err(format!(
+                "unsupported TIFF compression '{other}'; expected 'lzw', 'deflate', or 'none'"
+            ))),
+        },
+    }
+}
+
 impl FigureHandle {
     pub(super) fn impl_to_svg_with_backend(
         &self,
@@ -213,6 +229,96 @@ impl FigureHandle {
         let arr1 = PyArray1::from_vec(py, img.pixels);
         arr1.reshape([img.height as usize, img.width as usize, 4])
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    }
+
+    pub(super) fn impl_to_tiff(
+        &self,
+        py: Python<'_>,
+        dpi: Option<f64>,
+        compression: Option<&str>,
+        backend: Option<&str>,
+        alpha: Option<bool>,
+    ) -> PyResult<Py<PyBytes>> {
+        let eff_dpi = dpi.unwrap_or(self.spec.dpi);
+        if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
+            return Err(PyValueError::new_err("dpi must be positive and finite"));
+        }
+        let comp = parse_tiff_compression(compression)?;
+        let include_alpha =
+            alpha.unwrap_or_else(|| self.spec.effective_theme_cow().figure_facecolor.a < 0.999);
+        let opts_tiff = plotato_geo::TiffEncodeOptions {
+            dpi: eff_dpi,
+            compression: comp,
+            include_alpha,
+        };
+        let spec = &self.spec;
+
+        #[cfg(feature = "wgpu")]
+        let img = {
+            let (use_cpu, allow_cpu_fallback, render_opts) = match backend {
+                None => (false, true, RenderOptions::quality(eff_dpi)),
+                Some(b) => match parse_backend_kind(b)? {
+                    BackendKind::Cpu => (true, true, RenderOptions::quality(eff_dpi)),
+                    BackendKind::Auto => (false, true, RenderOptions::quality(eff_dpi)),
+                    BackendKind::WgpuFast => (false, false, RenderOptions::fast(eff_dpi)),
+                    BackendKind::WgpuQuality => (false, false, RenderOptions::quality(eff_dpi)),
+                    other => {
+                        return Err(PyValueError::new_err(format!(
+                            "backend '{b}' ({other:?}) does not produce raster TIFF bytes"
+                        )));
+                    }
+                },
+            };
+            py.detach(|| {
+                let img = if use_cpu {
+                    plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi)
+                        .map_err(|e| e.to_string())?
+                } else if allow_cpu_fallback {
+                    plotato_render_wgpu::render_rgba_auto_with_options(spec, &render_opts)
+                        .map_err(|e| e.to_string())?
+                } else {
+                    plotato_render_wgpu::render_rgba_with_options(spec, &render_opts)
+                        .map_err(|e| e.to_string())?
+                };
+                plotato_geo::encode_rgba_tiff_bytes(
+                    &img.pixels,
+                    img.width as usize,
+                    img.height as usize,
+                    opts_tiff,
+                )
+            })
+            .map_err(PyRuntimeError::new_err)?
+        };
+        #[cfg(not(feature = "wgpu"))]
+        let img = {
+            if let Some(b) = backend {
+                match parse_backend_kind(b)? {
+                    BackendKind::Cpu | BackendKind::Auto => {}
+                    BackendKind::WgpuFast | BackendKind::WgpuQuality => {
+                        return Err(PyRuntimeError::new_err(format!(
+                            "backend '{b}' requires the `wgpu` feature; rebuild with `wgpu` enabled or use backend='cpu'"
+                        )));
+                    }
+                    other => {
+                        return Err(PyValueError::new_err(format!(
+                            "backend '{b}' ({other:?}) does not produce raster TIFF bytes"
+                        )));
+                    }
+                }
+            }
+            py.detach(|| {
+                let img = plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi)
+                    .map_err(|e| e.to_string())?;
+                plotato_geo::encode_rgba_tiff_bytes(
+                    &img.pixels,
+                    img.width as usize,
+                    img.height as usize,
+                    opts_tiff,
+                )
+            })
+            .map_err(PyRuntimeError::new_err)?
+        };
+        Ok(PyBytes::new(py, &img).unbind())
     }
 
     pub(super) fn impl_to_embed_html(

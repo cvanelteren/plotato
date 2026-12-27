@@ -848,6 +848,76 @@ class _FigureExportMixin:
                 )
             return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
 
+    def to_tiff(
+        self,
+        dpi: float | None = None,
+        *,
+        compression: str = "lzw",
+        backend: BackendName | str | None = None,
+        alpha: bool | None = None,
+    ) -> bytes:
+        """Render the figure to publication lossless TIFF bytes with exact DPI tags.
+
+        Writes classic little-endian TIFF with exact ``XResolution``/``YResolution``
+        (``ResolutionUnit=2`` inches), ``Software="Plotato"``, horizontal differencing
+        predictor for compressed strips, and RGB8 output by default for journal
+        submission (Nature, Science, PNAS, PLOS, Elsevier) unless ``alpha=True`` or
+        the figure facecolor is transparent (``"none"``/``"transparent"``).
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to figure DPI).
+        compression : {"lzw", "deflate", "none"}, default "lzw"
+            Lossless TIFF compression method (``"lzw"`` default for maximum journal
+            compatibility, ``"deflate"``/``"zlib"``, or ``"none"``/``"uncompressed"``).
+        backend : BackendName, optional
+            Raster backend (``"wgpu"``, ``"cpu"``, ``"wgpu-quality"``, ``"wgpu-fast"``).
+        alpha : bool, optional
+            When ``True``, emit 4-channel RGBA8 with ``ExtraSamples=2``; when ``False``,
+            emit 3-channel RGB8. When ``None`` (default), emit RGB8 unless the figure
+            facecolor is transparent.
+
+        Returns
+        -------
+        bytes
+            Lossless TIFF-encoded image bytes.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> tiff_bytes = fig.to_tiff(dpi=300, compression="lzw")
+        """
+        with self._export_text_mode_context(backend=backend) as eff_b:
+            self._flush_guide_queue()
+            if eff_b in ("svg", "pdf", "html", "typst"):
+                eff_b = "auto"
+            if self._external_slots:
+                from . import _plotato
+
+                eff_dpi = float(dpi) if dpi is not None else float(self.dpi)
+                fast_flag = eff_b == "wgpu-fast"
+                rgba = self.to_rgba(dpi=eff_dpi, fast=fast_flag, backend=eff_b)
+                if alpha is None:
+                    fc_ov = self._handle.get_figure_facecolor_override()
+                    inc_alpha = fc_ov == "none" or (
+                        isinstance(fc_ov, str) and len(fc_ov) == 9
+                    )
+                else:
+                    inc_alpha = bool(alpha)
+                return _plotato.encode_rgba_tiff_rust(
+                    rgba,
+                    dpi=eff_dpi,
+                    compression=compression,
+                    include_alpha=inc_alpha,
+                )
+            return self._handle.to_tiff(
+                dpi=dpi,
+                compression=compression,
+                backend=eff_b,
+                alpha=alpha,
+            )
+
     def render(
         self, backend: BackendName | str | None = None, dpi: float | None = None
     ) -> bytes | str:
@@ -1928,6 +1998,8 @@ class _FigureExportMixin:
         bbox_inches: Any = None,
         pad_inches: float | None = None,
         compress: bool = True,
+        compression: str = "lzw",
+        alpha: bool | None = None,
         **extra_kwargs: Any,
     ) -> Path | None:
         """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
@@ -1935,10 +2007,10 @@ class _FigureExportMixin:
         Parameters
         ----------
         path : str, os.PathLike, or file-like
-            Destination path (``.svg``, ``.pdf``, ``.png``, ``.html``, ``.typ``, ``.json``)
-            or writable file-like object.
+            Destination path (``.svg``, ``.pdf``, ``.png``, ``.tif``, ``.tiff``,
+            ``.html``, ``.typ``, ``.json``) or writable file-like object.
         dpi : float, optional
-            Raster resolution in dots per inch for PNG output.
+            Raster resolution in dots per inch for PNG and TIFF output.
         backend : BackendName, optional
             Override rendering backend (``"wgpu"``, ``"cpu"``, ``"svg"``, ``"pdf"``, ``"typst"``, ``"html"``).
         format : str, optional
@@ -1949,6 +2021,10 @@ class _FigureExportMixin:
             When ``True``, export with a transparent figure background.
         compress : bool, default True
             When exporting to ``.pdf``, whether to Flate-compress PDF content streams.
+        compression : {"lzw", "deflate", "none"}, default "lzw"
+            Lossless compression method when exporting to ``.tif`` / ``.tiff``.
+        alpha : bool, optional
+            Explicitly include or strip the alpha channel when exporting to ``.tif`` / ``.tiff``.
 
         Returns
         -------
@@ -1983,14 +2059,25 @@ class _FigureExportMixin:
                 fmt = out.suffix.lower().lstrip(".")
 
         # Validate export format and overrides up front before touching handles or guide queues.
-        if fmt not in ("svg", "pdf", "png", "html", "htm", "typ", "typst", "json"):
+        if fmt not in (
+            "svg",
+            "pdf",
+            "png",
+            "tif",
+            "tiff",
+            "html",
+            "htm",
+            "typ",
+            "typst",
+            "json",
+        ):
             label = (
                 f"format {format!r}"
                 if format is not None
                 else f"extension {Path(path).suffix!r}"
             )
             raise ValueError(
-                f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
+                f"Unsupported export {label}; expected .svg, .pdf, .png, .tif, .tiff, .html, .typ, or .json"
             )
 
         override_fc: str | None = None
@@ -2038,6 +2125,8 @@ class _FigureExportMixin:
                 backend=backend,
                 dpi=dpi,
                 compress=compress,
+                compression=compression,
+                alpha=alpha,
             )
         except BaseException:
             if rollback is not None:
@@ -2178,6 +2267,8 @@ class _FigureExportMixin:
         backend: Any,
         dpi: Any,
         compress: bool,
+        compression: str = "lzw",
+        alpha: bool | None = None,
     ) -> Path | None:
         orig_handle: Any = None
         orig_guide_queue: Any = None
@@ -2220,6 +2311,13 @@ class _FigureExportMixin:
                 payload = self.to_pdf(backend=backend, compress=compress)
             elif fmt == "png":
                 payload = self.to_png(dpi=dpi, backend=backend)
+            elif fmt in ("tif", "tiff"):
+                payload = self.to_tiff(
+                    dpi=dpi,
+                    compression=compression,
+                    backend=backend,
+                    alpha=alpha,
+                )
             elif fmt in ("html", "htm"):
                 payload = self.to_html()
             elif fmt in ("typ", "typst"):

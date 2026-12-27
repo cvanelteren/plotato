@@ -785,12 +785,26 @@ class Grammar:
         fig = self.render()
         return fig.to_png(dpi=dpi)
 
+    def to_tiff(
+        self,
+        dpi: float | None = None,
+        *,
+        compression: str = "lzw",
+        backend: str | None = None,
+        alpha: bool | None = None,
+    ) -> bytes:
+        """Compile and render directly to publication lossless TIFF bytes."""
+        fig = self.render()
+        return fig.to_tiff(
+            dpi=dpi, compression=compression, backend=backend, alpha=alpha
+        )
+
     def to_html(self) -> str:
         """Compile and render directly to interactive HTML."""
         return self.render().to_html()
 
     def save(self, path: str | Path, **kwargs: Any) -> Any:
-        """Compile and save directly to `.svg`, `.pdf`, `.png`, `.html`, or `.typ`."""
+        """Compile and save directly to `.svg`, `.pdf`, `.png`, `.tif`, `.tiff`, `.html`, or `.typ`."""
         return self.render().save(path, **kwargs)
 
     def _repr_svg_(self) -> str:

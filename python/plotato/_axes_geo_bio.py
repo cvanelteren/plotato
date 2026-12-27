@@ -2242,6 +2242,7 @@ class _AxesGeoBioMixin:
         self,
         source: Any,
         *,
+        layer: str | None = None,
         crs: Any = None,
         facecolor: Any = None,
         edgecolor: Any = None,
@@ -2261,7 +2262,7 @@ class _AxesGeoBioMixin:
         zorder: int | None = None,
         **kwargs: Any,
     ) -> Mappable | Axes:
-        """Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or ``__geo_interface__``).
+        """Plot geographic vector overlays (GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, or ``__geo_interface__``).
 
         Projects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and
         MultiPoints cleanly across all 51 built-in geographic projections with antimeridian
@@ -2270,10 +2271,12 @@ class _AxesGeoBioMixin:
         Parameters
         ----------
         source : Path, str, dict, or __geo_interface__ object
-            Path to ``.geojson``/``.json``, ``.shp`` (ESRI Shapefile), or
-            ``.parquet``/``.geoparquet`` (GeoParquet); a GeoJSON dict or string;
-            or any object implementing ``__geo_interface__`` (e.g. ``GeoDataFrame``,
-            ``shapely`` geometries).
+            Path to ``.geojson``/``.json``, ``.topojson``, ``.shp`` (ESRI Shapefile),
+            ``.gpkg`` (OGC GeoPackage), or ``.parquet``/``.geoparquet`` (GeoParquet);
+            a GeoJSON dict or string; or any object implementing ``__geo_interface__``
+            (e.g. ``GeoDataFrame``, ``shapely`` geometries).
+        layer : str, optional
+            Feature layer name when reading a multi-layer GeoPackage (``.gpkg``).
         crs : str, Mapping, or CRS-like, optional
             Explicit source CRS overriding any CRS embedded in a Shapefile ``.prj``,
             GeoParquet metadata, or ``__geo_interface__`` object. Coordinates are
@@ -2323,7 +2326,7 @@ class _AxesGeoBioMixin:
 
         from . import geo_io as _geo_io
 
-        fc = _geo_io.load_geo_vector(source, crs=crs)
+        fc = _geo_io.load_geo_vector(source, crs=crs, layer=layer)
         raw_features = fc.get("features", [])
 
         def _coerce_hex(col_val: Any) -> str | None:
@@ -2582,6 +2585,105 @@ class _AxesGeoBioMixin:
             )
 
         return self
+
+    def geojson(
+        self,
+        source: Any,
+        *,
+        layer: str | None = None,
+        crs: Any = None,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        linewidth: float = 0.8,
+        alpha: float | None = None,
+        color: Any = None,
+        size: float = 24.0,
+        marker: str = "o",
+        column: str | None = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        missing_color: Any = None,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+        **kwargs: Any,
+    ) -> Mappable | Axes:
+        """Plot a GeoJSON, TopoJSON, Shapefile (``.shp``), GeoPackage (``.gpkg``), or GeoParquet vector layer.
+
+        Auto-dispatches by file extension (``.geojson``, ``.json``, ``.topojson``,
+        ``.shp``, ``.gpkg``, ``.parquet``, ``.geoparquet``) and delegates to
+        :meth:`geo_vector` across all 51 geographic projections and Cartesian axes.
+
+        Parameters
+        ----------
+        source : Path, str, dict, or __geo_interface__ object
+            Path to a vector GIS file, GeoJSON/TopoJSON string or dict, or
+            ``__geo_interface__`` object.
+        layer : str, optional
+            Layer name when reading a multi-layer GeoPackage (``.gpkg``).
+        crs : str, Mapping, or CRS-like, optional
+            Explicit source CRS overriding embedded metadata.
+        facecolor, edgecolor, color : color-like, optional
+            Uniform fill, stroke, or marker/line colors.
+        linewidth : float, default 0.8
+            Stroke width in points for polygon edges and polylines.
+        alpha : float, optional
+            Opacity in ``[0, 1]``.
+        size : float, default 24.0
+            Marker area in points² for Point/MultiPoint geometries.
+        marker : str, default "o"
+            Marker shape for Point/MultiPoint geometries.
+        column : str, optional
+            Feature attribute column name for continuous choropleth coloring.
+        cmap : str or Colormap, default "Viridis"
+            Colormap used when ``column`` is specified.
+        vmin, vmax : float, optional
+            Explicit normalization bounds when ``column`` is specified.
+        missing_color : color-like, optional
+            Fallback color for features with missing / ``NaN`` values.
+        colorbar : bool or str, default False
+            If truthy and ``column`` is specified, attach a colorbar.
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional legend label.
+        zorder : int, optional
+            Drawing layer order.
+
+        Returns
+        -------
+        Mappable or Axes
+            Returns a ``Mappable`` when ``column`` is provided, otherwise ``self``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> ax.geojson("regions.shp", facecolor="#4c78a8", edgecolor="white")
+        """
+        return self.geo_vector(
+            source,
+            layer=layer,
+            crs=crs,
+            facecolor=facecolor,
+            edgecolor=edgecolor,
+            linewidth=linewidth,
+            alpha=alpha,
+            color=color,
+            size=size,
+            marker=marker,
+            column=column,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            missing_color=missing_color,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            label=label,
+            zorder=zorder,
+            **kwargs,
+        )
 
     def basemap(self, preset: BasemapName | str = "physical") -> Axes:
         """Apply a curated cartographic basemap theme to a geographic axes.

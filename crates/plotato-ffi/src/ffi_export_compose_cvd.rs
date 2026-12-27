@@ -68,6 +68,100 @@ pub unsafe extern "C" fn plotato_render_png_cpu(
     })
 }
 
+fn parse_ffi_tiff_compression(
+    compression: *const c_char,
+) -> Result<plotato_geo::TiffCompression, String> {
+    let raw = unsafe { cstr_nonempty(compression, "compression") }?;
+    match raw.as_deref() {
+        None => Ok(plotato_geo::TiffCompression::Lzw),
+        Some(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "lzw" => Ok(plotato_geo::TiffCompression::Lzw),
+            "deflate" | "zlib" => Ok(plotato_geo::TiffCompression::Deflate),
+            "none" | "uncompressed" => Ok(plotato_geo::TiffCompression::None),
+            other => Err(format!(
+                "unsupported TIFF compression '{other}'; expected 'lzw', 'deflate', or 'none'"
+            )),
+        },
+    }
+}
+
+/// Render `fig` to publication lossless TIFF bytes at `dpi` (or `fig.spec.dpi` when `dpi == 0.0`)
+/// using `wgpu` with automatic fallback to the pure-Rust CPU rasterizer.
+///
+/// Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
+/// Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+///
+/// Free the returned buffer with [`plotato_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_render_tiff(
+    fig: *const PlotatoFigure,
+    dpi: f64,
+    compression: *const c_char,
+    include_alpha: bool,
+) -> PlotatoBuffer {
+    run_buffer(|| {
+        let fig = unsafe { with_fig(fig) }?;
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+        let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let comp = parse_ffi_tiff_compression(compression)?;
+        let render_opts = plotato_core::RenderOptions::quality(effective_dpi);
+        let img = plotato_render_wgpu::render_rgba_auto_with_options(&fig.spec, &render_opts)
+            .map_err(|e| e.to_string())?;
+        let tiff_opts = plotato_geo::TiffEncodeOptions {
+            dpi: effective_dpi,
+            compression: comp,
+            include_alpha,
+        };
+        let tiff = plotato_geo::encode_rgba_tiff_bytes(
+            &img.pixels,
+            img.width as usize,
+            img.height as usize,
+            tiff_opts,
+        )?;
+        Ok(PlotatoBuffer::from_vec(tiff))
+    })
+}
+
+/// Render `fig` to publication lossless TIFF bytes via the pure-Rust CPU rasterizer at `dpi`
+/// (or `fig.spec.dpi` when `dpi == 0.0`), without initializing a GPU context.
+///
+/// Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
+/// Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+///
+/// Free the returned buffer with [`plotato_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_render_tiff_cpu(
+    fig: *const PlotatoFigure,
+    dpi: f64,
+    compression: *const c_char,
+    include_alpha: bool,
+) -> PlotatoBuffer {
+    run_buffer(|| {
+        let fig = unsafe { with_fig(fig) }?;
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+        let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let comp = parse_ffi_tiff_compression(compression)?;
+        let img = plotato_render_wgpu::render_rgba_cpu(&fig.spec, effective_dpi)
+            .map_err(|e| e.to_string())?;
+        let tiff_opts = plotato_geo::TiffEncodeOptions {
+            dpi: effective_dpi,
+            compression: comp,
+            include_alpha,
+        };
+        let tiff = plotato_geo::encode_rgba_tiff_bytes(
+            &img.pixels,
+            img.width as usize,
+            img.height as usize,
+            tiff_opts,
+        )?;
+        Ok(PlotatoBuffer::from_vec(tiff))
+    })
+}
+
 /// Render `fig` to publication vector PDF bytes via `krilla`.
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].

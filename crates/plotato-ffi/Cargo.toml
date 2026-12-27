@@ -16,6 +16,7 @@ wgpu = ["plotato-render-wgpu/wgpu"]
 
 [dependencies]
 plotato-style.workspace = true
+plotato-geo.workspace = true
 plotato-core.workspace = true
 plotato-grammar.workspace = true
 plotato-layout.workspace = true

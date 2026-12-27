@@ -38,6 +38,10 @@ test_that("core pipe API builds and renders SVG, PDF, PNG, and HTML", {
   expect_type(png_cpu, "raw")
   expect_identical(as.integer(png_cpu[1:4]), c(0x89L, 0x50L, 0x4eL, 0x47L))
 
+  tiff_cpu <- plt_to_tiff(fig, dpi = 96, compression = "lzw", alpha = FALSE, cpu = TRUE)
+  expect_type(tiff_cpu, "raw")
+  expect_identical(as.integer(tiff_cpu[1:4]), c(0x49L, 0x49L, 0x2aL, 0x00L))
+
   html <- plt_to_html(fig, embed = FALSE)
   expect_type(html, "character")
   expect_gt(nchar(html), 50L)

@@ -3909,3 +3909,69 @@ fn ffi_grammar_build_figure_and_render_spec() {
     assert_eq!(head, b"%PDF");
     unsafe { plotato_free_buffer(pdf_buf) };
 }
+
+#[test]
+fn ffi_render_tiff_and_tiff_cpu_lossless_and_validation() {
+    let fig = plotato_figure_new(1, 1, 2.0, 1.5, 100.0);
+    assert!(!fig.is_null());
+    let xs = [0.0, 1.0, 2.0];
+    let ys = [0.5, 1.5, 1.0];
+    assert_eq!(
+        unsafe {
+            plotato_add_line(
+                fig,
+                0,
+                xs.as_ptr(),
+                ys.as_ptr(),
+                3,
+                ptr::null(),
+                ptr::null(),
+                1.5,
+            )
+        },
+        0
+    );
+
+    // Default compression (NULL -> LZW), RGB8 (include_alpha = false), explicit DPI 150
+    let tiff_lzw =
+        take_buffer_bytes(unsafe { plotato_render_tiff_cpu(fig, 150.0, ptr::null(), false) });
+    assert!(tiff_lzw.len() > 200);
+    assert_eq!(&tiff_lzw[..4], b"II*\0");
+
+    // Deflate + RGBA8 (include_alpha = true), dpi=0.0 uses figure DPI (100.0)
+    let deflate = cstr("deflate");
+    let tiff_def =
+        take_buffer_bytes(unsafe { plotato_render_tiff(fig, 0.0, deflate.as_ptr(), true) });
+    assert!(tiff_def.len() > 200);
+    assert_eq!(&tiff_def[..4], b"II*\0");
+
+    // Uncompressed ("none")
+    let none = cstr("none");
+    let tiff_none =
+        take_buffer_bytes(unsafe { plotato_render_tiff_cpu(fig, 72.0, none.as_ptr(), false) });
+    assert!(tiff_none.len() > 200);
+    assert_eq!(&tiff_none[..4], b"II*\0");
+
+    // Error handling: invalid DPI, unsupported compression, null figure
+    let bad_dpi = unsafe { plotato_render_tiff_cpu(fig, -50.0, ptr::null(), false) };
+    assert!(bad_dpi.ptr.is_null());
+    assert!(
+        last_error_string()
+            .unwrap_or_default()
+            .contains("invalid dpi")
+    );
+
+    let bad_comp = cstr("jpeg");
+    let bad_comp_buf = unsafe { plotato_render_tiff_cpu(fig, 100.0, bad_comp.as_ptr(), false) };
+    assert!(bad_comp_buf.ptr.is_null());
+    assert!(
+        last_error_string()
+            .unwrap_or_default()
+            .contains("unsupported TIFF compression")
+    );
+
+    let null_buf = unsafe { plotato_render_tiff(ptr::null(), 100.0, ptr::null(), false) };
+    assert!(null_buf.ptr.is_null());
+
+    unsafe { plotato_figure_free(fig) };
+}

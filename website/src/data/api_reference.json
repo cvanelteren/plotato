@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 420,
-    "python_figure": 72,
-    "python_axes": 311,
+    "python_top": 424,
+    "python_figure": 73,
+    "python_axes": 312,
     "projections": 10,
-    "python_total": 813,
+    "python_total": 819,
     "rust": 409,
-    "julia": 171,
-    "c_abi": 146,
-    "all": 1539
+    "julia": 173,
+    "c_abi": 148,
+    "all": 1549
   },
   "python": {
     "top_level": [
@@ -10460,6 +10460,30 @@
         "icon": ""
       },
       {
+        "slug": "plt-list_geopackage_layers",
+        "symbol": "plt.list_geopackage_layers",
+        "name": "list_geopackage_layers",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "signature": "plt.list_geopackage_layers(path)",
+        "full_signature": "plt.list_geopackage_layers(path)",
+        "desc": "List all vector feature layer names in an OGC GeoPackage (`.gpkg`) in pure Rust.",
+        "full_desc": "List all vector feature layer names in an OGC GeoPackage (`.gpkg`) in pure Rust.\n\nRequires zero GDAL, Fiona, SQLite C bindings, or GeoPandas dependencies.",
+        "params": [
+          {
+            "name": "path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Path to the `.gpkg` file."
+          }
+        ],
+        "returns": "list of str Feature layer names registered in `gpkg_contents` / `gpkg_geometry_columns`.",
+        "example": "import plotato as plt\n\nresult = plt.list_geopackage_layers(path)",
+        "icon": ""
+      },
+      {
         "slug": "plt-load_ipython_extension",
         "symbol": "plt.load_ipython_extension",
         "name": "load_ipython_extension",
@@ -11380,6 +11404,126 @@
         "params": [],
         "returns": "Live dictionary-like configuration view over `RcConfigurator`.",
         "example": "import plotato as plt\n\nplt.rc_ultraplot[\"grid.alpha\"] = 0.25\nplt.rc_ultraplot[\"font.size\"] = 11\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 1, 4])\nplt.show()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-read_geopackage",
+        "symbol": "plt.read_geopackage",
+        "name": "read_geopackage",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "signature": "plt.read_geopackage(path, layer=None, allow_projected=False, crs=None)",
+        "full_signature": "plt.read_geopackage(path, layer=None, allow_projected=False, crs=None)",
+        "desc": "Read a vector feature layer from an OGC GeoPackage (`.gpkg`) in pure Rust.",
+        "full_desc": "Read a vector feature layer from an OGC GeoPackage (`.gpkg`) in pure Rust.\n\nUses Plotato's embedded pure-Rust SQLite3 B-tree reader and WKB decoder (zero GDAL,\nFiona, or Shapely required). Automatically inverse-projects supported projected SRS\nlayers (including UTM, Web Mercator, Polar Stereographic, EPSG:3035, EPSG:5070,\nEPSG:2154, EPSG:27700) to WGS84 `(lon, lat)` degrees.",
+        "params": [
+          {
+            "name": "path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Path to the `.gpkg` file."
+          },
+          {
+            "name": "layer",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Vector feature layer name to read (defaults to the first layer in `gpkg_contents`)."
+          },
+          {
+            "name": "allow_projected",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, skip optional explicit `crs` reprojection."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional source CRS to reproject untagged geometries into WGS84."
+          }
+        ],
+        "returns": "dict GeoJSON `FeatureCollection` dictionary.",
+        "example": "import plotato as plt\n\nresult = plt.read_geopackage(path)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-read_geoparquet",
+        "symbol": "plt.read_geoparquet",
+        "name": "read_geoparquet",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "signature": "plt.read_geoparquet(path, geometry_column=None, allow_projected=False, crs=None)",
+        "full_signature": "plt.read_geoparquet(path, geometry_column=None, allow_projected=False, crs=None)",
+        "desc": "Read a GeoParquet file via `pyarrow.parquet` or `polars` with pure-Rust WKB decoding.",
+        "full_desc": "Read a GeoParquet file via `pyarrow.parquet` or `polars` with pure-Rust WKB decoding.\n\nRequires `pyarrow` or `polars` (zero GDAL, Fiona, GeoPandas, or Shapely\ndependency). Inspects GeoParquet `geo` metadata (or auto-detects a binary WKB\n`geometry`/`geom`/`wkb_geometry`/`the_geom` column), decodes WKB geometries\nin batch via Plotato's pure-Rust WKB decoder, attaches row attributes as GeoJSON\nproperties, and reprojects supported projected CRSs to WGS84 unless\n`allow_projected=True`.",
+        "params": [
+          {
+            "name": "path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Path to the `.parquet` or `.geoparquet` file."
+          },
+          {
+            "name": "geometry_column",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Explicit geometry column name (defaults to GeoParquet `primary_column` or auto-detected WKB column)."
+          },
+          {
+            "name": "allow_projected",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, preserve native projected coordinates without reprojecting to WGS84."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit source CRS overriding GeoParquet metadata CRS."
+          }
+        ],
+        "returns": "dict GeoJSON `FeatureCollection` dictionary.",
+        "example": "import plotato as plt\n\nresult = plt.read_geoparquet(path)",
+        "icon": ""
+      },
+      {
+        "slug": "plt-read_shapefile",
+        "symbol": "plt.read_shapefile",
+        "name": "read_shapefile",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "signature": "plt.read_shapefile(path, allow_projected=False, crs=None)",
+        "full_signature": "plt.read_shapefile(path, allow_projected=False, crs=None)",
+        "desc": "Read an ESRI Shapefile (`.shp` + optional `.dbf` / `.prj`) in pure Rust.",
+        "full_desc": "Read an ESRI Shapefile (`.shp` + optional `.dbf` / `.prj`) in pure Rust.\n\nDecodes Null, Point, PolyLine, Polygon (with clockwise outer rings and holes),\nand MultiPoint geometries (plus Z/M variants) alongside dBase III/IV attributes,\nwith zero external GIS dependencies. Automatically inverse-projects supported\nprojected `.prj` CRSs (or an explicit `crs` override) to WGS84 `(lon, lat)`\nunless `allow_projected=True`, falling back to `pyproj` when installed for\nexotic CRSs.",
+        "params": [
+          {
+            "name": "path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Path to the `.shp` file (sibling `.dbf` and `.prj` files are discovered automatically)."
+          },
+          {
+            "name": "allow_projected",
+            "type": "bool",
+            "default": "False",
+            "desc": "When `True`, preserve native projected coordinates without reprojecting to WGS84."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit source CRS overriding any sibling `.prj` file."
+          }
+        ],
+        "returns": "dict GeoJSON `FeatureCollection` dictionary.",
+        "example": "import plotato as plt\n\nresult = plt.read_shapefile(path)",
         "icon": ""
       },
       {
@@ -26837,7 +26981,7 @@
         "group": "Export & viewer",
         "kind": "method",
         "signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=No, ...)",
-        "full_signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, **extra_kwargs)",
+        "full_signature": "fig.save(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, compression='lzw', alpha=None, **extra_kwargs)",
         "desc": "Save the figure to a file path or writable buffer (`BytesIO` / `StringIO`).",
         "full_desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`).\n\nDispatches by `format=` (if given) or file extension (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`).\n\nDispatches directly to the backend matching the file extension: .png (wgpu GPU), .svg (pure vector), .pdf (krilla PDF), .typ (Typst + LaTeX math), .html (interactive HTML/WASM), or .json (FigureSpec).",
         "params": [
@@ -26845,13 +26989,13 @@
             "name": "path",
             "type": "str | os.PathLike[str] | Any",
             "default": "",
-            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`) or writable file-like object."
+            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.tif`, `.tiff`, `.html`, `.typ`, `.json`) or writable file-like object."
           },
           {
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "Raster resolution in dots per inch for PNG output."
+            "desc": "Raster resolution in dots per inch for PNG and TIFF output."
           },
           {
             "name": "backend",
@@ -26900,6 +27044,18 @@
             "type": "bool",
             "default": "True",
             "desc": "When exporting to `.pdf`, whether to Flate-compress PDF content streams."
+          },
+          {
+            "name": "compression",
+            "type": "str",
+            "default": "'lzw'",
+            "desc": "Lossless compression method when exporting to `.tif` / `.tiff`."
+          },
+          {
+            "name": "alpha",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Explicitly include or strip the alpha channel when exporting to `.tif` / `.tiff`."
           },
           {
             "name": "**extra_kwargs",
@@ -26921,7 +27077,7 @@
         "group": "Export & viewer",
         "kind": "method",
         "signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=No, ...)",
-        "full_signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, **extra_kwargs)",
+        "full_signature": "fig.savefig(path, dpi=None, backend=None, format=None, facecolor=None, edgecolor=None, transparent=None, bbox_inches=None, pad_inches=None, compress=True, compression='lzw', alpha=None, **extra_kwargs)",
         "desc": "Save the figure to a file path or writable buffer (`BytesIO` / `StringIO`).",
         "full_desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`).\n\nDispatches by `format=` (if given) or file extension (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`).\n\nExports the figure to disk or a writable file-like object. Selects the output format from the file extension unless format or backend is specified.",
         "params": [
@@ -26929,13 +27085,13 @@
             "name": "path",
             "type": "str | os.PathLike[str] | Any",
             "default": "",
-            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`) or writable file-like object."
+            "desc": "Destination path (`.svg`, `.pdf`, `.png`, `.tif`, `.tiff`, `.html`, `.typ`, `.json`) or writable file-like object."
           },
           {
             "name": "dpi",
             "type": "float | None",
             "default": "None",
-            "desc": "Raster resolution in dots per inch for PNG output."
+            "desc": "Raster resolution in dots per inch for PNG and TIFF output."
           },
           {
             "name": "backend",
@@ -26984,6 +27140,18 @@
             "type": "bool",
             "default": "True",
             "desc": "When exporting to `.pdf`, whether to Flate-compress PDF content streams."
+          },
+          {
+            "name": "compression",
+            "type": "str",
+            "default": "'lzw'",
+            "desc": "Lossless compression method when exporting to `.tif` / `.tiff`."
+          },
+          {
+            "name": "alpha",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "Explicitly include or strip the alpha channel when exporting to `.tif` / `.tiff`."
           },
           {
             "name": "**extra_kwargs",
@@ -27976,6 +28144,48 @@
         ],
         "returns": "str UTF-8 SVG document string. Example >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1]) >>> svg_text = fig.to_svg()",
         "example": "import plotato as plt\nimport numpy as np\n\nfig, ax = plt.subplots()\nx = np.linspace(0, 6, 50)\nax.plot(x, np.sin(x))\nsvg_text = fig.to_svg()\nprint(len(svg_text))",
+        "icon": ""
+      },
+      {
+        "slug": "fig-to_tiff",
+        "symbol": "fig.to_tiff",
+        "name": "to_tiff",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Export & viewer",
+        "kind": "method",
+        "signature": "fig.to_tiff(dpi=None, compression='lzw', backend=None, alpha=None)",
+        "full_signature": "fig.to_tiff(dpi=None, compression='lzw', backend=None, alpha=None)",
+        "desc": "Render the figure to publication lossless TIFF bytes with exact DPI tags.",
+        "full_desc": "Render the figure to publication lossless TIFF bytes with exact DPI tags.\n\nWrites classic little-endian TIFF with exact `XResolution`/`YResolution`\n(`ResolutionUnit=2` inches), `Software=\"Plotato\"`, horizontal differencing\npredictor for compressed strips, and RGB8 output by default for journal\nsubmission (Nature, Science, PNAS, PLOS, Elsevier) unless `alpha=True` or\nthe figure facecolor is transparent (`\"none\"`/`\"transparent\"`).",
+        "params": [
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Output raster resolution in dots per inch (defaults to figure DPI)."
+          },
+          {
+            "name": "compression",
+            "type": "str",
+            "default": "'lzw'",
+            "desc": "Lossless TIFF compression method (`\"lzw\"` default for maximum journal compatibility, `\"deflate\"`/`\"zlib\"`, or `\"none\"`/`\"uncompressed\"`)."
+          },
+          {
+            "name": "backend",
+            "type": "BackendName | str | None",
+            "default": "None",
+            "desc": "Raster backend (`\"wgpu\"`, `\"cpu\"`, `\"wgpu-quality\"`, `\"wgpu-fast\"`)."
+          },
+          {
+            "name": "alpha",
+            "type": "bool | None",
+            "default": "None",
+            "desc": "When `True`, emit 4-channel RGBA8 with `ExtraSamples=2`; when `False`, emit 3-channel RGB8. When `None` (default), emit RGB8 unless the figure facecolor is transparent."
+          }
+        ],
+        "returns": "bytes Lossless TIFF-encoded image bytes.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_tiff()",
         "icon": ""
       },
       {
@@ -38628,16 +38838,22 @@
         "section": "Python Axes",
         "group": "Geo & astronomy (WCS)",
         "kind": "method",
-        "signature": "ax.geo_vector(source, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, ...)",
-        "full_signature": "ax.geo_vector(source, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, marker='o', column=None, cmap='Viridis', vmin=None, vmax=None, missing_color=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
-        "desc": "Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or `__geo_interface__`).",
-        "full_desc": "Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or `__geo_interface__`).\n\nProjects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and\nMultiPoints cleanly across all 51 built-in geographic projections with antimeridian\nseam handling and zero mandatory `geopandas`/`shapely`/`fiona` dependency.\n\nOverlays geographic vector geometries (Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and MultiPoints) cleanly across all 51 built-in projections with antimeridian seam handling. Accepts GeoJSON files/strings/dicts, binary ESRI Shapefiles (.shp + optional .dbf via pure-Python reader), GeoParquet (.parquet/.geoparquet via pyarrow + pure-Python WKB decoder), or any object implementing __geo_interface__ (including GeoDataFrame and shapely geometries). Pass column= for automatic choropleth coloring and colorbar support.",
+        "signature": "ax.geo_vector(source, layer=None, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, ...)",
+        "full_signature": "ax.geo_vector(source, layer=None, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, marker='o', column=None, cmap='Viridis', vmin=None, vmax=None, missing_color=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "desc": "Plot geographic vector overlays (GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, or `__geo_interface__`).",
+        "full_desc": "Plot geographic vector overlays (GeoJSON, TopoJSON, Shapefile, GeoPackage, GeoParquet, or `__geo_interface__`).\n\nProjects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and\nMultiPoints cleanly across all 51 built-in geographic projections with antimeridian\nseam handling and zero mandatory `geopandas`/`shapely`/`fiona` dependency.\n\nOverlays geographic vector geometries (Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and MultiPoints) cleanly across all 51 built-in projections with antimeridian seam handling. Accepts GeoJSON files/strings/dicts, binary ESRI Shapefiles (.shp + optional .dbf via pure-Python reader), GeoParquet (.parquet/.geoparquet via pyarrow + pure-Python WKB decoder), or any object implementing __geo_interface__ (including GeoDataFrame and shapely geometries). Pass column= for automatic choropleth coloring and colorbar support.",
         "params": [
           {
             "name": "source",
             "type": "Any",
             "default": "",
             "desc": "Path (.geojson/.json/.shp/.parquet/.geoparquet), GeoJSON dict/string, or __geo_interface__ object."
+          },
+          {
+            "name": "layer",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Feature layer name when reading a multi-layer GeoPackage (`.gpkg`)."
           },
           {
             "name": "crs",
@@ -38750,6 +38966,144 @@
         ],
         "returns": "Mappable when column is given, otherwise the Axes instance.",
         "example": "import plotato as plt\n\nfc = {\n    \"type\": \"FeatureCollection\",\n    \"features\": [\n        {\n            \"type\": \"Feature\",\n            \"properties\": {\"score\": 42.0},\n            \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[-10, 35], [20, 35], [20, 55], [-10, 55], [-10, 35]]]},\n        },\n        {\n            \"type\": \"Feature\",\n            \"properties\": {\"score\": 88.0},\n            \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[25, 35], [55, 35], [55, 55], [25, 55], [25, 35]]]},\n        },\n    ],\n}\nfig, ax = plt.subplots(proj=\"robinson\", refwidth=5.4)\nax.basemap(\"minimal\")\nm = ax.geo_vector(fc, column=\"score\", cmap=\"Plasma\", colorbar=True)\nax.format(title=\"Geospatial vector choropleth overlay\")\nfig.save(\"geo_vector.svg\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-geojson",
+        "symbol": "ax.geojson",
+        "name": "geojson",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "signature": "ax.geojson(source, layer=None, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, ...)",
+        "full_signature": "ax.geojson(source, layer=None, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, marker='o', column=None, cmap='Viridis', vmin=None, vmax=None, missing_color=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "desc": "Plot a GeoJSON, TopoJSON, Shapefile (`.shp`), GeoPackage (`.gpkg`), or GeoParquet vector layer.",
+        "full_desc": "Plot a GeoJSON, TopoJSON, Shapefile (`.shp`), GeoPackage (`.gpkg`), or GeoParquet vector layer.\n\nAuto-dispatches by file extension (`.geojson`, `.json`, `.topojson`,\n`.shp`, `.gpkg`, `.parquet`, `.geoparquet`) and delegates to\n`geo_vector` across all 51 geographic projections and Cartesian axes.",
+        "params": [
+          {
+            "name": "source",
+            "type": "Any",
+            "default": "",
+            "desc": "Path to a vector GIS file, GeoJSON/TopoJSON string or dict, or `__geo_interface__` object."
+          },
+          {
+            "name": "layer",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Layer name when reading a multi-layer GeoPackage (`.gpkg`)."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit source CRS overriding embedded metadata."
+          },
+          {
+            "name": "facecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Interior fill color."
+          },
+          {
+            "name": "edgecolor",
+            "type": "Any",
+            "default": "None",
+            "desc": "Outline stroke color."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "0.8",
+            "desc": "Stroke width in points for polygon edges and polylines."
+          },
+          {
+            "name": "alpha",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Opacity in `[0, 1]`."
+          },
+          {
+            "name": "color",
+            "type": "Any",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "size",
+            "type": "float",
+            "default": "24.0",
+            "desc": "Marker area in points\u00b2 for Point/MultiPoint geometries."
+          },
+          {
+            "name": "marker",
+            "type": "str",
+            "default": "'o'",
+            "desc": "Marker shape for Point/MultiPoint geometries."
+          },
+          {
+            "name": "column",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Feature attribute column name for continuous choropleth coloring."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "'Viridis'",
+            "desc": "Colormap used when `column` is specified."
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "missing_color",
+            "type": "Any",
+            "default": "None",
+            "desc": "Fallback color for features with missing / `NaN` values."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "False",
+            "desc": "If truthy and `column` is specified, attach a colorbar."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to `ax.colorbar(...)`."
+          },
+          {
+            "name": "label",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional legend label."
+          },
+          {
+            "name": "zorder",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Drawing layer order."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable or Axes Returns a `Mappable` when `column` is provided, otherwise `self`.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geojson(source)\nfig.save(\"geojson.svg\")",
         "icon": ""
       },
       {
@@ -65197,6 +65551,40 @@
       "icon": ""
     },
     {
+      "slug": "julia-to_tiff",
+      "symbol": "Plotato.to_tiff",
+      "name": "to_tiff",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "to_tiff(fig::Figure; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
+      "full_signature": "to_tiff(fig::Figure; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
+      "desc": "Render `fig` to publication lossless TIFF bytes at `dpi` (`0.0` uses the figure's",
+      "full_desc": "Render `fig` to publication lossless TIFF bytes at `dpi` (`0.0` uses the figure's",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nto_tiff(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-to_tiff_cpu",
+      "symbol": "Plotato.to_tiff_cpu",
+      "name": "to_tiff_cpu",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "signature": "to_tiff_cpu(fig::Figure; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
+      "full_signature": "to_tiff_cpu(fig::Figure; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
+      "desc": "Render `fig` to publication lossless TIFF bytes via the pure-Rust CPU rasterizer",
+      "full_desc": "Render `fig` to publication lossless TIFF bytes via the pure-Rust CPU rasterizer",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nto_tiff_cpu(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
       "slug": "julia-to_cvd_png",
       "symbol": "Plotato.to_cvd_png",
       "name": "to_cvd_png",
@@ -65456,8 +65844,8 @@
       "section": "Julia (Plotato.jl)",
       "group": "Export",
       "kind": "function",
-      "signature": "savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)",
-      "full_signature": "savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)",
+      "signature": "savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
+      "full_signature": "savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0, compression::Union{AbstractString, Nothing} = \"lzw\", alpha::Bool = false,)",
       "desc": "Render and write `fig` to `path`, dispatching automatically on extension",
       "full_desc": "Render and write `fig` to `path`, dispatching automatically on extension\n\nRenders a Plotato Figure and writes it to disk at path, choosing the output format from the file extension. Supports overriding the raster resolution via the dpi keyword argument.",
       "params": [
@@ -68965,6 +69353,40 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_render_png_cpu(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_render_tiff",
+      "symbol": "plotato_render_tiff",
+      "name": "plotato_render_tiff",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "signature": "PlotatoBuffer plotato_render_tiff(const PlotatoFigure *fig, double dpi, const char *compression, bool include_alpha)",
+      "full_signature": "PlotatoBuffer plotato_render_tiff(const PlotatoFigure *fig, double dpi, const char *compression, bool include_alpha)",
+      "desc": "Render `fig` to publication lossless TIFF bytes at `dpi` via `wgpu` with automatic",
+      "full_desc": "Render `fig` to publication lossless TIFF bytes at `dpi` via `wgpu` with automatic",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_render_tiff(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_render_tiff_cpu",
+      "symbol": "plotato_render_tiff_cpu",
+      "name": "plotato_render_tiff_cpu",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "signature": "PlotatoBuffer plotato_render_tiff_cpu(const PlotatoFigure *fig, double dpi, const char *compression, bool include_alpha)",
+      "full_signature": "PlotatoBuffer plotato_render_tiff_cpu(const PlotatoFigure *fig, double dpi, const char *compression, bool include_alpha)",
+      "desc": "Render `fig` to publication lossless TIFF bytes at `dpi` via the pure-Rust CPU",
+      "full_desc": "Render `fig` to publication lossless TIFF bytes at `dpi` via the pure-Rust CPU",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_render_tiff_cpu(...) against libplotato_ffi */\n",
       "icon": ""
     },
     {
