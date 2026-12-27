@@ -264,6 +264,10 @@ const MAX_SUBPLOTS: usize = 10_000;
 /// Maximum number of `f64` elements whose total byte size fits within `isize::MAX`.
 pub(crate) const MAX_F64_SLICE_LEN: usize = (isize::MAX as usize) / std::mem::size_of::<f64>();
 
+/// Maximum number of `String` elements whose total byte size fits within `isize::MAX`.
+pub(crate) const MAX_CSTR_ARRAY_LEN: usize =
+    (isize::MAX as usize) / std::mem::size_of::<String>();
+
 /// Upper bound on categorical groups or `(n_hues * n_categories)` cells accepted across FFI.
 pub(crate) const MAX_CATEGORICAL_CELLS: usize = 10_000;
 
@@ -334,10 +338,21 @@ pub(crate) unsafe fn copy_cstr_array(
     n: usize,
     name: &str,
 ) -> Result<Vec<String>, String> {
-    if n == 0 || ptr.is_null() {
-        return Ok(vec![String::new(); n]);
+    if n == 0 {
+        return Ok(Vec::new());
     }
-    let mut out = Vec::with_capacity(n);
+    if n > MAX_CSTR_ARRAY_LEN {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum addressable string array length ({MAX_CSTR_ARRAY_LEN})"
+        ));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(n)
+        .map_err(|_| format!("failed to allocate {n} strings for `{name}`"))?;
+    if ptr.is_null() {
+        out.resize_with(n, String::new);
+        return Ok(out);
+    }
     for i in 0..n {
         let elem = unsafe { ptr.add(i).read_unaligned() };
         let s = unsafe { cstr_optional(elem, name) }?.unwrap_or_default();

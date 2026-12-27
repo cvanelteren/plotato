@@ -562,13 +562,16 @@ pub unsafe extern "C" fn plotato_configure_broken_axes(
         let his = unsafe { copy_f64_slice(seg_hi, n, "seg_hi") }?;
 
         let mut seen = std::collections::HashSet::with_capacity(n);
+        let mut temp_axes = Vec::with_capacity(n);
         for &id in &ids_raw {
             if !seen.insert(id) {
                 return Err(format!("duplicate axes id {id} in broken axes"));
             }
-            if fig.spec.axes_ref(id).is_none() {
-                return Err(format!("unknown axes index {id}"));
-            }
+            let ax = fig
+                .spec
+                .axes_ref(id)
+                .ok_or_else(|| format!("unknown axes index {id}"))?;
+            temp_axes.push(ax.clone());
         }
         let segments: Vec<AxisSegment> = los
             .into_iter()
@@ -577,17 +580,22 @@ pub unsafe extern "C" fn plotato_configure_broken_axes(
             .collect();
 
         let theme = fig.spec.effective_theme();
-        let mut temp_axes: Vec<AxesSpec> = ids_raw
-            .iter()
-            .map(|&id| fig.spec.axes_ref(id).expect("checked").clone())
-            .collect();
         if is_y != 0 {
             configure_broken_y_axes(&mut temp_axes, &segments, diagonal_slash_size, &theme);
         } else {
             configure_broken_x_axes(&mut temp_axes, &segments, diagonal_slash_size, &theme);
         }
+        for &id in &ids_raw {
+            if fig.spec.axes_ref(id).is_none() {
+                return Err(format!("unknown axes index {id}"));
+            }
+        }
         for (&id, updated) in ids_raw.iter().zip(temp_axes) {
-            *fig.spec.axes_mut(id).expect("checked") = updated;
+            let target = fig
+                .spec
+                .axes_mut(id)
+                .ok_or_else(|| format!("unknown axes index {id}"))?;
+            *target = updated;
         }
         if apply_ratios != 0 {
             let ratios = compute_segment_ratios(&segments);
