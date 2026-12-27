@@ -121,7 +121,45 @@ _CORRECTION_ALIASES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class StatBracketResult:
-    """Resolved geometry and statistical result for a single significance bracket."""
+    """Resolved geometry and statistical result for a single significance bracket.
+
+    Parameters
+    ----------
+    x1 : float
+        Resolved left x-coordinate of the significance bracket in data units.
+    x2 : float
+        Resolved right x-coordinate of the significance bracket in data units.
+    group1 : Any
+        Original identifier of the first compared group (label, numeric x, or
+        ``(category, hue)`` tuple).
+    group2 : Any
+        Original identifier of the second compared group (label, numeric x, or
+        ``(category, hue)`` tuple).
+    pvalue : float or None
+        Two-sided p-value (after optional multiple-testing adjustment), or
+        ``None`` when a custom text label was supplied without a numeric p-value.
+    label : str or None
+        Formatted text annotation rendered above the bracket (for example
+        ``'***'`` or ``'p = 0.0021'``).
+    y : float or None, optional
+        Explicit vertical baseline coordinate supplied for this bracket, or
+        ``None`` when auto-stacked by the Rust bracket solver.
+    test : str or None, optional
+        Canonical name of the statistical test executed (``'welch'`` or
+        ``'mann_whitney'``), or ``None`` when p-values/labels were precomputed.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(42)
+    >>> ctrl = rng.normal(10.0, 1.5, size=20)
+    >>> drug = rng.normal(13.2, 1.6, size=20)
+    >>> fig, ax = plt.subplots()
+    >>> ax.boxplot([ctrl, drug], labels=["Control", "Drug"])
+    >>> res = plt.bio.stat_annotate(ax, [("Control", "Drug")], groups={"Control": ctrl, "Drug": drug})
+    >>> assert len(res) == 1 and res[0].pvalue is not None and res[0].pvalue < 0.05
+    """
 
     x1: float
     x2: float
@@ -179,19 +217,108 @@ def _normalize_correction_name(method: str | None) -> str | None:
 
 
 def welch_ttest(a: Any, b: Any) -> float | None:
-    """Compute the two-sided Welch's t-test p-value in pure Rust."""
+    """Compute the two-sided Welch's t-test p-value in pure Rust.
+
+    Tests equality of means between two independent samples without assuming
+    equal variances (Welch-Satterthwaite degrees of freedom). Non-finite entries
+    are dropped automatically.
+
+    Parameters
+    ----------
+    a : array-like of float
+        First numeric observation sample (1D sequence, ndarray, Series, or scalar).
+    b : array-like of float
+        Second numeric observation sample (1D sequence, ndarray, Series, or scalar).
+
+    Returns
+    -------
+    float or None
+        Two-sided p-value in ``[0, 1]``, or ``None`` if either sample has fewer
+        than two finite observations or zero combined variance.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(1)
+    >>> ctrl = rng.normal(5.0, 1.0, size=25)
+    >>> treat = rng.normal(6.6, 1.3, size=25)
+    >>> pval = plt.bio.welch_ttest(ctrl, treat)
+    >>> assert pval is not None and pval < 0.01
+    """
     return _native.welch_ttest_pvalue(_to_float64_1d(a), _to_float64_1d(b))
 
 
 def mann_whitney_u(a: Any, b: Any) -> float | None:
-    """Compute the two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value in Rust."""
+    """Compute the two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value in Rust.
+
+    Non-parametric two-sample location test robust to skewed distributions and
+    outliers, with tie correction and automatic exclusion of non-finite values.
+
+    Parameters
+    ----------
+    a : array-like of float
+        First numeric observation sample (1D sequence, ndarray, Series, or scalar).
+    b : array-like of float
+        Second numeric observation sample (1D sequence, ndarray, Series, or scalar).
+
+    Returns
+    -------
+    float or None
+        Two-sided p-value in ``[0, 1]``, or ``None`` if either sample is empty
+        after removing non-finite entries.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(2)
+    >>> ctrl = rng.lognormal(mean=0.2, sigma=0.5, size=24)
+    >>> treat = rng.lognormal(mean=1.1, sigma=0.5, size=24)
+    >>> pval = plt.bio.mann_whitney_u(ctrl, treat)
+    >>> assert pval is not None and pval < 0.01
+    """
     return _native.mann_whitney_u_pvalue(_to_float64_1d(a), _to_float64_1d(b))
 
 
 def compute_pvalue(
     a: Any, b: Any, *, test: StatTestName | str = "welch"
 ) -> float | None:
-    """Compute a two-sample two-sided p-value using the selected Rust test."""
+    """Compute a two-sample two-sided p-value using the selected Rust test.
+
+    Parameters
+    ----------
+    a : array-like of float
+        First numeric observation sample (1D sequence, ndarray, or Series).
+    b : array-like of float
+        Second numeric observation sample (1D sequence, ndarray, or Series).
+    test : {'welch', 'mann_whitney'}, default 'welch'
+        Statistical test identifier. Accepted aliases include ``'ttest'``,
+        ``'t-test'``, ``'welch_t'`` for Welch's t-test and ``'mwu'``,
+        ``'wilcoxon'``, ``'rank_sum'`` for Mann-Whitney U.
+
+    Returns
+    -------
+    float or None
+        Two-sided p-value in ``[0, 1]``, or ``None`` when insufficient finite
+        observations are available.
+
+    Raises
+    ------
+    ValueError
+        If ``test`` does not match a supported test name or alias.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(9)
+    >>> group_a = rng.normal(12.0, 2.0, size=30)
+    >>> group_b = rng.normal(14.8, 2.2, size=30)
+    >>> p_t = plt.bio.compute_pvalue(group_a, group_b, test="welch")
+    >>> p_u = plt.bio.compute_pvalue(group_a, group_b, test="mann_whitney")
+    >>> assert p_t is not None and p_u is not None and p_t < 0.01
+    """
     return (
         welch_ttest(a, b)
         if _normalize_test_name(test) == "welch"
@@ -232,7 +359,40 @@ def _format_scientific(p: float) -> str:
 
 
 def format_pvalue(pvalue: float, *, format: PValueFormatName | str = "stars") -> str:
-    """Format a p-value identically to Plotato's Rust ``PValueFormat``."""
+    """Format a p-value identically to Plotato's Rust ``PValueFormat``.
+
+    Uses standard significance thresholds (``<1e-4`` -> ``****``,
+    ``<1e-3`` -> ``***``, ``<1e-2`` -> ``**``, ``<0.05`` -> ``*``, else ``ns``)
+    and adaptive decimal/scientific formatting for numeric labels.
+
+    Parameters
+    ----------
+    pvalue : float
+        Two-sided p-value in ``[0, 1]`` (non-finite or negative values format as
+        ``'ns'`` or ``'p = NaN'``).
+    format : {'stars', 'scientific', 'both'}, default 'stars'
+        Formatting style. Aliases include ``'asterisks'``/``'symbols'`` for
+        ``'stars'``, ``'sci'``/``'pvalue'``/``'numeric'`` for ``'scientific'``,
+        and ``'full'``/``'stars_and_p'`` for ``'both'``.
+
+    Returns
+    -------
+    str
+        Formatted annotation string ready for significance bracket display.
+
+    Raises
+    ------
+    ValueError
+        If ``format`` is not a recognized format name or alias.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> s_stars = plt.bio.format_pvalue(0.0024, format="stars")
+    >>> s_sci = plt.bio.format_pvalue(0.00018, format="scientific")
+    >>> s_both = plt.bio.format_pvalue(0.0024, format="both")
+    >>> assert s_stars == "**" and "1.80e-4" in s_sci and "**" in s_both
+    """
     canonical = _normalize_pvalue_format(format)
     p = float(pvalue)
     if canonical == "stars":
@@ -246,7 +406,39 @@ def adjust_pvalues(
     pvalues: Sequence[float | None],
     method: CorrectionMethod | str | None = None,
 ) -> list[float | None]:
-    """Adjust p-values for multiple testing ('bonferroni', 'holm', or 'fdr_bh')."""
+    """Adjust a sequence of p-values for multiple hypothesis testing.
+
+    Supports Bonferroni, step-down Holm-Bonferroni, and Benjamini-Hochberg FDR
+    control while preserving ``None`` or non-finite entries in place.
+
+    Parameters
+    ----------
+    pvalues : sequence of float or None
+        Raw two-sided p-values to adjust; ``None`` entries are left untouched
+        and excluded from the family size ``m``.
+    method : {'bonferroni', 'holm', 'fdr_bh'} or None, default None
+        Multiple-testing correction procedure (aliases ``'bh'``/``'fdr'``/
+        ``'benjamini_hochberg'`` map to ``'fdr_bh'``; ``'holm_bonferroni'``
+        maps to ``'holm'``). ``None`` returns an unadjusted copy.
+
+    Returns
+    -------
+    list of float or None
+        Adjusted p-values clamped to ``[0, 1]`` in the original input order.
+
+    Raises
+    ------
+    ValueError
+        If ``method`` is not ``None`` or a supported correction name.
+
+    Examples
+    --------
+    >>> import plotato as plt
+    >>> raw = [0.001, 0.015, 0.042, 0.28]
+    >>> adj_bh = plt.bio.adjust_pvalues(raw, method="fdr_bh")
+    >>> adj_bonf = plt.bio.adjust_pvalues(raw, method="bonferroni")
+    >>> assert adj_bh[0] <= adj_bonf[0] and adj_bonf[0] == 0.004
+    """
     canonical = _normalize_correction_name(method)
     out: list[float | None] = list(pvalues)
     if canonical is None or not out:
@@ -621,7 +813,128 @@ def stat_annotate(
     dodge_width: float = 0.8,
     zorder: int = 15,
 ) -> list[StatBracketResult]:
-    """Draw statistical significance brackets above pairwise comparisons on ``ax``."""
+    """Draw statistical significance brackets above pairwise comparisons on ``ax``.
+
+    Automatically resolves categorical tick positions (including dodged ``hue``
+    sub-groups), optionally computes two-sample p-values in Rust with multiple-
+    testing correction, stacks overlapping brackets into non-colliding tiers,
+    and expands y-limits for clean publication headroom.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target Plotato axes containing the box, violin, bar, or scatter plot.
+    pairs : sequence of PairSpec
+        Pairwise comparisons to annotate. Each element may be a 2-tuple
+        ``(g1, g2)``, a 3-tuple ``(g1, g2, pvalue_or_label)``, a 4-tuple
+        ``(g1, g2, pvalue_or_label, y)``, or a dict with ``x1``/``x2`` (or
+        ``group1``/``group2``) plus optional ``pvalue``, ``label``, and ``y``.
+        Group identifiers may be category names, numeric x-coordinates, or
+        ``(category, hue_level)`` 2-tuples for dodged plots.
+    data : pandas.DataFrame, polars.DataFrame, Mapping, sequence, or None, optional
+        Dataset used to compute p-values when explicit ``pvalues``/``labels``
+        are not supplied: a long-form DataFrame (with ``x`` and ``y``), a wide
+        DataFrame, a ``{group: samples}`` mapping, or a sequence of arrays.
+    x : str, array-like, or None, optional
+        Category column name in ``data`` or 1D category vector for long-form input.
+    y : str, array-like, or None, optional
+        Numeric response column name in ``data`` or 1D value vector for long-form input.
+    hue : str, array-like, or None, optional
+        Optional sub-group column name or vector for dodged grouped comparisons.
+    order : sequence of Any, optional
+        Explicit category ordering along the x-axis when resolving group names.
+    hue_order : sequence of Any, optional
+        Explicit sub-group ordering used to compute dodged horizontal offsets.
+    groups : Mapping of group to array-like or sequence of array-like, optional
+        Explicit per-group sample collections overriding ``data``.
+    pvalues : sequence or Mapping of (g1, g2) to float/str/None, optional
+        Precomputed p-values or text labels aligned with ``pairs`` or keyed by
+        ``(g1, g2)`` pair tuples (order-insensitive).
+    labels : sequence or Mapping of (g1, g2) to str/None, optional
+        Explicit text annotations overriding formatted p-values per pair.
+    test : {'welch', 'mann_whitney'}, default 'welch'
+        Statistical test executed in Rust when computing p-values from samples.
+    format : {'stars', 'scientific', 'both'}, default 'stars'
+        Formatting style applied to numeric p-values.
+    correction : {'bonferroni', 'holm', 'fdr_bh'} or None, optional
+        Optional multiple-testing correction applied across all tested pairs.
+    y_start : float, optional
+        Explicit starting y-coordinate for the lowest bracket tier (mutually
+        exclusive with conflicting ``y_base``).
+    y_base : float, optional
+        Alias for ``y_start``.
+    color : str, optional
+        Stroke color for bracket lines (hex string or named CSS color).
+    text_color : str, optional
+        Text color for significance labels; defaults to ``color`` or theme foreground.
+    linewidth : float, default 0.9
+        Stroke width in points for bracket lines and vertical ticks.
+    linestyle : str, default '-'
+        Line style for bracket lines (``'-'``, ``'--'``, ``':'``, ``'-.'``).
+    fontsize : float, default 8.5
+        Font size in points for bracket p-value / star labels.
+    font_weight : str, default 'normal'
+        Font weight for bracket labels (for example ``'normal'`` or ``'bold'``).
+    tip_height_frac : float, default 0.025
+        Length of downward bracket ticks as a fraction of the current y-axis span.
+    tier_step_frac : float, default 0.09
+        Vertical spacing between stacked bracket tiers as a fraction of y-span.
+    base_offset_frac : float, default 0.06
+        Gap between the highest plotted data value and the first bracket tier
+        as a fraction of y-span.
+    text_offset_frac : float, default 0.015
+        Vertical gap between the horizontal bracket bar and its text label.
+    top_headroom_frac : float, default 0.08
+        Extra headroom added above the highest bracket when ``auto_expand_ylim=True``.
+    hide_ns : bool, default False
+        If ``True``, omit brackets whose (adjusted) p-value is ``>= alpha``.
+    alpha : float, default 0.05
+        Significance threshold used when ``hide_ns=True``.
+    auto_expand_ylim : bool, default True
+        Whether to automatically extend the upper y-axis limit so stacked
+        brackets and labels never clip outside the axes box.
+    dodge_width : float, default 0.8
+        Total horizontal width spanned by dodged ``hue`` groups within a category.
+    zorder : int, default 15
+        Drawing layer order for bracket paths and text annotations.
+
+    Returns
+    -------
+    list of StatBracketResult
+        Resolved coordinates, p-values, and rendered labels for every displayed
+        significance bracket.
+
+    Raises
+    ------
+    TypeError
+        If ``ax`` is not a Plotato :class:`Axes` or a pair spec has an invalid type.
+    ValueError
+        If group names cannot be resolved, sample data is missing for an
+        unlabeled pair, or ``test``/``format``/``correction`` is invalid.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(27)
+    >>> cohorts = {
+    ...     "Vehicle": rng.normal(12.0, 2.1, size=24),
+    ...     "Low Dose": rng.normal(15.4, 2.3, size=24),
+    ...     "High Dose": rng.normal(19.8, 2.0, size=24),
+    ... }
+    >>> fig, ax = plt.subplots(figsize=(5.4, 3.8))
+    >>> ax.boxplot(list(cohorts.values()), labels=list(cohorts.keys()))
+    >>> brackets = plt.bio.stat_annotate(
+    ...     ax,
+    ...     pairs=[("Vehicle", "Low Dose"), ("Vehicle", "High Dose"), ("Low Dose", "High Dose")],
+    ...     groups=cohorts,
+    ...     test="welch",
+    ...     correction="holm",
+    ...     format="both",
+    ... )
+    >>> ax.format(title="Cytokine Response Across Dose Groups", ylabel=r"IL-6 concentration ($c$, pg/mL)")
+    >>> fig.save("stat_annotate_brackets.svg")
+    """
     if not hasattr(ax, "_handle") or not hasattr(ax, "_id"):
         raise TypeError("ax must be a Plotato Axes instance with _handle and _id")
 

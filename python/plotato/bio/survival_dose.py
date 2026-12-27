@@ -60,7 +60,49 @@ _MISSING_STRINGS: frozenset[str] = frozenset({"", "na", "nan", "none", "null", "
 
 @dataclass
 class KaplanMeierResult(TupleResultMixin):
-    """Result returned by :func:`kaplan_meier` (supports attribute, dict, and 2-tuple access)."""
+    """Result returned by :func:`kaplan_meier` supporting attribute, dict, and ``(fig, ax)`` unpacking.
+
+    Parameters
+    ----------
+    fig : Figure
+        Parent Plotato figure containing the survival curve (and optional risk table).
+    ax : Axes
+        Primary axes displaying Kaplan-Meier step curves, confidence bands, and censors.
+    risk_ax : Axes or None
+        Bottom panel axes containing the aligned number-at-risk table, or ``None``
+        when ``risk_table=False``.
+    curves : list of dict
+        Per-group survival summary dictionaries returned by the Rust estimator
+        (times, survival probabilities, confidence intervals, and medians).
+    log_rank_chi2 : float or None
+        Mantel-Cox k-sample log-rank test statistic, or ``None`` for a single cohort.
+    log_rank_pvalue : float or None
+        Two-sided log-rank p-value, or ``None`` for a single cohort.
+    group_colors : list of str
+        Resolved hex color assigned to each survival cohort.
+    group_names : list of str
+        Ordered cohort labels rendered in the legend and risk table.
+    eval_times : list of float
+        Time points at which number-at-risk counts were evaluated (empty when
+        ``risk_table=False``).
+    at_risk_counts : list of list of int
+        Per-group number-at-risk counts aligned with ``eval_times``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(12)
+    >>> t_ctrl = rng.exponential(scale=12.0, size=45)
+    >>> e_ctrl = rng.random(45) < 0.8
+    >>> t_drug = rng.exponential(scale=22.0, size=45)
+    >>> e_drug = rng.random(45) < 0.7
+    >>> res = plt.kaplan_meier(
+    ...     groups={"Placebo": (t_ctrl, e_ctrl), "Therapy": (t_drug, e_drug)},
+    ...     risk_table=True,
+    ... )
+    >>> assert res.risk_axes is not None and res.log_rank_pvalue is not None
+    """
 
     _DICT_KEYS: ClassVar[tuple[str, ...]] = (
         "curves",
@@ -94,14 +136,17 @@ class KaplanMeierResult(TupleResultMixin):
 
     @property
     def figure(self) -> Figure:
+        """Parent :class:`Figure` containing the Kaplan-Meier plot (alias for :attr:`fig`)."""
         return self.fig
 
     @property
     def axes(self) -> Axes:
+        """Primary survival :class:`Axes` (alias for :attr:`ax`)."""
         return self.ax
 
     @property
     def risk_axes(self) -> Axes | None:
+        """Bottom number-at-risk table :class:`Axes`, or ``None`` if disabled (alias for :attr:`risk_ax`)."""
         return self.risk_ax
 
     def __repr__(self) -> str:
@@ -118,7 +163,38 @@ class KaplanMeierResult(TupleResultMixin):
 
 @dataclass(frozen=True)
 class HillFitResult(MappingResultMixin):
-    """Fitted 4-parameter logistic (Hill) dose-response parameters for one curve."""
+    """Fitted 4-parameter logistic (Hill) dose-response parameters for one curve.
+
+    Parameters
+    ----------
+    label : str
+        Compound or series name associated with this curve.
+    bottom : float
+        Lower asymptotic response plateau as concentration approaches zero (or infinity).
+    top : float
+        Upper asymptotic response plateau.
+    ic50 : float
+        Half-maximal effective or inhibitory concentration (EC50 / IC50) in original
+        concentration units.
+    hill_slope : float
+        Hill steepness coefficient controlling the slope around ``ic50``.
+    r_squared : float
+        Coefficient of determination (:math:`R^2`) measuring curve fit quality.
+    color : str or None, optional
+        Hex color assigned to the fitted curve and markers.
+    marker : str or None, optional
+        Marker symbol assigned to replicate/mean points for this curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> doses = np.geomspace(1e-3, 1e2, 9)
+    >>> resp = 8.0 + 92.0 / (1.0 + (doses / 0.45) ** 1.3)
+    >>> fit = plt.bio.fit_hill_4pl(doses, resp)
+    >>> pred_half = fit.predict(fit.ic50)
+    >>> assert abs(pred_half - 0.5 * (fit.top + fit.bottom)) < 1e-6
+    """
 
     _DICT_KEYS: ClassVar[tuple[str, ...]] = (
         "label",
@@ -141,7 +217,32 @@ class HillFitResult(MappingResultMixin):
     marker: str | None = None
 
     def predict(self, dose: float | Sequence[float] | np.ndarray) -> float | np.ndarray:
-        """Evaluate ``bottom + (top - bottom) / (1 + (dose / ic50) ** hill_slope)``."""
+        """Evaluate the fitted 4PL Hill curve at scalar or array concentrations.
+
+        Computes ``bottom + (top - bottom) / (1 + (dose / ic50) ** hill_slope)``
+        for strictly positive finite concentrations; non-positive or non-finite
+        entries evaluate to ``NaN``.
+
+        Parameters
+        ----------
+        dose : float, sequence of float, or ndarray
+            Concentration value(s) in the same units used during fitting.
+
+        Returns
+        -------
+        float or ndarray of float64
+            Predicted response matching the scalar or array shape of ``dose``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> doses = np.geomspace(1e-3, 1e2, 9)
+        >>> resp = 5.0 + 95.0 / (1.0 + (doses / 0.8) ** 1.4)
+        >>> fit = plt.bio.fit_hill_4pl(doses, resp)
+        >>> y_hat = fit.predict(np.array([0.08, 0.8, 8.0]))
+        >>> assert y_hat.shape == (3,) and y_hat[0] > y_hat[1] > y_hat[2]
+        """
         if np.ndim(dose) == 0:
             d = float(dose)
             if not math.isfinite(d) or d <= 0.0:
@@ -161,7 +262,31 @@ class HillFitResult(MappingResultMixin):
 
 @dataclass
 class DoseResponseResult:
-    """Sequence-like result returned by :func:`dose_response`."""
+    """Sequence-like result container returned by :func:`dose_response`.
+
+    Supports indexing, iteration, ``len()``, and direct access to the parent
+    figure, axes, and fitted :class:`HillFitResult` parameters.
+
+    Parameters
+    ----------
+    fig : Figure
+        Parent Plotato figure containing the dose-response plot.
+    ax : Axes
+        Axes onto which the fitted curves, error bars, and IC50 guides were drawn.
+    fits : list of HillFitResult
+        Ordered list of 4-parameter logistic fit results, one per plotted curve.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> doses = np.repeat(np.geomspace(1e-3, 1e2, 8), 3)
+    >>> rng = np.random.default_rng(5)
+    >>> resp = 6.0 + 94.0 / (1.0 + (doses / 0.5) ** 1.2) + rng.normal(0.0, 2.5, doses.size)
+    >>> fig, ax = plt.subplots()
+    >>> res = plt.bio.dose_response(ax, doses, resp, dose_unit="uM")
+    >>> assert len(res) == 1 and 0.2 < res.ic50 < 1.2
+    """
 
     fig: Figure
     ax: Axes
@@ -169,20 +294,24 @@ class DoseResponseResult:
 
     @property
     def figure(self) -> Figure:
+        """Parent :class:`Figure` containing the dose-response plot (alias for :attr:`fig`)."""
         return self.fig
 
     @property
     def axes(self) -> Axes:
+        """Target :class:`Axes` containing the dose-response curves (alias for :attr:`ax`)."""
         return self.ax
 
     @property
     def ic50(self) -> float:
+        """Fitted IC50/EC50 of the first curve in :attr:`fits`."""
         if not self.fits:
             raise IndexError("DoseResponseResult has no fitted curves")
         return self.fits[0].ic50
 
     @property
     def ic50s(self) -> list[float]:
+        """List of fitted IC50/EC50 values across all curves in :attr:`fits`."""
         return [f.ic50 for f in self.fits]
 
     def __len__(self) -> int:
@@ -195,6 +324,25 @@ class DoseResponseResult:
         return self.fits[index]
 
     def to_dicts(self) -> list[dict[str, Any]]:
+        """Serialize every :class:`HillFitResult` in :attr:`fits` to a plain dictionary.
+
+        Returns
+        -------
+        list of dict of str to Any
+            One dictionary per fitted curve containing ``label``, ``bottom``,
+            ``top``, ``ic50``, ``hill_slope``, ``r_squared``, ``color``, and ``marker``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> doses = np.geomspace(1e-3, 1e2, 8)
+        >>> resp = 5.0 + 95.0 / (1.0 + (doses / 0.6) ** 1.3)
+        >>> fig, ax = plt.subplots()
+        >>> res = plt.bio.dose_response(ax, doses, resp, labels="Inhibitor A")
+        >>> rows = res.to_dicts()
+        >>> assert len(rows) == 1 and "ic50" in rows[0]
+        """
         return [f.to_dict() for f in self.fits]
 
 
@@ -657,7 +805,38 @@ def _build_km_groups_from_vectors(
 def compute_kaplan_meier(
     times: Any, events: Any, *, alpha_ci: float = 0.05
 ) -> dict[str, Any]:
-    """Compute a Kaplan-Meier survival curve with Greenwood log-log confidence bounds."""
+    """Compute a Kaplan-Meier survival curve with Greenwood log-log confidence bounds.
+
+    Parameters
+    ----------
+    times : array-like of float
+        Non-negative follow-up or event times (length ``N``); missing or
+        non-finite entries are dropped jointly with ``events``.
+    events : array-like of bool, int, or str
+        Event indicator per observation (length ``N``): ``True``/``1``/``"event"``/
+        ``"dead"`` denotes an observed event; ``False``/``0``/``"censored"``/
+        ``"alive"`` denotes right-censoring.
+    alpha_ci : float, default 0.05
+        Two-sided significance level for the Greenwood log-log confidence band
+        (``0.05`` yields a 95% confidence interval).
+
+    Returns
+    -------
+    dict of str to Any
+        Dictionary with survival curve arrays (``times``, ``survival``,
+        ``ci_lower``, ``ci_upper``, ``censor_times``, ``censor_survival``) and
+        ``median_survival``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(19)
+    >>> times = rng.exponential(scale=18.0, size=60)
+    >>> events = rng.random(60) < 0.78
+    >>> km = plt.bio.compute_kaplan_meier(times, events, alpha_ci=0.05)
+    >>> assert len(km["times"]) == len(km["survival"]) and km["survival"][0] == 1.0
+    """
     t_clean, e_clean = _clean_survival_pair(times, events, label="")
     return dict(_native.kaplan_meier_py(t_clean, e_clean, float(alpha_ci)))
 
@@ -665,7 +844,37 @@ def compute_kaplan_meier(
 def logrank_test(
     groups: Sequence[tuple[Any, Any]] | Mapping[Any, tuple[Any, Any]],
 ) -> tuple[float, float] | None:
-    """Compute the k-sample Mantel-Cox log-rank test ``(chi2, p_value)``."""
+    """Compute the k-sample Mantel-Cox log-rank test ``(chi2, p_value)``.
+
+    Parameters
+    ----------
+    groups : sequence of (times, events) or Mapping of label to (times, events)
+        Two or more survival cohorts where each entry is a ``(times, events)``
+        tuple of 1D array-likes (event values accept booleans, 0/1 ints, or
+        strings such as ``"event"`` / ``"censored"``).
+
+    Returns
+    -------
+    tuple of (float, float) or None
+        ``(chi2_statistic, p_value)`` from the chi-squared reference distribution
+        with ``k - 1`` degrees of freedom, or ``None`` if fewer than two valid
+        cohorts are present.
+
+    Raises
+    ------
+    ValueError
+        If any cohort entry is not a 2-tuple or contains negative survival times.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(23)
+    >>> ctrl = (rng.exponential(scale=10.0, size=50), rng.random(50) < 0.85)
+    >>> treat = (rng.exponential(scale=24.0, size=50), rng.random(50) < 0.75)
+    >>> chi2, pval = plt.bio.logrank_test({"Control": ctrl, "Treatment": treat})
+    >>> assert chi2 > 0.0 and 0.0 <= pval <= 1.0
+    """
     pairs_raw = list(groups.values()) if isinstance(groups, Mapping) else list(groups)
     cleaned: list[tuple[np.ndarray, np.ndarray]] = []
     for idx, item in enumerate(pairs_raw):
@@ -678,7 +887,29 @@ def logrank_test(
 
 
 def compute_number_at_risk(times: Any, eval_times: Any) -> list[int]:
-    """Count subjects still at risk (``time >= t``) at each finite evaluation time ``t``."""
+    """Count subjects still at risk (``time >= t``) at each finite evaluation time ``t``.
+
+    Parameters
+    ----------
+    times : array-like of float
+        Individual subject follow-up or event times (non-finite values ignored).
+    eval_times : array-like of float
+        Time grid at which to tally the number of subjects still under follow-up.
+
+    Returns
+    -------
+    list of int
+        At-risk subject counts corresponding to each entry in ``eval_times``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> follow_up = np.array([2.5, 5.0, 8.2, 12.0, 14.5, 19.0, 24.0, 30.0])
+    >>> grid = np.array([0.0, 6.0, 12.0, 18.0, 24.0])
+    >>> counts = plt.bio.compute_number_at_risk(follow_up, grid)
+    >>> assert counts == [8, 6, 5, 3, 2]
+    """
     t_arr = _coerce_float_1d(times, "times")
     finite_t = np.sort(t_arr[np.isfinite(t_arr)], kind="mergesort")
     total = int(finite_t.size)
@@ -692,7 +923,39 @@ def compute_number_at_risk(times: Any, eval_times: Any) -> list[int]:
 
 
 def fit_hill_4pl(doses: Any, responses: Any) -> HillFitResult:
-    """Fit a 4-parameter logistic (Hill) curve in log10-concentration space."""
+    """Fit a 4-parameter logistic (Hill) curve in log10-concentration space.
+
+    Estimates ``bottom``, ``top``, ``ic50``, ``hill_slope``, and ``r_squared``
+    using Plotato's pure-Rust nonlinear least-squares solver.
+
+    Parameters
+    ----------
+    doses : array-like of float
+        Strictly positive drug or ligand concentrations (length ``N``).
+    responses : array-like of float
+        Measured biological responses aligned with ``doses`` (length ``N``).
+
+    Returns
+    -------
+    HillFitResult
+        Fitted 4-parameter logistic parameters with a :meth:`HillFitResult.predict`
+        helper for evaluating new concentrations.
+
+    Raises
+    ------
+    ValueError
+        If ``doses`` and ``responses`` have different lengths or fail validation.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(31)
+    >>> doses = np.repeat(np.geomspace(1e-3, 1e2, 8), 3)
+    >>> responses = 4.0 + 96.0 / (1.0 + (doses / 0.35) ** 1.35) + rng.normal(0.0, 2.0, doses.size)
+    >>> fit = plt.bio.fit_hill_4pl(doses, responses)
+    >>> assert 0.15 < fit.ic50 < 0.75 and fit.r_squared > 0.95
+    """
     d_arr = _coerce_float_1d(doses, "doses")
     r_arr = _coerce_float_1d(responses, "responses")
     if d_arr.size != r_arr.size:
@@ -880,7 +1143,150 @@ def kaplan_meier(
     backend: str | None = None,
     journal: str | None = None,
 ) -> KaplanMeierResult:
-    """Plot Kaplan-Meier survival curves with Greenwood CI bands and optional risk table."""
+    r"""Plot Kaplan-Meier survival curves with Greenwood CI bands and optional risk table.
+
+    Accepts flexible calling conventions: pass an existing :class:`Axes` as the
+    first argument or let ``kaplan_meier`` create a figure automatically; supply
+    ``(times, events[, group])`` arrays, a tidy DataFrame with ``data=df`` and
+    column names, or a pre-grouped mapping/sequence via ``groups``.
+
+    Parameters
+    ----------
+    ax_or_data : Axes, array-like, DataFrame, Mapping, or None, optional
+        Either a target :class:`Axes` to plot into, a 1D ``times`` array, a
+        tabular DataFrame containing survival columns, or a mapping/sequence of
+        survival groups. Omit when supplying ``times``/``groups`` by keyword.
+    *args : Any
+        Additional positional arguments matching the calling convention:
+        ``(times, events[, group])`` when ``ax_or_data`` is an :class:`Axes`,
+        or ``(events[, group])`` when ``ax_or_data`` is ``times``.
+    time : array-like of float, str, or None, optional
+        Non-negative survival/follow-up times or column name in ``data``.
+    event : array-like of bool, int, str, or None, optional
+        Event indicator array (``True``/``1``/``"event"`` vs ``False``/``0``/
+        ``"censored"``) or column name in ``data``.
+    group : array-like, str, or None, optional
+        Cohort stratification vector or column name in ``data`` splitting
+        observations into separate survival curves.
+    hue : array-like, str, or None, optional
+        Alias for ``group`` (seaborn-style naming).
+    by : array-like, str, or None, optional
+        Alias for ``group`` (pandas-style naming).
+    groups : Mapping or sequence of group specs, or None, optional
+        Explicit multi-cohort input as either ``{name: (times, events[, color])}``,
+        ``{name: {"times": ..., "events": ..., "color": ...}}``, or a sequence of
+        ``(label, times, events[, color])`` tuples / dicts.
+    data : pandas.DataFrame, polars.DataFrame, Mapping, or None, optional
+        Optional tabular dataset from which string column names for ``time``,
+        ``event``, and ``group`` are resolved.
+    ax : Axes, optional
+        Explicit target axes when not passed as the first positional argument.
+    label : str, optional
+        Legend label for a single ungrouped cohort.
+    labels : str, sequence of str, or Mapping, optional
+        Override cohort display labels by position or raw group key.
+    colors : color-like, sequence of color-like, or Mapping, optional
+        Override cohort curve colors globally, by index, or by group name.
+    risk_table : bool, default False
+        Whether to attach an aligned bottom panel showing the number of subjects
+        at risk for each cohort at major time ticks (or ``risk_table_times``).
+    risk_table_times : array-like of float or None, optional
+        Explicit time grid for number-at-risk counts; defaults to major x-axis
+        ticks when ``None``.
+    risk_table_height : float or str, optional
+        Height of the attached risk-table panel (inches or Plotato unit string).
+    risk_table_pad : float or str, optional
+        Vertical padding between the survival axes and the risk table
+        (defaults to ``'34pt'``).
+    risk_table_title : str, optional
+        Optional title heading placed above the number-at-risk table.
+    logrank : bool, default True
+        Whether to compute and annotate the k-sample Mantel-Cox log-rank p-value
+        when two or more cohorts are plotted.
+    ci : bool, default True
+        Whether to draw shaded Greenwood log-log confidence interval bands.
+    censor_markers : bool, default True
+        Whether to draw tick/cross markers at right-censored observation times.
+    ci_level : float, default 0.95
+        Confidence level in ``(0, 1)`` for Greenwood bands (ignored if
+        ``alpha_ci`` is provided explicitly).
+    alpha_ci : float, optional
+        Explicit two-sided significance level ``1 - ci_level`` in ``(0, 1)``.
+    ci_alpha : float, default 0.18
+        Fill opacity in ``[0, 1]`` for shaded confidence interval bands.
+    censor_size : float, default 28.0
+        Marker area in square points for right-censoring ticks.
+    median : bool, default True
+        Whether to draw dashed drop-lines marking each cohort's median survival
+        time (where :math:`S(t) = 0.5`).
+    linewidth : float, default 2.0
+        Stroke width in points for Kaplan-Meier step curves.
+    fontsize : float, default 8.5
+        Font size in points for log-rank badge and risk-table text.
+    zorder : int, optional
+        Drawing layer order for survival series on the axes.
+    legend : bool or str, optional
+        Whether to add a legend, or a Plotato location string (for example
+        ``'ur'``, ``'ll'``). Auto-enabled for multi-group standalone figures.
+    title : str, optional
+        Axes title applied to the survival panel.
+    xlabel : str, optional
+        Time-axis label (placed under the risk table when ``risk_table=True``).
+    ylabel : str, optional
+        Survival-probability y-axis label override.
+    xlim : tuple of (float or None, float or None), optional
+        Explicit horizontal time limits ``(tmin, tmax)``.
+    ylim : tuple of (float or None, float or None), optional
+        Explicit vertical survival limits ``(ymin, ymax)``.
+    figsize : tuple of (float or str, float or str), optional
+        Figure dimensions when creating a standalone figure.
+    refwidth : float or str, optional
+        Reference panel width forwarded to figure creation.
+    refaspect : float, optional
+        Reference panel aspect ratio forwarded to figure creation.
+    dpi : float, optional
+        Figure resolution in dots per inch for raster exports.
+    theme : str, optional
+        Named Plotato theme applied to a newly created figure.
+    backend : str, optional
+        Plotato rendering backend override (for example ``'cpu'``).
+    journal : str, optional
+        Journal style preset forwarded to figure creation.
+
+    Returns
+    -------
+    KaplanMeierResult
+        Container holding ``fig``, ``ax``, ``risk_ax``, fitted ``curves``,
+        ``log_rank_chi2``, ``log_rank_pvalue``, and ``at_risk_counts``; also
+        unpacks as ``(fig, ax)``.
+
+    Raises
+    ------
+    ValueError
+        If survival times are negative, event lengths mismatch, ``ci_level`` is
+        outside ``(0, 1)``, or no valid cohorts can be extracted.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(42)
+    >>> t_soc = rng.exponential(scale=14.0, size=60)
+    >>> e_soc = rng.random(60) < 0.82
+    >>> t_imm = rng.exponential(scale=26.0, size=60)
+    >>> e_imm = rng.random(60) < 0.70
+    >>> res = plt.kaplan_meier(
+    ...     groups={
+    ...         "Standard of Care": (t_soc, e_soc),
+    ...         "Checkpoint Inhibitor": (t_imm, e_imm),
+    ...     },
+    ...     risk_table=True,
+    ...     title="Phase III Overall Survival",
+    ...     xlabel="Follow-up time ($t$, months)",
+    ...     ylabel="Survival probability ($S(t)$)",
+    ... )
+    >>> res.fig.save("km_overall_survival.svg")
+    """
     eff_group = group if group is not None else (hue if hue is not None else by)
 
     if is_axes(ax_or_data):
@@ -1379,7 +1785,144 @@ def dose_response(
     backend: str | None = None,
     journal: str | None = None,
 ) -> DoseResponseResult:
-    """Plot 4-parameter logistic (Hill) dose-response curves on a log10 concentration axis."""
+    r"""Plot 4-parameter logistic (Hill) dose-response curves on a log10 concentration axis.
+
+    Fits a 4PL Hill curve to each compound/series in pure Rust, renders the smooth
+    fitted curve, optional replicate points and SD/SEM error bars, and optional
+    IC50/EC50 drop-lines and summary badges.
+
+    Parameters
+    ----------
+    ax : Axes or array-like
+        Target :class:`Axes` to plot onto. If a non-``Axes`` value is passed, it
+        is interpreted as ``doses`` (shifting ``doses`` to ``responses``) and a
+        new figure and axes are created automatically.
+    doses : array-like of float, sequence of array-likes, Mapping, str, or None, optional
+        Strictly positive concentrations: a 1D array, a list of per-curve dose
+        arrays, a column name in ``data``, or a curve mapping/sequence when
+        ``responses`` is ``None``.
+    responses : array-like of float, 2D ndarray, sequence of array-likes, str, or None, optional
+        Measured responses aligned with ``doses``: a 1D array, a 2D array with
+        one row or column per curve, a list of per-curve response arrays, or a
+        column name in ``data``.
+    labels : str, sequence of str, or Mapping, optional
+        Compound or curve labels applied by index or group key.
+    show_ic50 : bool, default True
+        Master toggle enabling both IC50 drop-lines and IC50 value badges unless
+        individually overridden by ``show_ic50_lines`` or ``show_ic50_badge``.
+    show_ic50_lines : bool, optional
+        Explicitly enable or disable dashed horizontal/vertical drop-lines at each
+        fitted IC50. Defaults to ``show_ic50``.
+    show_ic50_badge : bool, optional
+        Explicitly enable or disable the text badge reporting fitted IC50 values.
+        Defaults to ``show_ic50``.
+    dose_unit : str, optional
+        Concentration unit suffix displayed on the IC50 badge and default x-axis
+        label (for example ``'nM'`` or ``'uM'``).
+    data : pandas.DataFrame, polars.DataFrame, Mapping, or None, optional
+        Optional tabular container used to look up string column names passed to
+        ``doses``, ``responses``, and ``group``.
+    group : array-like, str, or None, optional
+        Compound/condition vector or column name in ``data`` splitting rows into
+        multiple dose-response curves.
+    hue : array-like, str, or None, optional
+        Alias for ``group`` (seaborn-style naming).
+    by : array-like, str, or None, optional
+        Alias for ``group`` (pandas-style naming).
+    curves : Mapping or sequence of curve specs, or None, optional
+        Explicit multi-curve container as ``{name: (doses, responses[, color[, marker]])}``,
+        dicts with ``doses``/``responses`` keys, or ``(label, doses, responses)`` tuples.
+    colors : color-like, sequence of color-like, or Mapping, optional
+        Per-curve color overrides globally, by index, or by label.
+    markers : str, sequence of str, or Mapping, optional
+        Per-curve marker shapes (for example ``'o'``, ``'s'``, ``'^'``).
+    replicates : bool, default True
+        Whether to overlay individual replicate observations at each concentration.
+    show_replicates : bool, optional
+        Explicit override for ``replicates``.
+    errorbars : bool, default True
+        Whether to draw mean +/- error bars across replicates at each concentration.
+    show_errorbars : bool, optional
+        Explicit override for ``errorbars``.
+    error_type : {'sd', 'sem'}, default 'sd'
+        Dispersion metric for replicate error bars: standard deviation (``'sd'``)
+        or standard error of the mean (``'sem'``).
+    use_sem : bool, optional
+        Explicit boolean override selecting SEM (``True``) over SD (``False``).
+    curve_points : int, default 200
+        Number of log-spaced evaluation points used to render each smooth 4PL curve.
+    linewidth : float, default 2.0
+        Stroke width in points for fitted Hill curves.
+    replicate_size : float, default 18.0
+        Marker area in square points for individual replicate scatter points.
+    mean_marker_size : float, default 5.0
+        Marker radius/size in points for per-concentration mean markers.
+    capsize : float, default 3.0
+        Half-width in points of horizontal caps on replicate error bars.
+    fontsize : float, default 8.0
+        Font size in points for IC50 annotations.
+    zorder : int, optional
+        Drawing layer order for the dose-response series.
+    legend : bool or str, optional
+        Whether to show a legend, or a Plotato location string (for example ``'ur'``).
+    title : str, optional
+        Axes title applied after plotting.
+    xlabel : str, optional
+        Concentration x-axis label override.
+    ylabel : str, optional
+        Response y-axis label override.
+    xlim : tuple of (float or None, float or None), optional
+        Explicit horizontal concentration limits ``(xmin, xmax)``.
+    ylim : tuple of (float or None, float or None), optional
+        Explicit vertical response limits ``(ymin, ymax)``.
+    figsize : tuple of (float or str, float or str), optional
+        Figure dimensions when creating a standalone figure.
+    refwidth : float or str, optional
+        Reference panel width forwarded to standalone figure creation.
+    refaspect : float, optional
+        Reference panel aspect ratio forwarded to standalone figure creation.
+    dpi : float, optional
+        Figure resolution in dots per inch for raster exports.
+    theme : str, optional
+        Named Plotato theme applied to a newly created figure.
+    backend : str, optional
+        Plotato rendering backend override (for example ``'cpu'``).
+    journal : str, optional
+        Journal style preset forwarded to standalone figure creation.
+
+    Returns
+    -------
+    DoseResponseResult
+        Sequence-like result exposing ``fig``, ``ax``, ``fits`` (list of
+        :class:`HillFitResult`), ``ic50``, and ``ic50s``.
+
+    Raises
+    ------
+    ValueError
+        If ``doses``/``responses`` lengths disagree, ``error_type`` is invalid,
+        or curve inputs are missing.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(17)
+    >>> conc = np.repeat(np.geomspace(1e-3, 1e2, 8), 3)
+    >>> resp_a = 6.0 + 94.0 / (1.0 + (conc / 0.18) ** 1.3) + rng.normal(0.0, 2.5, conc.size)
+    >>> resp_b = 8.0 + 92.0 / (1.0 + (conc / 2.40) ** 1.1) + rng.normal(0.0, 2.5, conc.size)
+    >>> fig, ax = plt.subplots(figsize=(5.6, 3.8))
+    >>> res = plt.bio.dose_response(
+    ...     ax,
+    ...     curves={"Lead Compound": (conc, resp_a), "Analog B": (conc, resp_b)},
+    ...     dose_unit="uM",
+    ...     error_type="sem",
+    ...     legend="ur",
+    ...     title="Kinase Inhibition Assay (4PL Fit)",
+    ...     xlabel=r"Inhibitor concentration ($c$, $\mu$M)",
+    ...     ylabel="Relative viability (%)",
+    ... )
+    >>> fig.save("dose_response_4pl.svg")
+    """
     if is_axes(ax):
         target_ax, fig, created_figure = ax, ax._figure, False
     else:
