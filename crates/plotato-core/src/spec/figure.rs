@@ -205,6 +205,10 @@ pub struct FigureSpec {
     pub text_mode: TextMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typst_preamble: Option<String>,
+    /// Optional declarative interactivity layer (sliders, toggles, dropdowns, axis/camera links,
+    /// brushes, keyframes). Ignored by static publication exporters (SVG/PDF/Typst/PNG/TIFF).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<InteractiveSpec>,
 }
 
 impl Default for FigureSpec {
@@ -485,7 +489,21 @@ impl FigureSpec {
             theme_override: None,
             text_mode: TextMode::default(),
             typst_preamble: None,
+            interactive: None,
         }
+    }
+
+    /// Mutably borrow the figure's [`InteractiveSpec`], initializing an empty default if `None`.
+    pub fn interactive_mut(&mut self) -> &mut InteractiveSpec {
+        self.interactive
+            .get_or_insert_with(InteractiveSpec::default)
+    }
+
+    /// Return a cloned [`FigureSpec`] with `interactive` stripped to `None` (clean archival/publication spec).
+    pub fn without_interactive(&self) -> FigureSpec {
+        let mut clean = self.clone();
+        clean.interactive = None;
+        clean
     }
 
     /// Set the figure text interpretation mode (`MathText`, `Typst`, or `Plain`).
@@ -1056,6 +1074,10 @@ impl FigureSpec {
                 }
                 GuideTarget::Figure => {}
             }
+        }
+
+        if let Some(ref inter) = self.interactive {
+            inter.validate(&valid_axes_ids, &self.axes)?;
         }
 
         Ok(())

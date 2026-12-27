@@ -4,6 +4,7 @@ mod axes_setup;
 pub(crate) mod export_compose;
 mod format_guides;
 mod helpers;
+mod interactive;
 mod series_1d;
 mod series_2d_3d;
 mod specialized_bio;

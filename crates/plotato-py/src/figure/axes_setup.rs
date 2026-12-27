@@ -232,6 +232,7 @@ impl FigureHandle {
             theme_override: None,
             text_mode: plotato_core::TextMode::default(),
             typst_preamble: None,
+            interactive: None,
         };
         let spec = configure_figure_grid(
             base_spec,

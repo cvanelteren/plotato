@@ -107,6 +107,7 @@ fn render_per_series_groups(
                 theme_override: spec.theme_override.clone(),
                 text_mode: spec.text_mode,
                 typst_preamble: spec.typst_preamble.clone(),
+                interactive: None,
             };
             let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", single_al.axes_id);
             let temp_layout = LayoutResult {

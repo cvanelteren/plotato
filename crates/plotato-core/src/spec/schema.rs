@@ -166,6 +166,10 @@ pub fn figure_spec_json_schema() -> Value {
             },
             "typst_preamble": {
                 "type": ["string", "null"]
+            },
+            "interactive": {
+                "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/InteractiveSpec" }],
+                "description": "Optional declarative interactive controls, links, selection brushes, and keyframe tracks."
             }
         },
         "$defs": {
@@ -269,6 +273,97 @@ pub fn figure_spec_json_schema() -> Value {
                     "in_axes_fraction": { "type": "boolean" },
                     "rotation_deg": { "type": "number" },
                     "clip_on": { "type": ["boolean", "null"] }
+                }
+            },
+            "InteractiveSpec": {
+                "type": "object",
+                "description": "Declarative interactive controls, synchronized links, selection brushes, and keyframe tracks.",
+                "properties": {
+                    "controls": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/ControlSpec" },
+                        "default": []
+                    },
+                    "axis_links": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/AxisLinkSpec" },
+                        "default": []
+                    },
+                    "camera_links": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/CameraLinkSpec" },
+                        "default": []
+                    },
+                    "brushes": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/SelectionBrushSpec" },
+                        "default": []
+                    },
+                    "keyframes": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/KeyframeTrackSpec" },
+                        "default": []
+                    },
+                    "layout": {
+                        "type": "object",
+                        "properties": {
+                            "dock": { "type": "string", "enum": ["auto", "bottom", "top", "right", "left"] },
+                            "show_toolbar": { "type": "boolean" },
+                            "hover_inspector": { "type": "boolean" },
+                            "link_shared_grid_axes": { "type": "boolean" }
+                        }
+                    }
+                }
+            },
+            "ControlSpec": {
+                "type": "object",
+                "required": ["kind", "id", "label"],
+                "properties": {
+                    "kind": { "type": "string", "enum": ["slider", "toggle", "dropdown", "custom"] },
+                    "id": { "type": "string", "minLength": 1 },
+                    "label": { "type": "string" }
+                }
+            },
+            "AxisLinkSpec": {
+                "type": "object",
+                "required": ["id", "axes_ids"],
+                "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "axes_ids": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2 },
+                    "link_x": { "type": "boolean" },
+                    "link_y": { "type": "boolean" }
+                }
+            },
+            "CameraLinkSpec": {
+                "type": "object",
+                "required": ["id", "axes_ids"],
+                "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "axes_ids": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2 },
+                    "sync_distance": { "type": "boolean" },
+                    "sync_fov": { "type": "boolean" }
+                }
+            },
+            "SelectionBrushSpec": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "axes_ids": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+                    "modes": { "type": "array", "items": { "type": "string", "enum": ["box", "lasso"] } },
+                    "default_mode": { "type": "string", "enum": ["box", "lasso"] },
+                    "linked": { "type": "boolean" },
+                    "unselected_alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+                }
+            },
+            "KeyframeTrackSpec": {
+                "type": "object",
+                "required": ["id", "frames"],
+                "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "frames": { "type": "array", "minItems": 1 },
+                    "easing": { "type": "string", "enum": ["linear", "quad_out", "cubic_in_out", "exp_out", "spring"] },
+                    "lock_bounds": { "type": "boolean" }
                 }
             }
         }
