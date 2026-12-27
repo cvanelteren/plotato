@@ -66,6 +66,23 @@ legend!(ax; loc="upper right")
 savefig(fig, "figure.pdf")  # also to_svg(fig), to_png(fig), to_embed_html(fig)`,
   },
   {
+    id: "r",
+    label: "R",
+    lang: "r" as const,
+    code: `library(plotato)
+
+x <- seq(0, 2 * pi, length.out = 120)
+fig <- plotato_figure(nrows = 1L, ncols = 2L, figsize = c(6.5, 3.2)) |>
+  plt_plot(x, sin(x), ax = 1L, label = "sin(x)", color = "#e87d4b", linewidth = 1.8) |>
+  plt_format(ax = 1L, title = "Wave", xlabel = "x (rad)", ylabel = "amplitude") |>
+  plt_legend(ax = 1L, loc = "upper right") |>
+  plt_heatmap(outer(sin(x[1:12]), cos(x[1:12])), ax = 2L, cmap = "IceFire") |>
+  plt_colorbar(ax = 2L, side = "right", cmap = "IceFire", vmin = -1, vmax = 1, label = "intensity") |>
+  plt_format(ax = 2L, title = "Field")
+
+plt_save(fig, "figure.pdf")  # also .png, .svg, .html`,
+  },
+  {
     id: "c",
     label: "C99",
     lang: "c" as const,
@@ -154,8 +171,42 @@ const topGroups = groupBy(apiRef.python.top_level as ApiEntry[], [
   "Utilities & interop",
 ]);
 
-const rustGroups = groupBy(apiRef.rust as ApiEntry[], ["plotato", "Figure", "AxesHandle", "AxesGroup"]);
+const classGroups = groupBy((apiRef.python.classes ?? []) as ApiEntry[], [
+  "FacetGrid",
+  "AxesGrid",
+  "Grammar",
+  "PlotatoWidget",
+  "StreamPlot",
+  "Animation",
+  "FuncAnimation",
+  "Colormap",
+  "ComposeGroup",
+  "LightSource",
+  "CardHandle",
+  "GridSpec",
+  "QuartoEmbed",
+  "CFMetadata",
+]);
+
+const rustGroups = groupBy(apiRef.rust as ApiEntry[], [
+  "plotato",
+  "Figure",
+  "AxesHandle",
+  "AxesGroup",
+  "Types & configs",
+]);
 const juliaGroups = groupBy(apiRef.julia as ApiEntry[], ["Figure & runtime", "Plotting", "Export"]);
+const rGroups = groupBy((apiRef.r ?? []) as ApiEntry[], [
+  "Figure & styling",
+  "Core layers",
+  "Statistics & distributions",
+  "Biosciences & clinical",
+  "Chemistry & sci projections",
+  "Geo & WCS",
+  "Grammar & streaming",
+  "Interactive & reactive",
+  "Rendering & export",
+]);
 const cAbiGroups = groupBy(apiRef.c_abi as ApiEntry[], ["Figure & series", "Rendering", "Memory & errors"]);
 
 const backendRows = [
@@ -215,10 +266,14 @@ const backendRows = [
   },
 ];
 
+const rCount = apiRef.counts.r ?? 0;
+const pythonClassesCount = apiRef.counts.python_classes ?? 0;
+
 const totalSymbols =
   apiRef.counts.python_total +
   apiRef.counts.rust +
   apiRef.counts.julia +
+  rCount +
   apiRef.counts.c_abi +
   backendRows.length;
 
@@ -228,8 +283,10 @@ const headings = [
   { slug: "python", text: `Python Axes (${apiRef.counts.python_axes})` },
   { slug: "python-figure", text: `Python Figure (${apiRef.counts.python_figure})` },
   { slug: "python-top", text: `Python top-level (${apiRef.counts.python_top})` },
+  { slug: "python-classes", text: `Python classes (${pythonClassesCount})` },
   { slug: "rust", text: `Rust (${apiRef.counts.rust})` },
   { slug: "julia", text: `Julia (${apiRef.counts.julia})` },
+  { slug: "r", text: `R (${rCount})` },
   { slug: "c-abi", text: `C ABI (${apiRef.counts.c_abi})` },
   { slug: "backends", text: `Backends (${backendRows.length})` },
 ];
@@ -239,6 +296,7 @@ const filters = [
   { id: "python", label: `Python (${apiRef.counts.python_total})` },
   { id: "rust", label: `Rust (${apiRef.counts.rust})` },
   { id: "julia", label: `Julia (${apiRef.counts.julia})` },
+  { id: "r", label: `R (${rCount})` },
   { id: "c-abi", label: `C ABI (${apiRef.counts.c_abi})` },
   { id: "backends", label: `Backends (${backendRows.length})` },
 ];
@@ -246,9 +304,9 @@ const filters = [
 
 <DocsLayout
   title="API reference"
-  seoTitle="Plotato API Reference | Python, Rust, Julia & C99 Plotting"
-  description={`Search all ${totalSymbols} public Plotato API symbols across Python Axes and Figure, native Rust, Julia Plotato.jl, C99 FFI, and six export backends (wgpu, CPU PNG, SVG, PDF, Typst, HTML).`}
-  keywords="plotato api, python plotting api, rust plotting crate api, julia plotting api, c99 plotting ffi, matplotlib compatible api"
+  seoTitle="Plotato API Reference | Python, Rust, Julia, R & C99 Plotting"
+  description={`Search all ${totalSymbols} public Plotato API symbols across Python Axes, Figure, and core classes, native Rust, Julia Plotato.jl, R, C99 FFI, and six export backends (wgpu, CPU PNG, SVG, PDF, Typst, HTML).`}
+  keywords="plotato api, python plotting api, rust plotting crate api, julia plotting api, r plotting api, c99 plotting ffi, matplotlib compatible api"
   tone="ref"
   headings={headings}
   wide={true}
@@ -510,6 +568,64 @@ const filters = [
     }
   </section>
 
+  <!-- Python Classes -->
+  <section class="plt-api-section plt-wide" data-api-block="python">
+    <div class="plt-api-sec-head">
+      <h2 id="python-classes">Python classes ({pythonClassesCount})</h2>
+      <code class="plt-api-command">FacetGrid, Grammar, StreamPlot, Colormap, ...</code>
+    </div>
+    <p class="plt-api-blurb">
+      Public methods and properties on core Plotato classes including <code>FacetGrid</code>,
+      <code>AxesGrid</code>, <code>Grammar</code>, <code>PlotatoWidget</code>, <code>StreamPlot</code>,
+      <code>Animation</code>, <code>Colormap</code>, <code>LightSource</code>, and <code>GridSpec</code>.
+    </p>
+
+    {
+      classGroups.map(({ title, items }) => (
+        <details
+          id={slugId("cls", title)}
+          class="plt-api-group-box"
+          data-api-group
+        >
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="python"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python class method`.toLowerCase()}
+              >
+                <dt>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">
+                    {item.params.length > 0 ? `${item.params.length} params` : item.kind}
+                    {" ->"}
+                  </span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
+  </section>
+
   <!-- Rust -->
   <section class="plt-api-section plt-wide" data-api-block="rust">
     <div class="plt-api-sec-head">
@@ -592,6 +708,59 @@ const filters = [
                     <code class="plt-api-sym">{item.symbol}</code>
                   </a>
                   <span class="plt-api-meta">{item.kind}{" ->"}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && (
+                    <p>
+                      {splitInlineCode(item.desc).map((seg) =>
+                        seg.code ? <code>{seg.text}</code> : seg.text,
+                      )}
+                    </p>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
+  </section>
+
+  <!-- R -->
+  <section class="plt-api-section plt-wide" data-api-block="r">
+    <div class="plt-api-sec-head">
+      <h2 id="r">R ({rCount})</h2>
+      <code class="plt-api-command">library(plotato)</code>
+    </div>
+    <p class="plt-api-blurb">
+      All exported R functions from <code>r/NAMESPACE</code> and <code>r/man/*.Rd</code>, calling
+      <code>libplotato_ffi</code> directly via C99 FFI with pipe-friendly <code>|&gt;</code> composition.
+    </p>
+
+    {
+      rGroups.map(({ title, items }) => (
+        <details id={slugId("r", title)} class="plt-api-group-box" data-api-group open>
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="r"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} r rstats cran`.toLowerCase()}
+              >
+                <dt>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">
+                    {item.params.length > 0 ? `${item.params.length} params` : item.kind}
+                    {" ->"}
+                  </span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>

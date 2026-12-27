@@ -1,7 +1,8 @@
-"""Python/Rust/Julia/C ABI symbol extractors and entry builders for the API reference index."""
+"""Python/Rust/Julia/R/C ABI symbol extractors and entry builders for the API reference index."""
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import re
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 from .config import (
     COMMON_PARAM_DOCS,
     ICON_MAP,
+    INDEXED_CLASSES,
     REPO_ROOT,
     SCI_SUBMODULES,
     Axes,
@@ -23,6 +25,25 @@ from .config import (
     sci_proj,
 )
 from .curated import CURATED_EXAMPLES
+from .parsers import (
+    RST_DOUBLE_BACKTICK_RE,  # noqa: F401
+    SPHINX_ROLE_RE,  # noqa: F401
+    clean_doc_param_type,
+    clean_rst_inline,  # noqa: F401
+    clean_summary,
+    find_delegation_target,
+    is_autogen_stub_example,
+    is_self_contained_python_example,
+    parse_c_doc,
+    parse_c_params,
+    parse_doc_rich,
+    parse_julia_doc,
+    parse_julia_params,
+    parse_r_source_file,
+    parse_rd_file,
+    parse_rust_doc,
+    parse_rust_fn_signature,
+)
 
 
 def make_slug(prefix: str, name: str) -> str:
@@ -31,36 +52,14 @@ def make_slug(prefix: str, name: str) -> str:
 
 
 def resolve_delegated(name: str, member: Any) -> Any:
-    """When Axes.<name> is a thin wrapper taking (*args, **kwargs), resolve the richer helper."""
-    try:
-        sig = inspect.signature(member)
-        pnames = [p for p in sig.parameters if p != "self"]
-        if set(pnames) <= {
-            "args",
-            "kwargs",
-            "data",
-            "columns",
-            "x",
-            "y",
-            "u",
-            "v",
-            "matrix",
-            "edges_or_adj",
-            "tree",
-            "dataset",
-            "flows",
-            "values",
-            "labels",
-        }:
-            for mod in (extra_plots, plot_types, plot3d, sci_proj, chem, bio):
-                fn = getattr(mod, name, None)
-                if callable(fn):
-                    fn_sig = inspect.signature(fn)
-                    if len(fn_sig.parameters) > len(sig.parameters):
-                        return fn
-    except Exception:
-        pass
-    return member
+    """Resolve an ``Axes.<name>`` thin wrapper to its real underlying plotting helper via AST."""
+    target, _ = find_delegation_target(
+        name,
+        member,
+        owner_cls=Axes,
+        fallback_modules=(extra_plots, plot_types, plot3d, sci_proj, chem, bio),
+    )
+    return target if target is not None else member
 
 
 def clean_annotation(ann: Any) -> str:
@@ -70,151 +69,159 @@ def clean_annotation(ann: Any) -> str:
     s = re.sub(r"<class '([^']+)'>", r"\1", s)
     s = s.replace("typing.", "").replace("collections.abc.", "")
     s = s.strip("'\"")
-    if len(s) > 48:
-        s = s[:45].rstrip() + "..."
+    if len(s) > 64:
+        s = s[:61].rstrip() + "..."
     return s
 
 
 def clean_default(val: Any) -> str:
     if val is inspect.Parameter.empty:
         return ""
+    if type(val) is object:
+        return "<unset>"
     r = repr(val)
+    r = re.sub(r" at 0x[0-9a-fA-F]+>", ">", r)
     if len(r) > 36:
         r = r[:33] + "..."
     return r
 
 
-SPHINX_ROLE_RE = re.compile(r":(?:[a-zA-Z0-9_]+:)?([a-zA-Z0-9_-]+):`([^`]+)`")
-RST_DOUBLE_BACKTICK_RE = re.compile(r"(?<!`)``([^`]+)``(?!`)")
-
-
-def clean_rst_inline(text: str) -> str:
-    """Convert Sphinx/reST inline roles and double-backticks into clean Markdown inline code."""
-    if not text:
-        return text
-
-    prose_roles = {
-        "ref",
-        "doc",
-        "term",
-        "pep",
-        "rfc",
-        "kbd",
-        "guilabel",
-        "menuselection",
-    }
-
-    def _replace_role(match: re.Match[str]) -> str:
-        role = match.group(1).lower()
-        body = match.group(2).strip()
-        # Explicit title syntax: :role:`Display Text <target>`
-        explicit = re.match(r"^(.*?)\s*<([^>]+)>$", body)
-        if explicit:
-            label = explicit.group(1).strip() or explicit.group(2).strip()
-        else:
-            if body.startswith("~"):
-                target = body[1:].strip()
-                label = target.rsplit(".", 1)[-1] if "." in target else target
-            else:
-                label = body
-        if role in prose_roles:
-            return label
-        return f"`{label}`"
-
-    cleaned = SPHINX_ROLE_RE.sub(_replace_role, text)
-    cleaned = RST_DOUBLE_BACKTICK_RE.sub(r"`\1`", cleaned)
-    return cleaned
-
-
 def parse_doc_sections(doc: str) -> tuple[str, str, dict[str, str], str]:
-    """Return (summary, full_desc, param_docs_from_doc, returns_str)."""
-    if not doc:
-        return "", "", {}, ""
-    lines = doc.splitlines()
-    summary = ""
-    for ln in lines:
-        if ln.strip():
-            summary = clean_rst_inline(ln.strip())
-            break
-    # Extract Parameters / Returns if NumPy-style sections exist
-    param_docs: dict[str, str] = {}
-    returns_str = ""
-    desc_lines: list[str] = []
-    section = "desc"
-    cur_param = ""
-    section_names = (
-        "Parameters",
-        "Returns",
-        "Yields",
-        "Raises",
-        "Notes",
-        "Example",
-        "Examples",
-        "See Also",
-        "Attributes",
+    """Return ``(summary, full_desc, param_docs_from_doc, returns_str)``."""
+    rich = parse_doc_rich(doc)
+    return (
+        rich["summary"],
+        rich["full_desc"],
+        rich["param_docs"],
+        rich["returns"],
     )
-    for i, raw in enumerate(lines):
-        s = raw.strip()
-        if (
-            s in section_names
-            and i + 1 < len(lines)
-            and set(lines[i + 1].strip()) <= {"-"}
-            and len(lines[i + 1].strip()) >= 3
-        ):
-            section = s.lower()
-            cur_param = ""
-            continue
-        if set(s) <= {"-"} and len(s) >= 3:
-            continue
-        if section == "desc":
-            desc_lines.append(raw)
-        elif section == "parameters":
-            if raw and not raw.startswith(" ") and ":" in s:
-                cur_param = s.split(":", 1)[0].strip()
-                param_docs.setdefault(cur_param, "")
-            elif cur_param and s:
-                param_docs[cur_param] = (param_docs[cur_param] + " " + s).strip()
-        elif section == "returns":
-            if s:
-                returns_str = (returns_str + " " + s).strip()
 
-    full_desc = clean_rst_inline("\n".join(desc_lines).strip())
-    param_docs = {k: clean_rst_inline(v) for k, v in param_docs.items()}
-    returns_str = clean_rst_inline(returns_str)
-    if len(summary) > 155:
-        summary = summary[:152].rstrip() + "..."
-    return summary, full_desc, param_docs, returns_str
+
+def _select_param_type(ann_type: str, doc_type: str, has_default: bool) -> str:
+    """Prefer documented accepted types when the Python annotation is empty or bare ``Any``."""
+    cleaned_doc = clean_doc_param_type(doc_type, has_default=has_default)
+    if not cleaned_doc:
+        return ann_type
+    if not ann_type or ann_type in ("Any", "object", "Any | None", "Optional[Any]"):
+        return cleaned_doc
+    return ann_type
 
 
 def extract_params(
-    obj: Any, drop_first: bool, doc_params: dict[str, str]
+    obj: Any,
+    drop_first: bool,
+    doc_params: dict[str, str],
+    doc_param_types: dict[str, str] | None = None,
+    delegated: Any = None,
+    hardcoded_kw: set[str] | None = None,
 ) -> tuple[list[dict[str, str]], str]:
     params_out: list[dict[str, str]] = []
     ret_ann = ""
-    try:
-        sig = inspect.signature(obj)
-        ret_ann = clean_annotation(sig.return_annotation)
-        plist = list(sig.parameters.values())
-        if drop_first and plist and plist[0].name in ("self", "cls", "ax"):
-            plist = plist[1:]
-        for p in plist:
-            pname = p.name
-            prefix = (
-                "**"
-                if p.kind == inspect.Parameter.VAR_KEYWORD
-                else ("*" if p.kind == inspect.Parameter.VAR_POSITIONAL else "")
-            )
-            pdesc = doc_params.get(pname) or COMMON_PARAM_DOCS.get(pname) or ""
-            params_out.append(
-                {
-                    "name": f"{prefix}{pname}",
-                    "type": clean_annotation(p.annotation),
-                    "default": clean_default(p.default),
-                    "desc": pdesc,
-                }
-            )
-    except Exception:
-        pass
+    doc_types = doc_param_types or {}
+    skip_kw = hardcoded_kw or set()
+
+    def _sig_params(fn: Any, strip_first: bool) -> tuple[list[inspect.Parameter], str]:
+        try:
+            sig = inspect.signature(fn)
+            ra = clean_annotation(sig.return_annotation)
+            plist = list(sig.parameters.values())
+            if (
+                strip_first
+                and plist
+                and plist[0].name in ("self", "cls", "ax", "axes", "host_ax")
+            ):
+                plist = plist[1:]
+            return plist, ra
+        except (TypeError, ValueError):
+            return [], ""
+
+    primary_plist, ret_ann = _sig_params(obj, drop_first)
+    if delegated is not None and delegated is not obj:
+        del_plist, del_ret = _sig_params(delegated, True)
+        if not ret_ann:
+            ret_ann = del_ret
+
+        # Keep wrapper's explicit non-varargs params first, enriched by delegated metadata
+        del_by_name = {
+            p.name: p
+            for p in del_plist
+            if p.kind
+            not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+        }
+        del_has_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in del_plist)
+        seen_names: set[str] = set()
+        merged: list[inspect.Parameter] = []
+
+        for p in primary_plist:
+            if p.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                continue
+            seen_names.add(p.name)
+            # If wrapper left annotation as Any/empty, enrich from delegated param
+            dp = del_by_name.get(p.name)
+            if dp is not None:
+                ann = (
+                    dp.annotation
+                    if clean_annotation(p.annotation) in ("", "Any")
+                    and clean_annotation(dp.annotation) not in ("", "Any")
+                    else p.annotation
+                )
+                default = (
+                    dp.default
+                    if p.default is inspect.Parameter.empty
+                    and dp.default is not inspect.Parameter.empty
+                    else p.default
+                )
+                merged.append(p.replace(annotation=ann, default=default))
+            else:
+                merged.append(p)
+
+        # Append all explicit parameters exposed by the delegated target
+        for dp in del_plist:
+            if dp.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                continue
+            if dp.name in seen_names or dp.name in skip_kw or dp.name.startswith("_"):
+                continue
+            seen_names.add(dp.name)
+            merged.append(dp)
+
+        if del_has_kw:
+            for dp in del_plist:
+                if dp.kind == inspect.Parameter.VAR_KEYWORD:
+                    merged.append(dp)
+                    break
+        plist = merged
+    else:
+        plist = primary_plist
+
+    for p in plist:
+        pname = p.name
+        prefix = (
+            "**"
+            if p.kind == inspect.Parameter.VAR_KEYWORD
+            else ("*" if p.kind == inspect.Parameter.VAR_POSITIONAL else "")
+        )
+        pdefault = clean_default(p.default)
+        ann_type = clean_annotation(p.annotation)
+        ptype = _select_param_type(
+            ann_type,
+            doc_types.get(pname, ""),
+            has_default=bool(pdefault),
+        )
+        pdesc = doc_params.get(pname) or COMMON_PARAM_DOCS.get(pname) or ""
+        params_out.append(
+            {
+                "name": f"{prefix}{pname}",
+                "type": ptype,
+                "default": pdefault,
+                "desc": pdesc,
+            }
+        )
     return params_out, ret_ann
 
 
@@ -246,7 +253,7 @@ def default_example(
                 return f"import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = ax.{name}"
             if symbol.startswith("fig."):
                 return f"import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.{name}"
-            return f"import plotato as plt\n\nvalue = plt.{name}"
+            return f"import plotato as plt\n\nvalue = {symbol}"
         if symbol.startswith("ax."):
             req = [
                 p["name"]
@@ -269,6 +276,8 @@ def default_example(
             if not p["default"] and not p["name"].startswith("*")
         ]
         call_args = ", ".join(req[:2])
+        if "." in symbol and not symbol.startswith(("plt.", "plotato.")):
+            return f"import plotato as plt\n\n# Call on an instance of {symbol.split('.', 1)[0]}\nresult = obj.{name}({call_args})"
         return f"import plotato as plt\n\nresult = plt.{name}({call_args})"
     if lang == "rust":
         if symbol.startswith("AxesHandle::"):
@@ -280,6 +289,8 @@ def default_example(
         return 'use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save("output.svg")?;'
     if lang == "julia":
         return f'using Plotato\n\nfig, ax = subplots(1, 1)\n{name}(ax, ...)\nsavefig(fig, "output.svg")'
+    if lang == "r":
+        return f'library(plotato)\n\nfig <- plotato_figure()\nfig <- {name}(fig)\nplt_save(fig, "output.svg")'
     return f'#include "plotato.h"\n\n/* Call {name}(...) against libplotato_ffi */\n'
 
 
@@ -292,7 +303,9 @@ def classify_python_top(name: str, obj: Any) -> str:
         "FacetGrid",
         "Figure",
         "Axes",
+        "AxesGrid",
         "SubplotGrid",
+        "GridSpec",
         "Mappable",
         "Proj",
         "show",
@@ -630,21 +643,93 @@ def build_entry(
     drop_first: bool = False,
     raw_sig: str | None = None,
     raw_desc: str = "",
+    raw_full_desc: str | None = None,
+    raw_params: list[dict[str, str]] | None = None,
+    raw_returns: str = "",
+    raw_notes: str = "",
+    raw_raises: list[dict[str, str]] | None = None,
+    raw_yields: str = "",
+    raw_attributes: list[dict[str, str]] | None = None,
+    raw_see_also: list[dict[str, str]] | None = None,
+    raw_example: str = "",
 ) -> dict[str, Any]:
     curated = CURATED_EXAMPLES.get(symbol, {})
+    notes_extra = ""
+    raises: list[dict[str, str]] = []
+    yields = ""
+    attributes: list[dict[str, str]] = []
+    see_also: list[dict[str, str]] = []
+    source_example = ""
+
     if obj is not None:
-        resolved = resolve_delegated(name, obj) if symbol.startswith("ax.") else obj
+        delegated_target: Any = None
+        hardcoded_kw: set[str] = set()
+        if symbol.startswith("ax."):
+            delegated_target, hardcoded_kw = find_delegation_target(
+                name,
+                obj,
+                owner_cls=Axes,
+                fallback_modules=(extra_plots, plot_types, plot3d, sci_proj, chem, bio),
+            )
+        resolved = delegated_target if delegated_target is not None else obj
+
         doc_primary = inspect.getdoc(obj) or ""
-        doc_resolved = inspect.getdoc(resolved) or ""
-        raw_doc = doc_resolved if len(doc_resolved) > len(doc_primary) else doc_primary
-        summary, full_desc, doc_params, ret_doc = parse_doc_sections(raw_doc)
+        doc_resolved = inspect.getdoc(resolved) or "" if resolved is not obj else ""
+        rich_primary = parse_doc_rich(doc_primary)
+        rich_resolved = (
+            parse_doc_rich(doc_resolved) if doc_resolved else parse_doc_rich("")
+        )
+
+        # Prefer richer prose between primary wrapper and delegated helper
+        if len(rich_resolved["full_desc"]) > len(rich_primary["full_desc"]):
+            summary = rich_resolved["summary"] or rich_primary["summary"]
+            full_desc = rich_resolved["full_desc"]
+        else:
+            summary = rich_primary["summary"] or rich_resolved["summary"]
+            full_desc = rich_primary["full_desc"] or rich_resolved["full_desc"]
+
+        doc_params = {**rich_resolved["param_docs"], **rich_primary["param_docs"]}
+        doc_param_types = {
+            **rich_resolved["param_types"],
+            **rich_primary["param_types"],
+        }
         curated_param_docs = curated.get("param_docs")
         if isinstance(curated_param_docs, dict):
             doc_params = {**doc_params, **curated_param_docs}
+
         params, ret_ann = extract_params(
-            resolved, drop_first=drop_first, doc_params=doc_params
+            obj,
+            drop_first=drop_first,
+            doc_params=doc_params,
+            doc_param_types=doc_param_types,
+            delegated=delegated_target,
+            hardcoded_kw=hardcoded_kw,
         )
+        ret_doc = rich_primary["returns"] or rich_resolved["returns"]
         returns = curated.get("returns") or ret_doc or ret_ann
+        yields = rich_primary["yields"] or rich_resolved["yields"]
+        notes_extra = rich_primary["notes"] or rich_resolved["notes"]
+        raises = rich_primary["raises"] or rich_resolved["raises"]
+        attributes = rich_primary["attributes"] or rich_resolved["attributes"]
+        see_also = rich_primary["see_also"] or rich_resolved["see_also"]
+
+        # Populate dataclass fields as attributes when none documented explicitly
+        if not attributes and inspect.isclass(obj) and dataclasses.is_dataclass(obj):
+            for fld in dataclasses.fields(obj):
+                if fld.name.startswith("_"):
+                    continue
+                attributes.append(
+                    {
+                        "name": fld.name,
+                        "type": clean_annotation(fld.type),
+                        "desc": doc_params.get(fld.name, ""),
+                    }
+                )
+
+        cand_ex = rich_primary["example"] or rich_resolved["example"]
+        if cand_ex and is_self_contained_python_example(cand_ex):
+            source_example = cand_ex
+
         if kind == "property":
             sig_short = symbol
             sig_full = f"{symbol} -> {returns}" if returns else symbol
@@ -658,23 +743,62 @@ def build_entry(
                 else symbol
             )
     else:
-        summary = raw_desc
-        full_desc = raw_desc
+        summary = clean_summary(raw_desc) if raw_desc else ""
+        full_desc = raw_full_desc if raw_full_desc is not None else raw_desc
         curated_params = curated.get("params")
-        params = (
-            [dict(p) for p in curated_params]
-            if isinstance(curated_params, list)
-            else []
-        )
+        if raw_params:
+            if isinstance(curated_params, list):
+                curated_by_name = {
+                    p["name"]: p
+                    for p in curated_params
+                    if isinstance(p, dict) and p.get("name")
+                }
+                params = []
+                for p in raw_params:
+                    cp = curated_by_name.get(p["name"], {})
+                    params.append(
+                        {
+                            "name": p["name"],
+                            "type": p.get("type") or cp.get("type", ""),
+                            "default": p.get("default") or cp.get("default", ""),
+                            "desc": p.get("desc") or cp.get("desc", ""),
+                        }
+                    )
+            else:
+                params = [dict(p) for p in raw_params]
+        elif isinstance(curated_params, list):
+            params = [dict(p) for p in curated_params]
+        else:
+            params = []
         sig_short = raw_sig or symbol
         sig_full = raw_sig or symbol
-        returns = curated.get("returns", "")
+        returns = curated.get("returns") or raw_returns
+        yields = raw_yields
+        notes_extra = raw_notes
+        raises = list(raw_raises) if raw_raises else []
+        attributes = list(raw_attributes) if raw_attributes else []
+        see_also = list(raw_see_also) if raw_see_also else []
+        if raw_example and not is_autogen_stub_example(raw_example, lang=lang):
+            source_example = raw_example
 
-    notes = curated.get("notes", "")
-    if notes and notes not in full_desc:
-        full_desc = (full_desc + "\n\n" + notes).strip() if full_desc else notes
+    curated_notes = curated.get("notes", "")
+    if curated_notes:
+        if notes_extra and curated_notes not in notes_extra:
+            notes_extra = (notes_extra + "\n\n" + curated_notes).strip()
+        elif not notes_extra:
+            notes_extra = curated_notes
 
-    return {
+    if source_example:
+        example = source_example
+        source_has_example = True
+    elif symbol in CURATED_EXAMPLES:
+        example = CURATED_EXAMPLES[symbol]["example"]
+        source_has_example = True
+    else:
+        example = default_example(symbol, name, params, lang, kind=kind)
+        source_has_example = False
+
+    entry: dict[str, Any] = {
         "slug": slug,
         "symbol": symbol,
         "name": name,
@@ -688,9 +812,99 @@ def build_entry(
         "full_desc": full_desc,
         "params": params,
         "returns": returns,
-        "example": default_example(symbol, name, params, lang, kind=kind),
+        "example": example,
         "icon": ICON_MAP.get(name, "") if lang == "python" else "",
+        "_source_has_example": source_has_example,
+        "_source_has_full_desc": bool(full_desc),
+        "_source_has_returns": bool(returns),
     }
+    if notes_extra:
+        entry["notes"] = notes_extra
+    if yields:
+        entry["yields"] = yields
+    if raises:
+        entry["raises"] = raises
+    if attributes:
+        entry["attributes"] = attributes
+    if see_also:
+        entry["see_also"] = see_also
+    return entry
+
+
+def _extract_class_members(cls_name: str, cls_obj: Any) -> list[dict[str, Any]]:
+    """Extract public methods and properties defined on Plotato classes in ``cls_obj.__mro__``."""
+    entries: list[dict[str, Any]] = []
+    seen: dict[str, Any] = {}
+    for base in cls_obj.__mro__:
+        if not getattr(base, "__module__", "").startswith("plotato"):
+            continue
+        for member_name, raw_member in base.__dict__.items():
+            if member_name.startswith("_") or member_name in seen:
+                continue
+            if isinstance(
+                raw_member, (property, staticmethod, classmethod)
+            ) or callable(raw_member):
+                seen[member_name] = raw_member
+
+    for member_name in sorted(seen):
+        raw_member = seen[member_name]
+        if isinstance(raw_member, property):
+            entries.append(
+                build_entry(
+                    slug=make_slug(f"cls-{cls_name.lower()}", member_name),
+                    symbol=f"{cls_name}.{member_name}",
+                    name=member_name,
+                    lang="python",
+                    section="Python classes",
+                    group=cls_name,
+                    kind="property",
+                    obj=raw_member.fget,
+                    drop_first=True,
+                )
+            )
+        elif isinstance(raw_member, staticmethod):
+            entries.append(
+                build_entry(
+                    slug=make_slug(f"cls-{cls_name.lower()}", member_name),
+                    symbol=f"{cls_name}.{member_name}",
+                    name=member_name,
+                    lang="python",
+                    section="Python classes",
+                    group=cls_name,
+                    kind="method",
+                    obj=raw_member.__func__,
+                    drop_first=False,
+                )
+            )
+        elif isinstance(raw_member, classmethod):
+            entries.append(
+                build_entry(
+                    slug=make_slug(f"cls-{cls_name.lower()}", member_name),
+                    symbol=f"{cls_name}.{member_name}",
+                    name=member_name,
+                    lang="python",
+                    section="Python classes",
+                    group=cls_name,
+                    kind="method",
+                    obj=raw_member.__func__,
+                    drop_first=True,
+                )
+            )
+        else:
+            entries.append(
+                build_entry(
+                    slug=make_slug(f"cls-{cls_name.lower()}", member_name),
+                    symbol=f"{cls_name}.{member_name}",
+                    name=member_name,
+                    lang="python",
+                    section="Python classes",
+                    group=cls_name,
+                    kind="method",
+                    obj=raw_member,
+                    drop_first=True,
+                )
+            )
+    return entries
 
 
 def extract_python_api() -> dict[str, list[dict[str, Any]]]:
@@ -818,7 +1032,108 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
                 )
             )
 
-    return {"top_level": top_entries, "figure": fig_entries, "axes": ax_entries}
+    class_entries: list[dict[str, Any]] = []
+    for cls_name, cls_obj in INDEXED_CLASSES:
+        class_entries.extend(_extract_class_members(cls_name, cls_obj))
+
+    return {
+        "top_level": top_entries,
+        "figure": fig_entries,
+        "axes": ax_entries,
+        "classes": class_entries,
+    }
+
+
+def _collect_rust_doc_lines(lines: list[str], item_idx: int) -> list[str]:
+    """Collect contiguous `///` doc lines immediately preceding ``item_idx`` (skipping #[attr])."""
+    docs: list[str] = []
+    k = item_idx - 1
+    while k >= 0:
+        s = lines[k].strip()
+        if s.startswith("///"):
+            content = s[3:]
+            content = content.removeprefix(" ")
+            docs.insert(0, content)
+            k -= 1
+        elif s.startswith("#[") or s == "":
+            if docs:
+                break
+            if s.startswith("#["):
+                k -= 1
+            else:
+                break
+        else:
+            break
+    return docs
+
+
+def _parse_rust_type_fields(
+    lines: list[str], start_idx: int, kind: str
+) -> list[dict[str, str]]:
+    """Extract documented `pub` struct fields or enum variants from a Rust type block."""
+    attrs: list[dict[str, str]] = []
+    # Find opening '{'
+    j = start_idx
+    brace_depth = 0
+    found_brace = False
+    pending_docs: list[str] = []
+    while j < len(lines):
+        ln = lines[j]
+        s = ln.strip()
+        if not found_brace:
+            if "{" in ln:
+                found_brace = True
+                brace_depth += ln.count("{") - ln.count("}")
+                if brace_depth <= 0:
+                    break
+            elif ";" in ln:
+                break
+            j += 1
+            continue
+
+        if brace_depth == 1:
+            if s.startswith("///"):
+                content = s[3:]
+                content = content.removeprefix(" ")
+                pending_docs.append(content)
+            elif s.startswith("#[") or not s:
+                pass
+            elif kind == "struct":
+                m_fld = re.match(r"^pub\s+([A-Za-z_]\w*)\s*:\s*([^,]+),?", s)
+                if m_fld:
+                    fdoc = parse_rust_doc(pending_docs)["full_desc"]
+                    attrs.append(
+                        {
+                            "name": m_fld.group(1),
+                            "type": m_fld.group(2).strip(),
+                            "desc": fdoc,
+                        }
+                    )
+                    pending_docs = []
+                else:
+                    pending_docs = []
+            elif kind == "enum":
+                m_var = re.match(
+                    r"^([A-Z][A-Za-z0-9_]*)(?:\(([^)]*)\)|\{[^}]*\})?\s*,?", s
+                )
+                if m_var:
+                    vdoc = parse_rust_doc(pending_docs)["full_desc"]
+                    attrs.append(
+                        {
+                            "name": m_var.group(1),
+                            "type": (m_var.group(2) or "").strip(),
+                            "desc": vdoc,
+                        }
+                    )
+                    pending_docs = []
+                else:
+                    pending_docs = []
+
+        brace_depth += ln.count("{") - ln.count("}")
+        if brace_depth <= 0:
+            break
+        j += 1
+    return attrs
 
 
 def extract_rust_api() -> list[dict[str, Any]]:
@@ -854,6 +1169,34 @@ def extract_rust_api() -> list[dict[str, Any]]:
             m_impl = re.match(r"^\s*impl(?:<[^>]+>)?\s+(\w+)", line)
             if m_impl:
                 current_owner = m_impl.group(1)
+                continue
+
+            m_type = re.match(r"^pub\s+(struct|enum)\s+([A-Z][A-Za-z0-9_]*)\b", line)
+            if m_type:
+                tkind, tname = m_type.group(1), m_type.group(2)
+                doc_lines = _collect_rust_doc_lines(lines, i)
+                parsed = parse_rust_doc(doc_lines)
+                attrs = _parse_rust_type_fields(lines, i, tkind)
+                entries.append(
+                    build_entry(
+                        slug=make_slug(f"rust-{tkind}", tname),
+                        symbol=f"plotato::{tname}",
+                        name=tname,
+                        lang="rust",
+                        section="Rust crate",
+                        group="Types & configs",
+                        kind=tkind,
+                        raw_sig=f"pub {tkind} {tname}",
+                        raw_desc=parsed["summary"],
+                        raw_full_desc=parsed["full_desc"],
+                        raw_notes=parsed["notes"],
+                        raw_raises=parsed["raises"],
+                        raw_attributes=attrs,
+                        raw_example=parsed["example"],
+                    )
+                )
+                continue
+
             m_fn = re.match(r"^\s*pub fn (\w+)\b", line)
             if m_fn:
                 fn_name = m_fn.group(1)
@@ -863,12 +1206,9 @@ def extract_rust_api() -> list[dict[str, Any]]:
                     sig_parts.append(lines[j].strip())
                     j += 1
                 sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
-                docs: list[str] = []
-                k = i - 1
-                while k >= 0 and lines[k].strip().startswith("///"):
-                    docs.insert(0, lines[k].strip().lstrip("/").strip())
-                    k -= 1
-                desc = " ".join(docs).strip()
+                doc_lines = _collect_rust_doc_lines(lines, i)
+                parsed = parse_rust_doc(doc_lines)
+                params, ret_type = parse_rust_fn_signature(sig, parsed["param_docs"])
                 owner = "plotato" if fn_name == "subplots" else current_owner
                 entries.append(
                     build_entry(
@@ -880,10 +1220,61 @@ def extract_rust_api() -> list[dict[str, Any]]:
                         group=owner,
                         kind="fn",
                         raw_sig=sig,
-                        raw_desc=desc,
+                        raw_desc=parsed["summary"],
+                        raw_full_desc=parsed["full_desc"],
+                        raw_params=params,
+                        raw_returns=parsed["returns"] or ret_type,
+                        raw_notes=parsed["notes"],
+                        raw_raises=parsed["raises"],
+                        raw_example=parsed["example"],
                     )
                 )
     return entries
+
+
+def _find_julia_def(src: str, sym: str) -> tuple[str, str, int, str]:
+    """Locate Julia function, short-form def, or struct for ``sym``.
+
+    Returns ``(kind, sig, start_offset, raw_args_str)``.
+    """
+    # 1. Explicit `function sym(...)` with balanced parentheses
+    m_fn = re.search(rf"(?:^|\n)function\s+{re.escape(sym)}\s*\(", src)
+    if m_fn:
+        open_idx = m_fn.end() - 1
+        depth = 1
+        pos = open_idx + 1
+        while pos < len(src) and depth > 0:
+            if src[pos] == "(":
+                depth += 1
+            elif src[pos] == ")":
+                depth -= 1
+            pos += 1
+        raw_args = (
+            re.sub(r"\s+", " ", src[open_idx + 1 : pos - 1]).strip().rstrip(",").strip()
+        )
+        start = m_fn.start() + (1 if src[m_fn.start()] == "\n" else 0)
+        return "function", f"{sym}({raw_args})", start, raw_args
+
+    # 2. Short-form one-liner `sym(...) = ...`
+    m_short = re.search(
+        rf"(?:^|\n){re.escape(sym)}\s*\(([^)\n]*)\)\s*(?:::\s*[^\s=]+)?\s*=",
+        src,
+    )
+    if m_short:
+        raw_args = re.sub(r"\s+", " ", m_short.group(1)).strip()
+        start = m_short.start() + (1 if src[m_short.start()] == "\n" else 0)
+        return "function", f"{sym}({raw_args})", start, raw_args
+
+    # 3. Struct or abstract type
+    m_type = re.search(
+        rf"(?:^|\n)(?:mutable\s+)?(?:struct|abstract\s+type)\s+{re.escape(sym)}\b",
+        src,
+    )
+    if m_type:
+        start = m_type.start() + (1 if src[m_type.start()] == "\n" else 0)
+        return "type", sym, start, ""
+
+    return "type", sym, -1, ""
 
 
 def extract_julia_api() -> list[dict[str, Any]]:
@@ -907,23 +1298,16 @@ def extract_julia_api() -> list[dict[str, Any]]:
 
     entries: list[dict[str, Any]] = []
     for sym in exported:
-        m_fn = re.search(rf"function\s+{re.escape(sym)}\s*\(([^)]*)\)", src)
-        if m_fn:
-            clean_args = re.sub(r"\s+", " ", m_fn.group(1)).strip()
-            sig = f"{sym}({clean_args})"
-        else:
-            sig = sym
-        desc = ""
-        if m_fn:
-            prefix = src[: m_fn.start()].rstrip()
+        kind, sig, start_idx, raw_args = _find_julia_def(src, sym)
+        raw_doc = ""
+        if start_idx >= 0:
+            prefix = src[:start_idx].rstrip()
             if prefix.endswith('"""'):
                 doc_start = prefix.rfind('"""', 0, len(prefix) - 3)
                 if doc_start != -1:
-                    for dl in prefix[doc_start + 3 : -3].strip().splitlines():
-                        s = dl.strip()
-                        if s and not s.startswith(sym):
-                            desc = s
-                            break
+                    raw_doc = prefix[doc_start + 3 : -3]
+        parsed = parse_julia_doc(raw_doc, sym)
+        params = parse_julia_params(raw_args, parsed["param_docs"]) if raw_args else []
         group = (
             "Export"
             if sym
@@ -950,9 +1334,14 @@ def extract_julia_api() -> list[dict[str, Any]]:
                 lang="julia",
                 section="Julia (Plotato.jl)",
                 group=group,
-                kind="function" if m_fn else "type",
+                kind=kind,
                 raw_sig=sig,
-                raw_desc=desc,
+                raw_desc=parsed["summary"],
+                raw_full_desc=parsed["full_desc"],
+                raw_params=params,
+                raw_returns=parsed["returns"],
+                raw_notes=parsed["notes"],
+                raw_example=parsed["example"],
             )
         )
     return entries
@@ -968,18 +1357,13 @@ def extract_c_abi() -> list[dict[str, Any]]:
     for m in pattern.finditer(src):
         raw_doc, ret, name, args = (
             m.group(1) or "",
-            m.group(2).strip(),
+            re.sub(r"\s+", " ", m.group(2)).strip(),
             m.group(3),
             m.group(4),
         )
         sig = re.sub(r"\s+", " ", f"{ret} {name}({args.strip()})")
-        desc = ""
-        if raw_doc:
-            for line in raw_doc.splitlines():
-                s = line.strip().lstrip("/*").rstrip("*/").strip()
-                if s:
-                    desc = s
-                    break
+        parsed = parse_c_doc(raw_doc)
+        params = parse_c_params(args, parsed["param_docs"])
         group = (
             "Rendering"
             if "render" in name
@@ -999,7 +1383,119 @@ def extract_c_abi() -> list[dict[str, Any]]:
                 group=group,
                 kind="c-fn",
                 raw_sig=sig,
-                raw_desc=desc,
+                raw_desc=parsed["summary"],
+                raw_full_desc=parsed["full_desc"],
+                raw_params=params,
+                raw_returns=parsed["returns"] or ret,
+                raw_notes=parsed["notes"],
+                raw_see_also=parsed["see_also"],
             )
         )
+    return entries
+
+
+_R_FILE_GROUPS: dict[str, str] = {
+    "figure.R": "Figure & styling",
+    "layers.R": "Core layers",
+    "stats.R": "Statistics & distributions",
+    "bio.R": "Biosciences & clinical",
+    "sci_chem.R": "Chemistry & sci projections",
+    "geo.R": "Geo & WCS",
+    "grammar_stream.R": "Grammar & streaming",
+    "interactive.R": "Interactive & reactive",
+    "render.R": "Rendering & export",
+}
+
+
+def extract_r_api() -> list[dict[str, Any]]:
+    """Extract all exported R functions from ``r/NAMESPACE``, ``r/R/*.R``, and ``r/man/*.Rd``."""
+    r_root = REPO_ROOT / "r"
+    ns_path = r_root / "NAMESPACE"
+    if not ns_path.exists():
+        return []
+
+    exported = sorted(
+        set(
+            re.findall(
+                r"export\(\s*([A-Za-z_.][A-Za-z0-9_.]*)\s*\)",
+                ns_path.read_text(encoding="utf-8"),
+            )
+        )
+    )
+
+    r_funcs: dict[str, dict[str, Any]] = {}
+    r_src_dir = r_root / "R"
+    if r_src_dir.exists():
+        for path in sorted(r_src_dir.glob("*.R")):
+            r_funcs.update(parse_r_source_file(path))
+
+    rd_by_alias: dict[str, dict[str, Any]] = {}
+    rd_dir = r_root / "man"
+    if rd_dir.exists():
+        for path in sorted(rd_dir.glob("*.Rd")):
+            parsed_rd = parse_rd_file(path)
+            for alias in parsed_rd["aliases"]:
+                rd_by_alias[alias] = parsed_rd
+
+    entries: list[dict[str, Any]] = []
+    for fn_name in exported:
+        fn_meta = r_funcs.get(fn_name, {})
+        rd_meta = rd_by_alias.get(fn_name, {})
+
+        # Merge parameters: start with R formals and populate descriptions from roxygen + Rd
+        rd_pdocs = rd_meta.get("param_docs", {})
+        rox_pdocs = fn_meta.get("rox_params", {})
+        params: list[dict[str, str]] = []
+        for formal in fn_meta.get("formals", []):
+            pname = formal["name"]
+            pdesc = rox_pdocs.get(pname) or rd_pdocs.get(pname) or ""
+            params.append(
+                {
+                    "name": pname,
+                    "type": "",
+                    "default": formal.get("default", ""),
+                    "desc": pdesc,
+                }
+            )
+
+        sig_short = (
+            format_sig(fn_name, params, max_len=92) if params else f"{fn_name}()"
+        )
+        sig_full = (
+            format_sig(fn_name, params, max_len=800) if params else f"{fn_name}()"
+        )
+
+        rox_desc = fn_meta.get("rox_desc", "")
+        rd_desc = rd_meta.get("description", "")
+        rd_title = rd_meta.get("title", "")
+        full_desc = rox_desc or rd_desc or rd_title
+        summary = clean_summary(full_desc.split("\n\n", 1)[0]) if full_desc else ""
+        returns = fn_meta.get("rox_return") or rd_meta.get("value", "")
+        notes = rd_meta.get("details", "")
+        example = fn_meta.get("rox_example") or rd_meta.get("example", "")
+        src_file = fn_meta.get("file", "")
+        group = _R_FILE_GROUPS.get(src_file, "R API")
+
+        entries.append(
+            build_entry(
+                slug=make_slug("r", fn_name),
+                symbol=fn_name,
+                name=fn_name,
+                lang="r",
+                section="R (plotato)",
+                group=group,
+                kind="function",
+                raw_sig=sig_full if len(sig_full) <= 92 else sig_short,
+                raw_desc=summary,
+                raw_full_desc=full_desc,
+                raw_params=params,
+                raw_returns=returns,
+                raw_notes=notes,
+                raw_example=example,
+            )
+        )
+        # Keep full_signature exact even when sig_short truncated
+        entries[-1]["signature"] = sig_short
+        entries[-1]["full_signature"] = sig_full
+
     return entries
