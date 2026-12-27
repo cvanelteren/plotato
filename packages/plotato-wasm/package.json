@@ -1,6 +1,6 @@
 {
   "name": "@plotato/wasm",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Client-side WebAssembly interactive engine for Plotato (RFC 6902 patches, Datashader, bidirectional brushing, Geo/Taylor/3D)",
   "license": "Apache-2.0",
   "type": "module",
