@@ -5,6 +5,11 @@ PKG_CPPFLAGS=""
 PKG_LIBS=""
 LIB_DIR=""
 INC_DIR=""
+BUNDLE_LIB="0"
+
+if [ -n "${R_UNIVERSE:-}" ] || [ "${PLOTATO_R_BUNDLE_LIB:-0}" = "1" ]; then
+  BUNDLE_LIB="1"
+fi
 
 # 1. Explicit environment overrides (preferred for CI, HPC, or local dev)
 if [ -n "${PLOTATO_INCLUDE_DIR:-}" ] && [ -f "${PLOTATO_INCLUDE_DIR}/plotato.h" ]; then
@@ -66,6 +71,75 @@ if [ -z "${PKG_LIBS}" ] && [ -z "${LIB_DIR}" ] && [ -f "../crates/plotato-ffi/Ca
   fi
 fi
 
+# 5. R-universe / opt-in prebuilt GitHub Release download (never runs when PLOTATO_LIB_DIR is set)
+if [ -z "${PKG_LIBS}" ] && [ -z "${LIB_DIR}" ]; then
+  if [ -n "${R_UNIVERSE:-}" ] || [ "${PLOTATO_DOWNLOAD_LIB:-0}" = "1" ]; then
+    if command -v curl >/dev/null 2>&1 && [ -f "DESCRIPTION" ]; then
+      PKG_VER="$(sed -n 's/^Version:[[:space:]]*//p' DESCRIPTION | head -n 1 | tr -d '\r')"
+      OS_NAME="$(uname -s)"
+      ARCH_NAME="$(uname -m)"
+      TARGET_TAG=""
+      case "${OS_NAME}:${ARCH_NAME}" in
+        Linux:x86_64|Linux:amd64) TARGET_TAG="linux-x86_64" ;;
+        Linux:aarch64|Linux:arm64) TARGET_TAG="linux-aarch64" ;;
+        Darwin:arm64|Darwin:aarch64) TARGET_TAG="macos-aarch64" ;;
+        Darwin:x86_64) TARGET_TAG="macos-x86_64" ;;
+      esac
+      if [ -n "${PKG_VER}" ] && [ -n "${TARGET_TAG}" ]; then
+        ASSET_URL="https://github.com/cvanelteren/plotato/releases/download/v${PKG_VER}/plotato-ffi-v${PKG_VER}-${TARGET_TAG}.tar.gz"
+        echo "Attempting to fetch prebuilt libplotato_ffi from ${ASSET_URL}..."
+        mkdir -p src/lib
+        if curl -fsSL "${ASSET_URL}" -o src/lib/plotato-ffi.tar.gz 2>/dev/null; then
+          tar -xzf src/lib/plotato-ffi.tar.gz -C src/lib
+          rm -f src/lib/plotato-ffi.tar.gz
+          if [ -f "src/lib/libplotato_ffi.so" ] || [ -f "src/lib/libplotato_ffi.dylib" ] || [ -f "src/lib/libplotato_ffi.a" ]; then
+            LIB_DIR="src/lib"
+            BUNDLE_LIB="1"
+          fi
+        else
+          rm -f src/lib/plotato-ffi.tar.gz
+        fi
+      fi
+    fi
+  fi
+fi
+
+# 6. R-universe / opt-in Cargo crates.io fallback when prebuilt archive is unavailable
+if [ -z "${PKG_LIBS}" ] && [ -z "${LIB_DIR}" ]; then
+  if [ -n "${R_UNIVERSE:-}" ] || [ "${PLOTATO_BUILD_FROM_CRATES_IO:-0}" = "1" ]; then
+    if command -v cargo >/dev/null 2>&1 && [ -f "DESCRIPTION" ]; then
+      PKG_VER="$(sed -n 's/^Version:[[:space:]]*//p' DESCRIPTION | head -n 1 | tr -d '\r')"
+      echo "Building libplotato_ffi v${PKG_VER} from crates.io via Cargo..."
+      mkdir -p src/.cargo-build/src src/lib
+      cat > src/.cargo-build/Cargo.toml <<EOF
+[package]
+name = "plotato-r-shim"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "plotato_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+plotato-ffi = { version = "${PKG_VER}", default-features = false }
+EOF
+      echo "pub use plotato_ffi::*;" > src/.cargo-build/src/lib.rs
+      (cd src/.cargo-build && cargo build --release)
+      for ext in so dylib a; do
+        if [ -f "src/.cargo-build/target/release/libplotato_ffi.${ext}" ]; then
+          cp "src/.cargo-build/target/release/libplotato_ffi.${ext}" "src/lib/"
+        fi
+      done
+      rm -rf src/.cargo-build
+      if [ -f "src/lib/libplotato_ffi.so" ] || [ -f "src/lib/libplotato_ffi.dylib" ] || [ -f "src/lib/libplotato_ffi.a" ]; then
+        LIB_DIR="src/lib"
+        BUNDLE_LIB="1"
+      fi
+    fi
+  fi
+fi
+
 if [ -n "${INC_DIR}" ]; then
   ABS_INC_DIR="$(cd "${INC_DIR}" && pwd)"
   PKG_CPPFLAGS="-I${ABS_INC_DIR} ${PKG_CPPFLAGS}"
@@ -74,14 +148,29 @@ fi
 if [ -z "${PKG_LIBS}" ]; then
   if [ -n "${LIB_DIR}" ]; then
     ABS_LIB_DIR="$(cd "${LIB_DIR}" && pwd)"
-    if [ -f "${ABS_LIB_DIR}/libplotato_ffi.so" ] || [ -f "${ABS_LIB_DIR}/libplotato_ffi.dylib" ]; then
+    if [ "${BUNDLE_LIB}" = "1" ]; then
+      mkdir -p src/lib
+      for ext in so dylib; do
+        if [ -f "${ABS_LIB_DIR}/libplotato_ffi.${ext}" ] && [ "${ABS_LIB_DIR}" != "$(cd src/lib && pwd)" ]; then
+          cp "${ABS_LIB_DIR}/libplotato_ffi.${ext}" "src/lib/"
+        fi
+      done
+      ABS_LIB_DIR="$(cd src/lib && pwd)"
+      OS_NAME="$(uname -s)"
+      if [ "${OS_NAME}" = "Darwin" ]; then
+        PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi -Wl,-rpath,@loader_path"
+      else
+        PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi -Wl,-rpath,'\$\$ORIGIN'"
+      fi
+    elif [ -f "${ABS_LIB_DIR}/libplotato_ffi.so" ] || [ -f "${ABS_LIB_DIR}/libplotato_ffi.dylib" ]; then
       PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi -Wl,-rpath,${ABS_LIB_DIR}"
     else
       PKG_LIBS="-L${ABS_LIB_DIR} -lplotato_ffi"
     fi
   else
     echo "ERROR: Could not locate libplotato_ffi." >&2
-    echo "Set PLOTATO_LIB_DIR (and optionally PLOTATO_INCLUDE_DIR) or install Cargo to build from source." >&2
+    echo "Set PLOTATO_LIB_DIR (and optionally PLOTATO_INCLUDE_DIR), set PLOTATO_DOWNLOAD_LIB=1," >&2
+    echo "or install Cargo to build from source." >&2
     exit 1
   fi
 fi

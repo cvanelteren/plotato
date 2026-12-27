@@ -500,3 +500,370 @@ plt_colorbar <- function(
   )
   invisible(fig)
 }
+
+#' Add Filled Contours, Pcolormesh, and Image Heatmaps
+#'
+#' Convenience wrappers around `plt_contour()` and `plt_heatmap()`.
+#'
+#' @param fig A `plotato_figure` object.
+#' @param x Numeric vector of x grid coordinates.
+#' @param y Numeric vector of y grid coordinates.
+#' @param z Numeric 2D matrix (`length(y) x length(x)`).
+#' @param ax 1-based subplot index (default `1L`).
+#' @param levels Optional numeric vector of explicit contour levels.
+#' @param n_levels Number of automatic contour levels when `levels` is `NULL`.
+#' @param extend Out-of-range extension mode (`"neither"`, `"min"`, `"max"`, `"both"`).
+#' @param cmap Optional colormap name.
+#' @param alpha Optional opacity in `(0, 1]`.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+plt_contourf <- function(
+  fig,
+  x,
+  y,
+  z,
+  ax = 1L,
+  levels = NULL,
+  n_levels = 8L,
+  extend = NULL,
+  cmap = NULL,
+  alpha = 0.0
+) {
+  plt_contour(
+    fig,
+    x = x,
+    y = y,
+    z = z,
+    ax = ax,
+    levels = levels,
+    n_levels = n_levels,
+    filled = TRUE,
+    extend = extend,
+    cmap = cmap,
+    alpha = alpha
+  )
+}
+
+#' @rdname plt_contourf
+#' @param vmin Optional lower color scale limit (`NaN` for auto).
+#' @param vmax Optional upper color scale limit (`NaN` for auto).
+#' @param extent Optional length-4 numeric vector `c(xmin, xmax, ymin, ymax)`.
+#' @param origin_lower Logical; place row 1 at the bottom if `TRUE`.
+#' @param interpolation Optional interpolation mode (`"nearest"` or `"bilinear"`).
+plt_imshow <- function(
+  fig,
+  z,
+  ax = 1L,
+  cmap = NULL,
+  vmin = NaN,
+  vmax = NaN,
+  extent = NULL,
+  origin_lower = FALSE,
+  interpolation = "nearest"
+) {
+  plt_heatmap(
+    fig,
+    z = z,
+    ax = ax,
+    cmap = cmap,
+    vmin = vmin,
+    vmax = vmax,
+    extent = extent,
+    origin_lower = origin_lower,
+    interpolation = interpolation
+  )
+}
+
+#' @rdname plt_contourf
+plt_pcolormesh <- function(
+  fig,
+  x,
+  y = NULL,
+  z = NULL,
+  ax = 1L,
+  cmap = NULL,
+  vmin = NaN,
+  vmax = NaN,
+  interpolation = "nearest"
+) {
+  if (is.null(z) && is.null(y)) {
+    z <- x
+    x <- NULL
+  }
+  if (!is.matrix(z)) {
+    z <- as.matrix(z)
+  }
+  ext <- NULL
+  if (!is.null(x) && !is.null(y)) {
+    xr <- range(as.numeric(x), na.rm = TRUE)
+    yr <- range(as.numeric(y), na.rm = TRUE)
+    ext <- c(xr[[1L]], xr[[2L]], yr[[1L]], yr[[2L]])
+  }
+  plt_heatmap(
+    fig,
+    z = z,
+    ax = ax,
+    cmap = cmap,
+    vmin = vmin,
+    vmax = vmax,
+    extent = ext,
+    origin_lower = TRUE,
+    interpolation = interpolation
+  )
+}
+
+# Internal helper: convert R color name/hex into Plotato RGBA list
+plotato_parse_color_rgba <- function(color, alpha = 1.0) {
+  rgb_mat <- grDevices::col2rgb(color, alpha = TRUE)
+  a <- as.numeric(rgb_mat[4L, 1L]) / 255.0
+  if (!is.null(alpha) && is.finite(alpha) && alpha > 0 && alpha < 1) {
+    a <- a * as.numeric(alpha)
+  }
+  list(
+    r = as.numeric(rgb_mat[1L, 1L]) / 255.0,
+    g = as.numeric(rgb_mat[2L, 1L]) / 255.0,
+    b = as.numeric(rgb_mat[3L, 1L]) / 255.0,
+    a = a
+  )
+}
+
+plotato_parse_linestyle <- function(linestyle) {
+  if (is.null(linestyle)) return("Solid")
+  ls <- tolower(trimws(as.character(linestyle)))
+  switch(
+    ls,
+    "-" = "Solid",
+    "solid" = "Solid",
+    "--" = "Dashed",
+    "dashed" = "Dashed",
+    ":" = "Dotted",
+    "dotted" = "Dotted",
+    "-." = "DashDot",
+    "dashdot" = "DashDot",
+    "none" = "None",
+    "Solid"
+  )
+}
+
+#' Add Horizontal and Vertical Reference Lines
+#'
+#' @param fig A `plotato_figure` object.
+#' @param y Data y-coordinate for the horizontal reference line.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param xmin Lower axes-fraction x bound in `[0, 1]`.
+#' @param xmax Upper axes-fraction x bound in `[0, 1]`.
+#' @param color Line color string (hex or R color name).
+#' @param linewidth Line width in points.
+#' @param linestyle Line style (`"-"`, `"--"`, `":"`, `"-."`).
+#' @param alpha Line opacity in `(0, 1]`.
+#' @param label Optional legend label.
+#'
+#' @return The modified `plotato_figure`, invisibly.
+plt_axhline <- function(
+  fig,
+  y,
+  ax = 1L,
+  xmin = 0.0,
+  xmax = 1.0,
+  color = "#666666",
+  linewidth = 1.0,
+  linestyle = "--",
+  alpha = 1.0,
+  label = NULL
+) {
+  ax0 <- resolve_ax(ax)
+  patch_obj <- list(
+    list(
+      op = "add",
+      path = sprintf("/axes/%d/patches/-", ax0),
+      value = list(
+        HLine = list(
+          y = as.numeric(y),
+          xmin_frac = as.numeric(xmin),
+          xmax_frac = as.numeric(xmax),
+          color = plotato_parse_color_rgba(color, 1.0),
+          linewidth = as.numeric(linewidth),
+          linestyle = plotato_parse_linestyle(linestyle),
+          alpha = as.numeric(alpha),
+          label = if (is.null(label)) NULL else as.character(label)
+        )
+      )
+    )
+  )
+  plt_apply_patch(fig, plotato_to_json(patch_obj, auto_unbox = TRUE))
+}
+
+#' @rdname plt_axhline
+#' @param x Data x-coordinate for the vertical reference line.
+#' @param ymin Lower axes-fraction y bound in `[0, 1]`.
+#' @param ymax Upper axes-fraction y bound in `[0, 1]`.
+plt_axvline <- function(
+  fig,
+  x,
+  ax = 1L,
+  ymin = 0.0,
+  ymax = 1.0,
+  color = "#666666",
+  linewidth = 1.0,
+  linestyle = "--",
+  alpha = 1.0,
+  label = NULL
+) {
+  ax0 <- resolve_ax(ax)
+  patch_obj <- list(
+    list(
+      op = "add",
+      path = sprintf("/axes/%d/patches/-", ax0),
+      value = list(
+        VLine = list(
+          x = as.numeric(x),
+          ymin_frac = as.numeric(ymin),
+          ymax_frac = as.numeric(ymax),
+          color = plotato_parse_color_rgba(color, 1.0),
+          linewidth = as.numeric(linewidth),
+          linestyle = plotato_parse_linestyle(linestyle),
+          alpha = as.numeric(alpha),
+          label = if (is.null(label)) NULL else as.character(label)
+        )
+      )
+    )
+  )
+  plt_apply_patch(fig, plotato_to_json(patch_obj, auto_unbox = TRUE))
+}
+
+#' Configure Date/Time Tick Formatting, Mappable Colorbars, Cards, and Smart Labels
+#'
+#' @param fig A `plotato_figure` object.
+#' @param ax 1-based subplot index (default `1L`).
+#' @param axis Axis to format: `"x"` or `"y"`.
+#' @param fmt Optional strftime format string (`NULL` for adaptive concise format).
+#' @param tz_offset_secs UTC offset in seconds (default `0L`).
+#'
+#' @return The modified `plotato_figure`, invisibly.
+plt_date_format <- function(fig, ax = 1L, axis = c("x", "y"), fmt = NULL, tz_offset_secs = 0L) {
+  axis <- match.arg(axis)
+  axis_code <- if (identical(axis, "x")) 0L else 1L
+  .Call(
+    C_plotato_set_axes_date_format,
+    assert_figure(fig),
+    resolve_ax(ax),
+    axis_code,
+    fmt,
+    as.integer(tz_offset_secs)
+  )
+  invisible(fig)
+}
+
+#' @rdname plt_date_format
+#' @param series_idx 1-based series index, or `NULL` / `-1L` for the most recent colormapped series.
+#' @param side Colorbar placement side (`"right"`, `"left"`, `"top"`, `"bottom"`).
+#' @param label Optional colorbar label.
+plt_series_colorbar <- function(fig, ax = 1L, series_idx = NULL, side = "right", label = NULL) {
+  sidx <- if (is.null(series_idx)) {
+    -1L
+  } else {
+    s <- as.integer(series_idx)
+    if (is.na(s) || s < 0L) -1L else s - 1L
+  }
+  .Call(
+    C_plotato_add_series_colorbar,
+    assert_figure(fig),
+    resolve_ax(ax),
+    sidx,
+    side,
+    label
+  )
+  invisible(fig)
+}
+
+#' @rdname plt_date_format
+#' @param x Card anchor x coordinate (or vector of label anchor x coordinates for `plt_adjust_text`).
+#' @param y Card anchor y coordinate (or vector of label anchor y coordinates for `plt_adjust_text`).
+#' @param width Card width in axes/data coordinates.
+#' @param height Card height in axes/data coordinates.
+#' @param title Optional card title.
+#' @param body Optional card body text.
+#' @param accent Optional accent color string.
+plt_card <- function(
+  fig,
+  x,
+  y,
+  width,
+  height,
+  ax = 1L,
+  title = NULL,
+  body = NULL,
+  accent = NULL
+) {
+  .Call(
+    C_plotato_add_card,
+    assert_figure(fig),
+    resolve_ax(ax),
+    as.numeric(x),
+    as.numeric(y),
+    as.numeric(width),
+    as.numeric(height),
+    title,
+    body,
+    accent
+  )
+  invisible(fig)
+}
+
+#' @rdname plt_date_format
+#' @param labels Character vector of point labels to place without collisions.
+#' @param obstacle_x,obstacle_y Optional numeric vectors of obstacle point coordinates.
+#' @param pad_pt Label-to-label padding in points (`NaN` for default).
+#' @param point_pad_pt Label-to-point padding in points (`NaN` for default).
+#' @param max_iter Maximum solver iterations (`0L` for default).
+#' @param draw_arrows Logical; draw leader arrows for displaced labels.
+#' @param arrow_color Optional leader arrow color.
+#' @param arrow_width Optional leader arrow line width in points.
+#' @param min_arrow_len_pt Minimum displacement in points before drawing an arrow.
+#' @param font_size Optional font size in points.
+#' @param text_color Optional text color string.
+#' @param bold Logical; render labels in bold.
+#' @param clamp_to_box Logical; keep labels within the axes box.
+plt_adjust_text <- function(
+  fig,
+  x,
+  y,
+  labels,
+  ax = 1L,
+  obstacle_x = NULL,
+  obstacle_y = NULL,
+  pad_pt = NaN,
+  point_pad_pt = NaN,
+  max_iter = 0L,
+  draw_arrows = TRUE,
+  arrow_color = NULL,
+  arrow_width = NaN,
+  min_arrow_len_pt = NaN,
+  font_size = NaN,
+  text_color = NULL,
+  bold = FALSE,
+  clamp_to_box = TRUE
+) {
+  .Call(
+    C_plotato_add_adjusted_labels,
+    assert_figure(fig),
+    resolve_ax(ax),
+    as.numeric(x),
+    as.numeric(y),
+    as.character(labels),
+    if (is.null(obstacle_x)) NULL else as.numeric(obstacle_x),
+    if (is.null(obstacle_y)) NULL else as.numeric(obstacle_y),
+    as.numeric(pad_pt),
+    as.numeric(point_pad_pt),
+    as.integer(max_iter),
+    isTRUE(draw_arrows),
+    arrow_color,
+    as.numeric(arrow_width),
+    as.numeric(min_arrow_len_pt),
+    as.numeric(font_size),
+    text_color,
+    isTRUE(bold),
+    isTRUE(clamp_to_box)
+  )
+  invisible(fig)
+}
