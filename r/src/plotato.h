@@ -2015,6 +2015,36 @@ PlotatoBuffer plotato_render_png(const PlotatoFigure *fig, double dpi);
  */
 PlotatoBuffer plotato_render_png_cpu(const PlotatoFigure *fig, double dpi);
 
+/**
+ * Render `fig` to publication lossless TIFF bytes at `dpi` via `wgpu` with automatic
+ * fallback to the pure-Rust CPU rasterizer.
+ *
+ * Pass `dpi == 0.0` to use the figure's configured DPI.
+ * Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
+ * Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+ */
+PlotatoBuffer plotato_render_tiff(
+    const PlotatoFigure *fig,
+    double dpi,
+    const char *compression,
+    bool include_alpha
+);
+
+/**
+ * Render `fig` to publication lossless TIFF bytes at `dpi` via the pure-Rust CPU
+ * rasterizer, without initializing a GPU context.
+ *
+ * Pass `dpi == 0.0` to use the figure's configured DPI.
+ * Pass `compression == NULL` for `"lzw"` (default), or `"deflate"` / `"none"`.
+ * Set `include_alpha` to `false` for 3-channel RGB8 journal submission TIFFs or `true` for RGBA8.
+ */
+PlotatoBuffer plotato_render_tiff_cpu(
+    const PlotatoFigure *fig,
+    double dpi,
+    const char *compression,
+    bool include_alpha
+);
+
 /** Render `fig` to publication vector PDF bytes. */
 PlotatoBuffer plotato_render_pdf(const PlotatoFigure *fig);
 

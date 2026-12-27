@@ -815,6 +815,41 @@ fn encode_geotiff_f32_rust<'py>(
 }
 
 #[pyfunction]
+#[pyo3(signature = (rgba, dpi = 300.0, compression = None, include_alpha = false))]
+fn encode_rgba_tiff_rust<'py>(
+    py: Python<'py>,
+    rgba: PyReadonlyArray3<'py, u8>,
+    dpi: f64,
+    compression: Option<&str>,
+    include_alpha: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    if !dpi.is_finite() || dpi <= 0.0 {
+        return Err(PyValueError::new_err("dpi must be positive and finite"));
+    }
+    let comp = figure::export_compose::parse_tiff_compression(compression)?;
+    let view = rgba.as_array();
+    let shape = view.shape();
+    if shape.len() != 3 || shape[2] != 4 {
+        return Err(PyValueError::new_err(format!(
+            "expected RGBA array of shape (height, width, 4), got {shape:?}"
+        )));
+    }
+    let height = shape[0];
+    let width = shape[1];
+    let owned = view.as_standard_layout().into_owned();
+    let pixels = owned.into_raw_vec_and_offset().0;
+    let opts = plotato_geo::TiffEncodeOptions {
+        dpi,
+        compression: comp,
+        include_alpha,
+    };
+    let bytes = py
+        .detach(|| plotato_geo::encode_rgba_tiff_bytes(&pixels, width, height, opts))
+        .map_err(PyRuntimeError::new_err)?;
+    Ok(PyBytes::new(py, &bytes))
+}
+
+#[pyfunction]
 fn default_natural_earth_cache_dir() -> String {
     plotato_geo::default_natural_earth_cache_dir()
         .to_string_lossy()
@@ -1506,6 +1541,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_wkb_batch_geojson, m)?)?;
     m.add_function(wrap_pyfunction!(read_geotiff_rust, m)?)?;
     m.add_function(wrap_pyfunction!(encode_geotiff_f32_rust, m)?)?;
+    m.add_function(wrap_pyfunction!(encode_rgba_tiff_rust, m)?)?;
     m.add_function(wrap_pyfunction!(default_natural_earth_cache_dir, m)?)?;
     m.add_function(wrap_pyfunction!(store_natural_earth_cache, m)?)?;
     m.add_function(wrap_pyfunction!(load_natural_earth_countries_info, m)?)?;
