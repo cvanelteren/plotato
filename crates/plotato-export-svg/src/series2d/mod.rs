@@ -535,6 +535,10 @@ pub fn render_series_2d(
             linewidth,
             arrow_size,
             alpha,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field,
             ..
         } => {
             render_streamplot(
@@ -552,6 +556,10 @@ pub fn render_series_2d(
                 *linewidth,
                 *arrow_size,
                 *alpha,
+                *vmin,
+                *vmax,
+                *linewidth_range,
+                linewidth_field.as_deref(),
                 mapper,
                 theme,
             )?;
@@ -565,11 +573,33 @@ pub fn render_series_2d(
             length_pt,
             linewidth,
             alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
             ..
         } => {
             render_barbs(
-                out, x, y, u, v, *color, *length_pt, *linewidth, *alpha, mapper,
-            );
+                out,
+                spec,
+                x,
+                y,
+                u,
+                v,
+                *color,
+                *length_pt,
+                *linewidth,
+                *alpha,
+                *increments,
+                flip_barb.as_ref(),
+                c_values.as_deref(),
+                colormap.as_deref(),
+                *vmin,
+                *vmax,
+                mapper,
+            )?;
         }
         SeriesSpec::TriColor {
             x,

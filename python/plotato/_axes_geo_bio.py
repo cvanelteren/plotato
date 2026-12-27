@@ -78,6 +78,64 @@ class _AxesGeoBioMixin:
         self.format(coast=True)
         return self
 
+    def transform_vectors(
+        self,
+        lon: Any,
+        lat: Any,
+        u: Any,
+        v: Any,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Rotate zonal/meridional ``(u, v)`` vectors into this Geo axes' projected tangent frame.
+
+        Preserves true vector magnitude and exact local geodesic tangent direction across all
+        51 native projections, including near the poles and antimeridian.
+
+        Parameters
+        ----------
+        lon, lat : array-like
+            Geographic longitudes and latitudes in degrees.
+        u, v : array-like
+            Zonal (eastward) and meridional (northward) vector components.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            Transformed ``(u_proj, v_proj)`` arrays matching the broadcasted input shape.
+        """
+        lon_a, lat_a, u_a, v_a = np.broadcast_arrays(
+            np.asarray(lon, dtype=np.float64),
+            np.asarray(lat, dtype=np.float64),
+            np.asarray(u, dtype=np.float64),
+            np.asarray(v, dtype=np.float64),
+        )
+        shape = u_a.shape
+        ut, vt = self._handle.transform_vectors_axes(
+            self._id,
+            lon_a.ravel(),
+            lat_a.ravel(),
+            u_a.ravel(),
+            v_a.ravel(),
+        )
+        return (
+            np.asarray(ut, dtype=np.float64).reshape(shape),
+            np.asarray(vt, dtype=np.float64).reshape(shape),
+        )
+
+    def geo_streamplot(
+        self,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Mappable | Axes:
+        """Draw pole-safe spherical RK4 streamlines on a geographic map projection.
+
+        If this axes is not yet geographic, switches it to Plate Carree automatically.
+        Supports all ``ax.streamplot`` options including ``density``, ``cmap``,
+        ``linewidth=(min_lw, max_lw)``, ``vary_linewidth=True``, and ``arrowsize``.
+        """
+        if not self._is_geo_projection():
+            self._handle.set_axes_geo(self._id, "plate_carree")
+        return self.streamplot(*args, **kwargs)
+
     def fixed_points(
         self,
         x: Any,

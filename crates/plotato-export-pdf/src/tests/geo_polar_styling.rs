@@ -17,6 +17,12 @@ fn geo_barbs_renders_valid_pdf() {
         alpha: 0.95,
         label: Some("Wind Barbs".into()),
         zorder: 2,
+        increments: None,
+        flip_barb: None,
+        c_values: None,
+        colormap: None,
+        vmin: None,
+        vmax: None,
     });
     let pdf = render_pdf(&fig).expect("geo Barbs PDF should render");
     assert_valid_pdf_17(&pdf);
@@ -61,6 +67,10 @@ fn geo_streamplot_renders_valid_pdf() {
         alpha: 0.9,
         label: Some("Uniform Flow".into()),
         zorder: 2,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     let pdf_u = render_pdf(&fig_u).expect("geo uniform StreamPlot PDF should render");
     assert_valid_pdf_17(&pdf_u);
@@ -88,6 +98,10 @@ fn geo_streamplot_renders_valid_pdf() {
         alpha: 0.9,
         label: Some("Colormapped Flow".into()),
         zorder: 2,
+        vmin: None,
+        vmax: None,
+        linewidth_range: None,
+        linewidth_field: None,
     });
     let pdf_c = render_pdf(&fig_c).expect("geo colormapped StreamPlot PDF should render");
     assert_valid_pdf_17(&pdf_c);

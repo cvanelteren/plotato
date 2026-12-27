@@ -15,6 +15,7 @@ pub mod lakes;
 pub mod mesh;
 pub mod projections;
 pub mod raster;
+pub mod vectors;
 pub mod wcs;
 
 pub use clip::{
@@ -64,6 +65,7 @@ pub use raster::{
     reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
     reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
 };
+pub use vectors::{projection_tangent_basis, transform_vector, transform_vectors};
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,
     WcsSip, WcsSpec, WcsSpineTick, WcsTickFormat, compute_wcs_grid, compute_wcs_overlay_grid,

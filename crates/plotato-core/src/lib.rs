@@ -15,6 +15,7 @@ pub mod distributions;
 pub mod dynamical;
 pub mod flow;
 pub mod geo_plots;
+pub mod geo_vectors;
 pub mod label_placement;
 pub mod norm;
 pub mod patch;
@@ -74,6 +75,12 @@ pub use geo_plots::{
     apply_geo_raster, apply_geo_rgba_raster, apply_geo_trimesh, apply_geojson_choropleth,
     apply_healpix,
 };
+pub use geo_vectors::{
+    BarbDecomposition, BarbFlip, BarbGeometry, BarbIncrements, GeoStreamline, StreamArrowAnchor,
+    build_barb_geometry, compute_geo_streamlines, decompose_wind_barb, resolve_barb_flip,
+    resolve_barb_scalar_bounds, resolve_stream_segment_linewidth, sample_regular_grid_2d,
+    stream_arrow_anchors,
+};
 pub use label_placement::{
     LabelPlacementConfig, LabelPlacementInput, PlacedLabel, apply_adjust_text,
     apply_adjust_text_with_bounds, collect_axes_obstacles, place_labels_2d,
@@ -92,12 +99,13 @@ pub use plotato_geo::{
     pix_boundaries, pix2ang, pix2ang_nest, pix2ang_ring, prepare_geo_grid_1d,
     prepare_geo_quadmesh_strips, prepare_polygon_for_projection, project_curvilinear_quad,
     project_spherical_cell, projected_polygon_area, projection_has_meridian_cut,
-    quad_is_valid_projected, rasterize_healpix_map, reproject_rgba_raster,
-    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
-    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, ring2nest,
-    source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
+    projection_tangent_basis, quad_is_valid_projected, rasterize_healpix_map,
+    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
+    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
+    ring2nest, source_raster_wgs84_bounds, spherical_point_in_polygon, split_polygon_antimeridian,
     split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic,
-    strip_artificial_pole_cut, tri_mesh_to_cells, try_extract_rectilinear_1d,
+    strip_artificial_pole_cut, transform_vector, transform_vectors, tri_mesh_to_cells,
+    try_extract_rectilinear_1d,
 };
 pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};

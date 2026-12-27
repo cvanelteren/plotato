@@ -703,6 +703,42 @@ fn compute_curved_quiver(
 }
 
 #[pyfunction]
+#[pyo3(signature = (projection, lon, lat, u, v, center_lon = None, center_lat = None))]
+fn transform_vectors(
+    projection: &str,
+    lon: &Bound<'_, PyAny>,
+    lat: &Bound<'_, PyAny>,
+    u: &Bound<'_, PyAny>,
+    v: &Bound<'_, PyAny>,
+    center_lon: Option<f64>,
+    center_lat: Option<f64>,
+) -> PyResult<(Vec<f64>, Vec<f64>)> {
+    let proj = plotato_geo::GeoProjection::from_name(projection, center_lon, center_lat)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown geo projection `{projection}`")))?;
+    let clon = if proj.has_own_center_lon() {
+        0.0
+    } else {
+        center_lon.unwrap_or(0.0)
+    };
+    let lon_v = numpy_extract::extract_1d_or_2d_flat_f64(lon)?;
+    let lat_v = numpy_extract::extract_1d_or_2d_flat_f64(lat)?;
+    let u_v = numpy_extract::extract_1d_or_2d_flat_f64(u)?;
+    let v_v = numpy_extract::extract_1d_or_2d_flat_f64(v)?;
+    if lon_v.len() != lat_v.len() || lon_v.len() != u_v.len() || lon_v.len() != v_v.len() {
+        return Err(PyValueError::new_err(format!(
+            "transform_vectors: lon ({}), lat ({}), u ({}), v ({}) must have equal lengths",
+            lon_v.len(),
+            lat_v.len(),
+            u_v.len(),
+            v_v.len()
+        )));
+    }
+    Ok(plotato_geo::transform_vectors(
+        &lon_v, &lat_v, &u_v, &v_v, proj, clon,
+    ))
+}
+
+#[pyfunction]
 pub fn embed_html_runtime_js() -> &'static str {
     plotato_wasm::embed_runtime_js()
 }
@@ -1021,6 +1057,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(squarify_treemap, m)?)?;
     m.add_function(wrap_pyfunction!(compute_sankey_layout, m)?)?;
     m.add_function(wrap_pyfunction!(compute_curved_quiver, m)?)?;
+    m.add_function(wrap_pyfunction!(transform_vectors, m)?)?;
     m.add_function(wrap_pyfunction!(simulate_cvd_rgb_py, m)?)?;
     m.add_function(wrap_pyfunction!(simulate_cvd_rgb_f64_py, m)?)?;
     m.add_function(wrap_pyfunction!(simulate_cvd_hex_py, m)?)?;

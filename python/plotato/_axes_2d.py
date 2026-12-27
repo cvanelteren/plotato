@@ -2908,8 +2908,10 @@ class _Axes2DMixin:
         u: Any = None,
         v: Any = None,
         density: float = 1.0,
-        linewidth: float | None = None,
-        lw: float | None = None,
+        linewidth: float | tuple[float, float] | Any = None,
+        lw: float | tuple[float, float] | Any = None,
+        vary_linewidth: bool = False,
+        linewidth_range: tuple[float, float] | None = None,
         color: str | None = None,
         c: str | None = None,
         cmap: Any = None,
@@ -2941,14 +2943,21 @@ class _Axes2DMixin:
     ) -> Mappable | Axes:
         """Draw continuous streamlines of a 2D vector field ``(u, v)``.
 
+        On geographic axes, integrates pole-safely via 4th-order Runge-Kutta (RK4) on
+        the unit sphere with projected-space density spacing and antimeridian/pole continuity.
+
         Parameters
         ----------
         *args : array-like
             ``(u, v)`` or ``(x, y, u, v)`` regular grid coordinates and velocity components.
         density : float, default 1.0
             Streamline seeding density multiplier.
-        color, cmap, linewidth, arrow_size : Any, optional
-            Uniform color or speed-mapped colormap, stroke width, and arrowhead size.
+        linewidth : float, (min_lw, max_lw), or 2D array, optional
+            Uniform width, speed-proportional width range, or 2D per-cell linewidth field.
+        vary_linewidth : bool, default False
+            Scale streamline width smoothly by local flow speed.
+        color, cmap, arrow_size : Any, optional
+            Uniform color or speed-mapped colormap and arrowhead size.
 
         Returns
         -------
@@ -2995,7 +3004,38 @@ class _Axes2DMixin:
                 )
             else:
                 color_field = np.asarray(raw_color, dtype=np.float64)
-        resolved_lw = linewidth if linewidth is not None else lw
+
+        raw_lw = linewidth if linewidth is not None else lw
+        resolved_lw: float | None = None
+        resolved_lw_range: tuple[float, float] | None = (
+            (float(linewidth_range[0]), float(linewidth_range[1]))
+            if linewidth_range is not None
+            else None
+        )
+        resolved_lw_field: np.ndarray | None = None
+        if raw_lw is not None:
+            if isinstance(raw_lw, (int, float, np.number)):
+                resolved_lw = float(raw_lw)
+            elif (
+                isinstance(raw_lw, tuple)
+                and len(raw_lw) == 2
+                and all(isinstance(val, (int, float, np.number)) for val in raw_lw)
+            ):
+                resolved_lw_range = (float(raw_lw[0]), float(raw_lw[1]))
+            else:
+                lw_arr = np.asarray(raw_lw, dtype=np.float64)
+                if lw_arr.ndim == 0:
+                    resolved_lw = float(lw_arr.item())
+                elif lw_arr.shape == u_arr.shape:
+                    resolved_lw_field = lw_arr
+                else:
+                    raise ValueError(
+                        f"streamplot() linewidth array shape {lw_arr.shape} != U/V shape {u_arr.shape}"
+                    )
+        if vary_linewidth and resolved_lw_range is None and resolved_lw_field is None:
+            base = resolved_lw if resolved_lw is not None else 1.1
+            resolved_lw_range = (max(0.35, 0.45 * base), max(1.2, 2.2 * base))
+
         resolved_arrow = (
             float(arrowsize) if arrowsize is not None else float(arrow_size)
         )
@@ -3043,6 +3083,10 @@ class _Axes2DMixin:
             alpha=float(alpha),
             label=label,
             zorder=zorder,
+            vmin=float(mappable.vmin) if mappable is not None else vmin,
+            vmax=float(mappable.vmax) if mappable is not None else vmax,
+            linewidth_range=resolved_lw_range,
+            linewidth_field=resolved_lw_field,
         )
         self._maybe_add_guides(
             mappable,
@@ -3242,19 +3286,64 @@ class _Axes2DMixin:
         self,
         *args: Any,
         color: str | None = None,
-        c: str | None = None,
+        c: Any = None,
+        cmap: Any = None,
+        colormap: Any = None,
+        cmap_kw: dict[str, Any] | None = None,
+        norm: Any = None,
+        norm_kw: dict[str, Any] | None = None,
+        levels: Any = None,
+        values: Any = None,
+        discrete: bool | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        vcenter: float | None = None,
+        robust: bool | float | tuple[float, float] | None = None,
+        symmetric: bool = False,
+        positive: bool = False,
+        negative: bool = False,
+        nozero: bool = False,
+        extend: str | None = None,
         length: float = 14.0,
         length_pt: float | None = None,
         linewidth: float | None = None,
         lw: float | None = None,
+        barb_increments: Mapping[str, float] | tuple[float, float, float] | None = None,
+        increments: Mapping[str, float] | tuple[float, float, float] | None = None,
+        flip_barb: bool | Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
-    ) -> Axes:
-        """Plot a 2D field of wind barbs (`barbs(U, V)` or `barbs(X, Y, U, V)`)."""
-        if len(args) == 2:
+        colorbar: Any = None,
+        colorbar_kw: dict[str, Any] | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Mappable | Axes:
+        """Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or ``(X, Y, U, V, C)``.
+        barb_increments : dict or 3-tuple, optional
+            Custom ``(half, full, flag)`` speed increments (default WMO ``5 / 10 / 50``).
+        flip_barb : bool or array-like of bool, optional
+            Feather orientation override. When omitted on geographic axes, feathers
+            automatically flip for Southern Hemisphere latitudes (``lat < 0``).
+        cmap, color, c, vmin, vmax : Any, optional
+            Uniform barb color or scalar/speed color-mapping via ``cmap``.
+
+        Returns
+        -------
+        Mappable or Axes
+            ``Mappable`` when color-mapped, otherwise this ``Axes``.
+        """
+        c_arr: Any = None
+        if len(args) in (2, 3):
             u = np.asarray(args[0], dtype=np.float64)
             v = np.asarray(args[1], dtype=np.float64)
+            if len(args) == 3:
+                c_arr = args[2]
             if u.ndim == 2:
                 nrows, ncols = u.shape
                 x, y = np.meshgrid(
@@ -3264,10 +3353,83 @@ class _Axes2DMixin:
             else:
                 x = np.arange(u.size, dtype=np.float64)
                 y = np.zeros_like(x)
-        elif len(args) == 4:
-            x, y, u, v = args
+        elif len(args) in (4, 5):
+            x = np.asarray(args[0], dtype=np.float64)
+            y = np.asarray(args[1], dtype=np.float64)
+            u = np.asarray(args[2], dtype=np.float64)
+            v = np.asarray(args[3], dtype=np.float64)
+            if len(args) == 5:
+                c_arr = args[4]
+            if x.ndim == 1 and y.ndim == 1 and u.ndim == 2:
+                if u.shape == (y.size, x.size):
+                    x, y = np.meshgrid(x, y)
         else:
-            raise TypeError("barbs() expects (U, V) or (X, Y, U, V)")
+            raise TypeError(
+                "barbs() expects (U, V), (U, V, C), (X, Y, U, V), or (X, Y, U, V, C)"
+            )
+
+        resolved_color: str | None = color
+        if c_arr is None and c is not None:
+            if isinstance(c, str):
+                if resolved_color is None:
+                    resolved_color = c
+            else:
+                c_arr = c
+
+        raw_inc = barb_increments if barb_increments is not None else increments
+        resolved_inc: tuple[float, float, float] | None = None
+        if raw_inc is not None:
+            if isinstance(raw_inc, Mapping):
+                half_v = float(raw_inc.get("half", 5.0))
+                full_v = float(raw_inc.get("full", 10.0))
+                flag_v = float(raw_inc.get("flag", 50.0))
+                resolved_inc = (half_v, full_v, flag_v)
+            else:
+                inc_seq = tuple(float(val) for val in raw_inc)
+                if len(inc_seq) != 3:
+                    raise ValueError(
+                        "barbs() barb_increments must be a dict or 3-tuple (half, full, flag)"
+                    )
+                resolved_inc = (inc_seq[0], inc_seq[1], inc_seq[2])
+
+        resolved_flip: Any = None
+        if flip_barb is not None:
+            if isinstance(flip_barb, (bool, np.bool_)):
+                resolved_flip = bool(flip_barb)
+            else:
+                resolved_flip = np.asarray(flip_barb, dtype=np.float64)
+
+        raw_cmap = cmap if cmap is not None else colormap
+        mappable: Mappable | None = None
+        resolved_c_values: np.ndarray | None = None
+        resolved_cmap: str | None = None
+        if c_arr is not None or raw_cmap is not None or cmap_kw:
+            if c_arr is not None:
+                resolved_c_values = np.asarray(c_arr, dtype=np.float64)
+                scalar_field = resolved_c_values.ravel()
+            else:
+                scalar_field = np.hypot(u, v).ravel()
+            mappable = self._resolve_2d_style(
+                scalar_field,
+                cmap=raw_cmap,
+                cmap_kw=cmap_kw,
+                norm=norm,
+                norm_kw=norm_kw,
+                levels=levels,
+                values_centers=values,
+                discrete=discrete,
+                vmin=vmin,
+                vmax=vmax,
+                vcenter=vcenter,
+                robust=robust,
+                symmetric=symmetric,
+                positive=positive,
+                negative=negative,
+                nozero=nozero,
+                extend=extend,
+                default_discrete=False,
+            )
+            resolved_cmap = mappable.colormap
 
         resolved_len = float(length_pt) if length_pt is not None else float(length)
         self._handle.add_barbs(
@@ -3276,13 +3438,28 @@ class _Axes2DMixin:
             y,
             u,
             v,
-            color=color if color is not None else c,
+            color=resolved_color,
             length_pt=resolved_len,
             linewidth=linewidth if linewidth is not None else lw,
             alpha=float(alpha),
             label=label,
             zorder=zorder,
+            increments=resolved_inc,
+            flip_barb=resolved_flip,
+            c_values=resolved_c_values,
+            colormap=resolved_cmap,
+            vmin=float(mappable.vmin) if mappable is not None else vmin,
+            vmax=float(mappable.vmax) if mappable is not None else vmax,
         )
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+            legend=legend,
+            legend_kw=legend_kw,
+        )
+        if mappable is not None:
+            return mappable
         return self
 
     def _parse_tri_args(

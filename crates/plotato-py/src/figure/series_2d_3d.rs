@@ -287,6 +287,12 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        increments: Option<(f64, f64, f64)>,
+        flip_barb: Option<&Bound<'_, PyAny>>,
+        c_values: Option<&Bound<'_, PyAny>>,
+        colormap: Option<String>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -306,6 +312,46 @@ impl FigureHandle {
                 "Barbs: length_pt must be positive and finite",
             ));
         }
+        let inc = increments.map(|(h, f, fl)| plotato_core::BarbIncrements::new(h, f, fl));
+        let flip = match flip_barb {
+            None => None,
+            Some(obj) if obj.is_none() => None,
+            Some(obj) => {
+                if let Ok(b) = obj.extract::<bool>() {
+                    Some(plotato_core::BarbFlip::Uniform(b))
+                } else {
+                    let vals = extract_1d_or_2d_flat_f64(obj)?;
+                    if vals.len() != xv.len() {
+                        return Err(PyValueError::new_err(format!(
+                            "Barbs: flip_barb length ({}) != barb count ({})",
+                            vals.len(),
+                            xv.len()
+                        )));
+                    }
+                    Some(plotato_core::BarbFlip::PerPoint(
+                        vals.into_iter().map(|v| v != 0.0).collect(),
+                    ))
+                }
+            }
+        };
+        let cv = match c_values {
+            None => None,
+            Some(obj) if obj.is_none() => None,
+            Some(obj) => {
+                let vals = extract_1d_or_2d_flat_f64(obj)?;
+                if vals.len() != xv.len() {
+                    return Err(PyValueError::new_err(format!(
+                        "Barbs: c_values length ({}) != barb count ({})",
+                        vals.len(),
+                        xv.len()
+                    )));
+                }
+                Some(vals)
+            }
+        };
+        if let Some(ref cm) = colormap {
+            self.validate_colormap(cm)?;
+        }
         let col = self.resolve_axes_color(axes_id, color)?;
         let lw = linewidth.unwrap_or(self.spec.theme.line_width);
 
@@ -322,6 +368,12 @@ impl FigureHandle {
             alpha,
             label,
             zorder: zo,
+            increments: inc,
+            flip_barb: flip,
+            c_values: cv,
+            colormap,
+            vmin,
+            vmax,
         });
         Ok(())
     }
@@ -778,6 +830,10 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        linewidth_range: Option<(f64, f64)>,
+        linewidth_field: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -797,6 +853,19 @@ impl FigureHandle {
                 yv.len()
             )));
         }
+        let lwf = match linewidth_field {
+            None => None,
+            Some(obj) if obj.is_none() => None,
+            Some(obj) => {
+                let (vals, lr, lc) = extract_2d_f64(obj)?;
+                if lr != nrows || lc != ncols {
+                    return Err(PyValueError::new_err(format!(
+                        "StreamPlot: linewidth_field shape ({lr}, {lc}) != u/v shape ({nrows}, {ncols})"
+                    )));
+                }
+                Some(vals)
+            }
+        };
         if let Some(ref cm) = colormap {
             self.validate_colormap(cm)?;
         }
@@ -824,6 +893,10 @@ impl FigureHandle {
             alpha,
             label,
             zorder: zo,
+            vmin,
+            vmax,
+            linewidth_range,
+            linewidth_field: lwf,
         });
         Ok(())
     }

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 416,
+    "python_top": 417,
     "python_figure": 72,
-    "python_axes": 304,
+    "python_axes": 306,
     "projections": 10,
-    "python_total": 802,
-    "rust": 392,
+    "python_total": 805,
+    "rust": 399,
     "julia": 171,
     "c_abi": 146,
-    "all": 1511
+    "all": 1521
   },
   "python": {
     "top_level": [
@@ -13712,6 +13712,66 @@
         ],
         "returns": "tuple[float, float, float, float]",
         "example": "import plotato as plt\n\nh, c, l, a = plt.to_xyza(\"#3a7ebf\", space=\"hcl\")\nr, g, b, a_rgb = plt.to_xyza(\"coral\", space=\"rgb\")\nfig, ax = plt.subplots()\nax.bar([\"H\", \"C\", \"L\"], [h / 360.0, c / 100.0, l / 100.0])\nfig.savefig(\"to_xyza.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-transform_vectors",
+        "symbol": "plt.transform_vectors",
+        "name": "transform_vectors",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.transform_vectors(projection, lon, lat, u, v, center_lon=None, center_lat=None)",
+        "full_signature": "plt.transform_vectors(projection, lon, lat, u, v, center_lon=None, center_lat=None)",
+        "desc": "Rotate zonal/meridional `(u, v)` vectors into a geographic map projection's tangent frame.",
+        "full_desc": "Rotate zonal/meridional `(u, v)` vectors into a geographic map projection's tangent frame.\n\nUses Plotato's pure-Rust 3D unit-sphere finite-difference Jacobian pushforward to preserve\ntrue vector magnitude and exact local geodesic tangent direction across all 51 projections,\nincluding near the poles and antimeridian.",
+        "params": [
+          {
+            "name": "projection",
+            "type": "str",
+            "default": "",
+            "desc": "Canonical projection name or alias (e.g. `\"npstere\"`, `\"lcc\"`, `\"robin\"`)."
+          },
+          {
+            "name": "lon",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "lat",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "u",
+            "type": "Any",
+            "default": "",
+            "desc": "Horizontal (x-direction) vector field component."
+          },
+          {
+            "name": "v",
+            "type": "Any",
+            "default": "",
+            "desc": "Vertical (y-direction) vector field component."
+          },
+          {
+            "name": "center_lon",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "center_lat",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          }
+        ],
+        "returns": "tuple[np.ndarray, np.ndarray] Transformed `(u_proj, v_proj)` arrays matching the broadcasted input shape.",
+        "example": "import plotato as plt\n\nresult = plt.transform_vectors(projection, lon)",
         "icon": ""
       },
       {
@@ -30375,9 +30435,9 @@
         "section": "Python Axes",
         "group": "Vectors, networks & trees",
         "kind": "method",
-        "signature": "ax.barbs(*args, color=None, c=None, length=14.0, length_pt=None, linewidth=None, lw=None, alpha=1., ...)",
-        "full_signature": "ax.barbs(*args, color=None, c=None, length=14.0, length_pt=None, linewidth=None, lw=None, alpha=1.0, label=None, zorder=None)",
-        "desc": "Plot a 2D field of wind barbs (`barbs(U, V)` or `barbs(X, Y, U, V)`).",
+        "signature": "ax.barbs(*args, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, norm=None, norm_kw=Non, ...)",
+        "full_signature": "ax.barbs(*args, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, vmin=None, vmax=None, vcenter=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, length=14.0, length_pt=None, linewidth=None, lw=None, barb_increments=None, increments=None, flip_barb=None, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
+        "desc": "Plot WMO meteorological wind barbs with optional color-mapping and hemisphere auto-flip.",
         "full_desc": "Plot a 2D field of wind barbs (`barbs(U, V)` or `barbs(X, Y, U, V)`).\n\nDraws standard meteorological wind barbs on a 2D grid from U and V velocity components. Accepts either (U, V) on an implicit index grid or explicit (X, Y, U, V) coordinates.",
         "params": [
           {
@@ -30394,9 +30454,111 @@
           },
           {
             "name": "c",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Scalar values or color sequence mapped through cmap and norm."
+          },
+          {
+            "name": "cmap",
+            "type": "Any",
+            "default": "None",
+            "desc": "Colormap name (e.g. 'Fire', 'IceFire', 'Magma', 'Viridis') or Colormap instance."
+          },
+          {
+            "name": "colormap",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "cmap_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "norm",
+            "type": "Any",
+            "default": "None",
+            "desc": "Color normalization (Normalize, LogNorm, DiscreteNorm, TwoSlopeNorm, etc.)."
+          },
+          {
+            "name": "norm_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "levels",
+            "type": "Any",
+            "default": "None",
+            "desc": "Number of contour levels (int) or explicit sorted sequence of threshold values."
+          },
+          {
+            "name": "values",
+            "type": "Any",
+            "default": "None",
+            "desc": "Numeric values for each category, slice, or tile."
+          },
+          {
+            "name": "discrete",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "vmin",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Lower data bound for colormap normalization."
+          },
+          {
+            "name": "vmax",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Upper data bound for colormap normalization."
+          },
+          {
+            "name": "vcenter",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "robust",
+            "type": "bool | float | tuple[float, float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "symmetric",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "positive",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "negative",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "nozero",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "extend",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "length",
@@ -30423,6 +30585,24 @@
             "desc": "Shorthand for linewidth in points."
           },
           {
+            "name": "barb_increments",
+            "type": "Mapping[str, float] | tuple[float, float, flo...",
+            "default": "None",
+            "desc": "Custom `(half, full, flag)` speed increments (default WMO `5 / 10 / 50`)."
+          },
+          {
+            "name": "increments",
+            "type": "Mapping[str, float] | tuple[float, float, flo...",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "flip_barb",
+            "type": "bool | Any",
+            "default": "None",
+            "desc": "Feather orientation override. When omitted on geographic axes, feathers automatically flip for Southern Hemisphere latitudes (`lat < 0`)."
+          },
+          {
             "name": "alpha",
             "type": "float",
             "default": "1.0",
@@ -30439,9 +30619,33 @@
             "type": "int | None",
             "default": "None",
             "desc": "Drawing layer order (higher values draw on top)."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach an automatic colorbar on the given side ('r', 'l', 't', 'b') or True."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to ax.colorbar()."
+          },
+          {
+            "name": "legend",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "legend_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": ""
           }
         ],
-        "returns": "Axes",
+        "returns": "Mappable or Axes `Mappable` when color-mapped, otherwise this `Axes`.",
         "example": "import numpy as np\nimport plotato as plt\n\nx, y = np.meshgrid(np.linspace(0, 4, 6), np.linspace(0, 4, 6))\nu = -y * 5.0\nv = x * 5.0\nfig, ax = plt.subplots()\nax.barbs(x, y, u, v, length=12.0, color=\"#1f4e79\")\nfig.save(\"barbs.png\")",
         "icon": "/generated/plot_types/barbs.svg"
       },
@@ -37624,6 +37828,36 @@
         "returns": "Chosen scalebar length in the requested unit (float).",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots(proj=\"robin\", refwidth=5.0)\nax.basemap(\"voyager\")\nchosen_km = ax.geo_scalebar(x=0.06, y=0.06, units=\"km\", segments=4)\nax.format(title=f\"Scalebar ({chosen_km:.0f} km)\")\nfig.save(\"geo_scalebar.svg\")",
         "icon": "/generated/plot_types/proj_robin.svg"
+      },
+      {
+        "slug": "ax-geo_streamplot",
+        "symbol": "ax.geo_streamplot",
+        "name": "geo_streamplot",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.geo_streamplot(*args, **kwargs)",
+        "full_signature": "ax.geo_streamplot(*args, **kwargs)",
+        "desc": "Draw pole-safe spherical RK4 streamlines on a geographic map projection.",
+        "full_desc": "Draw pole-safe spherical RK4 streamlines on a geographic map projection.\n\nIf this axes is not yet geographic, switches it to Plate Carree automatically.\nSupports all `ax.streamplot` options including `density`, `cmap`,\n`linewidth=(min_lw, max_lw)`, `vary_linewidth=True`, and `arrowsize`.",
+        "params": [
+          {
+            "name": "*args",
+            "type": "Any",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Mappable | Axes",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.geo_streamplot()\nfig.save(\"geo_streamplot.svg\")",
+        "icon": ""
       },
       {
         "slug": "ax-geo_vector",
@@ -49470,8 +49704,8 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.stream(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, ...)",
-        "full_signature": "ax.stream(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, arrowsize=None, arrow_size=4.0, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
+        "signature": "ax.stream(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, vary_linewid, ...)",
+        "full_signature": "ax.stream(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, vary_linewidth=False, linewidth_range=None, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, arrowsize=None, arrow_size=4.0, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
         "desc": "Draw continuous streamlines of a 2D vector field `(u, v)`.",
         "full_desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`.\n\nDraws streamlines tangent to a 2D vector field (u, v) with optional scalar colormapping. Supports discrete norms, robust limits, and automatic colorbar attachment.",
         "params": [
@@ -49513,15 +49747,27 @@
           },
           {
             "name": "linewidth",
-            "type": "float | None",
+            "type": "float | tuple[float, float] | Any",
             "default": "None",
-            "desc": "Stroke width in typographic points."
+            "desc": "Uniform width, speed-proportional width range, or 2D per-cell linewidth field."
           },
           {
             "name": "lw",
-            "type": "float | None",
+            "type": "float | tuple[float, float] | Any",
             "default": "None",
             "desc": "Shorthand for linewidth in points."
+          },
+          {
+            "name": "vary_linewidth",
+            "type": "bool",
+            "default": "False",
+            "desc": "Scale streamline width smoothly by local flow speed."
+          },
+          {
+            "name": "linewidth_range",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "color",
@@ -49842,8 +50088,8 @@
         "section": "Python Axes",
         "group": "Vectors, networks & trees",
         "kind": "method",
-        "signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, ...)",
-        "full_signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, arrowsize=None, arrow_size=4.0, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
+        "signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, vary_linewid, ...)",
+        "full_signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, vary_linewidth=False, linewidth_range=None, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, arrowsize=None, arrow_size=4.0, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
         "desc": "Draw continuous streamlines of a 2D vector field `(u, v)`.",
         "full_desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`.\n\nIntegrates continuous streamlines across a 2D vector field (U, V) with evenly spaced flow lines and directional arrows.\n\nIntegrates streamlines tangent to the 2D vector field (u, v) on grid coordinates (x, y). Color and linewidth can encode vector magnitude or a scalar field across the grid.",
         "params": [
@@ -49885,15 +50131,27 @@
           },
           {
             "name": "linewidth",
-            "type": "float | None",
+            "type": "float | tuple[float, float] | Any",
             "default": "None",
-            "desc": "Stroke width in typographic points."
+            "desc": "Uniform width, speed-proportional width range, or 2D per-cell linewidth field."
           },
           {
             "name": "lw",
-            "type": "float | None",
+            "type": "float | tuple[float, float] | Any",
             "default": "None",
             "desc": "Shorthand for linewidth in points."
+          },
+          {
+            "name": "vary_linewidth",
+            "type": "bool",
+            "default": "False",
+            "desc": "Scale streamline width smoothly by local flow speed."
+          },
+          {
+            "name": "linewidth_range",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "color",
@@ -50640,6 +50898,48 @@
         "params": [],
         "returns": "_AxesTransformProxy Cached transform proxy bound to this axes with `_plotato_coord_system == \"data\"`. Example >>> fig, ax = plt.subplots(); ax.plot([0, 10], [0, 100]) >>> px = ax.transData.transform((5.0, 50.0))",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0, 2, 1])\npx, py = ax.transData.transform((1.0, 2.0))\nax.annotate(\"Peak\", xy=(1.0, 2.0))\nfig.savefig(\"transdata.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "ax-transform_vectors",
+        "symbol": "ax.transform_vectors",
+        "name": "transform_vectors",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "signature": "ax.transform_vectors(lon, lat, u, v)",
+        "full_signature": "ax.transform_vectors(lon, lat, u, v)",
+        "desc": "Rotate zonal/meridional `(u, v)` vectors into this Geo axes' projected tangent frame.",
+        "full_desc": "Rotate zonal/meridional `(u, v)` vectors into this Geo axes' projected tangent frame.\n\nPreserves true vector magnitude and exact local geodesic tangent direction across all\n51 native projections, including near the poles and antimeridian.",
+        "params": [
+          {
+            "name": "lon",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "lat",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "u",
+            "type": "Any",
+            "default": "",
+            "desc": "Horizontal (x-direction) vector field component."
+          },
+          {
+            "name": "v",
+            "type": "Any",
+            "default": "",
+            "desc": "Vertical (y-direction) vector field component."
+          }
+        ],
+        "returns": "tuple[np.ndarray, np.ndarray] Transformed `(u_proj, v_proj)` arrays matching the broadcasted input shape.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.transform_vectors(lon, lat, u)\nfig.save(\"transform_vectors.svg\")",
         "icon": ""
       },
       {
@@ -56799,6 +57099,125 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).try_curved_quiver(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-quiver",
+      "symbol": "AxesHandle::quiver",
+      "name": "quiver",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn quiver( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
+      "full_signature": "pub fn quiver( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
+      "desc": "Draw a 2D or projection-aware geographic vector arrow field (`quiver`) with default styling.  On Geo axes, zonal/meridional `(u, v)` components are auto...",
+      "full_desc": "Draw a 2D or projection-aware geographic vector arrow field (`quiver`) with default styling.  On Geo axes, zonal/meridional `(u, v)` components are automatically rotated into the local projected map tangent frame using Plotato's pure-Rust geodesic Jacobian.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).quiver(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-quiver_with",
+      "symbol": "AxesHandle::quiver_with",
+      "name": "quiver_with",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn quiver_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, cfg: &QuiverConfig, ) -> &mut Self",
+      "full_signature": "pub fn quiver_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, cfg: &QuiverConfig, ) -> &mut Self",
+      "desc": "Draw a 2D or geographic `quiver` arrow field with explicit [`QuiverConfig`].",
+      "full_desc": "Draw a 2D or geographic `quiver` arrow field with explicit [`QuiverConfig`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).quiver_with(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-barbs",
+      "symbol": "AxesHandle::barbs",
+      "name": "barbs",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn barbs( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
+      "full_signature": "pub fn barbs( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, ) -> &mut Self",
+      "desc": "Draw WMO meteorological wind barbs (`barbs`) with default styling.  On Geo axes, `(u, v)` vectors are automatically rotated into the projected map tange...",
+      "full_desc": "Draw WMO meteorological wind barbs (`barbs`) with default styling.  On Geo axes, `(u, v)` vectors are automatically rotated into the projected map tangent frame and Southern Hemisphere stations (`lat < 0`) automatically flip feathers to the right of the wind per WMO convention.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).barbs(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-barbs_with",
+      "symbol": "AxesHandle::barbs_with",
+      "name": "barbs_with",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn barbs_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, cfg: &BarbsConfig, ) -> &mut Self",
+      "full_signature": "pub fn barbs_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, cfg: &BarbsConfig, ) -> &mut Self",
+      "desc": "Draw WMO meteorological wind barbs with explicit [`BarbsConfig`] (custom increments, flip control, and speed/scalar color-mapping).",
+      "full_desc": "Draw WMO meteorological wind barbs with explicit [`BarbsConfig`] (custom increments, flip control, and speed/scalar color-mapping).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).barbs_with(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-streamplot",
+      "symbol": "AxesHandle::streamplot",
+      "name": "streamplot",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn streamplot( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, ) -> &mut Self",
+      "full_signature": "pub fn streamplot( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, ) -> &mut Self",
+      "desc": "Draw continuous streamlines (`streamplot`) on Cartesian or Geo axes.  On Geo axes, streamlines integrate pole-safely via spherical RK4 on the unit spher...",
+      "full_desc": "Draw continuous streamlines (`streamplot`) on Cartesian or Geo axes.  On Geo axes, streamlines integrate pole-safely via spherical RK4 on the unit sphere with projected-space density spacing and seamless antimeridian/pole continuation.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).streamplot(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-streamplot_with",
+      "symbol": "AxesHandle::streamplot_with",
+      "name": "streamplot_with",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn streamplot_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &StreamPlotConfig, ) -> &mut Self",
+      "full_signature": "pub fn streamplot_with( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &StreamPlotConfig, ) -> &mut Self",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).streamplot_with(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-geo_streamplot",
+      "symbol": "AxesHandle::geo_streamplot",
+      "name": "geo_streamplot",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn geo_streamplot( &mut self, lon: impl AsRef<[f64]>, lat: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &StreamPlotConfig, ) -> &mut Self",
+      "full_signature": "pub fn geo_streamplot( &mut self, lon: impl AsRef<[f64]>, lat: impl AsRef<[f64]>, u: impl AsRef<[f64]>, v: impl AsRef<[f64]>, nrows: usize, ncols: usize, cfg: &StreamPlotConfig, ) -> &mut Self",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).geo_streamplot(/* ... */);\nfig.save(\"output.svg\")?;",
       "icon": ""
     },
     {

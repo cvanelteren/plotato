@@ -2,7 +2,11 @@ use super::push_simple_line;
 use crate::SvgError;
 use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_opacity_attr, resolve_vmin_vmax};
-use plotato_core::{ColorNorm, FigureSpec, compute_hexbin, compute_streamlines};
+use plotato_core::{
+    BarbFlip, BarbIncrements, ColorNorm, FigureSpec, build_barb_geometry, compute_hexbin,
+    compute_streamlines, resolve_barb_flip, resolve_barb_scalar_bounds,
+    resolve_stream_segment_linewidth, sample_regular_grid_2d,
+};
 use plotato_style::{Color, MarkerShape, Theme};
 use std::fmt::Write as _;
 
@@ -254,6 +258,10 @@ pub(super) fn render_streamplot(
     linewidth: f64,
     arrow_size: f64,
     alpha: f32,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    linewidth_range: Option<(f64, f64)>,
+    linewidth_field: Option<&[f64]>,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
 ) -> Result<(), SvgError> {
@@ -265,7 +273,7 @@ pub(super) fn render_streamplot(
         Some(name) => Some(spec.resolve_colormap(name)?),
         None => None,
     };
-    let (smin, smax) = if cmap.is_some() {
+    let (smin, smax) = if cmap.is_some() || linewidth_range.is_some() {
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         for st in &streams {
@@ -276,17 +284,19 @@ pub(super) fn render_streamplot(
                 }
             }
         }
-        if !lo.is_finite() || !hi.is_finite() {
-            (0.0, 1.0)
-        } else {
-            (lo, hi)
-        }
+        let dlo = if lo.is_finite() { lo } else { 0.0 };
+        let dhi = if hi.is_finite() { hi } else { 1.0 };
+        (
+            vmin.filter(|v| v.is_finite()).unwrap_or(dlo),
+            vmax.filter(|v| v.is_finite()).unwrap_or(dhi),
+        )
     } else {
         (0.0, 1.0)
     };
 
     let base_col = color.unwrap_or_else(|| theme.cycle.color_at(0));
-    let lw = linewidth.max(0.5);
+    let base_lw = linewidth.max(0.5);
+    let vary_lw = linewidth_range.is_some() || linewidth_field.is_some();
     let head_len = arrow_size.max(3.5);
     let head_hw = 0.42 * head_len;
 
@@ -294,35 +304,56 @@ pub(super) fn render_streamplot(
         if st.points.len() < 2 {
             continue;
         }
-        let mut mapped: Vec<(f64, f64, f64)> = Vec::with_capacity(st.points.len());
+        let mut mapped: Vec<(f64, f64, f64, Option<f64>)> = Vec::with_capacity(st.points.len());
         for (idx, &[px, py]) in st.points.iter().enumerate() {
             if let Some((mx, my)) = mapper.map_point(px, py) {
                 let sp = st.speeds.get(idx).copied().unwrap_or(0.0);
-                mapped.push((mx, my, sp));
+                let flw = linewidth_field
+                    .and_then(|f| sample_regular_grid_2d(x, y, f, nrows, ncols, px, py));
+                mapped.push((mx, my, sp, flw));
             }
         }
         if mapped.len() < 2 {
             continue;
         }
 
-        if let Some(ref cm) = cmap {
+        if cmap.is_some() || vary_lw {
             for seg in mapped.windows(2) {
                 let sp = 0.5 * (seg[0].2 + seg[1].2);
-                let col = cm.sample(mapper.color_norm.normalize(sp, smin, smax));
+                let flw = match (seg[0].3, seg[1].3) {
+                    (Some(a), Some(b)) => Some(0.5 * (a + b)),
+                    (Some(a), None) => Some(a),
+                    (None, Some(b)) => Some(b),
+                    (None, None) => None,
+                };
+                let seg_lw = resolve_stream_segment_linewidth(
+                    sp,
+                    flw,
+                    base_lw,
+                    linewidth_range,
+                    smin,
+                    smax,
+                    mapper.color_norm,
+                );
+                let col = if let Some(ref cm) = cmap {
+                    cm.sample(mapper.color_norm.normalize(sp, smin, smax))
+                } else {
+                    base_col
+                };
                 let sa = (col.a * alpha).clamp(0.0, 1.0);
-                push_simple_line(out, seg[0].0, seg[0].1, seg[1].0, seg[1].1, col, lw, sa);
+                push_simple_line(out, seg[0].0, seg[0].1, seg[1].0, seg[1].1, col, seg_lw, sa);
             }
         } else {
             let sa = (base_col.a * alpha).clamp(0.0, 1.0);
             if sa > 0.0 {
                 let mut path_d = String::new();
                 let _ = write!(path_d, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
-                for &(mx, my, _) in &mapped[1..] {
+                for &(mx, my, _, _) in &mapped[1..] {
                     let _ = write!(path_d, " L {mx:.2} {my:.2}");
                 }
                 let _ = write!(
                     out,
-                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{base_lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
                     base_col.to_svg_rgb()
                 );
                 push_opacity_attr(out, "stroke-opacity", sa);
@@ -332,7 +363,7 @@ pub(super) fn render_streamplot(
 
         if arrow_size > 0.0 {
             let mid = mapped.len() / 2;
-            let (ax, ay, sp) = mapped[mid];
+            let (ax, ay, sp, _) = mapped[mid];
             let prev = mapped[mid.saturating_sub(1)];
             let next = mapped[(mid + 1).min(mapped.len() - 1)];
             let dx = next.0 - prev.0;
@@ -377,6 +408,7 @@ pub(super) fn render_streamplot(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_barbs(
     out: &mut String,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     u: &[f64],
@@ -385,22 +417,31 @@ pub(super) fn render_barbs(
     length_pt: f64,
     linewidth: f64,
     alpha: f32,
+    increments: Option<BarbIncrements>,
+    flip_barb: Option<&BarbFlip>,
+    c_values: Option<&[f64]>,
+    colormap: Option<&str>,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
     mapper: &DataMapper2D<'_>,
-) {
+) -> Result<(), SvgError> {
     let n = x.len().min(y.len()).min(u.len()).min(v.len());
     if n == 0 {
-        return;
+        return Ok(());
     }
-    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    if eff_alpha <= 0.0 {
-        return;
-    }
-
-    let len_pt = length_pt.max(6.0);
+    let cmap = match colormap {
+        Some(name) => Some(spec.resolve_colormap(name)?),
+        None => None,
+    };
+    let (cmin, cmax) = if cmap.is_some() {
+        resolve_barb_scalar_bounds(&u[..n], &v[..n], c_values, vmin, vmax)
+    } else {
+        (0.0, 1.0)
+    };
+    let inc = increments.unwrap_or_default();
     let lw = linewidth.max(0.5);
     let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
     let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
-    let rgb = color.to_svg_rgb();
 
     for i in 0..n {
         if !u[i].is_finite() || !v[i].is_finite() {
@@ -410,10 +451,36 @@ pub(super) fn render_barbs(
             continue;
         };
         let speed = u[i].hypot(v[i]);
-        let units = (speed / 5.0).round() as usize;
+        if !speed.is_finite() {
+            continue;
+        }
+        let pt_col = if let Some(ref cm) = cmap {
+            let scalar = c_values.and_then(|cv| cv.get(i).copied()).unwrap_or(speed);
+            if !scalar.is_finite() {
+                continue;
+            }
+            cm.sample(mapper.color_norm.normalize(scalar, cmin, cmax))
+        } else {
+            color
+        };
+        let eff_alpha = (pt_col.a * alpha).clamp(0.0, 1.0);
+        if eff_alpha <= 0.0 {
+            continue;
+        }
+        let rgb = pt_col.to_svg_rgb();
+        let flip = resolve_barb_flip(flip_barb, i, false, y[i]);
+        let geom = build_barb_geometry(
+            px,
+            py,
+            u[i] * sx_dir,
+            v[i] * sy_dir,
+            speed,
+            length_pt,
+            flip,
+            inc,
+        );
 
-        if units == 0 {
-            let r = (len_pt * 0.16).clamp(1.8, 3.5);
+        if let Some(r) = geom.calm_radius {
             let _ = write!(
                 out,
                 "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"{lw:.2}\""
@@ -422,77 +489,22 @@ pub(super) fn render_barbs(
             out.push_str("/>\n");
             continue;
         }
-
-        let wx = u[i] * sx_dir;
-        let wy = v[i] * sy_dir;
-        let wlen = wx.hypot(wy);
-        if wlen < 1e-12 || !wlen.is_finite() {
-            continue;
+        if let Some((a, b)) = geom.shaft {
+            push_simple_line(out, a[0], a[1], b[0], b[1], pt_col, lw, eff_alpha);
         }
-        let dx = wx / wlen;
-        let dy = wy / wlen;
-        // Shaft extends from station into the wind (-dx, -dy); barbs sit on the left of wind.
-        let sx = -dx;
-        let sy = -dy;
-        let bx_dir = dy;
-        let by_dir = -dx;
-
-        let tip_x = px + sx * len_pt;
-        let tip_y = py + sy * len_pt;
-        push_simple_line(out, px, py, tip_x, tip_y, color, lw, eff_alpha);
-
-        let n50 = units / 10;
-        let rem = units % 10;
-        let n10 = rem / 2;
-        let n5 = rem % 2;
-
-        let barb_len = len_pt * 0.40;
-        let slant = len_pt * 0.14;
-        let total_weight = n50 as f64 * 1.6 + (n10 + n5) as f64;
-        let unit_step = if total_weight > 0.0 {
-            (len_pt * 0.14).min((len_pt * 0.76) / total_weight)
-        } else {
-            len_pt * 0.14
-        };
-
-        let mut cursor = len_pt;
-        for _ in 0..n50 {
-            let pos2 = (cursor - 1.3 * unit_step).max(0.0);
-            let b1x = px + sx * cursor;
-            let b1y = py + sy * cursor;
-            let b2x = px + sx * pos2;
-            let b2y = py + sy * pos2;
-            let apx = b1x + sx * slant + bx_dir * barb_len;
-            let apy = b1y + sy * slant + by_dir * barb_len;
+        for tri in &geom.flags {
             let _ = write!(
                 out,
-                "<polygon points=\"{b1x:.2},{b1y:.2} {b2x:.2},{b2y:.2} {apx:.2},{apy:.2}\" fill=\"{rgb}\""
+                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+                tri[0][0], tri[0][1], tri[1][0], tri[1][1], tri[2][0], tri[2][1]
             );
             push_opacity_attr(out, "fill-opacity", eff_alpha);
             out.push_str("/>\n");
-            cursor = (pos2 - 0.3 * unit_step).max(0.0);
         }
-
-        for _ in 0..n10 {
-            let bx = px + sx * cursor;
-            let by = py + sy * cursor;
-            let fx = bx + sx * slant + bx_dir * barb_len;
-            let fy = by + sy * slant + by_dir * barb_len;
-            push_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
-            cursor = (cursor - unit_step).max(0.0);
-        }
-
-        if n5 == 1 {
-            let pos = if n50 == 0 && n10 == 0 {
-                0.82 * len_pt
-            } else {
-                cursor
-            };
-            let bx = px + sx * pos;
-            let by = py + sy * pos;
-            let fx = bx + sx * (0.5 * slant) + bx_dir * (0.5 * barb_len);
-            let fy = by + sy * (0.5 * slant) + by_dir * (0.5 * barb_len);
-            push_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
+        for &(a, b) in &geom.barbs {
+            push_simple_line(out, a[0], a[1], b[0], b[1], pt_col, lw, eff_alpha);
         }
     }
+
+    Ok(())
 }

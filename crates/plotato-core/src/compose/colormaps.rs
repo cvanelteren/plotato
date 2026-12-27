@@ -41,6 +41,9 @@ fn collect_series_cmaps(series: &[SeriesSpec], out: &mut HashSet<String>) {
             }
             | SeriesSpec::StreamPlot {
                 colormap: Some(cm), ..
+            }
+            | SeriesSpec::Barbs {
+                colormap: Some(cm), ..
             } => Some(cm.as_str()),
             SeriesSpec::Image { colormap: cm, .. }
             | SeriesSpec::GeoRaster { colormap: cm, .. }
@@ -218,6 +221,9 @@ fn rewrite_series_colormaps(
                 colormap: Some(cm), ..
             }
             | SeriesSpec::StreamPlot {
+                colormap: Some(cm), ..
+            }
+            | SeriesSpec::Barbs {
                 colormap: Some(cm), ..
             } => rewrite_colormap_name(cm, child_custom, key_map),
             SeriesSpec::Image { colormap: cm, .. }
