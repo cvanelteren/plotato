@@ -142,6 +142,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
         {
             raw_u
         }
+        ColorNorm::SeaLevel { sea_level } if sea_level.is_finite() => raw_u,
         ColorNorm::Power { .. } => raw_u,
         _ => norm.normalize(v, lo, hi),
     };
@@ -277,6 +278,35 @@ fn emit_norm_gradient_stops(
                 }
             } else {
                 emit_norm_gradient_stops(out, cmap, reverse, inner, lo, hi);
+            }
+        }
+        ColorNorm::SeaLevel { sea_level } if valid_span && sea_level.is_finite() => {
+            const OCEAN_TOP: f64 = 127.0 / 255.0;
+            const LAND_BASE: f64 = 128.0 / 255.0;
+            let tc = ((sea_level - lo) / span).clamp(0.0, 1.0);
+            if tc > 1e-6 && tc < 1.0 - 1e-6 {
+                let half = (COLORBAR_STOPS / 2).max(2);
+                for s in 0..half {
+                    let frac = s as f64 / half as f64;
+                    let t = frac * tc;
+                    let norm_t = frac * OCEAN_TOP;
+                    emit_gradient_stop(out, t, sample_cmap(cmap, norm_t, reverse));
+                }
+                emit_gradient_stop(out, tc, sample_cmap(cmap, OCEAN_TOP, reverse));
+                emit_gradient_stop(out, tc, sample_cmap(cmap, LAND_BASE, reverse));
+                for s in 1..=half {
+                    let frac = s as f64 / half as f64;
+                    let t = tc + frac * (1.0 - tc);
+                    let norm_t = LAND_BASE + frac * (1.0 - LAND_BASE);
+                    emit_gradient_stop(out, t, sample_cmap(cmap, norm_t, reverse));
+                }
+            } else {
+                for s in 0..COLORBAR_STOPS {
+                    let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
+                    let val = lo + t * span;
+                    let norm_t = norm.normalize(val, lo, hi);
+                    emit_gradient_stop(out, t, sample_cmap(cmap, norm_t, reverse));
+                }
             }
         }
         ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }

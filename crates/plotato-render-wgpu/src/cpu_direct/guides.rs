@@ -148,6 +148,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
         {
             raw_u
         }
+        ColorNorm::SeaLevel { sea_level } if sea_level.is_finite() => raw_u,
         ColorNorm::Power { .. } => raw_u,
         _ => norm.normalize(v, lo, hi),
     };
@@ -237,6 +238,39 @@ fn build_colorbar_stops(
     };
 
     match norm {
+        ColorNorm::SeaLevel { sea_level } if valid_span && sea_level.is_finite() => {
+            const OCEAN_TOP: f64 = 127.0 / 255.0;
+            const LAND_BASE: f64 = 128.0 / 255.0;
+            let tc = ((sea_level - lo) / span).clamp(0.0, 1.0);
+            if tc > 1e-6 && tc < 1.0 - 1e-6 {
+                let half = (COLORBAR_STOPS / 2).max(2);
+                for s in 0..half {
+                    let frac = s as f64 / half as f64;
+                    push_stop(
+                        &mut stops,
+                        frac * tc,
+                        sample_cmap(cmap, frac * OCEAN_TOP, reverse),
+                    );
+                }
+                push_stop(&mut stops, tc, sample_cmap(cmap, OCEAN_TOP, reverse));
+                push_stop(&mut stops, tc, sample_cmap(cmap, LAND_BASE, reverse));
+                for s in 1..=half {
+                    let frac = s as f64 / half as f64;
+                    push_stop(
+                        &mut stops,
+                        tc + frac * (1.0 - tc),
+                        sample_cmap(cmap, LAND_BASE + frac * (1.0 - LAND_BASE), reverse),
+                    );
+                }
+            } else {
+                for s in 0..COLORBAR_STOPS {
+                    let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
+                    let val = lo + t * span;
+                    let norm_t = norm.normalize(val, lo, hi);
+                    push_stop(&mut stops, t, sample_cmap(cmap, norm_t, reverse));
+                }
+            }
+        }
         ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
             if valid_span && vcenter.is_finite() =>
         {

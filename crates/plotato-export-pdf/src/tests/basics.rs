@@ -374,6 +374,7 @@ fn multi_subplot_scientific_figure_with_3d_renders_cleanly() {
             wireframe: true,
             alpha: 0.95,
             label: None,
+            vertex_colors: None,
         });
         ax.add_series(SeriesSpec::Line3D {
             x: vec![-1.0, 0.0, 1.0],

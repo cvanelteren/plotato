@@ -1,22 +1,23 @@
 use plotato_core::{
     AnnotationSpec, AxesProjection, AxesSpec, BarbFlip, BarbIncrements, BasemapPreset,
     BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
-    ChordConfig, ChoroplethConfig, ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec,
-    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoMeshConfig,
-    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
-    GroupedBoxConfig, GroupedViolinConfig, GuideTarget, HealpixConfig, InsetSpec, Interpolation,
-    LegendLocation, LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec,
-    PolarConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig,
-    SankeyFlow, ScaleKind, SeriesSpec, Side, StepMode, StreamConfig, StreamSeries, TernaryConfig,
-    TissotConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig,
-    add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation,
-    apply_bland_altman, apply_card, apply_chord, apply_country_choropleth, apply_curved_quiver,
-    apply_curvilinear_quadmesh, apply_fixed_points, apply_forest, apply_geo_mesh,
-    apply_geo_mesh_rings, apply_geo_raster, apply_geo_scalebar, apply_geo_trimesh,
-    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
-    apply_healpix, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
-    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
-    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
+    ChordConfig, ChoroplethConfig, ColorbarExtend, CoreError, CurvedQuiverConfig,
+    DrapeTerrainConfig, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
+    FormatterSpec, GeoMeshConfig, GeoProjection, GeoRasterConfig, GeoRasterExtent,
+    GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideTarget,
+    HealpixConfig, HillshadeConfig, InsetSpec, Interpolation, LegendLocation, LocatorSpec,
+    NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig, QqPlotConfig,
+    RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec,
+    Side, StepMode, StreamConfig, StreamSeries, TernaryConfig, TissotConfig, TrajectoryConfig,
+    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_country_choropleth, apply_curved_quiver, apply_curvilinear_quadmesh, apply_drape_terrain,
+    apply_fixed_points, apply_forest, apply_geo_mesh, apply_geo_mesh_rings, apply_geo_raster,
+    apply_geo_scalebar, apply_geo_trimesh, apply_geojson_choropleth, apply_great_circle,
+    apply_grouped_boxplot, apply_grouped_violin, apply_healpix, apply_hillshade, apply_north_arrow,
+    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
+    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
+    apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{
     Color, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, parse_color_with_cycle,
@@ -596,6 +597,81 @@ impl<'a> AxesHandle<'a> {
         )?)
     }
 
+    /// Render pure-Rust terrain hillshading (single-source Horn 1981 or Swiss multi-directional
+    /// shaded relief with optional split sea-level hypsometric coloring) on either regular 2D
+    /// axes or projected Geo axes. Returns the resolved `(vmin, vmax)` elevation bounds.
+    pub fn hillshade(
+        &mut self,
+        elevation: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &HillshadeConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let custom_cmaps = self.spec.custom_colormaps.clone();
+        let bounds = apply_hillshade(
+            self.spec_mut(),
+            elevation.as_ref(),
+            nrows,
+            ncols,
+            cfg,
+            &custom_cmaps,
+            &theme,
+        )?;
+        Ok(bounds)
+    }
+
+    /// Alias for [`AxesHandle::hillshade`].
+    pub fn try_hillshade(
+        &mut self,
+        elevation: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &HillshadeConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        self.hillshade(elevation, nrows, ncols, cfg)
+    }
+
+    /// Drape pure-Rust hillshaded hypsometric coloring onto a 3D surface mesh across SVG, PDF,
+    /// CPU PNG, and WGPU outputs. Returns the resolved `(vmin, vmax)` elevation bounds.
+    pub fn drape_terrain(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        z: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &DrapeTerrainConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let custom_cmaps = self.spec.custom_colormaps.clone();
+        let bounds = apply_drape_terrain(
+            self.spec_mut(),
+            x.as_ref(),
+            y.as_ref(),
+            z.as_ref(),
+            nrows,
+            ncols,
+            cfg,
+            &custom_cmaps,
+            &theme,
+        )?;
+        Ok(bounds)
+    }
+
+    /// Alias for [`AxesHandle::drape_terrain`].
+    pub fn try_drape_terrain(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        z: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cfg: &DrapeTerrainConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        self.drape_terrain(x, y, z, nrows, ncols, cfg)
+    }
+
     // ── Core 2D & 3D Series Helpers ──────────────────────────────────────────
 
     /// Add a 2D line series using the next color in the active cycle.
@@ -1061,8 +1137,49 @@ impl<'a> AxesHandle<'a> {
             wireframe: false,
             alpha: 1.0,
             label: None,
+            vertex_colors: None,
         });
         self
+    }
+
+    /// Add a 3D surface series with explicit pre-shaded per-vertex colors (`nrows * ncols`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn surface3d_colored(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        z: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        cmap: &str,
+        vertex_colors: Vec<Color>,
+    ) -> Result<&mut Self, PlotatoError> {
+        let expected = nrows.checked_mul(ncols).ok_or_else(|| {
+            CoreError::InvalidSpec(format!("surface3d_colored: {nrows}x{ncols} overflows"))
+        })?;
+        if vertex_colors.len() != expected {
+            return Err(CoreError::DataLengthMismatch(format!(
+                "surface3d_colored: vertex_colors length ({}) != nrows*ncols ({expected})",
+                vertex_colors.len()
+            ))
+            .into());
+        }
+        self.ensure_3d_projection();
+        self.spec_mut().series.push(SeriesSpec::Surface3D {
+            x: x.as_ref().to_vec(),
+            y: y.as_ref().to_vec(),
+            z: z.as_ref().to_vec(),
+            nrows,
+            ncols,
+            colormap: cmap.to_string(),
+            vmin: None,
+            vmax: None,
+            wireframe: false,
+            alpha: 1.0,
+            label: None,
+            vertex_colors: Some(vertex_colors),
+        });
+        Ok(self)
     }
 
     /// Add a histogram series with `bins` bins.

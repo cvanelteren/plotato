@@ -10,6 +10,7 @@ pub mod features;
 pub mod geodesic;
 pub mod geojson;
 pub mod globe;
+pub mod hillshade;
 pub mod innerborders;
 pub mod lakes;
 pub mod mesh;
@@ -40,6 +41,10 @@ pub use geodesic::{
 pub use geojson::{GeoJsonFeature, parse_geojson_features};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
+};
+pub use hillshade::{
+    BlendMode, DirectionalLight, LightSource, TerrainGradient, blend_rgba, compute_hillshade,
+    horn_gradient,
 };
 pub use innerborders::world_innerborders;
 pub use lakes::world_lakes;

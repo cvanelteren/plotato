@@ -9,6 +9,7 @@ pub mod cycle;
 pub mod font_metrics;
 pub mod fonts;
 pub(crate) mod heros_metrics;
+pub mod hypsometric;
 pub mod journal;
 pub mod mathtext;
 pub mod mathtext_layout;
@@ -33,6 +34,7 @@ pub use fonts::{
 };
 #[doc(hidden)]
 pub use heros_metrics::CanonicalFontMetricsGuard;
+pub use hypsometric::{HYPSOMETRIC_COLORMAP_NAMES, is_hypsometric_colormap};
 pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 #[doc(hidden)]
 pub use mathtext::command_terminating_space_len;

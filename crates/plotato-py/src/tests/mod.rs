@@ -670,6 +670,7 @@ fn pyo3_all_series_format_axes_and_guides() {
             false,
             1.0,
             None,
+            None,
         )
         .unwrap();
         h.add_scatter3d(

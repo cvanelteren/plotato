@@ -139,8 +139,8 @@ def test_opencolor_and_xkcd_named_colors_render() -> None:
 
 def test_colormap_builtin_catalog_lookup_and_reversal() -> None:
     builtins = uplt.available_colormaps()
-    assert len(builtins) == 223
-    assert len(uplt.colormaps) >= 223
+    assert len(builtins) == 227
+    assert len(uplt.colormaps) >= 227
 
     assert "fire" in uplt.colormaps
     assert "Fire" in uplt.colormaps

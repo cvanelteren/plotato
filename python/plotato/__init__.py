@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         available_basemaps as available_basemaps,
         builtin_countries as builtin_countries,
         haversine_km as haversine_km,
+        hypsometric_colormaps as hypsometric_colormaps,
     )
     from . import animation as animation
     from . import annotate_helpers as annotate_helpers
@@ -77,6 +78,7 @@ if TYPE_CHECKING:
     from . import sci_proj as sci_proj
     from . import sphinx_ext as sphinx_ext
     from . import streaming as streaming
+    from . import terrain as terrain
     from . import ternary as ternary
     from . import tickers as tickers
     from . import viewer as viewer
@@ -326,12 +328,16 @@ if TYPE_CHECKING:
         PowerNorm as PowerNorm,
         PowerScale as PowerScale,
         Scale as Scale,
+        SeaLevelNorm as SeaLevelNorm,
         SegmentedNorm as SegmentedNorm,
         SineLatitudeScale as SineLatitudeScale,
         SymLogNorm as SymLogNorm,
         SymlogScale as SymlogScale,
         SymmetricalLogScale as SymmetricalLogScale,
         TwoSlopeNorm as TwoSlopeNorm,
+    )
+    from .terrain import (
+        LightSource as LightSource,
     )
     from .ternary import (
         barycentric_to_cartesian as barycentric_to_cartesian,
@@ -694,6 +700,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "PowerNorm": (".scales", "PowerNorm"),
     "PowerScale": (".scales", "PowerScale"),
     "Scale": (".scales", "Scale"),
+    "SeaLevelNorm": (".scales", "SeaLevelNorm"),
     "SegmentedNorm": (".scales", "SegmentedNorm"),
     "SineLatitudeScale": (".scales", "SineLatitudeScale"),
     "SymLogNorm": (".scales", "SymLogNorm"),
@@ -761,6 +768,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "normalize_lon_180": (".geo_io", "normalize_lon_180"),
     "split_antimeridian_polygon": (".geo_io", "split_antimeridian_polygon"),
     "split_antimeridian_polyline": (".geo_io", "split_antimeridian_polyline"),
+    "hypsometric_colormaps": ("._plotato", "hypsometric_colormaps"),
+    "LightSource": (".terrain", "LightSource"),
     # Multi-axes domain figures & scientific utilities
     "broken_axes": (".sci_proj.broken_axis", "broken_axes"),
     "clustermap": (".bio.clustermap", "clustermap"),
@@ -803,6 +812,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "sci_proj",
         "sphinx_ext",
         "streaming",
+        "terrain",
         "ternary",
         "tickers",
         "viewer",
@@ -1101,6 +1111,7 @@ __all__ = [
     "CenteredNorm",
     "NoNorm",
     "TwoSlopeNorm",
+    "SeaLevelNorm",
     "BoundaryNorm",
     "Norm",
     "Normalize",
@@ -1207,6 +1218,8 @@ __all__ = [
     "split_antimeridian_polygon",
     "split_antimeridian_polyline",
     "transform_vectors",
+    "hypsometric_colormaps",
+    "LightSource",
     # Scientific projections, chemistry & biology subpackages & top-level helpers
     "sci_proj",
     "chem",

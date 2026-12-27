@@ -228,6 +228,7 @@ fn main() {
             alpha: 1.0,
             wireframe: false,
             label: None,
+            vertex_colors: None,
         });
         bench_case("surface3d(1000x1000) orbit", fig, |f, i| {
             if let AxesProjection::ThreeD(cam) = &mut f.axes[0].projection {

@@ -122,6 +122,94 @@ class TwoSlopeNorm:
         )
 
 
+class SeaLevelNorm:
+    """Split bathymetric/hypsometric normalization anchored at sea level (`0 m` by default).
+
+    Values strictly below ``sea_level`` map into ``[0, 127/255]`` (the bathymetric half of
+    split 256-entry colormaps such as ``"topo_hypsometric"``, ``"swiss_relief"``,
+    ``"ocean_bathy"``, and ``"etopo_editorial"``) and values at or above ``sea_level`` map
+    into ``[128/255, 1]`` (the hypsometric land half), preserving a crisp shoreline break
+    with zero cross-boundary color bleeding.
+    """
+
+    kind: str = "sealevel"
+
+    def __init__(
+        self,
+        sea_level: float = 0.0,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        *,
+        clip: bool = False,
+    ) -> None:
+        sl = float(sea_level)
+        if not math.isfinite(sl):
+            raise ValueError(f"sea_level must be finite, got {sea_level!r}")
+        self.kind = "sealevel"
+        self.sea_level = sl
+        self.vcenter = sl
+        self.vmin = float(vmin) if vmin is not None else None
+        self.vmax = float(vmax) if vmax is not None else None
+        self.clip = bool(clip)
+
+    def __call__(self, value: Any) -> Any:
+        ocean_top = 127.0 / 255.0
+        land_base = 128.0 / 255.0
+
+        def _eval(arr: np.ndarray) -> np.ndarray:
+            nan_mask = np.isnan(arr)
+            finite = arr[np.isfinite(arr)]
+            lo = (
+                self.vmin
+                if self.vmin is not None
+                else (float(np.min(finite)) if finite.size else self.sea_level - 1.0)
+            )
+            hi = (
+                self.vmax
+                if self.vmax is not None
+                else (float(np.max(finite)) if finite.size else self.sea_level + 1.0)
+            )
+            sl = self.sea_level
+            lo_span = sl - lo
+            hi_span = hi - sl
+            below = (
+                np.zeros_like(arr, dtype=np.float64)
+                if lo_span <= 1e-30
+                else np.clip(ocean_top * (arr - lo) / lo_span, 0.0, ocean_top)
+            )
+            above = (
+                np.full_like(arr, land_base, dtype=np.float64)
+                if hi_span <= 1e-30
+                else np.clip(
+                    land_base + (1.0 - land_base) * (arr - sl) / hi_span,
+                    land_base,
+                    1.0,
+                )
+            )
+            res = np.where(arr < sl, below, above)
+            if self.clip:
+                res = np.clip(res, 0.0, 1.0)
+            return np.where(nan_mask, np.nan, res)
+
+        return _apply_norm_scalar_or_array(value, _eval)
+
+    def to_plotato_spec(self) -> dict[str, Any]:
+        spec: dict[str, Any] = {"kind": "sealevel", "sea_level": self.sea_level}
+        if self.vmin is not None:
+            spec["vmin"] = self.vmin
+        if self.vmax is not None:
+            spec["vmax"] = self.vmax
+        if self.clip:
+            spec["clip"] = self.clip
+        return spec
+
+    def __repr__(self) -> str:
+        return (
+            f"SeaLevelNorm(sea_level={self.sea_level!r}, "
+            f"vmin={self.vmin!r}, vmax={self.vmax!r})"
+        )
+
+
 class BoundaryNorm:
     """Discrete interval color normalization over monotonic `boundaries`."""
 
@@ -414,6 +502,7 @@ class NoNorm:
 __all__ = [
     "LogNorm",
     "TwoSlopeNorm",
+    "SeaLevelNorm",
     "BoundaryNorm",
     "PowerNorm",
     "SymLogNorm",
