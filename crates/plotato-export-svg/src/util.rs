@@ -348,7 +348,11 @@ pub fn text_anchor_str(align: TextAlign) -> &'static str {
 }
 
 pub fn push_opacity_attr(out: &mut String, attr_name: &str, alpha: f32) {
-    let a = alpha.clamp(0.0, 1.0);
+    let a = if alpha.is_finite() {
+        plotato_core::render_math::effective_alpha(f64::from(alpha), 1.0) as f32
+    } else {
+        alpha.clamp(0.0, 1.0)
+    };
     if a < 0.999 {
         let _ = write!(out, " {attr_name}=\"{a:.3}\"");
     }
@@ -376,8 +380,9 @@ pub fn push_custom_dash_attr(
     dash_pattern: Option<&[f64]>,
     dash_offset: Option<f64>,
 ) {
-    let custom = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
-    if let Some(dashes) = custom {
+    let (dashes, _) =
+        plotato_core::render_math::resolve_dashes_pt(linestyle, linewidth, dash_pattern);
+    if !dashes.is_empty() {
         out.push_str(" stroke-dasharray=\"");
         for (i, d) in dashes.iter().enumerate() {
             if i > 0 {
@@ -386,8 +391,6 @@ pub fn push_custom_dash_attr(
             let _ = write!(out, "{d:.2}");
         }
         out.push('"');
-    } else {
-        push_dash_attr(out, linestyle, linewidth);
     }
     if let Some(off) = dash_offset.filter(|v| v.is_finite()) {
         let _ = write!(out, " stroke-dashoffset=\"{off:.2}\"");

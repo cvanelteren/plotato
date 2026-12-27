@@ -9,7 +9,12 @@ use super::prelude::*;
 #[inline]
 pub(super) fn to_rgb_opacity(c: Color) -> (rgb::Color, NormalizedF32) {
     let [r, g, b, _] = c.to_rgba8();
-    let op = NormalizedF32::new(c.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
+    let clamped = if c.a.is_finite() {
+        plotato_core::render_math::effective_alpha(f64::from(c.a), 1.0) as f32
+    } else {
+        c.a.clamp(0.0, 1.0)
+    };
+    let op = NormalizedF32::new(clamped).unwrap_or(NormalizedF32::ONE);
     (rgb::Color::new(r, g, b), op)
 }
 
@@ -90,8 +95,8 @@ pub(super) fn resolve_line_dash_and_cap(
     dash_pattern: Option<&[f64]>,
     capstyle: Option<plotato_style::LineCap>,
 ) -> (Vec<f64>, LineCap) {
-    let custom = dash_pattern.and_then(plotato_style::normalize_dash_pattern);
-    let dash = custom.unwrap_or_else(|| linestyle.dash_array(linewidth));
+    let (dash, _) =
+        plotato_core::render_math::resolve_dashes_pt(linestyle, linewidth, dash_pattern);
     let cap = capstyle.map(to_krilla_cap).unwrap_or_else(|| {
         if dash.is_empty() {
             LineCap::Round
@@ -155,6 +160,7 @@ pub(super) fn fill_stroke_rect(
     surface.draw_path(&path);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stroke_line(
     surface: &mut Surface<'_>,
     x0: f64,
@@ -816,7 +822,7 @@ pub(super) fn rasterize_dense_scatter_to_pdf<I>(
     }
 
     // Un-premultiply to straight RGBA8 for krilla::image::Image::from_rgba8
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         let a = px[3] as u32;
         if a > 0 && a < 255 {
             let half = a / 2;
@@ -883,10 +889,15 @@ pub(super) fn push_marker_to_builder(
             pb.close();
         }
         MarkerShape::Diamond => {
-            pb.move_to(x, y - r);
-            pb.line_to(x + r, y);
-            pb.line_to(x, y + r);
-            pb.line_to(x - r, y);
+            let verts = plotato_core::render_math::diamond_vertices(
+                f64::from(x),
+                f64::from(y),
+                f64::from(r),
+            );
+            pb.move_to(verts[0][0] as f32, verts[0][1] as f32);
+            pb.line_to(verts[1][0] as f32, verts[1][1] as f32);
+            pb.line_to(verts[2][0] as f32, verts[2][1] as f32);
+            pb.line_to(verts[3][0] as f32, verts[3][1] as f32);
             pb.close();
         }
         MarkerShape::Star => {

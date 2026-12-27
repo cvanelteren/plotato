@@ -1,6 +1,42 @@
 //! Shared renderer math helpers used across core, SVG, PDF, Typst, CPU-direct, and GPU backends.
 
 use crate::SeriesSpec;
+use plotato_style::LineStyle;
+
+/// Multiply two finite alpha/opacity factors and clamp the result to `[0.0, 1.0]`.
+///
+/// Returns `0.0` if either input is non-finite (`NaN` or infinity).
+#[inline]
+pub fn effective_alpha(alpha: f64, opacity: f64) -> f64 {
+    if alpha.is_finite() && opacity.is_finite() {
+        (alpha * opacity).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Return the four vertices `[top, right, bottom, left]` of a diamond centered at `(cx, cy)`
+/// with half-diagonal `r` in screen coordinates (y-down).
+#[inline]
+pub fn diamond_vertices(cx: f64, cy: f64, r: f64) -> [[f64; 2]; 4] {
+    [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]
+}
+
+/// Resolve a dash pattern in points from an optional custom pattern or built-in [`LineStyle`].
+///
+/// Returns `(dashes_pt, is_custom)`. Custom patterns take precedence over `linestyle` (including
+/// [`LineStyle::None`]) and are normalized via [`plotato_style::normalize_dash_pattern`], which
+/// filters non-finite/non-positive entries and duplicates odd-length cycles.
+pub fn resolve_dashes_pt(
+    linestyle: LineStyle,
+    linewidth: f64,
+    dash_pattern: Option<&[f64]>,
+) -> (Vec<f64>, bool) {
+    if let Some(custom) = dash_pattern.and_then(plotato_style::normalize_dash_pattern) {
+        return (custom, true);
+    }
+    (linestyle.dash_array(linewidth), false)
+}
 
 /// Return the 2D drawing z-order of a series (`0` for 3D series variants).
 #[inline]
@@ -314,5 +350,45 @@ mod tests {
                 assert_eq!(&out[..n_s], &expected[..]);
             }
         }
+    }
+
+    #[test]
+    fn effective_alpha_multiplies_clamps_and_rejects_nonfinite() {
+        assert_eq!(effective_alpha(0.5, 0.5), 0.25);
+        assert_eq!(effective_alpha(1.0, 1.0), 1.0);
+        assert_eq!(effective_alpha(2.0, 0.8), 1.0);
+        assert_eq!(effective_alpha(-0.2, 0.5), 0.0);
+        assert_eq!(effective_alpha(f64::NAN, 1.0), 0.0);
+        assert_eq!(effective_alpha(0.5, f64::NAN), 0.0);
+        assert_eq!(effective_alpha(f64::INFINITY, 0.5), 0.0);
+        assert_eq!(effective_alpha(0.5, f64::NEG_INFINITY), 0.0);
+    }
+
+    #[test]
+    fn diamond_vertices_returns_clockwise_top_right_bottom_left() {
+        let verts = diamond_vertices(10.0, 20.0, 3.5);
+        assert_eq!(
+            verts,
+            [[10.0, 16.5], [13.5, 20.0], [10.0, 23.5], [6.5, 20.0]]
+        );
+    }
+
+    #[test]
+    fn resolve_dashes_pt_handles_custom_precedence_odd_cycles_and_fallback() {
+        // Custom pattern overrides LineStyle::None and duplicates odd-length cycles.
+        let (dashes, is_custom) = resolve_dashes_pt(LineStyle::None, 2.0, Some(&[4.0, 2.0, 1.0]));
+        assert!(is_custom);
+        assert_eq!(dashes, vec![4.0, 2.0, 1.0, 4.0, 2.0, 1.0]);
+
+        // Invalid custom pattern (all non-positive or non-finite) falls back to LineStyle.
+        let (dashes, is_custom) =
+            resolve_dashes_pt(LineStyle::Dashed, 1.5, Some(&[0.0, -2.0, f64::NAN]));
+        assert!(!is_custom);
+        assert_eq!(dashes, LineStyle::Dashed.dash_array(1.5));
+
+        // Solid line with no custom pattern yields empty pattern.
+        let (dashes, is_custom) = resolve_dashes_pt(LineStyle::Solid, 1.0, None);
+        assert!(!is_custom);
+        assert!(dashes.is_empty());
     }
 }
