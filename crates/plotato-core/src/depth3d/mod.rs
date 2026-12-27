@@ -1,60 +1,29 @@
-//! 3D triangle intersection splitting and line-surface piercing for depth-accurate
-//! vector (SVG / PDF) and CPU painter's rendering without z-fighting or popping.
+//! 3D triangle intersection splitting, BVH-accelerated line-surface piercing, and 2D screen-tile
+//! scatter depth indexing for depth-accurate vector (SVG / PDF) and CPU painter's rendering.
 
+mod bvh;
+#[cfg(test)]
+mod tests;
+pub mod tiles;
+
+use bvh::{Aabb3, Bvh, PLANE_EPS};
 use glam::Vec3;
 
-const PLANE_EPS: f32 = 1e-5;
+pub use tiles::{DEFAULT_TILE_SIZE, ScreenTiles, ScreenTri};
+
 const OVERLAP_EPS: f32 = 1e-5;
 const MAX_SPLITS_PER_TRI: u8 = 6;
 const MAX_TOTAL_TRIS: usize = 48_000;
 const MAX_RETAINED_SCRATCH_CAP: usize = 256;
 
-/// Axis-aligned bounding box in normalized 3D coordinates.
-#[derive(Debug, Clone, Copy)]
-struct Aabb3 {
-    min: Vec3,
-    max: Vec3,
-}
-
-impl Aabb3 {
-    #[inline]
-    fn from_tri(v: [Vec3; 3]) -> Self {
-        Self {
-            min: v[0].min(v[1]).min(v[2]),
-            max: v[0].max(v[1]).max(v[2]),
-        }
-    }
-
-    #[inline]
-    fn from_seg(a: Vec3, b: Vec3) -> Self {
-        Self {
-            min: a.min(b),
-            max: a.max(b),
-        }
-    }
-
-    #[inline]
-    fn expand(&mut self, other: Self) {
-        self.min = self.min.min(other.min);
-        self.max = self.max.max(other.max);
-    }
-
-    #[inline]
-    fn overlaps(&self, other: Self) -> bool {
-        self.min.x <= other.max.x + PLANE_EPS
-            && self.max.x + PLANE_EPS >= other.min.x
-            && self.min.y <= other.max.y + PLANE_EPS
-            && self.max.y + PLANE_EPS >= other.min.y
-            && self.min.z <= other.max.z + PLANE_EPS
-            && self.max.z + PLANE_EPS >= other.min.z
-    }
-}
-
 /// A 3D triangle tagged with its originating series/group identifier and caller payload.
 #[derive(Debug, Clone)]
 pub struct DepthTri3D<M> {
+    /// Triangle vertex positions in normalized unit-cube coordinates.
     pub verts: [Vec3; 3],
+    /// Originating series or group identifier; triangles with the same ID do not split each other.
     pub series_id: usize,
+    /// Caller-supplied per-triangle metadata preserved across splits.
     pub meta: M,
 }
 
@@ -96,7 +65,6 @@ fn crossing_signed_distances(a: [Vec3; 3], b: [Vec3; 3]) -> Option<[f32; 3]> {
         return None;
     }
 
-    // Plane-plane intersection direction
     let dir = na.cross(nb);
     let dir_len_sq = dir.length_squared();
     if !dir_len_sq.is_finite() || dir_len_sq < 1e-10 {
@@ -170,7 +138,6 @@ fn push_split_tri_by_distances(
     };
     let s = [classify(d[0]), classify(d[1]), classify(d[2])];
 
-    // Case 1: one vertex lies directly on the plane, the other two lie on opposite sides -> 2 tris
     for k in 0..3 {
         if s[k] == 0 {
             let i = (k + 1) % 3;
@@ -187,7 +154,6 @@ fn push_split_tri_by_distances(
         }
     }
 
-    // Case 2: one lone vertex on one side, two vertices on the opposite side -> 3 tris
     let lone = if s[0] != s[1] && s[0] != s[2] {
         0
     } else if s[1] != s[0] && s[1] != s[2] {
@@ -212,14 +178,21 @@ fn push_split_tri_by_distances(
 /// intersection lines so subsequent back-to-front painter's sorting renders accurate occlusion
 /// seams with zero popping or z-fighting.
 ///
-/// Fast path: when all triangles belong to a single series or no two series AABBs overlap,
-/// returns `tris` untouched with zero extra allocations.
+/// Uses a conservative BVH with sorted candidate indices so output is bit-identical to the
+/// legacy linear scan while running dramatically faster on dense meshes.
 pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Vec<DepthTri3D<M>> {
+    split_intersecting_triangles_3d_with_limit(tris, MAX_TOTAL_TRIS)
+}
+
+/// Internal entry point allowing a custom total-triangle cap (used by `scene3d::flatten`).
+pub(crate) fn split_intersecting_triangles_3d_with_limit<M: Clone>(
+    tris: Vec<DepthTri3D<M>>,
+    max_total_tris: usize,
+) -> Vec<DepthTri3D<M>> {
     if tris.len() < 2 {
         return tris;
     }
 
-    // Check whether at least two distinct series exist and have overlapping AABBs.
     let mut series_boxes: Vec<(usize, Aabb3)> = Vec::new();
     for tri in &tris {
         let bb = Aabb3::from_tri(tri.verts);
@@ -249,11 +222,12 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
         return tris;
     }
 
-    // Snapshot original cutting triangles with precomputed AABBs.
     let cutters: Vec<([Vec3; 3], usize, Aabb3)> = tris
         .iter()
         .map(|t| (t.verts, t.series_id, Aabb3::from_tri(t.verts)))
         .collect();
+    let cutter_boxes: Vec<Aabb3> = cutters.iter().map(|&(_, _, bb)| bb).collect();
+    let bvh = Bvh::build(&cutter_boxes);
 
     let mut out: Vec<DepthTri3D<M>> = Vec::with_capacity(tris.len());
     let mut candidate_indices: Vec<usize> = Vec::new();
@@ -261,28 +235,29 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
     let mut next_queue: Vec<([Vec3; 3], u8)> = Vec::new();
 
     for tri in tris {
-        if out.len() >= MAX_TOTAL_TRIS {
+        if out.len() >= max_total_tris {
             out.push(tri);
             continue;
         }
         let tri_bb = Aabb3::from_tri(tri.verts);
-        // Gather only candidate cutters from OTHER series whose AABB overlaps this triangle.
         candidate_indices.clear();
-        for (c_idx, &(_, c_sid, c_bb)) in cutters.iter().enumerate() {
+        bvh.query(tri_bb, |c_idx| {
+            let (_, c_sid, c_bb) = cutters[c_idx];
             if c_sid != tri.series_id && tri_bb.overlaps(c_bb) {
                 candidate_indices.push(c_idx);
             }
-        }
+        });
         if candidate_indices.is_empty() {
             out.push(tri);
             continue;
         }
+        candidate_indices.sort_unstable();
 
         queue.clear();
         queue.push((tri.verts, 0));
 
         for &c_idx in &candidate_indices {
-            if queue.len() > 64 || out.len() + queue.len() >= MAX_TOTAL_TRIS {
+            if queue.len() > 64 || out.len() + queue.len() >= max_total_tris {
                 break;
             }
             let (c_verts, _, c_bb) = cutters[c_idx];
@@ -324,7 +299,7 @@ pub fn split_intersecting_triangles_3d<M: Clone>(tris: Vec<DepthTri3D<M>>) -> Ve
     out
 }
 
-/// Möller–Trumbore ray-segment vs triangle intersection returning `t in (eps, 1 - eps)`.
+/// Moller-Trumbore ray-segment vs triangle intersection returning `t in (1e-4, 1 - 1e-4)`.
 fn segment_tri_intersection_t(p0: Vec3, p1: Vec3, tri: [Vec3; 3]) -> Option<f32> {
     let dir = p1 - p0;
     let e1 = tri[1] - tri[0];
@@ -353,25 +328,7 @@ fn segment_tri_intersection_t(p0: Vec3, p1: Vec3, tri: [Vec3; 3]) -> Option<f32>
     }
 }
 
-/// Split a 3D line segment `(p0, p1)` wherever it pierces any triangle in `tris` so the near
-/// and far pieces sort accurately on opposite sides of the surface in painter's order.
-pub fn split_segment_against_triangles_3d<M>(
-    p0: Vec3,
-    p1: Vec3,
-    tris: &[DepthTri3D<M>],
-) -> Vec<(Vec3, Vec3)> {
-    if tris.is_empty() {
-        return vec![(p0, p1)];
-    }
-    let seg_bb = Aabb3::from_seg(p0, p1);
-    let mut ts: Vec<f32> = Vec::new();
-    for tri in tris {
-        if Aabb3::from_tri(tri.verts).overlaps(seg_bb)
-            && let Some(t) = segment_tri_intersection_t(p0, p1, tri.verts)
-        {
-            ts.push(t);
-        }
-    }
+fn finalize_segment_splits(p0: Vec3, p1: Vec3, mut ts: Vec<f32>) -> Vec<(Vec3, Vec3)> {
     if ts.is_empty() {
         return vec![(p0, p1)];
     }
@@ -393,6 +350,68 @@ pub fn split_segment_against_triangles_3d<M>(
         out.push((p0, p1));
     }
     out
+}
+
+/// Reusable BVH-backed splitter that accelerates piercing tests of many 3D line segments against
+/// a fixed triangle set.
+pub struct SegmentSplitter {
+    tris: Vec<([Vec3; 3], Aabb3)>,
+    bvh: Bvh,
+}
+
+impl SegmentSplitter {
+    /// Build a reusable [`SegmentSplitter`] over `tris`.
+    pub fn new<M>(tris: &[DepthTri3D<M>]) -> Self {
+        let records: Vec<([Vec3; 3], Aabb3)> = tris
+            .iter()
+            .map(|t| (t.verts, Aabb3::from_tri(t.verts)))
+            .collect();
+        let boxes: Vec<Aabb3> = records.iter().map(|&(_, bb)| bb).collect();
+        let bvh = Bvh::build(&boxes);
+        Self { tris: records, bvh }
+    }
+
+    /// Split line segment `(p0, p1)` wherever it pierces any triangle in this splitter.
+    ///
+    /// Produces bit-identical segments to [`split_segment_against_triangles_3d`].
+    pub fn split(&self, p0: Vec3, p1: Vec3) -> Vec<(Vec3, Vec3)> {
+        if self.tris.is_empty() {
+            return vec![(p0, p1)];
+        }
+        let seg_bb = Aabb3::from_seg(p0, p1);
+        let mut ts: Vec<f32> = Vec::new();
+        self.bvh.query(seg_bb, |idx| {
+            let (verts, bb) = self.tris[idx];
+            if bb.overlaps(seg_bb)
+                && let Some(t) = segment_tri_intersection_t(p0, p1, verts)
+            {
+                ts.push(t);
+            }
+        });
+        finalize_segment_splits(p0, p1, ts)
+    }
+}
+
+/// Split a 3D line segment `(p0, p1)` wherever it pierces any triangle in `tris` so the near
+/// and far pieces sort accurately on opposite sides of the surface in painter's order.
+pub fn split_segment_against_triangles_3d<M>(
+    p0: Vec3,
+    p1: Vec3,
+    tris: &[DepthTri3D<M>],
+) -> Vec<(Vec3, Vec3)> {
+    if tris.is_empty() {
+        return vec![(p0, p1)];
+    }
+    let seg_bb = Aabb3::from_seg(p0, p1);
+    let mut ts: Vec<f32> = Vec::new();
+    for tri in tris {
+        if Aabb3::from_tri(tri.verts).overlaps(seg_bb)
+            && let Some(t) = segment_tri_intersection_t(p0, p1, tri.verts)
+        {
+            ts.push(t);
+        }
+    }
+    finalize_segment_splits(p0, p1, ts)
 }
 
 /// Interpolate the projected NDC depth `z` of a 2D projected triangle `(p0, p1, p2)` where each
@@ -427,159 +446,5 @@ pub fn tri_depth_at_screen_pt(
         Some(w0 * p0[2] + w1 * p1[2] + w2 * p2[2])
     } else {
         None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn single_series_triangles_are_not_split() {
-        let tris = vec![
-            DepthTri3D {
-                verts: [
-                    Vec3::new(0.0, 0.0, 0.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                    Vec3::new(0.0, 1.0, 0.0),
-                ],
-                series_id: 0,
-                meta: 1u32,
-            },
-            DepthTri3D {
-                verts: [
-                    Vec3::new(1.0, 0.0, 0.0),
-                    Vec3::new(1.0, 1.0, 0.0),
-                    Vec3::new(0.0, 1.0, 0.0),
-                ],
-                series_id: 0,
-                meta: 2u32,
-            },
-        ];
-        let out = split_intersecting_triangles_3d(tris);
-        assert_eq!(out.len(), 2);
-    }
-
-    #[test]
-    fn crossing_triangles_from_two_series_split_cleanly_at_intersection() {
-        // Horizontal triangle in z=0 plane (series 0)
-        let t_horiz = DepthTri3D {
-            verts: [
-                Vec3::new(-0.4, -0.4, 0.0),
-                Vec3::new(0.4, -0.4, 0.0),
-                Vec3::new(0.0, 0.4, 0.0),
-            ],
-            series_id: 0,
-            meta: "horiz",
-        };
-        // Vertical triangle in x=0 plane piercing z=0 (series 1)
-        let t_vert = DepthTri3D {
-            verts: [
-                Vec3::new(0.0, -0.4, -0.4),
-                Vec3::new(0.0, 0.4, -0.4),
-                Vec3::new(0.0, 0.0, 0.4),
-            ],
-            series_id: 1,
-            meta: "vert",
-        };
-        let out = split_intersecting_triangles_3d(vec![t_horiz, t_vert]);
-        assert!(
-            out.len() >= 4,
-            "expected crossing triangles to split into >= 4 sub-triangles, got {}",
-            out.len()
-        );
-        // No output horizontal fragment should cross x=0 strictly in its interior
-        for t in &out {
-            if t.meta == "horiz" {
-                let has_pos = t.verts.iter().any(|v| v.x > 1e-4);
-                let has_neg = t.verts.iter().any(|v| v.x < -1e-4);
-                assert!(
-                    !(has_pos && has_neg),
-                    "horizontal sub-triangle still crosses x=0: {:?}",
-                    t.verts
-                );
-            } else {
-                let has_pos = t.verts.iter().any(|v| v.z > 1e-4);
-                let has_neg = t.verts.iter().any(|v| v.z < -1e-4);
-                assert!(
-                    !(has_pos && has_neg),
-                    "vertical sub-triangle still crosses z=0: {:?}",
-                    t.verts
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn line_segment_piercing_triangle_splits_at_plane() {
-        let tri = DepthTri3D {
-            verts: [
-                Vec3::new(-0.5, -0.5, 0.0),
-                Vec3::new(0.5, -0.5, 0.0),
-                Vec3::new(0.0, 0.5, 0.0),
-            ],
-            series_id: 0,
-            meta: (),
-        };
-        let segs = split_segment_against_triangles_3d(
-            Vec3::new(0.0, 0.0, -0.5),
-            Vec3::new(0.0, 0.0, 0.5),
-            &[tri],
-        );
-        assert_eq!(segs.len(), 2);
-        assert!((segs[0].1.z).abs() < 1e-4);
-        assert!((segs[1].0.z).abs() < 1e-4);
-    }
-
-    #[test]
-    fn multi_cutter_splitting_is_deterministic_across_large_overlap_sets() {
-        // One large horizontal triangle (series 0) overlapped by > MAX_RETAINED_SCRATCH_CAP
-        // vertical triangles (series 1), followed by an unsplit triangle (series 2) to exercise
-        // scratch reuse and capacity shrinking.
-        let mut tris = Vec::with_capacity(305);
-        tris.push(DepthTri3D {
-            verts: [
-                Vec3::new(-1.0, -1.0, 0.0),
-                Vec3::new(1.0, -1.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ],
-            series_id: 0,
-            meta: 0u32,
-        });
-        for k in 0..300u32 {
-            let x = -0.6 + 1.2 * (k as f32 / 299.0);
-            tris.push(DepthTri3D {
-                verts: [
-                    Vec3::new(x, -0.5, -0.3),
-                    Vec3::new(x, 0.5, -0.3),
-                    Vec3::new(x, 0.0, 0.3),
-                ],
-                series_id: 1,
-                meta: k + 1,
-            });
-        }
-        tris.push(DepthTri3D {
-            verts: [
-                Vec3::new(5.0, 5.0, 0.0),
-                Vec3::new(6.0, 5.0, 0.0),
-                Vec3::new(5.0, 6.0, 0.0),
-            ],
-            series_id: 2,
-            meta: 999,
-        });
-
-        let baseline = split_intersecting_triangles_3d(tris.clone());
-        let repeat = split_intersecting_triangles_3d(tris);
-        assert_eq!(baseline.len(), repeat.len());
-        assert!(baseline.len() > 302);
-        for (a, b) in baseline.iter().zip(repeat.iter()) {
-            assert_eq!(a.series_id, b.series_id);
-            assert_eq!(a.meta, b.meta);
-            assert_eq!(a.verts, b.verts);
-        }
-        // Unrelated series 2 triangle stays intact at the end.
-        let last = baseline.last().unwrap();
-        assert_eq!(last.series_id, 2);
-        assert_eq!(last.meta, 999);
     }
 }
