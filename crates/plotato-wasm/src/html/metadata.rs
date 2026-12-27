@@ -1,7 +1,7 @@
 use super::payload::{
-    AxesMeta, CameraMeta, InteractionPayload, LegendItemMeta, LegendMeta, MAX_HOVER_POINTS,
-    ProjectionKindMeta, ScaleMeta, SecondaryAxisMeta, SeriesHoverMeta, SeriesTargetMeta,
-    TickGeomMeta, TickInkMeta, Ticks3DMeta, TwinAxisMeta,
+    AxesMeta, CameraMeta, GeoAxesMeta, InteractionPayload, LegendItemMeta, LegendMeta,
+    MAX_HOVER_POINTS, ProjectionKindMeta, ScaleMeta, SecondaryAxisMeta, SeriesHoverMeta,
+    SeriesTargetMeta, TaylorAxesMeta, TickGeomMeta, TickInkMeta, Ticks3DMeta, TwinAxisMeta,
 };
 use super::scene3d::{
     extract_3d_series, extract_globe_3d_scene, extract_ticks_3d, sampled_indices,
@@ -479,6 +479,8 @@ fn extract_axes_meta(
                 is_3d: false,
                 is_globe: false,
                 camera: None,
+                geo: None,
+                taylor: None,
                 series_2d,
                 ticks_3d: None,
                 series_3d: Vec::new(),
@@ -524,6 +526,8 @@ fn extract_axes_meta(
                 is_3d: false,
                 is_globe: false,
                 camera: None,
+                geo: None,
+                taylor: None,
                 series_2d,
                 ticks_3d: None,
                 series_3d: Vec::new(),
@@ -534,28 +538,30 @@ fn extract_axes_meta(
                 secondary_axes,
             })
         }
-        AxesProjection::Taylor { quadrant, .. } => {
+        AxesProjection::Taylor {
+            quadrant,
+            std_max,
+            ref_std,
+            show_rmsd,
+            theta_unit,
+            ..
+        } => {
             let mut series_2d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
                 if let Some(meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
                     series_2d.push(meta);
                 }
             }
-            let diagram_rect = plotato_export_svg::taylor_diagram_rect(al.plot_box, *quadrant);
-            let smax = al.y_bounds.1.abs().max(1e-9);
-            let x_bounds = if *quadrant == 1 {
-                [0.0, smax]
-            } else {
-                [-smax, smax]
-            };
-            let y_bounds = if *quadrant >= 3 {
-                [-smax, smax]
-            } else {
-                [0.0, smax]
-            };
+            let q = (*quadrant).clamp(1, 4);
+            let diagram_rect = plotato_export_svg::taylor_diagram_rect(al.plot_box, q);
+            let smax = std_max
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or_else(|| al.y_bounds.1.abs().max(al.x_bounds.1.abs()).max(1e-9));
+            let x_bounds = if q == 1 { [0.0, smax] } else { [-smax, smax] };
+            let y_bounds = if q >= 3 { [-smax, smax] } else { [0.0, smax] };
             Ok(AxesMeta {
                 axes_id: al.axes_id,
-                projection: ProjectionKindMeta::Cartesian,
+                projection: ProjectionKindMeta::Taylor,
                 plot_box: diagram_rect.into(),
                 x_bounds,
                 y_bounds,
@@ -581,6 +587,14 @@ fn extract_axes_meta(
                 is_3d: false,
                 is_globe: false,
                 camera: None,
+                geo: None,
+                taylor: Some(TaylorAxesMeta {
+                    quadrant: q,
+                    std_max: smax,
+                    ref_std: *ref_std,
+                    show_rmsd: *show_rmsd,
+                    theta_unit: theta_unit.clone(),
+                }),
                 series_2d,
                 ticks_3d: None,
                 series_3d: Vec::new(),
@@ -594,6 +608,10 @@ fn extract_axes_meta(
         AxesProjection::Geo {
             projection,
             center_lon,
+            lonlim,
+            latlim,
+            boundinglat,
+            dms,
             ..
         } => {
             let mut series_2d = Vec::new();
@@ -603,6 +621,56 @@ fn extract_axes_meta(
                     series_2d.push(meta);
                 }
             }
+            let (eff_center_lon, center_lat) = match *projection {
+                GeoProjection::Orthographic {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::LambertConformal {
+                    center_lon: clon,
+                    center_lat: clat,
+                    ..
+                }
+                | GeoProjection::AlbersEqualArea {
+                    center_lon: clon,
+                    center_lat: clat,
+                    ..
+                }
+                | GeoProjection::LambertAzimuthalEqualArea {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::AzimuthalEquidistant {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::Stereographic {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::Gnomonic {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::TransverseMercator {
+                    center_lon: clon,
+                    center_lat: clat,
+                }
+                | GeoProjection::EquidistantConic {
+                    center_lon: clon,
+                    center_lat: clat,
+                    ..
+                } => (clon, Some(clat)),
+                GeoProjection::NorthPolarStereo { center_lon: clon }
+                | GeoProjection::NorthPolarAeqd { center_lon: clon }
+                | GeoProjection::NorthPolarLaea { center_lon: clon }
+                | GeoProjection::NorthPolarGnomonic { center_lon: clon } => (clon, Some(90.0)),
+                GeoProjection::SouthPolarStereo { center_lon: clon }
+                | GeoProjection::SouthPolarAeqd { center_lon: clon }
+                | GeoProjection::SouthPolarLaea { center_lon: clon }
+                | GeoProjection::SouthPolarGnomonic { center_lon: clon } => (clon, Some(-90.0)),
+                _ => (*center_lon, None),
+            };
             Ok(AxesMeta {
                 axes_id: al.axes_id,
                 projection: ProjectionKindMeta::Geo,
@@ -631,6 +699,16 @@ fn extract_axes_meta(
                 is_3d: false,
                 is_globe: false,
                 camera: None,
+                geo: Some(GeoAxesMeta {
+                    projection_name: projection.canonical_name().to_string(),
+                    center_lon: eff_center_lon,
+                    center_lat,
+                    lonlim: lonlim.map(|(a, b)| [a, b]),
+                    latlim: latlim.map(|(a, b)| [a, b]),
+                    boundinglat: *boundinglat,
+                    dms: *dms,
+                }),
+                taylor: None,
                 series_2d,
                 ticks_3d: None,
                 series_3d: Vec::new(),
@@ -679,6 +757,8 @@ fn extract_axes_meta(
                 is_3d: true,
                 is_globe: false,
                 camera: Some(CameraMeta::from(cam)),
+                geo: None,
+                taylor: None,
                 series_2d: Vec::new(),
                 ticks_3d: Some(ticks_3d),
                 series_3d,
@@ -753,6 +833,8 @@ fn extract_axes_meta(
                 is_3d: true,
                 is_globe: true,
                 camera: Some(CameraMeta::from(camera)),
+                geo: None,
+                taylor: None,
                 series_2d: Vec::new(),
                 ticks_3d: Some(ticks_3d),
                 series_3d,
@@ -768,6 +850,7 @@ fn extract_axes_meta(
 
 fn project_geo_hover_meta(meta: &mut SeriesHoverMeta, proj: GeoProjection, center_lon: f64) {
     let mut new_pts = Vec::with_capacity(meta.points.len());
+    let mut new_lonlat = Vec::with_capacity(meta.points.len());
     let mut new_idx = Vec::with_capacity(meta.points.len());
     let mut any_dropped = false;
     for (pos, &[lon, lat]) in meta.points.iter().enumerate() {
@@ -778,6 +861,7 @@ fn project_geo_hover_meta(meta: &mut SeriesHoverMeta, proj: GeoProjection, cente
             .unwrap_or(pos);
         if let Some(p) = project_lonlat_shifted(lon, lat, proj, center_lon) {
             new_pts.push(p);
+            new_lonlat.push([lon, lat]);
             new_idx.push(orig_i);
         } else {
             any_dropped = true;
@@ -787,6 +871,7 @@ fn project_geo_hover_meta(meta: &mut SeriesHoverMeta, proj: GeoProjection, cente
         meta.point_indices = Some(new_idx);
     }
     meta.points = new_pts;
+    meta.lonlat = (!new_lonlat.is_empty()).then_some(new_lonlat);
 }
 
 fn sample_xy_pairs_with_indices(
@@ -847,6 +932,7 @@ fn make_hover_meta_xy(
         label: label.clone(),
         color,
         points,
+        lonlat: None,
         point_indices,
         total_points,
         orig_len,
@@ -929,6 +1015,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                lonlat: None,
                 point_indices: skipped.then_some(idxs),
                 total_points: skipped.then_some(n),
                 orig_len,
@@ -958,6 +1045,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                lonlat: None,
                 point_indices: None,
                 total_points: None,
                 orig_len: None,
@@ -991,6 +1079,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                lonlat: None,
                 point_indices: None,
                 total_points: None,
                 orig_len: None,
@@ -1024,6 +1113,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                lonlat: None,
                 point_indices: None,
                 total_points: None,
                 orig_len: None,
@@ -1118,6 +1208,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: col.to_svg_rgb(),
                 points: pts,
+                lonlat: None,
                 point_indices: skipped.then_some(idxs),
                 total_points: skipped.then_some(total_cells),
                 orig_len,
@@ -1196,6 +1287,7 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: resolved_color.to_svg_rgb(),
                 points: all_pts,
+                lonlat: None,
                 point_indices: sampled.then_some(idxs),
                 total_points: sampled.then_some(total_pts),
                 orig_len,

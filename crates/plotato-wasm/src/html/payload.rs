@@ -226,6 +226,8 @@ pub(super) struct SeriesHoverMeta {
     pub(super) color: String,
     pub(super) points: Vec<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) lonlat: Option<Vec<[f64; 2]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) point_indices: Option<Vec<usize>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) total_points: Option<usize>,
@@ -301,8 +303,35 @@ pub(super) enum ProjectionKindMeta {
     Cartesian,
     Polar,
     Geo,
+    Taylor,
     ThreeD,
     Globe3d,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct GeoAxesMeta {
+    pub(super) projection_name: String,
+    pub(super) center_lon: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) center_lat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) lonlim: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) latlim: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) boundinglat: Option<f64>,
+    pub(super) dms: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct TaylorAxesMeta {
+    pub(super) quadrant: u8,
+    pub(super) std_max: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ref_std: Option<f64>,
+    pub(super) show_rmsd: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) theta_unit: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -395,6 +424,10 @@ pub(super) struct AxesMeta {
     pub(super) is_globe: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) camera: Option<CameraMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) geo: Option<GeoAxesMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) taylor: Option<TaylorAxesMeta>,
     pub(super) series_2d: Vec<SeriesHoverMeta>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) ticks_3d: Option<Ticks3DMeta>,
