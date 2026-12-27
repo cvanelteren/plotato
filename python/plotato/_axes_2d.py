@@ -262,9 +262,10 @@ class _Axes2DMixin:
         if eff_norm is not None:
             norm_spec = _unwrap_plotato_spec(eff_norm)
             existing_kind = getattr(self, "_color_norm_kind", None)
+            has_existing_mappable = bool(getattr(self, "collections", ()))
             if not (
                 preserve_existing_boundary_norm
-                and existing_kind in ("boundary", "discrete")
+                and (existing_kind in ("boundary", "discrete") or has_existing_mappable)
             ):
                 self._handle.format_axes(self._id, color_norm=norm_spec)
                 self._record_color_norm_kind(norm_spec)

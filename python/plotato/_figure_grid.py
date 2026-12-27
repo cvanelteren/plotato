@@ -3473,24 +3473,16 @@ def _load_style_json(path: Path) -> Mapping[str, Any]:
     return payload
 
 
-def use_style(
+def _apply_style_entry(
     style: str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any],
 ) -> str:
-    """Set the active global Plotato theme (``rc['theme']``) or apply an rc style dict, JSON file, or list.
-
-    When ``style`` is a ``Path`` or string, ``use_style`` checks in order:
-    1. Existing ``.json`` file path (applying its ``rc`` sub-dict if present, else the top-level dict).
-    2. ``<dir>/<name>.json`` inside ``$PLOTATO_STYLE_DIR`` (if set) or
-       ``$XDG_CONFIG_HOME/plotato/styles/`` (falling back to ``~/.config/plotato/styles/``).
-    3. Built-in Plotato theme names via ``rc['theme'] = str(style)``.
-    """
     if isinstance(style, Mapping):
         rc.update(style)
         return str(rc["theme"])
     if isinstance(style, (list, tuple)):
         last = str(rc["theme"])
         for entry in style:
-            last = use_style(entry)
+            last = _apply_style_entry(entry)
         return last
     from ._figure_grid import _load_style_json, _resolve_style_file
 
@@ -3500,6 +3492,61 @@ def use_style(
         return str(rc["theme"])
     rc["theme"] = str(style)
     return str(rc["theme"])
+
+
+def use_style(
+    style: str | os.PathLike[str] | Mapping[str, Any] | Sequence[Any],
+) -> str:
+    """Apply a Plotato theme, rc mapping, JSON style file, or style sequence.
+
+    Applies ``style`` immediately on call and returns a ``str``-compatible context
+    manager equal to the active theme name. Use directly for session-wide styling
+    or inside a ``with plt.use_style(...):`` block to restore prior ``rc`` values
+    automatically on exit.
+
+    When ``style`` is a ``Path`` or string, resolution checks in order:
+    1. Existing ``.json`` file path (applying its ``rc`` sub-dict if present, else the top-level dict).
+    2. ``<dir>/<name>.json`` inside ``$PLOTATO_STYLE_DIR`` (if set) or
+       ``$XDG_CONFIG_HOME/plotato/styles/`` (falling back to ``~/.config/plotato/styles/``).
+    3. Built-in Plotato theme names via ``rc['theme'] = str(style)``.
+
+    Parameters
+    ----------
+    style : str, os.PathLike, Mapping[str, Any], or Sequence[Any]
+        Theme name (e.g. ``"dark"``, ``"publication"``), path to a JSON style file,
+        mapping of ``rc`` key-value overrides, or ordered sequence of styles.
+
+    Returns
+    -------
+    str
+        Active theme name as a ``str`` subclass implementing ``__enter__`` and
+        ``__exit__`` so ``with plt.use_style(...):`` restores prior ``rc`` settings.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> rng = np.random.default_rng(7)
+    >>> x = np.linspace(0.0, 2.0 * np.pi, 120)
+    >>> y = np.sin(x) + 0.08 * rng.normal(size=x.size)
+    >>> with plt.use_style(["dark", {"grid.alpha": 0.25}]):
+    ...     fig, ax = plt.subplots()
+    ...     ax.plot(x, y, label="Signal ($y$)")
+    ...     ax.format(xlabel="Phase ($\\theta$, rad)", ylabel="Amplitude ($A$)")
+    """
+    from .rc import _StyleContext
+
+    saved_values = dict.copy(rc)
+    saved_explicit = set(rc._explicit)
+    try:
+        theme_name = _apply_style_entry(style)
+    except BaseException:
+        dict.clear(rc)
+        dict.update(rc, saved_values)
+        rc._explicit = saved_explicit
+        object.__setattr__(rc, "_theme_override_cache", None)
+        raise
+    return _StyleContext(theme_name, rc, saved_values, saved_explicit)
 
 
 def journal_preset(

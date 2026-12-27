@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from . import annotate_helpers as annotate_helpers
     from . import axes as axes
     from . import backends as backends
+    from . import basemaps as basemaps
     from . import bio as bio
     from . import card as card
     from . import chem as chem
@@ -66,6 +67,14 @@ if TYPE_CHECKING:
         split_antimeridian_polyline as split_antimeridian_polyline,
     )
     from . import geo_io as geo_io
+    from . import geo_recipes as geo_recipes
+    from . import geo_seismo_strat as geo_seismo_strat
+    from .basemaps import (
+        available_basemap_providers as available_basemap_providers,
+    )
+    from .geo_seismo_strat import (
+        moment_tensor_from_sdr as moment_tensor_from_sdr,
+    )
     from . import grammar_plus as grammar_plus
     from . import gridspec as gridspec
     from . import hsluv as hsluv
@@ -736,6 +745,9 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "cf_plot": (".xarray_cf", "cf_plot"),
     "extract_cf_metadata": (".xarray_cf", "extract_cf_metadata"),
     "format_cf_label": (".xarray_cf", "format_cf_label"),
+    # Geoscience recipes & slippy basemaps
+    "available_basemap_providers": (".basemaps", "available_basemap_providers"),
+    "moment_tensor_from_sdr": (".geo_seismo_strat", "moment_tensor_from_sdr"),
     "load_ipython_extension": (".magic", "load_ipython_extension"),
     "try_auto_register_magic": (".magic", "try_auto_register_magic"),
     # Quarto integration
@@ -861,6 +873,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "annotate_helpers",
         "axes",
         "backends",
+        "basemaps",
         "bio",
         "card",
         "chem",
@@ -871,6 +884,8 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "external",
         "extra_plots",
         "geo_io",
+        "geo_recipes",
+        "geo_seismo_strat",
         "grammar_plus",
         "gridspec",
         "hsluv",
@@ -1310,6 +1325,8 @@ __all__ = [
     "reset_quarto_runtime",
     "available_backends",
     "available_basemaps",
+    "available_basemap_providers",
+    "moment_tensor_from_sdr",
     "available_geo_projections",
     "available_journals",
     "available_colormaps",
