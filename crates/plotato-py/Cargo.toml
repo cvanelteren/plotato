@@ -21,6 +21,7 @@ in-process-window = ["dep:plotato-window", "wgpu"]
 plotato-style.workspace = true
 plotato-geo.workspace = true
 plotato-core.workspace = true
+plotato-grammar.workspace = true
 plotato-layout.workspace = true
 plotato-export-svg.workspace = true
 plotato-export-pdf.workspace = true

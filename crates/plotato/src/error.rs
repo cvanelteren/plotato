@@ -2,6 +2,7 @@ use plotato_core::CoreError;
 use plotato_export_pdf::PdfError;
 use plotato_export_svg::SvgError;
 use plotato_export_typst::TypstError;
+use plotato_grammar::GrammarError;
 use plotato_layout::{LayoutError, LintError};
 use plotato_render_wgpu::WgpuError;
 use plotato_style::StyleError;
@@ -13,6 +14,8 @@ use thiserror::Error;
 pub enum PlotatoError {
     #[error("core error: {0}")]
     Core(#[from] CoreError),
+    #[error("grammar error: {0}")]
+    Grammar(#[from] GrammarError),
     #[error("style error: {0}")]
     Style(#[from] StyleError),
     #[error("layout error: {0}")]
