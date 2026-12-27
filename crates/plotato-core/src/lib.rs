@@ -82,10 +82,16 @@ pub use patch::{
     json_patch_candidate_with_entry_ids, parse_json_pointer,
 };
 pub use plotato_geo::{
-    GeoRasterExtent, InputCrs, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster,
-    reproject_rgba_raster, reproject_rgba_raster_crs, reproject_rgba_raster_shifted,
-    reproject_scalar_raster, reproject_scalar_raster_crs, reproject_scalar_raster_shifted,
-    source_raster_wgs84_bounds,
+    CyclicGridBand, GeoRasterExtent, InputCrs, QuadLonStrip, RasterInterp, ReprojectedRaster,
+    ReprojectedRgbaRaster, add_cyclic_1d, add_cyclic_2d, antimeridian_crossing_lat,
+    detect_enclosed_pole, is_open_cyclic_lon, normalize_lon_180, normalize_lon_360,
+    normalize_lon_relative, prepare_geo_grid_1d, prepare_geo_quadmesh_strips,
+    prepare_polygon_for_projection, projection_has_meridian_cut, reproject_rgba_raster,
+    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
+    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
+    spherical_point_in_polygon, split_polygon_antimeridian, split_polygon_geodesic,
+    split_polyline_antimeridian, split_polyline_geodesic, strip_artificial_pole_cut,
+    try_extract_rectilinear_1d,
 };
 pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};

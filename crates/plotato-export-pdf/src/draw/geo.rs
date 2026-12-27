@@ -628,29 +628,20 @@ pub(super) fn render_geo_land_fill(
                 }
             }
         }
-        _ if projection.effective_center_lon(center_lon).abs() > 1e-6 => {
-            for poly in world_coastlines() {
-                for seg in project_polyline_lonlat_shifted(poly, projection, center_lon) {
-                    if seg.len() >= 3 {
-                        let mapped: Vec<[f64; 2]> = seg
-                            .iter()
-                            .filter_map(|p| mapper.map_point(p[0], p[1]))
-                            .collect();
-                        fill_stroke_polygon(surface, &mapped, Some(land_color), None);
-                    }
-                }
-            }
-        }
         _ => {
             for poly in world_coastlines() {
-                let mapped: Vec<[f64; 2]> = poly
-                    .iter()
-                    .filter_map(|&(lon, lat)| {
-                        project_lonlat_shifted(lon, lat, projection, center_lon)
-                            .and_then(|p| mapper.map_point(p[0], p[1]))
-                    })
-                    .collect();
-                fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+                for piece in
+                    plotato_geo::prepare_polygon_for_projection(poly, projection, center_lon)
+                {
+                    let mapped: Vec<[f64; 2]> = piece
+                        .iter()
+                        .filter_map(|&(lon, lat)| {
+                            project_lonlat_shifted(lon, lat, projection, center_lon)
+                                .and_then(|p| mapper.map_point(p[0], p[1]))
+                        })
+                        .collect();
+                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+                }
             }
         }
     }
@@ -692,14 +683,27 @@ pub(super) fn render_geo_lakes_fill(
                 }
             }
         }
+    } else if has_non_meridian_seam(projection) {
+        for lake in world_lakes() {
+            for ring in project_seam_safe_polygon_rings(lake, projection, center_lon) {
+                let mapped: Vec<[f64; 2]> = ring
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                fill_stroke_polygon(surface, &mapped, fill, stroke);
+            }
+        }
     } else {
         for lake in world_lakes() {
-            for seg in project_polyline_lonlat_shifted(lake, projection, center_lon) {
-                if seg.len() >= 3 {
-                    let mapped: Vec<[f64; 2]> = seg
-                        .iter()
-                        .filter_map(|p| mapper.map_point(p[0], p[1]))
-                        .collect();
+            for piece in plotato_geo::prepare_polygon_for_projection(lake, projection, center_lon) {
+                let mapped: Vec<[f64; 2]> = piece
+                    .iter()
+                    .filter_map(|&(lon, lat)| {
+                        project_lonlat_shifted(lon, lat, projection, center_lon)
+                            .and_then(|p| mapper.map_point(p[0], p[1]))
+                    })
+                    .collect();
+                if mapped.len() >= 3 {
                     fill_stroke_polygon(surface, &mapped, fill, stroke);
                 }
             }
@@ -814,26 +818,7 @@ pub(super) fn render_geo_polylines(
 }
 
 pub(super) fn point_in_poly_lonlat(lon_deg: f64, lat_deg: f64, poly: &[(f64, f64)]) -> bool {
-    if !lon_deg.is_finite() || !lat_deg.is_finite() || poly.len() < 3 {
-        return false;
-    }
-    if lat_deg <= -89.999 && poly.iter().any(|&(_, lat)| lat <= -89.9) {
-        return true;
-    }
-    let lon = (lon_deg + 180.0).rem_euclid(360.0) - 180.0;
-    let mut inside = false;
-    let n = poly.len();
-    for i in 0..n {
-        let (x1, y1) = poly[i];
-        let (x2, y2) = poly[(i + 1) % n];
-        if (y1 > lat_deg) != (y2 > lat_deg) {
-            let x_intersect = x1 + (lat_deg - y1) * (x2 - x1) / (y2 - y1);
-            if lon < x_intersect {
-                inside = !inside;
-            }
-        }
-    }
-    inside
+    plotato_geo::spherical_point_in_polygon(lon_deg, lat_deg, poly)
 }
 
 pub(super) fn poly_signed_area_lonlat(poly: &[(f64, f64)]) -> f64 {

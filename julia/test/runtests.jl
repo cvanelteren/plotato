@@ -1309,3 +1309,44 @@ end
     @test length(pdf_bytes) > 200
     @test String(pdf_bytes[1:4]) == "%PDF"
 end
+
+@testset "Plotato.jl cyclic longitude wrapping (add_cyclic & normalize_lon_180)" begin
+    @test normalize_lon_180(0.0) == 0.0
+    @test normalize_lon_180(180.0) == 180.0
+    @test normalize_lon_180(-180.0) == -180.0
+    @test normalize_lon_180(190.0) ≈ -170.0
+    @test normalize_lon_180(350.0) ≈ -10.0
+    @test normalize_lon_180(360.0) ≈ 0.0
+
+    lons = collect(0.0:10.0:350.0)
+    vals = sin.(deg2rad.(lons))
+    v_cyc, l_cyc = add_cyclic(vals, lons)
+    @test length(l_cyc) == 37
+    @test l_cyc[end] ≈ 360.0
+    @test v_cyc[end] ≈ v_cyc[1]
+
+    # Idempotent on already-closed [0, 360]
+    v_cyc2, l_cyc2 = add_cyclic(v_cyc, l_cyc)
+    @test length(l_cyc2) == 37
+
+    lats = collect(-60.0:20.0:60.0)
+    z = [cos(deg2rad(lo)) * cos(deg2rad(la)) for la in lats, lo in lons]
+    z_cyc, lz_cyc = add_cyclic(z, lons)
+    @test size(z_cyc) == (length(lats), 37)
+    @test lz_cyc[end] ≈ 360.0
+    @test z_cyc[:, end] == z_cyc[:, 1]
+
+    # Idempotent 2D
+    z_cyc2, lz_cyc2 = add_cyclic(z_cyc, lz_cyc)
+    @test size(z_cyc2) == (length(lats), 37)
+
+    # Render [0, 360) contourf directly on Robinson
+    fig, ax = subplots(1, 1; figsize=(6.0, 3.6), dpi=100.0)
+    geo!(ax, "robinson")
+    contourf!(ax, lons, lats, z; cmap="RdBu_r")
+    svg = to_svg(fig)
+    @test occursin("<svg", svg)
+    @test !occursin("NaN", svg)
+    @test isempty(Test.detect_ambiguities(Plotato))
+    free!(fig)
+end

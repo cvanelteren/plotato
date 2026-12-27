@@ -53,6 +53,12 @@ if TYPE_CHECKING:
     from . import demos as demos
     from . import external as external
     from . import extra_plots as extra_plots
+    from .geo_io import (
+        add_cyclic as add_cyclic,
+        normalize_lon_180 as normalize_lon_180,
+        split_antimeridian_polygon as split_antimeridian_polygon,
+        split_antimeridian_polyline as split_antimeridian_polyline,
+    )
     from . import geo_io as geo_io
     from . import gridspec as gridspec
     from . import hsluv as hsluv
@@ -747,9 +753,13 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "Wedge": (".patches", "Wedge"),
     "draw_card": (".card", "draw_card"),
     # Geographic & cartographic helpers
+    "add_cyclic": (".geo_io", "add_cyclic"),
     "available_basemaps": ("._plotato", "available_basemaps"),
     "builtin_countries": ("._plotato", "builtin_countries"),
     "haversine_km": ("._plotato", "haversine_km"),
+    "normalize_lon_180": (".geo_io", "normalize_lon_180"),
+    "split_antimeridian_polygon": (".geo_io", "split_antimeridian_polygon"),
+    "split_antimeridian_polyline": (".geo_io", "split_antimeridian_polyline"),
     # Multi-axes domain figures & scientific utilities
     "broken_axes": (".sci_proj.broken_axis", "broken_axes"),
     "clustermap": (".bio.clustermap", "clustermap"),
@@ -1132,8 +1142,12 @@ __all__ = [
     "palettes",
     "journal_preset",
     "adjust_text",
+    "add_cyclic",
     "builtin_countries",
     "haversine_km",
+    "normalize_lon_180",
+    "split_antimeridian_polygon",
+    "split_antimeridian_polyline",
     # Scientific projections, chemistry & biology subpackages & top-level helpers
     "sci_proj",
     "chem",

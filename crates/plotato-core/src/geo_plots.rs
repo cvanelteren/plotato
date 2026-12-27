@@ -59,158 +59,11 @@ impl Default for ChoroplethConfig {
     }
 }
 
-fn clip_ring_lon_ge(ring: &[(f64, f64)], lo: f64) -> Vec<(f64, f64)> {
-    if ring.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(ring.len() + 2);
-    let n = ring.len();
-    for i in 0..n {
-        let a = ring[i];
-        let b = ring[(i + 1) % n];
-        let a_in = a.0 >= lo;
-        let b_in = b.0 >= lo;
-        if a_in != b_in {
-            let denom = b.0 - a.0;
-            let t = if denom.abs() < 1e-12 {
-                0.5
-            } else {
-                ((lo - a.0) / denom).clamp(0.0, 1.0)
-            };
-            out.push((lo, a.1 + t * (b.1 - a.1)));
-        }
-        if b_in {
-            out.push(b);
-        }
-    }
-    out
-}
-
-fn clip_ring_lon_le(ring: &[(f64, f64)], hi: f64) -> Vec<(f64, f64)> {
-    if ring.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(ring.len() + 2);
-    let n = ring.len();
-    for i in 0..n {
-        let a = ring[i];
-        let b = ring[(i + 1) % n];
-        let a_in = a.0 <= hi;
-        let b_in = b.0 <= hi;
-        if a_in != b_in {
-            let denom = b.0 - a.0;
-            let t = if denom.abs() < 1e-12 {
-                0.5
-            } else {
-                ((hi - a.0) / denom).clamp(0.0, 1.0)
-            };
-            out.push((hi, a.1 + t * (b.1 - a.1)));
-        }
-        if b_in {
-            out.push(b);
-        }
-    }
-    out
-}
-
-fn dedup_ring(pts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
-    let mut out: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
-    for pt in pts {
-        if !pt.0.is_finite() || !pt.1.is_finite() {
-            continue;
-        }
-        let is_dup = out
-            .last()
-            .is_some_and(|&(px, py)| (px - pt.0).abs() < 1e-9 && (py - pt.1).abs() < 1e-9);
-        if !is_dup {
-            out.push(pt);
-        }
-    }
-    if out.len() >= 2
-        && (out[0].0 - out[out.len() - 1].0).abs() < 1e-9
-        && (out[0].1 - out[out.len() - 1].1).abs() < 1e-9
-    {
-        out.pop();
-    }
-    out
-}
-
-/// Split a polygon ring cleanly at the `±180°` antimeridian when any non-polar edge
-/// jumps across `±180°` or when longitudes extend outside `[-180°, 180°]` (e.g. `[0°, 360°]`).
-///
-/// Polar cap closing edges (such as Antarctica's `(180°, -90°) -> (-180°, -90°)`) are
-/// preserved intact so polar continents render cleanly on global map projections.
+/// Split a polygon ring cleanly at the `±180°` antimeridian (or close polar caps) when
+/// any non-polar edge jumps across `±180°`, when longitudes extend outside `[-180°, 180°]`
+/// (e.g. `[0°, 360°]`), or when the ring encloses the North or South Pole.
 pub(crate) fn split_antimeridian_ring(ring: &[(f64, f64)]) -> Vec<Vec<(f64, f64)>> {
-    let base = dedup_ring(ring.to_vec());
-    if base.len() < 3 {
-        return Vec::new();
-    }
-
-    let n = base.len();
-    let mut crosses_antimeridian = false;
-    let mut outside_standard_range = false;
-    for i in 0..n {
-        let a = base[i];
-        let b = base[(i + 1) % n];
-        if a.0 < -180.001 || a.0 > 180.001 {
-            outside_standard_range = true;
-        }
-        let is_polar_cap_edge = a.1.abs() >= 89.5 && b.1.abs() >= 89.5;
-        if !is_polar_cap_edge && (b.0 - a.0).abs() > 180.0 {
-            crosses_antimeridian = true;
-        }
-    }
-
-    if !crosses_antimeridian && !outside_standard_range {
-        return vec![base];
-    }
-
-    // Unwrap longitudes continuously along the ring to form a contiguous polygon in unwrapped lon.
-    let mut unwrapped = Vec::with_capacity(n);
-    unwrapped.push(base[0]);
-    for &(lon, lat) in &base[1..] {
-        let prev_lon = unwrapped.last().unwrap().0;
-        let mut d = lon - prev_lon;
-        while d > 180.0 {
-            d -= 360.0;
-        }
-        while d < -180.0 {
-            d += 360.0;
-        }
-        unwrapped.push((prev_lon + d, lat));
-    }
-
-    let mut min_lon = f64::INFINITY;
-    let mut max_lon = f64::NEG_INFINITY;
-    for &(lon, _) in &unwrapped {
-        min_lon = min_lon.min(lon);
-        max_lon = max_lon.max(lon);
-    }
-    if !min_lon.is_finite() || !max_lon.is_finite() {
-        return Vec::new();
-    }
-
-    let k_min = ((min_lon + 180.0) / 360.0).floor() as i32;
-    let k_max = ((max_lon + 180.0) / 360.0).floor() as i32;
-    let mut pieces = Vec::new();
-    for k in k_min..=k_max {
-        let band_lo = (k as f64) * 360.0 - 180.0;
-        let band_hi = (k as f64) * 360.0 + 180.0;
-        if max_lon < band_lo - 1e-9 || min_lon > band_hi + 1e-9 {
-            continue;
-        }
-        let clipped = clip_ring_lon_le(&clip_ring_lon_ge(&unwrapped, band_lo), band_hi);
-        let shift = (k as f64) * 360.0;
-        let shifted: Vec<(f64, f64)> = clipped
-            .into_iter()
-            .map(|(lon, lat)| ((lon - shift).clamp(-180.0, 180.0), lat.clamp(-90.0, 90.0)))
-            .collect();
-        let clean = dedup_ring(shifted);
-        if clean.len() >= 3 {
-            pieces.push(clean);
-        }
-    }
-    pieces
+    plotato_geo::split_polygon_antimeridian(ring, 0.0)
 }
 
 fn default_missing_color(theme: &Theme) -> Color {
@@ -294,6 +147,15 @@ pub fn apply_choropleth(
     let fill_alpha = cfg.alpha.clamp(0.0, 1.0);
     let missing_alpha = cfg.missing_alpha.clamp(0.0, 1.0);
 
+    let geo_ctx = match ax.projection {
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            ..
+        } => Some((projection, center_lon)),
+        _ => None,
+    };
+
     for (rings, &val) in rings_per_feature.iter().zip(values.iter()) {
         let (facecolor, alpha) = if val.is_finite() {
             let t = ax.config.color_norm.normalize(val, vmin, vmax);
@@ -303,7 +165,13 @@ pub fn apply_choropleth(
         };
 
         for ring in rings {
-            for piece in split_antimeridian_ring(ring) {
+            let pieces = match geo_ctx {
+                Some((proj, center_lon)) => {
+                    plotato_geo::prepare_polygon_for_projection(ring, proj, center_lon)
+                }
+                None => split_antimeridian_ring(ring),
+            };
+            for piece in pieces {
                 if piece.len() < 3 {
                     continue;
                 }

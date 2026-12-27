@@ -1,8 +1,10 @@
 //! Pure-Rust geographic map projections, bundled world coastlines, countries, borders, rivers, lakes, GeoJSON, graticules, and 3D globe geometry.
 
+pub mod clip;
 pub mod coastlines;
 pub mod countries;
 pub mod crs;
+pub mod cyclic;
 pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
@@ -14,9 +16,20 @@ pub mod projections;
 pub mod raster;
 pub mod wcs;
 
+pub use clip::{
+    antimeridian_crossing_lat, detect_enclosed_pole, prepare_polygon_for_projection,
+    projection_has_meridian_cut, spherical_point_in_polygon, split_polygon_antimeridian,
+    split_polygon_geodesic, split_polyline_antimeridian, split_polyline_geodesic,
+    strip_artificial_pole_cut,
+};
 pub use coastlines::world_coastlines;
 pub use countries::{CountryRecord, find_country, world_countries};
 pub use crs::InputCrs;
+pub use cyclic::{
+    CyclicGridBand, QuadLonStrip, add_cyclic_1d, add_cyclic_2d, is_open_cyclic_lon,
+    normalize_lon_180, normalize_lon_360, normalize_lon_relative, prepare_geo_grid_1d,
+    prepare_geo_quadmesh_strips, try_extract_rectilinear_1d,
+};
 pub use features::{world_borders, world_rivers};
 pub use geodesic::{
     EARTH_MEAN_RADIUS_KM, destination_point, geodesic_arc, haversine_km, initial_bearing_deg,

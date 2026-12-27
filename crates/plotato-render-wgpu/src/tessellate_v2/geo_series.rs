@@ -55,32 +55,36 @@ pub(super) fn tessellate_geo_quadmesh(
 
     let max_dim = 360usize;
     let step_r = (nrows / max_dim).max(1);
-    let step_c = (ncols / max_dim).max(1);
     let mut r_edges_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
     r_edges_idx.push(nrows);
-    let mut c_edges_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
-    c_edges_idx.push(ncols);
 
-    let sr = r_edges_idx.len();
-    let sc = c_edges_idx.len();
-    let mut grid: Vec<Option<([f64; 2], (f64, f64))>> = Vec::with_capacity(sr * sc);
-    for &re in &r_edges_idx {
-        let lat = y_edges[re];
-        for &ce in &c_edges_idx {
-            let lon = x_edges[ce];
-            if !lon.is_finite() || !lat.is_finite() {
-                grid.push(None);
-                continue;
+    let all_strips =
+        plotato_geo::prepare_geo_quadmesh_strips(x_edges, ncols, projection, center_lon);
+    let step_s = (all_strips.len() / max_dim).max(1);
+    let strips: Vec<plotato_geo::QuadLonStrip> = if step_s == 1 {
+        all_strips
+    } else {
+        let mut downsampled = Vec::with_capacity(max_dim + 4);
+        let mut i = 0usize;
+        while i < all_strips.len() {
+            let mut end = (i + step_s - 1).min(all_strips.len() - 1);
+            // Never merge across a cut-meridian jump (where strip lon jumps backwards).
+            for k in (i + 1)..=end {
+                if (all_strips[k].lon0 - all_strips[k - 1].lon1).abs() > 1e-3 {
+                    end = k - 1;
+                    break;
+                }
             }
-            if let Some([mx, my]) = project_lonlat_shifted(lon, lat, projection, center_lon)
-                && let Some(sp) = mapper.map_point(mx, my)
-            {
-                grid.push(Some(([mx, my], sp)));
-            } else {
-                grid.push(None);
-            }
+            let mid = i + (end - i) / 2;
+            downsampled.push(plotato_geo::QuadLonStrip {
+                lon0: all_strips[i].lon0,
+                lon1: all_strips[end].lon1,
+                src_col: all_strips[mid].src_col,
+            });
+            i = end + 1;
         }
-    }
+        downsampled
+    };
 
     let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
     let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
@@ -89,28 +93,31 @@ pub(super) fn tessellate_geo_quadmesh(
         (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
     };
 
+    let sr = r_edges_idx.len();
     for ri in 0..(sr - 1) {
         let r0 = r_edges_idx[ri];
         let r1 = r_edges_idx[ri + 1];
+        let lat0 = y_edges[r0];
+        let lat1 = y_edges[r1];
+        if !lat0.is_finite() || !lat1.is_finite() {
+            continue;
+        }
         let r_mid_raw = r0 + (r1 - r0) / 2;
         let r_mid = if flip_y {
             nrows - 1 - r_mid_raw.min(nrows - 1)
         } else {
             r_mid_raw.min(nrows - 1)
         };
-        for ci in 0..(sc - 1) {
-            let c0 = c_edges_idx[ci];
-            let c1 = c_edges_idx[ci + 1];
-            let c_mid = (c0 + (c1 - c0) / 2).min(ncols - 1);
-            let val = z[r_mid * ncols + c_mid];
+        for strip in &strips {
+            let val = z[r_mid * ncols + strip.src_col];
             if !val.is_finite() {
                 continue;
             }
-            let (Some((m00, s00)), Some((m10, s10)), Some((m11, s11)), Some((m01, s01))) = (
-                grid[ri * sc + ci],
-                grid[ri * sc + (ci + 1)],
-                grid[(ri + 1) * sc + (ci + 1)],
-                grid[(ri + 1) * sc + ci],
+            let (Some(m00), Some(m10), Some(m11), Some(m01)) = (
+                project_lonlat_shifted(strip.lon0, lat0, projection, center_lon),
+                project_lonlat_shifted(strip.lon1, lat0, projection, center_lon),
+                project_lonlat_shifted(strip.lon1, lat1, projection, center_lon),
+                project_lonlat_shifted(strip.lon0, lat1, projection, center_lon),
             ) else {
                 continue;
             };
@@ -118,6 +125,14 @@ pub(super) fn tessellate_geo_quadmesh(
             {
                 continue;
             }
+            let (Some(s00), Some(s10), Some(s11), Some(s01)) = (
+                mapper.map_point(m00[0], m00[1]),
+                mapper.map_point(m10[0], m10[1]),
+                mapper.map_point(m11[0], m11[1]),
+                mapper.map_point(m01[0], m01[1]),
+            ) else {
+                continue;
+            };
             let col = color_to_arr(cmap.sample(norm.normalize(val, lo, hi)), eff_alpha);
             b2.push_quad(s00, s10, s11, s01, col);
         }
@@ -155,6 +170,17 @@ pub(super) fn tessellate_geo_contour(
     if !is_1d && !is_2d {
         return;
     }
+    let rectilinear_bands = if is_1d {
+        Some(plotato_geo::prepare_geo_grid_1d(
+            x, y, z, nrows, ncols, projection, center_lon,
+        ))
+    } else if let Some((x1, y1)) = plotato_geo::try_extract_rectilinear_1d(x, y, nrows, ncols) {
+        Some(plotato_geo::prepare_geo_grid_1d(
+            &x1, &y1, z, nrows, ncols, projection, center_lon,
+        ))
+    } else {
+        None
+    };
     let eff_alpha = alpha.clamp(0.0, 1.0);
     if eff_alpha <= 0.0 {
         return;
@@ -208,42 +234,6 @@ pub(super) fn tessellate_geo_contour(
             .collect();
 
         let max_dim = if fast_lod { 120usize } else { 220usize };
-        let step_r = (nrows / max_dim).max(1);
-        let step_c = (ncols / max_dim).max(1);
-        let mut row_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
-        if *row_idx.last().unwrap_or(&0) != nrows - 1 {
-            row_idx.push(nrows - 1);
-        }
-        let mut col_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
-        if *col_idx.last().unwrap_or(&0) != ncols - 1 {
-            col_idx.push(ncols - 1);
-        }
-        let sr = row_idx.len();
-        let sc = col_idx.len();
-
-        let mut grid: Vec<Option<([f64; 2], [f64; 2], f64)>> = Vec::with_capacity(sr * sc);
-        for &r in &row_idx {
-            for &c in &col_idx {
-                let idx = r * ncols + c;
-                let v = z[idx];
-                let (lon, lat) = if is_1d {
-                    (x[c], y[r])
-                } else {
-                    (x[idx], y[idx])
-                };
-                if v.is_finite()
-                    && lon.is_finite()
-                    && lat.is_finite()
-                    && let Some([mx, my]) = project_lonlat_shifted(lon, lat, projection, center_lon)
-                    && let Some((sx, sy)) = mapper.map_point(mx, my)
-                {
-                    grid.push(Some(([mx, my], [sx, sy], v)));
-                } else {
-                    grid.push(None);
-                }
-            }
-        }
-
         let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
         let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
         let jump_y = 0.45 * (bymax - bymin).abs().max(1e-9);
@@ -251,97 +241,163 @@ pub(super) fn tessellate_geo_contour(
             (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
         };
 
-        let mut poly_pts = [(0.0_f64, 0.0_f64); 8];
-        for r in 0..(sr - 1) {
-            for c in 0..(sc - 1) {
-                let (
-                    Some((m0, p0, v0)),
-                    Some((m1, p1, v1)),
-                    Some((m2, p2, v2)),
-                    Some((m3, p3, v3)),
-                ) = (
-                    grid[r * sc + c],
-                    grid[r * sc + (c + 1)],
-                    grid[(r + 1) * sc + (c + 1)],
-                    grid[(r + 1) * sc + c],
-                )
-                else {
-                    continue;
-                };
-                if !no_jump(m0, m1) || !no_jump(m1, m2) || !no_jump(m2, m3) || !no_jump(m3, m0) {
-                    continue;
+        let mut emit_filled = |gx: &[f64],
+                               gy: &[f64],
+                               gz: &[f64],
+                               g_rows: usize,
+                               g_cols: usize,
+                               g_is_1d: bool| {
+            let step_r = (g_rows / max_dim).max(1);
+            let step_c = (g_cols / max_dim).max(1);
+            let mut row_idx: Vec<usize> = (0..g_rows).step_by(step_r).collect();
+            if *row_idx.last().unwrap_or(&0) != g_rows - 1 {
+                row_idx.push(g_rows - 1);
+            }
+            let mut col_idx: Vec<usize> = (0..g_cols).step_by(step_c).collect();
+            if *col_idx.last().unwrap_or(&0) != g_cols - 1 {
+                col_idx.push(g_cols - 1);
+            }
+            let sr = row_idx.len();
+            let sc = col_idx.len();
+
+            let mut grid: Vec<Option<([f64; 2], [f64; 2], f64)>> = Vec::with_capacity(sr * sc);
+            for &r in &row_idx {
+                for &c in &col_idx {
+                    let idx = r * g_cols + c;
+                    let v = gz[idx];
+                    let (lon, lat) = if g_is_1d {
+                        (gx[c], gy[r])
+                    } else {
+                        (gx[idx], gy[idx])
+                    };
+                    if v.is_finite()
+                        && lon.is_finite()
+                        && lat.is_finite()
+                        && let Some([mx, my]) =
+                            project_lonlat_shifted(lon, lat, projection, center_lon)
+                        && let Some((sx, sy)) = mapper.map_point(mx, my)
+                    {
+                        grid.push(Some(([mx, my], [sx, sy], v)));
+                    } else {
+                        grid.push(None);
+                    }
                 }
-                let tris = [
-                    [(p0, v0), (p1, v1), (p2, v2)],
-                    [(p0, v0), (p2, v2), (p3, v3)],
-                ];
-                for tri in &tris {
-                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                    if has_under && tmin < first_level {
-                        let count =
-                            clip_tri_to_band_stack(tri, lo_sentinel, first_level, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], under_col);
-                        }
+            }
+
+            let mut poly_pts = [(0.0_f64, 0.0_f64); 8];
+            for r in 0..(sr - 1) {
+                for c in 0..(sc - 1) {
+                    let (
+                        Some((m0, p0, v0)),
+                        Some((m1, p1, v1)),
+                        Some((m2, p2, v2)),
+                        Some((m3, p3, v3)),
+                    ) = (
+                        grid[r * sc + c],
+                        grid[r * sc + (c + 1)],
+                        grid[(r + 1) * sc + (c + 1)],
+                        grid[(r + 1) * sc + c],
+                    )
+                    else {
+                        continue;
+                    };
+                    if !no_jump(m0, m1) || !no_jump(m1, m2) || !no_jump(m2, m3) || !no_jump(m3, m0)
+                    {
+                        continue;
                     }
-                    for (b, &col) in band_colors.iter().enumerate() {
-                        if col[3] <= 0.0 {
-                            continue;
+                    let tris = [
+                        [(p0, v0), (p1, v1), (p2, v2)],
+                        [(p0, v0), (p2, v2), (p3, v3)],
+                    ];
+                    for tri in &tris {
+                        let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                        let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                        if has_under && tmin < first_level {
+                            let count = clip_tri_to_band_stack(
+                                tri,
+                                lo_sentinel,
+                                first_level,
+                                &mut poly_pts,
+                            );
+                            if count >= 3 {
+                                b2.push_convex_poly(&poly_pts[..count], under_col);
+                            }
                         }
-                        let blo = resolved[b];
-                        let bhi = resolved[b + 1];
-                        if tmax < blo || tmin > bhi {
-                            continue;
+                        for (b, &col) in band_colors.iter().enumerate() {
+                            if col[3] <= 0.0 {
+                                continue;
+                            }
+                            let blo = resolved[b];
+                            let bhi = resolved[b + 1];
+                            if tmax < blo || tmin > bhi {
+                                continue;
+                            }
+                            let count = clip_tri_to_band_stack(tri, blo, bhi, &mut poly_pts);
+                            if count >= 3 {
+                                b2.push_convex_poly(&poly_pts[..count], col);
+                            }
                         }
-                        let count = clip_tri_to_band_stack(tri, blo, bhi, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], col);
-                        }
-                    }
-                    if has_over && tmax > last_level {
-                        let count =
-                            clip_tri_to_band_stack(tri, last_level, hi_sentinel, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], over_col);
+                        if has_over && tmax > last_level {
+                            let count =
+                                clip_tri_to_band_stack(tri, last_level, hi_sentinel, &mut poly_pts);
+                            if count >= 3 {
+                                b2.push_convex_poly(&poly_pts[..count], over_col);
+                            }
                         }
                     }
                 }
             }
+        };
+
+        if let Some(ref grid_bands) = rectilinear_bands {
+            for gb in grid_bands {
+                emit_filled(&gb.lons, &gb.lats, &gb.z, gb.nrows, gb.ncols, true);
+            }
+        } else {
+            emit_filled(x, y, z, nrows, ncols, is_1d);
         }
     } else {
-        let contours = compute_contours(x, y, z, nrows, ncols, &resolved);
         let lw = if linewidth.is_finite() {
             linewidth.max(0.5)
         } else {
             0.8
         };
-        for cl in contours {
-            let col = color_to_arr(cmap.sample(norm.normalize(cl.level, lo, hi)), eff_alpha);
-            if col[3] <= 0.0 {
-                continue;
-            }
-            for poly in &cl.polylines {
-                let ll: Vec<(f64, f64)> = poly.iter().map(|&[a, b]| (a, b)).collect();
-                let segs = match projection {
-                    GeoProjection::Orthographic {
-                        center_lon: ortho_clon,
-                        center_lat: ortho_clat,
-                    } => crate::tessellate_v3::orthographic_clip_polyline(
-                        &ll, ortho_clon, ortho_clat,
-                    ),
-                    _ => project_polyline_lonlat_shifted(&ll, projection, center_lon),
-                };
-                for seg in segs {
-                    let pts: Vec<(f64, f64)> = seg
-                        .iter()
-                        .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                        .collect();
-                    if pts.len() >= 2 {
-                        b2.push_solid_polyline(&pts, lw, col);
+        let mut emit_lines = |gx: &[f64], gy: &[f64], gz: &[f64], gr: usize, gc: usize| {
+            let contours = compute_contours(gx, gy, gz, gr, gc, &resolved);
+            for cl in contours {
+                let col = color_to_arr(cmap.sample(norm.normalize(cl.level, lo, hi)), eff_alpha);
+                if col[3] <= 0.0 {
+                    continue;
+                }
+                for poly in &cl.polylines {
+                    let ll: Vec<(f64, f64)> = poly.iter().map(|&[a, b]| (a, b)).collect();
+                    let segs = match projection {
+                        GeoProjection::Orthographic {
+                            center_lon: ortho_clon,
+                            center_lat: ortho_clat,
+                        } => crate::tessellate_v3::orthographic_clip_polyline(
+                            &ll, ortho_clon, ortho_clat,
+                        ),
+                        _ => project_polyline_lonlat_shifted(&ll, projection, center_lon),
+                    };
+                    for seg in segs {
+                        let pts: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 2 {
+                            b2.push_solid_polyline(&pts, lw, col);
+                        }
                     }
                 }
             }
+        };
+        if let Some(ref grid_bands) = rectilinear_bands {
+            for gb in grid_bands {
+                emit_lines(&gb.lons, &gb.lats, &gb.z, gb.nrows, gb.ncols);
+            }
+        } else {
+            emit_lines(x, y, z, nrows, ncols);
         }
     }
 }
