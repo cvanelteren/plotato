@@ -83,7 +83,41 @@ class _AxesGeoBioMixin:
         download: bool = False,
         **kwargs: Any,
     ) -> Axes:
-        """Draw geographic coastlines using bundled 110m or cached 50m/10m Natural Earth data."""
+        """Draw geographic coastlines using bundled 110m or cached 50m/10m Natural Earth data.
+
+        Parameters
+        ----------
+        resolution : {'110m', '50m', '10m'}, default '110m'
+            Natural Earth coastline scale; ``'110m'`` uses the bundled offline
+            coastline vectors while ``'50m'`` and ``'10m'`` read from cache.
+        cache_dir : str, PathLike, or None, optional
+            Filesystem directory path storing cached Natural Earth coastline
+            datasets when requesting ``'50m'`` or ``'10m'`` resolution.
+        color : str, tuple, or None, optional
+            Stroke color specification (CSS/hex name or RGB/RGBA tuple) for
+            cached high-resolution coastlines; defaults to ``'#334155'``.
+        linewidth : float, default 0.55
+            Coastline stroke width in points.
+        download : bool, default False
+            When ``True``, allow fetching missing 50m or 10m Natural Earth
+            coastlines into ``cache_dir``.
+        **kwargs : Any
+            Additional keyword arguments reserved for forward compatibility.
+
+        Returns
+        -------
+        Axes
+            This geographic axes handle for method chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.4)
+        >>> ax.coastlines(resolution="110m", linewidth=0.6)
+        >>> ax.format(borders=True, grid=True, title="Global Coastlines")
+        >>> svg = fig.to_svg()
+        >>> assert "<svg" in svg
+        """
         res_norm = str(resolution).strip().lower()
         if res_norm in ("50m", "50", "medium", "10m", "10", "high", "fine"):
             from . import geo_io as _geo_io
@@ -128,6 +162,16 @@ class _AxesGeoBioMixin:
         -------
         tuple[np.ndarray, np.ndarray]
             Transformed ``(u_proj, v_proj)`` arrays matching the broadcasted input shape.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-120.0, 120.0, 9)
+        >>> lat = np.linspace(-45.0, 45.0, 9)
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.2)
+        >>> u_proj, v_proj = ax.transform_vectors(lon, lat, np.full_like(lon, 10.0), np.full_like(lat, 2.5))
+        >>> assert u_proj.shape == lon.shape and v_proj.shape == lat.shape
         """
         lon_a, lat_a, u_a, v_a = np.broadcast_arrays(
             np.asarray(lon, dtype=np.float64),
@@ -158,6 +202,35 @@ class _AxesGeoBioMixin:
         If this axes is not yet geographic, switches it to Plate Carree automatically.
         Supports all ``ax.streamplot`` options including ``density``, ``cmap``,
         ``linewidth=(min_lw, max_lw)``, ``vary_linewidth=True``, and ``arrowsize``.
+
+        Parameters
+        ----------
+        *args : array-like
+            Positional coordinate and velocity field arguments ``(lon, lat, u, v)``
+            forwarded to ``ax.streamplot(...)``.
+        **kwargs : Any
+            Streamline styling keyword arguments such as ``density``, ``color``,
+            ``cmap``, ``linewidth``, ``vary_linewidth``, and ``arrowsize``.
+
+        Returns
+        -------
+        Mappable or Axes
+            Color-mapped streamline handle when ``color`` is a scalar field, or
+            this geographic ``Axes`` instance otherwise.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 24)
+        >>> lat = np.linspace(-75.0, 75.0, 16)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> u = 12.0 * np.cos(np.deg2rad(LAT))
+        >>> v = 4.0 * np.sin(np.deg2rad(2.0 * LON))
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.4)
+        >>> ax.geo_streamplot(lon, lat, u, v, density=0.8, color="#2563eb")
+        >>> ax.format(coast=True, title="Zonal Wind Streamlines")
+        >>> assert "<svg" in fig.to_svg()
         """
         if not self._is_geo_projection():
             self._handle.set_axes_projection_geo(self._id, "plate_carree")
@@ -350,6 +423,19 @@ class _AxesGeoBioMixin:
         -------
         Mappable
             Discrete contour handle with `cbar_label` populated from CF metadata.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 36)
+        >>> lat = np.linspace(-80.0, 80.0, 18)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> anomaly = np.cos(np.deg2rad(2.0 * LAT)) * np.sin(np.deg2rad(LON))
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.4)
+        >>> m = ax.geo_contourf(lon, lat, anomaly, levels=9, cmap="IceFire", coast=True)
+        >>> ax.colorbar(m, loc="b", label=r"Anomaly ($\\Delta T$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         return self._geo_cf_2d_plot(
             "contourf",
@@ -405,6 +491,19 @@ class _AxesGeoBioMixin:
         -------
         Mappable
             Color-mapped handle with `cbar_label` populated from CF metadata.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 36)
+        >>> lat = np.linspace(-80.0, 80.0, 18)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> field = np.sin(np.deg2rad(LAT)) * np.cos(np.deg2rad(LON))
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.4)
+        >>> m = ax.geo_pcolormesh(lon, lat, field, cmap="Viridis", coast=True)
+        >>> ax.colorbar(m, loc="b", label="Field ($Z$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         return self._geo_cf_2d_plot(
             "pcolormesh",
@@ -460,6 +559,19 @@ class _AxesGeoBioMixin:
         -------
         Mappable
             Contour handle with `cbar_label` populated from CF metadata.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 36)
+        >>> lat = np.linspace(-80.0, 80.0, 18)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> pressure = 1013.0 + 18.0 * np.cos(np.deg2rad(2.0 * LAT)) * np.cos(np.deg2rad(LON))
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.4)
+        >>> _ = ax.geo_contour(lon, lat, pressure, levels=7, color="#1e293b", coast=True)
+        >>> ax.format(title="Sea-Level Pressure ($p$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         return self._geo_cf_2d_plot(
             "contour",
@@ -513,27 +625,91 @@ class _AxesGeoBioMixin:
         Parameters
         ----------
         geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon rings
-            Country-to-(x, y) mapping or code sequence (when `country=True`),
+            Country-to-(x, y) mapping or code sequence (when ``country=True``),
             GeoJSON/TopoJSON/GeoParquet/Shapefile path or string, or polygon rings.
-        x_values, y_values : array-like or str, optional
-            Numeric arrays per feature, or feature property/column names when
-            `geometries` is a vector dataset.
+        x_values, y_values : array-like of float, str, or None, optional
+            Numeric arrays per feature for the horizontal and vertical bivariate
+            axes, or feature property/column names when ``geometries`` is a
+            vector dataset (omitted when ``geometries`` maps codes to ``(x, y)``).
         n_bins : int, default 3
             Grid dimension along each axis (3 for 3x3, 4 for 4x4; valid range 2..5).
         palette : str, default "stevens_blue_pink"
             Built-in bivariate palette: "stevens_blue_pink", "joshua_teal_purple",
-            "brown_teal", or "custom" (paired with `custom_colors`).
+            "brown_teal", or "custom" (paired with ``custom_colors``).
+        custom_colors : sequence of sequence of str or None, optional
+            Explicit ``n_bins x n_bins`` matrix of hex color strings used when
+            ``palette="custom"``.
         binning : {"quantile", "equal", "manual"}, default "quantile"
             2D binning strategy along X and Y.
+        x_breaks : sequence of float or None, optional
+            Explicit monotonically increasing bin edges along X used when
+            ``binning="manual"``.
+        y_breaks : sequence of float or None, optional
+            Explicit monotonically increasing bin edges along Y used when
+            ``binning="manual"``.
+        country : bool, default False
+            When ``True``, match keys or codes in ``geometries`` against
+            Natural Earth country polygons.
+        resolution : {'110m', '50m', '10m'}, default '110m'
+            Natural Earth country boundary scale used when ``country=True``.
+        cache_dir : str, PathLike, or None, optional
+            Filesystem directory path containing cached high-resolution Natural
+            Earth boundaries for ``'50m'`` or ``'10m'`` country maps.
+        edgecolor : str, tuple, or None, optional
+            Polygon outline color specification (hex/CSS color or RGB/RGBA tuple)
+            drawn around every choropleth region.
+        edgewidth : float or None, optional
+            Polygon border stroke width in points.
+        alpha : float or None, optional
+            Polygon fill opacity in ``[0.0, 1.0]``.
+        missing_color : str, tuple, or None, optional
+            Fill color specification applied to geometries with missing or NaN
+            X/Y values.
+        missing_alpha : float or None, optional
+            Fill opacity in ``[0.0, 1.0]`` for regions with missing values.
         legend : bool, default True
             Attach an automatic 2D inset legend with directional axis arrows and labels.
         legend_shape : {"diamond", "square"}, default "diamond"
             Draw the 2D legend rotated 45 degrees as a diamond or upright as a square.
+        legend_bounds : sequence of 4 floats or None, optional
+            Explicit ``[x, y, width, height]`` placement box for the 2D inset
+            legend in axes-fraction coordinates.
+        legend_loc : str, default "lower left"
+            Named corner anchor for the 2D inset legend when ``legend_bounds``
+            is not given.
+        legend_size : float, default 0.26
+            Relative width/height fraction of the 2D inset legend box.
+        x_label : str, default "X"
+            Axis label printed along the X direction of the 2D bivariate legend.
+        y_label : str, default "Y"
+            Axis label printed along the Y direction of the 2D bivariate legend.
+        legend_fontsize : float or None, optional
+            Font size in points for the 2D bivariate legend axis labels.
+        legend_bg_color : str, tuple, or None, optional
+            Background fill color specification for the 2D bivariate legend
+            card (hex/CSS name or RGBA tuple).
+        zorder : int or None, optional
+            Drawing order layer for the choropleth polygons.
 
         Returns
         -------
         dict
-            Dictionary with `n_bins`, `x_edges`, `y_edges`, `bins`, and `palette`.
+            Dictionary with ``n_bins``, ``x_edges``, ``y_edges``, ``bins``, and ``palette``.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> data = {
+        ...     "USA": (0.82, 0.74),
+        ...     "CAN": (0.79, 0.88),
+        ...     "BRA": (0.45, 0.62),
+        ...     "DEU": (0.86, 0.81),
+        ...     "IND": (0.38, 0.41),
+        ...     "AUS": (0.84, 0.77),
+        ... }
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+        >>> res = ax.bivariate_choropleth(data, country=True, x_label="GDP ($x$)", y_label="HDI ($y$)")
+        >>> assert res["n_bins"] == 3 and "<svg" in fig.to_svg()
         """
         import os
 
@@ -691,23 +867,87 @@ class _AxesGeoBioMixin:
         Parameters
         ----------
         geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon rings
-            Country mapping/codes (with `country=True`), GeoJSON/TopoJSON/GeoParquet/Shapefile,
+            Country mapping/codes (with ``country=True``), GeoJSON/TopoJSON/GeoParquet/Shapefile,
             or raw polygon rings.
-        values : array-like or str, optional
-            Positive area-proportional values per region (or property name for vector inputs).
+        values : array-like of float, str, or None, optional
+            Positive area-proportional scalar values per region, or a property
+            name when ``geometries`` is a vector dataset (omitted when
+            ``geometries`` maps country codes to values).
         kind : {"dorling", "contiguous"}, default "dorling"
             "dorling" computes a force-directed non-overlapping circle cartogram;
             "contiguous" computes a Gastner-Newman 2D diffusion density-equalizing cartogram.
-        color_values : array-like, Mapping, or str, optional
-            Optional second variable controlling fill color (defaults to `values`).
+        color_values : array-like, Mapping, str, or None, optional
+            Optional second scalar variable controlling fill color across
+            regions (defaults to ``values`` when omitted).
+        labels : sequence of str, str, or None, optional
+            Optional region label strings (or GeoJSON property name) printed
+            inside Dorling circles when ``show_labels=True``.
+        country : bool, default False
+            When ``True``, match keys or codes in ``geometries`` against
+            Natural Earth country polygons.
+        resolution : {'110m', '50m', '10m'}, default '110m'
+            Natural Earth country boundary scale used when ``country=True``.
+        cache_dir : str, PathLike, or None, optional
+            Filesystem directory path storing cached Natural Earth country
+            boundaries for ``'50m'`` or ``'10m'`` maps.
         cmap : str or Colormap, default "Viridis"
-            Colormap applied to circles or deformed polygons.
+            Colormap name or ``Colormap`` instance applied to circles or
+            deformed polygons.
+        vmin : float or None, optional
+            Lower color-normalization bound (auto-scaled from data when ``None``).
+        vmax : float or None, optional
+            Upper color-normalization bound (auto-scaled from data when ``None``).
+        edgecolor : str, tuple, or None, optional
+            Outline color specification (hex/CSS color or RGB/RGBA tuple) for
+            Dorling circles or deformed region polygons.
+        edgewidth : float or None, optional
+            Outline stroke width in points.
+        alpha : float or None, optional
+            Fill opacity in ``[0.0, 1.0]``.
+        max_iter : int, default 450
+            Maximum force-relaxation iterations for ``kind="dorling"``.
+        padding : float, default 0.0
+            Minimum clearance gap between neighboring Dorling circles in
+            projected coordinate units.
+        area_scale : float, default 0.24
+            Overall radius scaling factor controlling Dorling circle sizes
+            relative to the map extent.
+        show_background : bool, default True
+            When ``True``, render faint reference outlines of the undeformed
+            geography beneath the cartogram.
+        show_labels : bool, default False
+            When ``True``, draw region labels centered on each Dorling circle.
+        label_fontsize : float, default 7.0
+            Font size in points for region labels when ``show_labels=True``.
+        grid_size : int, default 48
+            Diffusion grid resolution along each axis for ``kind="contiguous"``.
+        diffusion_passes : int, default 3
+            Number of Gastner-Newman density-equalizing diffusion passes for
+            ``kind="contiguous"``.
+        colorbar : bool or str, default False
+            Attach a colorbar when ``True`` or a location string such as ``"b"``
+            or ``"r"``.
+        colorbar_kw : Mapping or None, optional
+            Additional keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str or None, optional
+            Colorbar title string applied when ``colorbar`` is enabled.
+        zorder : int or None, optional
+            Drawing order layer for the cartogram artists.
 
         Returns
         -------
         dict
-            Dictionary with `kind`, `mappable`, `vmin`, `vmax`, `circles`, `max_overlap`,
-            `initial_area_error`, `final_area_error`, `deformed_areas`, and `target_areas`.
+            Dictionary with ``kind``, ``mappable``, ``vmin``, ``vmax``, ``circles``,
+            ``max_overlap``, ``initial_area_error``, ``final_area_error``,
+            ``deformed_areas``, and ``target_areas``.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> pop_m = {"USA": 335.0, "BRA": 216.0, "DEU": 84.0, "FRA": 68.0, "IND": 1428.0, "JPN": 124.0}
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+        >>> res = ax.cartogram(pop_m, country=True, kind="dorling", cmap="Viridis", colorbar="b", label="Population ($N$, M)")
+        >>> assert res["kind"] == "dorling" and "<svg" in fig.to_svg()
         """
         import os
 
@@ -862,20 +1102,50 @@ class _AxesGeoBioMixin:
         Parameters
         ----------
         extent : sequence of 4 floats
-            Regional zoom extent `(lon_min, lon_max, lat_min, lat_max)` in degrees.
+            Regional zoom extent ``(lon_min, lon_max, lat_min, lat_max)`` in degrees.
         bounds : sequence of 4 floats, default (0.04, 0.04, 0.30, 0.28)
-            Inset placement `[x, y, width, height]` in axes-fraction coordinates.
+            Inset placement ``[x, y, width, height]`` in axes-fraction coordinates.
         proj : str, optional
             Optional map projection for the inset (defaults to PlateCarree).
-        edgecolor : color-like, default "#d62728"
-            Border color for the ROI box, inset frame, and leader lines.
+        edgecolor : str, tuple, or None, default "#d62728"
+            Border color specification (hex/CSS color or RGB/RGBA tuple) for the
+            ROI box, inset frame, and leader lines.
+        facecolor : str, tuple, or None, optional
+            Optional translucent fill color specification (hex/CSS name or RGBA
+            tuple) shading the ROI polygon on the parent map.
+        fill_alpha : float, default 0.14
+            Fill opacity in ``[0.0, 1.0]`` for the shaded ROI box on the parent map.
+        linewidth : float, default 1.2
+            Stroke width in points for the ROI box, inset border, and leader lines.
+        dashed : bool, default False
+            When ``True``, draw dashed ROI border and connector lines.
+        connectors : bool, default True
+            When ``True``, draw leader lines linking the ROI corners to the inset box.
+        title : str or None, optional
+            Optional short title displayed above the regional inset axes.
         copy_parent_layers : bool, default True
             Clone parent choropleth polygons and data series into the regional inset.
+        coast : bool or None, optional
+            Override coastline visibility inside the regional inset map.
+        borders : bool or None, optional
+            Override country border visibility inside the regional inset map.
+        grid : bool or None, optional
+            Override lat/lon graticule visibility inside the regional inset map.
+        labels : bool, default False
+            When ``True``, draw lat/lon degree labels around the inset frame.
 
         Returns
         -------
         Axes
             The newly created regional inset Axes handle for further customization.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.8)
+        >>> ax.basemap("minimal")
+        >>> inset = ax.geo_inset_zoom((-12.0, 32.0, 35.0, 62.0), bounds=(0.04, 0.05, 0.30, 0.28), title="Europe")
+        >>> assert inset is not None and "<svg" in fig.to_svg()
         """
         ext_vals = [float(v) for v in extent]
         if len(ext_vals) != 4:
@@ -938,25 +1208,65 @@ class _AxesGeoBioMixin:
 
         Parameters
         ----------
-        x, y : array-like
-            Equilibrium point coordinates.
+        x : array-like of float
+            Horizontal phase-space or parameter coordinates of the equilibrium
+            or bifurcation points (1D NumPy array or Python sequence of floats).
+        y : array-like of float
+            Vertical phase-space state coordinates matching ``x`` in length
+            (1D NumPy array or Python sequence of floats).
         stability : sequence of {"stable", "unstable", "saddle", "bifurcation"}
             Stability classification drawn as filled circle, open circle, half-filled
             circle, or diamond respectively.
         labels : sequence of str or None, optional
-            Optional inline point labels.
+            Optional inline point labels positioned beside each marker.
+        color : str, tuple, or None, optional
+            Primary marker stroke and fill color specification (hex/CSS color or
+            RGB/RGBA tuple) for stable, unstable, and saddle equilibria.
+        bifurcation_color : str, tuple, or None, optional
+            Accent color specification (hex/CSS color or RGB/RGBA tuple) used
+            for diamond bifurcation markers.
         s : float, default 48.0
             Marker area in ``pt**2``.
+        size : float or None, optional
+            Alias for ``s`` overriding marker area in ``pt**2`` when provided.
+        edgewidth : float, default 1.6
+            Marker outline stroke width in points.
+        fontsize : float, default 8.5
+            Font size in points for inline point labels.
+        show_legend : bool or None, optional
+            Explicitly include stability entries in the legend; defaults to
+            matching ``legend``.
+        stable_label : str, default "Stable"
+            Legend label for stable equilibrium markers.
+        unstable_label : str, default "Unstable"
+            Legend label for unstable equilibrium markers.
+        saddle_label : str, default "Saddle / half-stable"
+            Legend label for saddle or half-stable equilibrium markers.
+        bifurcation_label : str, default "Bifurcation"
+            Legend label for bifurcation point diamond markers.
+        zorder : int or None, optional
+            Drawing order layer for the equilibrium markers.
+        legend : bool, str, or None, optional
+            Legend placement specifier (for example ``True``, ``"ur"``, or
+            ``"b"``) forwarded to ``ax.legend(...)`` when truthy.
+        legend_kw : dict or None, optional
+            Extra keyword arguments passed to ``ax.legend(...)``.
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-1.6, 1.6, 120)
         >>> fig, ax = plt.subplots()
-        >>> ax.fixed_points([-1, 0, 1], [0, 0, 0], ["stable", "unstable", "stable"])
+        >>> ax.plot(x, x - x ** 3, color="#64748b", lw=1.4)
+        >>> ax.fixed_points([-1.0, 0.0, 1.0], [0.0, 0.0, 0.0], ["stable", "unstable", "stable"], legend="ur")
+        >>> ax.format(xlabel="State ($x$)", ylabel=r"Velocity ($\\dot{x}$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         eff_size = float(size) if size is not None else float(s)
         want_legend = legend is not None and legend is not False
@@ -1019,24 +1329,68 @@ class _AxesGeoBioMixin:
 
         Parameters
         ----------
-        x : array-like
-            Control / bifurcation parameter values.
-        y : array-like
-            Equilibrium branch values along ``x``.
+        x : array-like of float
+            1D sequence or NumPy array of control or bifurcation parameter
+            values ordered along the branch.
+        y : array-like of float
+            1D sequence or NumPy array of equilibrium state values ``x*(r)``
+            corresponding to each entry in ``x``.
         stable : array-like of bool
-            Boolean mask indicating stable (solid) vs unstable (dashed) segments.
+            1D boolean mask matching ``x`` indicating stable (solid curve)
+            versus unstable (dashed curve) branch segments.
+        color : str, tuple, or None, optional
+            Stroke color specification (hex/CSS color or RGB/RGBA tuple) for
+            stable branch segments.
+        unstable_color : str, tuple, or None, optional
+            Optional distinct stroke color specification (hex/CSS color or
+            RGB/RGBA tuple) for unstable branch segments.
+        lw : float, default 2.0
+            Branch line width in points.
+        linewidth : float or None, optional
+            Alias for ``lw`` overriding branch line width in points when given.
+        unstable_ls : str, default "--"
+            Line style pattern for unstable branch segments.
+        unstable_linestyle : str or None, optional
+            Alias for ``unstable_ls`` overriding unstable segment line style.
         mark_bifurcations : bool, default True
             Automatically highlight stability-change transitions with diamond markers.
+        bifurcation_color : str, tuple, or None, optional
+            Fill/stroke color specification (hex/CSS color or RGB/RGBA tuple)
+            for automatically detected bifurcation diamond markers.
+        bifurcation_size : float, default 48.0
+            Area in ``pt**2`` of automatically placed bifurcation markers.
+        label : str or None, optional
+            Shorthand legend label replacing ``stable_label`` when provided.
+        stable_label : str or None, default "Stable"
+            Legend label for solid stable branch segments.
+        unstable_label : str or None, default "Unstable"
+            Legend label for dashed unstable branch segments.
+        alpha : float, default 1.0
+            Line opacity in ``[0.0, 1.0]``.
+        zorder : int or None, optional
+            Drawing order layer for the bifurcation curves and markers.
+        legend : bool, str, or None, optional
+            Legend placement specifier (such as ``True``, ``"ul"``, or ``"b"``)
+            triggering ``ax.legend(...)`` when truthy.
+        legend_kw : dict or None, optional
+            Extra keyword arguments passed to ``ax.legend(...)``.
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> r = np.linspace(-1.0, 1.5, 160)
         >>> fig, ax = plt.subplots()
-        >>> ax.bifurcation(r, x_star, stable=(r < 0))
+        >>> ax.bifurcation(r, np.zeros_like(r), stable=(r < 0.0), legend="ul")
+        >>> pos = r >= 0.0
+        >>> ax.bifurcation(r[pos], np.sqrt(r[pos]), stable=np.ones(pos.sum(), dtype=bool))
+        >>> ax.format(xlabel="Control parameter ($r$)", ylabel="Equilibrium ($x^*$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         eff_lw = float(linewidth) if linewidth is not None else float(lw)
         eff_uls = (
@@ -1097,24 +1451,61 @@ class _AxesGeoBioMixin:
 
         Parameters
         ----------
-        x, y : array-like
-            Ordered state-space trajectory coordinates (NaNs split discontinuous segments).
+        x : array-like of float
+            1D sequence or NumPy array of horizontal state-space coordinates
+            (``NaN`` entries split discontinuous trajectory segments).
+        y : array-like of float
+            1D sequence or NumPy array of vertical state-space coordinates
+            matching ``x`` in length.
+        color : str, tuple, or None, optional
+            Trajectory stroke and arrowhead color specification (hex/CSS color
+            or RGB/RGBA tuple); defaults to the active color cycle.
+        lw : float, default 1.6
+            Trajectory line width in points.
+        linewidth : float or None, optional
+            Alias for ``lw`` overriding trajectory line width in points.
+        ls : str, default "-"
+            Trajectory line style (for example ``"-"``, ``"--"``, ``":"``).
+        linestyle : str or None, optional
+            Alias for ``ls`` overriding trajectory line style.
+        alpha : float, default 0.9
+            Stroke and arrowhead opacity in ``[0.0, 1.0]``.
         arrows : int, default 3
             Number of evenly spaced directional arrowheads along the curve.
+        n_arrows : int or None, optional
+            Alias for ``arrows`` overriding the directional arrowhead count.
+        arrow_positions : sequence of float or None, optional
+            Optional explicit fractional arc-length positions in ``(0, 1)``
+            where directional arrowheads should be placed along the trajectory.
+        arrow_size : float, default 7.0
+            Directional arrowhead size in points.
         start_marker, end_marker : bool, default False
             Mark the initial and/or terminal point of the trajectory.
-        color, lw, ls, label : Any, optional
-            Line styling and legend label.
+        label : str or None, optional
+            Legend entry label for this trajectory.
+        zorder : int or None, optional
+            Drawing order layer for the trajectory and arrowheads.
+        legend : bool, str, or None, optional
+            Legend placement specifier (such as ``True`` or ``"ur"``) forwarded
+            to ``ax.legend(...)`` when truthy.
+        legend_kw : dict or None, optional
+            Extra keyword arguments passed to ``ax.legend(...)``.
 
         Returns
         -------
         Axes
             This axes for chaining.
 
-        Example
-        -------
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 4.0 * np.pi, 200)
+        >>> decay = np.exp(-0.12 * t)
         >>> fig, ax = plt.subplots()
-        >>> ax.trajectory(x_t, y_t, arrows=4, start_marker=True)
+        >>> ax.trajectory(decay * np.cos(t), decay * np.sin(t), arrows=4, start_marker=True, end_marker=True)
+        >>> ax.format(xlabel="State ($x_1$)", ylabel="State ($x_2$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         eff_lw = float(linewidth) if linewidth is not None else float(lw)
         eff_ls = str(linestyle) if linestyle is not None else str(ls)
@@ -1169,10 +1560,14 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``colorbar(...)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robinson")
-        >>> m = ax.choropleth({"USA": 82, "FRA": 74, "NOR": 91}, country=True, cmap="Viridis")
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> values = {"USA": 82.0, "FRA": 74.0, "NOR": 91.0, "BRA": 66.0, "JPN": 88.0}
+        >>> fig, ax = plt.subplots(proj="robinson", refwidth=4.6)
+        >>> m = ax.choropleth(values, country=True, cmap="Viridis")
+        >>> ax.colorbar(m, loc="b", label="Index ($I$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         from . import extra_plots as _extra_plots
 
@@ -1232,7 +1627,8 @@ class _AxesGeoBioMixin:
             ``x = origin_x + col*px_x + row*rot_x``, ``y = origin_y + col*rot_y + row*px_y``).
             Handles north-up, south-up, westward, and rotated/sheared rasters directly.
         cmap : str or Colormap, default "Viridis"
-            Colormap applied to scalar rasters.
+            Colormap name or ``Colormap`` instance mapping scalar raster values
+            to RGBA colors (ignored for 3- or 4-channel RGB/RGBA rasters).
         vmin, vmax : float, optional
             Explicit normalization limits for scalar rasters.
         interp : {"bilinear", "nearest"}, default "bilinear"
@@ -1257,11 +1653,18 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robinson")
-        >>> m = ax.geo_raster(grid, extent=(-180, 180, -90, 90), cmap="Viridis")
-        >>> ax.colorbar(m)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 72)
+        >>> lat = np.linspace(-80.0, 80.0, 36)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> grid = np.cos(np.deg2rad(2.0 * LAT)) * np.sin(np.deg2rad(LON))
+        >>> fig, ax = plt.subplots(proj="robinson", refwidth=4.4)
+        >>> m = ax.geo_raster(grid, extent=(-180.0, 180.0, -80.0, 80.0), cmap="Viridis", out_shape=(64, 128))
+        >>> ax.colorbar(m, loc="b", label="Field ($Z$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         import os
 
@@ -1635,7 +2038,8 @@ class _AxesGeoBioMixin:
         origin : {"upper", "lower"}, default "upper"
             Row orientation for raw array inputs when ``lat`` is omitted.
         cmap : str or Colormap, default "Viridis"
-            Colormap applied to scalar rasters.
+            Colormap name or ``Colormap`` instance mapping scalar raster values
+            to RGBA colors (ignored for 3- or 4-channel RGB/RGBA rasters).
         vmin, vmax : float, optional
             Explicit normalization limits for scalar rasters.
         interpolation : {"bilinear", "nearest"}, default "bilinear"
@@ -1662,10 +2066,18 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="eqearth")
-        >>> m = ax.geo_imshow(field, extent=(-180, 180, -90, 90), cmap="RdBu_r", origin="lower")
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> lon = np.linspace(-180.0, 180.0, 72)
+        >>> lat = np.linspace(-80.0, 80.0, 36)
+        >>> LON, LAT = np.meshgrid(lon, lat)
+        >>> field = np.sin(np.deg2rad(LAT)) * np.cos(np.deg2rad(LON))
+        >>> fig, ax = plt.subplots(proj="eqearth", refwidth=4.4)
+        >>> m = ax.geo_imshow(field, extent=(-180.0, 180.0, -80.0, 80.0), cmap="RdBu_r", origin="lower", out_shape=(64, 128))
+        >>> ax.colorbar(m, loc="b", label=r"Anomaly ($\\Delta T$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         import os
 
@@ -1778,10 +2190,16 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="moll")
-        >>> m = ax.healpix(hpx_values, nest=False, cmap="Plasma", colorbar=True)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(42)
+        >>> nside = 8
+        >>> hpx_values = np.sin(np.linspace(0.0, 6.0 * np.pi, 12 * nside * nside)) + 0.1 * rng.normal(size=12 * nside * nside)
+        >>> fig, ax = plt.subplots(proj="moll", refwidth=4.4)
+        >>> m = ax.healpix(hpx_values, nest=False, cmap="Plasma", out_shape=(64, 128), colorbar="b", label="Intensity ($I$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         eff_nest = bool(nest)
         if ordering is not None:
@@ -1956,13 +2374,15 @@ class _AxesGeoBioMixin:
         nodata : float, optional
             Sentinel nodata value masked alongside ``NaN``/``Inf``.
         cmap : str or Colormap, optional
-            Colormap applied to cell values.
+            Colormap name or ``Colormap`` instance mapping per-cell or
+            per-vertex scalar values to polygon fill colors.
         vmin, vmax : float, optional
             Explicit colormap normalization bounds.
         alpha : float, default 1.0
             Cell fill opacity in ``[0, 1]``.
-        edgecolor, edgecolors, ec : color-like, optional
-            Optional cell outline stroke color.
+        edgecolor, edgecolors, ec : str, tuple, or None, optional
+            Optional cell outline stroke color specification (CSS/hex name or
+            RGB/RGBA tuple) drawn around each projected mesh polygon.
         linewidth, linewidths, lw : float, optional
             Optional cell outline stroke width in points.
         colorbar : bool or str, default False
@@ -1979,10 +2399,20 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robinson")
-        >>> m = ax.geo_mesh(voronoi_cells, cell_vals, cmap="Viridis", edgecolor="white", lw=0.3)
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> cells = [
+        ...     [(-30.0, 10.0), (0.0, 10.0), (0.0, 35.0), (-30.0, 35.0)],
+        ...     [(0.0, 10.0), (30.0, 10.0), (30.0, 35.0), (0.0, 35.0)],
+        ...     [(-15.0, 35.0), (15.0, 35.0), (15.0, 58.0), (-15.0, 58.0)],
+        ... ]
+        >>> vals = np.array([14.2, 21.8, 9.5])
+        >>> fig, ax = plt.subplots(proj="robinson", refwidth=4.4)
+        >>> m = ax.geo_mesh(cells, vals, cmap="Viridis", edgecolor="white", lw=0.6)
+        >>> ax.colorbar(m, loc="b", label="Flux ($F$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         mt = str(mesh_type).strip().lower() if mesh_type is not None else ""
         if mt in ("healpix", "hpx"):
@@ -2313,6 +2743,12 @@ class _AxesGeoBioMixin:
             Spatial extent ``(xmin, xmax, ymin, ymax)``.
         lon, lat : 1D array-like, optional
             Optional 1D coordinate arrays used to infer extent and north-up row orientation.
+        crs : str, Mapping, or CRS-like, optional
+            Source Coordinate Reference System (e.g. ``"EPSG:4326"``, ``"EPSG:3857"``,
+            WKT, PROJ4, CF mapping, or ``pyproj.CRS``) when warping onto a Geo axes.
+        affine : sequence of 6 floats, optional
+            Optional 6-element GDAL/GeoTIFF affine geotransform
+            ``[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`` in source CRS units.
         origin : {"upper", "lower"}, default "upper"
             Row orientation of ``elevation`` (``"upper"`` = north-up DEM).
         interp : {"bilinear", "nearest"}, default "bilinear"
@@ -2337,11 +2773,18 @@ class _AxesGeoBioMixin:
         Mappable
             Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots()
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.linspace(-3.0, 3.0, 64)
+        >>> y = np.linspace(-3.0, 3.0, 64)
+        >>> X, Y = np.meshgrid(x, y)
+        >>> dem = 2400.0 * np.exp(-0.4 * (X ** 2 + Y ** 2)) - 400.0
+        >>> fig, ax = plt.subplots(refwidth=3.8)
         >>> m = ax.hillshade(dem, cmap="topo_hypsometric", vert_exag=2.0, blend_mode="soft")
-        >>> ax.colorbar(m, label="Elevation (m)")
+        >>> ax.colorbar(m, loc="r", label="Elevation ($z$, m)")
+        >>> assert "<svg" in fig.to_svg()
         """
         from . import geo_io as _geo_io
         from .norms import SeaLevelNorm
@@ -2628,10 +3071,19 @@ class _AxesGeoBioMixin:
         Mappable or Axes
             Returns a ``Mappable`` when ``column`` is provided, otherwise ``self``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robinson")
-        >>> m = ax.geo_vector("regions.geojson", column="score", cmap="Plasma", colorbar=True)
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fc = {
+        ...     "type": "FeatureCollection",
+        ...     "features": [
+        ...         {"type": "Feature", "properties": {"score": 0.82}, "geometry": {"type": "Polygon", "coordinates": [[[-20.0, 20.0], [10.0, 20.0], [10.0, 45.0], [-20.0, 45.0], [-20.0, 20.0]]]}},
+        ...         {"type": "Feature", "properties": {"score": 0.35}, "geometry": {"type": "Polygon", "coordinates": [[[10.0, 20.0], [40.0, 20.0], [40.0, 45.0], [10.0, 45.0], [10.0, 20.0]]]}},
+        ...     ],
+        ... }
+        >>> fig, ax = plt.subplots(proj="robinson", refwidth=4.4)
+        >>> m = ax.geo_vector(fc, column="score", cmap="Plasma", colorbar="b", label="Score ($s$)")
+        >>> assert "<svg" in fig.to_svg()
         """
         import json as _json
 
@@ -2968,10 +3420,19 @@ class _AxesGeoBioMixin:
         Mappable or Axes
             Returns a ``Mappable`` when ``column`` is provided, otherwise ``self``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robinson")
-        >>> ax.geojson("regions.shp", facecolor="#4c78a8", edgecolor="white")
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fc = {
+        ...     "type": "FeatureCollection",
+        ...     "features": [
+        ...         {"type": "Feature", "properties": {"name": "Zone A"}, "geometry": {"type": "Polygon", "coordinates": [[[-15.0, 30.0], [20.0, 30.0], [20.0, 55.0], [-15.0, 55.0], [-15.0, 30.0]]]}},
+        ...     ],
+        ... }
+        >>> fig, ax = plt.subplots(proj="robinson", refwidth=4.4)
+        >>> ax.basemap("minimal")
+        >>> ax.geojson(fc, facecolor="#4c78a8", edgecolor="white", linewidth=0.9)
+        >>> assert "<svg" in fig.to_svg()
         """
         return self.geo_vector(
             source,
@@ -3012,10 +3473,14 @@ class _AxesGeoBioMixin:
         Axes
             This axes for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="eqearth")
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="eqearth", refwidth=4.6)
         >>> ax.basemap("dark")
+        >>> ax.format(title="Equal Earth Dark Basemap")
+        >>> svg = fig.to_svg()
+        >>> assert "<svg" in svg
         """
         self._handle.set_basemap(self._id, str(preset))
         return self
@@ -3891,10 +4356,14 @@ class _AxesGeoBioMixin:
         float
             Great-circle distance between origin and destination in kilometers.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="eqearth")
-        >>> dist_km = ax.great_circle(139.69, 35.69, -122.42, 37.77, color="#38bdf8")
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="eqearth", refwidth=4.6)
+        >>> ax.basemap("minimal")
+        >>> dist_km = ax.great_circle(139.69, 35.69, -122.42, 37.77, color="#38bdf8", n_arrows=2)
+        >>> ax.format(title="Tokyo to San Francisco Geodesic")
+        >>> assert dist_km > 8000.0 and "<svg" in fig.to_svg()
         """
         eff_lw = float(linewidth if linewidth is not None else lw)
         eff_ls = str(linestyle if linestyle is not None else ls)
@@ -3960,11 +4429,15 @@ class _AxesGeoBioMixin:
         int
             Number of projected polygon patches emitted.
 
-        Example
-        -------
+        Examples
+        --------
         >>> import numpy as np
-        >>> lon, lat = np.meshgrid(np.arange(-150, 180, 60), np.arange(-60, 90, 30))
-        >>> n_patches = ax.tissot(lon, lat, radius_km=450.0)
+        >>> import plotato as plt
+        >>> lon, lat = np.meshgrid(np.arange(-150.0, 180.0, 60.0), np.arange(-60.0, 90.0, 30.0))
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+        >>> ax.basemap("minimal")
+        >>> n_patches = ax.tissot(lon, lat, radius_km=450.0, color="#ef4444", alpha=0.35)
+        >>> assert n_patches > 0 and "<svg" in fig.to_svg()
         """
         lon_list = [
             float(v) for v in np.atleast_1d(np.asarray(lons, dtype=np.float64)).ravel()
@@ -4019,10 +4492,14 @@ class _AxesGeoBioMixin:
         Axes
             This axes for method chaining.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robin")
-        >>> ax.basemap("physical").north_arrow()
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+        >>> ax.basemap("physical").north_arrow(x=0.92, y=0.86, size=0.10)
+        >>> ax.format(title="Physical Map with North Arrow")
+        >>> svg = fig.to_svg()
+        >>> assert "<svg" in svg
         """
         eff_color = _coerce_single_color(color)
         eff_accent = _coerce_single_color(accent_color)
@@ -4071,10 +4548,14 @@ class _AxesGeoBioMixin:
         float
             Rendered geodesic length of the scale bar in ``units``.
 
-        Example
-        -------
-        >>> fig, ax = plt.subplots(proj="robin")
-        >>> km = ax.geo_scalebar(units="km")
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+        >>> ax.basemap("physical")
+        >>> km = ax.geo_scalebar(units="km", segments=4)
+        >>> ax.format(title="Geodesic Scale Bar")
+        >>> assert km > 0.0 and "<svg" in fig.to_svg()
         """
         eff_color = _coerce_single_color(color)
         eff_bg = _coerce_single_color(bg_color)
@@ -4099,7 +4580,19 @@ class _AxesGeoBioMixin:
         return self._coords_proxy
 
     def get_transform(self, frame: str = "world") -> WcsTransform:
-        """Return a `WcsTransform` token for `frame` (`'world'`, `'galactic'`, `'icrs'`, `'fk5'`, `'ecliptic'`)."""
+        """Return a `WcsTransform` token for `frame` (`'world'`, `'galactic'`, `'icrs'`, `'fk5'`, `'ecliptic'`).
+
+        Parameters
+        ----------
+        frame : {'world', 'galactic', 'icrs', 'fk5', 'ecliptic'} or str, default 'world'
+            Target celestial coordinate frame identifier used when plotting
+            coordinates with ``transform=ax.get_transform(frame)``.
+
+        Returns
+        -------
+        WcsTransform
+            Coordinate transform handle bound to this WCS axes and frame.
+        """
         return WcsTransform(self, frame=frame)
 
     def get_coords_overlay(
@@ -4120,7 +4613,45 @@ class _AxesGeoBioMixin:
         label_lon: str | None = None,
         label_lat: str | None = None,
     ) -> WcsOverlayProxy:
-        """Add and return a `WcsOverlayProxy` for a secondary sky coordinate frame."""
+        """Add and return a `WcsOverlayProxy` for a secondary sky coordinate frame.
+
+        Parameters
+        ----------
+        frame : {'galactic', 'icrs', 'fk5', 'ecliptic'} or str
+            Secondary celestial coordinate frame overlaid on top of the primary
+            WCS projection.
+        show_grid : bool, default True
+            Draw curved coordinate gridlines for the overlaid sky frame.
+        grid_color : str or None, optional
+            Optional CSS/hex color for the overlay gridlines.
+        grid_alpha : float, default 0.65
+            Opacity in ``[0.0, 1.0]`` for the overlay gridlines.
+        grid_linestyle : str, default ":"
+            Line style for the overlay gridlines (e.g. ``":"``, ``"--"``).
+        grid_linewidth : float, default 0.6
+            Gridline stroke width in points.
+        spacing_lon_deg : float or None, optional
+            Explicit longitude gridline spacing in degrees.
+        spacing_lat_deg : float or None, optional
+            Explicit latitude gridline spacing in degrees.
+        formatter_lon : str or None, optional
+            Optional sexagesimal or decimal format string for longitude ticks.
+        formatter_lat : str or None, optional
+            Optional sexagesimal or decimal format string for latitude ticks.
+        show_top_ticks : bool, default True
+            Display overlay ticks and labels along the top spine.
+        show_right_ticks : bool, default True
+            Display overlay ticks and labels along the right spine.
+        label_lon : str or None, optional
+            Optional axis label for the overlay longitude coordinate.
+        label_lat : str or None, optional
+            Optional axis label for the overlay latitude coordinate.
+
+        Returns
+        -------
+        WcsOverlayProxy
+            Proxy handle for further styling of the secondary coordinate overlay.
+        """
         overlay_idx = self._handle.add_wcs_overlay(
             self._id,
             str(frame),
@@ -4152,7 +4683,52 @@ class _AxesGeoBioMixin:
         frame: bool = True,
         pad: float = 0.05,
     ) -> Axes:
-        """Draw a synthesized radio/sub-mm beam ellipse (`major`, `minor` in deg or `astropy.units.Quantity`)."""
+        """Draw a synthesized radio/sub-mm beam ellipse (`major`, `minor` in deg or `astropy.units.Quantity`).
+
+        Parameters
+        ----------
+        major : float or astropy.units.Quantity
+            Full width at half maximum (FWHM) of the beam major axis in degrees
+            or as an angular ``astropy.units.Quantity`` (for example arcseconds).
+        minor : float or astropy.units.Quantity
+            Full width at half maximum (FWHM) of the beam minor axis in degrees
+            or as an angular ``astropy.units.Quantity``.
+        pa : float, default 0.0
+            Beam position angle in degrees measured east of north.
+        corner : str, default "bottom left"
+            Inset corner anchor (``"bottom left"``, ``"bottom right"``,
+            ``"top left"``, or ``"top right"``).
+        facecolor : str or None, optional
+            Fill color of the beam ellipse.
+        edgecolor : str or None, optional
+            Outline stroke color of the beam ellipse.
+        frame : bool, default True
+            Draw a framed inset background box behind the beam ellipse.
+        pad : float, default 0.05
+            Fractional axes padding separating the beam box from the corner.
+
+        Returns
+        -------
+        Axes
+            This WCS axes handle for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from astropy.wcs import WCS
+        >>> import plotato as plt
+        >>> wcs = WCS(naxis=2)
+        >>> wcs.wcs.crpix = [32.0, 32.0]
+        >>> wcs.wcs.cdelt = [-0.01, 0.01]
+        >>> wcs.wcs.crval = [202.47, 47.20]
+        >>> wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        >>> yy, xx = np.mgrid[:64, :64]
+        >>> sky = np.exp(-((xx - 32.0) ** 2 + (yy - 32.0) ** 2) / 128.0)
+        >>> fig, ax = plt.subplots(projection=wcs, refwidth=3.6)
+        >>> ax.imshow(sky, origin="lower", cmap="Magma")
+        >>> ax.add_beam(major=0.12, minor=0.08, pa=30.0)
+        >>> assert "<svg" in fig.to_svg()
+        """
         self._handle.set_wcs_beam(
             self._id,
             float(_to_deg(major)),  # type: ignore[arg-type]
@@ -4177,7 +4753,50 @@ class _AxesGeoBioMixin:
         frame: bool = True,
         pad: float = 0.05,
     ) -> Axes:
-        """Draw an angular scalebar (`length` in deg or `astropy.units.Quantity`)."""
+        """Draw an angular scalebar (`length` in deg or `astropy.units.Quantity`).
+
+        Parameters
+        ----------
+        length : float or astropy.units.Quantity
+            Angular span of the scalebar in degrees or as an angular
+            ``astropy.units.Quantity`` (such as arcminutes or arcseconds).
+        label : str or None, optional
+            Text annotation printed above the scalebar (auto-formatted when
+            ``None``).
+        corner : str, default "bottom right"
+            Inset corner anchor (``"bottom right"``, ``"bottom left"``,
+            ``"top right"``, or ``"top left"``).
+        color : str or None, optional
+            Stroke and label color for the scalebar.
+        linewidth : float, default 1.8
+            Bar stroke width in points.
+        frame : bool, default True
+            Draw a framed background card behind the scalebar.
+        pad : float, default 0.05
+            Fractional axes padding separating the scalebar from the corner.
+
+        Returns
+        -------
+        Axes
+            This WCS axes handle for method chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from astropy.wcs import WCS
+        >>> import plotato as plt
+        >>> wcs = WCS(naxis=2)
+        >>> wcs.wcs.crpix = [32.0, 32.0]
+        >>> wcs.wcs.cdelt = [-0.01, 0.01]
+        >>> wcs.wcs.crval = [202.47, 47.20]
+        >>> wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        >>> yy, xx = np.mgrid[:64, :64]
+        >>> sky = np.exp(-((xx - 32.0) ** 2 + (yy - 32.0) ** 2) / 128.0)
+        >>> fig, ax = plt.subplots(projection=wcs, refwidth=3.6)
+        >>> ax.imshow(sky, origin="lower", cmap="Magma")
+        >>> ax.add_scalebar(length=0.20, label="12'")
+        >>> assert "<svg" in fig.to_svg()
+        """
         self._handle.set_wcs_scalebar(
             self._id,
             float(_to_deg(length)),  # type: ignore[arg-type]
@@ -4191,23 +4810,128 @@ class _AxesGeoBioMixin:
         return self
 
     def pixel_to_world(self, px: float, py: float) -> tuple[float, float] | None:
-        """Convert 0-indexed pixel `(px, py)` to sky `(ra_deg, dec_deg)` on a native WCS axes."""
+        """Convert 0-indexed pixel `(px, py)` to sky `(ra_deg, dec_deg)` on a native WCS axes.
+
+        Parameters
+        ----------
+        px : float
+            Zero-indexed horizontal image pixel coordinate.
+        py : float
+            Zero-indexed vertical image pixel coordinate.
+
+        Returns
+        -------
+        tuple of (float, float) or None
+            Sky coordinates ``(ra_deg, dec_deg)`` in degrees, or ``None`` if
+            the axes has no active WCS projection or the point is off-sky.
+
+        Examples
+        --------
+        >>> from astropy.wcs import WCS
+        >>> import plotato as plt
+        >>> wcs = WCS(naxis=2)
+        >>> wcs.wcs.crpix = [32.0, 32.0]
+        >>> wcs.wcs.cdelt = [-0.01, 0.01]
+        >>> wcs.wcs.crval = [202.47, 47.20]
+        >>> wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        >>> fig, ax = plt.subplots(projection=wcs, refwidth=3.4)
+        >>> ra, dec = ax.pixel_to_world(31.0, 31.0)
+        >>> assert abs(ra - 202.47) < 0.05 and abs(dec - 47.20) < 0.05
+        """
         return self._handle.wcs_pixel_to_world(self._id, float(px), float(py))
 
     def world_to_pixel(
         self, ra_deg: float, dec_deg: float
     ) -> tuple[float, float] | None:
-        """Convert sky `(ra_deg, dec_deg)` to 0-indexed pixel `(px, py)` on a native WCS axes."""
+        """Convert sky `(ra_deg, dec_deg)` to 0-indexed pixel `(px, py)` on a native WCS axes.
+
+        Parameters
+        ----------
+        ra_deg : float
+            Right ascension (or primary sky longitude) in degrees.
+        dec_deg : float
+            Declination (or primary sky latitude) in degrees.
+
+        Returns
+        -------
+        tuple of (float, float) or None
+            Zero-indexed image pixel coordinates ``(px, py)``, or ``None`` if
+            the axes has no active WCS projection or the coordinate fails to project.
+
+        Examples
+        --------
+        >>> from astropy.wcs import WCS
+        >>> import plotato as plt
+        >>> wcs = WCS(naxis=2)
+        >>> wcs.wcs.crpix = [32.0, 32.0]
+        >>> wcs.wcs.cdelt = [-0.01, 0.01]
+        >>> wcs.wcs.crval = [202.47, 47.20]
+        >>> wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        >>> fig, ax = plt.subplots(projection=wcs, refwidth=3.4)
+        >>> px, py = ax.world_to_pixel(202.47, 47.20)
+        >>> assert abs(px - 31.0) < 0.5 and abs(py - 31.0) < 0.5
+        """
         return self._handle.wcs_world_to_pixel(self._id, float(ra_deg), float(dec_deg))
 
     def stereonet(self, kind: str = "schmidt", **kwargs: Any) -> Axes:
-        """Configure this axes as a lower-hemisphere Wulff or Schmidt stereonet."""
+        """Configure this axes as a lower-hemisphere Wulff or Schmidt stereonet.
+
+        Parameters
+        ----------
+        kind : {'schmidt', 'wulff'}, default 'schmidt'
+            Hemispheric projection type: equal-area ``'schmidt'`` or conformal
+            equal-angle ``'wulff'``.
+        **kwargs : Any
+            Additional grid styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.stereonet_grid`.
+
+        Returns
+        -------
+        Axes
+            This axes configured as a lower-hemisphere stereonet.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.stereonet(kind="schmidt", grid_spacing_deg=15.0)
+        >>> ax.stereonet_planes([35.0, 140.0], [50.0, 32.0], color="#2563eb")
+        >>> ax.format(title="Lower-Hemisphere Schmidt Stereonet")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import stereonet as _stereonet
 
         return _stereonet.stereonet_grid(self, kind=kind, **kwargs)
 
     def stereonet_planes(self, strikes: Any, dips: Any = None, **kwargs: Any) -> Any:
-        """Plot planar features as lower-hemisphere stereonet great-circle traces."""
+        """Plot planar features as lower-hemisphere stereonet great-circle traces.
+
+        Parameters
+        ----------
+        strikes : float or array-like of float
+            Right-hand-rule strike azimuth(s) in degrees clockwise from north,
+            or an ``(N, 2)`` sequence of ``(strike, dip)`` pairs when ``dips``
+            is omitted.
+        dips : float, array-like of float, or None, optional
+            Plane dip angle(s) in degrees measured downward from horizontal
+            (``0`` to ``90``), matching ``strikes`` in length.
+        **kwargs : Any
+            Styling options forwarded to :func:`plotato.sci_proj.stereonet_planes`.
+
+        Returns
+        -------
+        Axes
+            This stereonet axes handle for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.stereonet(kind="schmidt")
+        >>> ax.stereonet_planes([25.0, 115.0, 240.0], [40.0, 65.0, 55.0], color="#0284c7", linewidth=1.6)
+        >>> ax.format(title="Fault Plane Traces")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import stereonet as _stereonet
 
         return _stereonet.stereonet_planes(self, strikes, dips, **kwargs)
@@ -4219,7 +4943,40 @@ class _AxesGeoBioMixin:
         from_planes: bool = False,
         **kwargs: Any,
     ) -> Any:
-        """Plot lower-hemisphere lineations or plane normal poles on a stereonet."""
+        """Plot lower-hemisphere lineations or plane normal poles on a stereonet.
+
+        Parameters
+        ----------
+        trends_or_strikes : float or array-like of float
+            Lineation trend azimuth(s) in degrees (or plane strike azimuth(s)
+            when ``from_planes=True``), or an ``(N, 2)`` pair sequence.
+        plunges_or_dips : float, array-like of float, or None, optional
+            Lineation plunge angle(s) in degrees (or plane dip angle(s) when
+            ``from_planes=True``), matching ``trends_or_strikes``.
+        from_planes : bool, default False
+            When ``True``, interpret inputs as ``(strike, dip)`` planes and
+            plot their lower-hemisphere normal poles.
+        **kwargs : Any
+            Marker and Kamb contour options forwarded to
+            :func:`plotato.sci_proj.stereonet_poles`.
+
+        Returns
+        -------
+        Axes or Mappable
+            This stereonet axes (or ``Mappable`` when contouring/color-mapping).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(7)
+        >>> strikes = rng.normal(125.0, 12.0, size=24) % 360.0
+        >>> dips = np.clip(rng.normal(48.0, 8.0, size=24), 5.0, 85.0)
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.stereonet("schmidt")
+        >>> ax.stereonet_poles(strikes, dips, from_planes=True, color="#dc2626")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import stereonet as _stereonet
 
         return _stereonet.stereonet_poles(
@@ -4233,7 +4990,34 @@ class _AxesGeoBioMixin:
     def stereonet_small_circle(
         self, trend: float, plunge: float, half_angle: float, **kwargs: Any
     ) -> Any:
-        """Plot a conical small circle around ``(trend, plunge)`` on a stereonet."""
+        """Plot a conical small circle around ``(trend, plunge)`` on a stereonet.
+
+        Parameters
+        ----------
+        trend : float
+            Cone axis azimuth trend in degrees clockwise from north.
+        plunge : float
+            Cone axis plunge angle in degrees below horizontal.
+        half_angle : float
+            Angular half-aperture radius of the cone in degrees.
+        **kwargs : Any
+            Line styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.stereonet_small_circle`.
+
+        Returns
+        -------
+        Axes
+            This stereonet axes handle for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.stereonet("wulff")
+        >>> ax.stereonet_small_circle(trend=60.0, plunge=35.0, half_angle=25.0, color="#7c3aed", linewidth=1.6)
+        >>> ax.format(title=r"Conical Small Circle ($\\alpha = 25^\\circ$)")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import stereonet as _stereonet
 
         return _stereonet.stereonet_small_circle(
@@ -4241,13 +5025,69 @@ class _AxesGeoBioMixin:
         )
 
     def ipf_triangle(self, orientations: Any = None, **kwargs: Any) -> Any:
-        """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle."""
+        """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle.
+
+        Parameters
+        ----------
+        orientations : array-like of float or None, optional
+            Optional crystallographic direction vectors of shape ``(N, 3)`` or
+            Euler angles folded into the cubic fundamental triangle; pass
+            ``None`` to render the reference IPF frame alone.
+        **kwargs : Any
+            Rendering and coloring options forwarded to
+            :func:`plotato.sci_proj.ipf_triangle`.
+
+        Returns
+        -------
+        Axes
+            This axes configured as a cubic IPF triangle.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(13)
+        >>> dirs = rng.normal(size=(40, 3))
+        >>> fig, ax = plt.subplots(refwidth=3.2)
+        >>> ax.ipf_triangle(dirs)
+        >>> ax.format(title="Cubic IPF Triangle")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import stereonet as _stereonet
 
         return _stereonet.ipf_triangle(self, orientations, **kwargs)
 
     def smith(self, admittance: bool = False, vswr: Any = None, **kwargs: Any) -> Axes:
-        """Configure this axes as a Smith chart and render its impedance grid."""
+        """Configure this axes as a Smith chart and render its impedance grid.
+
+        Parameters
+        ----------
+        admittance : bool, default False
+            When ``True``, overlay rotated constant-conductance and
+            constant-susceptance admittance circles.
+        vswr : float, sequence of float, or None, optional
+            Optional constant-VSWR circle value(s) (for example ``[1.5, 2.0, 3.0]``)
+            drawn concentrically around the matched center.
+        **kwargs : Any
+            Grid styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.smith_grid`.
+
+        Returns
+        -------
+        Axes
+            This axes configured as a Smith chart.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> f = np.linspace(1.0, 5.0, 40)
+        >>> z = 50.0 * (0.8 + 0.4 * f + 1j * (0.9 * f - 1.8 / f))
+        >>> fig, ax = plt.subplots(refwidth=3.5)
+        >>> ax.smith(admittance=True, vswr=[2.0, 3.0])
+        >>> _ = ax.smith_impedance(z, z0=50.0, color="#2563eb")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import smith as _smith
 
         return _smith.smith_grid(self, admittance=admittance, vswr=vswr, **kwargs)
@@ -4259,13 +5099,73 @@ class _AxesGeoBioMixin:
         freqs: Any = None,
         **kwargs: Any,
     ) -> np.ndarray:
-        """Plot a complex impedance sweep ``z`` normalized by ``z0`` on a Smith chart."""
+        """Plot a complex impedance sweep ``z`` normalized by ``z0`` on a Smith chart.
+
+        Parameters
+        ----------
+        z : array-like of complex
+            1D complex load impedance values ``R + jX`` in Ohms (or normalized
+            impedances when ``z0=1.0``).
+        z0 : float, default 50.0
+            Characteristic reference impedance in Ohms used to compute
+            reflection coefficients ``Gamma = (z - z0) / (z + z0)``.
+        freqs : array-like of float or None, optional
+            Optional frequency array matching ``z`` used to annotate frequency
+            markers along the locus.
+        **kwargs : Any
+            Curve styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.smith_impedance`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Complex reflection coefficient array ``Gamma`` matching ``z``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> freqs = np.linspace(1.0, 6.0, 45)
+        >>> z = 50.0 * (0.6 + 0.25 * freqs + 1j * (0.5 * freqs - 1.2 / freqs))
+        >>> fig, ax = plt.subplots(refwidth=3.5)
+        >>> ax.smith(vswr=[2.0])
+        >>> gamma = ax.smith_impedance(z, z0=50.0, freqs=freqs, color="#e11d48")
+        >>> assert gamma.shape == freqs.shape and "<svg" in fig.to_svg()
+        """
         from .sci_proj import smith as _smith
 
         return _smith.smith_impedance(self, z, z0=z0, freqs=freqs, **kwargs)
 
     def skewt(self, p_min: float = 100.0, p_max: float = 1050.0, **kwargs: Any) -> Axes:
-        """Configure this axes as a Skew-T log-P atmospheric thermodynamic diagram."""
+        """Configure this axes as a Skew-T log-P atmospheric thermodynamic diagram.
+
+        Parameters
+        ----------
+        p_min : float, default 100.0
+            Upper pressure limit at the top of the diagram in hPa (mb).
+        p_max : float, default 1050.0
+            Surface pressure limit at the bottom of the diagram in hPa (mb).
+        **kwargs : Any
+            Thermodynamic background grid options forwarded to
+            :func:`plotato.sci_proj.skewt_grid`.
+
+        Returns
+        -------
+        Axes
+            This axes configured with Skew-T log-P background adiabats and isotherms.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> p = np.array([1000.0, 850.0, 700.0, 500.0, 300.0, 200.0])
+        >>> t = np.array([26.0, 16.0, 5.0, -14.0, -40.0, -56.0])
+        >>> td = np.array([21.0, 12.0, -1.0, -24.0, -52.0, -68.0])
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> ax.skewt(p_min=150.0, p_max=1050.0)
+        >>> _ = ax.skewt_sounding(p, t, dewpoint=td, parcel=True)
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import skewt as _skewt
 
         return _skewt.skewt_grid(self, p_min=p_min, p_max=p_max, **kwargs)
@@ -4279,7 +5179,44 @@ class _AxesGeoBioMixin:
         shade_cape: bool = False,
         **kwargs: Any,
     ) -> Any:
-        """Plot an atmospheric sounding profile on a Skew-T log-P diagram."""
+        """Plot an atmospheric sounding profile on a Skew-T log-P diagram.
+
+        Parameters
+        ----------
+        pressure : array-like of float
+            Vertical pressure levels in hPa (mb), typically ordered from surface
+            to upper troposphere.
+        temperature : array-like of float
+            Environmental air temperature profile in degrees Celsius matching
+            ``pressure``.
+        dewpoint : array-like of float or None, optional
+            Optional dewpoint temperature profile in degrees Celsius matching
+            ``pressure``.
+        parcel : bool, default False
+            When ``True``, compute and draw the lifted surface parcel trajectory.
+        shade_cape : bool, default False
+            When ``True``, shade positive (CAPE) and negative (CIN) buoyancy areas.
+        **kwargs : Any
+            Styling and wind-barb keyword arguments forwarded to
+            :func:`plotato.sci_proj.skewt_sounding`.
+
+        Returns
+        -------
+        SkewTSoundingSummary
+            Summary dictionary with thermodynamic indices (LCL, LFC, EL, CAPE, CIN).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> p = np.array([1000.0, 925.0, 850.0, 700.0, 500.0, 300.0, 200.0])
+        >>> temp = np.array([28.0, 22.0, 16.5, 5.5, -13.0, -39.0, -55.0])
+        >>> dewp = np.array([22.0, 17.0, 12.0, 0.0, -23.0, -50.0, -66.0])
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> ax.skewt()
+        >>> summary = ax.skewt_sounding(p, temp, dewpoint=dewp, parcel=True, shade_cape=True)
+        >>> assert isinstance(summary, dict) and "<svg" in fig.to_svg()
+        """
         from .sci_proj import skewt as _skewt
 
         return _skewt.skewt_sounding(
@@ -4293,19 +5230,94 @@ class _AxesGeoBioMixin:
         )
 
     def poincare(self, distance_rings: Any = None, **kwargs: Any) -> Axes:
-        """Configure this axes as a Poincare disk and draw its hyperbolic grid."""
+        """Configure this axes as a Poincare disk and draw its hyperbolic grid.
+
+        Parameters
+        ----------
+        distance_rings : sequence of float or None, optional
+            Hyperbolic geodesic radii (in hyperbolic distance units) at which
+            to draw concentric reference rings inside the unit Poincare disk.
+        **kwargs : Any
+            Unit-circle and tiling options forwarded to
+            :func:`plotato.sci_proj.poincare_grid`.
+
+        Returns
+        -------
+        Axes
+            This axes configured as a Poincare hyperbolic disk.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.poincare(distance_rings=[1.0, 2.0, 3.0])
+        >>> pts = [(0.0, 0.0), (0.45, 0.25), (-0.42, 0.35)]
+        >>> ax.poincare_geodesics([(pts[0], pts[1]), (pts[1], pts[2])])
+        >>> ax.poincare_nodes(pts, labels=["Root", "A", "B"])
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import poincare as _poincare
 
         return _poincare.poincare_grid(self, distance_rings=distance_rings, **kwargs)
 
     def poincare_geodesics(self, edges: Any, **kwargs: Any) -> Axes:
-        """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk."""
+        """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk.
+
+        Parameters
+        ----------
+        edges : sequence of tuple
+            Sequence of endpoint pairs ``((x0, y0), (x1, y1))`` or complex-number
+            pairs strictly inside the open unit disk ``|z| < 1``.
+        **kwargs : Any
+            Curve styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.poincare_geodesics`.
+
+        Returns
+        -------
+        Axes
+            This Poincare disk axes handle for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.poincare(distance_rings=[1.0, 2.0])
+        >>> edges = [((0.0, 0.0), (0.5, 0.2)), ((0.5, 0.2), (-0.3, 0.6)), ((-0.3, 0.6), (-0.5, -0.3))]
+        >>> ax.poincare_geodesics(edges, color="#0ea5e9", linewidth=1.6)
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import poincare as _poincare
 
         return _poincare.poincare_geodesics(self, edges, **kwargs)
 
     def poincare_nodes(self, points: Any, labels: Any = None, **kwargs: Any) -> Axes:
-        """Plot hyperbolic nodes and optional annotations in the Poincare disk."""
+        """Plot hyperbolic nodes and optional annotations in the Poincare disk.
+
+        Parameters
+        ----------
+        points : array-like of float or complex
+            Sequence of 2D ``(x, y)`` coordinates or complex numbers strictly
+            inside the open unit disk ``|z| < 1``.
+        labels : sequence of str or None, optional
+            Optional node text labels matching ``points`` in length.
+        **kwargs : Any
+            Marker and label styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.poincare_nodes`.
+
+        Returns
+        -------
+        Axes
+            This Poincare disk axes handle for chaining.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.poincare(distance_rings=[1.0, 2.0])
+        >>> nodes = [(0.0, 0.0), (0.45, 0.15), (-0.38, 0.42), (0.12, -0.55)]
+        >>> ax.poincare_nodes(nodes, labels=["O", "u", "v", "w"], color="#e11d48")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import poincare as _poincare
 
         return _poincare.poincare_nodes(self, points, labels=labels, **kwargs)
@@ -4317,7 +5329,36 @@ class _AxesGeoBioMixin:
         elev: float = 22.0,
         **kwargs: Any,
     ) -> Axes:
-        """Configure this axes as a 4-component quaternary tetrahedral diagram."""
+        """Configure this axes as a 4-component quaternary tetrahedral diagram.
+
+        Parameters
+        ----------
+        labels : sequence of 4 str or None, default ("A", "B", "C", "D")
+            Vertex names for the four simplex end-members ``(A, B, C, D)``.
+        azim : float, default 35.0
+            Camera azimuth viewing angle in degrees.
+        elev : float, default 22.0
+            Camera elevation viewing angle in degrees.
+        **kwargs : Any
+            Wireframe and face styling keyword arguments forwarded to
+            :func:`plotato.sci_proj.quaternary_frame`.
+
+        Returns
+        -------
+        Axes
+            This axes configured as a projected 3D quaternary tetrahedron.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(5)
+        >>> comp = rng.dirichlet([2.0, 2.0, 2.0, 2.0], size=20)
+        >>> fig, ax = plt.subplots(refwidth=3.6)
+        >>> ax.quaternary(labels=("Fe", "Cr", "Ni", "Mn"), azim=38.0, elev=24.0)
+        >>> ax.quaternary_scatter(comp[:, 0], comp[:, 1], comp[:, 2], comp[:, 3], color="#2563eb")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import quaternary as _quaternary
 
         return _quaternary.quaternary_frame(
@@ -4325,13 +5366,77 @@ class _AxesGeoBioMixin:
         )
 
     def quaternary_scatter(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
-        """Plot 4-component quaternary compositions as depth-sorted scatter points."""
+        """Plot 4-component quaternary compositions as depth-sorted scatter points.
+
+        Parameters
+        ----------
+        a : array-like of float
+            Composition weights or fractions for vertex A (auto-normalized with
+            ``b``, ``c``, and ``d`` to sum to 1).
+        b : array-like of float
+            Composition weights or fractions for vertex B matching ``a``.
+        c : array-like of float
+            Composition weights or fractions for vertex C matching ``a``.
+        d : array-like of float
+            Composition weights or fractions for vertex D matching ``a``.
+        **kwargs : Any
+            Scatter styling options forwarded to
+            :func:`plotato.sci_proj.quaternary_scatter`.
+
+        Returns
+        -------
+        Mappable or Axes
+            Color-mapped ``Mappable`` when ``c``/color values are supplied, or
+            this quaternary ``Axes`` instance otherwise.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> rng = np.random.default_rng(19)
+        >>> comp = rng.dirichlet([1.5, 2.0, 1.8, 1.2], size=24)
+        >>> fig, ax = plt.subplots(refwidth=3.6)
+        >>> ax.quaternary(labels=("A", "B", "C", "D"))
+        >>> ax.quaternary_scatter(comp[:, 0], comp[:, 1], comp[:, 2], comp[:, 3], color="#0284c7")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import quaternary as _quaternary
 
         return _quaternary.quaternary_scatter(self, a, b, c, d, **kwargs)
 
     def quaternary_line(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
-        """Plot a 4-component quaternary composition path inside the tetrahedron."""
+        """Plot a 4-component quaternary composition path inside the tetrahedron.
+
+        Parameters
+        ----------
+        a : array-like of float
+            Ordered composition trajectory values for vertex A (normalized with
+            ``b``, ``c``, and ``d``).
+        b : array-like of float
+            Ordered composition trajectory values for vertex B matching ``a``.
+        c : array-like of float
+            Ordered composition trajectory values for vertex C matching ``a``.
+        d : array-like of float
+            Ordered composition trajectory values for vertex D matching ``a``.
+        **kwargs : Any
+            Line styling options forwarded to
+            :func:`plotato.sci_proj.quaternary_line`.
+
+        Returns
+        -------
+        Axes
+            This quaternary axes handle for chaining.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> t = np.linspace(0.0, 1.0, 30)
+        >>> fig, ax = plt.subplots(refwidth=3.6)
+        >>> ax.quaternary(labels=("A", "B", "C", "D"))
+        >>> ax.quaternary_line(0.6 * (1.0 - t) + 0.1, 0.2 + 0.3 * t, 0.1 + 0.4 * t, 0.1 + 0.2 * t, color="#dc2626")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .sci_proj import quaternary as _quaternary
 
         return _quaternary.quaternary_line(self, a, b, c, d, **kwargs)
@@ -4363,6 +5468,69 @@ class _AxesGeoBioMixin:
         Subdivides only this axes' local ``[0..1, 0..1]`` slot into isolated
         broken-axis child sub-axes without disturbing the parent figure handle,
         sibling axes, parent grid ratios, or existing guide queues.
+
+        Parameters
+        ----------
+        xlims : sequence of (lo, hi) tuples, ndarray, or None, optional
+            Disjoint horizontal data intervals ``[(x0_lo, x0_hi), (x1_lo, x1_hi), ...]``
+            defining horizontal axis breaks.
+        ylims : sequence of (lo, hi) tuples, ndarray, or None, optional
+            Disjoint vertical data intervals ``[(y0_lo, y0_hi), (y1_lo, y1_hi), ...]``
+            defining vertical axis breaks.
+        wspace : float or str, default 0.05
+            Horizontal gap between adjacent broken-axis child columns.
+        hspace : float or str, default 0.05
+            Vertical gap between adjacent broken-axis child rows.
+        d : float or None, default 0.015
+            Diagonal break-slash mark size as a fraction of child axes size
+            (pass ``0`` or ``None`` to suppress slashes).
+        diag_size : float or None, optional
+            Alias overriding ``d`` for diagonal break-slash size.
+        tilt : float or None, optional
+            Angle in degrees for the diagonal break-slash marks.
+        width_ratios : sequence of float or None, optional
+            Explicit relative column widths overriding span-proportional widths.
+        height_ratios : sequence of float or None, optional
+            Explicit relative row heights overriding span-proportional heights.
+        despine : bool or None, optional
+            Hide outer top/right spines on the assembled broken-axis frame.
+        xlabel : str or None, optional
+            Shared horizontal axis label centered beneath all child columns.
+        ylabel : str or None, optional
+            Shared vertical axis label centered beside all child rows.
+        title : str or None, optional
+            Optional title centered above the broken-axis grid.
+        grid : bool or None, optional
+            Enable or disable background gridlines on all child sub-axes.
+        xscale : str, Scale, or None, optional
+            Axis scale specification (such as ``"linear"`` or ``"log"``) applied
+            across horizontal child sub-axes.
+        yscale : str, Scale, or None, optional
+            Axis scale specification (such as ``"linear"`` or ``"log"``) applied
+            across vertical child sub-axes.
+        apply_ratios : bool, default True
+            When ``True``, size child sub-axes proportionally to each interval's
+            data span unless explicit ratios are provided.
+        **format_kw : Any
+            Additional ``ax.format(...)`` keyword arguments forwarded to the
+            broken-axis container.
+
+        Returns
+        -------
+        BrokenAxes
+            Embedded ``BrokenAxes`` controller mirroring plotting calls across
+            all broken sub-axes.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> x = np.concatenate([np.linspace(0.0, 5.0, 20), np.linspace(95.0, 100.0, 20)])
+        >>> y = np.sin(x) + 0.02 * x
+        >>> fig, ax = plt.subplots(refwidth=4.0)
+        >>> bax = ax.broken_axis(xlims=[(0.0, 5.5), (94.5, 100.0)], xlabel="Time ($t$)", ylabel="Signal ($y$)")
+        >>> bax.plot(x, y, color="#2563eb")
+        >>> assert "<svg" in fig.to_svg()
         """
         from .sci_proj import broken_axis as _broken_axis
 
@@ -4391,25 +5559,135 @@ class _AxesGeoBioMixin:
     broken_axes = broken_axis
 
     def energy_diagram(self, states_or_pathways: Any, **kwargs: Any) -> Axes:
-        """Draw a reaction coordinate energy-level diagram."""
+        """Draw a reaction coordinate energy-level diagram.
+
+        Parameters
+        ----------
+        states_or_pathways : sequence of EnergyState, EnergyPathway, tuple, or Mapping
+            Reaction intermediates and transition states specified as
+            ``EnergyState`` / ``EnergyPathway`` objects, ``(label, energy)``
+            tuples, or dictionaries describing one or more pathways.
+        **kwargs : Any
+            Connector, bracket, and styling keyword arguments forwarded to
+            :func:`plotato.chem.energy_diagram`.
+
+        Returns
+        -------
+        Axes
+            This axes handle with rendered energy levels and connectors.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> states = [("Reactants", 0.0), ("TS1", 18.5), ("Intermediate", 6.2), ("Products", -9.4)]
+        >>> fig, ax = plt.subplots(refwidth=4.0)
+        >>> ax.energy_diagram(states, ylabel=r"Free Energy ($\\Delta G$, kcal/mol)")
+        >>> ax.format(title="Reaction Coordinate Diagram")
+        >>> assert "<svg" in fig.to_svg()
+        """
         from .chem import energy as _energy
 
         return _energy.energy_diagram(self, states_or_pathways, **kwargs)
 
     def spectrum(self, x: Any, y: Any, kind: str = "nmr", **kwargs: Any) -> Any:
-        """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic)."""
+        """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic).
+
+        Parameters
+        ----------
+        x : array-like of float
+            Spectral abscissa array (chemical shift in ppm, wavenumber in
+            cm^-1, m/z, or wavelength in nm depending on ``kind``).
+        y : array-like of float
+            Measured spectral intensity or transmittance array matching ``x``.
+        kind : {'nmr', 'ir', 'ms', 'uvvis', 'raman', 'xrd', 'generic'}, default 'nmr'
+            Spectroscopy modality selecting default axis orientation, labels,
+            and specialized peak/band annotations.
+        **kwargs : Any
+            Modality-specific plotting keyword arguments forwarded to
+            :func:`plotato.chem.spectrum`.
+
+        Returns
+        -------
+        dict
+            Modality-specific spectrum result dictionary containing axis metadata
+            and detected/annotated features.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> ppm = np.linspace(0.5, 9.5, 400)
+        >>> intensity = np.exp(-((ppm - 7.26) / 0.08) ** 2) + 0.7 * np.exp(-((ppm - 2.15) / 0.10) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.2)
+        >>> res = ax.spectrum(ppm, intensity, kind="nmr")
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import spectroscopy as _spectroscopy
 
         return _spectroscopy.spectrum(self, x, y, kind=kind, **kwargs)
 
     def nmr_spectrum(self, ppm: Any, intensity: Any, **kwargs: Any) -> Any:
-        """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals."""
+        """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals.
+
+        Parameters
+        ----------
+        ppm : array-like of float
+            1D chemical shift axis in parts per million (displayed inverted from
+            high to low ppm by convention).
+        intensity : array-like of float
+            1D NMR resonance intensity values matching ``ppm``.
+        **kwargs : Any
+            Peak picking, multiplet, and integral options forwarded to
+            :func:`plotato.chem.nmr_spectrum`.
+
+        Returns
+        -------
+        NmrSpectrumResult
+            Result dictionary summarizing detected peaks and rendered annotations.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> ppm = np.linspace(0.5, 8.5, 500)
+        >>> spec = 1.0 * np.exp(-((ppm - 7.26) / 0.06) ** 2) + 0.6 * np.exp(-((ppm - 3.72) / 0.08) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.2)
+        >>> res = ax.nmr_spectrum(ppm, spec, peaks=True)
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import spectroscopy as _spectroscopy
 
         return _spectroscopy.nmr_spectrum(self, ppm, intensity, **kwargs)
 
     def ir_spectrum(self, wavenumber: Any, signal: Any, **kwargs: Any) -> Any:
-        """Plot an IR spectrum with diagnostic functional-group bands."""
+        """Plot an IR spectrum with diagnostic functional-group bands.
+
+        Parameters
+        ----------
+        wavenumber : array-like of float
+            1D infrared wavenumber axis in cm^-1 (displayed inverted from
+            4000 to 400 cm^-1 by convention).
+        signal : array-like of float
+            1D percent transmittance or absorbance values matching ``wavenumber``.
+        **kwargs : Any
+            Functional-group band shading and split-scale options forwarded to
+            :func:`plotato.chem.ir_spectrum`.
+
+        Returns
+        -------
+        IrSpectrumResult
+            Result dictionary with peak positions and band annotations.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> wn = np.linspace(400.0, 4000.0, 500)
+        >>> trans = 95.0 - 55.0 * np.exp(-((wn - 1715.0) / 35.0) ** 2) - 40.0 * np.exp(-((wn - 3350.0) / 140.0) ** 2)
+        >>> fig, ax = plt.subplots(refwidth=4.2)
+        >>> res = ax.ir_spectrum(wn, trans)
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import spectroscopy as _spectroscopy
 
         return _spectroscopy.ir_spectrum(self, wavenumber, signal, **kwargs)
@@ -4422,25 +5700,142 @@ class _AxesGeoBioMixin:
         int_bot: Any,
         **kwargs: Any,
     ) -> Any:
-        """Plot a head-to-tail mass spectrum mirror comparison with cosine similarity."""
+        """Plot a head-to-tail mass spectrum mirror comparison with cosine similarity.
+
+        Parameters
+        ----------
+        mz_top : array-like of float
+            Mass-to-charge ``m/z`` values for the query (upper) spectrum.
+        int_top : array-like of float
+            Peak intensities for the query (upper) spectrum matching ``mz_top``.
+        mz_bot : array-like of float
+            Mass-to-charge ``m/z`` values for the reference (lower) spectrum.
+        int_bot : array-like of float
+            Peak intensities for the reference (lower) spectrum matching ``mz_bot``.
+        **kwargs : Any
+            Matching tolerance, neutral-loss annotation, and styling keyword
+            arguments forwarded to :func:`plotato.chem.ms_mirror`.
+
+        Returns
+        -------
+        MsMirrorResult
+            Result dictionary containing cosine similarity and matched peak pairs.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> mz_q = np.array([77.0, 105.0, 122.0, 150.0, 195.0])
+        >>> int_q = np.array([25.0, 100.0, 48.0, 32.0, 65.0])
+        >>> mz_r = np.array([77.0, 105.0, 122.0, 162.0, 195.0])
+        >>> int_r = np.array([28.0, 96.0, 52.0, 18.0, 61.0])
+        >>> fig, ax = plt.subplots(refwidth=4.2)
+        >>> res = ax.ms_mirror(mz_q, int_q, mz_r, int_r)
+        >>> assert res["cosine_similarity"] > 0.8 and "<svg" in fig.to_svg()
+        """
         from .chem import spectroscopy as _spectroscopy
 
         return _spectroscopy.ms_mirror(self, mz_top, int_top, mz_bot, int_bot, **kwargs)
 
     def cyclic_voltammetry(self, potential: Any, current: Any, **kwargs: Any) -> Any:
-        """Plot a cyclic voltammogram with sweep arrows and peak annotations."""
+        """Plot a cyclic voltammogram with sweep arrows and peak annotations.
+
+        Parameters
+        ----------
+        potential : array-like of float
+            Applied electrode potential sequence ``E`` (in Volts) tracing the
+            forward and reverse voltammetric sweep.
+        current : array-like of float
+            Measured Faradaic/capacitive current sequence ``I`` (in mA or uA)
+            matching ``potential``.
+        **kwargs : Any
+            Convention (IUPAC/US), peak detection, and sweep-arrow options
+            forwarded to :func:`plotato.chem.cyclic_voltammetry`.
+
+        Returns
+        -------
+        CyclicVoltammetryResult
+            Result dictionary with anodic/cathodic peak potentials and currents.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> s = np.linspace(0.0, 2.0 * np.pi, 180)
+        >>> pot = 0.25 + 0.55 * np.sin(s)
+        >>> cur = 0.8 * np.exp(-((pot - 0.32) / 0.10) ** 2) * (np.cos(s) >= 0) - 0.75 * np.exp(-((pot - 0.22) / 0.10) ** 2) * (np.cos(s) < 0)
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> res = ax.cyclic_voltammetry(pot, cur, convention="iupac")
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import electrochem as _electrochem
 
         return _electrochem.cyclic_voltammetry(self, potential, current, **kwargs)
 
     def nyquist(self, z_real: Any, z_imag: Any = None, **kwargs: Any) -> Any:
-        """Plot an electrochemical impedance spectroscopy (EIS) Nyquist plot."""
+        """Plot an electrochemical impedance spectroscopy (EIS) Nyquist plot.
+
+        Parameters
+        ----------
+        z_real : array-like of float or complex
+            Real impedance component ``Z'`` in Ohms, or a 1D complex impedance
+            array ``Z = Z' + j Z''`` when ``z_imag`` is omitted.
+        z_imag : array-like of float or None, optional
+            Imaginary impedance component ``Z''`` in Ohms (plotted as ``-Z''``
+            on the vertical axis by EIS convention) matching ``z_real``.
+        **kwargs : Any
+            Randles fit, frequency callouts, and styling options forwarded to
+            :func:`plotato.chem.nyquist`.
+
+        Returns
+        -------
+        NyquistResult
+            Result dictionary with fitted circuit parameters and frequency callouts.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> freqs = np.logspace(4, -1, 60)
+        >>> omega = 2.0 * np.pi * freqs
+        >>> z = 12.0 + 85.0 / (1.0 + 1j * omega * 85.0 * 2.5e-5)
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> res = ax.nyquist(z.real, z.imag, freqs=freqs)
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import electrochem as _electrochem
 
         return _electrochem.nyquist(self, z_real, z_imag=z_imag, **kwargs)
 
     def arrhenius(self, temp_k: Any, rate_k: Any, **kwargs: Any) -> Any:
-        """Plot an Arrhenius or Eyring kinetics fit with activation-energy badge."""
+        """Plot an Arrhenius or Eyring kinetics fit with activation-energy badge.
+
+        Parameters
+        ----------
+        temp_k : array-like of float
+            Absolute reaction temperatures ``T`` in Kelvin (strictly positive).
+        rate_k : array-like of float
+            Measured positive rate constants ``k(T)`` matching ``temp_k``.
+        **kwargs : Any
+            Fit mode (``"arrhenius"`` or ``"eyring"``), units, and styling
+            options forwarded to :func:`plotato.chem.arrhenius`.
+
+        Returns
+        -------
+        ArrheniusResult
+            Result dictionary containing activation energy ``Ea``, pre-exponential
+            factor ``A``, and regression R^2.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import plotato as plt
+        >>> temps = np.array([290.0, 305.0, 320.0, 335.0, 350.0, 365.0])
+        >>> rates = 1.4e9 * np.exp(-52000.0 / (8.314462618 * temps))
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> res = ax.arrhenius(temps, rates, mode="arrhenius")
+        >>> assert res["r_squared"] > 0.99 and "<svg" in fig.to_svg()
+        """
         from .chem import electrochem as _electrochem
 
         return _electrochem.arrhenius(self, temp_k, rate_k, **kwargs)
@@ -4448,13 +5843,70 @@ class _AxesGeoBioMixin:
     def tie_line(
         self, p1: Any, p2: Any, x0: Any = None, **kwargs: Any
     ) -> dict[str, Any]:
-        """Draw a binary or ternary phase-diagram tie line with lever-rule fractions."""
+        """Draw a binary or ternary phase-diagram tie line with lever-rule fractions.
+
+        Parameters
+        ----------
+        p1 : tuple of 2 or 3 floats
+            Coexisting phase-1 endpoint coordinates ``(x1, y1)`` on a binary
+            diagram or barycentric ``(t1, l1, r1)`` on a ternary simplex.
+        p2 : tuple of 2 or 3 floats
+            Coexisting phase-2 endpoint coordinates matching the dimensionality
+            of ``p1``.
+        x0 : float, tuple of floats, or None, optional
+            Optional bulk composition point lying along the tie line used to
+            compute and annotate lever-rule phase fractions.
+        **kwargs : Any
+            Line, endpoint-marker, and label styling options forwarded to
+            :func:`plotato.chem.tie_line`.
+
+        Returns
+        -------
+        dict
+            Dictionary containing endpoints and computed lever-rule fractions.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.8)
+        >>> ax.plot([0.1, 0.25, 0.5, 0.75, 0.9], [310.0, 390.0, 440.0, 385.0, 305.0], color="#475569")
+        >>> res = ax.tie_line((0.20, 365.0), (0.80, 365.0), x0=(0.44, 365.0))
+        >>> ax.format(xlabel="Mole fraction ($x_B$)", ylabel="Temperature ($T$, K)")
+        >>> assert isinstance(res, dict) and "<svg" in fig.to_svg()
+        """
         from .chem import phase_mol as _phase_mol
 
         return _phase_mol.tie_line(self, p1, p2, x0=x0, **kwargs)
 
     def molecule2d(self, atoms_or_preset: Any, bonds: Any = None, **kwargs: Any) -> Any:
-        """Render a 2D skeletal chemical structure on this axes or as an inset."""
+        """Render a 2D skeletal chemical structure on this axes or as an inset.
+
+        Parameters
+        ----------
+        atoms_or_preset : str or sequence of tuple or Mapping
+            Built-in preset molecule name (for example ``"benzene"``,
+            ``"caffeine"``, ``"aspirin"``) or explicit atom coordinate records.
+        bonds : sequence of tuple or None, optional
+            Optional bond connectivity records ``(i, j, order)`` when supplying
+            explicit atom coordinates instead of a preset name.
+        **kwargs : Any
+            Inset placement, scaling, and styling options forwarded to
+            :func:`plotato.chem.molecule2d`.
+
+        Returns
+        -------
+        Axes
+            Axes handle hosting the rendered 2D molecular structure.
+
+        Examples
+        --------
+        >>> import plotato as plt
+        >>> fig, ax = plt.subplots(refwidth=3.4)
+        >>> ax.molecule2d("caffeine")
+        >>> ax.format(title="Caffeine 2D Skeletal Structure")
+        >>> svg = fig.to_svg()
+        >>> assert "<svg" in svg
+        """
         from .chem import phase_mol as _phase_mol
 
         return _phase_mol.molecule2d(self, atoms_or_preset, bonds=bonds, **kwargs)

@@ -3,6 +3,16 @@
 Re-exports broken-axis layouts, Wulff/Schmidt stereonets and cubic IPF
 triangles, Smith impedance charts, Skew-T log-P diagrams, Poincare hyperbolic
 disks, and 4-component quaternary tetrahedral diagrams.
+
+Examples
+--------
+>>> import plotato as plt
+>>> from plotato import sci_proj
+>>> fig, ax = plt.subplots(refwidth=3.5)
+>>> sci_proj.stereonet_grid(ax, kind="schmidt", grid_spacing_deg=15.0)
+>>> sci_proj.stereonet_planes(ax, [35.0, 145.0], [50.0, 38.0], color="#2563eb")
+>>> ax.format(title="Schmidt Equal-Area Stereonet")
+>>> assert "<svg" in fig.to_svg()
 """
 
 from __future__ import annotations

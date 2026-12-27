@@ -946,6 +946,15 @@ def transform_vectors(
     -------
     tuple[np.ndarray, np.ndarray]
         Transformed ``(u_proj, v_proj)`` arrays matching the broadcasted input shape.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import plotato as plt
+    >>> lon = np.linspace(-120.0, 120.0, 9)
+    >>> lat = np.linspace(-45.0, 45.0, 9)
+    >>> u_proj, v_proj = plt.transform_vectors("robin", lon, lat, np.full_like(lon, 10.0), np.full_like(lat, 2.5))
+    >>> assert u_proj.shape == lon.shape and v_proj.shape == lat.shape
     """
     import numpy as np
 

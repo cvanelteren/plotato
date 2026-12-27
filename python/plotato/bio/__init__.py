@@ -5,6 +5,19 @@ Re-exports statistical significance brackets, Kaplan-Meier survival curves,
 plots, gene tracks, sequence logos, hierarchical clustermaps, phylogenetic
 trees, clinical waterfall/swimmer/OncoPrint plots, Ramachandran plots, Circos
 ideograms, and flow cytometry gating plots.
+
+Examples
+--------
+>>> import numpy as np
+>>> import plotato as plt
+>>> from plotato import bio
+>>> rng = np.random.default_rng(7)
+>>> times = rng.exponential(scale=18.0, size=36)
+>>> events = rng.random(36) > 0.25
+>>> fig, ax = plt.subplots(refwidth=4.0)
+>>> bio.kaplan_meier(ax, times, events, label="Treated", colors="#2563eb")
+>>> ax.format(xlabel="Follow-up time ($t$, months)", ylabel="Survival probability ($S(t)$)")
+>>> assert "<svg" in fig.to_svg()
 """
 
 from __future__ import annotations

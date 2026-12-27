@@ -3,6 +3,16 @@
 Re-exports reaction coordinate energy diagrams, chemical formula formatting,
 NMR/IR/MS spectroscopy plots, cyclic voltammetry, Nyquist/Bode impedance,
 Arrhenius kinetics, lever-rule tie lines, and 2D skeletal molecular structures.
+
+Examples
+--------
+>>> import plotato as plt
+>>> from plotato import chem
+>>> states = [("SM", 0.0), ("TS1", 19.2), ("INT", 7.4), ("Product", -8.5)]
+>>> fig, ax = plt.subplots(refwidth=4.0)
+>>> chem.energy_diagram(ax, states, ylabel=r"Free energy ($\\Delta G$, kcal/mol)")
+>>> ax.format(title="Catalytic Reaction Coordinate")
+>>> assert "<svg" in fig.to_svg()
 """
 
 from __future__ import annotations

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .c_examples import build_c_abi_example
 from .config import (
     COMMON_PARAM_DOCS,
     ICON_MAP,
@@ -693,6 +694,13 @@ def build_entry(
             **rich_resolved["param_types"],
             **rich_primary["param_types"],
         }
+        if inspect.isclass(obj):
+            for attr_item in rich_primary["attributes"] or rich_resolved["attributes"]:
+                aname = attr_item.get("name", "")
+                if aname and aname not in doc_params and attr_item.get("desc"):
+                    doc_params[aname] = attr_item["desc"]
+                if aname and aname not in doc_param_types and attr_item.get("type"):
+                    doc_param_types[aname] = attr_item["type"]
         curated_param_docs = curated.get("param_docs")
         if isinstance(curated_param_docs, dict):
             doc_params = {**doc_params, **curated_param_docs}
@@ -1389,6 +1397,7 @@ def extract_c_abi() -> list[dict[str, Any]]:
                 raw_returns=parsed["returns"] or ret,
                 raw_notes=parsed["notes"],
                 raw_see_also=parsed["see_also"],
+                raw_example=build_c_abi_example(name, ret, params),
             )
         )
     return entries
