@@ -539,6 +539,9 @@ pub(super) fn render_contour(
             }
         };
 
+        let mut poly_buf = [(0.0_f64, 0.0_f64); 8];
+        let mut mapped_buf = [(0.0_f64, 0.0_f64); 8];
+
         for r in 0..(nrows - 1) {
             for c in 0..(ncols - 1) {
                 let (p0, v0) = get_pt(r, c);
@@ -580,23 +583,31 @@ pub(super) fn render_contour(
                         } else if tmax < blo || tmin > bhi {
                             continue;
                         }
-                        let poly = clip_tri_to_band(tri, blo, bhi);
-                        if poly.len() < 3 {
+                        let n_poly = plotato_core::render_math::clip_tri_to_band_stack(
+                            tri,
+                            blo,
+                            bhi,
+                            &mut poly_buf,
+                        );
+                        if n_poly < 3 {
                             continue;
                         }
-                        let mut mapped = Vec::with_capacity(poly.len());
                         let mut all_ok = true;
-                        for &(px, py) in &poly {
+                        for (dst, &(px, py)) in mapped_buf[..n_poly]
+                            .iter_mut()
+                            .zip(poly_buf[..n_poly].iter())
+                        {
                             if let Some(mp) = mapper.map_point(px, py) {
-                                mapped.push(mp);
+                                *dst = mp;
                             } else {
                                 all_ok = false;
                                 break;
                             }
                         }
-                        if !all_ok || mapped.len() < 3 {
+                        if !all_ok {
                             continue;
                         }
+                        let mapped = &mapped_buf[..n_poly];
                         let path = &mut band_paths[b];
                         if !path.is_empty() {
                             path.push(' ');
@@ -683,63 +694,11 @@ pub(super) fn render_contour(
 
 /// Clip a triangle of `(point, value)` pairs to the scalar interval `[blo, bhi]`.
 pub(crate) fn clip_tri_to_band(tri: &[([f64; 2], f64); 3], blo: f64, bhi: f64) -> Vec<(f64, f64)> {
-    let mut poly: Vec<([f64; 2], f64)> = tri.to_vec();
-    poly = clip_poly_halfplane(&poly, blo, true);
-    if poly.len() < 3 {
-        return Vec::new();
-    }
-    poly = clip_poly_halfplane(&poly, bhi, false);
-    if poly.len() < 3 {
-        return Vec::new();
-    }
-    poly.into_iter().map(|(p, _)| (p[0], p[1])).collect()
+    let mut buf = [(0.0_f64, 0.0_f64); 8];
+    let n = plotato_core::render_math::clip_tri_to_band_stack(tri, blo, bhi, &mut buf);
+    buf[..n].to_vec()
 }
 
-fn clip_poly_halfplane(
-    poly: &[([f64; 2], f64)],
-    thresh: f64,
-    keep_ge: bool,
-) -> Vec<([f64; 2], f64)> {
-    let inside = |v: f64| if keep_ge { v >= thresh } else { v <= thresh };
-    let intersect = |a: ([f64; 2], f64), b: ([f64; 2], f64)| -> ([f64; 2], f64) {
-        let dv = b.1 - a.1;
-        let t = if dv.abs() < 1e-18 {
-            0.5
-        } else {
-            ((thresh - a.1) / dv).clamp(0.0, 1.0)
-        };
-        (
-            [
-                a.0[0] + t * (b.0[0] - a.0[0]),
-                a.0[1] + t * (b.0[1] - a.0[1]),
-            ],
-            thresh,
-        )
-    };
-
-    let mut out = Vec::with_capacity(poly.len() + 2);
-    if poly.is_empty() {
-        return out;
-    }
-    let mut prev = poly[poly.len() - 1];
-    let mut prev_in = inside(prev.1);
-    for &curr in poly {
-        let curr_in = inside(curr.1);
-        if curr_in {
-            if !prev_in {
-                out.push(intersect(prev, curr));
-            }
-            out.push(curr);
-        } else if prev_in {
-            out.push(intersect(prev, curr));
-        }
-        prev = curr;
-        prev_in = curr_in;
-    }
-    out
-}
-
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_tricolor(
     out: &mut String,

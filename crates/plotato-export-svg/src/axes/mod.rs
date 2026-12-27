@@ -17,9 +17,11 @@ use crate::util::{
 use cartesian::render_axes_2d;
 use overlays::render_annotations;
 pub(crate) use overlays::render_single_annotation;
-use plotato_core::{AxesProjection, AxesSpec, FigureSpec, SeriesSpec};
+use plotato_core::render_math::series_zorder;
+use plotato_core::{AxesProjection, AxesSpec, FigureSpec};
 use plotato_layout::AxesLayout;
-use plotato_style::{Color, FontWeight, TextAlign, Theme, TickDirection};
+use plotato_layout::render_geometry::{clamp_tick_width_pt, tick_endpoints};
+use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
 use taylor::render_axes_taylor;
 pub use taylor::{taylor_diagram_geometry, taylor_diagram_rect};
@@ -468,39 +470,6 @@ pub(crate) fn render_all_figure_insets(
     Ok(())
 }
 
-fn clamp_tick_width_pt(raw_w: f64, tick_positions: &[f64], axis_span_pt: f64) -> f64 {
-    if !raw_w.is_finite() || raw_w <= 0.0 {
-        return 0.0;
-    }
-    let mut min_gap = f64::INFINITY;
-    if tick_positions.len() >= 2 {
-        let mut sorted = tick_positions.to_vec();
-        sorted.sort_by(f64::total_cmp);
-        for w in sorted.windows(2) {
-            let g = (w[1] - w[0]).abs();
-            if g > 1e-3 {
-                min_gap = min_gap.min(g);
-            }
-        }
-    }
-    let span_cap = (axis_span_pt * 0.12).max(1.0);
-    let gap_cap = if min_gap.is_finite() {
-        (min_gap * 0.4).max(1.0)
-    } else {
-        span_cap
-    };
-    raw_w.min(gap_cap).min(span_cap).min(8.0)
-}
-
-fn tick_endpoints(pos: f64, size: f64, dir: TickDirection, positive_outward: bool) -> (f64, f64) {
-    let sign = if positive_outward { 1.0 } else { -1.0 };
-    match dir {
-        TickDirection::Out => (pos, pos + sign * size),
-        TickDirection::In => (pos - sign * size, pos),
-        TickDirection::InOut => (pos - 0.5 * sign * size, pos + 0.5 * sign * size),
-    }
-}
-
 fn push_spine_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64) {
     let _ = write!(
         out,
@@ -522,34 +491,4 @@ fn push_tick_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: C
     );
     push_opacity_attr(out, "stroke-opacity", color.a);
     out.push_str("/>\n");
-}
-
-fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::Quiver { zorder, .. }
-        | SeriesSpec::HexBin { zorder, .. }
-        | SeriesSpec::Stem { zorder, .. }
-        | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. }
-        | SeriesSpec::Barbs { zorder, .. }
-        | SeriesSpec::TriColor { zorder, .. }
-        | SeriesSpec::TriContour { zorder, .. } => *zorder,
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => 0,
-    }
 }

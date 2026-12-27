@@ -23,6 +23,8 @@ pub mod hillshade;
 pub mod label_placement;
 pub mod norm;
 pub mod patch;
+#[doc(hidden)]
+pub mod render_math;
 pub mod scale;
 pub mod sci_proj;
 pub mod spec;

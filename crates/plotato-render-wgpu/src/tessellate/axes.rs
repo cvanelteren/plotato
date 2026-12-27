@@ -1400,43 +1400,8 @@ pub(crate) fn tessellate_cartesian_ticks(
     }
 }
 
-fn clamp_tick_width_pt(raw_w: f64, tick_positions: &[f64], axis_span_pt: f64) -> f64 {
-    if !raw_w.is_finite() || raw_w <= 0.0 {
-        return 0.0;
-    }
-    let mut min_gap = f64::INFINITY;
-    if tick_positions.len() >= 2 {
-        let mut sorted = tick_positions.to_vec();
-        sorted.sort_by(f64::total_cmp);
-        for w in sorted.windows(2) {
-            let g = (w[1] - w[0]).abs();
-            if g > 1e-3 {
-                min_gap = min_gap.min(g);
-            }
-        }
-    }
-    let span_cap = (axis_span_pt * 0.12).max(1.0);
-    let gap_cap = if min_gap.is_finite() {
-        (min_gap * 0.4).max(1.0)
-    } else {
-        span_cap
-    };
-    raw_w.min(gap_cap).min(span_cap).min(8.0)
-}
-
-pub(crate) fn tick_endpoints(
-    pos: f64,
-    size: f64,
-    dir: TickDirection,
-    positive_outward: bool,
-) -> (f64, f64) {
-    let sign = if positive_outward { 1.0 } else { -1.0 };
-    match dir {
-        TickDirection::Out => (pos, pos + sign * size),
-        TickDirection::In => (pos - sign * size, pos),
-        TickDirection::InOut => (pos - 0.5 * sign * size, pos + 0.5 * sign * size),
-    }
-}
+use plotato_layout::render_geometry::clamp_tick_width_pt;
+pub(crate) use plotato_layout::render_geometry::tick_endpoints;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_wcs_graticules(

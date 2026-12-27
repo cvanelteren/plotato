@@ -57,35 +57,7 @@ impl<'a> DataMapper2D<'a> {
     }
 }
 
-pub(super) fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::Quiver { zorder, .. }
-        | SeriesSpec::HexBin { zorder, .. }
-        | SeriesSpec::Stem { zorder, .. }
-        | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. }
-        | SeriesSpec::Barbs { zorder, .. }
-        | SeriesSpec::TriColor { zorder, .. }
-        | SeriesSpec::TriContour { zorder, .. } => *zorder,
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => 0,
-    }
-}
+pub(super) use plotato_core::render_math::series_zorder;
 
 pub(super) fn is_pie_only(ax: &AxesSpec) -> bool {
     !ax.series.is_empty()
@@ -1838,27 +1810,6 @@ pub(super) fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout,
     }
     if let Some(ref yl) = ax_layout.ylabel {
         draw_positioned_text(surface, fonts, yl);
-    }
-}
-
-#[allow(dead_code)]
-pub(super) fn render_annotations_2d(
-    surface: &mut Surface<'_>,
-    annotations: &[plotato_core::AnnotationSpec],
-    mapper: &DataMapper2D<'_>,
-    pb: Rect,
-    theme: &Theme,
-    fonts: &FontPack,
-) {
-    for ann in annotations {
-        let pos = if ann.in_axes_fraction {
-            Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
-        } else {
-            mapper.map_point(ann.x, ann.y)
-        };
-        if let Some([ax_x, ax_y]) = pos {
-            draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
-        }
     }
 }
 

@@ -1131,77 +1131,7 @@ pub(super) fn tessellate_contour(
     Ok(())
 }
 
-pub(crate) fn clip_tri_to_band_stack(
-    tri: &[([f64; 2], f64); 3],
-    blo: f64,
-    bhi: f64,
-    out: &mut [(f64, f64); 8],
-) -> usize {
-    let mut tmp1 = [([0.0; 2], 0.0); 8];
-    let n1 = clip_poly_halfplane_stack(tri, blo, true, &mut tmp1);
-    if n1 < 3 {
-        return 0;
-    }
-    let mut tmp2 = [([0.0; 2], 0.0); 8];
-    let n2 = clip_poly_halfplane_stack(&tmp1[..n1], bhi, false, &mut tmp2);
-    if n2 < 3 {
-        return 0;
-    }
-    for i in 0..n2 {
-        out[i] = (tmp2[i].0[0], tmp2[i].0[1]);
-    }
-    n2
-}
-
-fn clip_poly_halfplane_stack(
-    poly: &[([f64; 2], f64)],
-    thresh: f64,
-    keep_ge: bool,
-    out: &mut [([f64; 2], f64); 8],
-) -> usize {
-    let inside = |v: f64| if keep_ge { v >= thresh } else { v <= thresh };
-    let intersect = |a: ([f64; 2], f64), b: ([f64; 2], f64)| -> ([f64; 2], f64) {
-        let dv = b.1 - a.1;
-        let t = if dv.abs() < 1e-18 {
-            0.5
-        } else {
-            ((thresh - a.1) / dv).clamp(0.0, 1.0)
-        };
-        (
-            [
-                a.0[0] + t * (b.0[0] - a.0[0]),
-                a.0[1] + t * (b.0[1] - a.0[1]),
-            ],
-            thresh,
-        )
-    };
-
-    if poly.is_empty() {
-        return 0;
-    }
-    let mut count = 0usize;
-    let mut prev = poly[poly.len() - 1];
-    let mut prev_in = inside(prev.1);
-    for &curr in poly {
-        let curr_in = inside(curr.1);
-        if curr_in {
-            if !prev_in && count < out.len() {
-                out[count] = intersect(prev, curr);
-                count += 1;
-            }
-            if count < out.len() {
-                out[count] = curr;
-                count += 1;
-            }
-        } else if prev_in && count < out.len() {
-            out[count] = intersect(prev, curr);
-            count += 1;
-        }
-        prev = curr;
-        prev_in = curr_in;
-    }
-    count
-}
+pub(crate) use plotato_core::render_math::clip_tri_to_band_stack;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tessellate_quiver(
