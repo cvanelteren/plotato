@@ -23,9 +23,6 @@ from plotato.widget import (
     render_widget_html,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-EMBED_JS_PATH = REPO_ROOT / "crates" / "plotato-wasm" / "src" / "embed.js"
-
 
 def _extract_payload(html: str) -> dict:
     m = re.search(
@@ -149,8 +146,10 @@ def test_embed_js_syntax_and_node_3d_and_2d_interaction_simulation() -> None:
         pytest.skip("node not installed")
 
     # 1. Strict ES syntax check
+    runtime_js = plt.embed_html_runtime_js()
     check = subprocess.run(
-        ["node", "--check", str(EMBED_JS_PATH)],
+        ["node", "--check"],
+        input=runtime_js,
         capture_output=True,
         text=True,
         check=False,
@@ -372,19 +371,22 @@ const r3 = runScenario(payload3d, "3d");
 const r2 = runScenario(payload2d, "2d");
 console.log(JSON.stringify({ r3, r2 }));
 """
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            harness,
-            str(EMBED_JS_PATH),
-            json.dumps(payload3d),
-            json.dumps(payload2d),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory() as tmp:
+        runtime_path = Path(tmp) / "embed_runtime.js"
+        runtime_path.write_text(runtime_js, encoding="utf-8")
+        proc = subprocess.run(
+            [
+                "node",
+                "-e",
+                harness,
+                str(runtime_path),
+                json.dumps(payload3d),
+                json.dumps(payload2d),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     assert proc.returncode == 0, f"Node harness failed: {proc.stderr}"
     res = json.loads(proc.stdout)
 
@@ -937,22 +939,25 @@ svg.dispatchEvent({ type: "pointermove", pointerId: 2, pointerType: "mouse", shi
 svg.dispatchEvent({ type: "pointerup", pointerId: 2, pointerType: "mouse", shiftKey: true, clientX: boxX1, clientY: boxY1 });
 console.log(JSON.stringify(emitted));
 """
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            script,
-            str(EMBED_JS_PATH),
-            json.dumps(payload),
-            str(box_x0),
-            str(box_y0),
-            str(box_x1),
-            str(box_y1),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    with tempfile.TemporaryDirectory() as tmp:
+        runtime_path = Path(tmp) / "embed_runtime.js"
+        runtime_path.write_text(plt.embed_html_runtime_js(), encoding="utf-8")
+        proc = subprocess.run(
+            [
+                "node",
+                "-e",
+                script,
+                str(runtime_path),
+                json.dumps(payload),
+                str(box_x0),
+                str(box_y0),
+                str(box_x1),
+                str(box_y1),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
     events = json.loads(proc.stdout)
     click_ev = next(e["detail"] for e in events if e["type"] == "plotato:click")
     sel_ev = next(e["detail"] for e in events if e["type"] == "plotato:select")

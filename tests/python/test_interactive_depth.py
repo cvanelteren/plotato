@@ -18,9 +18,6 @@ from plotato import Animation, FuncAnimation, PlotatoWidget
 from plotato.animation import animation_runtime_js, animation_script_tag
 from plotato.widget import HeadlessPlotatoWidget, _build_anywidget_class
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-EMBED_JS_PATH = REPO_ROOT / "crates" / "plotato-wasm" / "src" / "embed.js"
-
 
 def _extract_payload(html: str) -> dict:
     m = re.search(
@@ -477,13 +474,6 @@ def test_linked_brush_embed_metadata_js_syntax_and_static_svg_unchanged() -> Non
     assert 'data-mp-action="clear-selection"' in html
 
     if shutil.which("node") is not None:
-        check = subprocess.run(
-            ["node", "--check", str(EMBED_JS_PATH)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert check.returncode == 0, f"embed.js syntax error: {check.stderr}"
         check_rt = subprocess.run(
             ["node", "--check"],
             input=plt.embed_html_runtime_js(),
