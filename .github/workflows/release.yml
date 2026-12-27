@@ -1,4 +1,4 @@
-name: Release (PyPI, crates.io, Julia, Zenodo)
+name: Release (PyPI, crates.io, npm, FFI, Julia, Zenodo)
 
 on:
   release:
@@ -204,12 +204,155 @@ jobs:
           done
 
   # ---------------------------------------------------------------------------
-  # 3. Julia native binaries ship via Yggdrasil / plotato_ffi_jll
+  # 3. Prebuilt slim CPU-only libplotato_ffi GitHub Release assets (R-universe / C99)
+  # ---------------------------------------------------------------------------
+  ffi-release-assets:
+    name: Build libplotato_ffi asset (${{ matrix.asset_target }})
+    needs: [preflight]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset_target: linux-x86_64
+          - os: ubuntu-24.04-arm
+            asset_target: linux-aarch64
+          - os: macos-15
+            asset_target: macos-aarch64
+          - os: macos-15-intel
+            asset_target: macos-x86_64
+          - os: windows-latest
+            asset_target: windows-x86_64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build slim CPU-only libplotato_ffi
+        run: cargo build --release --no-default-features -p plotato-ffi
+      - name: Package libplotato_ffi and plotato.h (Unix)
+        if: runner.os != 'Windows'
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          ASSET_TARGET: ${{ matrix.asset_target }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR=$(mktemp -d)
+          mkdir -p dist
+          cp include/plotato.h "$STAGE_DIR/"
+          for f in target/release/libplotato_ffi.so target/release/libplotato_ffi.dylib target/release/libplotato_ffi.a; do
+            if [ -f "$f" ]; then
+              cp "$f" "$STAGE_DIR/"
+            fi
+          done
+          ARCHIVE="dist/plotato-ffi-${RELEASE_TAG}-${ASSET_TARGET}.tar.gz"
+          tar -czf "$ARCHIVE" -C "$STAGE_DIR" .
+          rm -rf "$STAGE_DIR"
+          ls -lh "$ARCHIVE"
+      - name: Package libplotato_ffi and plotato.h (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          ASSET_TARGET: ${{ matrix.asset_target }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist, stage_ffi | Out-Null
+          Copy-Item include/plotato.h stage_ffi/
+          foreach ($f in @("plotato_ffi.dll", "plotato_ffi.dll.lib", "libplotato_ffi.dll.a")) {
+            $p = Join-Path "target/release" $f
+            if (Test-Path $p) { Copy-Item $p stage_ffi/ }
+          }
+          $archive = "dist/plotato-ffi-$($env:RELEASE_TAG)-$($env:ASSET_TARGET).zip"
+          Compress-Archive -Path "stage_ffi/*" -DestinationPath $archive -Force
+          Remove-Item -Recurse -Force stage_ffi
+          Get-Item $archive
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffi-asset-${{ matrix.asset_target }}
+          path: dist
+
+  ffi-release-upload:
+    name: Upload libplotato_ffi assets to GitHub Release
+    needs: [preflight, ffi-release-assets]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ffi-asset-*
+          merge-multiple: true
+          path: dist
+      - name: Generate SHA256SUMS and upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum plotato-ffi-* > "plotato-ffi-${RELEASE_TAG}-SHA256SUMS.txt")
+          cat "dist/plotato-ffi-${RELEASE_TAG}-SHA256SUMS.txt"
+          if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --repo "${{ github.repository }}" --clobber
+          else
+            echo "GitHub Release ${RELEASE_TAG} does not exist yet (workflow_dispatch dry run); skipping upload."
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 4. @plotato/wasm -> npm (with provenance when NPM_TOKEN is configured)
+  # ---------------------------------------------------------------------------
+  npm-publish:
+    name: Build & publish @plotato/wasm to npm
+    needs: [preflight]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Build @plotato/wasm package and run JS tests
+        env:
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          PKG_VER=$(node -p "require('./packages/plotato-wasm/package.json').version")
+          if [ "$PKG_VER" != "$EXPECTED_VERSION" ]; then
+            echo "ERROR: @plotato/wasm version ($PKG_VER) != release version ($EXPECTED_VERSION)" >&2
+            exit 1
+          fi
+          npm --prefix packages/plotato-wasm run build:wasm
+          npm --prefix packages/plotato-wasm test
+      - name: Publish @plotato/wasm to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "NPM_TOKEN not configured; skipping @plotato/wasm npm publish."
+            exit 0
+          fi
+          if npm view "@plotato/wasm@${EXPECTED_VERSION}" version >/dev/null 2>&1; then
+            echo "@plotato/wasm@${EXPECTED_VERSION} is already published on npm; skipping."
+            exit 0
+          fi
+          npm --prefix packages/plotato-wasm publish --access public --provenance
+
+  # ---------------------------------------------------------------------------
+  # 5. Julia native binaries ship via Yggdrasil / plotato_ffi_jll
   #    (see packaging/yggdrasil/P/plotato_ffi/build_tarballs.jl).
   # ---------------------------------------------------------------------------
 
   # ---------------------------------------------------------------------------
-  # 4. Citation validation & Zenodo archive sync
+  # 6. Citation validation & Zenodo archive sync
   # ---------------------------------------------------------------------------
   zenodo-and-citation:
     name: Validate citation metadata & sync Zenodo
