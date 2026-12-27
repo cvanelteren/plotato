@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
-import sys
-import types
-import typing
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -27,8 +23,10 @@ if TYPE_CHECKING:
 _VALID_EXTEND = frozenset({"neither", "min", "max", "both"})
 
 
-class _BboxMixin:
+class _Bbox:
     """Lightweight pure-Python Matplotlib-compatible 2D bounding box shim."""
+
+    __slots__ = ("_points",)
 
     def __init__(self, points: Any) -> None:
         arr = np.asarray(points, dtype=np.float64)
@@ -163,8 +161,10 @@ class _BboxMixin:
         return f"_Bbox([[{self.x0!r}, {self.y0!r}], [{self.x1!r}, {self.y1!r}]])"
 
 
-class _CompositeTransformMixin:
+class _CompositeTransform:
     """Lightweight composition of two 2D transforms (`first` then `second`)."""
+
+    __slots__ = ("_first", "_second")
 
     def __init__(self, first: Any, second: Any) -> None:
         self._first = first
@@ -189,8 +189,10 @@ class _CompositeTransformMixin:
         return NotImplemented
 
 
-class _Affine2DMixin:
+class _Affine2D:
     """Lightweight pure-Python Matplotlib-compatible 2D affine transform shim."""
+
+    __slots__ = ("_mtx",)
 
     def __init__(self, matrix: Any = None) -> None:
         if matrix is None:
@@ -427,8 +429,10 @@ def _validate_transform_object(
         )
 
 
-class _AxesTransformProxyMixin:
+class _AxesTransformProxy:
     """Live display-pixel transform proxy for ``ax.transData``, ``ax.transAxes``, and blended axis transforms."""
+
+    __slots__ = ("_ax", "_coord_system", "_inverse")
 
     def __init__(
         self,
@@ -2027,7 +2031,7 @@ def _coerce_single_color(c: Any) -> Any:
     return c
 
 
-class _StickyEdgesMixin:
+class _StickyEdges:
     """Matplotlib-compatible `artist.sticky_edges` container."""
 
     def __init__(self) -> None:
@@ -2035,14 +2039,14 @@ class _StickyEdgesMixin:
         self.y: list[float] = []
 
 
-class _ArtistBaseMixin:
+class _ArtistBase:
     """Base class providing a no-op `draw()` so Seaborn's `super(...).draw(renderer)` succeeds."""
 
     def draw(self, renderer: Any = None) -> None:
         return None
 
 
-class _ArtistHandleMixin:
+class _ArtistHandle(_ArtistBase):
     """Lightweight Matplotlib-compatible artist handle for lines, bars, violins, boxes, and patches."""
 
     def __init__(
@@ -2384,7 +2388,24 @@ class _ArtistHandleMixin:
         return self._ax.format(**kwargs)
 
 
-class _SpineProxyMixin:
+class _ArtistList(list):
+    """List of `_ArtistHandle` objects that supports unpacking, indexing, len(), and `.format(...)` chaining."""
+
+    def __init__(self, ax: Axes, items: Sequence[_ArtistHandle] = ()) -> None:
+        super().__init__(items)
+        self._ax = ax
+
+    def format(self, **kwargs: Any) -> Axes:
+        return self._ax.format(**kwargs)
+
+    def set_path_effects(self, path_effects: Any) -> _ArtistList:
+        for item in self:
+            if hasattr(item, "set_path_effects"):
+                item.set_path_effects(path_effects)
+        return self
+
+
+class _SpineProxy:
     """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
 
     def __init__(self, ax: Axes, side: str, *, visible: bool = True) -> None:
@@ -2517,7 +2538,7 @@ class _SpineProxyMixin:
         self._zorder = None if z is None else float(z)
 
 
-class _TickLabelProxyMixin:
+class _TickLabelProxy:
     """Lightweight tick label text proxy returned by `get_xticklabels()` / `get_yticklabels()`."""
 
     def __init__(
@@ -2667,7 +2688,7 @@ class _TickLabelProxyMixin:
         return NotImplemented
 
 
-class _TextProxyMixin:
+class _TextProxy:
     """Lightweight text artist proxy stored in `Axes.texts`."""
 
     def __init__(
@@ -2800,7 +2821,7 @@ class _TextProxyMixin:
         return f"Text({self._position[0]}, {self._position[1]}, {self._text!r})"
 
 
-class _AxisLabelProxyMixin:
+class _AxisLabelProxy:
     """Lightweight axis label proxy returned by `ax.xaxis.get_label()` / `ax.yaxis.get_label()`."""
 
     def __init__(self, ax: Axes, which: str) -> None:
@@ -2834,7 +2855,7 @@ class _AxisLabelProxyMixin:
         return f"Text({self.get_text()!r})"
 
 
-class _GeoFormatterProxyMixin:
+class _GeoFormatterProxy:
     """Lightweight DMS geographic coordinate formatter proxy for `gridlines_major.xformatter/yformatter`."""
 
     def __init__(self, axis: str = "lon", dms: bool = True) -> None:
@@ -2881,7 +2902,7 @@ class _GeoFormatterProxyMixin:
         return "".join(parts)
 
 
-class _GridlinerProxyMixin:
+class _GridlinerProxy:
     """Lightweight Cartopy-compatible gridliner proxy for `ax.gridlines_major` / `ax.gridlines_minor`."""
 
     def __init__(self, ax: Axes, *, minor: bool = False) -> None:
@@ -2899,7 +2920,7 @@ class _GridlinerProxyMixin:
         self.ylocator: Any = None
 
 
-class _GeoModuleProxyMixin:
+class _GeoModuleProxy:
     """Lightweight proxy exposed as `plotato.axes.geo` for `uplt.axes.geo.ccrs.*` compatibility."""
 
     @property
@@ -2917,7 +2938,7 @@ class _GeoModuleProxyMixin:
             return _FallbackCCRS()
 
 
-class _ExternalContextMixin:
+class _ExternalContext:
     """Context manager returned by `ax.external()`, matching UltraPlot's external-mode context."""
 
     def __init__(self, ax: Axes) -> None:
@@ -2933,7 +2954,7 @@ class _ExternalContextMixin:
         self._ax._external = self._prev
 
 
-class _AxisProxyMixin:
+class _AxisProxy:
     """Lightweight Matplotlib-compatible `ax.xaxis` / `ax.yaxis` proxy."""
 
     def __init__(self, ax: Axes, which: str) -> None:
@@ -3301,7 +3322,7 @@ def _normalize_tick_loc_for_rust(loc: Any, axis: str) -> str | None:
     return None
 
 
-class _MappableMixin:
+class Mappable:
     """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."""
 
     def __init__(
@@ -3599,314 +3620,3 @@ def _format_nice_tick(val: float, step: float) -> str:
             s = s.rstrip("0").rstrip(".")
         return s
     return f"{val:g}"
-
-
-_SKIP_CLASS_ATTRS = frozenset(
-    {
-        "__module__",
-        "__doc__",
-        "__dict__",
-        "__weakref__",
-        "__annotations__",
-        "__firstlineno__",
-        "__static_attributes__",
-        "__slots__",
-    }
-)
-
-
-def _rebind_code_qualname(
-    code: types.CodeType, old_prefix: str, new_prefix: str
-) -> types.CodeType:
-    if not hasattr(code, "co_qualname"):
-        return code
-    changed = False
-    new_consts: list[Any] = []
-    for c in code.co_consts:
-        if isinstance(c, types.CodeType):
-            nc = _rebind_code_qualname(c, old_prefix, new_prefix)
-            if nc is not c:
-                changed = True
-            new_consts.append(nc)
-        else:
-            new_consts.append(c)
-    qn = code.co_qualname
-    new_qn = qn
-    if qn == old_prefix:
-        new_qn = new_prefix
-    elif qn.startswith(old_prefix + "."):
-        new_qn = new_prefix + qn[len(old_prefix) :]
-    if new_qn != qn or changed:
-        return code.replace(co_qualname=new_qn, co_consts=tuple(new_consts))
-    return code
-
-
-def _rebind_function(
-    fn: types.FunctionType,
-    target_globals: dict[str, Any],
-    module_name: str,
-    qualname: str | None = None,
-    memo: dict[int, Any] | None = None,
-    *,
-    _rebind_overloads: bool = True,
-) -> types.FunctionType:
-    """Rebind a function to ``target_globals`` while preserving aliases, closures, co_qualname, and overloads."""
-    if memo is not None and id(fn) in memo:
-        return memo[id(fn)]
-
-    wrapped = getattr(fn, "__wrapped__", None)
-    if (
-        isinstance(wrapped, types.FunctionType)
-        and fn.__code__.co_name == "helper"
-        and fn.__globals__.get("__name__") == "contextlib"
-    ):
-        new_wrapped = _rebind_function(
-            wrapped,
-            target_globals,
-            module_name,
-            qualname=qualname,
-            memo=memo,
-            _rebind_overloads=_rebind_overloads,
-        )
-        rebound = contextlib.contextmanager(new_wrapped)
-        rebound.__module__ = module_name
-        if qualname is not None:
-            rebound.__qualname__ = qualname
-        if memo is not None:
-            memo[id(fn)] = rebound
-        return rebound
-
-    orig_overloads = (
-        typing.get_overloads(fn)
-        if _rebind_overloads and hasattr(typing, "get_overloads")
-        else ()
-    )
-
-    old_qualname = fn.__qualname__
-    new_qualname = qualname if qualname is not None else old_qualname
-    code = _rebind_code_qualname(fn.__code__, old_qualname, new_qualname)
-
-    rebound = types.FunctionType(
-        code,
-        target_globals,
-        name=fn.__name__,
-        argdefs=fn.__defaults__,
-        closure=fn.__closure__,
-    )
-    rebound.__kwdefaults__ = fn.__kwdefaults__
-    rebound.__annotations__ = dict(fn.__annotations__)
-    rebound.__doc__ = fn.__doc__
-    rebound.__dict__.update(fn.__dict__)
-    rebound.__module__ = module_name
-    rebound.__qualname__ = new_qualname
-    if hasattr(fn, "__type_params__"):
-        rebound.__type_params__ = fn.__type_params__
-
-    if orig_overloads:
-        for ov in orig_overloads:
-            if isinstance(ov, types.FunctionType):
-                rebound_ov = _rebind_function(
-                    ov,
-                    target_globals,
-                    module_name,
-                    qualname=new_qualname,
-                    memo=None,
-                    _rebind_overloads=False,
-                )
-                typing.overload(rebound_ov)
-
-    if memo is not None:
-        memo[id(fn)] = rebound
-    return rebound
-
-
-def _rebind_descriptor(
-    obj: Any,
-    target_globals: dict[str, Any],
-    module_name: str,
-    owner_name: str,
-    memo: dict[int, Any],
-) -> Any:
-    if id(obj) in memo:
-        return memo[id(obj)]
-    if isinstance(obj, property):
-        fget = (
-            _rebind_function(
-                obj.fget,
-                target_globals,
-                module_name,
-                qualname=f"{owner_name}.{obj.fget.__name__}",
-                memo=memo,
-            )
-            if isinstance(obj.fget, types.FunctionType)
-            else obj.fget
-        )
-        fset = (
-            _rebind_function(
-                obj.fset,
-                target_globals,
-                module_name,
-                qualname=f"{owner_name}.{obj.fset.__name__}",
-                memo=memo,
-            )
-            if isinstance(obj.fset, types.FunctionType)
-            else obj.fset
-        )
-        fdel = (
-            _rebind_function(
-                obj.fdel,
-                target_globals,
-                module_name,
-                qualname=f"{owner_name}.{obj.fdel.__name__}",
-                memo=memo,
-            )
-            if isinstance(obj.fdel, types.FunctionType)
-            else obj.fdel
-        )
-        out: Any = property(fget, fset, fdel, obj.__doc__)
-        memo[id(obj)] = out
-        return out
-    if isinstance(obj, staticmethod) and isinstance(obj.__func__, types.FunctionType):
-        out = staticmethod(
-            _rebind_function(
-                obj.__func__,
-                target_globals,
-                module_name,
-                qualname=f"{owner_name}.{obj.__func__.__name__}",
-                memo=memo,
-            )
-        )
-        memo[id(obj)] = out
-        return out
-    if isinstance(obj, classmethod) and isinstance(obj.__func__, types.FunctionType):
-        out = classmethod(
-            _rebind_function(
-                obj.__func__,
-                target_globals,
-                module_name,
-                qualname=f"{owner_name}.{obj.__func__.__name__}",
-                memo=memo,
-            )
-        )
-        memo[id(obj)] = out
-        return out
-    if isinstance(obj, types.FunctionType):
-        return _rebind_function(
-            obj,
-            target_globals,
-            module_name,
-            qualname=f"{owner_name}.{obj.__name__}",
-            memo=memo,
-        )
-    return obj
-
-
-def _attach_mixin_members(
-    target_cls: type,
-    mixins: Sequence[type],
-    target_globals: dict[str, Any],
-    module_name: str,
-) -> None:
-    """Attach mixin methods/descriptors directly onto ``target_cls`` with public identity."""
-    memo: dict[int, Any] = {}
-    for mixin in mixins:
-        for attr_name, raw_val in mixin.__dict__.items():
-            if attr_name in _SKIP_CLASS_ATTRS or attr_name in target_cls.__dict__:
-                continue
-            rebound = _rebind_descriptor(
-                raw_val, target_globals, module_name, target_cls.__name__, memo
-            )
-            setattr(target_cls, attr_name, rebound)
-    if hasattr(target_cls, "__static_attributes__"):
-        merged = set(getattr(target_cls, "__static_attributes__", ()))
-        for mixin in mixins:
-            merged.update(getattr(mixin, "__static_attributes__", ()))
-        target_cls.__static_attributes__ = tuple(sorted(merged))
-
-
-def _rebind_module_objects(
-    target_globals: dict[str, Any],
-    module_name: str,
-    source_prefix: str,
-    *,
-    bind_map: Mapping[str, Any] | None = None,
-    submodules: Sequence[str] = (),
-) -> None:
-    """Rebind split-module functions and classes to ``target_globals`` and public ``__module__``."""
-    memo: dict[int, Any] = {}
-    visited_classes: set[int] = set()
-    for name, obj in list(target_globals.items()):
-        obj_mod = getattr(obj, "__module__", None)
-        if not isinstance(obj_mod, str) or not obj_mod.startswith(source_prefix):
-            continue
-        if isinstance(obj, type):
-            if id(obj) in visited_classes:
-                continue
-            visited_classes.add(id(obj))
-            obj.__module__ = module_name
-            for attr_name, raw_val in list(obj.__dict__.items()):
-                if attr_name in _SKIP_CLASS_ATTRS:
-                    continue
-                rebound = _rebind_descriptor(
-                    raw_val, target_globals, module_name, obj.__name__, memo
-                )
-                if rebound is not raw_val:
-                    setattr(obj, attr_name, rebound)
-        elif isinstance(obj, types.FunctionType):
-            target_globals[name] = _rebind_function(
-                obj,
-                target_globals,
-                module_name,
-                qualname=obj.__qualname__,
-                memo=memo,
-            )
-    if bind_map:
-        for mod_name in submodules:
-            submod = sys.modules.get(mod_name)
-            if submod is not None:
-                for bname, bval in bind_map.items():
-                    setattr(submod, bname, bval)
-
-
-# Placeholders replaced by `plotato.axes` upon initialization so sibling `_axes_*` modules
-# can resolve class names at import time without circular imports.
-if TYPE_CHECKING:
-    from .axes import (
-        Mappable,
-        _Affine2D,
-        _ArtistBase,
-        _ArtistHandle,
-        _ArtistList,
-        _AxesTransformProxy,
-        _AxisLabelProxy,
-        _AxisProxy,
-        _Bbox,
-        _CompositeTransform,
-        _ExternalContext,
-        _GeoFormatterProxy,
-        _GeoModuleProxy,
-        _GridlinerProxy,
-        _SpineProxy,
-        _StickyEdges,
-        _TextProxy,
-        _TickLabelProxy,
-    )
-else:
-    _Bbox: Any = _BboxMixin
-    _CompositeTransform: Any = _CompositeTransformMixin
-    _Affine2D: Any = _Affine2DMixin
-    _AxesTransformProxy: Any = _AxesTransformProxyMixin
-    _StickyEdges: Any = _StickyEdgesMixin
-    _ArtistBase: Any = _ArtistBaseMixin
-    _ArtistHandle: Any = _ArtistHandleMixin
-    _ArtistList: Any = list
-    _SpineProxy: Any = _SpineProxyMixin
-    _TickLabelProxy: Any = _TickLabelProxyMixin
-    _TextProxy: Any = _TextProxyMixin
-    _AxisLabelProxy: Any = _AxisLabelProxyMixin
-    _GeoFormatterProxy: Any = _GeoFormatterProxyMixin
-    _GridlinerProxy: Any = _GridlinerProxyMixin
-    _GeoModuleProxy: Any = _GeoModuleProxyMixin
-    _ExternalContext: Any = _ExternalContextMixin
-    _AxisProxy: Any = _AxisProxyMixin
-    Mappable: Any = _MappableMixin

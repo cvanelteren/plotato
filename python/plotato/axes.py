@@ -4,310 +4,156 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence  # noqa: F401
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from . import data as _mp_data
-from . import plot_types as _plot_types  # noqa: F401
 from ._axes_1d import _Axes1DMixin
 from ._axes_2d import _Axes2DMixin
 from ._axes_bars import _AxesBarsMixin
 from ._axes_format import _AxesFormatMixin
 from ._axes_geo_bio import _AxesGeoBioMixin
 from ._axes_guides import _AxesGuidesMixin
-from ._axes_helpers import (  # noqa: F401
-    _ALT_AXIS_PREFIX_KEYS,
-    _DIVERGING_CMAP_NAMES,
-    _INSET_COLORBAR_LOCS,
-    _POLAR_THETA0_MAP,
-    _TAYLOR_QUADRANT_MAP,
-    _VALID_EXTEND,
-    _Affine2DMixin,
-    _ArtistBaseMixin,
-    _ArtistHandleMixin,
-    _attach_mixin_members,
-    _AxesTransformProxyMixin,
-    _AxisLabelProxyMixin,
-    _AxisProxyMixin,
-    _BboxMixin,
-    _bilinear_sample_lonlat_grid,
-    _build_legend_entries,
-    _centers_to_edges,
-    _classify_transform,
-    _coerce_colorbar_length,
-    _coerce_colorbar_width_pt,
-    _coerce_fontsize_pt,
-    _coerce_fontstyle_italic,
-    _coerce_geo_lines,
-    _coerce_handle_color,
-    _coerce_mpl_rotation_to_svg_deg,
-    _coerce_single_color,
-    _coerce_step_deg,
-    _coerce_unit_in,
-    _coerce_unit_pt,
-    _color_obj_to_hex,
-    _CompositeTransformMixin,
-    _compute_nice_level_edges,
-    _compute_nice_ticks,
-    _contiguous_true_runs,
-    _ExternalContextMixin,
-    _extract_axes_last_series_entry,
-    _extract_formatter_spec,
-    _extract_locator_spec,
+from ._axes_helpers import (
+    _INSET_COLORBAR_LOCS as _INSET_COLORBAR_LOCS,
+)
+from ._axes_helpers import (
+    Mappable as Mappable,
+)
+from ._axes_helpers import (
+    _Affine2D as _Affine2D,
+)
+from ._axes_helpers import (
+    _ArtistBase as _ArtistBase,
+)
+from ._axes_helpers import (
+    _ArtistHandle as _ArtistHandle,
+)
+from ._axes_helpers import (
+    _ArtistList as _ArtistList,
+)
+from ._axes_helpers import (
+    _AxesTransformProxy as _AxesTransformProxy,
+)
+from ._axes_helpers import (
+    _AxisLabelProxy as _AxisLabelProxy,
+)
+from ._axes_helpers import (
+    _AxisProxy as _AxisProxy,
+)
+from ._axes_helpers import (
+    _Bbox as _Bbox,
+)
+from ._axes_helpers import (
+    _build_legend_entries as _build_legend_entries,
+)
+from ._axes_helpers import (
+    _classify_transform as _classify_transform,
+)
+from ._axes_helpers import (
+    _coerce_colorbar_length as _coerce_colorbar_length,
+)
+from ._axes_helpers import (
+    _coerce_colorbar_width_pt as _coerce_colorbar_width_pt,
+)
+from ._axes_helpers import (
+    _coerce_fontsize_pt as _coerce_fontsize_pt,
+)
+from ._axes_helpers import (
+    _coerce_single_color as _coerce_single_color,
+)
+from ._axes_helpers import (
+    _coerce_unit_pt as _coerce_unit_pt,
+)
+from ._axes_helpers import (
+    _CompositeTransform as _CompositeTransform,
+)
+from ._axes_helpers import (
+    _ExternalContext as _ExternalContext,
+)
+from ._axes_helpers import (
     _find_axes_layout_and_bounds,
     _find_axes_layout_entry,
     _finite_minmax,
-    _format_nice_tick,
     _format_pint_label,
-    _format_xarray_label,
-    _GeoFormatterProxyMixin,
-    _GeoModuleProxyMixin,
-    _GridlinerProxyMixin,
-    _handle_to_entry_dict,
-    _is_diverging_cmap,
     _is_duck_pint_quantity,
-    _is_duck_xarray_dataarray,
-    _MappableMixin,
-    _normalize_geo_side_spec,
-    _normalize_guide_loc,
-    _normalize_hatch,
-    _normalize_linestyle_and_dashes,
-    _normalize_spine_loc_for_rust,
-    _normalize_tick_loc_for_rust,
-    _normalize_tick_side_for_rust,
-    _parse_geo_label_sides,
-    _parse_geo_labels,
-    _parse_mpl_fmt,
-    _parse_pctile_spec,
-    _parse_polar_rscale,
-    _parse_polar_theta0,
-    _parse_polar_thetadir,
-    _parse_std_spec,
-    _parse_taylor_corr_ticks,
-    _parse_taylor_quadrant,
-    _prefix_alt_kwargs,
-    _rebind_module_objects,
-    _reproject_wcs_2d_grid,
-    _resolve_geo_color_arg,
-    _resolve_text_style,
-    _slice_nd_plane,
-    _SpineProxyMixin,
-    _StickyEdgesMixin,
-    _TextProxyMixin,
-    _TickLabelProxyMixin,
     _to_float_array,
     _unwrap_plotato_spec,
-    _validate_transform_object,
-    _validate_transform_owner,
-    _wrap_globe_grid,
+)
+from ._axes_helpers import (
+    _format_xarray_label as _format_xarray_label,
+)
+from ._axes_helpers import (
+    _GeoFormatterProxy as _GeoFormatterProxy,
+)
+from ._axes_helpers import (
+    _GeoModuleProxy as _GeoModuleProxy,
+)
+from ._axes_helpers import (
+    _GridlinerProxy as _GridlinerProxy,
+)
+from ._axes_helpers import (
+    _handle_to_entry_dict as _handle_to_entry_dict,
+)
+from ._axes_helpers import (
+    _is_duck_xarray_dataarray as _is_duck_xarray_dataarray,
+)
+from ._axes_helpers import (
+    _normalize_guide_loc as _normalize_guide_loc,
+)
+from ._axes_helpers import (
+    _parse_mpl_fmt as _parse_mpl_fmt,
+)
+from ._axes_helpers import (
+    _resolve_text_style as _resolve_text_style,
+)
+from ._axes_helpers import (
+    _SpineProxy as _SpineProxy,
+)
+from ._axes_helpers import (
+    _StickyEdges as _StickyEdges,
+)
+from ._axes_helpers import (
+    _TextProxy as _TextProxy,
+)
+from ._axes_helpers import (
+    _TickLabelProxy as _TickLabelProxy,
+)
+from ._axes_helpers import (
+    _validate_transform_object as _validate_transform_object,
+)
+from ._axes_helpers import (
+    _validate_transform_owner as _validate_transform_owner,
 )
 from ._axes_stats import _AxesStatsMixin
-from ._typing import (  # noqa: F401
-    AxesExtraFormatKwargs,
-    BasemapName,
-    LegendLoc,
-    PanelSide,
-    ScalebarUnits,
-    StabilityKind,
-    StepWhere,
-    Unpack,
-    ViolinPlotExtraKwargs,
-    ViolinSide,
-)
-from .colors import (  # noqa: F401
+from .colors import (
     Colormap,
     Cycle,
     _lookup_custom_cmap,
     parse_color_rgba,
     resolve_cmap_name,
-    resolve_cycle_spec,
     rgba_to_hex,
-    set_alpha,
-)
-from .data import (  # noqa: F401
-    compute_dodged_offsets,
-    encode_categories_with_order,
-    extract_1d_values,
-    extract_grouped_hue,
-    extract_xy,
-    finite_runs,
-    is_categorical_array,
-    is_sequence_of_sequences,
-    split_negpos_runs,
-    to_numeric_or_categorical,
 )
 from .rc import rc
-from .scales import (  # noqa: F401
-    DiscreteNorm,
-    DivergingNorm,
-)
-from .scales import Norm as _resolve_norm  # noqa: F401
-from .tickers import Formatter as _resolve_formatter  # noqa: F401
-from .tickers import Locator as _resolve_locator  # noqa: F401
-from .units import edges as _compute_edges  # noqa: F401
-from .units import units as _units  # noqa: F401
-from .wcs import (  # noqa: F401
-    WcsCoordsProxy,
-    WcsOverlayProxy,
-    WcsTransform,
-    _is_skycoord,
-    _is_wcs_transform,
-    _to_deg,
-    transform_xy_for_wcs,
-)
 
 if TYPE_CHECKING:
-    _BboxBase = _BboxMixin
-    _CompositeTransformBase = _CompositeTransformMixin
-    _Affine2DBase = _Affine2DMixin
-    _AxesTransformProxyBase = _AxesTransformProxyMixin
-    _StickyEdgesBase = _StickyEdgesMixin
-    _ArtistBaseBase = _ArtistBaseMixin
-    _SpineProxyBase = _SpineProxyMixin
-    _TickLabelProxyBase = _TickLabelProxyMixin
-    _TextProxyBase = _TextProxyMixin
-    _AxisLabelProxyBase = _AxisLabelProxyMixin
-    _GeoFormatterProxyBase = _GeoFormatterProxyMixin
-    _GridlinerProxyBase = _GridlinerProxyMixin
-    _GeoModuleProxyBase = _GeoModuleProxyMixin
-    _ExternalContextBase = _ExternalContextMixin
-    _AxisProxyBase = _AxisProxyMixin
-    _MappableBase = _MappableMixin
+    from .wcs import WcsCoordsProxy
 
-    class _AxesMixinBase(
-        _Axes1DMixin,
-        _AxesBarsMixin,
-        _Axes2DMixin,
-        _AxesStatsMixin,
-        _AxesGeoBioMixin,
-        _AxesFormatMixin,
-        _AxesGuidesMixin,
-    ):
-        pass
-else:
-    _BboxBase = object
-    _CompositeTransformBase = object
-    _Affine2DBase = object
-    _AxesTransformProxyBase = object
-    _StickyEdgesBase = object
-    _ArtistBaseBase = object
-    _SpineProxyBase = object
-    _TickLabelProxyBase = object
-    _TextProxyBase = object
-    _AxisLabelProxyBase = object
-    _GeoFormatterProxyBase = object
-    _GridlinerProxyBase = object
-    _GeoModuleProxyBase = object
-    _ExternalContextBase = object
-    _AxisProxyBase = object
-    _MappableBase = object
-    _AxesMixinBase = object
+Mappable.__module__ = __name__
+geo = _GeoModuleProxy()
 
 
-class _Bbox(_BboxBase):
-    """Lightweight pure-Python Matplotlib-compatible 2D bounding box shim."""
-
-    __slots__ = ("_points",)
-
-
-class _CompositeTransform(_CompositeTransformBase):
-    """Lightweight composition of two 2D transforms (`first` then `second`)."""
-
-    __slots__ = ("_first", "_second")
-
-
-class _Affine2D(_Affine2DBase):
-    """Lightweight pure-Python Matplotlib-compatible 2D affine transform shim."""
-
-    __slots__ = ("_mtx",)
-
-
-class _AxesTransformProxy(_AxesTransformProxyBase):
-    """Live display-pixel transform proxy for ``ax.transData``, ``ax.transAxes``, and blended axis transforms."""
-
-    __slots__ = ("_ax", "_coord_system", "_inverse")
-
-
-class _StickyEdges(_StickyEdgesBase):
-    """Matplotlib-compatible `artist.sticky_edges` container."""
-
-
-class _ArtistBase(_ArtistBaseBase):
-    """Base class providing a no-op `draw()` so Seaborn's `super(...).draw(renderer)` succeeds."""
-
-
-if TYPE_CHECKING:
-
-    class _ArtistHandleBase(_ArtistBase, _ArtistHandleMixin):
-        pass
-else:
-    _ArtistHandleBase = _ArtistBase
-
-
-class _ArtistHandle(_ArtistHandleBase):
-    """Lightweight Matplotlib-compatible artist handle for lines, bars, violins, boxes, and patches."""
-
-
-class _ArtistList(list):
-    """List of `_ArtistHandle` objects that supports unpacking, indexing, len(), and `.format(...)` chaining."""
-
-    def __init__(self, ax: Axes, items: Sequence[_ArtistHandle] = ()) -> None:
-        super().__init__(items)
-        self._ax = ax
-
-    def format(self, **kwargs: Any) -> Axes:
-        return self._ax.format(**kwargs)
-
-    def set_path_effects(self, path_effects: Any) -> _ArtistList:
-        for item in self:
-            if hasattr(item, "set_path_effects"):
-                item.set_path_effects(path_effects)
-        return self
-
-
-class _SpineProxy(_SpineProxyBase):
-    """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
-
-
-class _TickLabelProxy(_TickLabelProxyBase):
-    """Lightweight tick label text proxy returned by `get_xticklabels()` / `get_yticklabels()`."""
-
-
-class _TextProxy(_TextProxyBase):
-    """Lightweight text artist proxy stored in `Axes.texts`."""
-
-
-class _AxisLabelProxy(_AxisLabelProxyBase):
-    """Lightweight axis label proxy returned by `ax.xaxis.get_label()` / `ax.yaxis.get_label()`."""
-
-
-class _GeoFormatterProxy(_GeoFormatterProxyBase):
-    """Lightweight DMS geographic coordinate formatter proxy for `gridlines_major.xformatter/yformatter`."""
-
-
-class _GridlinerProxy(_GridlinerProxyBase):
-    """Lightweight Cartopy-compatible gridliner proxy for `ax.gridlines_major` / `ax.gridlines_minor`."""
-
-
-class _GeoModuleProxy(_GeoModuleProxyBase):
-    """Lightweight proxy exposed as `plotato.axes.geo` for `uplt.axes.geo.ccrs.*` compatibility."""
-
-
-class _ExternalContext(_ExternalContextBase):
-    """Context manager returned by `ax.external()`, matching UltraPlot's external-mode context."""
-
-
-class _AxisProxy(_AxisProxyBase):
-    """Lightweight Matplotlib-compatible `ax.xaxis` / `ax.yaxis` proxy."""
-
-
-class Mappable(_MappableBase):
-    """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."""
-
-
-class Axes(_AxesMixinBase):
+class Axes(
+    _Axes1DMixin,
+    _AxesBarsMixin,
+    _Axes2DMixin,
+    _AxesStatsMixin,
+    _AxesGeoBioMixin,
+    _AxesFormatMixin,
+    _AxesGuidesMixin,
+):
     """Single 2D or 3D subplot axes wrapping a `FigureHandle` axes slot."""
 
     def __init__(
@@ -1860,131 +1706,3 @@ class Axes(_AxesMixinBase):
             keep_frame=keep_frame,
             alpha=alpha,
         )
-
-
-if not TYPE_CHECKING:
-    for _cls_target, _cls_mixin in (
-        (_Bbox, _BboxMixin),
-        (_CompositeTransform, _CompositeTransformMixin),
-        (_Affine2D, _Affine2DMixin),
-        (_AxesTransformProxy, _AxesTransformProxyMixin),
-        (_StickyEdges, _StickyEdgesMixin),
-        (_ArtistBase, _ArtistBaseMixin),
-        (_ArtistHandle, _ArtistHandleMixin),
-        (_SpineProxy, _SpineProxyMixin),
-        (_TickLabelProxy, _TickLabelProxyMixin),
-        (_TextProxy, _TextProxyMixin),
-        (_AxisLabelProxy, _AxisLabelProxyMixin),
-        (_GeoFormatterProxy, _GeoFormatterProxyMixin),
-        (_GridlinerProxy, _GridlinerProxyMixin),
-        (_GeoModuleProxy, _GeoModuleProxyMixin),
-        (_ExternalContext, _ExternalContextMixin),
-        (_AxisProxy, _AxisProxyMixin),
-        (Mappable, _MappableMixin),
-    ):
-        _attach_mixin_members(_cls_target, (_cls_mixin,), globals(), __name__)
-    _attach_mixin_members(
-        Axes,
-        (
-            _Axes1DMixin,
-            _AxesBarsMixin,
-            _Axes2DMixin,
-            _AxesStatsMixin,
-            _AxesGeoBioMixin,
-            _AxesFormatMixin,
-            _AxesGuidesMixin,
-        ),
-        globals(),
-        __name__,
-    )
-    geo = _GeoModuleProxy()
-    del (
-        _Affine2DBase,
-        _Affine2DMixin,
-        _ArtistBaseBase,
-        _ArtistBaseMixin,
-        _ArtistHandleBase,
-        _ArtistHandleMixin,
-        _Axes1DMixin,
-        _Axes2DMixin,
-        _AxesBarsMixin,
-        _AxesFormatMixin,
-        _AxesGeoBioMixin,
-        _AxesGuidesMixin,
-        _AxesMixinBase,
-        _AxesStatsMixin,
-        _AxesTransformProxyBase,
-        _AxesTransformProxyMixin,
-        _AxisLabelProxyBase,
-        _AxisLabelProxyMixin,
-        _AxisProxyBase,
-        _AxisProxyMixin,
-        _BboxBase,
-        _BboxMixin,
-        _CompositeTransformBase,
-        _CompositeTransformMixin,
-        _ExternalContextBase,
-        _ExternalContextMixin,
-        _GeoFormatterProxyBase,
-        _GeoFormatterProxyMixin,
-        _GeoModuleProxyBase,
-        _GeoModuleProxyMixin,
-        _GridlinerProxyBase,
-        _GridlinerProxyMixin,
-        _MappableBase,
-        _MappableMixin,
-        _SpineProxyBase,
-        _SpineProxyMixin,
-        _StickyEdgesBase,
-        _StickyEdgesMixin,
-        _TextProxyBase,
-        _TextProxyMixin,
-        _TickLabelProxyBase,
-        _TickLabelProxyMixin,
-        _attach_mixin_members,
-        _cls_mixin,
-        _cls_target,
-    )
-    _rebind_module_objects(
-        globals(),
-        __name__,
-        "plotato._axes_",
-        bind_map={
-            "Axes": Axes,
-            "Mappable": Mappable,
-            "_Affine2D": _Affine2D,
-            "_ArtistBase": _ArtistBase,
-            "_ArtistHandle": _ArtistHandle,
-            "_ArtistList": _ArtistList,
-            "_AxesTransformProxy": _AxesTransformProxy,
-            "_AxisLabelProxy": _AxisLabelProxy,
-            "_AxisProxy": _AxisProxy,
-            "_Bbox": _Bbox,
-            "_CompositeTransform": _CompositeTransform,
-            "_ExternalContext": _ExternalContext,
-            "_GeoFormatterProxy": _GeoFormatterProxy,
-            "_GeoModuleProxy": _GeoModuleProxy,
-            "_GridlinerProxy": _GridlinerProxy,
-            "_SpineProxy": _SpineProxy,
-            "_StickyEdges": _StickyEdges,
-            "_TextProxy": _TextProxy,
-            "_TickLabelProxy": _TickLabelProxy,
-            "geo": geo,
-        },
-        submodules=(
-            "plotato._axes_helpers",
-            "plotato._axes_1d",
-            "plotato._axes_bars",
-            "plotato._axes_2d",
-            "plotato._axes_stats",
-            "plotato._axes_geo_bio",
-            "plotato._axes_format",
-            "plotato._axes_guides",
-        ),
-    )
-    del (
-        TYPE_CHECKING,
-        _rebind_module_objects,
-    )
-else:
-    geo = _GeoModuleProxy()

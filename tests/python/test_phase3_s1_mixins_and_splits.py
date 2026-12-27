@@ -1,0 +1,172 @@
+"""Regression tests for mixin inheritance, function splits, and _plotato.pyi stub."""
+
+from __future__ import annotations
+
+import inspect
+import pickle
+import subprocess
+import sys
+
+import plotato as plt
+import pytest
+from plotato import _axes_1d, _axes_format, _axes_helpers
+from plotato._axes_1d import _Axes1DMixin
+from plotato._axes_2d import _Axes2DMixin
+from plotato._axes_bars import _AxesBarsMixin
+from plotato._axes_format import _AxesFormatMixin
+from plotato._axes_geo_bio import _AxesGeoBioMixin
+from plotato._axes_guides import _AxesGuidesMixin
+from plotato._axes_stats import _AxesStatsMixin
+from plotato._figure_export import _FigureExportMixin
+from plotato._figure_guides import _FigureGuidesMixin
+from plotato.axes import Axes, Mappable
+from plotato.extra_plots import ClassicSankeyDiagram, SankeyDiagram
+from plotato.figure import AxesGrid, Figure, Proj
+
+
+def test_axes_and_figure_use_normal_class_inheritance_mro() -> None:
+    """Axes and Figure inherit directly from their mixins without re-binding."""
+    assert Axes.__mro__ == (
+        Axes,
+        _Axes1DMixin,
+        _AxesBarsMixin,
+        _Axes2DMixin,
+        _AxesStatsMixin,
+        _AxesGeoBioMixin,
+        _AxesFormatMixin,
+        _AxesGuidesMixin,
+        object,
+    )
+    assert Figure.__mro__ == (
+        Figure,
+        _FigureGuidesMixin,
+        _FigureExportMixin,
+        object,
+    )
+    assert Axes.__module__ == "plotato.axes"
+    assert Figure.__module__ == "plotato.figure"
+    assert Mappable.__module__ == "plotato.axes"
+    assert Proj.__module__ == "plotato.figure"
+    assert AxesGrid.__module__ == "plotato.figure"
+    assert SankeyDiagram.__module__ == "plotato.extra_plots"
+    assert ClassicSankeyDiagram.__module__ == "plotato.extra_plots"
+
+
+def test_rebind_helpers_removed_from_axes_helpers() -> None:
+    """Fragile dynamic function re-binding helpers must not exist in _axes_helpers."""
+    for removed in (
+        "_rebind_code_qualname",
+        "_rebind_function",
+        "_rebind_descriptor",
+        "_attach_mixin_members",
+        "_rebind_module_objects",
+    ):
+        assert not hasattr(_axes_helpers, removed), (
+            f"{removed} should be removed from plotato._axes_helpers"
+        )
+
+
+def test_axes_public_method_parity_and_signatures() -> None:
+    """Every public Axes and Figure method resolves with a valid signature."""
+    required_axes_methods = {
+        "plot",
+        "scatter",
+        "bar",
+        "barh",
+        "fill_between",
+        "imshow",
+        "pcolormesh",
+        "contour",
+        "contourf",
+        "hist",
+        "boxplot",
+        "violinplot",
+        "format",
+        "legend",
+        "colorbar",
+        "panel",
+        "inset",
+        "twinx",
+        "twiny",
+        "annotate",
+        "text",
+        "coastlines",
+        "kaplan_meier",
+        "plot_surface",
+    }
+    public_axes = {
+        name for name, _ in inspect.getmembers(Axes) if not name.startswith("_")
+    }
+    missing = required_axes_methods - public_axes
+    assert not missing, f"Missing expected public Axes attributes: {sorted(missing)}"
+
+    for cls in (Axes, Figure):
+        for name, member in inspect.getmembers(cls):
+            if name.startswith("_"):
+                continue
+            if isinstance(member, property):
+                assert member.fget is not None
+                inspect.signature(member.fget)
+            elif callable(member):
+                inspect.signature(member)
+
+
+def test_monkeypatching_mixin_module_affects_axes_methods(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mixin methods keep their own globals so monkeypatching mixin modules works."""
+    called: list[str] = []
+    orig_parse = _axes_1d._parse_mpl_fmt
+
+    def _spy_parse(fmt: str) -> tuple[str | None, str | None, str | None]:
+        called.append(fmt)
+        return orig_parse(fmt)
+
+    monkeypatch.setattr(_axes_1d, "_parse_mpl_fmt", _spy_parse)
+
+    fig, ax = plt.subplots()
+    ax.plot([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], "ro--")
+    assert called == ["ro--"]
+
+    fmt_called: list[object] = []
+    orig_coerce = _axes_format._coerce_single_color
+
+    def _spy_coerce(val: object) -> object:
+        fmt_called.append(val)
+        return orig_coerce(val)
+
+    monkeypatch.setattr(_axes_format, "_coerce_single_color", _spy_coerce)
+    ax.format(facecolor="#f8f9fa")
+    assert "#f8f9fa" in fmt_called
+
+
+def test_public_reexported_classes_pickle_roundtrip() -> None:
+    """Re-exported public helper classes round-trip cleanly through pickle."""
+    p = Proj("robinson", lon_0=15.0)
+    p2 = pickle.loads(pickle.dumps(p))
+    assert type(p2) is Proj
+    assert p2 == p
+
+    m = Mappable("viridis", 0.0, 1.0, 0)
+    m2 = pickle.loads(pickle.dumps(m))
+    assert type(m2) is Mappable
+    assert (m2.colormap, m2.vmin, m2.vmax, m2.axes_id) == ("viridis", 0.0, 1.0, 0)
+
+
+def test_clean_import_in_fresh_subprocess() -> None:
+    """Importing plotato.axes and plotato.figure works in a fresh interpreter."""
+    code = (
+        "import plotato as plt, plotato.axes as a, plotato._axes_helpers as h; "
+        "assert not hasattr(h, '_rebind_function'); "
+        "assert a.Axes.__mro__[1].__name__ == '_Axes1DMixin'; "
+        "fig, ax = plt.subplots(); "
+        "ax.plot([0, 1], [0, 1]); "
+        "assert '<svg' in fig.to_svg()"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"Subprocess failed:\n{proc.stderr}"

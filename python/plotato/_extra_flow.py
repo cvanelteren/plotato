@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -13,16 +14,167 @@ from ._extra_helpers import _pick_colors
 from .axes import Mappable
 from .colors import Colormap, contrasting_text_color, to_hex
 
-if TYPE_CHECKING:
-    from .extra_plots import (
-        ClassicSankeyDiagram,
-        SankeyDiagram,
-        _CurvedQuiverMappable,
-        _make_curved_quiver_line_collection,
-        _SankeyLabelProxy,
-        _SankeyNodePatch,
-        _SankeyPatchProxy,
-    )
+
+class _CurvedQuiverMappable(Mappable):
+    """Mappable subclass exposing `.lines` LineCollection for UltraPlot parity."""
+
+    def __init__(self, *args: Any, lines: Any = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._cq_lines = lines
+
+    @property
+    def lines(self) -> Any:
+        return self._cq_lines
+
+
+def _make_curved_quiver_line_collection(
+    segments: list[np.ndarray],
+    cvals: np.ndarray | None,
+    cm: Colormap | None,
+    vmin: float,
+    vmax: float,
+    axes_id: int,
+    levels: list[float] | None,
+    norm: Any,
+    colors_list: list[str],
+    linewidths: list[float],
+    alpha: float,
+) -> Any:
+    """Create a Matplotlib `LineCollection` subclass carrying Plotato Mappable attributes."""
+    try:
+        from matplotlib.collections import LineCollection
+        from matplotlib.colors import ListedColormap
+
+        class _CurvedQuiverLineCollection(LineCollection):
+            _mp_norm_ready: bool = False
+            _mp_norm: Any = None
+
+            @property
+            def norm(self) -> Any:
+                if self._mp_norm_ready:
+                    return self._mp_norm
+                return super().norm
+
+            @norm.setter
+            def norm(self, value: Any) -> None:
+                if self._mp_norm_ready:
+                    self._mp_norm = value
+                else:
+                    LineCollection.norm.fset(self, value)
+
+        lc_cmap = None
+        if cm is not None:
+            lc_cmap = ListedColormap(cm.colors(256), name=cm.name)
+        lc = _CurvedQuiverLineCollection(
+            segments,
+            colors=colors_list if cvals is None else None,
+            cmap=lc_cmap,
+            linewidths=linewidths,
+            alpha=float(alpha),
+        )
+        if cvals is not None:
+            lc.set_array(np.asarray(cvals, dtype=np.float64))
+            lc.set_clim(float(vmin), float(vmax))
+        lc._mp_norm = norm
+        lc._mp_norm_ready = True
+    except Exception:
+
+        class _FallbackLineCollection:
+            def __init__(self, segs: list[np.ndarray]) -> None:
+                self._segs = segs
+                self._arr = (
+                    np.asarray(cvals, dtype=np.float64)
+                    if cvals is not None
+                    else np.empty(0)
+                )
+                self._cmap = cm
+
+            def get_segments(self) -> list[np.ndarray]:
+                return self._segs
+
+            def get_array(self) -> np.ndarray:
+                return self._arr
+
+            def get_cmap(self) -> Any:
+                return self._cmap
+
+        lc = _FallbackLineCollection(segments)
+
+    lc.colormap = cm.to_plotato_name() if cm is not None else "Fire"
+    lc.vmin = float(vmin)
+    lc.vmax = float(vmax)
+    lc.axes_id = int(axes_id)
+    lc.levels = list(levels) if levels is not None else None
+    lc.norm = norm
+    return lc
+
+
+@dataclass
+class _SankeyNodePatch:
+    x: float
+    y: float
+    width: float
+    height: float
+    facecolor: str
+
+    def get_x(self) -> float:
+        return self.x
+
+    def get_y(self) -> float:
+        return self.y
+
+    def get_width(self) -> float:
+        return self.width
+
+    def get_height(self) -> float:
+        return self.height
+
+
+@dataclass
+class _SankeyLabelProxy:
+    x: float
+    y: float
+    text: str
+
+    def get_position(self) -> tuple[float, float]:
+        return (self.x, self.y)
+
+
+@dataclass
+class _SankeyPatchProxy:
+    facecolor: str
+    edgecolor: str
+    linewidth: float
+
+    def get_facecolor(self) -> tuple[float, float, float, float]:
+        from .colors import to_rgba
+
+        return to_rgba(self.facecolor)
+
+    def get_edgecolor(self) -> tuple[float, float, float, float]:
+        from .colors import to_rgba
+
+        return to_rgba(self.edgecolor)
+
+    def get_linewidth(self) -> float:
+        return float(self.linewidth)
+
+
+@dataclass
+class SankeyDiagram:
+    nodes: dict[Any, _SankeyNodePatch]
+    flows: list[Any]
+    labels: dict[Any, _SankeyLabelProxy]
+    layout: dict[str, Any]
+
+
+@dataclass
+class ClassicSankeyDiagram:
+    patch: _SankeyPatchProxy
+    flows: list[float]
+    labels: list[_SankeyLabelProxy]
+    texts: list[_SankeyLabelProxy]
+    extent: tuple[float, float, float, float]
 
 
 # ---------------------------------------------------------------------------

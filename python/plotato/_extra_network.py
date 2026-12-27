@@ -5,7 +5,8 @@ from __future__ import annotations
 import inspect
 import math
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -18,8 +19,22 @@ from ._extra_helpers import (
 from .colors import Cycle, to_hex
 from .rc import rc
 
-if TYPE_CHECKING:
-    from .extra_plots import _GraphOffsetProxy, _TreeNode
+
+class _GraphOffsetProxy:
+    """Lightweight offset-array proxy matching Matplotlib collection `.get_offsets()`."""
+
+    def __init__(self, offsets: np.ndarray) -> None:
+        self._offsets = np.asarray(offsets, dtype=np.float64).reshape(-1, 2)
+
+    def get_offsets(self) -> np.ndarray:
+        return self._offsets
+
+
+@dataclass
+class _TreeNode:
+    name: str = ""
+    length: float | None = None
+    children: list[_TreeNode] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

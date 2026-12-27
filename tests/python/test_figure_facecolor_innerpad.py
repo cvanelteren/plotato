@@ -27,7 +27,8 @@ class TestFigureFacecolor:
     """Public Figure.set_facecolor / Figure.get_facecolor parity & backend coverage."""
 
     def test_zero_drift_metadata_and_chaining(self) -> None:
-        assert Figure.__mro__ == (Figure, object)
+        assert Figure.__mro__[0] is Figure
+        assert Figure.__mro__[-1] is object
         for name in ("set_facecolor", "get_facecolor"):
             fn = getattr(Figure, name)
             assert fn.__module__ == "plotato.figure"
