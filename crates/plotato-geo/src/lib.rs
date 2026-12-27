@@ -9,6 +9,7 @@ pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
 pub mod geojson;
+pub mod geopackage;
 pub mod geotiff;
 pub mod globe;
 pub mod hillshade;
@@ -45,6 +46,7 @@ pub use geodesic::{
     tissot_circle,
 };
 pub use geojson::{GeoJsonFeature, parse_geojson_features};
+pub use geopackage::{list_geopackage_layers, read_geopackage_bytes, read_geopackage_file};
 pub use geotiff::{
     GeoTiffData, GeoTiffRaster, encode_geotiff_f32_bytes, read_geotiff_bytes, read_geotiff_file,
 };
