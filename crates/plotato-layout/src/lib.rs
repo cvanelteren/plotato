@@ -4,6 +4,8 @@ pub mod bounds;
 pub mod geo_labels;
 pub mod guides;
 pub mod lint;
+#[doc(hidden)]
+pub mod render_geometry;
 pub mod solver;
 pub mod types;
 

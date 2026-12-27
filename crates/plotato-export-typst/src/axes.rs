@@ -7,6 +7,7 @@ use super::projections::{
     collect_axes_3d_labels, collect_axes_geo_labels, collect_axes_polar_labels,
     collect_axes_taylor_labels,
 };
+use plotato_core::render_math::series_zorder;
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideSpec, PatchSpec, SeriesSpec, Side,
 };
@@ -159,36 +160,6 @@ fn collect_axes_labels<'a>(
 
     for (inset_spec, inset_layout) in ax.insets.iter().zip(al.insets.iter()) {
         collect_axes_labels(&inset_spec.axes, &inset_layout.axes, theme, out, bboxes);
-    }
-}
-
-fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::Quiver { zorder, .. }
-        | SeriesSpec::HexBin { zorder, .. }
-        | SeriesSpec::Stem { zorder, .. }
-        | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. }
-        | SeriesSpec::Barbs { zorder, .. }
-        | SeriesSpec::TriColor { zorder, .. }
-        | SeriesSpec::TriContour { zorder, .. } => *zorder,
-        SeriesSpec::Surface3D { .. }
-        | SeriesSpec::Scatter3D { .. }
-        | SeriesSpec::Line3D { .. }
-        | SeriesSpec::Mesh3D { .. } => 0,
     }
 }
 
