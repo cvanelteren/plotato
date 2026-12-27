@@ -170,3 +170,38 @@ def test_clean_import_in_fresh_subprocess() -> None:
         check=False,
     )
     assert proc.returncode == 0, f"Subprocess failed:\n{proc.stderr}"
+
+
+def test_format_plot_scatter_decomposition_preserves_behavior() -> None:
+    """Decomposed format(), plot(), and scatter() preserve signatures and edge cases."""
+    fmt_sig = inspect.signature(Axes.format)
+    assert "extra_format_kwargs" in fmt_sig.parameters
+    assert "title" in fmt_sig.parameters and "xlim" in fmt_sig.parameters
+
+    fig, axs = plt.subplots(ncols=2)
+    # plot() and scatter() rasterize=True share datashade kwarg validation
+    with pytest.raises(
+        TypeError, match=r"plot\(\.\.\., rasterize=True\) got unexpected"
+    ):
+        axs[0].plot([0.0, 1.0], [0.0, 1.0], rasterize=True, bogus_opt=1)
+    with pytest.raises(
+        TypeError, match=r"scatter\(\.\.\., rasterize=True\) got unexpected"
+    ):
+        axs[1].scatter([0.0, 1.0], [0.0, 1.0], rasterize=True, bogus_opt=1)
+
+    m_line = axs[0].plot([0.0, 1.0, 2.0], [0.0, 2.0, 1.0], rasterize=True, nx=32, ny=32)
+    m_pts = axs[1].scatter(
+        [0.0, 1.0, 2.0],
+        [1.0, 0.5, 2.0],
+        c=[1.0, 2.0, 3.0],
+        rasterize=True,
+        nx=32,
+        ny=32,
+    )
+    assert isinstance(m_line, Mappable)
+    assert isinstance(m_pts, Mappable)
+
+    with pytest.warns(plt.PlotatoDeprecationWarning, match="totally_unknown_fmt_key"):
+        axs[0].format(title="Decomposed", xlim=(0.0, 2.0), totally_unknown_fmt_key=True)
+    assert axs[0].get_title() == "Decomposed"
+    assert "<svg" in fig.to_svg()
