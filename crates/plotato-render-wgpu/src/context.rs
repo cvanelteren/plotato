@@ -1,7 +1,8 @@
 //! Cached `wgpu` device, queue, WGSL shaders, and 1x / 4x-MSAA render pipelines.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bytemuck::{Pod, Zeroable};
 use plotato_style::MarkerShape;
@@ -692,6 +693,7 @@ pub struct CachedRenderTargets {
     pub height_px: u32,
     pub msaa: bool,
     pub padded_bpr: u32,
+    pub depth_gen: u64,
     pub msaa_tex: Option<wgpu::Texture>,
     pub msaa_view: Option<wgpu::TextureView>,
     pub output_tex: wgpu::Texture,
@@ -732,11 +734,14 @@ pub struct GpuContext {
     pub quad_vbuf: wgpu::Buffer,
     pub pipelines_1x: PipelineSet,
     pub pipelines_msaa: PipelineSet,
+    pub float32_filterable: bool,
+    pub(crate) scene3d_pipelines: OnceLock<crate::scene3d_gpu::pipelines::Scene3DPipelineBundle>,
     pub image_cache: Mutex<VecDeque<Arc<CachedImageTexture>>>,
     pub render_targets: Mutex<Option<CachedRenderTargets>>,
 }
 
 static SHARED_CONTEXT: Mutex<Option<Arc<GpuContext>>> = Mutex::new(None);
+static NEXT_DEPTH_GEN: AtomicU64 = AtomicU64::new(1);
 
 /// Compute aligned row stride, unpadded row bytes, staging buffer byte size, and packed RGBA8
 /// pixel buffer size using checked 64-bit / `usize` arithmetic to prevent `u32` overflow on
@@ -834,6 +839,13 @@ impl GpuContext {
         } else {
             &self.pipelines_1x
         }
+    }
+
+    pub(crate) fn scene3d_pipelines(
+        &self,
+    ) -> &crate::scene3d_gpu::pipelines::Scene3DPipelineBundle {
+        self.scene3d_pipelines
+            .get_or_init(|| crate::scene3d_gpu::pipelines::Scene3DPipelineBundle::new(&self.device))
     }
 
     /// Returns `true` if an RGBA8 GPU texture with `key` and exact `(width, height)` is cached.
@@ -978,7 +990,7 @@ impl GpuContext {
             sample_count,
             dimension: wgpu::TextureDimension::D2,
             format: DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
@@ -994,6 +1006,7 @@ impl GpuContext {
             height_px,
             msaa,
             padded_bpr,
+            depth_gen: NEXT_DEPTH_GEN.fetch_add(1, Ordering::Relaxed),
             msaa_tex,
             msaa_view,
             output_tex,
@@ -1026,14 +1039,28 @@ impl GpuContext {
                 }
             };
 
+        let req_features = adapter.features() & wgpu::Features::FLOAT32_FILTERABLE;
+        let req_limits = crate::scene3d_gpu::upload::requested_device_limits(&adapter);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("plotato-device"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::default(),
+            required_features: req_features,
+            required_limits: req_limits,
             memory_hints: wgpu::MemoryHints::Performance,
             ..Default::default()
         }))
+        .or_else(|_| {
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("plotato-device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: wgpu::MemoryHints::Performance,
+                ..Default::default()
+            }))
+        })
         .map_err(|e| WgpuError::Device(format!("request_device failed: {e}")))?;
+        let float32_filterable = device
+            .features()
+            .contains(wgpu::Features::FLOAT32_FILTERABLE);
 
         let bind_group_layout_2d =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1294,6 +1321,8 @@ impl GpuContext {
             quad_vbuf,
             pipelines_1x,
             pipelines_msaa,
+            float32_filterable,
+            scene3d_pipelines: OnceLock::new(),
             image_cache: Mutex::new(VecDeque::with_capacity(IMAGE_CACHE_CAPACITY)),
             render_targets: Mutex::new(None),
         })
