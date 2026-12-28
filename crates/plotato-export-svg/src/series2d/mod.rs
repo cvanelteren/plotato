@@ -4,22 +4,25 @@ mod distributions;
 mod fields;
 mod lines;
 mod points_and_vectors;
+mod sink;
 
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch};
 use crate::util::{DataMapper2D, push_opacity_attr};
-use distributions::{render_bar, render_boxplot, render_histogram, render_pie, render_violinplot};
+use distributions::{render_bar, render_histogram, render_pie, render_violinplot};
 pub(crate) use fields::{clip_tri_to_band, render_geo_raster};
 use fields::{
     render_contour, render_geo_mesh_cartesian, render_image, render_quadmesh, render_tricolor,
     render_tricontour,
 };
-use lines::{render_errorbar, render_fill_between, render_line, render_stem};
+use lines::{render_fill_between, render_line, render_stem};
+use plotato_core::marks::lower_series;
 use plotato_core::{FigureSpec, SeriesSpec};
 use plotato_style::{Color, HatchPattern, Theme};
 use points_and_vectors::{
     render_barbs, render_hexbin, render_quiver, render_scatter, render_streamplot,
 };
+use sink::SvgSink;
 use std::fmt::Write as _;
 
 pub fn render_series_2d(
@@ -164,36 +167,6 @@ pub fn render_series_2d(
                 hatches,
             );
         }
-        SeriesSpec::BoxPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            show_fliers,
-            show_means,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            render_boxplot(
-                out,
-                groups,
-                positions,
-                *width,
-                *horizontal,
-                *show_fliers,
-                *show_means,
-                *color,
-                *edgecolor,
-                *alpha,
-                resolve_hatch(*hatch, ax_hatch),
-                mapper,
-                theme,
-                hatches,
-            );
-        }
         SeriesSpec::ViolinPlot {
             groups,
             positions,
@@ -249,42 +222,18 @@ pub fn render_series_2d(
                 hatches,
             );
         }
-        SeriesSpec::ErrorBar {
-            x,
-            y,
-            xerr,
-            yerr,
-            xerr_low,
-            yerr_low,
-            color,
-            ecolor,
-            linewidth,
-            elinewidth,
-            capsize,
-            capthick,
-            marker,
-            markersize,
-            alpha,
-            ..
-        } => {
-            render_errorbar(
-                out,
-                x,
-                y,
-                xerr.as_deref(),
-                yerr.as_deref(),
-                xerr_low.as_deref(),
-                yerr_low.as_deref(),
-                *color,
-                *ecolor,
-                *linewidth,
-                *elinewidth,
-                *capsize,
-                *capthick,
-                *marker,
-                *markersize,
-                *alpha,
-                mapper,
+        SeriesSpec::ErrorBar { .. } | SeriesSpec::BoxPlot { .. } => {
+            lower_series(
+                series,
+                ax_hatch,
+                theme,
+                &mut SvgSink {
+                    out,
+                    mapper,
+                    theme,
+                    hatches,
+                    hatch_id: None,
+                },
             );
         }
         SeriesSpec::Image {
