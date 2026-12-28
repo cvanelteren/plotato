@@ -1254,22 +1254,49 @@ def _parse_rust_type_fields(
 
 def extract_rust_api() -> list[dict[str, Any]]:
     src_dir = REPO_ROOT / "crates" / "plotato" / "src"
-    preferred_order = [
-        "lib.rs",
-        "figure.rs",
-        "axes.rs",
-        "group.rs",
-        "index.rs",
-        "error.rs",
+
+    def _is_rust_test_file(path: Path, root: Path) -> bool:
+        rel_parts = path.relative_to(root).parts
+        if "tests" in rel_parts[:-1]:
+            return True
+        return path.name == "tests.rs" or path.name.endswith(("_tests.rs", "_test.rs"))
+
+    def _iter_rust_module_files(stem: str) -> list[Path]:
+        out: list[Path] = []
+        single = src_dir / f"{stem}.rs"
+        if single.is_file():
+            out.append(single)
+        subdir = src_dir / stem
+        if subdir.is_dir():
+            mod_rs = subdir / "mod.rs"
+            if mod_rs.is_file():
+                out.append(mod_rs)
+            for p in sorted(subdir.rglob("*.rs")):
+                if p == mod_rs or _is_rust_test_file(p, subdir):
+                    continue
+                out.append(p)
+        return out
+
+    preferred_stems = [
+        "lib",
+        "figure",
+        "axes",
+        "group",
+        "index",
+        "error",
     ]
     files: list[Path] = []
-    for fname in preferred_order:
-        p = src_dir / fname
-        if p.exists():
-            files.append(p)
-    for p in sorted(src_dir.glob("*.rs")):
-        if p not in files:
-            files.append(p)
+    seen_files: set[Path] = set()
+    for stem in preferred_stems:
+        for p in _iter_rust_module_files(stem):
+            if p not in seen_files:
+                files.append(p)
+                seen_files.add(p)
+    for p in sorted(src_dir.rglob("*.rs")):
+        if p in seen_files or _is_rust_test_file(p, src_dir):
+            continue
+        files.append(p)
+        seen_files.add(p)
 
     entries: list[dict[str, Any]] = []
     for path in files:
