@@ -1,7 +1,7 @@
 //! Font pack loading, caching, glyph cache, and styled text width measurement.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
 use plotato_style::font_metrics::{
@@ -11,11 +11,64 @@ use plotato_style::font_metrics::{
     load_family_spec_ordered_with, load_mono_face_with, load_styled_face_with, registered_font_db,
     system_font_db,
 };
-use plotato_style::{FontWeight, MathFontStyle, MathRun, MathRunStyle, is_combining_mark};
+#[cfg(feature = "wgpu")]
+use plotato_style::{FontWeight, MathRun, MathRunStyle};
+use plotato_style::{MathFontStyle, is_combining_mark};
+
+pub(super) const ASCII_MIN: u8 = 0x20;
+pub(super) const ASCII_MAX: u8 = 0x7E;
+pub(super) const ASCII_LEN: usize = (ASCII_MAX - ASCII_MIN + 1) as usize;
+
+pub(super) struct AsciiFontMeta {
+    pub(super) glyph_ids: [u16; ASCII_LEN],
+    pub(super) all_present: bool,
+    pub(super) tick_chars_no_kern: bool,
+}
+
+impl AsciiFontMeta {
+    fn from_font(font: &Font) -> Self {
+        let mut glyph_ids = [0u16; ASCII_LEN];
+        let mut all_present = true;
+        for b in ASCII_MIN..=ASCII_MAX {
+            let idx = font.lookup_glyph_index(b as char);
+            glyph_ids[(b - ASCII_MIN) as usize] = idx;
+            if idx == 0 {
+                all_present = false;
+            }
+        }
+        const TICK_ASCII_BYTES: &[u8] = b"0123456789.-+eE ,:%";
+        let mut tick_chars_no_kern = true;
+        'outer: for &a in TICK_ASCII_BYTES {
+            let la = glyph_ids[(a - ASCII_MIN) as usize];
+            if la == 0 {
+                continue;
+            }
+            for &b in TICK_ASCII_BYTES {
+                let rb = glyph_ids[(b - ASCII_MIN) as usize];
+                if rb == 0 {
+                    continue;
+                }
+                if let Some(k) = font.horizontal_kern_indexed(la, rb, 16.0)
+                    && k != 0.0
+                {
+                    tick_chars_no_kern = false;
+                    break 'outer;
+                }
+            }
+        }
+        Self {
+            glyph_ids,
+            all_present,
+            tick_chars_no_kern,
+        }
+    }
+}
 
 pub(crate) struct FontPack {
     pub(super) regular: Font,
     bold: Font,
+    regular_ascii: AsciiFontMeta,
+    bold_ascii: AsciiFontMeta,
     family_spec: String,
     italic: OnceLock<Option<Font>>,
     bold_italic: OnceLock<Option<Font>>,
@@ -34,9 +87,13 @@ impl FontPack {
         family_spec: String,
         fallback_user_db: Option<Arc<fontdb::Database>>,
     ) -> Self {
+        let regular_ascii = AsciiFontMeta::from_font(&regular);
+        let bold_ascii = AsciiFontMeta::from_font(&bold);
         Self {
             regular,
             bold,
+            regular_ascii,
+            bold_ascii,
             family_spec,
             italic: OnceLock::new(),
             bold_italic: OnceLock::new(),
@@ -46,6 +103,20 @@ impl FontPack {
             fallback_math: OnceLock::new(),
             fallback_cjk: OnceLock::new(),
             fallback_user_db,
+        }
+    }
+
+    #[inline]
+    pub(super) fn ascii_meta_for_style(
+        &self,
+        style: MathFontStyle,
+    ) -> Option<(u8, &Font, &AsciiFontMeta)> {
+        match style {
+            MathFontStyle::Normal | MathFontStyle::Sans => {
+                Some((0, &self.regular, &self.regular_ascii))
+            }
+            MathFontStyle::Bold => Some((1, &self.bold, &self.bold_ascii)),
+            _ => None,
         }
     }
 
@@ -147,6 +218,15 @@ impl FontPack {
     }
 
     pub(super) fn font_for_char_styled(&self, style: MathFontStyle, ch: char) -> (u8, &Font) {
+        if ch.is_ascii() {
+            let b = ch as u8;
+            if (ASCII_MIN..=ASCII_MAX).contains(&b)
+                && let Some((slot, font, meta)) = self.ascii_meta_for_style(style)
+                && meta.glyph_ids[(b - ASCII_MIN) as usize] != 0
+            {
+                return (slot, font);
+            }
+        }
         let (slot, primary) = self.select_math_style(style);
         if primary.lookup_glyph_index(ch) != 0 {
             return (slot, primary);
@@ -325,14 +405,8 @@ pub(super) fn try_load_font(db: &fontdb::Database, id: fontdb::ID) -> Option<Fon
 
 pub(super) type GlyphKey = (u8, char, u32);
 pub(super) type GlyphEntry = (Metrics, Vec<u8>);
-pub(super) type GlyphCacheState = ((u64, String), HashMap<GlyphKey, GlyphEntry>);
 
 pub(super) const MAX_GLYPH_CACHE_ENTRIES: usize = 4096;
-static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<GlyphCacheState>> = OnceLock::new();
-
-pub(super) fn global_glyph_cache() -> &'static Mutex<GlyphCacheState> {
-    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(((0, String::new()), HashMap::with_capacity(512))))
-}
 
 pub(super) fn measure_line_width_px_styled(
     fonts: &FontPack,
@@ -340,6 +414,27 @@ pub(super) fn measure_line_width_px_styled(
     line: &str,
     px_size: f32,
 ) -> f32 {
+    let bytes = line.as_bytes();
+    if let Some((_, font, meta)) = fonts.ascii_meta_for_style(style)
+        && meta.all_present
+        && super::cache::is_printable_ascii(bytes)
+    {
+        let skip_kern = meta.tick_chars_no_kern && super::cache::is_tick_ascii(bytes);
+        let mut w = 0.0_f32;
+        let mut prev_idx: Option<u16> = None;
+        for &b in bytes {
+            let gidx = meta.glyph_ids[(b - ASCII_MIN) as usize];
+            if !skip_kern
+                && let Some(pidx) = prev_idx
+                && let Some(kern) = font.horizontal_kern_indexed(pidx, gidx, px_size)
+            {
+                w += kern;
+            }
+            w += font.metrics_indexed(gidx, px_size).advance_width;
+            prev_idx = Some(gidx);
+        }
+        return w;
+    }
     let mut w = 0.0_f32;
     let mut prev: Option<(u8, char)> = None;
     for ch in line.chars() {
@@ -359,6 +454,7 @@ pub(super) fn measure_line_width_px_styled(
     w
 }
 
+#[cfg(feature = "wgpu")]
 pub(super) fn measure_runs_width_px_styled(
     fonts: &FontPack,
     weight: FontWeight,

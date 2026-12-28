@@ -1,5 +1,6 @@
 //! Crisp TrueType text rasterizer using `fontdb` and `fontdue`.
 
+mod cache;
 mod fonts;
 mod layout_runs;
 mod raster;
@@ -16,9 +17,9 @@ use plotato_style::{
 
 use crate::WgpuError;
 
+use cache::{GlyphStore, try_render_simple_ascii_unrotated, with_thread_text_state};
 #[cfg(feature = "wgpu")]
-use fonts::measure_runs_width_px_styled;
-use fonts::{MAX_GLYPH_CACHE_ENTRIES, global_glyph_cache, load_fonts_for_family};
+use fonts::{load_fonts_for_family, measure_runs_width_px_styled};
 pub(crate) use layout_runs::push_positioned_label;
 use layout_runs::{
     PlacedLabel, place_plain_lines_label_into, place_plain_single_line_into,
@@ -318,103 +319,105 @@ where
         return Ok(());
     }
     let font_gen = plotato_style::font_registry_generation();
-    let Some(fonts) = load_fonts_for_family(font_family) else {
-        return Ok(());
-    };
     let scale = (dpi / 72.0) as f32;
     let max_coord_x = (surface.width as f32) * 2.0 + 4096.0;
     let max_coord_y = (surface.height as f32) * 2.0 + 4096.0;
-    let mut glyph_cache_guard = global_glyph_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let trimmed_family = font_family.trim();
-    if glyph_cache_guard.0.0 != font_gen
-        || glyph_cache_guard.0.1 != trimmed_family
-        || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES
-    {
-        glyph_cache_guard.1.clear();
-        glyph_cache_guard.0.0 = font_gen;
-        if glyph_cache_guard.0.1 != trimmed_family {
-            glyph_cache_guard.0.1.clear();
-            glyph_cache_guard.0.1.push_str(trimmed_family);
-        }
-    }
-    let glyph_cache = &mut glyph_cache_guard.1;
-    let mut placed = PlacedLabel::new(64);
 
-    for label in labels {
-        if label.text.is_empty()
-            || !label.x_pt.is_finite()
-            || !label.y_pt.is_finite()
-            || !label.font_size_pt.is_finite()
-            || label.font_size_pt <= 0.0
-            || !label.color.a.is_finite()
-            || label.color.a <= 0.0
-        {
-            continue;
-        }
+    with_thread_text_state(|state| {
+        let Some(fonts) = state.prepare(font_gen, font_family) else {
+            return;
+        };
+        let glyph_cache = &mut state.store;
+        let placed = &mut state.placed;
 
-        let px_size = (label.font_size_pt as f32 * scale).clamp(1.0, 512.0);
-        let anchor_x = label.x_pt as f32 * scale;
-        let anchor_y = label.y_pt as f32 * scale;
-        if !anchor_x.is_finite()
-            || !anchor_y.is_finite()
-            || anchor_x < -max_coord_x
-            || anchor_x > max_coord_x
-            || anchor_y < -max_coord_y
-            || anchor_y > max_coord_y
-        {
-            continue;
-        }
-
-        let ls = label
-            .linespacing
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .unwrap_or(DEFAULT_LINESPACING) as f32;
-
-        placed.clear();
-        if is_simple_plain_single_line(&label.text) {
-            place_plain_single_line_into(&mut placed, label, fonts.as_ref(), glyph_cache, px_size);
-        } else {
-            let lines = wgpu_parse_lines(&label.text);
-            if lines.is_empty() {
+        for label in labels {
+            if label.text.is_empty()
+                || !label.x_pt.is_finite()
+                || !label.y_pt.is_finite()
+                || !label.font_size_pt.is_finite()
+                || label.font_size_pt <= 0.0
+                || !label.color.a.is_finite()
+                || label.color.a <= 0.0
+            {
                 continue;
             }
-            if wgpu_has_rich_mathtext(&label.text) {
-                place_rich_mathtext_label_into(
-                    &mut placed,
-                    label,
-                    fonts.as_ref(),
-                    glyph_cache,
-                    scale,
-                    ls,
-                    font_family,
-                );
-            } else {
-                place_plain_lines_label_into(
-                    &mut placed,
-                    label,
-                    &lines,
-                    fonts.as_ref(),
-                    glyph_cache,
-                    px_size,
-                    ls,
-                );
-            }
-        }
-        if placed.is_empty() {
-            continue;
-        }
 
-        render_placed_label(
-            surface,
-            label,
-            &placed,
-            glyph_cache,
-            (anchor_x, anchor_y),
-            scale,
-        );
-    }
+            let px_size = (label.font_size_pt as f32 * scale).clamp(1.0, 512.0);
+            let anchor_x = label.x_pt as f32 * scale;
+            let anchor_y = label.y_pt as f32 * scale;
+            if !anchor_x.is_finite()
+                || !anchor_y.is_finite()
+                || anchor_x < -max_coord_x
+                || anchor_x > max_coord_x
+                || anchor_y < -max_coord_y
+                || anchor_y > max_coord_y
+            {
+                continue;
+            }
+
+            let simple_plain = is_simple_plain_single_line(&label.text);
+            if simple_plain
+                && try_render_simple_ascii_unrotated(
+                    surface,
+                    label,
+                    fonts.as_ref(),
+                    glyph_cache,
+                    (anchor_x, anchor_y),
+                    px_size,
+                )
+            {
+                continue;
+            }
+
+            let ls = label
+                .linespacing
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(DEFAULT_LINESPACING) as f32;
+
+            placed.clear();
+            if simple_plain {
+                place_plain_single_line_into(placed, label, fonts.as_ref(), glyph_cache, px_size);
+            } else {
+                let lines = wgpu_parse_lines(&label.text);
+                if lines.is_empty() {
+                    continue;
+                }
+                if wgpu_has_rich_mathtext(&label.text) {
+                    place_rich_mathtext_label_into(
+                        placed,
+                        label,
+                        fonts.as_ref(),
+                        glyph_cache,
+                        scale,
+                        ls,
+                        font_family,
+                    );
+                } else {
+                    place_plain_lines_label_into(
+                        placed,
+                        label,
+                        &lines,
+                        fonts.as_ref(),
+                        glyph_cache,
+                        px_size,
+                        ls,
+                    );
+                }
+            }
+            if placed.is_empty() {
+                continue;
+            }
+
+            render_placed_label(
+                surface,
+                label,
+                placed,
+                glyph_cache,
+                (anchor_x, anchor_y),
+                scale,
+            );
+        }
+    });
 
     Ok(())
 }
@@ -423,7 +426,7 @@ fn render_placed_label(
     surface: &mut PixelSurface<'_>,
     label: &TextLabel,
     placed: &PlacedLabel,
-    glyph_cache: &std::collections::HashMap<fonts::GlyphKey, fonts::GlyphEntry>,
+    glyph_cache: &GlyphStore,
     anchor: (f32, f32),
     scale: f32,
 ) {
@@ -467,7 +470,9 @@ fn render_placed_label(
         let ax = anchor_x.round() as i32;
         let ay = anchor_y.round() as i32;
         for g in &placed.placed {
-            let (_, bitmap) = &glyph_cache[&g.key];
+            let Some(bitmap) = glyph_cache.bitmap(g.glyph_ref) else {
+                continue;
+            };
             blit_glyph_unrotated(
                 surface,
                 MaskView {
@@ -506,7 +511,9 @@ fn render_placed_label(
     let mut mask = vec![0u8; mask_len];
 
     for g in &placed.placed {
-        let (_, bitmap) = &glyph_cache[&g.key];
+        let Some(bitmap) = glyph_cache.bitmap(g.glyph_ref) else {
+            continue;
+        };
         let bx0 = (g.lx - ox) as usize;
         let by0 = (g.ly - oy) as usize;
         for row in 0..g.height {
@@ -555,7 +562,9 @@ fn render_placed_label(
             );
         } else {
             for g in &placed.placed {
-                let (_, bitmap) = &glyph_cache[&g.key];
+                let Some(bitmap) = glyph_cache.bitmap(g.glyph_ref) else {
+                    continue;
+                };
                 blit_glyph_unrotated(
                     surface,
                     MaskView {
@@ -628,7 +637,7 @@ fn render_placed_label(
 
 #[cfg(test)]
 mod tests {
-    use super::fonts::{load_fonts, try_load_font};
+    use super::fonts::{load_fonts, load_fonts_for_family, try_load_font};
     use super::*;
     use plotato_style::font_metrics::system_font_db;
     use std::sync::Arc;
@@ -848,5 +857,54 @@ mod tests {
             dark_pixels > 150,
             "expected rich mathtext glyphs & vector strokes to paint > 150 dark pixels, got {dark_pixels}"
         );
+    }
+
+    #[test]
+    fn thread_local_ascii_cache_matches_concurrent_renders_bit_for_bit() {
+        let labels: Vec<TextLabel> = ["-1.50", "0.00", "2.5e-3", "100%", "Panel A (t)"]
+            .iter()
+            .enumerate()
+            .map(|(i, s)| TextLabel {
+                text: (*s).to_string(),
+                x_pt: 20.0 + (i as f64) * 52.0,
+                y_pt: 24.0,
+                font_size_pt: 9.0,
+                weight: if i == 4 {
+                    FontWeight::Bold
+                } else {
+                    FontWeight::Normal
+                },
+                color: Color::BLACK,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
+                bbox: None,
+                linespacing: None,
+                italic: false,
+            })
+            .collect();
+        let mut expected = vec![255u8; 320 * 64 * 4];
+        composite_labels_premul_with_family(&mut expected, 320, 64, &labels, 150.0, "", None)
+            .unwrap();
+
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let lbls = labels.clone();
+                std::thread::spawn(move || {
+                    let mut buf = vec![255u8; 320 * 64 * 4];
+                    composite_labels_premul_with_family(&mut buf, 320, 64, &lbls, 150.0, "", None)
+                        .unwrap();
+                    buf
+                })
+            })
+            .collect();
+        for h in handles {
+            let got = h.join().unwrap();
+            assert_eq!(
+                got, expected,
+                "thread-local glyph cache must produce bit-identical pixels across threads"
+            );
+        }
     }
 }
