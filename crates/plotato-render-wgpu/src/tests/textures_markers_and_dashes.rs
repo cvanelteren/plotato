@@ -510,6 +510,7 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         bbox_linewidth: Some(1.2),
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     fig_mesh.axes[0].series.push(SeriesSpec::Contour {
         x: vec![0.0, 1.0, 2.0],

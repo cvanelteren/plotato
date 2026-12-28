@@ -71,6 +71,7 @@ fn wave_2_discrete_reversed_colorbar_custom_cmap_theme_override_and_axes_formatt
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 
@@ -245,6 +246,7 @@ fn svg_multiline_text_emits_stacked_tspans_and_preserves_single_line() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 
     let svg = render_svg(&fig).expect("multiline SVG should render");
@@ -467,6 +469,7 @@ fn adaptive_chrome_svg_only_adds_classes_to_outer_default_ink() {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
     fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
@@ -622,5 +625,77 @@ fn svg_uses_explicit_alphabetic_baseline_without_dominant_baseline_central() {
     assert!(
         svg.contains(&expected_y),
         "expected suptitle explicit alphabetic baseline {expected_y} in SVG"
+    );
+}
+
+#[test]
+fn annotation_font_family_renders_on_svg_text_and_none_preserves_exact_output() {
+    let make_fig = |font_family: Option<&str>| {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.add_annotation(AnnotationSpec {
+            text: "Custom Label".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: None,
+            font_size: Some(11.0),
+            align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            italic: false,
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+            clip_on: None,
+            font_family: font_family.map(ToOwned::to_owned),
+        });
+        fig
+    };
+
+    let svg_none = render_svg(&make_fig(None)).unwrap();
+    let svg_blank = render_svg(&make_fig(Some("   "))).unwrap();
+    assert_valid_svg_xml(&svg_none);
+    assert_eq!(
+        svg_none, svg_blank,
+        "blank font_family must emit byte-identical SVG to None"
+    );
+    let none_line = svg_none
+        .lines()
+        .find(|l| l.contains(">Custom Label<"))
+        .expect("annotation <text> element present");
+    assert!(
+        !none_line.contains("font-family="),
+        "unset font_family must not emit font-family attribute on <text>: {none_line}"
+    );
+
+    let svg_georgia = render_svg(&make_fig(Some("Georgia"))).unwrap();
+    assert_valid_svg_xml(&svg_georgia);
+    let georgia_line = svg_georgia
+        .lines()
+        .find(|l| l.contains(">Custom Label<"))
+        .expect("Georgia annotation <text> element present");
+    assert!(
+        georgia_line.contains("font-family=\"Georgia\""),
+        "expected font-family=\"Georgia\" on <text>: {georgia_line}"
+    );
+
+    let svg_mono = render_svg(&make_fig(Some("JetBrains Mono"))).unwrap();
+    assert_valid_svg_xml(&svg_mono);
+    let mono_line = svg_mono
+        .lines()
+        .find(|l| l.contains(">Custom Label<"))
+        .expect("JetBrains Mono annotation <text> element present");
+    assert!(
+        mono_line.contains("font-family=\"JetBrains Mono\""),
+        "expected font-family=\"JetBrains Mono\" on <text>: {mono_line}"
     );
 }

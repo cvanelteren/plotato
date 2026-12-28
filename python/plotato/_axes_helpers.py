@@ -81,6 +81,7 @@ from ._axes_helpers_artists import (
 )
 from ._axes_helpers_text import (
     _coerce_mpl_rotation_to_svg_deg,
+    _coerce_font_family,
     _coerce_fontstyle_italic,
     _resolve_text_style,
     _normalize_guide_loc,
@@ -154,6 +155,7 @@ __all__ = [
     "_parse_std_spec",
     "_parse_pctile_spec",
     "_coerce_mpl_rotation_to_svg_deg",
+    "_coerce_font_family",
     "_coerce_fontstyle_italic",
     "_resolve_text_style",
     "_normalize_guide_loc",

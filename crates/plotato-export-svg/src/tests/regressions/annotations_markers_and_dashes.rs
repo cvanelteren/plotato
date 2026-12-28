@@ -89,6 +89,7 @@ fn annotation_with_bbox_and_default_left_align_arrow_starts_strictly_outside_bbo
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     fig.axes[0].add_patch(plotato_core::PatchSpec::Arrow {
         x: 9.0,
@@ -353,6 +354,7 @@ fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quad
         bbox_linewidth: Some(1.25),
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 
     // Axes 1: QuadMesh + default-zorder HLine (must draw AFTER QuadMesh!) + Contour with per-level linestyles

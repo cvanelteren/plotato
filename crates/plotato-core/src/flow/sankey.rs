@@ -529,6 +529,7 @@ pub fn apply_sankey(
                 bbox_linewidth: None,
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
         }
     }
@@ -597,6 +598,7 @@ pub fn apply_sankey(
                 bbox_linewidth: None,
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
         }
     }

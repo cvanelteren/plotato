@@ -11,8 +11,8 @@ pub(crate) use chrome::{
 pub(crate) use fallback::{push_chunk_isolated_text, svg_text_needs_chunk_isolation};
 pub(crate) use mathtext::push_rich_mathtext_svg;
 pub(crate) use text::{
-    SvgTextStyle, push_positioned_text, push_positioned_text_halo, push_text, svg_baseline_y,
-    write_svg_text_body, write_svg_text_body_with_linespacing_styled,
+    SvgTextStyle, push_font_family_attr, push_positioned_text, push_positioned_text_halo,
+    push_text, svg_baseline_y, write_svg_text_body, write_svg_text_body_with_linespacing_styled,
 };
 
 use plotato_core::{ColorNorm, ScaleKind, TextMode, scale_normalize};

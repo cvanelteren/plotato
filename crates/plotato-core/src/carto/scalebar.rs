@@ -214,6 +214,7 @@ pub fn apply_geo_scalebar(
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
         if n_seg.is_multiple_of(2) {
             overlay.annotations.push(AnnotationSpec {
@@ -237,6 +238,7 @@ pub fn apply_geo_scalebar(
                 bbox_linewidth: None,
                 italic: false,
                 clip_on: None,
+                font_family: None,
             });
         }
         overlay.annotations.push(AnnotationSpec {
@@ -260,6 +262,7 @@ pub fn apply_geo_scalebar(
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     } else {
         overlay.annotations.push(AnnotationSpec {
@@ -283,6 +286,7 @@ pub fn apply_geo_scalebar(
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
     }
 

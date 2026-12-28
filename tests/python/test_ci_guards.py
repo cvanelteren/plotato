@@ -198,7 +198,8 @@ def test_file_size_guard_passes_on_repo(size_guard: Any) -> None:
     assert data["max_lines"] == 800
     assert "#[cfg(test)]" in data["counting_rule"]
     assert data["summary"]["total_grandfathered"] == len(data["files"])
-    assert data["summary"]["total_grandfathered"] > 0
+    assert data["summary"]["total_grandfathered"] == 0
+    assert data["files"] == {}
 
 
 def test_file_size_production_loc_excludes_cfg_test_and_enforces_ratchet(

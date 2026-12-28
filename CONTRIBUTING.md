@@ -37,21 +37,19 @@ python3 -c "import plotato as plt; fig, ax = plt.subplots(); ax.plot([0, 1, 2], 
 
 ## 2. Pre-PR Verification Checklist
 
-Run the checks relevant to the layers you touched before opening a pull request. CI runs the `scorecard` gate on every PR (with no path filter) and enforces the typing, docstring, stub freshness, clean-crate clippy, C99 ABI, file-size, API parity, and clean-room wheel gates automatically.
+Run the checks relevant to the layers you touched before opening a pull request. CI runs the `scorecard` gate on every PR (with no path filter) and enforces the typing, docstring, stub freshness, full-workspace clippy, deterministic multi-backend hash probe, C99 ABI, file-size, API parity, and clean-room wheel gates automatically.
 
 ### Rust Workspace, Slim Builds, and Visual Consistency
 
 ```bash
-# Formatting and lints (9 clean crates enforced in CI now; full workspace clippy
-# will be enabled after the backend DRY wave clears remaining backend warnings)
+# Formatting and full-workspace clippy (-D warnings)
 cargo fmt --all --check
-cargo clippy \
-  -p plotato-core -p plotato-geo -p plotato-style -p plotato-layout \
-  -p plotato-grammar -p plotato-ffi -p plotato-wasm -p plotato-mcp -p plotato \
-  --all-targets --no-deps -- -D warnings
+cargo clippy --workspace --exclude plotato-py --all-targets -- -D warnings
+PYO3_PYTHON="$(which python3)" cargo clippy -p plotato-py --lib --no-deps -- -D warnings
 
-# Core visual consistency suite (must pass with zero hash drift)
+# Core visual consistency suite & deterministic multi-backend hash probe (zero drift)
 cargo test -p plotato --test visual_consistency
+bash scripts/backend_hash_diff.sh --self-check
 
 # Workspace tests (excluding plotato-py which links Python)
 cargo test --workspace --exclude plotato-py

@@ -624,6 +624,7 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             false,
             None,
+            None,
         )
         .unwrap();
 

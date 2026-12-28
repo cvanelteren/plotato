@@ -80,6 +80,7 @@ jobs:
               - '.github/workflows/release.yml'
             rust:
               - 'crates/**'
+              - 'scripts/backend_hash_diff.sh'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/ci.yml'
@@ -269,17 +270,16 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: typst-community/setup-typst@v5
-      - name: Run cargo clippy on clean workspace crates (-D warnings)
+      - name: Run full-workspace cargo clippy (-D warnings)
         if: runner.os == 'Linux'
-        run: >
-          cargo clippy
-          -p plotato-core -p plotato-geo -p plotato-style -p plotato-layout
-          -p plotato-grammar -p plotato-ffi -p plotato-wasm -p plotato-mcp -p plotato
-          --all-targets --no-deps -- -D warnings
+        run: cargo clippy --workspace --exclude plotato-py --all-targets -- -D warnings
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
       - name: Verify internal Rust visual consistency baselines
         run: cargo test -p plotato --test visual_consistency
+      - name: Verify multi-backend deterministic hash probe (--self-check)
+        if: runner.os == 'Linux'
+        run: bash scripts/backend_hash_diff.sh --self-check
 
   # ---------------------------------------------------------------------------
   # 1b. Slim headless CPU-only build (--no-default-features, zero wgpu)
@@ -396,6 +396,8 @@ jobs:
             mesa-vulkan-drivers \
             fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v7
         with:
@@ -404,6 +406,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install maturin numpy
+      - name: Run cargo clippy on plotato-py (-D warnings)
+        run: |
+          PY_BIN="$(which python)"
+          PYO3_PYTHON="$PY_BIN" cargo clippy -p plotato-py --lib --no-deps -- -D warnings
       - name: Build single cp310-abi3 release wheel
         run: |
           maturin build --release --interpreter "$(which python)" --out dist

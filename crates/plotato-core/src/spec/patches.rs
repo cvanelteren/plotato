@@ -321,6 +321,9 @@ pub struct AnnotationSpec {
     /// Explicit override for clipping the annotation to the parent axes plot box.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip_on: Option<bool>,
+    /// Optional explicit font family (or CSS font stack) overriding the theme font family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
 }
 
 impl AnnotationSpec {

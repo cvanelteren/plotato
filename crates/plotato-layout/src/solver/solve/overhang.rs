@@ -287,6 +287,7 @@ mod tests {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             clip_on,
+            font_family: None,
         }
     }
 

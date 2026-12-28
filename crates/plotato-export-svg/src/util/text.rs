@@ -4,7 +4,7 @@ use super::fallback::{
 use super::mathtext::push_rich_mathtext_svg;
 use super::{
     active_svg_text_mode, font_weight_str, push_opacity_attr, svg_has_rich_mathtext,
-    text_anchor_str,
+    text_anchor_str, write_escaped_xml,
 };
 use plotato_core::TextMode;
 use plotato_layout::PositionedText;
@@ -26,6 +26,7 @@ pub(crate) struct SvgTextStyle<'a> {
     pub linespacing: Option<f64>,
     pub halo: Option<(Color, f64)>,
     pub font_family: &'a str,
+    pub font_family_attr: Option<&'a str>,
 }
 
 impl<'a> SvgTextStyle<'a> {
@@ -47,6 +48,7 @@ impl<'a> SvgTextStyle<'a> {
             linespacing: None,
             halo: None,
             font_family: "",
+            font_family_attr: None,
         }
     }
 
@@ -72,6 +74,21 @@ impl<'a> SvgTextStyle<'a> {
     pub(crate) fn with_font_family(mut self, font_family: &'a str) -> Self {
         self.font_family = font_family;
         self
+    }
+
+    #[inline]
+    pub(crate) fn with_font_family_attr(mut self, font_family_attr: Option<&'a str>) -> Self {
+        self.font_family_attr = font_family_attr;
+        self
+    }
+}
+
+#[inline]
+pub(crate) fn push_font_family_attr(out: &mut String, font_family: Option<&str>) {
+    if let Some(ff) = font_family.map(str::trim).filter(|s| !s.is_empty()) {
+        out.push_str(" font-family=\"");
+        write_escaped_xml(out, ff);
+        out.push('"');
     }
 }
 
@@ -350,6 +367,7 @@ pub(crate) fn push_text(out: &mut String, text: &str, pos: (f64, f64), style: Sv
         "<text x=\"{x:.2}\" y=\"{baseline_y:.2}\" font-size=\"{:.2}\"",
         style.font_size
     );
+    push_font_family_attr(out, style.font_family_attr);
     if let Some(w) = font_weight_str(style.weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
     }

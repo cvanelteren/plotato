@@ -251,48 +251,30 @@ class _AxesFormatPublicMixin(_MixinBase):
 
         Parameters
         ----------
-        title : str, optional
-            Centered outer subplot title.
-        centertitle : str, optional
-            UltraPlot alias for ``title``.
+        title, centertitle : str, optional
+            Centered outer subplot title (``centertitle`` is an UltraPlot alias).
         title_align : {'left', 'center', 'right'}, optional
             Horizontal alignment of ``title``.
         titleloc : {'l', 'left', 'c', 'center', 'r', 'right', 'ul', 'uc', 'ur', 'll', 'lc', 'lr'}, optional
             Placement location for ``title`` (outer edge or inner corner).
         titleabove : bool, optional
             Force outer titles above top panels/colorbars when ``True``.
-        ltitle : str, optional
-            Outer left-aligned subplot title.
-        lefttitle : str, optional
-            Verbose alias for ``ltitle``.
-        rtitle : str, optional
-            Outer right-aligned subplot title.
-        righttitle : str, optional
-            Verbose alias for ``rtitle``.
-        ultitle : str, optional
-            Inner upper-left subplot title.
-        upperlefttitle : str, optional
-            Verbose alias for ``ultitle``.
-        uctitle : str, optional
-            Inner upper-center subplot title.
-        uppercentertitle : str, optional
-            Verbose alias for ``uctitle``.
-        urtitle : str, optional
-            Inner upper-right subplot title.
-        upperrighttitle : str, optional
-            Verbose alias for ``urtitle``.
-        lltitle : str, optional
-            Inner lower-left subplot title.
-        lowerlefttitle : str, optional
-            Verbose alias for ``lltitle``.
-        lctitle : str, optional
-            Inner lower-center subplot title.
-        lowercentertitle : str, optional
-            Verbose alias for ``lctitle``.
-        lrtitle : str, optional
-            Inner lower-right subplot title.
-        lowerrighttitle : str, optional
-            Verbose alias for ``lrtitle``.
+        ltitle, lefttitle : str, optional
+            Outer left-aligned subplot title (``lefttitle`` is a verbose alias).
+        rtitle, righttitle : str, optional
+            Outer right-aligned subplot title (``righttitle`` is a verbose alias).
+        ultitle, upperlefttitle : str, optional
+            Inner upper-left subplot title (``upperlefttitle`` is a verbose alias).
+        uctitle, uppercentertitle : str, optional
+            Inner upper-center subplot title (``uppercentertitle`` is a verbose alias).
+        urtitle, upperrighttitle : str, optional
+            Inner upper-right subplot title (``upperrighttitle`` is a verbose alias).
+        lltitle, lowerlefttitle : str, optional
+            Inner lower-left subplot title (``lowerlefttitle`` is a verbose alias).
+        lctitle, lowercentertitle : str, optional
+            Inner lower-center subplot title (``lowercentertitle`` is a verbose alias).
+        lrtitle, lowerrighttitle : str, optional
+            Inner lower-right subplot title (``lowerrighttitle`` is a verbose alias).
         xlabel : str, optional
             Horizontal x-axis label text (supports Plotato mathtext and Typst markup).
         ylabel : str, optional
@@ -318,13 +300,11 @@ class _AxesFormatPublicMixin(_MixinBase):
         ybounds : tuple of (float, float), optional
             Explicit data-coordinate span ``(lo, hi)`` for the left/right spines (Tufte range frame).
         inbounds : bool, optional
-            When ``True``, autoscale y-limits strictly to data lying inside explicit ``xlim`` (and vice versa).
+            Autoscale each axis strictly to data within the other axis's explicit limits.
         xscale : str, Scale, or dict, optional
-            Horizontal axis scale such as ``"linear"``, ``"log"``, ``"log2"``, ``"symlog"``,
-            ``"logit"``, ``"sqrt"``, ``"logicle"``, ``"datetime"``, or a :class:`Scale` object.
+            Horizontal scale (``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``, ``"datetime"``, or :class:`Scale`).
         yscale : str, Scale, or dict, optional
-            Vertical axis scale such as ``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``,
-            ``"datetime"``, or a :class:`Scale` object.
+            Vertical scale (``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``, ``"datetime"``, or :class:`Scale`).
         zscale : str, Scale, or dict, optional
             Depth z-axis scale on 3D axes (``"linear"``, ``"log"``, or :class:`Scale` spec).
         grid : bool, optional
@@ -352,8 +332,7 @@ class _AxesFormatPublicMixin(_MixinBase):
         ytickminor : bool, optional
             Toggle minor tick marks on the y-axis.
         spines : bool, str, sequence of str, or dict, optional
-            Spine visibility specification (e.g. ``True``, ``False``, ``"none"``, ``"box"``,
-            ``"bl"``, ``["bottom", "left"]``, or ``{"top": False, "right": False}``).
+            Spine visibility (``True``, ``False``, ``"none"``, ``"box"``, ``"bl"``, or side mapping).
         xrotation : float, optional
             Rotation angle in degrees for x-axis tick labels.
         yrotation : float, optional
@@ -363,11 +342,9 @@ class _AxesFormatPublicMixin(_MixinBase):
         tick_rotation_y : float, optional
             Native alias for ``yrotation`` in degrees.
         xloc : str or tuple, optional
-            Position of the horizontal spine and ticks (``"bottom"``, ``"top"``, ``"both"``,
-            ``"neither"``, ``"zero"``, or ``("data", value)``).
+            X-spine/tick position (``"bottom"``, ``"top"``, ``"both"``, ``"neither"``, ``"zero"``, or ``("data", v)``).
         yloc : str or tuple, optional
-            Position of the vertical spine and ticks (``"left"``, ``"right"``, ``"both"``,
-            ``"neither"``, ``"zero"``, or ``("data", value)``).
+            Y-spine/tick position (``"left"``, ``"right"``, ``"both"``, ``"neither"``, ``"zero"``, or ``("data", v)``).
         xtickloc : str or bool, optional
             Sides drawing x-axis tick marks (``"bottom"``, ``"top"``, ``"both"``, ``"neither"``).
         ytickloc : str or bool, optional
@@ -429,11 +406,9 @@ class _AxesFormatPublicMixin(_MixinBase):
         abcbbox : bool, optional
             Draw a background box behind the subplot ``abc`` panel label.
         xspineloc : str or tuple, optional
-            Explicit position of the x-axis spine (e.g. ``"bottom"``, ``"top"``, ``"zero"``,
-            ``("outward", 6)``, or ``("data", 0.0)``).
+            Explicit x-spine position (``"bottom"``, ``"top"``, ``"zero"``, ``("outward", 6)``, or ``("data", 0.0)``).
         yspineloc : str or tuple, optional
-            Explicit position of the y-axis spine (e.g. ``"left"``, ``"right"``, ``"zero"``,
-            ``("outward", 6)``, or ``("data", 0.0)``).
+            Explicit y-spine position (``"left"``, ``"right"``, ``"zero"``, ``("outward", 6)``, or ``("data", 0.0)``).
         fontsize : float or str, optional
             Base font size override in points or named size for axes text elements.
         labelsize : float or str, optional
@@ -481,19 +456,17 @@ class _AxesFormatPublicMixin(_MixinBase):
         yticklabels : sequence of str, optional
             Explicit tick label strings corresponding to y-axis ticks.
         xlocator : Locator, float, int, sequence, str, or dict, optional
-            Major tick locator for the x-axis (e.g. step float ``0.5``, preset ``"log"``,
-            explicit tick array, or :class:`Locator` instance).
+            Major x-axis tick locator (step float, preset name, tick sequence, or :class:`Locator`).
         ylocator : Locator, float, int, sequence, str, or dict, optional
-            Major tick locator for the y-axis (step float, preset name, sequence, or :class:`Locator`).
+            Major y-axis tick locator (step float, preset name, tick sequence, or :class:`Locator`).
         xminorlocator : Locator, float, int, sequence, str, or dict, optional
-            Minor tick locator for the x-axis (subdivision count, step size, or :class:`Locator`).
+            Minor x-axis tick locator (subdivision count, step size, or :class:`Locator`).
         yminorlocator : Locator, float, int, sequence, str, or dict, optional
-            Minor tick locator for the y-axis (subdivision count, step size, or :class:`Locator`).
+            Minor y-axis tick locator (subdivision count, step size, or :class:`Locator`).
         xformatter : Formatter, str, callable, sequence, or dict, optional
-            Tick label formatter for the x-axis (e.g. ``"%.1f"``, ``"sci"``, ``"percent"``,
-            ``"%Y-%m"``, callable, or :class:`Formatter` instance).
+            X-axis tick label formatter (format string, preset, callable, or :class:`Formatter`).
         yformatter : Formatter, str, callable, sequence, or dict, optional
-            Tick label formatter for the y-axis (format string, preset, callable, or :class:`Formatter`).
+            Y-axis tick label formatter (format string, preset, callable, or :class:`Formatter`).
         facecolor : str, optional
             Axes interior background fill color (CSS/hex string or ``"none"``).
         margin : float, optional
@@ -504,19 +477,14 @@ class _AxesFormatPublicMixin(_MixinBase):
             Fractional autoscale data padding along the y-axis.
         cycle : str, Cycle, or sequence of color, optional
             Property/color cycle applied to subsequent series drawn on this axes.
-        xreverse : bool, optional
+        xreverse, invert_x : bool, optional
             Invert the horizontal x-axis direction when ``True``.
-        invert_x : bool, optional
-            Native alias for ``xreverse``.
-        yreverse : bool, optional
+        yreverse, invert_y : bool, optional
             Invert the vertical y-axis direction when ``True``.
-        invert_y : bool, optional
-            Native alias for ``yreverse``.
         norm : Norm or dict, optional
             Default color normalization applied to subsequent color-mapped series.
         color_norm : Norm or dict, optional
-            Native alias for ``norm`` specifying the default color normalization object
-            or spec dictionary applied to subsequent color-mapped series.
+            Native alias for ``norm`` specifying the default color normalization spec.
         hatch : str, optional
             Default hatch pattern hint recorded for subsequent filled artists.
         rlim : tuple of (float, float), optional
@@ -573,14 +541,10 @@ class _AxesFormatPublicMixin(_MixinBase):
             Display unit for angular tick labels on polar axes.
         quadrant : int or str, optional
             Taylor diagram angular span (``1`` for ``[0, 1]`` or ``2`` for ``[-1, 1]`` correlations).
-        corrlocator : sequence of float or Locator, optional
+        corrlocator, corr_ticks : sequence of float or Locator, optional
             Explicit correlation tick positions along the outer arc of a Taylor diagram.
-        corr_ticks : sequence of float, optional
-            Alias for ``corrlocator`` specifying correlation tick values on a Taylor diagram.
-        ref_std : float, optional
+        ref_std, refstd : float, optional
             Reference standard deviation marked on a Taylor diagram.
-        refstd : float, optional
-            Alias for ``ref_std`` on a Taylor diagram.
         show_rmsd : bool, optional
             Toggle concentric centered-RMSD contours on a Taylor diagram.
         lon0 : float, optional
@@ -661,19 +625,14 @@ class _AxesFormatPublicMixin(_MixinBase):
             Toggle or place longitude graticule labels (e.g. ``True``, ``"b"``, ``"t"``, ``"bt"``).
         latlabels : bool or str, optional
             Toggle or place latitude graticule labels (e.g. ``True``, ``"l"``, ``"r"``, ``"lr"``).
-        rotate_labels : bool, optional
+        rotate_labels, rotatelabels : bool, optional
             Rotate graticule labels tangentially to curved projection boundaries.
-        rotatelabels : bool, optional
-            UltraPlot alias for ``rotate_labels``.
         dms : bool, optional
             Format geographic graticule ticks in degrees-minutes-seconds notation.
-        round : bool, optional
+        round, round_boundary : bool, optional
             Use a circular boundary clip on polar stereographic maps when ``True``.
-        round_boundary : bool, optional
-            Verbose alias for ``round``.
         basemap : BasemapName or str, optional
-            Curated slippy-tile basemap preset name (e.g. ``"osm"``, ``"carto_positron"``)
-            for geographic axes.
+            Curated slippy-tile basemap preset (e.g. ``"osm"``, ``"carto_positron"``) on geo axes.
         **extra_format_kwargs : AxesExtraFormatKwargs
             Additional fine-grained typography, grid, tick, and theme formatting options.
 

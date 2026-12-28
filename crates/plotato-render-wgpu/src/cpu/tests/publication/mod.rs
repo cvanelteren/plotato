@@ -102,6 +102,7 @@ fn make_publication_benchmark_figure() -> FigureSpec {
             bbox_linewidth: Some(0.85),
             italic: false,
             clip_on: None,
+            font_family: None,
         });
 
         let mut tx = AxesSpec::new(

@@ -235,6 +235,7 @@ fn tipping_parity_patch_zorder_interleaving_inline_math_italics_and_annotation_i
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: None,
+        font_family: None,
     });
 
     let svg = render_svg(&fig).unwrap();
@@ -429,6 +430,7 @@ fn issues_94_95_96_log_superscripts_ccw_tick_rotation_and_clip_on_svg() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             clip_on: Some(false),
+            font_family: None,
         });
     clip_fig
         .axes_mut(0)
@@ -454,6 +456,7 @@ fn issues_94_95_96_log_superscripts_ccw_tick_rotation_and_clip_on_svg() {
             bbox_radius_pt: None,
             bbox_linewidth: None,
             clip_on: Some(true),
+            font_family: None,
         });
     let clip_svg = render_svg(&clip_fig).unwrap();
     assert_valid_svg_xml(&clip_svg);

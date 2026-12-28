@@ -280,6 +280,7 @@ pub fn apply_cartogram(
                         bbox_radius_pt: None,
                         bbox_linewidth: None,
                         clip_on: Some(true),
+                        font_family: None,
                     });
                 }
 

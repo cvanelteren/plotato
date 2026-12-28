@@ -213,6 +213,7 @@ fn wave_2_custom_cmap_theme_override_scales_and_per_axis_ticks_typst() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 
     fig.axes_mut(1).unwrap().add_series(SeriesSpec::QuadMesh {
@@ -308,6 +309,7 @@ fn typst_escapes_math_quotes_and_line_start_block_markup_end_to_end() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
 
     let typst_src = render_typst(&fig).expect("Typst source should render");
@@ -376,6 +378,7 @@ fn text_mode_typst_plain_and_mhchem_compile_with_typst_cli() {
         bbox_linewidth: Some(0.8),
         italic: true,
         clip_on: None,
+        font_family: None,
     });
     fig.add_legend(
         GuideTarget::Axes(0),

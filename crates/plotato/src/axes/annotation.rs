@@ -39,6 +39,7 @@ impl<'a> AxesHandle<'a> {
             bbox_linewidth: None,
             italic: false,
             clip_on: None,
+            font_family: None,
         });
         self
     }

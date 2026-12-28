@@ -98,6 +98,7 @@ fn pdf_rotated_annotation_matches_svg_and_wgpu_orientation() {
         bbox_linewidth: None,
         italic: false,
         clip_on: None,
+        font_family: None,
     });
     let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
     assert_valid_pdf(&pdf);
@@ -297,6 +298,7 @@ fn issues_94_95_96_log_ticks_ccw_rotation_and_unclipped_outside_annotation_pdf()
         bbox_radius_pt: None,
         bbox_linewidth: None,
         clip_on: Some(false),
+        font_family: None,
     });
     let with_ann_layout = plotato_layout::solve_layout(&fig).unwrap();
     let pb = with_ann_layout.axes[0].plot_box;

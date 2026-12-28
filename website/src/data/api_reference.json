@@ -34441,7 +34441,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizonta, ...)",
-        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, **extra_kwargs)",
+        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, **extra_kwargs)",
         "desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "full_desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "params": [
@@ -34540,6 +34540,18 @@
             "type": "str | None",
             "default": "None",
             "desc": "Alias for `fontstyle`."
+          },
+          {
+            "name": "family",
+            "type": "str | Sequence[str] | None",
+            "default": "None",
+            "desc": "Explicit font family name or fallback stack overriding the figure theme font."
+          },
+          {
+            "name": "fontfamily",
+            "type": "str | Sequence[str] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible alias for `family`."
           },
           {
             "name": "linespacing",
@@ -46711,13 +46723,13 @@
             "name": "title",
             "type": "str | None",
             "default": "None",
-            "desc": "Centered outer subplot title."
+            "desc": "Centered outer subplot title (`centertitle` is an UltraPlot alias)."
           },
           {
             "name": "centertitle",
             "type": "str | None",
             "default": "None",
-            "desc": "UltraPlot alias for `title`."
+            "desc": "Centered outer subplot title (`centertitle` is an UltraPlot alias)."
           },
           {
             "name": "title_align",
@@ -46741,97 +46753,97 @@
             "name": "ltitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Outer left-aligned subplot title."
+            "desc": "Outer left-aligned subplot title (`lefttitle` is a verbose alias)."
           },
           {
             "name": "lefttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `ltitle`."
+            "desc": "Outer left-aligned subplot title (`lefttitle` is a verbose alias)."
           },
           {
             "name": "rtitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Outer right-aligned subplot title."
+            "desc": "Outer right-aligned subplot title (`righttitle` is a verbose alias)."
           },
           {
             "name": "righttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `rtitle`."
+            "desc": "Outer right-aligned subplot title (`righttitle` is a verbose alias)."
           },
           {
             "name": "ultitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner upper-left subplot title."
+            "desc": "Inner upper-left subplot title (`upperlefttitle` is a verbose alias)."
           },
           {
             "name": "upperlefttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `ultitle`."
+            "desc": "Inner upper-left subplot title (`upperlefttitle` is a verbose alias)."
           },
           {
             "name": "uctitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner upper-center subplot title."
+            "desc": "Inner upper-center subplot title (`uppercentertitle` is a verbose alias)."
           },
           {
             "name": "uppercentertitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `uctitle`."
+            "desc": "Inner upper-center subplot title (`uppercentertitle` is a verbose alias)."
           },
           {
             "name": "urtitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner upper-right subplot title."
+            "desc": "Inner upper-right subplot title (`upperrighttitle` is a verbose alias)."
           },
           {
             "name": "upperrighttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `urtitle`."
+            "desc": "Inner upper-right subplot title (`upperrighttitle` is a verbose alias)."
           },
           {
             "name": "lltitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner lower-left subplot title."
+            "desc": "Inner lower-left subplot title (`lowerlefttitle` is a verbose alias)."
           },
           {
             "name": "lowerlefttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `lltitle`."
+            "desc": "Inner lower-left subplot title (`lowerlefttitle` is a verbose alias)."
           },
           {
             "name": "lctitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner lower-center subplot title."
+            "desc": "Inner lower-center subplot title (`lowercentertitle` is a verbose alias)."
           },
           {
             "name": "lowercentertitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `lctitle`."
+            "desc": "Inner lower-center subplot title (`lowercentertitle` is a verbose alias)."
           },
           {
             "name": "lrtitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Inner lower-right subplot title."
+            "desc": "Inner lower-right subplot title (`lowerrighttitle` is a verbose alias)."
           },
           {
             "name": "lowerrighttitle",
             "type": "str | None",
             "default": "None",
-            "desc": "Verbose alias for `lrtitle`."
+            "desc": "Inner lower-right subplot title (`lowerrighttitle` is a verbose alias)."
           },
           {
             "name": "xlabel",
@@ -46909,19 +46921,19 @@
             "name": "inbounds",
             "type": "bool | None",
             "default": "None",
-            "desc": "When `True`, autoscale y-limits strictly to data lying inside explicit `xlim` (and vice versa)."
+            "desc": "Autoscale each axis strictly to data within the other axis's explicit limits."
           },
           {
             "name": "xscale",
             "type": "ScaleLike | None",
             "default": "None",
-            "desc": "Horizontal axis scale such as `\"linear\"`, `\"log\"`, `\"log2\"`, `\"symlog\"`, `\"logit\"`, `\"sqrt\"`, `\"logicle\"`, `\"datetime\"`, or a `Scale` object."
+            "desc": "Horizontal scale (`\"linear\"`, `\"log\"`, `\"symlog\"`, `\"logit\"`, `\"datetime\"`, or `Scale`)."
           },
           {
             "name": "yscale",
             "type": "ScaleLike | None",
             "default": "None",
-            "desc": "Vertical axis scale such as `\"linear\"`, `\"log\"`, `\"symlog\"`, `\"logit\"`, `\"datetime\"`, or a `Scale` object."
+            "desc": "Vertical scale (`\"linear\"`, `\"log\"`, `\"symlog\"`, `\"logit\"`, `\"datetime\"`, or `Scale`)."
           },
           {
             "name": "zscale",
@@ -47005,7 +47017,7 @@
             "name": "spines",
             "type": "bool | str | Mapping[str, bool] | None",
             "default": "None",
-            "desc": "Spine visibility specification (e.g. `True`, `False`, `\"none\"`, `\"box\"`, `\"bl\"`, `[\"bottom\", \"left\"]`, or `{\"top\": False, \"right\": False}`)."
+            "desc": "Spine visibility (`True`, `False`, `\"none\"`, `\"box\"`, `\"bl\"`, or side mapping)."
           },
           {
             "name": "xrotation",
@@ -47035,13 +47047,13 @@
             "name": "xloc",
             "type": "str | tuple[str, float] | None",
             "default": "None",
-            "desc": "Position of the horizontal spine and ticks (`\"bottom\"`, `\"top\"`, `\"both\"`, `\"neither\"`, `\"zero\"`, or `(\"data\", value)`)."
+            "desc": "X-spine/tick position (`\"bottom\"`, `\"top\"`, `\"both\"`, `\"neither\"`, `\"zero\"`, or `(\"data\", v)`)."
           },
           {
             "name": "yloc",
             "type": "str | tuple[str, float] | None",
             "default": "None",
-            "desc": "Position of the vertical spine and ticks (`\"left\"`, `\"right\"`, `\"both\"`, `\"neither\"`, `\"zero\"`, or `(\"data\", value)`)."
+            "desc": "Y-spine/tick position (`\"left\"`, `\"right\"`, `\"both\"`, `\"neither\"`, `\"zero\"`, or `(\"data\", v)`)."
           },
           {
             "name": "xtickloc",
@@ -47227,13 +47239,13 @@
             "name": "xspineloc",
             "type": "str | tuple[str, float] | None",
             "default": "None",
-            "desc": "Explicit position of the x-axis spine (e.g. `\"bottom\"`, `\"top\"`, `\"zero\"`, `(\"outward\", 6)`, or `(\"data\", 0.0)`)."
+            "desc": "Explicit x-spine position (`\"bottom\"`, `\"top\"`, `\"zero\"`, `(\"outward\", 6)`, or `(\"data\", 0.0)`)."
           },
           {
             "name": "yspineloc",
             "type": "str | tuple[str, float] | None",
             "default": "None",
-            "desc": "Explicit position of the y-axis spine (e.g. `\"left\"`, `\"right\"`, `\"zero\"`, `(\"outward\", 6)`, or `(\"data\", 0.0)`)."
+            "desc": "Explicit y-spine position (`\"left\"`, `\"right\"`, `\"zero\"`, `(\"outward\", 6)`, or `(\"data\", 0.0)`)."
           },
           {
             "name": "fontsize",
@@ -47377,37 +47389,37 @@
             "name": "xlocator",
             "type": "LocatorLike | None",
             "default": "None",
-            "desc": "Major tick locator for the x-axis (e.g. step float `0.5`, preset `\"log\"`, explicit tick array, or `Locator` instance)."
+            "desc": "Major x-axis tick locator (step float, preset name, tick sequence, or `Locator`)."
           },
           {
             "name": "ylocator",
             "type": "LocatorLike | None",
             "default": "None",
-            "desc": "Major tick locator for the y-axis (step float, preset name, sequence, or `Locator`)."
+            "desc": "Major y-axis tick locator (step float, preset name, tick sequence, or `Locator`)."
           },
           {
             "name": "xminorlocator",
             "type": "LocatorLike | None",
             "default": "None",
-            "desc": "Minor tick locator for the x-axis (subdivision count, step size, or `Locator`)."
+            "desc": "Minor x-axis tick locator (subdivision count, step size, or `Locator`)."
           },
           {
             "name": "yminorlocator",
             "type": "LocatorLike | None",
             "default": "None",
-            "desc": "Minor tick locator for the y-axis (subdivision count, step size, or `Locator`)."
+            "desc": "Minor y-axis tick locator (subdivision count, step size, or `Locator`)."
           },
           {
             "name": "xformatter",
             "type": "FormatterLike | None",
             "default": "None",
-            "desc": "Tick label formatter for the x-axis (e.g. `\"%.1f\"`, `\"sci\"`, `\"percent\"`, `\"%Y-%m\"`, callable, or `Formatter` instance)."
+            "desc": "X-axis tick label formatter (format string, preset, callable, or `Formatter`)."
           },
           {
             "name": "yformatter",
             "type": "FormatterLike | None",
             "default": "None",
-            "desc": "Tick label formatter for the y-axis (format string, preset, callable, or `Formatter`)."
+            "desc": "Y-axis tick label formatter (format string, preset, callable, or `Formatter`)."
           },
           {
             "name": "facecolor",
@@ -47449,7 +47461,7 @@
             "name": "invert_x",
             "type": "bool | None",
             "default": "None",
-            "desc": "Native alias for `xreverse`."
+            "desc": "Invert the horizontal x-axis direction when `True`."
           },
           {
             "name": "yreverse",
@@ -47461,7 +47473,7 @@
             "name": "invert_y",
             "type": "bool | None",
             "default": "None",
-            "desc": "Native alias for `yreverse`."
+            "desc": "Invert the vertical y-axis direction when `True`."
           },
           {
             "name": "norm",
@@ -47473,7 +47485,7 @@
             "name": "color_norm",
             "type": "NormLike | None",
             "default": "None",
-            "desc": "Native alias for `norm` specifying the default color normalization object or spec dictionary applied to subsequent color-mapped series."
+            "desc": "Native alias for `norm` specifying the default color normalization spec."
           },
           {
             "name": "hatch",
@@ -47653,7 +47665,7 @@
             "name": "corr_ticks",
             "type": "Sequence[float] | None",
             "default": "None",
-            "desc": "Alias for `corrlocator` specifying correlation tick values on a Taylor diagram."
+            "desc": "Explicit correlation tick positions along the outer arc of a Taylor diagram."
           },
           {
             "name": "ref_std",
@@ -47665,7 +47677,7 @@
             "name": "refstd",
             "type": "float | None",
             "default": "None",
-            "desc": "Alias for `ref_std` on a Taylor diagram."
+            "desc": "Reference standard deviation marked on a Taylor diagram."
           },
           {
             "name": "show_rmsd",
@@ -47917,7 +47929,7 @@
             "name": "rotatelabels",
             "type": "bool | None",
             "default": "None",
-            "desc": "UltraPlot alias for `rotate_labels`."
+            "desc": "Rotate graticule labels tangentially to curved projection boundaries."
           },
           {
             "name": "dms",
@@ -47935,13 +47947,13 @@
             "name": "round_boundary",
             "type": "bool | None",
             "default": "None",
-            "desc": "Verbose alias for `round`."
+            "desc": "Use a circular boundary clip on polar stereographic maps when `True`."
           },
           {
             "name": "basemap",
             "type": "BasemapName | str | None",
             "default": "None",
-            "desc": "Curated slippy-tile basemap preset name (e.g. `\"osm\"`, `\"carto_positron\"`) for geographic axes."
+            "desc": "Curated slippy-tile basemap preset (e.g. `\"osm\"`, `\"carto_positron\"`) on geo axes."
           },
           {
             "name": "**extra_format_kwargs",
@@ -69368,7 +69380,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=N, ...)",
-        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
+        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, family=None, fontfamily=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, clip_on=None, **extra_kwargs)",
         "desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "full_desc": "Add styled text at `(x, y)` in data, axes-fraction, figure, or WCS world coordinates.",
         "params": [
@@ -69467,6 +69479,18 @@
             "type": "str | None",
             "default": "None",
             "desc": "Alias for `fontstyle`."
+          },
+          {
+            "name": "family",
+            "type": "str | Sequence[str] | None",
+            "default": "None",
+            "desc": "Explicit font family name or fallback stack (e.g. `\"Georgia\"` or `[\"JetBrains Mono\", \"monospace\"]`) overriding the figure theme font."
+          },
+          {
+            "name": "fontfamily",
+            "type": "str | Sequence[str] | None",
+            "default": "None",
+            "desc": "Matplotlib-compatible alias for `family`."
           },
           {
             "name": "linespacing",
