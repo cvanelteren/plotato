@@ -7,34 +7,27 @@
 use std::ops::Range;
 
 use glam::Vec3;
-use plotato_core::{AxesSpec, Camera3D};
+use plotato_core::{AxesSpec, Camera3D, DisplayRect};
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{FontWeight, TextAlign, Theme};
 
 use crate::context::Vertex3D;
 use crate::text::TextLabel;
 
-use super::{Mapper3D, MeshBuilder2D, MeshBuilder3D, color_to_arr};
+use super::{Mapper3D as Frame3D, MeshBuilder2D, MeshBuilder3D, color_to_arr};
 
-/// Build a [`Mapper3D`] for `ax` / `al` at live camera `cam`.
-fn make_mapper<'a>(ax: &'a AxesSpec, al: &AxesLayout, cam: &'a Camera3D) -> Mapper3D<'a> {
+/// Build a [`Frame3D`] for `ax` / `al` at live camera `cam`.
+fn make_frame(ax: &AxesSpec, al: &AxesLayout, cam: &Camera3D) -> Frame3D {
     let pb = al.plot_box;
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
-    Mapper3D {
-        cam,
-        pb_x: pb.x,
-        pb_y: pb.y,
-        pb_w: pb.width,
-        pb_h: pb.height,
-        x_bounds: al.x_bounds,
-        y_bounds: al.y_bounds,
+    Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
         z_bounds,
-        xscale: &ax.config.xscale,
-        yscale: &ax.config.yscale,
-        zscale: &ax.config.zscale,
-        invert_x: ax.config.invert_x,
-        invert_y: ax.config.invert_y,
-    }
+    )
 }
 
 /// Compute `(bx, by, bz, fx, fy, fz)` back/front unit-cube coordinates from `cam`'s eye octant.
@@ -57,7 +50,7 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
     cam: &Camera3D,
     theme: &Theme,
 ) -> (Range<u32>, Range<u32>) {
-    let mapper = make_mapper(ax, al, cam);
+    let frame = make_frame(ax, al, cam);
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
     let (bx, by, bz, fx, fy, fz) = cube_octant_coords(cam);
 
@@ -93,7 +86,7 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
     let back_line_start = b3.idx_pos();
     let grid_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.08));
     for t in &al.x_ticks.major {
-        if let Some(nx) = mapper.norm_x(t.value)
+        if let Some(nx) = frame.norm_x(t.value)
             && (-0.501..=0.501).contains(&nx)
         {
             b3.push_line(Vec3::new(nx, by, bz), Vec3::new(nx, fy, bz), grid_col);
@@ -101,7 +94,7 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
         }
     }
     for t in &al.y_ticks.major {
-        if let Some(ny) = mapper.norm_y(t.value)
+        if let Some(ny) = frame.norm_y(t.value)
             && (-0.501..=0.501).contains(&ny)
         {
             b3.push_line(Vec3::new(bx, ny, bz), Vec3::new(fx, ny, bz), grid_col);
@@ -110,7 +103,7 @@ pub(crate) fn tessellate_axes_3d_back_chrome(
     }
     if let Some(zt) = &al.z_ticks {
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
                 b3.push_line(Vec3::new(bx, by, nz), Vec3::new(fx, by, nz), grid_col);
@@ -172,21 +165,21 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
     cam: &Camera3D,
     theme: &Theme,
 ) {
-    let mapper = make_mapper(ax, al, cam);
+    let frame = make_frame(ax, al, cam);
     let (bx, by, bz, fx, fy, _fz) = cube_octant_coords(cam);
     let tick_len = theme.tick_major_size;
     let tick_lw = theme.tick_major_width;
     let tick_col = color_to_arr(theme.tick_color, 1.0);
 
     if al.show_x_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(0.0, by, bz));
-        let p_out = mapper.project_norm(Vec3::new(0.0, fy, bz));
+        let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
+        let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.x_ticks.major {
-            if let Some(nx) = mapper.norm_x(t.value)
+            if let Some(nx) = frame.norm_x(t.value)
                 && (-0.501..=0.501).contains(&nx)
             {
-                let p = mapper.project_norm(Vec3::new(nx, fy, bz));
+                let p = frame.project_pt(Vec3::new(nx, fy, bz));
                 b2.push_line_segment(
                     p[0],
                     p[1],
@@ -216,14 +209,14 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
     }
 
     if al.show_y_ticklabels {
-        let p_in = mapper.project_norm(Vec3::new(bx, 0.0, bz));
-        let p_out = mapper.project_norm(Vec3::new(fx, 0.0, bz));
+        let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
+        let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         for t in &al.y_ticks.major {
-            if let Some(ny) = mapper.norm_y(t.value)
+            if let Some(ny) = frame.norm_y(t.value)
                 && (-0.501..=0.501).contains(&ny)
             {
-                let p = mapper.project_norm(Vec3::new(fx, ny, bz));
+                let p = frame.project_pt(Vec3::new(fx, ny, bz));
                 b2.push_line_segment(
                     p[0],
                     p[1],
@@ -253,15 +246,15 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
     }
 
     if let Some(zt) = &al.z_ticks {
-        let cand_a = mapper.project_norm(Vec3::new(fx, by, 0.0));
-        let cand_b = mapper.project_norm(Vec3::new(bx, fy, 0.0));
-        let center = mapper.project_norm(Vec3::ZERO);
+        let cand_a = frame.project_pt(Vec3::new(fx, by, 0.0));
+        let cand_b = frame.project_pt(Vec3::new(bx, fy, 0.0));
+        let center = frame.project_pt(Vec3::ZERO);
         let (zx, zy) = if (cand_a[0] - center[0]).abs() >= (cand_b[0] - center[0]).abs() {
             (fx, by)
         } else {
             (bx, fy)
         };
-        let edge_pt = mapper.project_norm(Vec3::new(zx, zy, 0.0));
+        let edge_pt = frame.project_pt(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
         let align = if ox > 0.0 {
             TextAlign::Left
@@ -269,10 +262,10 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
             TextAlign::Right
         };
         for t in &zt.major {
-            if let Some(nz) = mapper.norm_z(t.value)
+            if let Some(nz) = frame.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
             {
-                let p = mapper.project_norm(Vec3::new(zx, zy, nz));
+                let p = frame.project_pt(Vec3::new(zx, zy, nz));
                 b2.push_line_segment(p[0], p[1], p[0] + ox * tick_len, p[1], tick_lw, tick_col);
                 let dist = tick_len + theme.tick_major_pad + 1.0;
                 labels.push(TextLabel {
@@ -299,7 +292,7 @@ pub(crate) fn tessellate_axes_3d_ticks_and_labels(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let p_mid = mapper.project_norm(Vec3::new(zx, zy, 0.0));
+            let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
             labels.push(TextLabel {
                 text: zlabel.to_string(),

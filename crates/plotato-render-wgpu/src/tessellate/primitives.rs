@@ -3,7 +3,7 @@
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 
 use glam::Vec3;
-use plotato_core::{Camera3D, ScaleKind, scale_normalize};
+use plotato_core::{ScaleKind, scale_normalize};
 use plotato_layout::Rect;
 use plotato_style::{Color, LineStyle, MarkerShape};
 
@@ -1176,67 +1176,8 @@ impl<'a> DataMapper2D<'a> {
     }
 }
 
-pub(crate) struct Mapper3D<'a> {
-    pub cam: &'a Camera3D,
-    pub pb_x: f64,
-    pub pb_y: f64,
-    pub pb_w: f64,
-    pub pb_h: f64,
-    pub x_bounds: (f64, f64),
-    pub y_bounds: (f64, f64),
-    pub z_bounds: (f64, f64),
-    pub xscale: &'a ScaleKind,
-    pub yscale: &'a ScaleKind,
-    pub zscale: &'a ScaleKind,
-    pub invert_x: bool,
-    pub invert_y: bool,
-}
-
-impl<'a> Mapper3D<'a> {
-    #[inline]
-    pub(super) fn norm_x(&self, x: f64) -> Option<f32> {
-        let mut nx = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, self.xscale);
-        if !nx.is_finite() {
-            return None;
-        }
-        if self.invert_x {
-            nx = 1.0 - nx;
-        }
-        Some((nx - 0.5) as f32)
-    }
-
-    #[inline]
-    pub(super) fn norm_y(&self, y: f64) -> Option<f32> {
-        let mut ny = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, self.yscale);
-        if !ny.is_finite() {
-            return None;
-        }
-        if self.invert_y {
-            ny = 1.0 - ny;
-        }
-        Some((ny - 0.5) as f32)
-    }
-
-    #[inline]
-    pub(super) fn norm_z(&self, z: f64) -> Option<f32> {
-        let nz = scale_normalize(z, self.z_bounds.0, self.z_bounds.1, self.zscale);
-        if !nz.is_finite() {
-            return None;
-        }
-        Some((nz - 0.5) as f32)
-    }
-
-    #[inline]
-    pub(super) fn to_norm(&self, x: f64, y: f64, z: f64) -> Option<Vec3> {
-        Some(Vec3::new(self.norm_x(x)?, self.norm_y(y)?, self.norm_z(z)?))
-    }
-
-    #[inline]
-    pub(super) fn project_norm(&self, p: Vec3) -> [f64; 3] {
-        self.cam
-            .project_normalized(p, self.pb_x, self.pb_y, self.pb_w, self.pb_h)
-    }
-}
+/// Unified 3D coordinate frame alias retained for `tessellate/mod.rs` re-export compatibility.
+pub(crate) use plotato_core::scene3d::Frame3D as Mapper3D;
 
 pub(crate) fn resolve_vmin_vmax(
     values: &[f64],

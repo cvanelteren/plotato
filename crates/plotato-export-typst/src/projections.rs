@@ -1,8 +1,9 @@
 use super::helpers::{TypstLabel, has_user_x_ticklabels, has_user_y_ticklabels};
 use glam::Vec3;
+use plotato_core::scene3d::Frame3D;
 use plotato_core::{
-    AxesSpec, FormatterSpec, LocatorSpec, ScaleKind, compute_ticks, format_tick_with_spec,
-    scale_normalize,
+    AxesSpec, DisplayRect, FormatterSpec, LocatorSpec, ScaleKind, compute_ticks,
+    format_tick_with_spec,
 };
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{Color, FontWeight, TextAlign, Theme, estimate_text_size};
@@ -631,6 +632,14 @@ pub(super) fn collect_axes_3d_labels<'a>(
 ) {
     let pb = al.plot_box;
     let z_bounds = al.z_bounds.unwrap_or((0.0, 1.0));
+    let frame = Frame3D::from_axes_spec(
+        cam.clone(),
+        DisplayRect::new(pb.x, pb.y, pb.width, pb.height),
+        ax,
+        al.x_bounds,
+        al.y_bounds,
+        z_bounds,
+    );
     let eye = cam.eye_position();
     let bx: f32 = if eye.x >= 0.0 { -0.5 } else { 0.5 };
     let by: f32 = if eye.y >= 0.0 { -0.5 } else { 0.5 };
@@ -638,7 +647,6 @@ pub(super) fn collect_axes_3d_labels<'a>(
     let fx: f32 = -bx;
     let fy: f32 = -by;
 
-    let project = |p: Vec3| cam.project_normalized(p, pb.x, pb.y, pb.width, pb.height);
     let unit_dir_2d = |from: [f64; 3], to: [f64; 3]| -> (f64, f64) {
         let dx = to[0] - from[0];
         let dy = to[1] - from[1];
@@ -663,22 +671,16 @@ pub(super) fn collect_axes_3d_labels<'a>(
     let tick_col = theme.tick_color;
 
     if al.show_x_ticklabels {
-        let p_in = project(Vec3::new(0.0, by, bz));
-        let p_out = project(Vec3::new(0.0, fy, bz));
+        let p_in = frame.project_pt(Vec3::new(0.0, by, bz));
+        let p_out = frame.project_pt(Vec3::new(0.0, fy, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         let dist = tick_len + theme.tick_major_pad + 3.0;
         let align = align_from_dir(ox);
         for t in &al.x_ticks.major {
-            let mut nx = scale_normalize(t.value, al.x_bounds.0, al.x_bounds.1, &ax.config.xscale);
-            if !nx.is_finite() {
-                continue;
-            }
-            if ax.config.invert_x {
-                nx = 1.0 - nx;
-            }
-            let nxf = (nx - 0.5) as f32;
-            if (-0.501..=0.501).contains(&nxf) {
-                let p = project(Vec3::new(nxf, fy, bz));
+            if let Some(nxf) = frame.norm_x(t.value)
+                && (-0.501..=0.501).contains(&nxf)
+            {
+                let p = frame.project_pt(Vec3::new(nxf, fy, bz));
                 out.push(TypstLabel {
                     text: Cow::Borrowed(&t.label),
                     x: p[0] + ox * dist,
@@ -696,22 +698,16 @@ pub(super) fn collect_axes_3d_labels<'a>(
     }
 
     if al.show_y_ticklabels {
-        let p_in = project(Vec3::new(bx, 0.0, bz));
-        let p_out = project(Vec3::new(fx, 0.0, bz));
+        let p_in = frame.project_pt(Vec3::new(bx, 0.0, bz));
+        let p_out = frame.project_pt(Vec3::new(fx, 0.0, bz));
         let (ox, oy) = unit_dir_2d(p_in, p_out);
         let dist = tick_len + theme.tick_major_pad + 3.0;
         let align = align_from_dir(ox);
         for t in &al.y_ticks.major {
-            let mut ny = scale_normalize(t.value, al.y_bounds.0, al.y_bounds.1, &ax.config.yscale);
-            if !ny.is_finite() {
-                continue;
-            }
-            if ax.config.invert_y {
-                ny = 1.0 - ny;
-            }
-            let nyf = (ny - 0.5) as f32;
-            if (-0.501..=0.501).contains(&nyf) {
-                let p = project(Vec3::new(fx, nyf, bz));
+            if let Some(nyf) = frame.norm_y(t.value)
+                && (-0.501..=0.501).contains(&nyf)
+            {
+                let p = frame.project_pt(Vec3::new(fx, nyf, bz));
                 out.push(TypstLabel {
                     text: Cow::Borrowed(&t.label),
                     x: p[0] + ox * dist,
@@ -729,15 +725,15 @@ pub(super) fn collect_axes_3d_labels<'a>(
     }
 
     if let Some(zt) = &al.z_ticks {
-        let cand_a = project(Vec3::new(fx, by, 0.0));
-        let cand_b = project(Vec3::new(bx, fy, 0.0));
-        let center = project(Vec3::ZERO);
+        let cand_a = frame.project_pt(Vec3::new(fx, by, 0.0));
+        let cand_b = frame.project_pt(Vec3::new(bx, fy, 0.0));
+        let center = frame.project_pt(Vec3::ZERO);
         let (zx, zy) = if (cand_a[0] - center[0]).abs() >= (cand_b[0] - center[0]).abs() {
             (fx, by)
         } else {
             (bx, fy)
         };
-        let edge_pt = project(Vec3::new(zx, zy, 0.0));
+        let edge_pt = frame.project_pt(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
         let align = if ox > 0.0 {
             TextAlign::Left
@@ -746,13 +742,10 @@ pub(super) fn collect_axes_3d_labels<'a>(
         };
         let dist = tick_len + theme.tick_major_pad + 1.0;
         for t in &zt.major {
-            let nz = scale_normalize(t.value, z_bounds.0, z_bounds.1, &ax.config.zscale);
-            if !nz.is_finite() {
-                continue;
-            }
-            let nzf = (nz - 0.5) as f32;
-            if (-0.501..=0.501).contains(&nzf) {
-                let p = project(Vec3::new(zx, zy, nzf));
+            if let Some(nzf) = frame.norm_z(t.value)
+                && (-0.501..=0.501).contains(&nzf)
+            {
+                let p = frame.project_pt(Vec3::new(zx, zy, nzf));
                 out.push(TypstLabel {
                     text: Cow::Borrowed(&t.label),
                     x: p[0] + ox * dist,
@@ -774,7 +767,7 @@ pub(super) fn collect_axes_3d_labels<'a>(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            let p_mid = project(Vec3::new(zx, zy, 0.0));
+            let p_mid = frame.project_pt(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
             out.push(TypstLabel {
                 text: Cow::Borrowed(zlabel),
