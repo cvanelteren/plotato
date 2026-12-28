@@ -3,6 +3,26 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Resolve an optional color string against subplot `ax_idx` (or advance the theme color cycle)
+/// without cloning the full [`Theme`] when no `theme_override` is set.
+fn resolve_axes_color(
+    spec: &FigureSpec,
+    ax_idx: u32,
+    col_str: Option<&str>,
+) -> Result<Color, String> {
+    let theme = spec.effective_theme_cow();
+    let ax = spec
+        .axes_ref(ax_idx as usize)
+        .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+    match col_str {
+        Some(c) => {
+            let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+            parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())
+        }
+        None => Ok(ax.next_cycle_color(&theme)),
+    }
+}
+
 /// Add a 2D line series to subplot `ax_idx`.
 ///
 /// `label` and `color` may be `NULL` or empty for defaults. Pass `linewidth <= 0.0` to use
@@ -28,28 +48,24 @@ pub unsafe extern "C" fn plotato_add_line(
         if !linewidth.is_finite() {
             return Err(format!("linewidth must be finite, got {linewidth}"));
         }
+        let col_str = unsafe { cstr_nonempty_ref(color, "color") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let resolved_color = resolve_axes_color(&fig.spec, ax_idx, col_str)?;
+        let (lw, marker_size) = {
+            let theme = fig.spec.effective_theme_cow();
+            let lw = if linewidth > 0.0 {
+                linewidth
+            } else {
+                theme.line_width
+            };
+            (lw, theme.marker_size)
+        };
         let xs = unsafe { copy_f64_slice(x, n, "x") }?;
         let ys = unsafe { copy_f64_slice(y, n, "y") }?;
-        let lbl = unsafe { cstr_nonempty(label, "label") }?;
-        let col_str = unsafe { cstr_nonempty(color, "color") }?;
-
-        let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str.as_deref() {
-            Some(c) => {
-                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
-                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
-            }
-            None => ax.next_cycle_color(&theme),
-        };
-        let lw = if linewidth > 0.0 {
-            linewidth
-        } else {
-            theme.line_width
-        };
         let zorder = ax.series.len() as i32;
         ax.series.push(SeriesSpec::Line {
             x: xs,
@@ -59,7 +75,7 @@ pub unsafe extern "C" fn plotato_add_line(
             linewidth: lw,
             linestyle: LineStyle::Solid,
             marker: MarkerShape::None,
-            markersize: theme.marker_size,
+            markersize: marker_size,
             alpha: 1.0,
             step: StepMode::None,
             zorder,
@@ -104,23 +120,23 @@ pub unsafe extern "C" fn plotato_add_line_styled(
         let xs = unsafe { copy_f64_slice(x, n, "x") }?;
         let ys = unsafe { copy_f64_slice(y, n, "y") }?;
         let lbl = unsafe { cstr_nonempty(label, "label") }?;
-        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+        let col_str = unsafe { cstr_nonempty_ref(color, "color") }?;
 
         let (linestyle, marker, alpha, step) =
             if let Some(o) = unsafe { opts.as_ref() } {
-                let ls = match unsafe { cstr_nonempty(o.linestyle, "linestyle") }? {
-                    Some(s) => LineStyle::from_str_spec(&s)
+                let ls = match unsafe { cstr_nonempty_ref(o.linestyle, "linestyle") }? {
+                    Some(s) => LineStyle::from_str_spec(s)
                         .ok_or_else(|| format!("unknown linestyle: {s}"))?,
                     None => LineStyle::Solid,
                 };
-                let mk = match unsafe { cstr_nonempty(o.marker, "marker") }? {
-                    Some(s) => MarkerShape::from_str_spec(&s)
+                let mk = match unsafe { cstr_nonempty_ref(o.marker, "marker") }? {
+                    Some(s) => MarkerShape::from_str_spec(s)
                         .ok_or_else(|| format!("unknown marker: {s}"))?,
                     None => MarkerShape::None,
                 };
                 let a = parse_opt_alpha(o.alpha, 1.0)?;
-                let st = match unsafe { cstr_nonempty(o.step, "step") }? {
-                    Some(s) => parse_step_mode(&s)?,
+                let st = match unsafe { cstr_nonempty_ref(o.step, "step") }? {
+                    Some(s) => parse_step_mode(s)?,
                     None => StepMode::None,
                 };
                 (ls, mk, a, st)
@@ -128,23 +144,20 @@ pub unsafe extern "C" fn plotato_add_line_styled(
                 (LineStyle::Solid, MarkerShape::None, 1.0, StepMode::None)
             };
 
-        let theme = fig.spec.effective_theme();
+        let resolved_color = resolve_axes_color(&fig.spec, ax_idx, col_str)?;
+        let (lw, marker_size) = {
+            let theme = fig.spec.effective_theme_cow();
+            let lw = if linewidth > 0.0 {
+                linewidth
+            } else {
+                theme.line_width
+            };
+            (lw, theme.marker_size)
+        };
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str.as_deref() {
-            Some(c) => {
-                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
-                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
-            }
-            None => ax.next_cycle_color(&theme),
-        };
-        let lw = if linewidth > 0.0 {
-            linewidth
-        } else {
-            theme.line_width
-        };
         let zorder = ax.series.len() as i32;
         ax.series.push(SeriesSpec::Line {
             x: xs,
@@ -154,7 +167,7 @@ pub unsafe extern "C" fn plotato_add_line_styled(
             linewidth: lw,
             linestyle,
             marker,
-            markersize: theme.marker_size,
+            markersize: marker_size,
             alpha,
             step,
             zorder,
@@ -196,28 +209,24 @@ pub unsafe extern "C" fn plotato_add_scatter(
         if !size.is_finite() {
             return Err(format!("scatter size must be finite, got {size}"));
         }
+        let col_str = unsafe { cstr_nonempty_ref(color, "color") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let resolved_color = resolve_axes_color(&fig.spec, ax_idx, col_str)?;
+        let (area, edgewidth) = {
+            let theme = fig.spec.effective_theme_cow();
+            let area = if size > 0.0 {
+                size
+            } else {
+                theme.marker_size * theme.marker_size
+            };
+            (area, theme.patch_linewidth)
+        };
         let xs = unsafe { copy_f64_slice(x, n, "x") }?;
         let ys = unsafe { copy_f64_slice(y, n, "y") }?;
-        let lbl = unsafe { cstr_nonempty(label, "label") }?;
-        let col_str = unsafe { cstr_nonempty(color, "color") }?;
-
-        let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str.as_deref() {
-            Some(c) => {
-                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
-                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
-            }
-            None => ax.next_cycle_color(&theme),
-        };
-        let area = if size > 0.0 {
-            size
-        } else {
-            theme.marker_size * theme.marker_size
-        };
         let zorder = ax.series.len() as i32;
         ax.series.push(SeriesSpec::Scatter {
             x: xs,
@@ -230,7 +239,7 @@ pub unsafe extern "C" fn plotato_add_scatter(
             vmax: None,
             marker: MarkerShape::Circle,
             edgecolor: None,
-            edgewidth: theme.patch_linewidth,
+            edgewidth,
             alpha: 1.0,
             label: lbl,
             zorder,
@@ -368,18 +377,15 @@ pub unsafe extern "C" fn plotato_add_bar(
         let lbl = unsafe { cstr_nonempty(label, "label") }?;
         let col_str = unsafe { cstr_nonempty(color, "color") }?;
 
-        let theme = fig.spec.effective_theme();
+        let resolved_color = resolve_axes_color(&fig.spec, ax_idx, col_str.as_deref())?;
+        let (patch_edgecolor, patch_linewidth) = {
+            let theme = fig.spec.effective_theme_cow();
+            (theme.patch_edgecolor, theme.patch_linewidth)
+        };
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str.as_deref() {
-            Some(c) => {
-                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
-                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
-            }
-            None => ax.next_cycle_color(&theme),
-        };
         let bar_w = if width > 0.0 { width } else { 0.8 };
         let zorder = ax.series.len() as i32;
         ax.series.push(SeriesSpec::Bar {
@@ -389,8 +395,8 @@ pub unsafe extern "C" fn plotato_add_bar(
             width: bar_w,
             horizontal: false,
             color: resolved_color,
-            edgecolor: Some(theme.patch_edgecolor),
-            edgewidth: theme.patch_linewidth,
+            edgecolor: Some(patch_edgecolor),
+            edgewidth: patch_linewidth,
             alpha: 1.0,
             label: lbl,
             category_labels: None,
@@ -517,14 +523,21 @@ pub unsafe extern "C" fn plotato_add_heatmap(
             .ok_or_else(|| format!("heatmap dimensions overflow: {nrows}x{ncols}"))?;
         let data = unsafe { copy_f64_slice(z, total, "z") }?;
 
-        let theme = fig.spec.effective_theme();
-        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
-            Some(name) => name,
-            None => theme.cmap_sequential.clone(),
+        let cmap_name = match unsafe { cstr_nonempty_ref(cmap, "cmap") }? {
+            Some(name) => {
+                fig.spec
+                    .validate_colormap(name)
+                    .map_err(|e| e.to_string())?;
+                name.to_owned()
+            }
+            None => {
+                let name = fig.spec.effective_theme_cow().cmap_sequential.clone();
+                fig.spec
+                    .validate_colormap(&name)
+                    .map_err(|e| e.to_string())?;
+                name
+            }
         };
-        fig.spec
-            .validate_colormap(&cmap_name)
-            .map_err(|e| e.to_string())?;
 
         let ax = fig
             .spec

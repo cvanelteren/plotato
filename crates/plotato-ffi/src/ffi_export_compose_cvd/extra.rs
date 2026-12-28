@@ -142,12 +142,12 @@ pub unsafe extern "C" fn plotato_compose_grid(
         let wr = if width_ratios.is_null() {
             None
         } else {
-            Some(unsafe { copy_f64_slice(width_ratios, ncols, "width_ratios") }?)
+            Some(unsafe { borrow_f64_slice(width_ratios, ncols, "width_ratios") }?)
         };
         let hr = if height_ratios.is_null() {
             None
         } else {
-            Some(unsafe { copy_f64_slice(height_ratios, nrows, "height_ratios") }?)
+            Some(unsafe { borrow_f64_slice(height_ratios, nrows, "height_ratios") }?)
         };
         let abc = unsafe { cstr_nonempty(abc_style, "abc_style") }?.map(|style| AbcConfig {
             style,
@@ -155,8 +155,8 @@ pub unsafe extern "C" fn plotato_compose_grid(
         });
         let title = unsafe { cstr_nonempty(suptitle, "suptitle") }?;
         let collect_side =
-            match unsafe { cstr_nonempty(collect_legends_side, "collect_legends_side") }? {
-                Some(s) => Some(parse_side(&s)?),
+            match unsafe { cstr_nonempty_ref(collect_legends_side, "collect_legends_side") }? {
+                Some(s) => Some(parse_side(s)?),
                 None => None,
             };
 
@@ -332,8 +332,10 @@ pub unsafe extern "C" fn plotato_figure_to_cvd_png(
             return Err(format!("invalid dpi: {dpi}"));
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
-        let mut img = plotato_render_wgpu::render_rgba_cpu(&fig.spec, effective_dpi)
-            .map_err(|e| e.to_string())?;
+        let layout = fig.layout_cached(true)?;
+        let mut img =
+            plotato_render_wgpu::render_rgba_cpu_with_layout(&fig.spec, &layout, effective_dpi)
+                .map_err(|e| e.to_string())?;
         simulate_cvd_rgba_buffer(&mut img.pixels, cvd, severity);
         let png = plotato_render_wgpu::encode_png(&img).map_err(|e| e.to_string())?;
         let boxed = png.into_boxed_slice();
@@ -454,11 +456,11 @@ unsafe fn add_datashade_common(
             Some(unsafe { slice::from_raw_parts(values, n) })
         };
 
-        let agg_parsed = match unsafe { cstr_nonempty(agg, "agg") }? {
+        let agg_parsed = match unsafe { cstr_nonempty_ref(agg, "agg") }? {
             Some(s) => s.parse::<DatashadeAgg>().map_err(|e| e.to_string())?,
             None => DatashadeAgg::Count,
         };
-        let how_parsed = match unsafe { cstr_nonempty(how, "how") }? {
+        let how_parsed = match unsafe { cstr_nonempty_ref(how, "how") }? {
             Some(s) => s.parse::<DatashadeHow>().map_err(|e| e.to_string())?,
             None => DatashadeHow::EqHist,
         };
@@ -613,7 +615,7 @@ pub unsafe extern "C" fn plotato_add_datashade_categorical(
             unsafe { slice::from_raw_parts(categories, n) }
         };
 
-        let theme = fig.spec.effective_theme();
+        let theme = fig.spec.effective_theme_cow();
         let cycle = fig
             .spec
             .axes_ref(axes_id)
@@ -627,9 +629,9 @@ pub unsafe extern "C" fn plotato_add_datashade_categorical(
             }
             let ptrs = unsafe { slice::from_raw_parts(colors, n_colors) };
             for (idx, &cptr) in ptrs.iter().enumerate() {
-                let s = unsafe { cstr_nonempty(cptr, "color") }?
+                let s = unsafe { cstr_nonempty_ref(cptr, "color") }?
                     .ok_or_else(|| format!("datashade colors[{idx}] is null or empty"))?;
-                let col = parse_color_with_cycle(&s, cycle)
+                let col = parse_color_with_cycle(s, cycle)
                     .map_err(|e| format!("invalid datashade color '{s}': {e}"))?;
                 palette.push(col.to_rgba8());
             }
@@ -645,7 +647,7 @@ pub unsafe extern "C" fn plotato_add_datashade_categorical(
             }
         }
 
-        let how_parsed = match unsafe { cstr_nonempty(how, "how") }? {
+        let how_parsed = match unsafe { cstr_nonempty_ref(how, "how") }? {
             Some(s) => s.parse::<DatashadeHow>().map_err(|e| e.to_string())?,
             None => DatashadeHow::EqHist,
         };

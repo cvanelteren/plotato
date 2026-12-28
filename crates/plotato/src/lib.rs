@@ -56,6 +56,8 @@ pub use animation::{
 };
 pub use axes::{AxesHandle, BarbsConfig, QuiverConfig, StreamPlotConfig};
 pub use error::PlotatoError;
+#[doc(hidden)]
+pub use figure::CachedLayoutExt;
 pub use figure::{ComposeNodeExt, Figure, embed_html_runtime_js, subplots};
 pub use grammar::Grammar;
 pub use group::AxesGroup;

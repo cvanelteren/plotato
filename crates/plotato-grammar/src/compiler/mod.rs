@@ -229,6 +229,33 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
             ax.config.yticklabels = Some(cats.clone());
         }
 
+        // Pre-compute the shared (color, shape, group) partition once per panel when multiple
+        // layers inherit the plot-level aesthetics, avoiding redundant 50k-row scans.
+        let shared_groups = if spec.layers.len() > 1 && !panel.rows.is_empty() {
+            let needs_shared = spec
+                .layers
+                .iter()
+                .filter(|l| {
+                    l.aes.is_none()
+                        && matches!(l.geom, GeomSpec::Point { .. } | GeomSpec::Line { .. })
+                })
+                .count()
+                >= 2;
+            if needs_shared {
+                Some(partition_color_shape_groups(
+                    table,
+                    &panel.rows,
+                    &scales.color_mode,
+                    scales.shape_col.as_deref(),
+                    spec.aes.group.as_deref(),
+                )?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         for (layer_idx, layer) in spec.layers.iter().enumerate() {
             let eff_aes = match &layer.aes {
                 Some(override_aes) => spec.aes.merge(override_aes),
@@ -245,6 +272,11 @@ pub fn compile_grammar(table: &Table, spec: &GrammarSpec) -> Result<FigureSpec, 
                     base_zorder: 2 + (layer_idx as i32) * 2,
                     scales: &scales,
                     theme: &theme,
+                    shared_groups: if layer.aes.is_none() {
+                        shared_groups.as_deref()
+                    } else {
+                        None
+                    },
                 },
             )?;
             if legend_swatch_kind.is_none()
@@ -294,6 +326,7 @@ pub(super) struct LayerCompileCtx<'a> {
     pub(super) base_zorder: i32,
     pub(super) scales: &'a ResolvedScales,
     pub(super) theme: &'a Theme,
+    shared_groups: Option<&'a [GroupPartition]>,
 }
 
 fn compile_layer(

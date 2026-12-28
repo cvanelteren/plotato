@@ -24,3 +24,4 @@ plotato-export-svg.workspace = true
 plotato-export-pdf.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
+serde_json.workspace = true

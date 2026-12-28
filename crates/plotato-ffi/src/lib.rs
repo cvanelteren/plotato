@@ -101,7 +101,8 @@ pub(crate) mod prelude {
         },
     };
     pub(crate) use plotato_layout::{
-        AxesLayout, CheckOptions, Rect, check_figure_with, solve_layout,
+        AxesLayout, CheckOptions, LayoutResult, Rect, check_figure_with, solve_layout,
+        solve_layout_with_text_mode,
     };
     pub(crate) use plotato_style::{
         Color, CvdType, HatchPattern, JournalPreset, LineStyle, MarkerShape, TextAlign, Theme,
@@ -113,6 +114,7 @@ pub(crate) mod prelude {
     pub(crate) use std::panic::{AssertUnwindSafe, catch_unwind};
     pub(crate) use std::ptr;
     pub(crate) use std::slice;
+    pub(crate) use std::sync::{Arc, RwLock};
 }
 
 use prelude::*;
@@ -141,11 +143,18 @@ pub(crate) fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) ->
     }
 }
 
+#[derive(Default)]
+struct FfiLayoutSlots {
+    native: Option<Arc<LayoutResult>>,
+    raw_typst: Option<Arc<LayoutResult>>,
+}
+
 /// Opaque handle representing a Plotato figure owned by the caller until freed with
 /// [`plotato_figure_free`].
 pub struct PlotatoFigure {
     pub(crate) spec: FigureSpec,
     pub(crate) streams: StreamRegistry,
+    layout_cache: RwLock<FfiLayoutSlots>,
 }
 
 impl PlotatoFigure {
@@ -154,7 +163,55 @@ impl PlotatoFigure {
         Self {
             spec,
             streams: StreamRegistry::new(),
+            layout_cache: RwLock::new(FfiLayoutSlots::default()),
         }
+    }
+
+    #[inline]
+    pub(crate) fn invalidate_layout_cache(&mut self) {
+        if let Ok(slots) = self.layout_cache.get_mut() {
+            slots.native = None;
+            slots.raw_typst = None;
+        } else if let Ok(mut slots) = self.layout_cache.write() {
+            slots.native = None;
+            slots.raw_typst = None;
+        }
+    }
+
+    pub(crate) fn layout_cached(
+        &self,
+        use_native_fallback: bool,
+    ) -> Result<Arc<LayoutResult>, String> {
+        let is_raw_typst =
+            !use_native_fallback && self.spec.text_mode == plotato_core::TextMode::Typst;
+        if let Ok(guard) = self.layout_cache.read() {
+            let hit = if is_raw_typst {
+                guard.raw_typst.as_ref()
+            } else {
+                guard.native.as_ref()
+            };
+            if let Some(layout) = hit {
+                return Ok(Arc::clone(layout));
+            }
+        }
+        let eff_mode = if use_native_fallback {
+            match self.spec.text_mode {
+                plotato_core::TextMode::Typst => plotato_core::TextMode::Plain,
+                other => other,
+            }
+        } else {
+            self.spec.text_mode
+        };
+        let solved =
+            Arc::new(solve_layout_with_text_mode(&self.spec, eff_mode).map_err(|e| e.to_string())?);
+        if let Ok(mut guard) = self.layout_cache.write() {
+            if is_raw_typst {
+                guard.raw_typst = Some(Arc::clone(&solved));
+            } else {
+                guard.native = Some(Arc::clone(&solved));
+            }
+        }
+        Ok(solved)
     }
 
     /// Borrow the underlying [`FigureSpec`].
@@ -162,9 +219,17 @@ impl PlotatoFigure {
         &self.spec
     }
 
-    /// Mutably borrow the underlying [`FigureSpec`].
+    /// Mutably borrow the underlying [`FigureSpec`], invalidating the cached layout.
     pub fn spec_mut(&mut self) -> &mut FigureSpec {
+        self.invalidate_layout_cache();
         &mut self.spec
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_cached_layout(&self) -> bool {
+        self.layout_cache
+            .read()
+            .is_ok_and(|g| g.native.is_some() || g.raw_typst.is_some())
     }
 }
 
@@ -295,7 +360,9 @@ pub(crate) unsafe fn with_fig<'a>(fig: *const PlotatoFigure) -> Result<&'a Plota
 pub(crate) unsafe fn with_fig_mut<'a>(
     fig: *mut PlotatoFigure,
 ) -> Result<&'a mut PlotatoFigure, String> {
-    unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())
+    let f = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+    f.invalidate_layout_cache();
+    Ok(f)
 }
 
 pub(crate) fn run_status<F: FnOnce() -> Result<(), String>>(f: F) -> i32 {

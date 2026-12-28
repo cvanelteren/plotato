@@ -63,14 +63,13 @@ unsafe fn copy_i64_slice(ptr: *const i64, n: usize, name: &str) -> Result<Vec<i6
     Ok(out)
 }
 
-/// Copy `n` `u8` values from a foreign pointer into an owned `Vec<u8>` with null,
-/// length, and capacity checks.
+/// Borrow `n` `u8` values from a foreign pointer with null and length checks (zero allocation).
 ///
 /// # Safety
 /// When `n > 0`, `ptr` must be valid for reads of `n` bytes for the duration of this call.
-unsafe fn copy_u8_slice(ptr: *const u8, n: usize, name: &str) -> Result<Vec<u8>, String> {
+unsafe fn borrow_u8_slice<'a>(ptr: *const u8, n: usize, name: &str) -> Result<&'a [u8], String> {
     if n == 0 {
-        return Ok(Vec::new());
+        return Ok(&[]);
     }
     if ptr.is_null() {
         return Err(format!("null pointer for `{name}` with length {n}"));
@@ -80,11 +79,7 @@ unsafe fn copy_u8_slice(ptr: *const u8, n: usize, name: &str) -> Result<Vec<u8>,
             "length {n} for `{name}` exceeds maximum addressable u8 slice length ({MAX_U8_SLICE_LEN})"
         ));
     }
-    let mut out = Vec::new();
-    out.try_reserve_exact(n)
-        .map_err(|_| format!("failed to allocate {n} bytes for `{name}`"))?;
-    out.extend_from_slice(unsafe { slice::from_raw_parts(ptr, n) });
-    Ok(out)
+    Ok(unsafe { slice::from_raw_parts(ptr, n) })
 }
 
 unsafe fn table_from_ffi_columns(
@@ -112,7 +107,7 @@ unsafe fn table_from_ffi_columns(
         let n = desc.len;
         let valid_opt = if !desc.valid_mask.is_null() && n > 0 {
             let mask_name = format!("{name}.valid_mask");
-            Some(unsafe { copy_u8_slice(desc.valid_mask, n, &mask_name)? })
+            Some(unsafe { borrow_u8_slice(desc.valid_mask, n, &mask_name)? })
         } else {
             None
         };
@@ -121,7 +116,7 @@ unsafe fn table_from_ffi_columns(
             0 => {
                 // Float64
                 let mut vals = unsafe { copy_f64_slice(desc.f64_data, n, &name)? };
-                if let Some(ref mask) = valid_opt {
+                if let Some(mask) = valid_opt {
                     for (v, &m) in vals.iter_mut().zip(mask.iter()) {
                         if m == 0 {
                             *v = f64::NAN;
@@ -133,7 +128,7 @@ unsafe fn table_from_ffi_columns(
             1 => {
                 // Int64
                 let vals = unsafe { copy_i64_slice(desc.i64_data, n, &name)? };
-                if let Some(ref mask) = valid_opt {
+                if let Some(mask) = valid_opt {
                     let opt_vals = vals
                         .into_iter()
                         .zip(mask.iter())
@@ -157,7 +152,7 @@ unsafe fn table_from_ffi_columns(
                 out.try_reserve_exact(n)
                     .map_err(|_| format!("failed to allocate {n} string entries for `{name}`"))?;
                 for i in 0..n {
-                    if let Some(ref mask) = valid_opt
+                    if let Some(mask) = valid_opt
                         && mask[i] == 0
                     {
                         out.push(None);
@@ -171,12 +166,12 @@ unsafe fn table_from_ffi_columns(
             }
             3 => {
                 // Bool
-                let raw = unsafe { copy_u8_slice(desc.bool_data, n, &name)? };
+                let raw = unsafe { borrow_u8_slice(desc.bool_data, n, &name)? };
                 let out: Vec<Option<bool>> = raw
                     .iter()
                     .enumerate()
                     .map(|(i, &b)| {
-                        if let Some(ref mask) = valid_opt
+                        if let Some(mask) = valid_opt
                             && mask[i] == 0
                         {
                             None
@@ -214,10 +209,10 @@ pub unsafe extern "C" fn plotato_grammar_build_figure(
     n_columns: usize,
 ) -> *mut PlotatoFigure {
     run_ptr(|| {
-        let json_str = unsafe { cstr_nonempty(spec_json, "spec_json") }?
+        let json_str = unsafe { cstr_nonempty_ref(spec_json, "spec_json") }?
             .ok_or_else(|| "spec_json must be non-empty".to_string())?;
         let table = unsafe { table_from_ffi_columns(columns, n_columns)? };
-        let spec = compile_grammar_json(&json_str, table.as_ref()).map_err(|e| e.to_string())?;
+        let spec = compile_grammar_json(json_str, table.as_ref()).map_err(|e| e.to_string())?;
         Ok(Box::into_raw(Box::new(PlotatoFigure::from_spec(spec))))
     })
 }
@@ -310,7 +305,7 @@ mod ffi_grammar_tests {
                 .is_empty()
         );
         assert!(
-            unsafe { copy_u8_slice(std::ptr::null(), 0, "empty") }
+            unsafe { borrow_u8_slice(std::ptr::null(), 0, "empty") }
                 .unwrap()
                 .is_empty()
         );
@@ -318,7 +313,7 @@ mod ffi_grammar_tests {
         let err_i64_null = unsafe { copy_i64_slice(std::ptr::null(), 2, "x") }.unwrap_err();
         assert!(err_i64_null.contains("null pointer"), "{err_i64_null}");
 
-        let err_u8_null = unsafe { copy_u8_slice(std::ptr::null(), 2, "m") }.unwrap_err();
+        let err_u8_null = unsafe { borrow_u8_slice(std::ptr::null(), 2, "m") }.unwrap_err();
         assert!(err_u8_null.contains("null pointer"), "{err_u8_null}");
 
         let dummy_i64 = 42_i64;
@@ -329,7 +324,7 @@ mod ffi_grammar_tests {
 
         let dummy_u8 = 1_u8;
         let err_u8_huge =
-            unsafe { copy_u8_slice(&dummy_u8 as *const u8, MAX_U8_SLICE_LEN + 1, "huge") }
+            unsafe { borrow_u8_slice(&dummy_u8 as *const u8, MAX_U8_SLICE_LEN + 1, "huge") }
                 .unwrap_err();
         assert!(err_u8_huge.contains("exceeds maximum"), "{err_u8_huge}");
 

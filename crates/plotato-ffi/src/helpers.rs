@@ -1,7 +1,82 @@
 //! Internal FFI slice marshaling, option parsing, and spec inspection helpers.
 
+use std::borrow::Cow;
+
 use crate::prelude::*;
 use crate::{MAX_CSTR_ARRAY_LEN, MAX_F64_SLICE_LEN};
+
+/// Borrow `n` `usize` lengths with zero heap allocation when aligned, or copy when unaligned.
+pub(crate) unsafe fn borrow_usize_slice<'a>(
+    ptr: *const usize,
+    n: usize,
+    max_len: usize,
+    name: &str,
+) -> Result<Cow<'a, [usize]>, String> {
+    if n == 0 {
+        return Ok(Cow::Borrowed(&[]));
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {n}"));
+    }
+    if n > max_len {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum ({max_len})"
+        ));
+    }
+    if ptr.is_aligned() {
+        Ok(Cow::Borrowed(unsafe { slice::from_raw_parts(ptr, n) }))
+    } else {
+        Ok(Cow::Owned(unsafe {
+            copy_usize_slice(ptr, n, max_len, name)
+        }?))
+    }
+}
+
+/// Borrow `n` `f64` values with zero heap allocation when aligned, or copy when unaligned.
+pub(crate) unsafe fn borrow_f64_slice<'a>(
+    ptr: *const f64,
+    n: usize,
+    name: &str,
+) -> Result<Cow<'a, [f64]>, String> {
+    if n == 0 {
+        return Ok(Cow::Borrowed(&[]));
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {n}"));
+    }
+    if n > MAX_F64_SLICE_LEN {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum addressable f64 slice length ({MAX_F64_SLICE_LEN})"
+        ));
+    }
+    if ptr.is_aligned() {
+        Ok(Cow::Borrowed(unsafe { slice::from_raw_parts(ptr, n) }))
+    } else {
+        Ok(Cow::Owned(unsafe { copy_f64_slice(ptr, n, name) }?))
+    }
+}
+
+/// Borrow an optional NUL-terminated C string as `&str` without allocating.
+pub(crate) unsafe fn cstr_optional_ref<'a>(
+    ptr: *const c_char,
+    name: &str,
+) -> Result<Option<&'a str>, String> {
+    if ptr.is_null() {
+        return Ok(None);
+    }
+    let s = unsafe { CStr::from_ptr(ptr) }
+        .to_str()
+        .map_err(|e| format!("invalid UTF-8 in `{name}`: {e}"))?;
+    Ok(Some(s))
+}
+
+/// Borrow an optional non-empty NUL-terminated C string as `&str` without allocating.
+pub(crate) unsafe fn cstr_nonempty_ref<'a>(
+    ptr: *const c_char,
+    name: &str,
+) -> Result<Option<&'a str>, String> {
+    Ok(unsafe { cstr_optional_ref(ptr, name) }?.filter(|s| !s.is_empty()))
+}
 
 /// Copy `n` `usize` lengths from a foreign pointer into an owned `Vec<usize>`.
 pub(crate) unsafe fn copy_usize_slice(

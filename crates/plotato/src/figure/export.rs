@@ -19,6 +19,7 @@ impl Figure {
     /// Panics if `idx` does not match an axes id or grid cell in this figure.
     /// Use [`Figure::try_axes`] for fallible access.
     pub fn axes<I: AxesIndex>(&mut self, idx: I) -> AxesHandle<'_> {
+        self.invalidate_layout_cache();
         let axes_id = idx.resolve(&self.spec).unwrap_or_else(|err| {
             panic!(
                 "{err} (figure grid is {}x{} with {} axes)",
@@ -48,6 +49,7 @@ impl Figure {
     /// ```
     pub fn try_axes<I: AxesIndex>(&mut self, idx: I) -> Result<AxesHandle<'_>, PlotatoError> {
         let axes_id = idx.resolve(&self.spec)?;
+        self.invalidate_layout_cache();
         Ok(AxesHandle {
             spec: &mut self.spec,
             axes_id,
@@ -100,6 +102,7 @@ impl Figure {
     /// ```
     pub fn try_axes_by_id(&mut self, id: usize) -> Result<AxesHandle<'_>, PlotatoError> {
         if self.spec.axes_ref(id).is_some() {
+            self.invalidate_layout_cache();
             Ok(AxesHandle {
                 spec: &mut self.spec,
                 axes_id: id,
@@ -121,6 +124,7 @@ impl Figure {
     ///     .xlabel("Time ($t$, s)");
     /// ```
     pub fn all_axes(&mut self) -> AxesGroup<'_> {
+        self.invalidate_layout_cache();
         let ids = self.spec.axes.iter().map(|ax| ax.id).collect();
         AxesGroup {
             spec: &mut self.spec,
@@ -144,6 +148,7 @@ impl Figure {
     ///     .grid(true);
     /// ```
     pub fn row(&mut self, row: usize) -> AxesGroup<'_> {
+        self.invalidate_layout_cache();
         let mut ids = Vec::new();
         for ax in &self.spec.axes {
             if row >= ax.cell.row
@@ -175,6 +180,7 @@ impl Figure {
     ///     .grid(true);
     /// ```
     pub fn col(&mut self, col: usize) -> AxesGroup<'_> {
+        self.invalidate_layout_cache();
         let mut ids = Vec::new();
         for ax in &self.spec.axes {
             if col >= ax.cell.col
@@ -206,6 +212,7 @@ impl Figure {
     ///     .grid(true);
     /// ```
     pub fn axes_slice<R: RangeBounds<usize>>(&mut self, range: R) -> AxesGroup<'_> {
+        self.invalidate_layout_cache();
         let len = self.spec.axes.len();
         let start = match range.start_bound() {
             Bound::Included(&s) => s.min(len),
@@ -242,7 +249,10 @@ impl Figure {
     /// assert!(svg.starts_with("<svg"));
     /// ```
     pub fn to_svg(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_export_svg::render_svg(&self.spec)?)
+        let layout = self.layout_for_native()?;
+        Ok(plotato_export_svg::render_svg_with_layout(
+            &self.spec, &layout,
+        )?)
     }
 
     /// Sync a standalone [`StreamSeries`] created via [`AxesHandle::stream_line`] into this figure
@@ -265,7 +275,11 @@ impl Figure {
         &mut self,
         stream: &mut StreamSeries,
     ) -> Result<StreamSyncReport, PlotatoError> {
-        Ok(stream.sync_into_spec(&mut self.spec, None)?)
+        let report = stream.sync_into_spec(&mut self.spec, None)?;
+        if report.layout_dirty {
+            self.invalidate_layout_cache();
+        }
+        Ok(report)
     }
 
     /// Render this figure to RGBA8 PNG bytes at `dpi` via `wgpu`, automatically falling back
@@ -285,10 +299,26 @@ impl Figure {
     /// assert!(png.starts_with(&[137, 80, 78, 71]));
     /// ```
     pub fn to_png(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
-        let opts = plotato_core::RenderOptions::quality(dpi);
-        Ok(plotato_render_wgpu::render_png_auto_with_options(
-            &self.spec, &opts,
-        )?)
+        let layout = self.layout_for_native()?;
+        #[cfg(feature = "wgpu")]
+        {
+            let opts = plotato_core::RenderOptions::quality(dpi);
+            match plotato_render_wgpu::GpuContext::shared().and_then(|_| {
+                plotato_render_wgpu::render_rgba_with_layout_and_options(&self.spec, &layout, &opts)
+            }) {
+                Ok(img) => Ok(plotato_render_wgpu::encode_png(&img)?),
+                Err(ref e) if plotato_render_wgpu::is_gpu_unavailable_error(e) => Ok(
+                    plotato_render_wgpu::render_png_cpu_with_layout(&self.spec, &layout, dpi)?,
+                ),
+                Err(e) => Err(e.into()),
+            }
+        }
+        #[cfg(not(feature = "wgpu"))]
+        {
+            Ok(plotato_render_wgpu::render_png_cpu_with_layout(
+                &self.spec, &layout, dpi,
+            )?)
+        }
     }
 
     /// Render this figure to RGBA8 PNG bytes at `dpi` via the pure-Rust CPU rasterizer
@@ -307,7 +337,10 @@ impl Figure {
     /// assert!(png.starts_with(&[137, 80, 78, 71]));
     /// ```
     pub fn to_png_cpu(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
-        Ok(plotato_render_wgpu::render_png_cpu(&self.spec, dpi)?)
+        let layout = self.layout_for_native()?;
+        Ok(plotato_render_wgpu::render_png_cpu_with_layout(
+            &self.spec, &layout, dpi,
+        )?)
     }
 
     /// Render this figure to straight RGBA8 pixels at `dpi` via the pure-Rust CPU rasterizer
@@ -326,7 +359,10 @@ impl Figure {
     /// assert!(rgba.width > 0 && rgba.height > 0);
     /// ```
     pub fn to_rgba_cpu(&self, dpi: f64) -> Result<RgbaImage, PlotatoError> {
-        Ok(plotato_render_wgpu::render_rgba_cpu(&self.spec, dpi)?)
+        let layout = self.layout_for_native()?;
+        Ok(plotato_render_wgpu::render_rgba_cpu_with_layout(
+            &self.spec, &layout, dpi,
+        )?)
     }
 
     /// Run Plotato's pure-Rust publication & accessibility linter with default [`CheckOptions`].
@@ -475,7 +511,7 @@ impl Figure {
     /// assert!(pdf.starts_with(b"%PDF-"));
     /// ```
     pub fn to_pdf(&self) -> Result<Vec<u8>, PlotatoError> {
-        Ok(plotato_export_pdf::render_pdf(&self.spec)?)
+        self.to_pdf_with_compression(true)
     }
 
     /// Render this figure to publication vector PDF bytes via `krilla`,
@@ -494,8 +530,9 @@ impl Figure {
     /// assert!(pdf.starts_with(b"%PDF-"));
     /// ```
     pub fn to_pdf_with_compression(&self, compress: bool) -> Result<Vec<u8>, PlotatoError> {
-        Ok(plotato_export_pdf::render_pdf_with_compression(
-            &self.spec, compress,
+        let layout = self.layout_for_native()?;
+        Ok(plotato_export_pdf::render_pdf_with_layout_and_compression(
+            &self.spec, &layout, compress,
         )?)
     }
 }

@@ -1,14 +1,15 @@
 use std::collections::{HashMap, VecDeque};
 
+use plotato::Figure;
 use plotato_core::FigureSpec;
 
 /// Bounded LRU cache mapping `figure_id` handles (`"fig_1"`, `"fig_2"`, ...) to
-/// validated [`FigureSpec`] values.
+/// validated [`Figure`] values (retaining both the [`FigureSpec`] and solved layout cache).
 #[derive(Debug)]
 pub struct FigureCache {
     capacity: usize,
     next_id: u64,
-    entries: HashMap<String, FigureSpec>,
+    entries: HashMap<String, Figure>,
     /// Recency order from least-recently-used (front) to most-recently-used (back).
     order: VecDeque<String>,
 }
@@ -49,6 +50,12 @@ impl FigureCache {
     /// Insert a new [`FigureSpec`], evicting the least-recently-used handle if at capacity,
     /// and return its allocated `figure_id`.
     pub fn insert(&mut self, spec: FigureSpec) -> String {
+        self.insert_figure(Figure::from_spec(spec))
+    }
+
+    /// Insert a [`Figure`] (preserving its warm layout cache), evicting the
+    /// least-recently-used handle if at capacity, and return its allocated `figure_id`.
+    pub(crate) fn insert_figure(&mut self, figure: Figure) -> String {
         let id = format!("fig_{}", self.next_id);
         self.next_id += 1;
 
@@ -60,7 +67,7 @@ impl FigureCache {
             }
         }
 
-        self.entries.insert(id.clone(), spec);
+        self.entries.insert(id.clone(), figure);
         self.order.push_back(id.clone());
         id
     }
@@ -83,11 +90,16 @@ impl FigureCache {
         if !self.touch(figure_id) {
             return None;
         }
-        self.entries.get(figure_id)
+        self.entries.get(figure_id).map(Figure::spec)
     }
 
     /// Peek a cached [`FigureSpec`] without mutating recency order.
     pub fn peek(&self, figure_id: &str) -> Option<&FigureSpec> {
+        self.entries.get(figure_id).map(Figure::spec)
+    }
+
+    /// Peek a cached [`Figure`] (including its warm layout cache) without mutating recency order.
+    pub(crate) fn peek_figure(&self, figure_id: &str) -> Option<&Figure> {
         self.entries.get(figure_id)
     }
 }
