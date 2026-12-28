@@ -4,7 +4,7 @@ use super::super::geo_series::{GeoRasterSpec, render_geo_raster_pdf};
 use super::super::prelude::*;
 use super::super::primitives::*;
 use super::DataMapper2D;
-use super::lines::render_scatter_pdf;
+use super::lines::{render_line_markers_pdf, render_line_stroke_pdf, render_scatter_pdf};
 use super::raster::{render_image_pdf, render_quadmesh_pdf};
 use plotato_core::marks::{
     ArrowDialect, ContourFillMode, ContourLineStyle, GeoRasterMark, ImageMark, Ink, LineMark,
@@ -470,6 +470,11 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         }
     }
 
+    fn try_line_stroke_fast(&mut self, m: &LineMark<'_>) -> bool {
+        render_line_stroke_pdf(self.surface, self.mapper, m);
+        true
+    }
+
     fn styled_polyline_runs(&mut self, runs: &[Vec<(f64, f64)>], m: &LineMark<'_>) {
         let (dash, cap) =
             resolve_line_dash_and_cap(m.linestyle, m.linewidth, m.dash_pattern, m.capstyle);
@@ -498,18 +503,7 @@ impl MarkSink for PdfSink<'_, '_, '_> {
         _mec: Option<Color>,
         mew: f64,
     ) -> bool {
-        let r = 0.5 * m.markersize;
-        let mfc_eff = eff(mfc, m.alpha);
-        let medge = m
-            .markeredgecolor
-            .filter(|ec| ec.a > 0.0 && (mew > 0.0 || m.marker.is_stroke_only()))
-            .map(|ec| (eff(ec, m.alpha), mew));
-        let n = m.x.len().min(m.y.len());
-        for i in 0..n {
-            if let Some(pt) = self.mapper.map_point(m.x[i], m.y[i]) {
-                draw_marker(self.surface, pt[0], pt[1], r, m.marker, mfc_eff, medge);
-            }
-        }
+        render_line_markers_pdf(self.surface, self.mapper, m, mfc, mew);
         true
     }
 

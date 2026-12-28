@@ -299,28 +299,17 @@ impl<'a> DisplayListVisitor<'a> for PdfPainter<'_, '_> {
             return Ok(());
         };
         let oriented = raster.to_oriented_rgba();
-        let mut png_bytes = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut png_bytes, raster.width, raster.height);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder
-                .write_header()
-                .map_err(|e| PdfError::Generation(format!("png header error: {e}")))?;
-            writer
-                .write_image_data(&oriented)
-                .map_err(|e| PdfError::Generation(format!("png encode error: {e}")))?;
-        }
-        let krilla_img = Image::from_png(
-            png_bytes.into(),
-            matches!(raster.interpolation, Interpolation::Bilinear),
+        crate::fast_pack::draw_rgba_image_fast(
+            self.surface,
+            &oriented,
+            crate::fast_pack::PdfImagePlacement {
+                width: raster.width,
+                height: raster.height,
+                interpolate: matches!(raster.interpolation, Interpolation::Bilinear),
+                dest_xy: [r.x as f32, r.y as f32],
+                dest_size,
+            },
         )
-        .map_err(|e| PdfError::Generation(format!("krilla image error: {e}")))?;
-        self.surface
-            .push_transform(&Transform::from_translate(r.x as f32, r.y as f32));
-        self.surface.draw_image(krilla_img, dest_size);
-        self.surface.pop();
-        Ok(())
     }
 
     fn push_clip(&mut self, rect: Option<MappedRect>) -> Result<bool, Self::Error> {

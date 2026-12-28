@@ -16,8 +16,7 @@ pub(super) mod prelude {
     pub(crate) use std::f64::consts::TAU;
 
     pub(crate) use krilla::color::rgb;
-    pub(crate) use krilla::geom::{Path, PathBuilder, Rect as KRect, Size, Transform};
-    pub(crate) use krilla::image::Image;
+    pub(crate) use krilla::geom::{Path, PathBuilder, Rect as KRect, Size};
     pub(crate) use krilla::num::NormalizedF32;
     pub(crate) use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
     pub(crate) use krilla::surface::Surface;

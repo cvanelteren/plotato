@@ -665,29 +665,17 @@ pub(super) fn render_geo_raster_pdf(
         }
     }
 
-    let mut png_bytes = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png_bytes, ncols as u32, nrows as u32);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder
-            .write_header()
-            .map_err(|e| PdfError::Generation(format!("png header error: {e}")))?;
-        writer
-            .write_image_data(&rgba)
-            .map_err(|e| PdfError::Generation(format!("png encode error: {e}")))?;
-    }
-
-    let krilla_img = Image::from_png(
-        png_bytes.into(),
-        matches!(raster.interpolation, Interpolation::Bilinear),
+    crate::fast_pack::draw_rgba_image_fast(
+        surface,
+        &rgba,
+        crate::fast_pack::PdfImagePlacement {
+            width: ncols as u32,
+            height: nrows as u32,
+            interpolate: matches!(raster.interpolation, Interpolation::Bilinear),
+            dest_xy: [dest_x as f32, dest_y as f32],
+            dest_size,
+        },
     )
-    .map_err(|e| PdfError::Generation(format!("krilla image error: {e}")))?;
-
-    surface.push_transform(&Transform::from_translate(dest_x as f32, dest_y as f32));
-    surface.draw_image(krilla_img, dest_size);
-    surface.pop();
-    Ok(())
 }
 
 pub(super) fn render_geo_patch(
