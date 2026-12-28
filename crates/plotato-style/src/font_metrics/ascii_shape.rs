@@ -73,6 +73,15 @@ impl AsciiShapingTable {
         if face.is_variable() {
             return None;
         }
+        // Apple AAT (`morx`/`mort`/`kerx`/`trak`/`ankr`) and Graphite (`Silf`) tables run
+        // non-OpenType substitution/kerning pipelines in `rustybuzz` (common on macOS system
+        // fonts such as Helvetica/SF); defer cleanly to full shaping when any are present.
+        let raw = face.raw_face();
+        for tag in [b"morx", b"mort", b"kerx", b"trak", b"ankr", b"Silf"] {
+            if raw.table(Tag::from_bytes(tag)).is_some() {
+                return None;
+            }
+        }
 
         let mut ascii_gids = [0_u16; 128];
         let mut ascii_advances = [0_u16; 128];
