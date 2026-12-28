@@ -4,22 +4,42 @@
 //! Geometry is generic over the sink's native [`Scalar`] so CPU `f32` pixel math and vector
 //! `f64` point math preserve their exact rounding.
 
+pub mod bars;
+pub mod distributions;
 pub mod patches;
 pub mod series;
+pub mod vectors_hex;
 
-use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape};
+use crate::{CoreError, FigureSpec};
+use plotato_style::{Color, Colormap, HatchPattern, LineStyle, MarkerShape};
 
+pub use bars::{
+    BarMark, FillBetweenMark, HistogramMark, lower_bar, lower_fill_between, lower_histogram,
+};
+pub use distributions::{BoxPlotMark, ViolinPlotMark, lower_boxplot, lower_violinplot};
 pub use patches::{effective_hatch, lower_patch, rect_from_corners};
-pub use series::{BoxPlotMark, ErrorBarMark, lower_boxplot, lower_errorbar, lower_series};
+pub use series::{ErrorBarMark, lower_errorbar, lower_series, lower_series_with_context};
+pub use vectors_hex::{BarbsMark, HexBinMark, lower_barbs, lower_hexbin};
+
+/// Paired `(low_side, high_side)` mapped violin contour points at a single density sample.
+pub type ViolinPair<S> = (Option<(S, S)>, Option<(S, S)>);
 
 /// Native coordinate scalar of a backend (`f64` points or `f32` pixels).
-pub trait Scalar: Copy + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> {
+pub trait Scalar:
+    Copy + PartialOrd + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self>
+{
     /// Componentwise minimum.
     fn min_of(self, o: Self) -> Self;
     /// Componentwise maximum.
     fn max_of(self, o: Self) -> Self;
     /// Absolute value.
     fn abs_of(self) -> Self;
+    /// Half of this scalar (`0.5 * self`).
+    fn half(self) -> Self;
+    /// Convert to `f64`.
+    fn to_f64(self) -> f64;
+    /// Convert from `f64`.
+    fn from_f64(v: f64) -> Self;
     /// Whether this scalar is finite (neither NaN nor infinite).
     fn is_finite_scalar(self) -> bool;
 }
@@ -38,6 +58,21 @@ impl Scalar for f64 {
     #[inline]
     fn abs_of(self) -> Self {
         self.abs()
+    }
+
+    #[inline]
+    fn half(self) -> Self {
+        0.5 * self
+    }
+
+    #[inline]
+    fn to_f64(self) -> f64 {
+        self
+    }
+
+    #[inline]
+    fn from_f64(v: f64) -> Self {
+        v
     }
 
     #[inline]
@@ -60,6 +95,21 @@ impl Scalar for f32 {
     #[inline]
     fn abs_of(self) -> Self {
         self.abs()
+    }
+
+    #[inline]
+    fn half(self) -> Self {
+        0.5 * self
+    }
+
+    #[inline]
+    fn to_f64(self) -> f64 {
+        f64::from(self)
+    }
+
+    #[inline]
+    fn from_f64(v: f64) -> Self {
+        v as f32
     }
 
     #[inline]
@@ -117,16 +167,17 @@ impl ShapeStyle {
 pub enum StrokeJoin {
     /// Backend default join style.
     Default,
-    /// Rounded stroke corners (used by polygon patches in SVG).
+    /// Rounded stroke corners (used by polygon patches in SVG and violin outlines in CPU).
     Round,
 }
 
-/// Semantic segment role, allowing sinks to batch exactly as their legacy code did.
+/// Semantic segment role, allowing sinks to batch and cap segments exactly as their legacy code did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Stem,
     Cap,
     Plain,
+    Round,
 }
 
 /// Per-backend styling constants preserved verbatim so migration cannot drift.
@@ -141,9 +192,20 @@ pub struct Profile {
     pub flier_size: (f64, f64),
     pub interleave_markers: bool,
     pub skip_nonfinite_pos: bool,
+    pub skip_zero_hist_bins: bool,
+    pub violin_low_first: bool,
+    pub violin_inner_hw_ratio: f64,
+    pub violin_iqr_min_pt: f64,
+    pub violin_iqr_center_narrow: bool,
+    pub violin_median_size: (f64, f64),
+    pub violin_join: StrokeJoin,
+    pub violin_apply_axes_hatch: bool,
+    pub hexbin_edge_width: f64,
+    pub barb_lw_floor: f64,
+    pub barb_lw_fallback: f64,
 }
 
-/// Default styling constants matching SVG, CPU-direct, and WGPU backends.
+/// Default styling constants matching SVG (and the base for CPU-direct and WGPU backends).
 pub const PROFILE_DEFAULT: Profile = Profile {
     box_lw_floor: 0.8,
     box_min_size_pt: 0.0,
@@ -152,6 +214,17 @@ pub const PROFILE_DEFAULT: Profile = Profile {
     flier_size: (0.0, 3.5),
     interleave_markers: false,
     skip_nonfinite_pos: true,
+    skip_zero_hist_bins: false,
+    violin_low_first: false,
+    violin_inner_hw_ratio: 0.14,
+    violin_iqr_min_pt: 2.6,
+    violin_iqr_center_narrow: true,
+    violin_median_size: (0.0, 3.6),
+    violin_join: StrokeJoin::Default,
+    violin_apply_axes_hatch: false,
+    hexbin_edge_width: 0.35,
+    barb_lw_floor: 0.5,
+    barb_lw_fallback: 0.0,
 };
 
 /// Backend drawing sink for shared 2D series and patch lowering.
@@ -176,6 +249,16 @@ pub trait MarkSink {
 
     /// Map an axes-fraction `y` in `[0, 1]` (bottom to top) into backend coordinates.
     fn axis_y(&self, frac: f64) -> Self::S;
+
+    /// Return `(invert_x, invert_y)` axis inversion flags.
+    fn axis_invert(&self) -> (bool, bool) {
+        (false, false)
+    }
+
+    /// Resolve a colormap by name according to the backend's error/fallback policy.
+    fn resolve_colormap(&self, spec: &FigureSpec, name: &str) -> Result<Colormap, CoreError> {
+        spec.resolve_colormap(name)
+    }
 
     /// Map a bar/histogram baseline `x` value, falling back to the plot-box origin edge when
     /// `0.0` is non-representable on a logarithmic axis.
@@ -231,8 +314,60 @@ pub trait MarkSink {
     /// Draw a filled, optionally hatched and stroked closed polygon (`pts.len() >= 3`).
     fn polygon(&mut self, pts: &[(Self::S, Self::S)], style: ShapeStyle, join: StrokeJoin);
 
+    /// Draw an unhatched convex polygon (`HexBin` cells, wind-barb pennants).
+    ///
+    /// Backends may emit single-pass fill+stroke or fan triangulation while keeping
+    /// default delegation to [`MarkSink::polygon`].
+    fn convex_polygon(&mut self, pts: &[(Self::S, Self::S)], style: ShapeStyle) {
+        self.polygon(pts, style, StrokeJoin::Default);
+    }
+
+    /// Draw a violin density body from paired `(low_side, high_side)` sample points.
+    fn violin_body(&mut self, pairs: &[ViolinPair<Self::S>], style: ShapeStyle) {
+        let mut pts = Vec::with_capacity(pairs.len() * 2);
+        if Self::PROFILE.violin_low_first {
+            for &(lo, _) in pairs {
+                if let Some(p) = lo {
+                    pts.push(p);
+                }
+            }
+            for &(_, hi) in pairs.iter().rev() {
+                if let Some(p) = hi {
+                    pts.push(p);
+                }
+            }
+        } else {
+            for &(_, hi) in pairs {
+                if let Some(p) = hi {
+                    pts.push(p);
+                }
+            }
+            for &(lo, _) in pairs.iter().rev() {
+                if let Some(p) = lo {
+                    pts.push(p);
+                }
+            }
+        }
+        self.polygon(&pts, style, Self::PROFILE.violin_join);
+    }
+
     /// Draw an axis-aligned ellipse centered at `center` with radii `(rx, ry)`.
     fn ellipse(&mut self, center: (Self::S, Self::S), rx: Self::S, ry: Self::S, style: ShapeStyle);
+
+    /// Draw a hollow calm-wind indicator circle centered at `center` with `radius`.
+    fn calm_circle(&mut self, center: (Self::S, Self::S), radius: Self::S, ink: Ink) {
+        self.ellipse(
+            center,
+            radius,
+            radius,
+            ShapeStyle::new(
+                Color::TRANSPARENT,
+                Some((ink.color, ink.width_pt)),
+                ink.alpha,
+                HatchPattern::None,
+            ),
+        );
+    }
 
     /// Draw a styled reference line segment (`HLine` / `VLine`) with dash pattern support.
     fn ref_line(

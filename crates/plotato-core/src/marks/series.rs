@@ -1,7 +1,12 @@
-//! Shared 2D Cartesian series lowering (`ErrorBar`, `BoxPlot`, and future Tier-1 series).
+//! Shared 2D Cartesian series dispatch and `ErrorBar` lowering.
 
-use super::{Ink, MarkSink, Role, Scalar, ShapeStyle, effective_hatch, rect_from_corners};
-use crate::{BoxGroupData, SeriesSpec, compute_box_stats};
+use super::bars::{
+    BarMark, FillBetweenMark, HistogramMark, lower_bar, lower_fill_between, lower_histogram,
+};
+use super::distributions::{BoxPlotMark, ViolinPlotMark, lower_boxplot, lower_violinplot};
+use super::vectors_hex::{BarbsMark, HexBinMark, lower_barbs, lower_hexbin};
+use super::{Ink, MarkSink, Role, effective_hatch};
+use crate::{ColorNorm, CoreError, FigureSpec, SeriesSpec};
 use plotato_style::{Color, HatchPattern, MarkerShape, Theme};
 
 #[inline]
@@ -112,103 +117,11 @@ pub fn lower_errorbar<K: MarkSink>(m: &ErrorBarMark<'_>, k: &mut K) {
     }
 }
 
-/// Borrowed parameters for lowering a Cartesian `SeriesSpec::BoxPlot`.
-pub struct BoxPlotMark<'a> {
-    pub groups: &'a [BoxGroupData],
-    pub positions: &'a [f64],
-    pub width: f64,
-    pub horizontal: bool,
-    pub show_fliers: bool,
-    pub show_means: bool,
-    pub color: Color,
-    pub edgecolor: Color,
-    pub alpha: f32,
-    pub hatch: HatchPattern,
-}
-
-/// Lower a Cartesian box-plot series into `k`.
-pub fn lower_boxplot<K: MarkSink>(m: &BoxPlotMark<'_>, theme: &Theme, k: &mut K) {
-    let p = K::PROFILE;
-    let (hw, cw) = (0.5 * m.width.abs(), 0.25 * m.width.abs());
-    let lw = theme.patch_linewidth.max(p.box_lw_floor);
-    let sized = |(mul, floor): (f64, f64)| (theme.marker_size * mul).max(floor);
-    let ink = |width_pt| Ink {
-        color: m.edgecolor,
-        alpha: m.alpha,
-        width_pt,
-    };
-    k.begin_hatch(m.color, Some(m.edgecolor), m.alpha, m.hatch);
-    for (i, group) in m.groups.iter().enumerate() {
-        let pos = m.positions.get(i).copied().unwrap_or(i as f64);
-        if !group.values.iter().any(|v| v.is_finite()) || (p.skip_nonfinite_pos && !pos.is_finite())
-        {
-            continue;
-        }
-        let s = compute_box_stats(&group.values);
-        let map = |k: &K, c: f64, v: f64| {
-            if m.horizontal {
-                k.map(v, c)
-            } else {
-                k.map(c, v)
-            }
-        };
-        let line = |k: &mut K, c: (f64, f64), v: (f64, f64), w: f64| {
-            if let (Some(a), Some(b)) = (map(k, c.0, v.0), map(k, c.1, v.1)) {
-                k.segment(Role::Plain, a, b, ink(w));
-            }
-        };
-        line(k, (pos, pos), (s.min_whisker, s.q1), lw);
-        line(k, (pos, pos), (s.q3, s.max_whisker), lw);
-        for v in [s.min_whisker, s.max_whisker] {
-            line(k, (pos - cw, pos + cw), (v, v), lw);
-        }
-        if let (Some(a), Some(b)) = (map(k, pos - hw, s.q1), map(k, pos + hw, s.q3)) {
-            let mut r = rect_from_corners(a, b);
-            if p.box_min_size_pt > 0.0 {
-                let min_s = k.len(p.box_min_size_pt);
-                r[2] = r[2].max_of(min_s);
-                r[3] = r[3].max_of(min_s);
-            }
-            k.hatched_rect(
-                r,
-                ShapeStyle::new(m.color, Some((m.edgecolor, lw)), m.alpha, m.hatch),
-            );
-        }
-        line(
-            k,
-            (pos - hw, pos + hw),
-            (s.median, s.median),
-            (lw * p.median.0).max(p.median.1),
-        );
-        let edge = Some((m.edgecolor, lw));
-        if m.show_means
-            && let Some(c) = map(k, pos, s.mean)
-        {
-            k.marker(
-                MarkerShape::Diamond,
-                c,
-                sized(p.mean_size),
-                Color::WHITE,
-                edge,
-                m.alpha,
-            );
-        }
-        for &v in s.fliers.iter().filter(|_| m.show_fliers) {
-            if let Some(c) = map(k, pos, v) {
-                k.marker(
-                    MarkerShape::Circle,
-                    c,
-                    sized(p.flier_size),
-                    Color::TRANSPARENT,
-                    edge,
-                    m.alpha,
-                );
-            }
-        }
-    }
-}
-
-/// Lower a series that has a shared mark implementation; returns `false` when it has none yet.
+/// Lower a Cartesian series that does not require figure colormap context
+/// (`ErrorBar`, `BoxPlot`, `ViolinPlot`, `Bar`, `Histogram`, `FillBetween`).
+///
+/// Returns `false` when `series` is not handled by this entry point (such as
+/// colormap-dependent series or non-Tier-1 families).
 pub fn lower_series<K: MarkSink>(
     series: &SeriesSpec,
     axes_hatch: HatchPattern,
@@ -285,7 +198,208 @@ pub fn lower_series<K: MarkSink>(
                 k,
             );
         }
+        SeriesSpec::ViolinPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            side,
+            show_box,
+            show_median,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            lower_violinplot(
+                &ViolinPlotMark {
+                    groups,
+                    positions,
+                    width: *width,
+                    horizontal: *horizontal,
+                    side: *side,
+                    show_box: *show_box,
+                    show_median: *show_median,
+                    color: *color,
+                    edgecolor: *edgecolor,
+                    alpha: *alpha,
+                    axes_hatch,
+                },
+                theme,
+                k,
+            );
+        }
+        SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width,
+            horizontal,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch,
+            ..
+        } => {
+            lower_bar(
+                &BarMark {
+                    positions,
+                    heights,
+                    bottoms: bottoms.as_deref(),
+                    width: *width,
+                    horizontal: *horizontal,
+                    color: *color,
+                    edgecolor: *edgecolor,
+                    edgewidth: *edgewidth,
+                    alpha: *alpha,
+                    hatch: effective_hatch(*hatch, axes_hatch),
+                },
+                k,
+            );
+        }
+        SeriesSpec::Histogram {
+            values,
+            bins,
+            range,
+            density,
+            cumulative,
+            horizontal,
+            color,
+            edgecolor,
+            alpha,
+            hatch,
+            ..
+        } => {
+            lower_histogram(
+                &HistogramMark {
+                    values,
+                    bins: *bins,
+                    range: *range,
+                    density: *density,
+                    cumulative: *cumulative,
+                    horizontal: *horizontal,
+                    color: *color,
+                    edgecolor: *edgecolor,
+                    alpha: *alpha,
+                    hatch: effective_hatch(*hatch, axes_hatch),
+                },
+                theme,
+                k,
+            );
+        }
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            hatch,
+            ..
+        } => {
+            lower_fill_between(
+                &FillBetweenMark {
+                    x,
+                    y1,
+                    y2,
+                    color: *color,
+                    alpha: *alpha,
+                    edgecolor: *edgecolor,
+                    edgewidth: *edgewidth,
+                    hatch: effective_hatch(*hatch, axes_hatch),
+                },
+                k,
+            );
+        }
         _ => return false,
     }
     true
+}
+
+/// Lower any Tier-1 Cartesian series, including colormap-dependent families (`Barbs`, `HexBin`).
+///
+/// Returns `Ok(true)` if the series was lowered, `Ok(false)` if it is not a shared Tier-1 series,
+/// or `Err` if colormap resolution fails on a strict sink.
+pub fn lower_series_with_context<K: MarkSink>(
+    series: &SeriesSpec,
+    spec: &FigureSpec,
+    color_norm: &ColorNorm,
+    axes_hatch: HatchPattern,
+    theme: &Theme,
+    k: &mut K,
+) -> Result<bool, CoreError> {
+    if lower_series(series, axes_hatch, theme, k) {
+        return Ok(true);
+    }
+    match series {
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            ..
+        } => {
+            lower_hexbin(
+                &HexBinMark {
+                    x,
+                    y,
+                    gridsize: *gridsize,
+                    colormap,
+                    vmin: *vmin,
+                    vmax: *vmax,
+                    norm,
+                    alpha: *alpha,
+                },
+                spec,
+                k,
+            )?;
+        }
+        SeriesSpec::Barbs {
+            x,
+            y,
+            u,
+            v,
+            color,
+            length_pt,
+            linewidth,
+            alpha,
+            increments,
+            flip_barb,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            lower_barbs(
+                &BarbsMark {
+                    x,
+                    y,
+                    u,
+                    v,
+                    color: *color,
+                    length_pt: *length_pt,
+                    linewidth: *linewidth,
+                    alpha: *alpha,
+                    increments: *increments,
+                    flip_barb: flip_barb.as_ref(),
+                    c_values: c_values.as_deref(),
+                    colormap: colormap.as_deref(),
+                    vmin: *vmin,
+                    vmax: *vmax,
+                },
+                spec,
+                color_norm,
+                k,
+            )?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
 }

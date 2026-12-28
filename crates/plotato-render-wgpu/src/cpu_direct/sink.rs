@@ -7,7 +7,7 @@ use super::primitives::{
 };
 use super::series_1d::render_line_direct;
 use plotato_core::StepMode;
-use plotato_core::marks::{Ink, MarkSink, Role, ShapeStyle, StrokeJoin};
+use plotato_core::marks::{Ink, MarkSink, PROFILE_DEFAULT, Profile, Role, ShapeStyle, StrokeJoin};
 use plotato_style::{Color, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Stroke, Transform,
@@ -107,6 +107,12 @@ impl<'a, 'm> CpuSink<'a, 'm> {
 impl MarkSink for CpuSink<'_, '_> {
     type S = f32;
 
+    const PROFILE: Profile = Profile {
+        violin_join: StrokeJoin::Round,
+        violin_apply_axes_hatch: true,
+        ..PROFILE_DEFAULT
+    };
+
     fn map(&self, x: f64, y: f64) -> Option<(f32, f32)> {
         self.mapper.map_point_px(x, y)
     }
@@ -131,30 +137,18 @@ impl MarkSink for CpuSink<'_, '_> {
         ((pb.y + (1.0 - frac) * pb.height) * self.mapper.sy) as f32
     }
 
+    fn axis_invert(&self) -> (bool, bool) {
+        (self.mapper.invert_x, self.mapper.invert_y)
+    }
+
     fn map_baseline_x(&self, v: f64) -> Option<f32> {
-        self.map_x(v).or_else(|| {
-            (v == 0.0).then_some({
-                let edge_pt = if self.mapper.invert_x {
-                    self.mapper.plot_box.right()
-                } else {
-                    self.mapper.plot_box.x
-                };
-                (edge_pt * self.mapper.sx) as f32
-            })
-        })
+        let mapped = self.mapper.map_val_with_log_base_fallback_px(v, true);
+        mapped.is_finite().then_some(mapped)
     }
 
     fn map_baseline_y(&self, v: f64) -> Option<f32> {
-        self.map_y(v).or_else(|| {
-            (v == 0.0).then_some({
-                let edge_pt = if self.mapper.invert_y {
-                    self.mapper.plot_box.y
-                } else {
-                    self.mapper.plot_box.bottom()
-                };
-                (edge_pt * self.mapper.sy) as f32
-            })
-        })
+        let mapped = self.mapper.map_val_with_log_base_fallback_px(v, false);
+        mapped.is_finite().then_some(mapped)
     }
 
     fn len(&self, pt: f64) -> f32 {
@@ -188,7 +182,7 @@ impl MarkSink for CpuSink<'_, '_> {
     }
 
     fn segment(&mut self, role: Role, a: (f32, f32), b: (f32, f32), ink: Ink) {
-        if role == Role::Plain {
+        if matches!(role, Role::Plain | Role::Round) {
             let stroke = self.round_stroke(ink.width_pt);
             stroke_segment(
                 self.pixmap,

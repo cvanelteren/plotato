@@ -1,10 +1,8 @@
-//! 1D & categorical 2D series tessellation: lines, scatter, bars, distributions, fills, errorbars.
+//! 1D & categorical 2D series tessellation: lines, scatter, and shared mark dispatch.
 
-use plotato_core::marks::lower_series;
-use plotato_core::{
-    ColorNorm, SeriesSpec, StepMode, ViolinGroupData, compute_histogram, compute_violin_stats,
-};
-use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme, pt_to_px};
+use plotato_core::marks::lower_series_with_context;
+use plotato_core::{ColorNorm, SeriesSpec, StepMode};
+use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, pt_to_px};
 
 use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
@@ -15,9 +13,7 @@ use super::series_2d::{
     tessellate_contour, tessellate_geo_mesh_2d, tessellate_geo_raster, tessellate_image,
     tessellate_quadmesh, tessellate_quiver,
 };
-use super::{
-    DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax,
-};
+use super::{DataMapper2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
 
 pub(crate) use plotato_core::render_math::series_zorder;
 
@@ -29,6 +25,16 @@ pub(super) fn tessellate_series_2d(
     default_hatch: HatchPattern,
 ) -> Result<(), WgpuError> {
     let theme = sb.theme;
+    let mut sink = super::sink::MeshSink {
+        b2: &mut sb.b2,
+        mapper,
+        theme,
+    };
+    if lower_series_with_context(series, sb.spec, color_norm, default_hatch, theme, &mut sink)
+        .map_err(|e| WgpuError::Device(e.to_string()))?
+    {
+        return Ok(());
+    }
     match series {
         SeriesSpec::Line {
             x,
@@ -100,130 +106,6 @@ pub(super) fn tessellate_series_2d(
                 *alpha,
                 mapper,
             )?;
-        }
-        SeriesSpec::Bar {
-            positions,
-            heights,
-            bottoms,
-            width,
-            horizontal,
-            color,
-            edgecolor,
-            edgewidth,
-            alpha,
-            hatch,
-            ..
-        } => {
-            tessellate_bar(
-                &mut sb.b2,
-                positions,
-                heights,
-                bottoms.as_deref(),
-                *width,
-                *horizontal,
-                *color,
-                *edgecolor,
-                *edgewidth,
-                *alpha,
-                tessellate_v3::effective_hatch(*hatch, default_hatch),
-                mapper,
-                theme,
-            );
-        }
-        SeriesSpec::Histogram {
-            values,
-            bins,
-            range,
-            density,
-            cumulative,
-            horizontal,
-            color,
-            edgecolor,
-            alpha,
-            hatch,
-            ..
-        } => {
-            tessellate_histogram(
-                &mut sb.b2,
-                values,
-                *bins,
-                *range,
-                *density,
-                *cumulative,
-                *horizontal,
-                *color,
-                *edgecolor,
-                *alpha,
-                tessellate_v3::effective_hatch(*hatch, default_hatch),
-                mapper,
-                theme,
-            );
-        }
-        SeriesSpec::ViolinPlot {
-            groups,
-            positions,
-            width,
-            horizontal,
-            side,
-            show_box,
-            show_median,
-            color,
-            edgecolor,
-            alpha,
-            ..
-        } => {
-            tessellate_violinplot(
-                &mut sb.b2,
-                groups,
-                positions,
-                *width,
-                *horizontal,
-                *side,
-                *show_box,
-                *show_median,
-                *color,
-                *edgecolor,
-                *alpha,
-                mapper,
-                theme,
-            );
-        }
-        SeriesSpec::FillBetween {
-            x,
-            y1,
-            y2,
-            color,
-            alpha,
-            edgecolor,
-            edgewidth,
-            hatch,
-            ..
-        } => {
-            tessellate_fill_between(
-                &mut sb.b2,
-                x,
-                y1,
-                y2,
-                *color,
-                *alpha,
-                *edgecolor,
-                *edgewidth,
-                tessellate_v3::effective_hatch(*hatch, default_hatch),
-                mapper,
-                theme,
-            );
-        }
-        SeriesSpec::ErrorBar { .. } | SeriesSpec::BoxPlot { .. } => {
-            lower_series(
-                series,
-                default_hatch,
-                theme,
-                &mut super::sink::MeshSink {
-                    b2: &mut sb.b2,
-                    mapper,
-                    theme,
-                },
-            );
         }
         SeriesSpec::Image {
             data,
@@ -405,21 +287,6 @@ pub(super) fn tessellate_series_2d(
                 mapper,
             );
         }
-        SeriesSpec::HexBin {
-            x,
-            y,
-            gridsize,
-            colormap,
-            vmin,
-            vmax,
-            norm,
-            alpha,
-            ..
-        } => {
-            tessellate_v2::tessellate_hexbin(
-                &mut sb.b2, sb.spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, mapper,
-            )?;
-        }
         SeriesSpec::Stem {
             x,
             y,
@@ -509,44 +376,6 @@ pub(super) fn tessellate_series_2d(
                 theme,
             )?;
         }
-        SeriesSpec::Barbs {
-            x,
-            y,
-            u,
-            v,
-            color,
-            length_pt,
-            linewidth,
-            alpha,
-            increments,
-            flip_barb,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            ..
-        } => {
-            tessellate_v3::tessellate_barbs(
-                &mut sb.b2,
-                sb.spec,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *length_pt,
-                *linewidth,
-                *alpha,
-                *increments,
-                flip_barb.as_ref(),
-                c_values.as_deref(),
-                colormap.as_deref(),
-                *vmin,
-                *vmax,
-                color_norm,
-                mapper,
-            );
-        }
         SeriesSpec::TriColor {
             x,
             y,
@@ -621,6 +450,7 @@ pub(super) fn tessellate_series_2d(
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
         | SeriesSpec::Mesh3D { .. } => {}
+        _ => {}
     }
     Ok(())
 }
@@ -1144,351 +974,4 @@ fn tessellate_scatter(
             .push_marker(marker, px, py, diam, pt_col, edgecolor, edgewidth, alpha);
     }
     Ok(())
-}
-
-fn map_val_with_log_base_fallback(v: f64, mapper: &DataMapper2D<'_>, is_x: bool) -> f64 {
-    let mapped = if is_x {
-        mapper.map_x(v)
-    } else {
-        mapper.map_y(v)
-    };
-    if mapped.is_finite() {
-        return mapped;
-    }
-    if v == 0.0 {
-        if is_x {
-            if mapper.invert_x {
-                mapper.plot_box.right()
-            } else {
-                mapper.plot_box.x
-            }
-        } else if mapper.invert_y {
-            mapper.plot_box.y
-        } else {
-            mapper.plot_box.bottom()
-        }
-    } else {
-        f64::NAN
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_bar(
-    b2: &mut MeshBuilder2D,
-    positions: &[f64],
-    heights: &[f64],
-    bottoms: Option<&[f64]>,
-    width: f64,
-    horizontal: bool,
-    color: Color,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    alpha: f32,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-) {
-    let n = positions.len().min(heights.len());
-    if n == 0 || !width.is_finite() || width == 0.0 {
-        return;
-    }
-    let half_w = 0.5 * width.abs();
-    let fill_col = color_to_arr(color, alpha);
-    let edge_col = edgecolor.map(|ec| color_to_arr(ec, alpha));
-    let hatch_col = tessellate_v3::resolve_hatch_color(color, edgecolor, theme, alpha);
-
-    for i in 0..n {
-        let pos = positions[i];
-        let h = heights[i];
-        let b = bottoms.and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
-        if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
-            continue;
-        }
-        let (cx0, cy0, cx1, cy1) = if !horizontal {
-            (
-                mapper.map_x(pos - half_w),
-                map_val_with_log_base_fallback(b, mapper, false),
-                mapper.map_x(pos + half_w),
-                mapper.map_y(b + h),
-            )
-        } else {
-            (
-                map_val_with_log_base_fallback(b, mapper, true),
-                mapper.map_y(pos - half_w),
-                mapper.map_x(b + h),
-                mapper.map_y(pos + half_w),
-            )
-        };
-        if !cx0.is_finite() || !cy0.is_finite() || !cx1.is_finite() || !cy1.is_finite() {
-            continue;
-        }
-        let rx = cx0.min(cx1);
-        let ry = cy0.min(cy1);
-        let rw = (cx1 - cx0).abs();
-        let rh = (cy1 - cy0).abs();
-        b2.push_rect(rx, ry, rw, rh, fill_col);
-        if !hatch.is_none() {
-            tessellate_v3::push_hatch_rect(b2, rx, ry, rw, rh, hatch, hatch_col);
-        }
-        if let Some(ec) = edge_col {
-            b2.push_rect_outline(rx, ry, rw, rh, edgewidth, ec);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_histogram(
-    b2: &mut MeshBuilder2D,
-    values: &[f64],
-    bins: usize,
-    range: Option<(f64, f64)>,
-    density: bool,
-    cumulative: bool,
-    horizontal: bool,
-    color: Color,
-    edgecolor: Option<Color>,
-    alpha: f32,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-) {
-    let hist = compute_histogram(values, bins, range, density, cumulative);
-    if hist.counts.is_empty() || hist.edges.len() != hist.counts.len() + 1 {
-        return;
-    }
-    let fill_col = color_to_arr(color, alpha);
-    let edge_col = edgecolor.map(|ec| color_to_arr(ec, alpha));
-    let hatch_col = tessellate_v3::resolve_hatch_color(color, edgecolor, theme, alpha);
-    let edgewidth = theme.patch_linewidth;
-
-    for (i, &c) in hist.counts.iter().enumerate() {
-        let e0 = hist.edges[i];
-        let e1 = hist.edges[i + 1];
-        if !e0.is_finite() || !e1.is_finite() || !c.is_finite() {
-            continue;
-        }
-        let (cx0, cy0, cx1, cy1) = if !horizontal {
-            (
-                mapper.map_x(e0),
-                map_val_with_log_base_fallback(0.0, mapper, false),
-                mapper.map_x(e1),
-                mapper.map_y(c),
-            )
-        } else {
-            (
-                map_val_with_log_base_fallback(0.0, mapper, true),
-                mapper.map_y(e0),
-                mapper.map_x(c),
-                mapper.map_y(e1),
-            )
-        };
-        if !cx0.is_finite() || !cy0.is_finite() || !cx1.is_finite() || !cy1.is_finite() {
-            continue;
-        }
-        let rx = cx0.min(cx1);
-        let ry = cy0.min(cy1);
-        let rw = (cx1 - cx0).abs();
-        let rh = (cy1 - cy0).abs();
-        b2.push_rect(rx, ry, rw, rh, fill_col);
-        if !hatch.is_none() {
-            tessellate_v3::push_hatch_rect(b2, rx, ry, rw, rh, hatch, hatch_col);
-        }
-        if let Some(ec) = edge_col {
-            b2.push_rect_outline(rx, ry, rw, rh, edgewidth, ec);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_violinplot(
-    b2: &mut MeshBuilder2D,
-    groups: &[ViolinGroupData],
-    positions: &[f64],
-    width: f64,
-    horizontal: bool,
-    side: plotato_core::ViolinSide,
-    show_box: bool,
-    show_median: bool,
-    color: Color,
-    edgecolor: Color,
-    alpha: f32,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-) {
-    if groups.is_empty() || !width.is_finite() || width == 0.0 {
-        return;
-    }
-    let hw = 0.5 * width.abs();
-    let stroke_w = theme.patch_linewidth.max(0.8);
-    let fill_col = color_to_arr(color, alpha);
-    let edge_col = color_to_arr(edgecolor, alpha);
-
-    for (i, group) in groups.iter().enumerate() {
-        if !group.values.iter().any(|v| v.is_finite()) {
-            continue;
-        }
-        let pos = positions.get(i).copied().unwrap_or(i as f64);
-        if !pos.is_finite() {
-            continue;
-        }
-        let stats = compute_violin_stats(&group.values, 64);
-        if stats.grid.is_empty() || stats.grid.len() != stats.density.len() {
-            continue;
-        }
-        let max_d = stats.density.iter().copied().fold(0.0_f64, f64::max);
-        if max_d <= 0.0 || !max_d.is_finite() {
-            continue;
-        }
-
-        let map_pv = |p: f64, v: f64| -> Option<(f64, f64)> {
-            if horizontal {
-                mapper.map_point(v, p)
-            } else {
-                mapper.map_point(p, v)
-            }
-        };
-
-        let mut left_pts = Vec::with_capacity(stats.grid.len());
-        let mut right_pts = Vec::with_capacity(stats.grid.len());
-        for (&g, &d) in stats.grid.iter().zip(stats.density.iter()) {
-            let off_lo = match side {
-                plotato_core::ViolinSide::High => 0.0,
-                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::Low => (d / max_d) * hw,
-            };
-            let off_hi = match side {
-                plotato_core::ViolinSide::Low => 0.0,
-                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::High => (d / max_d) * hw,
-            };
-            if let (Some(lp), Some(rp)) = (map_pv(pos - off_lo, g), map_pv(pos + off_hi, g)) {
-                left_pts.push(lp);
-                right_pts.push(rp);
-            }
-        }
-        if left_pts.len() >= 2 {
-            for k in 0..(left_pts.len() - 1) {
-                b2.push_quad(
-                    left_pts[k],
-                    right_pts[k],
-                    right_pts[k + 1],
-                    left_pts[k + 1],
-                    fill_col,
-                );
-            }
-            if edge_col[3] > 0.0 && stroke_w > 0.0 {
-                let mut outline = Vec::with_capacity(left_pts.len() * 2 + 1);
-                outline.extend_from_slice(&right_pts);
-                outline.extend(left_pts.iter().rev().copied());
-                outline.push(right_pts[0]);
-                b2.push_solid_polyline(&outline, stroke_w, edge_col);
-            }
-        }
-
-        let bs = &stats.box_stats;
-        let inner_hw = hw * 0.14;
-        let (box_lo, box_hi, center_pos) = match side {
-            plotato_core::ViolinSide::Both => (pos - inner_hw, pos + inner_hw, pos),
-            plotato_core::ViolinSide::Low => (pos - inner_hw, pos, pos - 0.5 * inner_hw),
-            plotato_core::ViolinSide::High => (pos, pos + inner_hw, pos + 0.5 * inner_hw),
-        };
-        if show_box {
-            if let (Some((x0, y0)), Some((x1, y1))) = (
-                map_pv(center_pos, bs.min_whisker),
-                map_pv(center_pos, bs.max_whisker),
-            ) {
-                b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
-            }
-            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(box_lo, bs.q1), map_pv(box_hi, bs.q3))
-            {
-                let (rx, ry, mut rw, mut rh) =
-                    (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
-                let min_bar_px = 2.6;
-                let (adj_rx, adj_ry) = if !horizontal && rw < min_bar_px {
-                    let cx = rx + 0.5 * rw;
-                    rw = min_bar_px;
-                    (cx - 0.5 * rw, ry)
-                } else if horizontal && rh < min_bar_px {
-                    let cy = ry + 0.5 * rh;
-                    rh = min_bar_px;
-                    (rx, cy - 0.5 * rh)
-                } else {
-                    (rx, ry)
-                };
-                b2.push_rect(adj_rx, adj_ry, rw, rh, edge_col);
-            }
-        }
-        if show_median && let Some((mx, my)) = map_pv(center_pos, bs.median) {
-            b2.push_marker(
-                MarkerShape::Circle,
-                mx,
-                my,
-                3.6,
-                Color::WHITE,
-                Some(edgecolor),
-                stroke_w,
-                alpha,
-            );
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tessellate_fill_between(
-    b2: &mut MeshBuilder2D,
-    x: &[f64],
-    y1: &[f64],
-    y2: &[f64],
-    color: Color,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    hatch: HatchPattern,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-) {
-    let n = x.len().min(y1.len()).min(y2.len());
-    if n < 2 {
-        return;
-    }
-    let fill_col = color_to_arr(color, alpha);
-    let edge_col = edgecolor.map(|ec| color_to_arr(ec, alpha));
-    let hatch_col = tessellate_v3::resolve_hatch_color(color, edgecolor, theme, alpha);
-
-    let mut top_run: Vec<(f64, f64)> = Vec::new();
-    let mut bot_run: Vec<(f64, f64)> = Vec::new();
-
-    let flush = |b2: &mut MeshBuilder2D, top: &mut Vec<(f64, f64)>, bot: &mut Vec<(f64, f64)>| {
-        if top.len() >= 2 {
-            if fill_col[3] > 0.0 {
-                for i in 0..(top.len() - 1) {
-                    b2.push_quad(top[i], top[i + 1], bot[i + 1], bot[i], fill_col);
-                }
-            }
-            if !hatch.is_none() {
-                let mut poly = Vec::with_capacity(top.len() + bot.len());
-                poly.extend_from_slice(top);
-                poly.extend(bot.iter().rev().copied());
-                tessellate_v3::push_hatch_polygon(b2, &poly, hatch, hatch_col);
-            }
-            if let Some(ec) = edge_col
-                && edgewidth > 0.0
-                && ec[3] > 0.0
-            {
-                b2.push_solid_polyline(top, edgewidth, ec);
-                b2.push_solid_polyline(bot, edgewidth, ec);
-            }
-        }
-        top.clear();
-        bot.clear();
-    };
-
-    for i in 0..n {
-        if let (Some(p1), Some(p2)) = (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
-        {
-            top_run.push(p1);
-            bot_run.push(p2);
-        } else {
-            flush(b2, &mut top_run, &mut bot_run);
-        }
-    }
-    flush(b2, &mut top_run, &mut bot_run);
 }

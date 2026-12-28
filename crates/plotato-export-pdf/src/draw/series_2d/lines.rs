@@ -1,4 +1,4 @@
-//! 1D line, scatter, fill-between, and error-bar series rendering for PDF.
+//! 1D line and scatter series rendering for PDF.
 
 use super::super::prelude::*;
 use super::super::primitives::*;
@@ -13,7 +13,6 @@ pub(super) fn render(
         spec,
         mapper,
         color_norm,
-        axes_hatch,
         theme,
         ..
     } = *ctx;
@@ -251,72 +250,6 @@ pub(super) fn render(
                     }
                 }
             }
-        }
-
-        SeriesSpec::FillBetween {
-            x,
-            y1,
-            y2,
-            color,
-            alpha,
-            edgecolor,
-            edgewidth,
-            hatch,
-            ..
-        } => {
-            let n = x.len().min(y1.len()).min(y2.len());
-            let fill = color.with_alpha(color.a * alpha);
-            let stroke = edgecolor
-                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
-                .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
-            let eff_hatch = effective_hatch(*hatch, axes_hatch);
-            let hcol = hatch_stroke_color(*edgecolor, *alpha, theme);
-
-            let mut top: Vec<[f64; 2]> = Vec::new();
-            let mut bot: Vec<[f64; 2]> = Vec::new();
-
-            let flush = |surface: &mut Surface<'_>,
-                         top: &mut Vec<[f64; 2]>,
-                         bot: &mut Vec<[f64; 2]>|
-             -> Result<(), PdfError> {
-                if top.len() >= 2 {
-                    let mut poly = std::mem::take(top);
-                    poly.extend(bot.drain(..).rev());
-                    fill_stroke_polygon(surface, &poly, Some(fill), None);
-                    if !eff_hatch.is_none()
-                        && let Some(bounds) = polygon_bounds(&poly)
-                    {
-                        let poly_path = build_polygon_path(&poly);
-                        draw_hatch_in_path(
-                            surface,
-                            poly_path.as_ref(),
-                            bounds,
-                            mapper.plot_box,
-                            eff_hatch,
-                            hcol,
-                        )?;
-                    }
-                    if stroke.is_some() {
-                        fill_stroke_polygon(surface, &poly, None, stroke);
-                    }
-                } else {
-                    top.clear();
-                    bot.clear();
-                }
-                Ok(())
-            };
-
-            for i in 0..n {
-                if let (Some(pt1), Some(pt2)) =
-                    (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
-                {
-                    top.push(pt1);
-                    bot.push(pt2);
-                } else {
-                    flush(surface, &mut top, &mut bot)?;
-                }
-            }
-            flush(surface, &mut top, &mut bot)?;
         }
 
         _ => unreachable!("non-line series routed to lines::render"),
