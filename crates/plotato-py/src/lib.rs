@@ -1,5 +1,6 @@
 //! PyO3 native extension module `plotato._plotato`.
 
+pub(crate) mod errors;
 pub mod figure;
 pub mod grammar_bindings;
 pub mod numpy_extract;
@@ -211,10 +212,13 @@ fn curated_palettes_metadata(py: Python<'_>) -> PyResult<Py<PyAny>> {
 #[pyfunction]
 fn palette_info(py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
     let pal = plotato_style::lookup_palette(name).ok_or_else(|| {
-        PyValueError::new_err(format!(
-            "unknown curated palette {name:?}; available: {}",
-            plotato_style::curated_palette_names().join(", ")
-        ))
+        errors::spec_err(
+            py,
+            format!(
+                "unknown curated palette {name:?}; available: {}",
+                plotato_style::curated_palette_names().join(", ")
+            ),
+        )
     })?;
     palette_def_to_pydict(py, pal)
 }
@@ -273,14 +277,17 @@ fn journal_preset_info(
     aspect: Option<f64>,
 ) -> PyResult<Py<PyAny>> {
     let preset = JournalPreset::from_name(name).ok_or_else(|| {
-        pyo3::exceptions::PyValueError::new_err(format!(
-            "unknown journal preset {name:?}; available: {}",
-            JournalPreset::available_names().join(", ")
-        ))
+        errors::spec_err(
+            py,
+            format!(
+                "unknown journal preset {name:?}; available: {}",
+                JournalPreset::available_names().join(", ")
+            ),
+        )
     })?;
     let (width_mm, width_in, height_in) = preset
         .validate_dimensions(columns, aspect, 1.0)
-        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+        .map_err(|e| errors::spec_err(py, e))?;
     let eff_aspect = aspect.unwrap_or(preset.default_aspect);
     let d = PyDict::new(py);
     d.set_item("name", preset.name)?;
@@ -575,20 +582,25 @@ fn blend_hillshade_rgba_py<'py>(
     let shape = base_rgba.shape();
     let (h, w, c) = (shape[0], shape[1], shape[2]);
     if c != 3 && c != 4 {
-        return Err(PyValueError::new_err(format!(
-            "base_rgba must have shape (H, W, 3) or (H, W, 4), got ({h}, {w}, {c})"
-        )));
+        return Err(errors::data_err(
+            py,
+            format!("base_rgba must have shape (H, W, 3) or (H, W, 4), got ({h}, {w}, {c})"),
+        ));
     }
     let (inten, in_r, in_c) = numpy_extract::extract_2d_f64(intensity)?;
     if (in_r, in_c) != (h, w) {
-        return Err(PyValueError::new_err(format!(
-            "intensity shape ({in_r}, {in_c}) != base_rgba spatial shape ({h}, {w})"
-        )));
+        return Err(errors::data_err(
+            py,
+            format!("intensity shape ({in_r}, {in_c}) != base_rgba spatial shape ({h}, {w})"),
+        ));
     }
     let mode = plotato_geo::BlendMode::from_name(blend_mode).ok_or_else(|| {
-        PyValueError::new_err(format!(
-            "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
-        ))
+        errors::spec_err(
+            py,
+            format!(
+                "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
+            ),
+        )
     })?;
     let arr = base_rgba.as_array();
     let mut flat = Vec::with_capacity(h * w * 4);
@@ -707,9 +719,12 @@ fn shade_elevation_rgba_py<'py>(
 ) -> PyResult<Bound<'py, PyArray3<u8>>> {
     let (elev, nrows, ncols) = numpy_extract::extract_2d_f64(elevation)?;
     let mode = plotato_geo::BlendMode::from_name(blend_mode).ok_or_else(|| {
-        PyValueError::new_err(format!(
-            "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
-        ))
+        errors::spec_err(
+            py,
+            format!(
+                "unknown blend_mode {blend_mode:?}; expected 'hsv', 'overlay', 'soft', or 'multiply'"
+            ),
+        )
     })?;
     let parsed_norm = match norm {
         Some(n) if !n.is_none() => Some(parse::parse_color_norm(n)?),
@@ -721,7 +736,7 @@ fn shade_elevation_rgba_py<'py>(
     } else if let Some(ref cm_name) = colormap
         && !cm_name.trim().is_empty()
     {
-        Some(Colormap::by_name(cm_name).map_err(|e| PyValueError::new_err(e.to_string()))?)
+        Some(Colormap::by_name(cm_name).map_err(|e| errors::spec_err(py, e.to_string()))?)
     } else {
         None
     };
@@ -2295,27 +2310,6 @@ fn extract_rgba_images(
     Ok(out)
 }
 
-fn map_anim_err(err: plotato::PlotatoError) -> PyErr {
-    match err {
-        plotato::PlotatoError::UnsupportedFormat(msg) => PyValueError::new_err(msg),
-        plotato::PlotatoError::Animation(msg) => {
-            if msg.contains("fps must be")
-                || msg.contains("representable range")
-                || msg.contains("dpi must be")
-                || msg.contains("0 frames")
-                || msg.contains("0 figure")
-                || msg.contains("do not match")
-                || msg.contains("unknown animation backend")
-            {
-                PyValueError::new_err(msg)
-            } else {
-                PyRuntimeError::new_err(msg)
-            }
-        }
-        other => PyRuntimeError::new_err(other.to_string()),
-    }
-}
-
 /// Render a sequence of ``FigureHandle`` frames and encode them as animated PNG (APNG) bytes.
 ///
 /// Parameters
@@ -2352,7 +2346,7 @@ fn encode_animation_apng<'py>(
             let frames = plotato::render_animation_frames(&specs, dpi, &backend_owned)?;
             plotato::encode_apng(&frames, fps, loops)
         })
-        .map_err(map_anim_err)?;
+        .map_err(|e| errors::map_plotato_err(py, e))?;
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -2392,7 +2386,7 @@ fn encode_animation_gif<'py>(
             let frames = plotato::render_animation_frames(&specs, dpi, &backend_owned)?;
             plotato::encode_gif(&frames, fps, loops)
         })
-        .map_err(map_anim_err)?;
+        .map_err(|e| errors::map_plotato_err(py, e))?;
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -2486,7 +2480,7 @@ fn save_animation_native(
             }
         }
     })
-    .map_err(map_anim_err)
+    .map_err(|e| errors::map_plotato_err(py, e))
 }
 
 /// Encode pre-rendered uint8 RGB/RGBA NumPy arrays directly into animated PNG (APNG) bytes.
@@ -2515,7 +2509,7 @@ fn encode_rgba_apng<'py>(
     let imgs = extract_rgba_images(frames)?;
     let bytes = py
         .detach(move || plotato::encode_apng(&imgs, fps, loops))
-        .map_err(map_anim_err)?;
+        .map_err(|e| errors::map_plotato_err(py, e))?;
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -2545,7 +2539,7 @@ fn encode_rgba_gif<'py>(
     let imgs = extract_rgba_images(frames)?;
     let bytes = py
         .detach(move || plotato::encode_gif(&imgs, fps, loops))
-        .map_err(map_anim_err)?;
+        .map_err(|e| errors::map_plotato_err(py, e))?;
     Ok(PyBytes::new(py, &bytes))
 }
 
@@ -2604,7 +2598,7 @@ fn save_rgba_ffmpeg(
             &extra,
         )
     })
-    .map_err(map_anim_err)
+    .map_err(|e| errors::map_plotato_err(py, e))
 }
 
 #[pymodule]
