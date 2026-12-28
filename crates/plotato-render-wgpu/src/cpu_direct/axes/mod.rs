@@ -1,6 +1,8 @@
 //! Direct CPU rasterization of 2D Cartesian axes chrome, spines, ticks, grids, and twin axes.
 
 mod grid;
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) mod parallel;
 mod spines;
 mod ticks;
 mod twins;
@@ -214,9 +216,12 @@ pub(super) fn render_axes_direct(
     }
 
     // Build single rectangular clip mask for this axes plot_box (mask enters all-zero;
-    // only the touched row band is cleared after series/grid drawing completes).
+    // only the touched rectangle is cleared after series/grid drawing completes).
     let mask_w = clip_mask.width() as usize;
     let mask_h = clip_mask.height() as usize;
+    let dirty_x0 = (pb_x_px.floor() as isize - 1).clamp(0, mask_w as isize) as usize;
+    let dirty_x1 = ((pb_x_px + pb_w_px).ceil() as isize + 1)
+        .clamp(dirty_x0 as isize, mask_w as isize) as usize;
     let dirty_y0 = (pb_y_px.floor() as isize - 1).clamp(0, mask_h as isize) as usize;
     let dirty_y1 = ((pb_y_px + pb_h_px).ceil() as isize + 1)
         .clamp(dirty_y0 as isize, mask_h as isize) as usize;
@@ -261,8 +266,12 @@ pub(super) fn render_axes_direct(
         draw_cpu_grid(pixmap);
     }
 
-    // Restore clip_mask to all-zero by clearing only the rows touched by this axes plot_box.
-    clip_mask.data_mut()[dirty_y0 * mask_w..dirty_y1 * mask_w].fill(0);
+    // Restore clip_mask to all-zero by clearing only the columns/rows touched by this axes plot_box.
+    let mask_data = clip_mask.data_mut();
+    for y in dirty_y0..dirty_y1 {
+        let row_off = y * mask_w;
+        mask_data[row_off + dirty_x0..row_off + dirty_x1].fill(0);
+    }
 
     // 4. Spines (exact parity with plotato-export-svg, including twin_x/twin_y defaults)
     let spine_geom = spines::resolve_spine_geometry(ax, al, &mapper, ctx.theme);
