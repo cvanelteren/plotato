@@ -4,20 +4,16 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use plotato_core::{
-    ColorNorm, ColorbarExtend, FigureSpec, Interpolation, ScaleKind, compute_contours,
-};
+use plotato_core::{ColorNorm, Interpolation, ScaleKind};
 use plotato_geo::InputCrs;
 use plotato_layout::Rect;
-use plotato_style::{Color, Colormap, LineStyle};
+use plotato_style::{Color, Colormap};
 
 use crate::WgpuError;
 use crate::context::GpuContext;
 use crate::scene::DrawBatchImage;
 
-use super::{
-    DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax,
-};
+use super::{DataMapper2D, SceneBuilder, color_to_arr, resolve_cmap, resolve_vmin_vmax};
 
 #[allow(clippy::too_many_arguments)]
 fn image_texture_fingerprint(
@@ -77,40 +73,42 @@ fn geo_raster_metadata_salt(source_crs: Option<InputCrs>, affine: Option<[f64; 6
     h.finish()
 }
 
-fn build_colormapped_rgba(
-    data: &[f64],
+struct ColormapGridParams<'a> {
+    data: &'a [f64],
     nrows: usize,
     ncols: usize,
     tex_w: u32,
     tex_h: u32,
-    cmap: &Colormap,
+    cmap: &'a Colormap,
     vmin: Option<f64>,
     vmax: Option<f64>,
-    color_norm: &ColorNorm,
+    color_norm: &'a ColorNorm,
     eff_alpha: f32,
-) -> Vec<u8> {
-    let (lo, hi) = resolve_vmin_vmax(data, vmin, vmax);
-    let tw = tex_w as usize;
-    let th = tex_h as usize;
+}
+
+fn build_colormapped_rgba(p: ColormapGridParams<'_>) -> Vec<u8> {
+    let (lo, hi) = resolve_vmin_vmax(p.data, p.vmin, p.vmax);
+    let tw = p.tex_w as usize;
+    let th = p.tex_h as usize;
     let mut rgba = vec![0u8; tw * th * 4];
     for r in 0..th {
-        let src_r = if th == nrows {
+        let src_r = if th == p.nrows {
             r
         } else {
-            ((r * nrows) / th).min(nrows - 1)
+            ((r * p.nrows) / th).min(p.nrows - 1)
         };
-        let row_base = src_r * ncols;
+        let row_base = src_r * p.ncols;
         let out_row = r * tw * 4;
         for c in 0..tw {
-            let src_c = if tw == ncols {
+            let src_c = if tw == p.ncols {
                 c
             } else {
-                ((c * ncols) / tw).min(ncols - 1)
+                ((c * p.ncols) / tw).min(p.ncols - 1)
             };
-            let val = data[row_base + src_c];
+            let val = p.data[row_base + src_c];
             if val.is_finite() {
-                let col = cmap.sample(color_norm.normalize(val, lo, hi));
-                let a = (col.a * eff_alpha).clamp(0.0, 1.0);
+                let col = p.cmap.sample(p.color_norm.normalize(val, lo, hi));
+                let a = (col.a * p.eff_alpha).clamp(0.0, 1.0);
                 let idx = out_row + c * 4;
                 rgba[idx] = (col.r.clamp(0.0, 1.0) * 255.0).round() as u8;
                 rgba[idx + 1] = (col.g.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -122,7 +120,6 @@ fn build_colormapped_rgba(
     rgba
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_external_png_overlay(
     sb: &mut SceneBuilder<'_>,
     png_base64: &str,
@@ -205,7 +202,7 @@ pub(super) fn emit_external_png_overlay(
             _ => return,
         }
         if eff_alpha < 0.9999 {
-            for px in rgba.chunks_exact_mut(4) {
+            for px in rgba.as_chunks_mut::<4>().0 {
                 px[3] = ((px[3] as f32) * eff_alpha).round().clamp(0.0, 255.0) as u8;
             }
         }
@@ -288,9 +285,18 @@ fn emit_gpu_image_quad(
     let rgba_pixels = if is_cached {
         None
     } else {
-        Some(Arc::new(build_colormapped_rgba(
-            data, nrows, ncols, tex_w, tex_h, &cmap, vmin, vmax, color_norm, eff_alpha,
-        )))
+        Some(Arc::new(build_colormapped_rgba(ColormapGridParams {
+            data,
+            nrows,
+            ncols,
+            tex_w,
+            tex_h,
+            cmap: &cmap,
+            vmin,
+            vmax,
+            color_norm,
+            eff_alpha,
+        })))
     };
     let (u0, u1) = if flip_x {
         (1.0_f32, 0.0_f32)
@@ -463,7 +469,7 @@ pub(crate) fn tessellate_geo_raster(
             crate::cpu_direct::downsample_rgba_coverage(buf, ncols, nrows, tw, th)
         };
         if eff_alpha < 0.9999 {
-            for px in out.chunks_exact_mut(4) {
+            for px in out.as_chunks_mut::<4>().0 {
                 px[3] = ((px[3] as f32) * eff_alpha).round().clamp(0.0, 255.0) as u8;
             }
         }
@@ -816,418 +822,4 @@ pub(super) fn tessellate_quadmesh(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tessellate_geo_mesh_2d(
-    sb: &mut SceneBuilder<'_>,
-    lons: &[f64],
-    lats: &[f64],
-    cell_offsets: &[usize],
-    values: &[f64],
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    color_norm: &ColorNorm,
-    alpha: f32,
-    edgecolor: Option<Color>,
-    linewidth: Option<f64>,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
-    if values.is_empty() || cell_offsets.len() != values.len() + 1 || lons.len() != lats.len() {
-        return Ok(());
-    }
-    let eff_alpha = alpha.clamp(0.0, 1.0);
-    if eff_alpha <= 0.0 {
-        return Ok(());
-    }
-    let cmap = resolve_cmap(sb.spec, colormap);
-    let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
-    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.4);
-    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
-
-    for (ci, &val) in values.iter().enumerate() {
-        if !val.is_finite() {
-            continue;
-        }
-        let start = cell_offsets[ci];
-        let end = cell_offsets[ci + 1];
-        if end < start + 3 || end > lons.len() {
-            continue;
-        }
-        let pts: Vec<(f64, f64)> = (start..end)
-            .filter_map(|i| mapper.map_point(lons[i], lats[i]))
-            .collect();
-        if pts.len() < 3 {
-            continue;
-        }
-        let col = color_to_arr(cmap.sample(color_norm.normalize(val, lo, hi)), eff_alpha);
-        crate::tessellate_v2::push_polygon_ear_clip(&mut sb.b2, &pts, col);
-        if let Some(ec) = active_ec {
-            let ecol = color_to_arr(ec, eff_alpha);
-            let mut closed = Vec::with_capacity(pts.len() + 1);
-            closed.extend_from_slice(&pts);
-            closed.push(pts[0]);
-            sb.b2.push_solid_polyline(&closed, eff_lw, ecol);
-        }
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tessellate_contour(
-    b2: &mut MeshBuilder2D,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    nrows: usize,
-    ncols: usize,
-    levels: &[f64],
-    filled: bool,
-    extend: ColorbarExtend,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    color_norm: &ColorNorm,
-    linewidth: f64,
-    linestyles: Option<&[LineStyle]>,
-    alpha: f32,
-    fast_lod: bool,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
-    if nrows < 2 || ncols < 2 || nrows.checked_mul(ncols) != Some(z.len()) {
-        return Ok(());
-    }
-    let is_1d = x.len() == ncols && y.len() == nrows;
-    let is_2d = x.len() == z.len() && y.len() == z.len();
-    if !is_1d && !is_2d {
-        return Ok(());
-    }
-
-    let cmap = resolve_cmap(spec, colormap);
-    let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
-
-    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
-    resolved_levels.sort_by(|a, b| a.total_cmp(b));
-    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-
-    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
-        let nice: Vec<f64> = plotato_core::compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
-            .major
-            .into_iter()
-            .map(|t| t.value)
-            .filter(|v| v.is_finite())
-            .collect();
-        if nice.len() >= 2 {
-            resolved_levels = nice;
-        } else {
-            let n_auto = 8usize;
-            let span = if (zmax - zmin).abs() < 1e-15 {
-                1.0
-            } else {
-                zmax - zmin
-            };
-            resolved_levels = (0..=n_auto)
-                .map(|i| zmin + span * (i as f64 / n_auto as f64))
-                .collect();
-        }
-    }
-
-    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
-    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
-    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
-    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
-
-    let pb = mapper.plot_box;
-    let max_contour_dim = if fast_lod { 120usize } else { 220usize };
-    let step_r = (nrows / max_contour_dim).max(1);
-    let step_c = (ncols / max_contour_dim).max(1);
-    let mut row_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
-    if *row_idx.last().unwrap_or(&0) != nrows - 1 {
-        row_idx.push(nrows - 1);
-    }
-    let mut col_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
-    if *col_idx.last().unwrap_or(&0) != ncols - 1 {
-        col_idx.push(ncols - 1);
-    }
-
-    if filled {
-        let n_bands = resolved_levels.len().saturating_sub(1);
-        if n_bands == 0 {
-            return Ok(());
-        }
-        let first_level = resolved_levels[0];
-        let last_level = resolved_levels[n_bands];
-        let span_pad = (zmax - zmin)
-            .abs()
-            .max((last_level - first_level).abs())
-            .max(1.0)
-            * 1e3
-            + 1e6;
-        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
-        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
-        let lo_sentinel = zmin.min(first_level) - span_pad;
-        let hi_sentinel = zmax.max(last_level) + span_pad;
-        let under_col = color_to_arr(cmap.sample(0.0), alpha);
-        let over_col = color_to_arr(cmap.sample(1.0), alpha);
-        let has_under = extend_min && zmin < first_level && under_col[3] > 0.0;
-        let has_over = extend_max && zmax > last_level && over_col[3] > 0.0;
-
-        let band_colors: Vec<[f32; 4]> = (0..n_bands)
-            .map(|b| {
-                let mid = 0.5 * (resolved_levels[b] + resolved_levels[b + 1]);
-                color_to_arr(cmap.sample(color_norm.normalize(mid, lo, hi)), alpha)
-            })
-            .collect();
-
-        // Pre-map strided grid points once so inner band-clipping does zero map_point calls
-        // and rejects off-screen cells immediately.
-        let sr = row_idx.len();
-        let sc = col_idx.len();
-        let mut mapped_grid: Vec<Option<([f64; 2], f64)>> = Vec::with_capacity(sr * sc);
-        for &r in &row_idx {
-            for &c in &col_idx {
-                let idx = r * ncols + c;
-                let v = z[idx];
-                let (xv, yv) = if is_1d {
-                    (x[c], y[r])
-                } else {
-                    (x[idx], y[idx])
-                };
-                if v.is_finite()
-                    && let Some((mx, my)) = mapper.map_point(xv, yv)
-                {
-                    mapped_grid.push(Some(([mx, my], v)));
-                } else {
-                    mapped_grid.push(None);
-                }
-            }
-        }
-
-        let mut poly_pts = [(0.0_f64, 0.0_f64); 8];
-        for r in 0..(sr - 1) {
-            for c in 0..(sc - 1) {
-                let (Some((p0, v0)), Some((p1, v1)), Some((p2, v2)), Some((p3, v3))) = (
-                    mapped_grid[r * sc + c],
-                    mapped_grid[r * sc + (c + 1)],
-                    mapped_grid[(r + 1) * sc + (c + 1)],
-                    mapped_grid[(r + 1) * sc + c],
-                ) else {
-                    continue;
-                };
-                // Viewport cull entire cell
-                let cmin_x = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
-                let cmax_x = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
-                let cmin_y = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
-                let cmax_y = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
-                if cmax_x < pb.x || cmin_x > pb.right() || cmax_y < pb.y || cmin_y > pb.bottom() {
-                    continue;
-                }
-                let tris = [
-                    [(p0, v0), (p1, v1), (p2, v2)],
-                    [(p0, v0), (p2, v2), (p3, v3)],
-                ];
-                for tri in &tris {
-                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
-                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                    if has_under && tmin < first_level {
-                        let count =
-                            clip_tri_to_band_stack(tri, lo_sentinel, first_level, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], under_col);
-                        }
-                    }
-                    for (b, &col) in band_colors.iter().enumerate() {
-                        if col[3] <= 0.0 {
-                            continue;
-                        }
-                        let blo = resolved_levels[b];
-                        let bhi = resolved_levels[b + 1];
-                        if tmax < blo || tmin > bhi {
-                            continue;
-                        }
-                        let count = clip_tri_to_band_stack(tri, blo, bhi, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], col);
-                        }
-                    }
-                    if has_over && tmax > last_level {
-                        let count =
-                            clip_tri_to_band_stack(tri, last_level, hi_sentinel, &mut poly_pts);
-                        if count >= 3 {
-                            b2.push_convex_poly(&poly_pts[..count], over_col);
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        let contour_levels = if step_r == 1 && step_c == 1 {
-            compute_contours(x, y, z, nrows, ncols, &resolved_levels)
-        } else {
-            let sr = row_idx.len();
-            let sc = col_idx.len();
-            let mut sz = Vec::with_capacity(sr * sc);
-            let (sx, sy) = if is_1d {
-                let sx: Vec<f64> = col_idx.iter().map(|&c| x[c]).collect();
-                let sy: Vec<f64> = row_idx.iter().map(|&r| y[r]).collect();
-                for &r in &row_idx {
-                    for &c in &col_idx {
-                        sz.push(z[r * ncols + c]);
-                    }
-                }
-                (sx, sy)
-            } else {
-                let mut sx = Vec::with_capacity(sr * sc);
-                let mut sy = Vec::with_capacity(sr * sc);
-                for &r in &row_idx {
-                    for &c in &col_idx {
-                        let idx = r * ncols + c;
-                        sx.push(x[idx]);
-                        sy.push(y[idx]);
-                        sz.push(z[idx]);
-                    }
-                }
-                (sx, sy)
-            };
-            compute_contours(&sx, &sy, &sz, sr, sc, &resolved_levels)
-        };
-        let lw = linewidth.max(0.5);
-        let neg_dashed = colormap.starts_with("__mono_dash_");
-        let custom_ls = linestyles.filter(|v| !v.is_empty());
-        let mut run = Vec::new();
-        for (level_idx, cl) in contour_levels.into_iter().enumerate() {
-            let ls = if let Some(lss) = custom_ls {
-                lss[level_idx % lss.len()]
-            } else if neg_dashed && cl.level < 0.0 {
-                LineStyle::Dashed
-            } else {
-                LineStyle::Solid
-            };
-            if ls == LineStyle::None {
-                continue;
-            }
-            let col = color_to_arr(cmap.sample(color_norm.normalize(cl.level, lo, hi)), alpha);
-            if col[3] <= 0.0 {
-                continue;
-            }
-            for poly in &cl.polylines {
-                run.clear();
-                for &[px, py] in poly {
-                    if let Some(mp) = mapper.map_point(px, py) {
-                        run.push(mp);
-                    } else if run.len() >= 2 {
-                        b2.push_polyline(&run, lw, ls, col);
-                        run.clear();
-                    } else {
-                        run.clear();
-                    }
-                }
-                if run.len() >= 2 {
-                    b2.push_polyline(&run, lw, ls, col);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
 pub(crate) use plotato_core::render_math::clip_tri_to_band_stack;
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tessellate_quiver(
-    b2: &mut MeshBuilder2D,
-    x: &[f64],
-    y: &[f64],
-    u: &[f64],
-    v: &[f64],
-    color: Color,
-    scale: Option<f64>,
-    linewidth: f64,
-    head_length: f64,
-    head_width: f64,
-    alpha: f32,
-    mapper: &DataMapper2D<'_>,
-) {
-    let n = x.len().min(y.len()).min(u.len()).min(v.len());
-    if n == 0 {
-        return;
-    }
-    let col = color_to_arr(color, alpha);
-    if col[3] <= 0.0 {
-        return;
-    }
-
-    let mut max_mag = 0.0_f64;
-    for i in 0..n {
-        if u[i].is_finite() && v[i].is_finite() {
-            max_mag = max_mag.max(u[i].hypot(v[i]));
-        }
-    }
-    if max_mag <= 0.0 {
-        return;
-    }
-
-    let target_max_pt = (mapper.plot_box.width.min(mapper.plot_box.height)
-        / ((n as f64).sqrt().max(2.0) * 0.90))
-        .clamp(14.0, 34.0);
-    let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
-    let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
-    let lw = if linewidth.is_finite() {
-        (linewidth * 0.72).clamp(0.55, 2.2)
-    } else {
-        0.75
-    };
-    let eff_hl = if head_length.is_finite() {
-        (head_length * 1.12).clamp(2.5, 8.0)
-    } else {
-        4.5
-    };
-    let eff_hw = if head_width.is_finite() {
-        (head_width * 0.95).clamp(1.8, 6.0)
-    } else {
-        2.8
-    };
-
-    for i in 0..n {
-        if !u[i].is_finite() || !v[i].is_finite() {
-            continue;
-        }
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            continue;
-        };
-        let (tx, ty) = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
-            if let Some((ex, ey)) = mapper.map_point(x[i] + u[i] * s, y[i] + v[i] * s) {
-                (ex, ey)
-            } else {
-                continue;
-            }
-        } else {
-            let factor = target_max_pt / max_mag;
-            (px + u[i] * factor * sx_dir, py + v[i] * factor * sy_dir)
-        };
-
-        let dx = tx - px;
-        let dy = ty - py;
-        let len = dx.hypot(dy);
-        if len < 1e-3 || !len.is_finite() {
-            continue;
-        }
-        let ux = dx / len;
-        let uy = dy / len;
-        let perp_x = -uy;
-        let perp_y = ux;
-
-        let hl = eff_hl.min(len * 0.65);
-        let hw = 0.5 * eff_hw;
-        let sx_end = tx - ux * hl;
-        let sy_end = ty - uy * hl;
-
-        b2.push_line_segment(px, py, sx_end, sy_end, lw, col);
-        let head = [
-            (tx, ty),
-            (sx_end + perp_x * hw, sy_end + perp_y * hw),
-            (sx_end - perp_x * hw, sy_end - perp_y * hw),
-        ];
-        b2.push_convex_poly(&head, col);
-    }
-}

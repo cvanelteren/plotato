@@ -1,64 +1,26 @@
-//! TriColor and TriContour GPU tessellation.
+//! GPU vertex-colored triangle mesh and contour polyline emitters for `MeshSink`.
 
 use std::collections::HashSet;
 
-use plotato_core::{
-    ColorNorm, FigureSpec, ScaleKind, compute_tricontour_filled_bands, compute_tricontours,
-    delaunay_triangulate,
-};
+use plotato_core::marks::{ColoredVert, ContourLineStyle, Ink};
 use plotato_style::{Color, LineStyle};
 
-use crate::WgpuError;
-use crate::tessellate::{
-    DataMapper2D, MeshBuilder2D, color_to_arr, resolve_cmap, resolve_vmin_vmax,
-};
+use crate::tessellate::{MeshBuilder2D, color_to_arr};
 
-/// Tessellate unstructured vertex-colored triangle mesh (`SeriesSpec::TriColor`).
-#[allow(clippy::too_many_arguments)]
+/// Emit Gouraud vertex-colored triangles with deduplicated edge strokes (`TriColor`).
 pub(crate) fn tessellate_tricolor(
     b2: &mut MeshBuilder2D,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    triangles: Option<&[[u32; 3]]>,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
+    verts: &[Option<ColoredVert<f64>>],
+    tris: &[[u32; 3]],
     edgecolor: Option<Color>,
     edgewidth: f64,
     alpha: f32,
-    color_norm: &ColorNorm,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
-    let n = x.len().min(y.len()).min(z.len());
-    if n < 3 {
-        return Ok(());
-    }
-    let owned_tris;
-    let tris: &[[u32; 3]] = match triangles {
-        Some(t) => t,
-        None => {
-            owned_tris = delaunay_triangulate(&x[..n], &y[..n]);
-            &owned_tris
-        }
-    };
-    if tris.is_empty() {
-        return Ok(());
-    }
-
-    let cmap = resolve_cmap(spec, colormap);
-    let (lo, hi) = resolve_vmin_vmax(&z[..n], vmin, vmax);
-
+) {
+    let n = verts.len();
     let mut mapped: Vec<Option<(f64, f64, u32)>> = vec![None; n];
-    for i in 0..n {
-        if !z[i].is_finite() {
-            continue;
-        }
-        if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
-            let t = color_norm.normalize(z[i], lo, hi);
-            let col = color_to_arr(cmap.sample(t), alpha);
-            let vid = b2.push_vert(px, py, col);
+    for (i, v) in verts.iter().enumerate() {
+        if let Some((px, py, col)) = *v {
+            let vid = b2.push_vert(px, py, color_to_arr(col, alpha));
             mapped[i] = Some((px, py, vid));
         }
     }
@@ -97,138 +59,27 @@ pub(crate) fn tessellate_tricolor(
             }
         }
     }
-    Ok(())
 }
 
-/// Tessellate unstructured triangular contours (`SeriesSpec::TriContour`).
-#[allow(clippy::too_many_arguments)]
+/// Emit stroked contour polyline runs (`Contour` and `TriContour`).
 pub(crate) fn tessellate_tricontour(
     b2: &mut MeshBuilder2D,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    z: &[f64],
-    triangles: Option<&[[u32; 3]]>,
-    levels: &[f64],
-    filled: bool,
-    colormap: &str,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    linewidth: f64,
-    alpha: f32,
-    color_norm: &ColorNorm,
-    mapper: &DataMapper2D<'_>,
-) -> Result<(), WgpuError> {
-    let n = x.len().min(y.len()).min(z.len());
-    if n < 3 {
-        return Ok(());
+    runs: &[Vec<(f64, f64)>],
+    ink: Ink,
+    style: ContourLineStyle,
+) {
+    let col = color_to_arr(ink.color, ink.alpha);
+    if col[3] <= 0.0 {
+        return;
     }
-    let owned_tris;
-    let tris: &[[u32; 3]] = match triangles {
-        Some(t) => t,
-        None => {
-            owned_tris = delaunay_triangulate(&x[..n], &y[..n]);
-            &owned_tris
-        }
+    let ls = match style {
+        ContourLineStyle::DefaultSolid => LineStyle::Solid,
+        ContourLineStyle::Explicit(ls) => ls,
+        ContourLineStyle::MonoNegDash => LineStyle::Dashed,
     };
-    if tris.is_empty() {
-        return Ok(());
-    }
-
-    let cmap = resolve_cmap(spec, colormap);
-    let (zmin, zmax) = resolve_vmin_vmax(&z[..n], None, None);
-
-    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
-    resolved_levels.sort_by(|a, b| a.total_cmp(b));
-    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
-        let nice: Vec<f64> = plotato_core::compute_ticks(zmin, zmax, &ScaleKind::Linear, 9)
-            .major
-            .into_iter()
-            .map(|t| t.value)
-            .filter(|v| v.is_finite())
-            .collect();
-        if nice.len() >= 2 {
-            resolved_levels = nice;
-        } else {
-            let n_auto = 8usize;
-            let span = if (zmax - zmin).abs() < 1e-15 {
-                1.0
-            } else {
-                zmax - zmin
-            };
-            resolved_levels = (0..=n_auto)
-                .map(|i| zmin + span * (i as f64 / n_auto as f64))
-                .collect();
+    for run in runs {
+        if run.len() >= 2 {
+            b2.push_polyline(run, ink.width_pt, ls, col);
         }
     }
-
-    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
-    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
-    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
-    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
-
-    if filled {
-        let bands =
-            compute_tricontour_filled_bands(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
-        for (band_idx, band_tris) in bands {
-            if band_idx + 1 >= resolved_levels.len() {
-                continue;
-            }
-            let mid = 0.5 * (resolved_levels[band_idx] + resolved_levels[band_idx + 1]);
-            let col = color_to_arr(cmap.sample(color_norm.normalize(mid, lo, hi)), alpha);
-            if col[3] <= 0.0 {
-                continue;
-            }
-            for [p0, p1, p2] in band_tris {
-                if let (Some(q0), Some(q1), Some(q2)) = (
-                    mapper.map_point(p0[0], p0[1]),
-                    mapper.map_point(p1[0], p1[1]),
-                    mapper.map_point(p2[0], p2[1]),
-                ) {
-                    let v0 = b2.push_vert(q0.0, q0.1, col);
-                    let v1 = b2.push_vert(q1.0, q1.1, col);
-                    let v2 = b2.push_vert(q2.0, q2.1, col);
-                    b2.push_tri(v0, v1, v2);
-                }
-            }
-        }
-    } else {
-        let contour_levels = compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
-        let lw = if linewidth.is_finite() {
-            linewidth.max(0.5)
-        } else {
-            0.8
-        };
-        let neg_dashed = colormap.starts_with("__mono_dash_");
-        let mut run = Vec::new();
-        for cl in contour_levels {
-            let col = color_to_arr(cmap.sample(color_norm.normalize(cl.level, lo, hi)), alpha);
-            if col[3] <= 0.0 {
-                continue;
-            }
-            let ls = if neg_dashed && cl.level < 0.0 {
-                LineStyle::Dashed
-            } else {
-                LineStyle::Solid
-            };
-            for poly in &cl.polylines {
-                run.clear();
-                for &[px, py] in poly {
-                    if let Some(mp) = mapper.map_point(px, py) {
-                        run.push(mp);
-                    } else if run.len() >= 2 {
-                        b2.push_polyline(&run, lw, ls, col);
-                        run.clear();
-                    } else {
-                        run.clear();
-                    }
-                }
-                if run.len() >= 2 {
-                    b2.push_polyline(&run, lw, ls, col);
-                }
-            }
-        }
-    }
-    Ok(())
 }

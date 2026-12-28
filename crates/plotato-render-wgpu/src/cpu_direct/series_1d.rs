@@ -1,6 +1,7 @@
 //! Direct CPU rasterization of 1D series: lines and scatter, plus dispatch to shared marks.
 
-use plotato_core::marks::lower_series;
+pub(super) use plotato_core::marks::is_cpu_bg_raster_series as is_bg_raster_series;
+use plotato_core::marks::{LineMark, try_lower_cartesian_series};
 use plotato_core::{FigureSpec, SeriesSpec, StepMode};
 use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, Theme};
 use resvg::tiny_skia::{LineCap, LineJoin, Mask, Path, PathBuilder, Pixmap, Transform};
@@ -10,11 +11,7 @@ use crate::WgpuError;
 use super::DENSE_BEVEL_THRESHOLD;
 use super::primitives::{
     DirectMapper, MarkerStamp, blit_stamped_markers, draw_marker_px, make_stroke_custom,
-    resolve_vmin_vmax, solid_paint,
-};
-use super::series_2d::{
-    render_contour_direct, render_geo_raster_rgba_direct, render_image_direct,
-    render_quadmesh_direct,
+    solid_paint,
 };
 
 /// Exact screen-space min/max pixel-column decimation for dense monotonic-X finite lines.
@@ -426,117 +423,38 @@ pub(super) fn render_line_direct(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_scatter_direct(
+pub(super) fn render_line_stroke_direct(
     pixmap: &mut Pixmap,
-    spec: &FigureSpec,
-    x: &[f64],
-    y: &[f64],
-    sizes: &[f64],
-    color: Color,
-    c_values: Option<&[f64]>,
-    colormap: Option<&str>,
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-    marker: MarkerShape,
-    edgecolor: Option<Color>,
-    edgewidth: f64,
-    alpha: f32,
+    m: &LineMark<'_>,
     mapper: &DirectMapper<'_>,
-    theme: &Theme,
     scale: f32,
     clip_box_px: (f32, f32, f32, f32),
     clip_mask: &Mask,
-) -> Result<(), WgpuError> {
-    if marker == MarkerShape::None {
-        return Ok(());
-    }
-    let n = x.len().min(y.len());
-    if n == 0 {
-        return Ok(());
-    }
-    let (xs_px, ys_px) = mapper.project_soa_px(x, y, n);
-    let default_area = theme.marker_size * theme.marker_size;
-    let edgewidth_px = (edgewidth as f32) * scale;
-
-    // Fast path: uniform-size, uniform-color scatter uses a single pre-rendered marker stamp.
-    if c_values.is_none() && sizes.len() <= 1 {
-        let area = sizes.first().copied().unwrap_or(default_area);
-        if !area.is_finite() || area <= 0.0 {
-            return Ok(());
-        }
-        let diam_px = (area.sqrt() as f32) * scale;
-        if let Some(stamp) =
-            MarkerStamp::build(marker, diam_px, color, edgecolor, edgewidth_px, alpha)
-        {
-            blit_stamped_markers(pixmap, &stamp, &xs_px, &ys_px, clip_box_px, clip_mask);
-            return Ok(());
-        }
-    }
-
-    let cmap_ctx = if let Some(cv) = c_values {
-        let cmap_name = colormap.unwrap_or(&theme.cmap_sequential);
-        let cmap = spec
-            .resolve_colormap(cmap_name)
-            .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
-        let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
-        Some((cv, cmap, lo, hi))
-    } else {
-        None
-    };
-
-    for i in 0..n {
-        let px = xs_px[i];
-        let py = ys_px[i];
-        if !px.is_finite() || !py.is_finite() {
-            continue;
-        }
-        let area = if sizes.is_empty() {
-            default_area
-        } else if sizes.len() == 1 {
-            sizes[0]
-        } else {
-            sizes.get(i).copied().unwrap_or(default_area)
-        };
-        if !area.is_finite() || area <= 0.0 {
-            continue;
-        }
-        let diam_px = (area.sqrt() as f32) * scale;
-        let pt_color = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
-            let v = cv.get(i).copied().unwrap_or(f64::NAN);
-            if !v.is_finite() {
-                continue;
-            }
-            cmap.sample(mapper.color_norm.normalize(v, lo, hi))
-        } else {
-            color
-        };
-        draw_marker_px(
-            pixmap,
-            marker,
-            px,
-            py,
-            diam_px,
-            pt_color,
-            edgecolor,
-            edgewidth_px,
-            alpha,
-            Some(clip_mask),
-        );
-    }
-
-    Ok(())
-}
-
-#[inline]
-pub(super) fn is_bg_raster_series(series: &SeriesSpec) -> bool {
-    matches!(
-        series,
-        SeriesSpec::Image { .. }
-            | SeriesSpec::QuadMesh { .. }
-            | SeriesSpec::GeoRaster { .. }
-            | SeriesSpec::Contour { filled: true, .. }
-    )
+    decimate_lines: bool,
+) {
+    render_line_direct(
+        pixmap,
+        m.x,
+        m.y,
+        m.color,
+        m.linewidth,
+        m.linestyle,
+        m.dash_pattern,
+        m.dash_offset,
+        m.capstyle,
+        MarkerShape::None,
+        0.0,
+        None,
+        None,
+        None,
+        m.alpha,
+        m.step,
+        mapper,
+        scale,
+        clip_box_px,
+        clip_mask,
+        decimate_lines,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -559,219 +477,20 @@ pub(super) fn render_single_series_direct(
         mapper,
         theme,
         scale,
+        dpi,
+        font_stack,
         clip_box_px,
         clip_mask,
         decimate_lines,
     );
-    if lower_series(series, axes_hatch, theme, &mut sink) {
-        return Ok(());
-    }
-    match series {
-        SeriesSpec::Line {
-            x,
-            y,
-            color,
-            linewidth,
-            linestyle,
-            dash_pattern,
-            dash_offset,
-            capstyle,
-            marker,
-            markersize,
-            markerfacecolor,
-            markeredgecolor,
-            markeredgewidth,
-            alpha,
-            step,
-            ..
-        } => {
-            render_line_direct(
-                pixmap,
-                x,
-                y,
-                *color,
-                *linewidth,
-                *linestyle,
-                dash_pattern.as_deref(),
-                *dash_offset,
-                *capstyle,
-                *marker,
-                *markersize,
-                *markerfacecolor,
-                *markeredgecolor,
-                *markeredgewidth,
-                *alpha,
-                *step,
-                mapper,
-                scale,
-                clip_box_px,
-                clip_mask,
-                decimate_lines,
-            );
-        }
-        SeriesSpec::Scatter {
-            x,
-            y,
-            sizes,
-            color,
-            c_values,
-            colormap,
-            vmin,
-            vmax,
-            marker,
-            edgecolor,
-            edgewidth,
-            alpha,
-            ..
-        } => {
-            render_scatter_direct(
-                pixmap,
-                spec,
-                x,
-                y,
-                sizes,
-                *color,
-                c_values.as_deref(),
-                colormap.as_deref(),
-                *vmin,
-                *vmax,
-                *marker,
-                *edgecolor,
-                *edgewidth,
-                *alpha,
-                mapper,
-                theme,
-                scale,
-                clip_box_px,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::Image {
-            data,
-            nrows,
-            ncols,
-            extent,
-            colormap,
-            vmin,
-            vmax,
-            origin_lower,
-            interpolation,
-            alpha,
-            ..
-        } => {
-            render_image_direct(
-                pixmap,
-                spec,
-                data,
-                *nrows,
-                *ncols,
-                *extent,
-                colormap,
-                *vmin,
-                *vmax,
-                *origin_lower,
-                *interpolation,
-                *alpha,
-                mapper,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::GeoRaster {
-            rgba: Some(buf),
-            nrows,
-            ncols,
-            x_bounds,
-            y_bounds,
-            interpolation,
-            alpha,
-            ..
-        } => {
-            render_geo_raster_rgba_direct(
-                pixmap,
-                buf,
-                *nrows,
-                *ncols,
-                *x_bounds,
-                *y_bounds,
-                *interpolation,
-                *alpha,
-                mapper,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::QuadMesh {
-            x_edges,
-            y_edges,
-            z,
-            nrows,
-            ncols,
-            colormap,
-            vmin,
-            vmax,
-            alpha,
-            edgecolor,
-            linewidth,
-            ..
-        } => {
-            render_quadmesh_direct(
-                pixmap, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
-                *edgecolor, *linewidth, scale, mapper, clip_mask,
-            )?;
-        }
-        SeriesSpec::Contour {
-            x,
-            y,
-            z,
-            nrows,
-            ncols,
-            levels,
-            filled,
-            extend,
-            colormap,
-            vmin,
-            vmax,
-            linewidth,
-            linestyles,
-            alpha,
-            ..
-        } => {
-            render_contour_direct(
-                pixmap,
-                spec,
-                x,
-                y,
-                z,
-                *nrows,
-                *ncols,
-                levels,
-                *filled,
-                *extend,
-                colormap,
-                *vmin,
-                *vmax,
-                *linewidth,
-                linestyles.as_deref(),
-                *alpha,
-                scale,
-                mapper,
-                clip_mask,
-            )?;
-        }
-        SeriesSpec::DisplayList { display_list, .. } => {
-            super::display_list::paint_display_list(
-                pixmap,
-                display_list,
-                axes_hatch,
-                mapper,
-                theme,
-                scale,
-                dpi,
-                font_stack,
-                clip_box_px,
-                clip_mask,
-            )?;
-        }
-        _ => {}
-    }
-    Ok(())
+    try_lower_cartesian_series(
+        series,
+        spec,
+        mapper.color_norm,
+        axes_hatch,
+        theme,
+        &mut sink,
+    )
+    .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
+    sink.take_error()
 }

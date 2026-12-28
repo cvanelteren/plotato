@@ -24,16 +24,7 @@ where
     let max_bg_raster_z = ax
         .series
         .iter()
-        .filter(|s| {
-            matches!(
-                s,
-                SeriesSpec::Image { .. }
-                    | SeriesSpec::QuadMesh { .. }
-                    | SeriesSpec::GeoMesh { .. }
-                    | SeriesSpec::GeoRaster { .. }
-                    | SeriesSpec::Contour { filled: true, .. }
-            ) && series_zorder(s) <= 1
-        })
+        .filter(|s| plotato_core::marks::is_bg_raster_series(s) && series_zorder(s) <= 1)
         .map(series_zorder)
         .max();
 
@@ -180,156 +171,9 @@ pub(super) fn render_patches_2d(
     theme: &Theme,
     fonts: &FontPack,
 ) -> Result<(), PdfError> {
+    let mut sink = PdfSink::new(surface, mapper, theme, fonts);
     for patch in patches {
-        {
-            let mut sink = PdfSink {
-                surface,
-                mapper,
-                theme,
-            };
-            if plotato_core::marks::lower_patch(patch, axes_hatch, theme, &mut sink) {
-                continue;
-            }
-        }
-        if let PatchSpec::Arrow {
-            x,
-            y,
-            xytext,
-            text,
-            color,
-            linewidth,
-            head_length,
-            head_width,
-            font_size,
-            clip_text,
-            clip_ha,
-            clip_va,
-            clip_pad_pt,
-            clip_rotation_deg,
-            clip_bold,
-            clip_italic,
-            clip_linespacing,
-            ..
-        } = patch
-            && let (Some(p_tail), Some(p_tip)) = (
-                mapper.map_point(xytext[0], xytext[1]),
-                mapper.map_point(*x, *y),
-            )
-        {
-            if *linewidth > 0.0 {
-                let lw = linewidth.max(0.5);
-                if let Some(base) = draw_arrowhead(
-                    surface,
-                    p_tail,
-                    p_tip,
-                    *color,
-                    head_length.max(1.5),
-                    head_width.max(1.5),
-                    0.65,
-                ) {
-                    let mut tail = p_tail;
-                    if let Some(ctext) = clip_text
-                        .as_deref()
-                        .or(text.as_deref())
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        let dx = p_tip[0] - p_tail[0];
-                        let dy = p_tip[1] - p_tail[1];
-                        let len = dx.hypot(dy).max(1.0);
-                        let ux = dx / len;
-                        let eff_ha = clip_ha.unwrap_or_else(|| {
-                            if clip_text.is_none() {
-                                if ux > 0.25 {
-                                    TextAlign::Right
-                                } else if ux < -0.25 {
-                                    TextAlign::Left
-                                } else {
-                                    TextAlign::Center
-                                }
-                            } else {
-                                TextAlign::Left
-                            }
-                        });
-                        let eff_va = clip_va.unwrap_or(TextVAlign::Center);
-                        let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                        let font_stack = theme.font_family_stack();
-                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
-                            p_tail[0],
-                            p_tail[1],
-                            p_tip[0],
-                            p_tip[1],
-                            ctext,
-                            font_size.unwrap_or(theme.font_size),
-                            *clip_bold,
-                            *clip_italic,
-                            *clip_linespacing,
-                            clip_rotation_deg.unwrap_or(0.0),
-                            eff_ha,
-                            eff_va,
-                            eff_pad,
-                            font_stack.as_ref(),
-                            crate::font::active_pdf_text_mode().into(),
-                        );
-                        let max_move = (base[0] - p_tail[0]).hypot(base[1] - p_tail[1]);
-                        if (nx - p_tail[0]).hypot(ny - p_tail[1]) < max_move {
-                            tail = [nx, ny];
-                        } else {
-                            tail = base;
-                        }
-                    }
-                    if (base[0] - tail[0]).hypot(base[1] - tail[1]) > 0.25 {
-                        stroke_line(
-                            surface,
-                            tail[0],
-                            tail[1],
-                            base[0],
-                            base[1],
-                            *color,
-                            lw,
-                            &[],
-                            LineCap::Butt,
-                        );
-                    }
-                }
-            } else {
-                draw_arrowhead(
-                    surface,
-                    p_tail,
-                    p_tip,
-                    *color,
-                    head_length.max(1.5),
-                    head_width.max(1.5),
-                    f64::INFINITY,
-                );
-            }
-            if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
-                let dx = p_tip[0] - p_tail[0];
-                let dy = p_tip[1] - p_tail[1];
-                let len = dx.hypot(dy).max(1.0);
-                let ux = dx / len;
-                let uy = dy / len;
-                let align = if ux > 0.25 {
-                    TextAlign::Right
-                } else if ux < -0.25 {
-                    TextAlign::Left
-                } else {
-                    TextAlign::Center
-                };
-                draw_text_anchored(
-                    surface,
-                    fonts,
-                    txt,
-                    p_tail[0] - ux * 3.0,
-                    p_tail[1] - uy * 3.0,
-                    font_size.unwrap_or(theme.font_size),
-                    FontWeight::Normal,
-                    *color,
-                    align,
-                    0.0,
-                );
-            }
-        }
+        plotato_core::marks::try_lower_patch(patch, axes_hatch, theme, &mut sink);
     }
     Ok(())
 }
@@ -348,15 +192,10 @@ pub(super) fn render_wcs_overlays(
     fonts: &FontPack,
 ) {
     let pb = mapper.plot_box;
-    let has_img = ax.series.iter().any(|s| {
-        matches!(
-            s,
-            SeriesSpec::Image { .. }
-                | SeriesSpec::GeoRaster { .. }
-                | SeriesSpec::QuadMesh { .. }
-                | SeriesSpec::GeoMesh { .. }
-        )
-    });
+    let has_img = ax
+        .series
+        .iter()
+        .any(plotato_core::marks::is_wcs_raster_series);
 
     // 1. Primary celestial coordinate grid
     if wcs.show_grid && wcs.grid_alpha > 0.0 {

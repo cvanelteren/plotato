@@ -1,21 +1,19 @@
 //! Direct CPU rasterization of reference lines/spans, shape patches, and annotations.
 
-use plotato_core::marks::lower_patch;
+use plotato_core::marks::try_lower_patch;
 use plotato_core::{AnnotationSpec, AxesSpec, FigureSpec, PatchSpec, ScaleKind};
 use plotato_layout::AxesLayout;
 use plotato_style::{
-    DEFAULT_LINESPACING, FontWeight, HatchPattern, TextAlign, TextVAlign, Theme,
-    clip_arrow_tail_to_text_bbox_styled_for_mode, measure_text_size_for_mode_styled,
-    valign_center_y_with_linespacing,
+    DEFAULT_LINESPACING, FontWeight, HatchPattern, TextAlign, Theme,
+    measure_text_size_for_mode_styled, valign_center_y_with_linespacing,
 };
-use resvg::tiny_skia::{FillRule, LineCap, Mask, PathBuilder, Pixmap, Stroke, Transform};
+use resvg::tiny_skia::{FillRule, Mask, Pixmap, Stroke, Transform};
 
 use crate::WgpuError;
 use crate::text::TextLabel;
 
 use super::primitives::{
     DirectMapper, build_rounded_rect_path, flush_labels_to_pixmap, series_zorder, solid_paint,
-    stroke_segment,
 };
 use super::series_1d::{is_bg_raster_series, render_single_series_direct};
 use super::sink::CpuSink;
@@ -33,11 +31,13 @@ fn render_single_ref_patch_direct(
         mapper,
         theme,
         scale,
+        96.0,
+        "",
         (0.0, 0.0, 0.0, 0.0),
         clip_mask,
         false,
     );
-    lower_patch(patch, HatchPattern::None, theme, &mut sink);
+    try_lower_patch(patch, HatchPattern::None, theme, &mut sink);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -46,204 +46,26 @@ fn render_single_shape_patch_direct(
     patch: &PatchSpec,
     mapper: &DirectMapper<'_>,
     theme: &Theme,
-    sx: f64,
-    sy: f64,
+    _sx: f64,
+    _sy: f64,
     scale: f32,
     dpi: f64,
     font_stack: &str,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
-    {
-        let mut sink = CpuSink::new(
-            pixmap,
-            mapper,
-            theme,
-            scale,
-            (0.0, 0.0, 0.0, 0.0),
-            clip_mask,
-            false,
-        );
-        if lower_patch(patch, HatchPattern::None, theme, &mut sink) {
-            return Ok(());
-        }
-    }
-    if let PatchSpec::Arrow {
-        x,
-        y,
-        xytext,
-        text,
-        color,
-        linewidth,
-        head_length,
-        head_width,
-        font_size,
-        clip_text,
-        clip_ha,
-        clip_va,
-        clip_pad_pt,
-        clip_rotation_deg,
-        clip_bold,
-        clip_italic,
-        clip_linespacing,
-        ..
-    } = patch
-        && let (Some((tx, ty)), Some((sx_pt, sy_pt))) = (
-            mapper.map_point_pt(*x, *y),
-            mapper.map_point_pt(xytext[0], xytext[1]),
-        )
-    {
-        let dx = tx - sx_pt;
-        let dy = ty - sy_pt;
-        let len = dx.hypot(dy);
-        let has_shaft = *linewidth > 0.0;
-        let lw = linewidth.max(0.6);
-        if len > 1e-3 && len.is_finite() && color.a > 0.0 {
-            let ux = dx / len;
-            let uy = dy / len;
-            let perp_x = -uy;
-            let perp_y = ux;
-            let hl = if has_shaft {
-                head_length.max(2.0).min(len * 0.7)
-            } else {
-                head_length.max(2.0)
-            };
-            let hw = 0.5 * head_width.max(1.5);
-            let shaft_x = tx - ux * hl;
-            let shaft_y = ty - uy * hl;
-
-            let (mut csx, mut csy) = (sx_pt, sy_pt);
-            if has_shaft
-                && let Some(ctext) = clip_text
-                    .as_deref()
-                    .or(text.as_deref())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-            {
-                let eff_ha = clip_ha.unwrap_or_else(|| {
-                    if clip_text.is_none() {
-                        if dx > 2.0 {
-                            TextAlign::Right
-                        } else if dx < -2.0 {
-                            TextAlign::Left
-                        } else {
-                            TextAlign::Center
-                        }
-                    } else {
-                        TextAlign::Left
-                    }
-                });
-                let eff_va = clip_va.unwrap_or(TextVAlign::Center);
-                let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                let font_stack = theme.font_family_stack();
-                let (nx, ny) = clip_arrow_tail_to_text_bbox_styled_for_mode(
-                    sx_pt,
-                    sy_pt,
-                    tx,
-                    ty,
-                    ctext,
-                    font_size.unwrap_or(theme.font_size),
-                    *clip_bold,
-                    *clip_italic,
-                    *clip_linespacing,
-                    clip_rotation_deg.unwrap_or(0.0),
-                    eff_ha,
-                    eff_va,
-                    eff_pad,
-                    font_stack.as_ref(),
-                    crate::text::active_wgpu_text_mode().into(),
-                );
-                let max_move = (len - hl).max(0.0);
-                if (nx - sx_pt).hypot(ny - sy_pt) < max_move {
-                    csx = nx;
-                    csy = ny;
-                } else {
-                    csx = shaft_x;
-                    csy = shaft_y;
-                }
-            }
-
-            if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
-                let stroke = Stroke {
-                    width: (lw as f32) * scale,
-                    line_cap: LineCap::Round,
-                    ..Stroke::default()
-                };
-                stroke_segment(
-                    pixmap,
-                    (csx * sx) as f32,
-                    (csy * sy) as f32,
-                    (shaft_x * sx) as f32,
-                    (shaft_y * sy) as f32,
-                    *color,
-                    1.0,
-                    &stroke,
-                    Some(clip_mask),
-                );
-            }
-
-            let bx1 = shaft_x + perp_x * hw;
-            let by1 = shaft_y + perp_y * hw;
-            let bx2 = shaft_x - perp_x * hw;
-            let by2 = shaft_y - perp_y * hw;
-            let mut pb = PathBuilder::new();
-            pb.move_to((tx * sx) as f32, (ty * sy) as f32);
-            pb.line_to((bx1 * sx) as f32, (by1 * sy) as f32);
-            pb.line_to((bx2 * sx) as f32, (by2 * sy) as f32);
-            pb.close();
-            if let Some(path) = pb.finish() {
-                let paint = solid_paint(*color, 1.0, true);
-                pixmap.fill_path(
-                    &path,
-                    &paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    Some(clip_mask),
-                );
-            }
-        }
-
-        if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let align = if dx > 2.0 {
-                TextAlign::Right
-            } else if dx < -2.0 {
-                TextAlign::Left
-            } else {
-                TextAlign::Center
-            };
-            let (ox, oy) = if len > 1e-3 {
-                (-2.5 * dx / len, -2.5 * dy / len)
-            } else {
-                (0.0, 0.0)
-            };
-            let arrow_label = TextLabel {
-                text: lbl.to_string(),
-                x_pt: sx_pt + ox,
-                y_pt: sy_pt + oy,
-                font_size_pt: font_size.unwrap_or(theme.font_size),
-                weight: FontWeight::Normal,
-                color: *color,
-                align,
-                rotation_deg: 0.0,
-                border_color: None,
-                border_width_pt: 0.0,
-                bbox: None,
-                linespacing: None,
-                italic: false,
-            };
-            let w = pixmap.width();
-            let h = pixmap.height();
-            crate::text::composite_labels_premul_with_family(
-                pixmap.data_mut(),
-                w,
-                h,
-                &[arrow_label],
-                dpi,
-                font_stack,
-                Some(clip_mask.data()),
-            )?;
-        }
-    }
-    Ok(())
+    let mut sink = CpuSink::new(
+        pixmap,
+        mapper,
+        theme,
+        scale,
+        dpi,
+        font_stack,
+        (0.0, 0.0, 0.0, 0.0),
+        clip_mask,
+        false,
+    );
+    try_lower_patch(patch, HatchPattern::None, theme, &mut sink);
+    sink.take_error()
 }
 
 #[allow(clippy::too_many_arguments)]
