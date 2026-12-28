@@ -13,6 +13,7 @@ use crate::tessellate;
 use crate::text;
 use crate::{RgbaImage, WgpuError, encode_png};
 
+pub(crate) use passes::resolve_pass_target;
 use passes::{PassEncodeParams, encode_scene_passes};
 use prepare::prepare_scene_resources;
 

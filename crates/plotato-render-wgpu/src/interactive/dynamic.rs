@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use glam::Vec3;
 use plotato_core::{
-    AxesProjection, Camera3D, FigureSpec, ScaleKind, SeriesSpec, Tick, TickResult,
-    compute_ticks_with_spec, scale_forward,
+    AxesProjection, Camera3D, FigureSpec, ScaleKind, Tick, TickResult, compute_ticks_with_spec,
+    scale_forward,
 };
 use plotato_layout::{AxesLayout, LayoutResult, Rect};
 use wgpu::util::DeviceExt as _;
@@ -147,15 +147,7 @@ pub(super) fn build_dynamic_chrome(
 
         let grid_start = dyn_b2.idx_pos();
         let (x_ticks, y_ticks) = if let AxesProjection::Wcs(wcs) = &ax.projection {
-            let has_img = ax.series.iter().any(|s| {
-                matches!(
-                    s,
-                    SeriesSpec::Image { .. }
-                        | SeriesSpec::GeoRaster { .. }
-                        | SeriesSpec::QuadMesh { .. }
-                        | SeriesSpec::GeoMesh { .. }
-                )
-            });
+            let has_img = ax.has_raster_backdrop();
             let wcs_grid = tessellate_wcs_graticules(
                 &mut dyn_b2,
                 &WcsGraticuleParams {

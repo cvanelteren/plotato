@@ -2,8 +2,8 @@
 
 mod markers;
 
-use plotato_core::{ColorNorm, ScaleKind, SeriesSpec, scale_normalize};
-use plotato_layout::{PositionedText, Rect};
+use plotato_core::{ColorNorm, ScaleKind, scale_normalize};
+use plotato_layout::Rect;
 use plotato_style::{Color, LineStyle};
 use resvg::tiny_skia::{
     BlendMode, Color as SkiaColor, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap,
@@ -127,25 +127,7 @@ pub(super) fn make_stroke(
     )
 }
 
-#[inline]
-pub(super) fn series_zorder(s: &SeriesSpec) -> i32 {
-    match s {
-        SeriesSpec::Line { zorder, .. }
-        | SeriesSpec::Scatter { zorder, .. }
-        | SeriesSpec::Bar { zorder, .. }
-        | SeriesSpec::Histogram { zorder, .. }
-        | SeriesSpec::BoxPlot { zorder, .. }
-        | SeriesSpec::ViolinPlot { zorder, .. }
-        | SeriesSpec::FillBetween { zorder, .. }
-        | SeriesSpec::ErrorBar { zorder, .. }
-        | SeriesSpec::Image { zorder, .. }
-        | SeriesSpec::GeoRaster { zorder, .. }
-        | SeriesSpec::QuadMesh { zorder, .. }
-        | SeriesSpec::Contour { zorder, .. }
-        | SeriesSpec::GeoMesh { zorder, .. } => *zorder,
-        _ => 0,
-    }
-}
+pub(super) use plotato_core::render_math::series_zorder;
 
 /// Fast coordinate mapper from data space directly to pixel coordinates (`f32`/`f64`)
 /// and point coordinates (`f64`). Precomputes affine coefficients for linear scales so
@@ -344,53 +326,8 @@ impl<'a> DirectMapper<'a> {
     }
 }
 
-pub(super) fn resolve_vmin_vmax(
-    values: &[f64],
-    vmin: Option<f64>,
-    vmax: Option<f64>,
-) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &v in values {
-        if v.is_finite() {
-            if v < lo {
-                lo = v;
-            }
-            if v > hi {
-                hi = v;
-            }
-        }
-    }
-    if !lo.is_finite() || !hi.is_finite() {
-        lo = 0.0;
-        hi = 1.0;
-    }
-    let resolved_min = vmin.filter(|v| v.is_finite()).unwrap_or(lo);
-    let resolved_max = vmax.filter(|v| v.is_finite()).unwrap_or(hi);
-    (resolved_min, resolved_max)
-}
-
-#[inline]
-pub(super) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &PositionedText) {
-    if pt.text.is_empty() {
-        return;
-    }
-    labels.push(TextLabel {
-        text: pt.text.clone(),
-        x_pt: pt.x,
-        y_pt: pt.y,
-        font_size_pt: pt.font_size,
-        weight: pt.weight,
-        color: pt.color,
-        align: pt.align,
-        rotation_deg: pt.rotation_deg,
-        border_color: None,
-        border_width_pt: 0.0,
-        bbox: None,
-        linespacing: None,
-        italic: false,
-    });
-}
+pub(super) use crate::text::push_positioned_label;
+pub(super) use plotato_core::marks::resolve_vmin_vmax;
 
 #[inline]
 pub(super) fn stroke_segment(

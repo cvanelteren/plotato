@@ -86,14 +86,6 @@ pub(super) struct Axes2dCtx<'a> {
     pub(super) fonts: &'a FontPack,
 }
 
-fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty()
-        && ax
-            .series
-            .iter()
-            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
-}
-
 pub(super) fn render_axes_2d(
     surface: &mut Surface<'_>,
     spec: &FigureSpec,
@@ -111,7 +103,7 @@ pub(super) fn render_axes_2d(
         theme,
         fonts,
     };
-    let pie_only = is_pie_only(ax);
+    let pie_only = ax.is_pie_only();
 
     // 1. Axes facecolor
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);

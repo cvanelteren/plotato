@@ -1,7 +1,43 @@
 //! Shared renderer math helpers used across core, SVG, PDF, Typst, CPU-direct, and GPU backends.
 
-use crate::SeriesSpec;
+use crate::{ScaleKind, SeriesSpec};
 use plotato_style::LineStyle;
+
+/// Normalize and project a 1D data x-coordinate onto a screen span `[plot_x, plot_x + plot_w]`.
+#[inline]
+pub fn map_axis_x(
+    x: f64,
+    plot_x: f64,
+    plot_w: f64,
+    bounds: (f64, f64),
+    scale: &ScaleKind,
+    invert: bool,
+) -> f64 {
+    let t = crate::scale_normalize(x, bounds.0, bounds.1, scale);
+    let tx = if invert { 1.0 - t } else { t };
+    plot_x + tx * plot_w
+}
+
+/// Normalize and project a 1D data y-coordinate onto a y-down screen span `[plot_y, plot_y + plot_h]`.
+#[inline]
+pub fn map_axis_y(
+    y: f64,
+    plot_y: f64,
+    plot_h: f64,
+    bounds: (f64, f64),
+    scale: &ScaleKind,
+    invert: bool,
+) -> f64 {
+    let t = crate::scale_normalize(y, bounds.0, bounds.1, scale);
+    let ty = if invert { 1.0 - t } else { t };
+    plot_y + (1.0 - ty) * plot_h
+}
+
+/// Return `Some((px, py))` when both screen coordinates are finite.
+#[inline]
+pub fn finite_point_2d(px: f64, py: f64) -> Option<(f64, f64)> {
+    (px.is_finite() && py.is_finite()).then_some((px, py))
+}
 
 /// Multiply two finite alpha/opacity factors and clamp the result to `[0.0, 1.0]`.
 ///

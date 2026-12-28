@@ -12,10 +12,10 @@ use plotato_core::display_list::DisplayRect;
 use plotato_core::scene3d::Frame3D;
 use plotato_core::scene3d::flatten::{flatten, lower_axes_3d_content};
 
-/// Return `true` when `ax` contains at least one [`SeriesSpec::Layer`].
+/// Return `true` when `ax` contains at least one [`plotato_core::SeriesSpec::Layer`].
 #[inline]
 pub(super) fn has_layer_series(ax: &AxesSpec) -> bool {
-    ax.series.iter().any(|s| matches!(s, SeriesSpec::Layer(_)))
+    ax.has_layer_series()
 }
 
 /// Flatten and paint 3D layer content for `ax` clipped to `ax_layout.plot_box`.

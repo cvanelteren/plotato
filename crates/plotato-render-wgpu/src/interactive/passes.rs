@@ -7,7 +7,9 @@ use plotato_core::FigureSpec;
 
 use crate::WgpuError;
 use crate::context::{CachedRenderTargets, GpuContext, PipelineSet};
-use crate::scene::{Batch2DKind, SceneItem, rect_to_scissor, rect_to_viewport_and_scissor};
+use crate::scene::{
+    Batch2DKind, SceneItem, rect_to_scissor, rect_to_viewport_and_scissor, resolve_pass_target,
+};
 use crate::scene3d_gpu::retained::Scene3DLruCache;
 
 use super::RetainedGpuScene;
@@ -241,31 +243,6 @@ pub(super) fn encode_interactive_passes(
     }
 
     Ok(())
-}
-
-#[inline]
-fn resolve_pass_target<'a>(
-    msaa_view: Option<&'a wgpu::TextureView>,
-    output_view: &'a wgpu::TextureView,
-    is_last: bool,
-) -> (
-    &'a wgpu::TextureView,
-    Option<&'a wgpu::TextureView>,
-    wgpu::StoreOp,
-) {
-    if let Some(mv) = msaa_view {
-        (
-            mv,
-            if is_last { Some(output_view) } else { None },
-            if is_last {
-                wgpu::StoreOp::Discard
-            } else {
-                wgpu::StoreOp::Store
-            },
-        )
-    } else {
-        (output_view, None, wgpu::StoreOp::Store)
-    }
 }
 
 fn finish_last_pass(

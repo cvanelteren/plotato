@@ -20,7 +20,7 @@ pub(crate) use overlays::render_single_annotation;
 use plotato_core::render_math::series_zorder;
 use plotato_core::{AxesProjection, AxesSpec, FigureSpec};
 use plotato_layout::AxesLayout;
-use plotato_layout::render_geometry::{clamp_tick_width_pt, tick_endpoints};
+use plotato_layout::render_geometry::tick_endpoints;
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
 use taylor::render_axes_taylor;

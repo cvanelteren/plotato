@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use plotato_core::geo_plots::marks::{
     GeoArrowStyle, GeoCtx, GeoFillStyle, GeoLineStyle, GeoProfile, GeoRasterRef, GeoSink,
-    geo_screen_scale, try_lower_geo_patch, try_lower_geo_series,
+    try_lower_geo_patch, try_lower_geo_series,
 };
 use plotato_core::{AxesSpec, ColorNorm, CoreError, PatchSpec, SeriesSpec};
 use plotato_style::{Color, HatchPattern, MarkerShape};
@@ -51,15 +51,11 @@ impl GeoSink for WgpuGeoSink<'_, '_> {
         self.mapper.map_point(px, py).map(|(x, y)| [x, y])
     }
 
-    fn screen_scale(&self) -> (f64, f64, f64, f64) {
-        geo_screen_scale(
-            self.mapper.plot_box.width,
-            self.mapper.plot_box.height,
-            self.mapper.x_bounds,
-            self.mapper.y_bounds,
-            self.mapper.invert_x,
-            self.mapper.invert_y,
-        )
+    fn geo_axis_bounds(&self) -> Option<plotato_core::geo_plots::marks::GeoAxisBounds> {
+        let m = self.mapper;
+        Some(plotato_core::geo_plots::marks::GeoAxisBounds::new(
+            m.x_bounds, m.y_bounds, m.invert_x, m.invert_y,
+        ))
     }
 
     fn plot_size_pt(&self) -> (f64, f64) {

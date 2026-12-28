@@ -339,4 +339,134 @@ impl SeriesSpec {
             | Self::TriContour { .. } => None,
         }
     }
+
+    /// Return the inner [`crate::LayerSpec`] when this series is a unified [`SeriesSpec::Layer`].
+    #[inline]
+    pub fn as_layer(&self) -> Option<&crate::LayerSpec> {
+        match self {
+            Self::Layer(l) => Some(l.as_ref()),
+            _ => None,
+        }
+    }
+
+    /// Return `true` when this series is a [`SeriesSpec::Pie`].
+    #[inline]
+    pub fn is_pie(&self) -> bool {
+        matches!(self, Self::Pie { .. })
+    }
+
+    /// Return `true` when this series is a 2D image or mesh raster backdrop
+    /// (`Image`, `GeoRaster`, `QuadMesh`, or `GeoMesh`).
+    #[inline]
+    pub fn is_raster_backdrop(&self) -> bool {
+        matches!(
+            self,
+            Self::Image { .. }
+                | Self::GeoRaster { .. }
+                | Self::QuadMesh { .. }
+                | Self::GeoMesh { .. }
+        )
+    }
+
+    /// Return `true` when this series is a filled background raster or contour field.
+    #[inline]
+    pub fn is_filled_raster_or_contour(&self) -> bool {
+        self.is_raster_backdrop() || matches!(self, Self::Contour { filled: true, .. })
+    }
+
+    /// Return `(x, y, color, alpha)` when this series is a 2D [`SeriesSpec::Line`].
+    #[inline]
+    pub fn as_line_xy_color(&self) -> Option<(&[f64], &[f64], Color, f32)> {
+        match self {
+            Self::Line {
+                x, y, color, alpha, ..
+            } => Some((x, y, *color, *alpha)),
+            _ => None,
+        }
+    }
+
+    /// Borrow 2D scatter payload fields when this series is a [`SeriesSpec::Scatter`].
+    #[inline]
+    pub fn as_scatter_view(&self) -> Option<ScatterView<'_>> {
+        match self {
+            Self::Scatter {
+                x,
+                y,
+                sizes,
+                color,
+                c_values,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                ..
+            } => Some(ScatterView {
+                x,
+                y,
+                sizes,
+                color: *color,
+                c_values: c_values.as_deref(),
+                colormap: colormap.as_deref(),
+                vmin: *vmin,
+                vmax: *vmax,
+                alpha: *alpha,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Borrowed view of 2D scatter payload fields shared across custom scatter renderers.
+#[derive(Debug, Clone, Copy)]
+pub struct ScatterView<'a> {
+    /// X coordinates (or longitudes on spherical projections).
+    pub x: &'a [f64],
+    /// Y coordinates (or latitudes on spherical projections).
+    pub y: &'a [f64],
+    /// Per-point marker areas in `pt^2`.
+    pub sizes: &'a [f64],
+    /// Fallback solid marker color.
+    pub color: Color,
+    /// Optional per-point scalar color values.
+    pub c_values: Option<&'a [f64]>,
+    /// Optional colormap override name.
+    pub colormap: Option<&'a str>,
+    /// Optional lower color-normalization bound.
+    pub vmin: Option<f64>,
+    /// Optional upper color-normalization bound.
+    pub vmax: Option<f64>,
+    /// Series opacity multiplier.
+    pub alpha: f32,
+}
+
+impl crate::AxesSpec {
+    /// Return `true` when the axes has at least one series and all of them are [`SeriesSpec::Pie`].
+    #[inline]
+    pub fn is_pie_only(&self) -> bool {
+        !self.series.is_empty() && self.series.iter().all(SeriesSpec::is_pie)
+    }
+
+    /// Return `true` when the axes contains at least one [`SeriesSpec::Layer`].
+    #[inline]
+    pub fn has_layer_series(&self) -> bool {
+        self.series.iter().any(|s| s.as_layer().is_some())
+    }
+
+    /// Return `true` when the axes contains a 2D image or mesh raster backdrop series.
+    #[inline]
+    pub fn has_raster_backdrop(&self) -> bool {
+        self.series.iter().any(SeriesSpec::is_raster_backdrop)
+    }
+
+    /// Maximum z-order (`<= 1`) among background raster or filled-contour series, if any.
+    #[inline]
+    pub fn max_bg_raster_zorder(&self) -> Option<i32> {
+        self.series
+            .iter()
+            .filter(|s| {
+                s.is_filled_raster_or_contour() && crate::render_math::series_zorder(s) <= 1
+            })
+            .map(crate::render_math::series_zorder)
+            .max()
+    }
 }
