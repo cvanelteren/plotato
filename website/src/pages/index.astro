@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import HeroIconStage from "../components/HeroIconStage.astro";
 import { Code } from "astro:components";
-import { GUIDE_NAV, TOP_NAV } from "../lib/navigation";
+import { GUIDE_DROPDOWN_ITEMS, TOP_NAV } from "../lib/navigation";
 import { withBase } from "../lib/url";
 import plotTypes from "../data/plot_types.json";
 
@@ -485,7 +485,7 @@ const references = [
           </button>
           <div class="plt-nav-dropdown-menu" role="menu" aria-label="Guides" data-nav-dropdown-menu>
             {
-              GUIDE_NAV.map((item) => (
+              GUIDE_DROPDOWN_ITEMS.map((item) => (
                 <a href={withBase(item.href)} role="menuitem" class="plt-nav-dropdown-item">
                   {item.label}
                 </a>
@@ -528,6 +528,41 @@ const references = [
         >
           JuliaHub
         </a>
+        <button
+          type="button"
+          class="plt-topnav-menu-btn"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+          aria-controls="plt-mobile-nav-drawer"
+          data-mobile-nav-toggle
+        >
+          <svg
+            class="plt-icon-menu"
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          >
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <svg
+            class="plt-icon-close"
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
     </nav>
 
@@ -1619,6 +1654,39 @@ const references = [
 
   .plt-topnav-ext:hover {
     color: var(--stage-ink);
+  }
+
+  .plt-topnav-menu-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid var(--stage-line);
+    border-radius: var(--radius-sm);
+    background: rgba(25, 20, 17, 0.72);
+    color: var(--stage-mist);
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .plt-topnav-menu-btn:hover,
+  .plt-topnav-menu-btn[aria-expanded="true"] {
+    color: var(--stage-ink);
+    border-color: var(--accent-border);
+    background: var(--bg-subtle);
+  }
+
+  .plt-topnav-menu-btn .plt-icon-close {
+    display: none;
+  }
+
+  .plt-topnav-menu-btn[aria-expanded="true"] .plt-icon-menu {
+    display: none;
+  }
+
+  .plt-topnav-menu-btn[aria-expanded="true"] .plt-icon-close {
+    display: block;
   }
 
   /* Hero copy column */
@@ -2804,17 +2872,17 @@ const references = [
     }
 
     .plt-topnav {
-      flex-wrap: wrap;
-      padding: 18px 24px 0;
+      flex-wrap: nowrap;
+      padding: 16px 20px 0;
       gap: 14px;
     }
 
     .plt-topnav-links {
-      order: 3;
-      width: 100%;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      gap: 18px;
+      display: none;
+    }
+
+    .plt-topnav-menu-btn {
+      display: inline-flex;
     }
 
     .plt-hero-copy {

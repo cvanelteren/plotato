@@ -1,0 +1,423 @@
+---
+import {
+  GUIDE_DROPDOWN_ITEMS,
+  TOP_NAV,
+  isGuideDropdownPath,
+} from "../lib/navigation";
+import { isActivePath, stripBase, withBase } from "../lib/url";
+
+const currentPath = Astro.url.pathname;
+const cleanPath = stripBase(currentPath);
+const guideActive = isGuideDropdownPath(cleanPath);
+const [firstNav, ...restNav] = TOP_NAV;
+---
+
+<div class="plt-mobile-nav-backdrop" data-mobile-nav-backdrop hidden></div>
+
+<aside
+  id="plt-mobile-nav-drawer"
+  class="plt-mobile-nav"
+  aria-label="Mobile navigation"
+  aria-hidden="true"
+  data-mobile-nav
+  data-open="false"
+>
+  <div class="plt-mobile-nav-head">
+    <a href={withBase("/")} class="plt-mobile-nav-brand" aria-label="plotato home">
+      <img
+        src={withBase("/images/plotato_logo.png")}
+        alt="Rösti, the plotato mascot"
+        width="38"
+        height="38"
+        class="plt-mobile-nav-mark"
+      />
+      <span>plotato</span>
+    </a>
+
+    <button
+      type="button"
+      class="plt-mobile-nav-close"
+      aria-label="Close navigation menu"
+      data-mobile-nav-close
+    >
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.9"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="plt-mobile-nav-scroll">
+    <nav class="plt-mobile-nav-list" aria-label="Primary mobile navigation">
+      {
+        firstNav && (
+          <a
+            href={withBase(firstNav.href)}
+            class:list={[
+              "plt-mobile-nav-link",
+              { "is-active": isActivePath(currentPath, firstNav.href) },
+            ]}
+            aria-current={isActivePath(currentPath, firstNav.href) ? "page" : undefined}
+          >
+            {firstNav.label}
+          </a>
+        )
+      }
+
+      <div
+        class="plt-mobile-nav-group"
+        data-mobile-nav-accordion
+        data-open={guideActive ? "true" : "false"}
+      >
+        <button
+          type="button"
+          class:list={[
+            "plt-mobile-nav-link",
+            "plt-mobile-nav-accordion-btn",
+            { "is-active": guideActive },
+          ]}
+          aria-expanded={guideActive ? "true" : "false"}
+          aria-controls="plt-mobile-guides-panel"
+          data-mobile-nav-accordion-trigger
+        >
+          <span>Guides</span>
+          <svg
+            class="plt-mobile-nav-chevron"
+            width="14"
+            height="14"
+            viewBox="0 0 12 12"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 4.25L6 7.75L9.5 4.25"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+
+        <div
+          id="plt-mobile-guides-panel"
+          class="plt-mobile-nav-sublist"
+          data-mobile-nav-accordion-panel
+          hidden={!guideActive}
+        >
+          {
+            GUIDE_DROPDOWN_ITEMS.map((item) => {
+              const active = isActivePath(currentPath, item.href);
+              return (
+                <a
+                  href={withBase(item.href)}
+                  class:list={["plt-mobile-nav-sublink", { "is-active": active }]}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {item.label}
+                </a>
+              );
+            })
+          }
+        </div>
+      </div>
+
+      {
+        restNav.map((item) => {
+          const active = isActivePath(currentPath, item.href);
+          return (
+            <a
+              href={withBase(item.href)}
+              class:list={["plt-mobile-nav-link", { "is-active": active }]}
+              aria-current={active ? "page" : undefined}
+            >
+              {item.label}
+            </a>
+          );
+        })
+      }
+    </nav>
+
+    <div class="plt-mobile-nav-footer">
+      <div class="plt-mobile-nav-pkgs">
+        <a
+          href="https://pypi.org/project/plotato/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="plt-mobile-nav-pkg"
+        >
+          PyPI
+        </a>
+        <a
+          href="https://crates.io/crates/plotato"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="plt-mobile-nav-pkg"
+        >
+          crates.io
+        </a>
+        <a
+          href="https://juliahub.com/ui/Packages/General/Plotato"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="plt-mobile-nav-pkg"
+        >
+          JuliaHub
+        </a>
+      </div>
+      <span class="plt-mobile-nav-ver">v0.8.0</span>
+    </div>
+  </div>
+</aside>
+
+<style>
+  .plt-mobile-nav-backdrop {
+    display: none;
+  }
+
+  .plt-mobile-nav-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(17, 14, 12, 0.72);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    cursor: pointer;
+  }
+
+  .plt-mobile-nav {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 120;
+    width: min(20.5rem, 88vw);
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-left: 1px solid var(--border-strong);
+    box-shadow: -18px 0 44px rgba(0, 0, 0, 0.62);
+    transform: translateX(100%);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0ms linear 200ms;
+  }
+
+  .plt-mobile-nav[data-open="true"] {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0ms linear 0ms;
+  }
+
+  .plt-mobile-nav-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 0.9rem 0.85rem 1.15rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+    flex-shrink: 0;
+  }
+
+  .plt-mobile-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-serif);
+    font-size: 1.28rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .plt-mobile-nav-mark {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .plt-mobile-nav-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .plt-mobile-nav-close:hover,
+  .plt-mobile-nav-close:focus-visible {
+    color: var(--ink);
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+  }
+
+  .plt-mobile-nav-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.9rem 0.9rem 2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+
+  .plt-mobile-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .plt-mobile-nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.75rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.96rem;
+    font-weight: 480;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 130ms ease, color 130ms ease;
+  }
+
+  .plt-mobile-nav-link:hover,
+  .plt-mobile-nav-link:focus-visible {
+    color: var(--ink);
+    background: var(--bg-subtle);
+  }
+
+  .plt-mobile-nav-link.is-active {
+    color: var(--ink);
+    background: var(--page-accent-soft);
+    box-shadow: inset 2px 0 0 var(--page-accent);
+    font-weight: 560;
+  }
+
+  .plt-mobile-nav-accordion-btn[aria-expanded="true"] {
+    color: var(--ink);
+    background: var(--bg-elevated);
+  }
+
+  .plt-mobile-nav-chevron {
+    display: block;
+    flex-shrink: 0;
+    color: var(--ink-muted);
+    transition: transform 160ms ease, color 140ms ease;
+  }
+
+  .plt-mobile-nav-accordion-btn[aria-expanded="true"] .plt-mobile-nav-chevron {
+    transform: rotate(180deg);
+    color: var(--accent);
+  }
+
+  .plt-mobile-nav-sublist {
+    margin: 0.2rem 0 0.45rem 0.75rem;
+    padding-left: 0.65rem;
+    border-left: 1px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .plt-mobile-nav-sublist[hidden] {
+    display: none;
+  }
+
+  .plt-mobile-nav-sublink {
+    display: flex;
+    align-items: center;
+    min-height: 2.35rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 440;
+    color: var(--ink-muted);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .plt-mobile-nav-sublink:hover,
+  .plt-mobile-nav-sublink:focus-visible {
+    color: var(--ink);
+    background: var(--bg-subtle);
+  }
+
+  .plt-mobile-nav-sublink.is-active {
+    color: var(--ink);
+    background: var(--sec-guide-soft);
+    box-shadow: inset 2px 0 0 var(--sec-guide);
+    font-weight: 550;
+  }
+
+  .plt-mobile-nav-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 0.5rem 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-mobile-nav-pkgs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .plt-mobile-nav-pkg {
+    padding-block: 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-mobile-nav-pkg:hover,
+  .plt-mobile-nav-pkg:focus-visible {
+    color: var(--accent);
+  }
+
+  .plt-mobile-nav-ver {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-subtle);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plt-mobile-nav,
+    .plt-mobile-nav-chevron {
+      transition: none;
+    }
+  }
+</style>
