@@ -494,6 +494,7 @@ jobs:
         if: matrix.python-version == '3.12'
         run: |
           set -euo pipefail
+          python -m pip install -q ruff
           WHEEL="$(ls dist/plotato-*.whl | head -n 1)"
           WHEEL_TMP="$RUNNER_TEMP/wheel_stub_check"
           rm -rf "$WHEEL_TMP"
