@@ -5,6 +5,7 @@ pub mod color;
 pub mod colormap;
 pub mod cvd;
 pub mod cycle;
+pub mod fmt_fast;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod font_metrics;
 pub mod fonts;
@@ -15,6 +16,7 @@ pub mod mathtext;
 pub mod mathtext_layout;
 pub mod mhchem;
 pub mod palettes;
+mod text_cache;
 pub mod theme;
 pub mod typst_metrics;
 
@@ -147,28 +149,30 @@ pub fn measure_plain_run_width(
     if text.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
         return 0.0;
     }
-    if heros_metrics::is_canonical_metrics_active() {
-        return heros_metrics::measure_canonical_width(
-            text,
-            font_size_pt,
-            bold,
-            italic,
-            font_family,
-        );
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if let Some(real_w) = font_metrics::measure_plain_run_width_real(
-            text,
-            font_size_pt,
-            bold,
-            italic,
-            font_family,
-        ) {
-            return real_w;
+    text_cache::cached_plain_run_width(text, font_size_pt, bold, italic, font_family, || {
+        if heros_metrics::is_canonical_metrics_active() {
+            return heros_metrics::measure_canonical_width(
+                text,
+                font_size_pt,
+                bold,
+                italic,
+                font_family,
+            );
         }
-    }
-    heros_metrics::measure_canonical_width(text, font_size_pt, bold, italic, font_family)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(real_w) = font_metrics::measure_plain_run_width_real(
+                text,
+                font_size_pt,
+                bold,
+                italic,
+                font_family,
+            ) {
+                return real_w;
+            }
+        }
+        heros_metrics::measure_canonical_width(text, font_size_pt, bold, italic, font_family)
+    })
 }
 
 /// Measure text bounding box `(width_pt, height_pt)` for `font_family` using real zero-copy
@@ -221,46 +225,59 @@ pub fn measure_text_size_for_family_styled(
     } else {
         DEFAULT_LINESPACING
     };
-    if mathtext_layout::has_rich_mathtext(text) {
-        let layout = mathtext_layout::layout_mathtext_with_linespacing_styled(
-            text,
-            font_size_pt,
-            bold,
-            italic,
-            ls,
-            font_family,
-        );
-        return (layout.width_pt, layout.height_pt);
-    }
+    text_cache::cached_text_size_styled(text, font_size_pt, bold, italic, ls, font_family, || {
+        // Fast path: plain single-line text without `$`, `\`, `\n`, or `\r` skips
+        // mathtext scanning and `Vec<Vec<MathRun>>` allocation completely.
+        if !text
+            .as_bytes()
+            .iter()
+            .any(|&b| matches!(b, b'$' | b'\\' | b'\n' | b'\r'))
+        {
+            let w = measure_plain_run_width(text, font_size_pt, bold, italic, font_family);
+            return (w, font_size_pt * ls);
+        }
 
-    let lines = mathtext::parse_mathtext_lines(text);
-    if lines.is_empty() {
-        return (0.0, font_size_pt);
-    }
-    let mut max_line_w = 0.0_f64;
-    for line_runs in &lines {
-        let mut w = 0.0_f64;
-        for run in line_runs {
-            let run_fs = match run.style {
-                mathtext::MathRunStyle::Normal => font_size_pt,
-                mathtext::MathRunStyle::Superscript | mathtext::MathRunStyle::Subscript => {
-                    (font_size_pt * 0.70).max(1.0)
-                }
-            };
-            w += measure_plain_run_width(
-                &run.text,
-                run_fs,
+        if mathtext_layout::has_rich_mathtext(text) {
+            let layout = mathtext_layout::layout_mathtext_with_linespacing_styled(
+                text,
+                font_size_pt,
                 bold,
-                run.effective_italic(italic),
+                italic,
+                ls,
                 font_family,
             );
+            return (layout.width_pt, layout.height_pt);
         }
-        if w > max_line_w {
-            max_line_w = w;
+
+        let lines = mathtext::parse_mathtext_lines(text);
+        if lines.is_empty() {
+            return (0.0, font_size_pt);
         }
-    }
-    let height = (lines.len().max(1) as f64) * font_size_pt * ls;
-    (max_line_w, height)
+        let mut max_line_w = 0.0_f64;
+        for line_runs in &lines {
+            let mut w = 0.0_f64;
+            for run in line_runs {
+                let run_fs = match run.style {
+                    mathtext::MathRunStyle::Normal => font_size_pt,
+                    mathtext::MathRunStyle::Superscript | mathtext::MathRunStyle::Subscript => {
+                        (font_size_pt * 0.70).max(1.0)
+                    }
+                };
+                w += measure_plain_run_width(
+                    &run.text,
+                    run_fs,
+                    bold,
+                    run.effective_italic(italic),
+                    font_family,
+                );
+            }
+            if w > max_line_w {
+                max_line_w = w;
+            }
+        }
+        let height = (lines.len().max(1) as f64) * font_size_pt * ls;
+        (max_line_w, height)
+    })
 }
 
 /// Parse text into plain literal lines without `$...$` mathtext or `\ce{...}` expansion.

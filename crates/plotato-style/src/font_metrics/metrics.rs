@@ -1,6 +1,7 @@
 //! Zero-copy TrueType/OpenType glyph advance & kerning measurement backed by the shared
 //! `fontdb` database caches in [`super::db`].
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -244,6 +245,23 @@ static FALLBACK_CHAR_METRICS_CACHE: OnceLock<
     RwLock<HashMap<char, Option<Arc<CachedFontMetrics>>>>,
 > = OnceLock::new();
 
+const TLS_CUSTOM_CACHE_CAP: usize = 32;
+
+#[derive(Default)]
+struct ThreadMetricsCache {
+    /// Cached default sans-serif metrics (`generation == 0`) indexed by `(bold << 1) | italic`.
+    default_sans: [Option<Option<Arc<CachedFontMetrics>>>; 4],
+    /// Generation associated with `custom_entries`.
+    custom_gen: u64,
+    /// Small bounded cache for non-default font stacks or custom-registered font generations.
+    custom_entries: Vec<(String, bool, bool, Option<Arc<CachedFontMetrics>>)>,
+}
+
+thread_local! {
+    static TLS_METRICS_CACHE: RefCell<ThreadMetricsCache> =
+        RefCell::new(ThreadMetricsCache::default());
+}
+
 fn try_load_metrics_from_db(
     db: &fontdb::Database,
     id: fontdb::ID,
@@ -353,13 +371,72 @@ pub fn resolve_font_metrics(
 ) -> Option<Arc<CachedFontMetrics>> {
     let generation = crate::font_registry_generation();
     let trimmed = font_family.trim();
+    let use_fast_default = is_default_sans_stack(trimmed);
+
+    // Fast thread-local hit path: zero String allocation, zero RwLock contention.
+    if use_fast_default && generation == 0 {
+        let slot = (usize::from(bold) << 1) | usize::from(italic);
+        if let Some(hit) = TLS_METRICS_CACHE.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|c| c.default_sans[slot].clone())
+        }) {
+            return hit;
+        }
+        let resolved =
+            resolve_font_metrics_global(generation, trimmed, use_fast_default, bold, italic);
+        TLS_METRICS_CACHE.with(|cell| {
+            if let Ok(mut c) = cell.try_borrow_mut() {
+                c.default_sans[slot] = Some(resolved.clone());
+            }
+        });
+        return resolved;
+    }
+
+    if let Some(hit) = TLS_METRICS_CACHE.with(|cell| {
+        cell.try_borrow().ok().and_then(|c| {
+            if c.custom_gen != generation {
+                return None;
+            }
+            c.custom_entries
+                .iter()
+                .find(|(fam, b, it, _)| *b == bold && *it == italic && fam == trimmed)
+                .map(|(_, _, _, m)| m.clone())
+        })
+    }) {
+        return hit;
+    }
+
+    let resolved = resolve_font_metrics_global(generation, trimmed, use_fast_default, bold, italic);
+    TLS_METRICS_CACHE.with(|cell| {
+        if let Ok(mut c) = cell.try_borrow_mut() {
+            if c.custom_gen != generation {
+                c.custom_entries.clear();
+                c.custom_gen = generation;
+            }
+            if c.custom_entries.len() >= TLS_CUSTOM_CACHE_CAP {
+                c.custom_entries.remove(0);
+            }
+            c.custom_entries
+                .push((trimmed.to_string(), bold, italic, resolved.clone()));
+        }
+    });
+    resolved
+}
+
+fn resolve_font_metrics_global(
+    generation: u64,
+    trimmed: &str,
+    use_fast_default: bool,
+    bold: bool,
+    italic: bool,
+) -> Option<Arc<CachedFontMetrics>> {
     let first_tok = trimmed
         .split(',')
         .next()
         .unwrap_or("")
         .trim()
         .trim_matches(|c| c == '\'' || c == '"');
-    let use_fast_default = is_default_sans_stack(trimmed);
     let cache_family = if use_fast_default && generation == 0 {
         String::new()
     } else {

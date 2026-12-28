@@ -1,61 +1,11 @@
 use crate::markers::{MarkerStyle, push_marker};
-use crate::util::{DataMapper2D, push_custom_dash_attr, push_opacity_attr};
+use crate::util::{DataMapper2D, push_custom_dash_attr, push_opacity_attr, push_svg_cmd_xy};
 use plotato_core::StepMode;
 use plotato_core::marks::LineMark;
+use plotato_style::fmt_fast::{push_fixed2, push_fixed4_dense as push_fixed4, push_svg_rgb};
 use plotato_style::{Color, LineCap, LineStyle, MarkerShape};
-use std::fmt::Write as _;
 
 const DENSE_LINE_POINT_THRESHOLD: usize = 2_000;
-
-/// Fast 4-decimal fixed-point formatter for dense SVG polylines (`>= 2,000` points).
-///
-/// Uses scaled `i64` arithmetic for `|v| <= 1e11` (avoiding `std::fmt` float formatting
-/// overhead and eliminating 2-decimal staircase quantization), normalizing `-0.0` to
-/// `"0.0000"`, and falling back safely to `write!("{v:.4}")` for very large or non-finite values.
-#[inline]
-fn push_fixed4(out: &mut String, v: f64) {
-    if !v.is_finite() || v.abs() > 1e11 {
-        let _ = write!(out, "{v:.4}");
-        return;
-    }
-    let scaled = (v * 10_000.0).round() as i64;
-    if scaled == 0 {
-        out.push_str("0.0000");
-        return;
-    }
-    if scaled < 0 {
-        out.push('-');
-    }
-    let abs = scaled.unsigned_abs();
-    let int_part = abs / 10_000;
-    let frac_part = (abs % 10_000) as u32;
-
-    let mut buf = [0u8; 20];
-    let mut pos = buf.len();
-    if int_part == 0 {
-        pos -= 1;
-        buf[pos] = b'0';
-    } else {
-        let mut n = int_part;
-        while n > 0 {
-            pos -= 1;
-            buf[pos] = b'0' + (n % 10) as u8;
-            n /= 10;
-        }
-    }
-    // SAFETY: `buf[pos..]` contains only ASCII digits `b'0'..=b'9'`.
-    out.push_str(unsafe { std::str::from_utf8_unchecked(&buf[pos..]) });
-
-    let frac_bytes = [
-        b'.',
-        b'0' + (frac_part / 1_000) as u8,
-        b'0' + ((frac_part / 100) % 10) as u8,
-        b'0' + ((frac_part / 10) % 10) as u8,
-        b'0' + (frac_part % 10) as u8,
-    ];
-    // SAFETY: `frac_bytes` contains only `'.'` and ASCII digits.
-    out.push_str(unsafe { std::str::from_utf8_unchecked(&frac_bytes) });
-}
 
 #[inline]
 fn push_cmd_xy4(out: &mut String, prefix: &str, x: f64, y: f64) {
@@ -133,17 +83,30 @@ pub(super) fn render_line(
     let has_custom_dash = dash_pattern.is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
     if (linestyle != LineStyle::None || has_custom_dash) && linewidth > 0.0 && eff_alpha > 0.0 {
         let use_dense_fixed4 = n >= DENSE_LINE_POINT_THRESHOLD;
-        let cap = if use_dense_fixed4 {
-            let per_pt = match step {
-                StepMode::None => 22,
-                StepMode::Pre | StepMode::Post => 44,
-                StepMode::Mid => 66,
-            };
-            n.saturating_mul(per_pt)
-        } else {
-            0
+        let per_pt = match step {
+            StepMode::None => {
+                if use_dense_fixed4 {
+                    22
+                } else {
+                    16
+                }
+            }
+            StepMode::Pre | StepMode::Post => {
+                if use_dense_fixed4 {
+                    44
+                } else {
+                    32
+                }
+            }
+            StepMode::Mid => {
+                if use_dense_fixed4 {
+                    66
+                } else {
+                    48
+                }
+            }
         };
-        let mut path_d = String::with_capacity(cap);
+        let mut path_d = String::with_capacity(n.saturating_mul(per_pt));
         let mut prev_pt: Option<(f64, f64)> = None;
         let mut seg_len = 0usize;
         let mut seg_start_pt: Option<(f64, f64)> = None;
@@ -198,24 +161,25 @@ pub(super) fn render_line(
                         if seg_len == 1
                             && let Some((sx, sy)) = seg_start_pt
                         {
-                            let _ = write!(path_d, "M {sx:.2} {sy:.2}");
+                            push_svg_cmd_xy(&mut path_d, "M ", sx, sy);
                         }
                         match step {
                             StepMode::None => {
-                                let _ = write!(path_d, " L {px:.2} {py:.2}");
+                                push_svg_cmd_xy(&mut path_d, " L ", px, py);
                             }
                             StepMode::Pre => {
-                                let _ = write!(path_d, " L {ax:.2} {py:.2} L {px:.2} {py:.2}");
+                                push_svg_cmd_xy(&mut path_d, " L ", ax, py);
+                                push_svg_cmd_xy(&mut path_d, " L ", px, py);
                             }
                             StepMode::Post => {
-                                let _ = write!(path_d, " L {px:.2} {ay:.2} L {px:.2} {py:.2}");
+                                push_svg_cmd_xy(&mut path_d, " L ", px, ay);
+                                push_svg_cmd_xy(&mut path_d, " L ", px, py);
                             }
                             StepMode::Mid => {
                                 let mx = 0.5 * (ax + px);
-                                let _ = write!(
-                                    path_d,
-                                    " L {mx:.2} {ay:.2} L {mx:.2} {py:.2} L {px:.2} {py:.2}"
-                                );
+                                push_svg_cmd_xy(&mut path_d, " L ", mx, ay);
+                                push_svg_cmd_xy(&mut path_d, " L ", mx, py);
+                                push_svg_cmd_xy(&mut path_d, " L ", px, py);
                             }
                         }
                         seg_len += 1;
@@ -241,11 +205,15 @@ pub(super) fn render_line(
                 if is_dashed { "butt" } else { "round" },
                 LineCap::as_svg_str,
             );
-            let _ = write!(
-                out,
-                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"{linecap}\" stroke-linejoin=\"round\"",
-                color.to_svg_rgb()
-            );
+            out.push_str("<path d=\"");
+            out.push_str(&path_d);
+            out.push_str("\" fill=\"none\" stroke=\"");
+            push_svg_rgb(out, color);
+            out.push_str("\" stroke-width=\"");
+            push_fixed2(out, linewidth);
+            out.push_str("\" stroke-linecap=\"");
+            out.push_str(linecap);
+            out.push_str("\" stroke-linejoin=\"round\"");
             push_opacity_attr(out, "stroke-opacity", eff_alpha);
             push_custom_dash_attr(out, linestyle, linewidth, dash_pattern, dash_offset);
             out.push_str("/>\n");

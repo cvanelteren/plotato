@@ -171,7 +171,7 @@ pub fn render_axes_geo(
             }
         });
         if land.a > 0.0 {
-            let mut land_d = String::new();
+            let mut land_d = String::with_capacity(65_536);
             for poly in world_coastlines() {
                 append_land_polygon_path(&mut land_d, poly, projection, center_lon, &mapper);
             }
@@ -259,7 +259,7 @@ pub fn render_axes_geo(
             (coast_col.a * 0.78).clamp(0.0, 1.0)
         };
         if coast_alpha > 0.0 {
-            let mut coast_d = String::new();
+            let mut coast_d = String::with_capacity(65_536);
             for seg in project_geo_coastline_strokes(projection, center_lon, opts.show_lakes, None)
             {
                 append_mapped_polyline(&mut coast_d, &seg, &mapper);
@@ -289,7 +289,7 @@ pub fn render_axes_geo(
                 opts.latlim,
                 opts.boundinglat,
             );
-            let mut minor_d = String::new();
+            let mut minor_d = String::with_capacity(16_384);
             for seg in &minor_grat {
                 append_mapped_polyline(&mut minor_d, seg, &mapper);
             }
@@ -312,7 +312,7 @@ pub fn render_axes_geo(
             opts.latlim,
             opts.boundinglat,
         );
-        let mut grat_d = String::new();
+        let mut grat_d = String::with_capacity(16_384);
         for seg in &grat {
             append_mapped_polyline(&mut grat_d, seg, &mapper);
         }

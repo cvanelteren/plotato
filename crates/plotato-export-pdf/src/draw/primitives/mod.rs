@@ -322,6 +322,69 @@ pub(super) fn push_polygon_to_builder(pb: &mut PathBuilder, pts: &[[f64; 2]]) {
     }
 }
 
+#[inline]
+pub(super) fn push_polygon_tuples_to_builder(pb: &mut PathBuilder, pts: &[(f64, f64)]) {
+    let mut count = 0usize;
+    for &(x, y) in pts {
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        if count == 0 {
+            pb.move_to(x as f32, y as f32);
+        } else {
+            pb.line_to(x as f32, y as f32);
+        }
+        count += 1;
+    }
+    if count >= 3 {
+        pb.close();
+    }
+}
+
+pub(super) fn stroke_polyline_tuples_styled(
+    surface: &mut Surface<'_>,
+    pts: &[(f64, f64)],
+    style: PolylineStyle<'_>,
+) {
+    if pts.len() < 2 {
+        return;
+    }
+    let Some(stroke) = make_stroke_with_offset(
+        style.color,
+        style.width,
+        style.dash,
+        style.dash_offset,
+        style.cap,
+        LineJoin::Round,
+    ) else {
+        return;
+    };
+    let mut pb = PathBuilder::new();
+    let mut started = false;
+    for &(x, y) in pts {
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        if !started {
+            pb.move_to(x as f32, y as f32);
+            started = true;
+        } else {
+            pb.line_to(x as f32, y as f32);
+        }
+    }
+    if !started {
+        return;
+    }
+    if style.closed {
+        pb.close();
+    }
+    if let Some(path) = pb.finish() {
+        surface.set_fill(None);
+        surface.set_stroke(Some(stroke));
+        surface.draw_path(&path);
+    }
+}
+
 pub(super) fn fill_stroke_polygon(
     surface: &mut Surface<'_>,
     pts: &[[f64; 2]],
